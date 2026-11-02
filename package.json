@@ -1,6 +1,6 @@
 {
   "name": "whale-girl-bot",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "private": true,
   "type": "module",
   "description": "Whale Girl: a pet-like personal assistant mode for DeepSeek Harness.",
@@ -32,6 +32,7 @@
     "desktop/pet/rich.py",
     "desktop/pet/MOTION.md",
     "desktop/pet/verify_interaction.py",
+    "desktop/pet/verify_compose.py",
     "desktop/pet/verify_chat.py",
     "desktop/pet/motion",
     "desktop/pet/run.sh",

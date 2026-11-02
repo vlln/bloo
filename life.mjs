@@ -1638,6 +1638,36 @@ export function startLife(ctx, config) {
         // check material; none of those is him speaking. Injected context that
         // arrives alongside his line is not speech either.
         let turnHasUser = false
+        // 她问出口、还没被回答的问题：桌面至少要知道"她在等你"。
+        let pendingQuestion = null
+        for (const event of events) {
+          if (event?.type === 'tool/call' && event?.data?.name === 'ask_user_question') {
+            try {
+              const args = JSON.parse(String(event?.data?.arguments ?? '{}'))
+              const questions = Array.isArray(args?.questions) ? args.questions : []
+              if (questions.length) {
+                pendingQuestion = {
+                  callId: String(event?.data?.callId ?? ''),
+                  at: new Date(Number(event?.time) || Date.now()).toISOString(),
+                  questions: questions.slice(0, 4).map((item) => ({
+                    id: String(item?.id ?? ''),
+                    question: String(item?.question ?? ''),
+                    options: Array.isArray(item?.options)
+                      ? item.options.slice(0, 6).map((option) => String(option?.label ?? ''))
+                      : [],
+                  })),
+                }
+              }
+            } catch {
+              // 参数不是 JSON 就不提示；宁可不提示，也不要瞎猜
+            }
+            continue
+          }
+          if (event?.type === 'tool/result' && pendingQuestion) {
+            const callId = String(event?.data?.message?.toolCallId ?? event?.data?.toolCallId ?? '')
+            if (!callId || callId === pendingQuestion.callId) pendingQuestion = null
+          }
+        }
         for (const event of events) {
           if (event?.type === 'turn/start') {
             turnHasUser = false
@@ -1682,7 +1712,12 @@ export function startLife(ctx, config) {
           })
         }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ messages: messages.slice(-20), running: roomRunning.value }))
+        res.end(JSON.stringify({
+          messages: messages.slice(-20),
+          running: roomRunning.value,
+          hasMore: messages.length > 20,
+          pendingQuestion,
+        }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/talk/image') {
