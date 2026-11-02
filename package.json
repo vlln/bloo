@@ -1,6 +1,6 @@
 {
   "name": "whale-girl-bot",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "private": true,
   "type": "module",
   "description": "Whale Girl: a pet-like personal assistant mode for DeepSeek Harness.",
