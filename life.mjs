@@ -525,7 +525,6 @@ export function startLife(ctx, config) {
   const outboxPath = join(dir, 'outbox.jsonl')
   const statePath = join(dir, 'state.json')
   const firstMeetPath = join(dir, 'first-meet.json')
-  const petRepliesPath = join(dir, 'pet-replies.jsonl')
   const packLogPath = join(dir, 'pack.log')
   const mutePath = join(dir, 'mute.json')
   const uiPath = join(dir, 'ui.json')
@@ -1525,50 +1524,6 @@ export function startLife(ctx, config) {
   }, 5000)
   outboxTimer.unref?.()
   ctx.effect(() => () => clearInterval(outboxTimer))
-
-  // A reply typed into the bubble: it enters the room as a real message from
-  // the user, so the timeline stays the single record of the conversation.
-  let replyOffset = 0
-  let replyReady = false
-  void (async () => {
-    await ready.catch(() => {})
-    try {
-      const raw = await readFile(petRepliesPath, 'utf8')
-      replyOffset = raw.length
-    } catch {
-      replyOffset = 0
-    }
-    replyReady = true
-  })()
-  const replyTimer = setInterval(async () => {
-    if (!replyReady) return
-    try {
-      const raw = await readFile(petRepliesPath, 'utf8')
-      if (raw.length <= replyOffset) return
-      const chunk = raw.slice(replyOffset)
-      replyOffset = raw.length
-      for (const line of chunk.split('\n')) {
-        if (!line.trim()) continue
-        let item
-        try {
-          item = JSON.parse(line)
-        } catch {
-          continue
-        }
-        const text = String(item?.text ?? '').trim()
-        if (!text) continue
-        await ensureSession(room)
-        await ctx.sessionController.prompt(
-          { sessionId: room, requestId: `${room}-bubble-${Date.now()}`, mode: 'queue', content: [{ type: 'text', text }] },
-          new AbortController().signal,
-        )
-      }
-    } catch {
-      // the room may not exist yet; the next tick retries
-    }
-  }, 1500)
-  replyTimer.unref?.()
-  ctx.effect(() => () => clearInterval(replyTimer))
 
   // "她记得的": one page, three blocks. Served here so it can read and write
   // her files; the page secret comes from the same data folder the pet reads.
