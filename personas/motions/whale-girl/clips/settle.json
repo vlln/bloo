@@ -1,0 +1,61 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "settle",
+  "slot": "settle",
+  "layer": "pose",
+  "duration": 380,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "quiet"
+    ]
+  },
+  "blend": {
+    "in": 240,
+    "out": 240
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 1.0,
+      "to": 0.88,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 0,
+      "to": 9,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 0,
+      "to": -1.5,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "alpha",
+      "from": 1.0,
+      "to": 0.92,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": 0,
+      "to": 16,
+      "easing": "ease_out",
+      "at": 0
+    }
+  ]
+}

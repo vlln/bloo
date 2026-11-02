@@ -1,0 +1,45 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "twitch",
+  "slot": "twitch",
+  "layer": "overlay",
+  "duration": 180,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "down"
+    ]
+  },
+  "blend": {
+    "in": 0,
+    "out": 60
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "dx",
+      "from": 0,
+      "to": 2.5,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dx",
+      "from": 2.5,
+      "to": -1,
+      "easing": "ease_in_out",
+      "at": 60
+    },
+    {
+      "target": "body",
+      "property": "dx",
+      "from": -1,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 120
+    }
+  ]
+}

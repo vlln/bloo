@@ -1,0 +1,53 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "faint",
+  "slot": "faint",
+  "layer": "pose",
+  "duration": 380,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "down"
+    ]
+  },
+  "blend": {
+    "in": 240,
+    "out": 240
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 0,
+      "to": 12,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 1.0,
+      "to": 0.94,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 0,
+      "to": -2,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "alpha",
+      "from": 1.0,
+      "to": 0.55,
+      "easing": "ease_out",
+      "at": 0
+    }
+  ]
+}

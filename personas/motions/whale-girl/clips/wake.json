@@ -1,0 +1,57 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "wake",
+  "slot": "wake",
+  "layer": "pose",
+  "duration": 320,
+  "weight": 1,
+  "requires": {},
+  "blend": {
+    "in": 40,
+    "out": 120
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 0.88,
+      "to": 1.0,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 9,
+      "to": 0,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": -1.5,
+      "to": 0,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "alpha",
+      "from": 0.92,
+      "to": 1.0,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": 16,
+      "to": 0,
+      "easing": "ease_out",
+      "at": 0
+    }
+  ]
+}

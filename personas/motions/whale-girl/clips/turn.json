@@ -1,0 +1,53 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "turn",
+  "slot": "turn",
+  "layer": "overlay",
+  "duration": 320,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "ask"
+    ]
+  },
+  "blend": {
+    "in": 60,
+    "out": 140
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 1.0,
+      "to": 1.03,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 1.03,
+      "to": 1.0,
+      "easing": "ease_in_out",
+      "at": 180
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 0,
+      "to": -2,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": -2,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 180
+    }
+  ]
+}

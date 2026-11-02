@@ -1,0 +1,53 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "finish",
+  "slot": "finish",
+  "layer": "overlay",
+  "duration": 340,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "done"
+    ]
+  },
+  "blend": {
+    "in": 60,
+    "out": 160
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": 0,
+      "to": -9,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": -9,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 150
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 0,
+      "to": 3,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 3,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 170
+    }
+  ]
+}

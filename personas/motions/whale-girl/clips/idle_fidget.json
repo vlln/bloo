@@ -1,0 +1,53 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "idle_fidget",
+  "slot": "idle_fidget",
+  "layer": "overlay",
+  "duration": 400,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "idle"
+    ]
+  },
+  "blend": {
+    "in": 60,
+    "out": 140
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 0,
+      "to": 1.6,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 1.6,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 220
+    },
+    {
+      "target": "body",
+      "property": "dx",
+      "from": 0,
+      "to": 3,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dx",
+      "from": 3,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 220
+    }
+  ]
+}

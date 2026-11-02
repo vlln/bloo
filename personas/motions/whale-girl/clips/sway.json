@@ -1,0 +1,56 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "sway",
+  "slot": "sway",
+  "layer": "overlay",
+  "duration": 3400,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "idle",
+      "busy",
+      "ask",
+      "done"
+    ]
+  },
+  "blend": {
+    "in": 240,
+    "out": 240
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": 0,
+      "to": 5,
+      "easing": "ease_in_out",
+      "at": 0
+    },
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": 5,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 850
+    },
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": 0,
+      "to": -5,
+      "easing": "ease_in_out",
+      "at": 1700
+    },
+    {
+      "target": "tail",
+      "property": "rotate",
+      "from": -5,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 2550
+    }
+  ]
+}

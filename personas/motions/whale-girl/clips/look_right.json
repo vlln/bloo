@@ -1,0 +1,45 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "look_right",
+  "slot": "look",
+  "layer": "face",
+  "duration": 260,
+  "weight": 1,
+  "requires": {
+    "cursor": [
+      "right"
+    ]
+  },
+  "blend": {
+    "in": 120,
+    "out": 160
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 0,
+      "to": -6.5,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dx",
+      "from": 0,
+      "to": -4,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 0,
+      "to": -1,
+      "easing": "ease_out",
+      "at": 0
+    }
+  ]
+}

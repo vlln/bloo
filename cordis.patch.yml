@@ -1,0 +1,100 @@
+# Whale Girl bundle.
+#
+# Two rows:
+#   1. the bundle's own host row (a bundle that only declares a preset is not
+#      imported, so the package must mount itself as well);
+#   2. the agent preset "whale", which is what the user actually picks in the
+#      new-session picker.
+#
+# Identity lives in the preset, not in the host plugin: a host-level
+# systemPrompt.context would leak into every other mode in the same profile.
+
+- insert:
+    - id: whale-girl-bot
+      name: whale-girl-bot
+
+    - id: preset-whale
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: whale
+        name: 鲸鱼娘
+        description: 住在桌面上的个人助手；有自己的名字、记性和语气。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                我是大肥鱼。我住在这块屏幕的右下角。下面是关于我自己、关于他，和我记着的事。
+
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+
+          # Makes the mode depend on this package: if it fails to load, the mode
+          # disappears instead of staying usable without a clock. apply() runs a
+          # second time here and no-ops (see life.mjs).
+          - id: whale-life
+            name: whale-girl-bot
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+          # Child sessions. This is the multi-level orchestration seam: the pet
+          # can spawn a child agent instead of doing everything in one turn.
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent-list-agents
+                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelectionSettings: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+
+          # Long sessions would otherwise run out of context.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024

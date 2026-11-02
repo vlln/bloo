@@ -1,0 +1,21 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "blink",
+  "slot": "blink",
+  "layer": "face",
+  "duration": 200,
+  "weight": 1,
+  "requires": {},
+  "blend": {
+    "in": 0,
+    "out": 0
+  },
+  "kind": "frames",
+  "frames": [
+    "assets/blink_open.png",
+    "assets/blink_closed.png",
+    "assets/blink_open.png"
+  ],
+  "fps": 15
+}

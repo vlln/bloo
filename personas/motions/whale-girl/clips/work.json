@@ -1,0 +1,61 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "work",
+  "slot": "work",
+  "layer": "pose",
+  "duration": 3000,
+  "weight": 1,
+  "requires": {
+    "state": [
+      "busy"
+    ]
+  },
+  "blend": {
+    "in": 200,
+    "out": 200
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 6,
+      "to": 7.5,
+      "easing": "ease_in_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 7.5,
+      "to": 6,
+      "easing": "ease_in_out",
+      "at": 1500
+    },
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 1.2,
+      "to": 1.2,
+      "easing": "linear",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 0.985,
+      "to": 0.99,
+      "easing": "ease_in_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "scale",
+      "from": 0.99,
+      "to": 0.985,
+      "easing": "ease_in_out",
+      "at": 1500
+    }
+  ]
+}

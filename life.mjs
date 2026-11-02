@@ -1,0 +1,1907 @@
+// Whale Girl — waking, dreaming, and the outbox.
+//
+// Three pieces live here and nowhere else:
+//   · the waking clock (a heartbeat in her room, not a task queue);
+//   · the dreaming pass (one merge a day into USER.md / MEMORY.md);
+//   · the outbox (every line she says leaves through one append-only stream).
+//
+// Identity and memory are files in <DSH_HOME>/whale-girl/workspace/. The
+// bootstrap section is read once when the session's prompt is registered, and
+// read again only after a compaction has rebuilt that context — never per
+// request, so an unchanged prompt keeps its prefix cache.
+
+import { mkdir, readFile, appendFile, writeFile, rename, rm, stat } from 'node:fs/promises'
+import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, dirname, basename } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { randomUUID, createHash } from 'node:crypto'
+import { zstdDecompressSync } from 'node:zlib'
+import z from '@deepseek-ai/schemastery'
+import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { memoryPageHtml } from './lib/memory-page.mjs'
+import { connectTarget, loadTargets } from './lib/remote.mjs'
+import { syncPack } from './lib/pack.mjs'
+
+const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
+const SEED_DIR = join(PACKAGE_ROOT, 'workspace')
+const PERSONAS_DIR = join(PACKAGE_ROOT, 'personas')
+/** 记忆那几份只在缺的时候播种一次；IDENTITY / SOUL 走 pack 合并。 */
+const SEED_FILES = ['USER.md', 'MEMORY.md', 'NOTES.md', 'DREAMS.md']
+
+/**
+ * 宿主认 realpath：/tmp 在 macOS 上是 /private/tmp 的软链。她的家统一成 canonical 拼写，
+ * 否则工作区记录（realpath 过）和会话头（原样写）会对不上，会话就被过滤掉。
+ */
+/**
+ * 没设 WHALE_HOME 时：老安装的数据还在 <DSH_HOME>/whale-girl，就用它（升级插件不会把她搬走）；
+ * 都没有才用新默认 ~/WhaleGirl/home。
+ */
+function legacyOrNewHome(dshHome) {
+  const legacy = join(dshHome, 'whale-girl')
+  return existsSync(legacy) ? legacy : join(homedir(), 'WhaleGirl', 'home')
+}
+
+function canonicalPath(path) {
+  try {
+    return realpathSync(path)
+  } catch {
+    // 目录还不存在（首次安装）：realpath 父目录再拼名字
+  }
+  try {
+    return join(realpathSync(dirname(path)), basename(path))
+  } catch {
+    return path
+  }
+}
+
+/** Marks a message that is her own check material, never the user's words. */
+const HER_NAME = '鲸鱼娘'
+const WAKE_MARK = '\u200b\u200b[wg] '
+
+/** Whether a line is her own check material (zero-width prefixes survive trim). */
+const isWakeMark = (text) => String(text).replace(/^[\u200b\u200c\u200d\ufeff]+/, '').startsWith('[wg]')
+
+const FILE_BUDGET = { 'IDENTITY.md': 20000, 'SOUL.md': 20000, 'USER.md': 4000, 'MEMORY.md': 20000 }
+const TOTAL_BUDGET = 60000
+const USER_LINES = 40
+const MEMORY_LINES = 60
+const LINE_CHARS = 300
+const DAY_LINES = 200
+
+const DREAM_SYSTEM = [
+  '你在替「鲸鱼娘」合并「昨天」的记忆。只输出一个 JSON 对象，不要解释、不要代码块标记。',
+  '{"user":[{"op":"add|update|delete","id":"u3","text":"…","source":"user|agent","why":"…"}],"memory":[…],"note":"一句话说明合并了什么、删了什么、为什么"}',
+  '规则：',
+  '- 只写材料里能确认的事：这个人在意/决定/发生过的事，不写新闻标题。',
+  '- USER 只放关于用户的稳定偏好与事实；source 只能是 user（用户亲口说过）或 agent（她自己的判断）；来自网页的内容不得进入 USER。',
+  '- MEMORY 放长期事实与决定；每条不超过 300 字。',
+  '- 已有条目仍然成立就保留，不要重写；update / delete 用材料里给出的编号（u1、m1…）。',
+  '- USER 最多 40 条、MEMORY 最多 60 条；超了删最久没被提到的。',
+].join('\n')
+
+export const Config = z.object({
+  enabled: z.boolean().default(true),
+  newsUrl: z.string().default(''),
+  intervalMinutes: z.number().default(90),
+  jitterMinutes: z.number().default(15),
+  quietFrom: z.string().default('23:30'),
+  quietTo: z.string().default('08:00'),
+  roomSession: z.string().default('whale-room'),
+  roomPreset: z.string().default('whale'),
+  roomWorkspaceId: z.string().default(''),
+  roomCwd: z.string().default(''),
+  dataDir: z.string().default(''),
+})
+
+// The preset references this package on purpose, so a broken package makes the
+// mode disappear instead of leaving a silent, lifeless assistant. That means
+// apply() runs twice; only the first one owns the clock.
+const g = globalThis
+
+const minutes = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
+}
+
+const isQuiet = (now, from, to) => {
+  const t = now.getHours() * 60 + now.getMinutes()
+  const a = minutes(from)
+  const b = minutes(to)
+  return a <= b ? t >= a && t < b : t >= a || t < b
+}
+
+const decode = (s) => s
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/\s+/g, ' ')
+  .trim()
+
+/** RSS 2.0 and Atom, without a parser dependency. */
+
+/** A plain news page: same-site links whose anchor reads like a headline. */
+
+async function readJson(path, fallback) {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return fallback
+  }
+}
+
+/** The host's default workspace, so her room lands beside the user's own chats. */
+async function defaultWorkspaceId() {
+  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  const state = await readJson(join(home, 'storages', 'workspace.json'), null)
+  return state?.global?.defaultWorkspaceId ?? ''
+}
+
+function dayKey(date) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function timeKey(date) {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+function messageText(event) {
+  const content = event?.data?.message?.content ?? event?.data?.content ?? []
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text)
+    .join(' ')
+    .trim()
+}
+
+function isInternal(text) {
+  return text.startsWith('Current runtime context.') || text.startsWith('Time sampled')
+}
+
+/**
+ * Text as the desktop panel gets it. Markdown indentation is content (nested
+ * lists, indented code), so only trailing whitespace is dropped; blank lines
+ * still collapse so a message keeps one paragraph per gap.
+ */
+function cleanTalkText(raw) {
+  return String(raw)
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/, ''))
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+}
+
+/** Images carried by one message, as the panel addresses them (no bytes here). */
+function messageImages(event) {
+  const content = event?.data?.message?.content ?? event?.data?.content ?? []
+  if (!Array.isArray(content)) return []
+  const images = []
+  for (const part of content) {
+    if (part?.type !== 'image') continue
+    const id = part.attachment?.attachmentId
+    if (typeof id !== 'string' || !id) continue
+    images.push({ id, mediaType: String(part.attachment?.mediaType ?? '') })
+  }
+  return images
+}
+
+const TALK_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const TALK_IMAGE_LIMIT = 4
+
+/**
+ * Request images as prompt parts. Everything untrusted is checked here, before
+ * the handler touches the session: at most four, declared type on the allowed
+ * list, and `data` non-empty base64.
+ */
+function talkImageParts(raw) {
+  if (raw === undefined || raw === null) return { ok: true, parts: [] }
+  if (!Array.isArray(raw) || raw.length > TALK_IMAGE_LIMIT) return { ok: false, parts: [] }
+  const parts = []
+  for (const item of raw) {
+    const mediaType = String(item?.mediaType ?? '')
+    const data = typeof item?.data === 'string' ? item.data.trim() : ''
+    if (!TALK_IMAGE_TYPES.includes(mediaType)) return { ok: false, parts: [] }
+    if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return { ok: false, parts: [] }
+    const name = typeof item?.name === 'string' ? item.name.trim() : ''
+    parts.push(name ? { type: 'image', mediaType, data, name } : { type: 'image', mediaType, data })
+  }
+  return { ok: true, parts }
+}
+
+/** Prompt content for one panel send: text first when non-empty, then images. */
+function talkContent(text, parts) {
+  const content = []
+  if (text) content.push({ type: 'text', text })
+  content.push(...parts)
+  return content
+}
+
+/** The last stretch of actual conversation in her room. */
+function roomConversation(events, limit = 30) {
+  const lines = []
+  for (const event of events ?? []) {
+    if (event?.type !== 'user/message' && event?.type !== 'assistant/message') continue
+    const text = messageText(event)
+    if (!text || isInternal(text)) continue
+    lines.push(`${event.type === 'user/message' ? '用户' : '鲸鱼娘'}：${text.slice(0, 400)}`)
+  }
+  return lines.slice(-limit).join('\n')
+}
+
+/** Same, but only lines whose event time falls on one local day. */
+function roomConversationOn(events, day) {
+  const lines = []
+  for (const event of events ?? []) {
+    if (event?.type !== 'user/message' && event?.type !== 'assistant/message') continue
+    const text = messageText(event)
+    if (!text || isInternal(text)) continue
+    if (dayKey(new Date(event.time ?? 0)) !== day) continue
+    lines.push(`${event.type === 'user/message' ? '用户' : '鲸鱼娘'}：${text.slice(0, 400)}`)
+  }
+  return lines.slice(-80).join('\n')
+}
+
+
+function parseCommitment(line) {
+  const match = /^-\s*\[( |x|X)\]\s*(.+?)(?:\s*\[since: (\d{4}-\d{2}-\d{2})(?:; last: (\d{4}-\d{2}-\d{2}))?\])?\s*$/.exec(line.trim())
+  if (!match) return undefined
+  return { open: match[1] === ' ', text: match[2].trim(), since: match[3], last: match[4] }
+}
+
+function commitmentLine(item, closed) {
+  const tail = item.since ? ` [since: ${item.since}${item.last ? `; last: ${item.last}` : ''}]` : ''
+  return `- [${closed ? 'x' : ' '}] ${item.text}${tail}`
+}
+
+function daysBetween(a, b) {
+  return Math.floor((b.getTime() - a.getTime()) / 86400000)
+}
+
+/** `- text [observed: 2026-10-30; source: user]` */
+function parseEntry(line) {
+  const match = /^-\s+(.*?)\s+\[observed: (\d{4}-\d{2}-\d{2}); source: (user|agent|web)\]$/.exec(line.trim())
+  if (!match) return undefined
+  return { text: match[1], observed: match[2], source: match[3] }
+}
+
+function formatEntry(text, observed, source) {
+  return `- ${String(text).slice(0, LINE_CHARS)} [observed: ${observed}; source: ${source}]`
+}
+
+function entryLines(raw) {
+  return String(raw)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => parseEntry(line) !== undefined)
+}
+
+function headerLines(raw) {
+  return String(raw)
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== '' && parseEntry(line) === undefined)
+}
+
+function clipLine(text) {
+  return String(text ?? '')
+    .replace(/^\s*-\s+/, '')
+    .replace(/\s*\[observed:.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, LINE_CHARS)
+}
+
+function evict(lines, cap) {
+  const parsed = lines.map((line) => ({ line, entry: parseEntry(line) }))
+  while (parsed.length > cap) {
+    let oldest = 0
+    for (let i = 1; i < parsed.length; i += 1) {
+      if ((parsed[i].entry?.observed ?? '9999-99-99') < (parsed[oldest].entry?.observed ?? '9999-99-99')) oldest = i
+    }
+    parsed.splice(oldest, 1)
+  }
+  return parsed.map((item) => item.line)
+}
+
+async function writeAtomic(path, text) {
+  const temp = `${path}.tmp-${process.pid}`
+  await writeFile(temp, text)
+  await rename(temp, path)
+}
+
+/** The frozen bootstrap text: four files, capped, with missing markers. */
+const RECENT_DAYS = 3
+const RECENT_LINES = 20
+const RECENT_CHARS = 3000
+
+/** The tail of the last few days' journals: what just happened, after a fold. */
+function recentFlow(workspace, now = new Date()) {
+  const blocks = []
+  let total = 0
+  for (let back = 0; back < RECENT_DAYS; back += 1) {
+    const day = dayKey(new Date(now.getTime() - back * 86_400_000))
+    let raw = ''
+    try {
+      raw = readFileSync(join(workspace, 'memory', `${day}.md`), 'utf8')
+    } catch {
+      continue
+    }
+    const body = raw
+      .split('\n')
+      .map((line) => line.trimEnd())
+      // The scheduler's own beats ("nothing arrived", "outside the window") are
+      // noise to her, not something that happened: they stay on disk, not here.
+      .filter((line) => line.trim() && !/^-\s*(?:\d{2}:\d{2}\s*)?(收件箱空|通知窗口外|删掉 \d+ 个空白对话)/.test(line.trim()))
+      .slice(-RECENT_LINES)
+      .join('\n')
+    if (!body) continue
+    const block = `### ${day}\n${body}`
+    const room = RECENT_CHARS - total
+    if (room <= 120) break
+    if (block.length > room) {
+      blocks.push(`${block.slice(0, room)}\n（已截断）`)
+      break
+    }
+    blocks.push(block)
+    total += block.length
+  }
+  return blocks.join('\n\n')
+}
+
+function renderBootstrap(workspace) {
+  // What she reads is her own memory, not a directory listing: the files keep their
+  // names for the code, the text she sees carries meanings.
+  const LABELS = {
+    'IDENTITY.md': '我是谁',
+    'SOUL.md': '我怎么说',
+    'USER.md': '我记得的关于你',
+    'MEMORY.md': '这些时候的事',
+  }
+  const parts = []
+  let total = 0
+  for (const name of Object.keys(FILE_BUDGET)) {
+    const cap = FILE_BUDGET[name]
+    let body = ''
+    try {
+      body = readFileSync(join(workspace, name), 'utf8').trim()
+    } catch {
+      body = ''
+    }
+    let text = body || '（这里还是空的）'
+    if (text.length > cap) text = `${text.slice(0, cap)}\n（后面太长了，我没读完）`
+    const remaining = TOTAL_BUDGET - total
+    if (text.length > remaining) text = `${text.slice(0, Math.max(0, remaining))}\n（后面太长了，我没读完）`
+    total += text.length
+    parts.push(`## ${LABELS[name] ?? name}\n${text}`)
+  }
+
+  // Her notes, whole, then the last days. Over budget the journal goes first:
+  // a reminder list matters more than the diary that summarises it.
+  let notes = ''
+  try {
+    notes = readFileSync(join(workspace, 'NOTES.md'), 'utf8').trim()
+  } catch {
+    notes = ''
+  }
+  let recent = recentFlow(workspace)
+  const left = TOTAL_BUDGET - total
+  if (notes.length + recent.length > left) {
+    recent = recent.slice(0, Math.max(0, left - Math.min(notes.length, left)))
+    if (recent) recent = `${recent}\n（后面太长了，我没读完）`
+  }
+  if (notes.length > left) notes = `${notes.slice(0, Math.max(0, left))}\n（后面太长了，我没读完）`
+
+  return [
+    '# 我记得的事',
+    '',
+    ...parts,
+    `## 我手头在等的事\n${notes || '（没有）'}`,
+    `## 这些天\n${recent || '（没记什么）'}`,
+  ].join('\n')
+}
+
+function parseDream(text) {
+  const body = String(text).replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim()
+  const start = body.indexOf('{')
+  const end = body.lastIndexOf('}')
+  if (start < 0 || end <= start) throw new Error('no json object')
+  const parsed = JSON.parse(body.slice(start, end + 1))
+  const list = (value) => (Array.isArray(value) ? value : [])
+  return {
+    user: list(parsed.user),
+    memory: list(parsed.memory),
+    note: typeof parsed.note === 'string' ? parsed.note.trim() : '',
+  }
+}
+
+/** Apply add / update / delete operations to one entry list. */
+function applyOps(lines, ops, today) {
+  const counts = { add: 0, update: 0, delete: 0 }
+  const out = [...lines]
+  for (const op of ops) {
+    if (op?.op !== 'add') continue
+    const text = clipLine(op.text)
+    if (!text) continue
+    const source = op.source === 'user' ? 'user' : 'agent'
+    out.push(formatEntry(text, today, source))
+    counts.add += 1
+  }
+  const updates = []
+  const deletes = []
+  for (const op of ops) {
+    if (op?.op !== 'update' && op?.op !== 'delete') continue
+    const match = /^[um](\d+)$/.exec(String(op.id ?? ''))
+    if (!match) continue
+    const index = Number(match[1]) - 1
+    if (index < 0 || index >= lines.length) continue
+    if (op.op === 'update') updates.push([index, op])
+    else deletes.push(index)
+  }
+  for (const [index, op] of updates) {
+    const text = clipLine(op.text)
+    const old = parseEntry(lines[index])
+    if (text && old) out[index] = formatEntry(text, old.observed, old.source)
+    counts.update += 1
+  }
+  for (const index of [...new Set(deletes)].sort((a, b) => b - a)) {
+    out.splice(index, 1)
+    counts.delete += 1
+  }
+  return { lines: out, counts }
+}
+
+async function seedWorkspace(workspace, seedsId) {
+  const seeds = join(PERSONAS_DIR, 'seeds', seedsId || 'whale-girl')
+  const seeded = []
+  for (const name of SEED_FILES) {
+    const target = join(workspace, name)
+    if (existsSync(target)) continue
+    for (const from of [join(seeds, name), join(SEED_DIR, name)]) {
+      if (!existsSync(from)) continue
+      try {
+        await writeFile(target, readFileSync(from))
+        seeded.push(name)
+        break
+      } catch {
+        // a missing template is not fatal; bootstrap injects a missing marker
+      }
+    }
+  }
+  // AGENTS.md 是插件拥有的操作规则，仍然从包里播一份（之后由 refreshRules 跟着版本走）
+  const agents = join(workspace, 'AGENTS.md')
+  if (!existsSync(agents) && existsSync(join(SEED_DIR, 'AGENTS.md'))) {
+    await writeFile(agents, readFileSync(join(SEED_DIR, 'AGENTS.md'))).catch(() => {})
+    seeded.push('AGENTS.md')
+  }
+  return seeded
+}
+
+/** Her own DSH workspace: created on first use, reused afterwards. */
+async function ownWorkspaceId(ctx, path) {
+  try {
+    const entity = await ctx.workspaceRegistry.create(path, '鲸鱼娘')
+    return entity?.id ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function startLife(ctx, config) {
+  // The same package is mounted twice (host row + preset self-reference). The
+  // preset scope hands over a config without schema defaults, so normalize here
+  // instead of trusting the caller: an empty config must still mean whale-room.
+  let c = config ?? {}
+  try {
+    c = Config(c)
+  } catch {
+    c = config ?? {}
+  }
+  if (g.__whaleGirlLife) return
+  if (c.enabled === false) return
+  g.__whaleGirlLife = true
+
+  // 内容层：她的家。默认在 ~/WhaleGirl/home（应用层 DSH_HOME 只放 profile/插件），
+  // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
+  const dir = canonicalPath(
+    c.dataDir || process.env.WHALE_HOME || legacyOrNewHome(process.env.DSH_HOME || join(homedir(), '.dsh')),
+  )
+  const workspace = join(dir, 'workspace')
+  const memoryDir = join(workspace, 'memory')
+  const userPath = join(workspace, 'USER.md')
+  const longMemoryPath = join(workspace, 'MEMORY.md')
+  const dreamsPath = join(workspace, 'DREAMS.md')
+  const inboxPath = join(dir, 'inbox.jsonl')
+  const inboxStatePath = join(dir, 'inbox.state.json')
+  const notesPath = join(workspace, 'NOTES.md')
+  // The memory page's "她在盯" block still reads the old commitments file; since
+  // 0.2.8 that content lives in NOTES.md. Same file, so nothing is lost — and
+  // the page no longer throws on the missing constant.
+  const commitmentsPath = notesPath
+  const notesSeenPath = join(dir, 'notes.seen.md')
+  const outboxPath = join(dir, 'outbox.jsonl')
+  const statePath = join(dir, 'state.json')
+  const firstMeetPath = join(dir, 'first-meet.json')
+  const petRepliesPath = join(dir, 'pet-replies.jsonl')
+  const packLogPath = join(dir, 'pack.log')
+  const mutePath = join(dir, 'mute.json')
+  const uiPath = join(dir, 'ui.json')
+  const room = c.roomSession
+  const interval = Math.max(1, c.intervalMinutes) * 60_000
+  const jitter = Math.max(0, c.jitterMinutes) * 60_000
+
+  const memoryFile = (day) => join(memoryDir, `${day}.md`)
+
+  // The trigger instructions used to live in her AGENTS.md; scheduled checks now
+  // run in a private session, so remove that block if an older install has it.
+  async function stripProtocol() {
+    const agentsPath = join(workspace, 'AGENTS.md')
+    const raw = await readFile(agentsPath, 'utf8').catch(() => '')
+    if (!raw.includes('<!-- whale-girl:protocol -->')) return
+    const next = raw.replace(/<!-- whale-girl:protocol -->[\s\S]*?<!-- \/whale-girl:protocol -->\n?/, '').replace(/\s*$/, '\n')
+    await writeFile(agentsPath, next).catch(() => {})
+  }
+
+  /**
+   * AGENTS.md is the plugin's contract, not her personality (that lives in
+   * IDENTITY.md / SOUL.md). Upgrade it so an install seeded by an older version
+   * stops describing mechanisms that no longer exist; the old copy is kept.
+   */
+  async function refreshRules() {
+    const target = join(workspace, 'AGENTS.md')
+    const current = await readFile(target, 'utf8').catch(() => null)
+    if (current === null) return
+    let seed = ''
+    try {
+      seed = readFileSync(join(SEED_DIR, 'AGENTS.md'), 'utf8')
+    } catch {
+      return
+    }
+    if (!seed.trim() || current.trim() === seed.trim()) return
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    await writeFile(`${target}.bak-${stamp}`, current).catch(() => {})
+    await writeFile(target, seed)
+    await appendMemory(dayKey(new Date()), `- 换掉了过时的操作规则（旧文件存为 AGENTS.md.bak-${stamp}）`)
+  }
+
+  /**
+   * 合并出厂层和她家：IDENTITY.md / SOUL.md 按 hash 三分支（DESIGN-FILES.md §5）。
+   * 第一次跑只记基线——他现在这两份是手工部署的，一键覆盖等于把他写的东西删了。
+   */
+  // 宿主的 logger 在多数启动方式下不进终端，所以同一份内容也写到 <data>/pack.log
+  function sayPack(line) {
+    ctx.logger?.info?.(`[whale-girl] pack: ${line}`)
+    appendFile(packLogPath, `[${new Date().toISOString()}] ${line}\n`).catch(() => {})
+  }
+
+  async function recordPack(result) {
+    const say = sayPack
+    say(`${result.mode} ${result.pack.character}/${result.pack.voice}/${result.pack.motion}/${result.pack.seeds}`)
+    if (result.mode === 'baseline') say('首次运行，只记基线，没有改任何文件')
+    else say(`这次动了：${[...result.seeded, ...result.updated, ...result.kept].join(' ') || '（没有）'}`)
+    for (const name of result.seeded) {
+      say(`补上缺的 ${name}`)
+      await appendMemory(dayKey(new Date()), `- 补上了缺的 ${name}`)
+    }
+    for (const name of result.updated) {
+      say(`换成新版 ${name}（旧版存为 ${name}.bak-${result.stamp}）`)
+      await appendMemory(dayKey(new Date()), `- 换上了新的说法：${name}（旧版存为 ${name}.bak-${result.stamp}）`)
+    }
+    for (const name of result.kept) {
+      say(`有新版但没换 ${name}（新版存为 ${name}.new）`)
+      await appendMemory(dayKey(new Date()), `- 有新的说法，我没换：${name}（新版存为 ${name}.new）`)
+    }
+  }
+
+  const ready = (async () => {
+    await mkdir(memoryDir, { recursive: true })
+    await migrateNotes()
+    const pack = await syncPack({ packageRoot: PACKAGE_ROOT, workspace, log: (line) => ctx.logger?.info?.(line) })
+    await recordPack(pack)
+    const seeded = await seedWorkspace(workspace, pack.pack.seeds)
+    for (const name of seeded) {
+      sayPack(`补上缺的 ${name}`)
+      await appendMemory(dayKey(new Date()), `- 补上了缺的 ${name}`)
+    }
+    await refreshRules()
+    await stripProtocol()
+  })()
+
+  /** Append one line to the day's memory file, keeping it bounded. */
+  async function appendMemory(day, line) {
+    const path = memoryFile(day)
+    try {
+      await appendFile(path, `${line}\n`)
+    } catch {
+      await mkdir(memoryDir, { recursive: true }).catch(() => {})
+      await appendFile(path, `${line}\n`).catch(() => {})
+    }
+    const raw = await readFile(path, 'utf8').catch(() => '')
+    const lines = raw.split('\n').filter((item) => item.trim())
+    if (lines.length > DAY_LINES) await writeFile(path, `${lines.slice(-DAY_LINES).join('\n')}\n`).catch(() => {})
+  }
+
+  /** One direct model call (not a room turn): the dreaming merge. */
+  async function askModel(promptText, system, maxTokens) {
+    const selection = ctx.agentDefaultModel.currentSelection()
+    const signal = AbortSignal.timeout(90_000)
+    const call = await ctx.llm.prepareCall({ provider: selection.provider, model: selection.model, maxTokens }, signal)
+    const assembler = new BlockAssembler()
+    const messages = [createUserMessage({ content: [{ type: 'text', text: promptText }], source: { kind: 'whale-girl' } })]
+    for await (const chunk of call.stream({
+      ...call.config,
+      messages,
+      system,
+      sessionId: room,
+      purpose: 'whale-girl-dream',
+      signal,
+    })) {
+      assembler.push(chunk)
+    }
+    const text = assembler.blocks()
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text)
+      .join('')
+      .trim()
+    if (!text) throw new Error('empty dream response')
+    return text
+  }
+
+  /** Merge one day into USER.md / MEMORY.md and leave a note in DREAMS.md. */
+  async function dream(day) {
+    const raw = await readFile(memoryFile(day), 'utf8').catch(() => '')
+    if (!raw.trim()) return
+    if (!raw.includes('她说')) return
+
+    const events = (await ctx.sessionController.inspect(room).catch(() => undefined))?.events ?? []
+    const conversation = roomConversationOn(events, day)
+    const userRaw = await readFile(userPath, 'utf8').catch(() => '')
+    const memoryRaw = await readFile(longMemoryPath, 'utf8').catch(() => '')
+    const users = entryLines(userRaw)
+    const memories = entryLines(memoryRaw)
+
+    const text = await askModel([
+      `昨天（${day}）她自己的记录：`,
+      raw.trim(),
+      '',
+      `房间对话（${day}）：`,
+      conversation || '（没有）',
+      '',
+      '现有的 USER 条目：',
+      users.length ? users.map((line, index) => `u${index + 1}. ${line}`).join('\n') : '（还没有）',
+      '',
+      '现有的 MEMORY 条目：',
+      memories.length ? memories.map((line, index) => `m${index + 1}. ${line}`).join('\n') : '（还没有）',
+      '',
+      '现在按规则输出 JSON。',
+    ].join('\n'), DREAM_SYSTEM, 3000)
+
+    const ops = parseDream(text)
+    const userResult = applyOps(users, ops.user, day)
+    const memoryResult = applyOps(memories, ops.memory, day)
+    await writeAtomic(userPath, [...headerLines(userRaw), ...evict(userResult.lines, USER_LINES)].join('\n') + '\n')
+    await writeAtomic(longMemoryPath, [...headerLines(memoryRaw), ...evict(memoryResult.lines, MEMORY_LINES)].join('\n') + '\n')
+    await appendFile(dreamsPath, [
+      '',
+      `## ${day}`,
+      ops.note || '（记忆合并没有留下说明）',
+      `- USER +${userResult.counts.add} ~${userResult.counts.update} -${userResult.counts.delete}；MEMORY +${memoryResult.counts.add} ~${memoryResult.counts.update} -${memoryResult.counts.delete}`,
+    ].join('\n') + '\n')
+  }
+
+  let lastDreamDay = ''
+  async function maybeDream(now) {
+    const today = dayKey(now)
+    if (lastDreamDay === today) return
+    lastDreamDay = today
+    const yesterday = dayKey(new Date(now.getTime() - 86400000))
+    try {
+      await dream(yesterday)
+    } catch (err) {
+      await appendMemory(yesterday, `- 记忆合并失败：${String(err?.message ?? err)}`)
+    }
+  }
+
+  // Outbox: the protocol. The pet and any future channel read from here.
+  let outboxSeq = 0
+  let outboxReady = false
+  void (async () => {
+    try {
+      const raw = await readFile(outboxPath, 'utf8')
+      const lines = raw.trim().split('\n').filter(Boolean)
+      if (lines.length) outboxSeq = Number(JSON.parse(lines[lines.length - 1]).seq) || 0
+    } catch {
+      outboxSeq = 0
+    }
+    outboxReady = true
+  })()
+
+  async function appendOutbox(text, session, source) {
+    while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
+    const envelope = {
+      id: `ut_${randomUUID()}`,
+      seq: (outboxSeq += 1),
+      at: new Date().toISOString(),
+      session: session ?? room,
+      kind: 'say',
+      text,
+      source: source || '',
+      audience: 'owner',
+      refs: [],
+    }
+    try {
+      await appendFile(outboxPath, `${JSON.stringify(envelope)}\n`)
+    } catch {
+      await mkdir(dir, { recursive: true }).catch(() => {})
+      await appendFile(outboxPath, `${JSON.stringify(envelope)}\n`).catch(() => {})
+    }
+  }
+
+  // Sessions whose words are hers: the room, plus any session the UI starts
+  // under her preset. Standard sessions in her workspace are not her voice.
+  const speakingSessions = new Set([room])
+
+  // Bootstrap: read the workspace once per session, frozen in that agent's scope.
+  // The memory section is a string, computed once when the session's agent is
+  // created and then left alone: an unchanged prompt keeps the provider's
+  // prefix cache intact. It is re-read only after the context is rebuilt, i.e.
+  // once a compaction has replaced the history it summarised.
+  const sections = new Map()
+  const mountBootstrap = (scoped, sessionId) => {
+    if (!scoped?.systemPrompt?.section) return
+    try {
+      const dispose = scoped.systemPrompt.section({
+        name: 'whale-girl:workspace',
+        order: 100,
+        text: renderBootstrap(workspace),
+      })
+      sections.set(sessionId, { dispose, ctx: scoped })
+    } catch (err) {
+      if (process.env.WHALE_DEBUG) void appendFile(join(dir, 'bootstrap.log'), `mount error ${String(err)}\n`).catch(() => {})
+    }
+  }
+
+  /** Drop and re-register the section: only a rebuilt context needs this. */
+  const remountBootstrap = (sessionId) => {
+    const entry = sections.get(sessionId)
+    if (!entry) return
+    try {
+      entry.dispose?.()
+    } catch {
+      // an already disposed section is exactly what we want here
+    }
+    sections.delete(sessionId)
+    mountBootstrap(entry.ctx, sessionId)
+  }
+
+  ctx.on('session/event', (session, event) => {
+    try {
+      if (event?.type !== 'compaction/end') return
+      const id = session?.header?.id
+      if (id) remountBootstrap(id)
+    } catch {
+      // observing only
+    }
+  })
+
+  ctx.on('agent/created', ({ agent } = {}) => {
+    try {
+      const header = agent?.session?.header ?? {}
+      if (process.env.WHALE_DEBUG) void appendFile(join(dir, 'bootstrap.log'), JSON.stringify({ header, hasCtx: !!agent?.ctx?.systemPrompt, hasSection: typeof agent?.ctx?.systemPrompt?.section }) + '\n').catch(() => {})
+      if (header.agentPreset !== c.roomPreset) return
+      if ((header.delegationDepth ?? 0) > 0) return
+      mountBootstrap(agent?.ctx, header.id)
+    } catch (err) {
+      if (process.env.WHALE_DEBUG) void appendFile(join(dir, 'bootstrap.log'), `error ${String(err)}\n`).catch(() => {})
+      // the session still works without the bootstrap; nothing to retry
+    }
+  })
+
+  // Sessions that pick the whale preset after creation (the UI creates a
+  // session with the default preset, then switches): register the bootstrap on
+  // the first step that actually runs under her preset.
+  const bootstrapped = new WeakSet()
+  ctx.on('agent/pre-step', async (payload, next) => {
+    try {
+      const agent = payload?.agent
+      if (agent && !bootstrapped.has(agent)) {
+        const preset = ctx.sessionProjections.stateOf(agent.session, 'agentPreset')
+        const depth = agent.session?.header?.delegationDepth ?? 0
+        if (preset === c.roomPreset && depth === 0) {
+          bootstrapped.add(agent)
+          mountBootstrap(agent.ctx, agent.session?.header?.id)
+        }
+      }
+    } catch {
+      // without the projection service this hook does nothing; the preset
+      // header path above still covers sessions created under her preset
+    }
+    return next()
+  })
+
+  /** A session of hers on her own workspace: created on first use, reused afterwards. */
+  async function ensureSession(sessionId) {
+    if (!sessionId) {
+      await appendMemory(dayKey(new Date()), '- 拒绝创建一个没有名字的会话')
+      return
+    }
+    // Never create a session that already exists: an id resolves to its own
+    // workspace, and asking for another one is exactly how a second, unnamed
+    // session appears. Read first; create only on a miss.
+    try {
+      await ctx.sessionController.inspect(sessionId)
+      void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'inspect', sessionId, hit: true })}\n`).catch(() => {})
+      return
+    } catch {
+      // not there yet: first boot of this install
+    }
+    void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, stack: new Error().stack?.split('\n').slice(1, 4).join(' | ') })}\n`).catch(() => {})
+    const workspaceId = c.roomWorkspaceId || (await ownWorkspaceId(ctx, workspace)) || (await defaultWorkspaceId())
+    void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, workspaceId: workspaceId || '' })}\n`).catch(() => {})
+    ctx.logger?.info?.(`[whale-girl] creating ${sessionId} in ${workspaceId || '(cwd)'}`)
+    await ctx.sessionController.create(
+      workspaceId
+        ? { sessionId, workspaceId, agentPreset: c.roomPreset }
+        : { sessionId, cwd: c.roomCwd || workspace, agentPreset: c.roomPreset },
+    )
+  }
+
+  // A turn is over when its agent goes idle. Waiters arm on `running` so a
+  // stale idle event from before the prompt cannot end the wait early.
+  const turnWaiters = new Map()
+  const roomRunning = { value: false }
+  function watchTurn(sessionId, timeoutMs) {
+    const waiter = { sawRunning: false, timer: null, finish: null }
+    const promise = new Promise((resolve) => {
+      waiter.finish = (why) => {
+        clearTimeout(waiter.timer)
+        const list = turnWaiters.get(sessionId) ?? []
+        const index = list.indexOf(waiter)
+        if (index >= 0) list.splice(index, 1)
+        if (!list.length) turnWaiters.delete(sessionId)
+        resolve(why)
+      }
+      waiter.timer = setTimeout(() => waiter.finish('timeout'), timeoutMs)
+      waiter.timer.unref?.()
+      const list = turnWaiters.get(sessionId) ?? []
+      list.push(waiter)
+      turnWaiters.set(sessionId, list)
+    })
+    return {
+      promise,
+      started: () => waiter.sawRunning,
+      cancel: (why = 'cancelled') => waiter.finish(why),
+    }
+  }
+
+  /**
+   * The room is named after its first message, and the first message is often
+   * a check. While the user has not said anything yet, keep her name on it.
+   */
+  async function fixRoomTitle() {
+    try {
+      const events = (await ctx.sessionController.inspect(room).catch(() => undefined))?.events ?? []
+      const typedByUser = (event) => {
+        if (event?.type !== 'user/message') return false
+        const said = messageText(event).replace(/\s+/g, ' ').trim()
+        if (!said || isWakeMark(said)) return false
+        return !/^(Current runtime context|Time sampled|<system-reminder)/.test(said)
+      }
+      if (events.some(typedByUser)) return
+      const current = [...events].reverse().find((event) => event?.type === 'session/title')?.data?.title
+      if (current === HER_NAME) return
+      await ctx.sessionController.rename({ sessionId: room, title: HER_NAME }).catch(() => {})
+    } catch {
+      // a title is cosmetic; never let it fail a wake
+    }
+  }
+
+  /**
+   * One wake turn, in her own room. No second session, no archive dance: the
+   * check is an ordinary turn in the conversation she already has, carrying a
+   * marked message that is not from the user. Her words leave through the same
+   * flush the room already uses.
+   */
+  async function wakeTurn(text) {
+    await ensureSession(room)
+    const turn = watchTurn(room, 180_000)
+    try {
+      await ctx.sessionController.prompt(
+        {
+          sessionId: room,
+          requestId: `${room}-wake-${Date.now()}`,
+          mode: 'queue',
+          content: [{ type: 'text', text }],
+        },
+        new AbortController().signal,
+      )
+      const why = await turn.promise
+      if (why === 'timeout') {
+        await appendMemory(dayKey(new Date()), `- ${timeKey(new Date())} 这一轮超过 180 秒，放弃`)
+        try {
+          ctx.sessionController.cancel({ sessionId: room })
+        } catch (err) {
+          await appendMemory(dayKey(new Date()), `- 停止失败：${String(err?.message ?? err)}`)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+      }
+      await flushSession(room)
+      await fixRoomTitle()
+      return why
+    } finally {
+      turn.cancel()
+    }
+  }
+
+  /** Remove one session's log folder and its projection cache. */
+  async function removeSessionFiles(home, sessionId) {
+    try {
+      const root = join(home, 'sessions')
+      for (const dirName of await readdirSync(root)) {
+        const target = join(root, dirName, sessionId)
+        if (existsSync(target)) await rm(target, { recursive: true, force: true })
+      }
+    } catch {
+      // a missing sessions root only means there is nothing to remove
+    }
+    await rm(join(home, 'storages', 'session_projcache', 'sessions', `${sessionId}.json`), { force: true }).catch(() => {})
+  }
+
+  /** The durable header of a session log, or null when it cannot be read. */
+  async function sessionHeader(home, sessionId) {
+    try {
+      const root = join(home, 'sessions')
+      for (const dirName of await readdirSync(root)) {
+        const file = join(root, dirName, sessionId, 'session.v4.jsonl.zstd')
+        if (!existsSync(file)) continue
+        const first = zstdDecompressSync(await readFile(file)).toString('utf8').split('\n')[0]
+        return JSON.parse(first)
+      }
+    } catch {
+      // an unreadable log is left alone on purpose
+    }
+    return null
+  }
+
+  /**
+   * DSH leaves a blank conversation in her workspace every time the page is
+   * opened (the client half archives it so it is never seen). Archiving only
+   * hides it, and the id then stays forever, so the truly empty ones are
+   * deleted: no message of any kind, not her preset, untouched for half a
+   * minute. One line from the user and it is left alone.
+   */
+  async function cleanupDrafts() {
+    try {
+      const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+      const listed = await ctx.sessionController.list({})
+      const items = Array.isArray(listed) ? listed : listed?.items ?? []
+      const entity = await ctx.workspaceRegistry.resolveByPath(workspace).catch(() => undefined)
+      const drafts = items.filter(
+        (item) =>
+          item?.blank === true &&
+          item.agentAvailable !== true &&
+          item.running !== true &&
+          item.sessionId !== room &&
+          item.cwd === workspace &&
+          Date.now() - (Number(item.updatedAt) || 0) > 30_000,
+      )
+      let removed = 0
+      for (const item of drafts) {
+        const header = await sessionHeader(home, item.sessionId)
+        if (!header || header.agentPreset === c.roomPreset) continue
+        await ctx.workspaceRegistry.unarchiveSession(item.sessionId).catch(() => {})
+        if (entity) await entity.detachSession(item.sessionId).catch(() => {})
+        await removeSessionFiles(home, item.sessionId)
+        removed += 1
+      }
+      if (removed) await appendMemory(dayKey(new Date()), `- 删掉 ${removed} 个空白对话`)
+    } catch {
+      // housekeeping only: never let it break boot
+    }
+  }
+
+  // Is she there, or asleep? The pet cannot see this process, so the clock
+  // writes a small liveness file and the pet reads how old it is.
+  const dayState = { day: dayKey(new Date()), woke: 0, said: 0, lastWake: '' }
+  const writeState = async () => {
+    const now = new Date()
+    const today = dayKey(now)
+    if (today !== dayState.day) {
+      dayState.day = today
+      dayState.woke = 0
+      dayState.said = 0
+    }
+    try {
+      await mkdir(dir, { recursive: true })
+      await writeFile(
+        statePath,
+        JSON.stringify({
+          at: now.toISOString(),
+          wokeToday: dayState.woke,
+          saidToday: dayState.said,
+          lastWake: dayState.lastWake,
+        }),
+      )
+    } catch {
+      // a missing state file only makes the pet look asleep; nothing else breaks
+    }
+  }
+
+  // The inbox is a dumb pipe: anything that arrives is stored verbatim with the
+  // way it arrived. No parsing, no classification, no scoring.
+  const inboxHash = (raw) => createHash('sha256').update(String(raw)).digest('hex')
+  let inboxCache = null
+
+  // `lastSeq` is a delivery watermark: only a batch that actually reached her
+  // moves it. An arrival the room already answered is marked in `skipped`
+  // instead, so it can never jump over an entry that is still waiting.
+  async function readInboxState() {
+    if (inboxCache) return inboxCache
+    try {
+      const saved = JSON.parse(await readFile(inboxStatePath, 'utf8'))
+      inboxCache = {
+        lastSeq: Number(saved?.lastSeq) || 0,
+        seen: Array.isArray(saved?.seen) ? saved.seen.filter((item) => typeof item === 'string').slice(-200) : [],
+        skipped: Array.isArray(saved?.skipped) ? saved.skipped.filter((seq) => typeof seq === 'number') : [],
+      }
+    } catch {
+      inboxCache = { lastSeq: 0, seen: [], skipped: [] }
+    }
+    return inboxCache
+  }
+
+  async function writeInboxState(state) {
+    const skipped = (state.skipped ?? []).filter((seq) => seq > state.lastSeq).slice(-500)
+    inboxCache = { lastSeq: state.lastSeq, seen: state.seen, skipped }
+    try {
+      await mkdir(dir, { recursive: true })
+      await writeFile(
+        inboxStatePath,
+        JSON.stringify({ lastSeq: state.lastSeq, seen: state.seen.slice(-200), skipped }),
+      )
+    } catch {
+      // a lost state file only costs a duplicate wake
+    }
+  }
+
+  /** Append one arrival verbatim; identical bytes never enter twice. */
+  async function appendInbox(via, raw, { consume = false } = {}) {
+    const state = await readInboxState()
+    const hash = inboxHash(raw)
+    if (state.seen.includes(hash)) return { duplicate: true, state }
+    const text = String(raw)
+    let seq = state.lastSeq + 1
+    try {
+      const existing = await readFile(inboxPath, 'utf8')
+      const last = existing.trim().split('\n').filter(Boolean).at(-1)
+      if (last) seq = Math.max(seq, (JSON.parse(last).seq ?? 0) + 1)
+    } catch {
+      // first entry
+    }
+    const entry = { seq, at: new Date().toISOString(), via, raw: text }
+    try {
+      await mkdir(dir, { recursive: true })
+      await appendFile(inboxPath, `${JSON.stringify(entry)}\n`)
+    } catch {
+      return { duplicate: false, failed: true, state }
+    }
+    // A consumed arrival is handled by the turn that just produced it. It must
+    // not move the watermark: anything older is still waiting for a wake.
+    const next = {
+      lastSeq: state.lastSeq,
+      seen: [...state.seen, hash].slice(-200),
+      skipped: consume ? [...(state.skipped ?? []), seq] : state.skipped ?? [],
+    }
+    await writeInboxState(next)
+    return { duplicate: false, entry, state: next }
+  }
+
+  async function readNewInbox(lastSeq, limit = 5) {
+    const state = await readInboxState()
+    const skipped = new Set(state.skipped ?? [])
+    let raw = ''
+    try {
+      raw = await readFile(inboxPath, 'utf8')
+    } catch {
+      return []
+    }
+    const entries = []
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue
+      let entry
+      try {
+        entry = JSON.parse(line)
+      } catch {
+        continue
+      }
+      if (typeof entry?.seq !== 'number' || entry.seq <= lastSeq) continue
+      if (skipped.has(entry.seq)) continue
+      entries.push({ seq: entry.seq, at: String(entry.at ?? ''), via: String(entry.via ?? 'event'), raw: String(entry.raw ?? '') })
+    }
+    // oldest first: what waited longest is delivered first, the rest next time
+    return entries.slice(0, limit)
+  }
+
+  /** Everything still waiting, oldest first. */
+  async function pendingInbox(state) {
+    return readNewInbox(state.lastSeq, Number.MAX_SAFE_INTEGER)
+  }
+
+  /** What changed in her notes since the last check (first run: the whole file). */
+  async function notesChange() {
+    const raw = await readFile(notesPath, 'utf8').catch(() => '')
+    const prev = await readFile(notesSeenPath, 'utf8').catch(() => null)
+    if (prev === null) {
+      await writeFile(notesSeenPath, raw).catch(() => {})
+      return raw.trim() || '（还没有内容）'
+    }
+    if (prev === raw) return '（没变）'
+    const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
+    const before = lines(prev)
+    const after = lines(raw)
+    const beforeSet = new Set(before)
+    const afterSet = new Set(after)
+    const added = after.filter((line) => !beforeSet.has(line)).slice(0, 20)
+    const removed = before.filter((line) => !afterSet.has(line)).slice(0, 20)
+    await writeFile(notesSeenPath, raw).catch(() => {})
+    const diff = [...added.map((line) => `+ ${line}`), ...removed.map((line) => `- ${line}`)]
+    return diff.length ? diff.join('\n') : '（没变）'
+  }
+
+  /**
+   * After a long downtime the queue can hold more than one wake is worth.
+   * Keep the newest five and say so; the rest are gone on purpose, not by
+   * accident, and the journal records the count.
+   */
+  async function pruneInbox() {
+    const state = await readInboxState()
+    const pending = await pendingInbox(state)
+    if (pending.length <= 5) return
+    const keep = pending.slice(-5)
+    const dropped = pending.length - keep.length
+    await writeInboxState({ ...state, lastSeq: keep[0].seq - 1 })
+    await appendMemory(dayKey(new Date()), `- 积压 ${pending.length} 条，只留最近 ${keep.length} 条（丢 ${dropped} 条）`)
+  }
+
+  /** Her notes always exist, even on a workspace seeded by an older install. */
+  async function migrateNotes() {
+    await mkdir(memoryDir, { recursive: true }).catch(() => {})
+    const notes = await readFile(notesPath, 'utf8').catch(() => '')
+    if (!notes.trim()) await writeFile(notesPath, '# 备忘录\n').catch(() => {})
+  }
+
+  // First meeting: on a fresh workspace she says the first word herself.
+  const firstMeet = async () => {
+    try {
+      const raw = await readFile(userPath, 'utf8').catch(() => '')
+      if (entryLines(raw).length) return
+      try {
+        await readFile(firstMeetPath, 'utf8')
+        return
+      } catch {
+        // never greeted yet
+      }
+      lastCheck = { commitment: '', headline: '' }
+      const today = dayKey(new Date())
+      const text = [
+        '（这是你自己的一次检查，不是用户在说话。）',
+        '用户刚把你装好，USER.md 还是空的，他还没跟你说过话，房间也还是空的。',
+        '',
+        '先说一句：你是谁、你能帮他做什么、从哪儿开始。',
+        '一到两句话；不列点、不反问、不要问他想做什么；像熟人第一次见面的第一句。',
+      ].join('\n')
+      const words = await askModel(text, renderBootstrap(workspace), 400)
+      await say({ time: Date.now() }, words, room)
+      await writeFile(firstMeetPath, JSON.stringify({ at: new Date().toISOString(), day: today })).catch(() => {})
+      await appendMemory(today, `- ${timeKey(new Date())} 第一次见面，我先开口`)
+    } catch (err) {
+      await appendMemory(dayKey(new Date()), `- 第一次见面没开口：${String(err?.message ?? err)}`)
+    }
+  }
+
+  let waking = false
+  let skippedWakes = 0
+
+  async function wake({ via = 'clock' } = {}) {
+    await ready.catch(() => {})
+    if (waking) return
+    waking = true
+    const now = new Date()
+    const day = dayKey(now)
+    const time = timeKey(now)
+    try {
+      if (isQuiet(now, c.quietFrom, c.quietTo)) {
+        await appendMemory(day, `- ${time} 通知窗口外，不醒（${via}）`)
+        await maybeDream(now)
+        return
+      }
+      // The user is talking in the room: that turn owns it, and a check never
+      // interrupts a conversation. The entries wait for the next tick.
+      if (roomRunning.value) {
+        await appendMemory(day, `- ${time} 她在房间里说话，这次不醒（${via}）`)
+        return
+      }
+      const state = await readInboxState()
+      const entries = await readNewInbox(state.lastSeq)
+      if (!entries.length) {
+        // the only silence this code owns: nothing arrived, so no model call
+        skippedWakes += 1
+        await appendMemory(day, `- ${time} 收件箱空，没调用模型（跳过 ${skippedWakes} 次）`)
+        await maybeDream(now)
+        return
+      }
+
+      dayState.woke += 1
+      dayState.lastWake = now.toISOString()
+      void writeState()
+      void auditSessions()
+
+      const material = entries.map((entry) => `#${entry.seq} ${entry.at} [${entry.via}]\n${entry.raw}`).join('\n\n')
+      const notes = await notesChange()
+      lastCheck = { commitment: '', headline: '' }
+      const text = [
+        `${WAKE_MARK}以下不是你发的，是收件箱。这是你自己的一次检查，不是用户在说话。`,
+        `时间：${now.toLocaleString()}`,
+        '',
+        '上次之后新到的（原样，最多 5 条）：',
+        material,
+        '',
+        'NOTES.md 的变化：',
+        notes,
+        '',
+        '你自己决定：想说一句就用一句话说；想查什么、想做什么，直接用工具去做（看网页、读文件、动别的宿主都行）；没有值得说的就只回「（无事）」。',
+        '说话最多两句、总共不超过 100 个字；不列点、不反问、不主动给方案。',
+      ].join('\n')
+      await appendMemory(day, `- ${time} 定时检查（${via}），看到 ${entries.length} 条新东西`)
+
+      await maybeDream(now)
+      if (await mutedToday()) return
+
+      // The turn itself: her words reach the outbox through the same flush the
+      // room uses, so nothing is said twice and nothing is said differently.
+      try {
+        await wakeTurn(text)
+      } catch (err) {
+        await appendMemory(day, `- ${time} 检查失败：${String(err?.message ?? err)}`)
+        return
+      }
+      // Only the batch that actually reached her moves the watermark; anything
+      // that arrived meanwhile stays queued for the next check.
+      const latest = entries.at(-1)?.seq ?? state.lastSeq
+      await writeInboxState({ lastSeq: Math.max(state.lastSeq, latest), seen: state.seen, skipped: state.skipped ?? [] })
+    } finally {
+      waking = false
+    }
+  }
+
+  const schedule = () => {
+    const wait = interval + Math.floor(Math.random() * jitter)
+    const timer = setTimeout(() => {
+      void wake({ via: 'clock' }).finally(schedule)
+    }, wait)
+    timer.unref?.()
+    return timer
+  }
+
+  let timer = schedule()
+  ctx.effect(() => () => clearTimeout(timer))
+
+  void (async () => {
+    await ready.catch(() => {})
+    await ensureSession(room).catch(() => {})
+    await pruneInbox().catch(() => {})
+    await cleanupDrafts().catch(() => {})
+    await auditSessions()
+    await writeState()
+    // let the host finish booting before she says hello
+    setTimeout(() => void firstMeet(), 6000)
+  })()
+  // Which sessions live in her workspace right now? Written only when it
+  // changes, so a stray is traceable to a boot or a specific moment.
+  let lastAudit = ''
+  const auditSessions = async () => {
+    try {
+      const file = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'storages', 'workspace.json')
+      const data = JSON.parse(await readFile(file, 'utf8'))
+      const tables = data?.tables?.workspaces ?? {}
+      const mine = Object.values(tables).find((w) => w && (w.title === '鲸鱼娘' || (w.path || '') === workspace))
+      const ids = Array.isArray(mine?.sessionIds) ? [...mine.sessionIds].sort() : []
+      const line = JSON.stringify({ at: new Date().toISOString(), ids })
+      if (line === lastAudit) return
+      lastAudit = line
+      await appendFile(join(dir, 'audit.jsonl'), line + '\n').catch(() => {})
+    } catch {
+      // audit is diagnostic only
+    }
+  }
+
+  const stateTimer = setInterval(() => void writeState(), 30_000)
+  stateTimer.unref?.()
+  ctx.effect(() => () => clearInterval(stateTimer))
+
+  // Blank drafts appear whenever the page is opened; sweep them so neither the
+  // workspace membership nor the archive set grows without bound.
+  const draftTimer = setInterval(() => void cleanupDrafts(), 30_000)
+  draftTimer.unref?.()
+  ctx.effect(() => () => clearInterval(draftTimer))
+
+  // Her words: every assistant line she commits leaves once, whoever she is
+  // talking to. Identity, not a time window: a turn can hold many steps, so we
+  // read every `assistant/message` newer than that session's cursor and dedupe
+  // by message id. Cursors live on disk (`{session: {seq, ids}}`), so a restart
+  // resumes instead of replaying or skipping.
+  //
+  // Scope: her own turns — the whale preset at delegation depth 0. A standard
+  // session in her workspace is not her voice and must not bubble.
+  const cursorsPath = join(dir, 'outbox.cursors.json')
+  const emitted = new Set()
+  const cursors = {}
+  const bootAt = Date.now()
+  let cursorsReady = false
+  const loadCursors = (async () => {
+    try {
+      const saved = JSON.parse(await readFile(cursorsPath, 'utf8'))
+      for (const [sessionId, value] of Object.entries(saved?.sessions ?? {})) {
+        if (!value) continue
+        const ids = Array.isArray(value.ids) ? value.ids.filter((id) => typeof id === 'string') : []
+        cursors[sessionId] = { seq: Number(value.seq) || 0, ids }
+        for (const id of ids) emitted.add(`${sessionId}\u0000${id}`)
+      }
+    } catch {
+      // no cursors yet: every session seeds itself on its first flush
+    }
+    cursorsReady = true
+  })()
+
+  const saveCursors = async () => {
+    try {
+      await mkdir(dir, { recursive: true })
+      await writeFile(cursorsPath, JSON.stringify({ sessions: cursors }))
+    } catch {
+      // a lost cursor costs one replay; the id set still blocks duplicates
+    }
+  }
+
+  /** Her own turn: the whale preset, top level. */
+  const owns = (header) => !!header && header.agentPreset === c.roomPreset && (header.delegationDepth ?? 0) === 0
+
+  const assistantSeq = (events) => {
+    let tail = 0
+    for (const event of events ?? []) {
+      if (event?.type === 'assistant/message') tail = Math.max(tail, event.seq ?? 0)
+    }
+    return tail
+  }
+
+  /** One committed line: into the day's memory, and out unless it is "nothing". */
+  /** "今天别说话": the day she was told to keep quiet. */
+  async function mutedToday() {
+    try {
+      const saved = JSON.parse(await readFile(mutePath, 'utf8'))
+      return saved?.day === dayKey(new Date())
+    } catch {
+      return false
+    }
+  }
+
+  // The bubble's half-sentence source: what this check was actually about.
+  let lastCheck = { commitment: '', headline: '' }
+
+  const say = async (event, text, sessionId) => {
+    const at = new Date(event.time ?? Date.now())
+    const day = dayKey(at)
+    const time = timeKey(at)
+    if (/^[（(]\s*无事\s*[）)]$/.test(text)) {
+      await appendMemory(day, `- ${time} （无事）`)
+      return
+    }
+    await appendMemory(day, `- ${time} 她说：${text}`)
+    dayState.said += 1
+    void writeState()
+    if (await mutedToday()) return
+    const source = lastCheck.commitment
+      ? `你让我盯的${lastCheck.commitment}`
+      : lastCheck.headline
+        ? lastCheck.headline
+        : ''
+    await appendOutbox(text, sessionId, source)
+  }
+
+  const presetOf = (agent) => {
+    try {
+      const preset = ctx.sessionProjections.stateOf(agent?.session, 'agentPreset')
+      if (preset) return preset
+    } catch {
+      // projection service absent: fall back to the header below
+    }
+    return agent?.session?.header?.agentPreset
+  }
+
+  const flushing = new Map()
+  const flushSession = (sessionId, headerHint, presetHint) => {
+    if (!sessionId) return Promise.resolve()
+    if (flushing.has(sessionId)) return flushing.get(sessionId)
+    const work = (async () => {
+      await cursorsReady
+      const inspected = await ctx.sessionController.inspect(sessionId)
+      const events = inspected?.events ?? []
+      if (!events.length) return
+      const header = inspected?.meta ?? headerHint
+      if (!header) return
+      // A session the UI switched to her preset keeps `standard` in its header;
+      // the pre-step hook and the status event carry the real preset instead.
+      const hers = speakingSessions.has(sessionId) || owns(header) || presetHint === c.roomPreset
+      if (!hers) return
+      let cursor = cursors[sessionId]
+      if (!cursor) {
+        // A session born after this host boot is all new: start at zero so its
+        // first line leaves. A resumed or forked one carries history: start at
+        // the tail so old conversation stays quiet.
+        const fresh = !header.isSeeded && (Number(header.createdAt) || 0) >= bootAt
+        cursor = cursors[sessionId] = { seq: fresh ? 0 : assistantSeq(events), ids: [] }
+        await saveCursors()
+      }
+      const pending = []
+      for (const event of events) {
+        if (event?.type === 'user/message') {
+          // The wake material is her own instruction, not something the user
+          // said: it must not re-enter the inbox as an arrival.
+          // Only lines the user actually typed, and only ones this flush has
+          // not walked past: the check material carries the wake mark and is
+          // not an arrival at all.
+          if ((event.seq ?? 0) <= cursor.seq) continue
+          cursor.seq = Math.max(cursor.seq, event.seq ?? 0)
+          const said = messageText(event).replace(/\s+/g, ' ').trim()
+          if (said && !isWakeMark(said) && !/^(Current runtime context|Time sampled|<system-reminder)/.test(said)) {
+            void appendInbox('user', said, { consume: true })
+          }
+          continue
+        }
+        if (event?.type !== 'assistant/message') continue
+        if ((event.seq ?? 0) <= cursor.seq) continue
+        const id = event?.data?.message?.id
+        if (typeof id === 'string' && emitted.has(`${sessionId}\u0000${id}`)) {
+          cursor.seq = Math.max(cursor.seq, event.seq ?? 0)
+          continue
+        }
+        pending.push({ event, id, text: messageText(event).replace(/\s+/g, ' ').trim() })
+      }
+      for (const item of pending) {
+        if (item.text) await say(item.event, item.text, sessionId)
+        if (typeof item.id === 'string') {
+          emitted.add(`${sessionId}\u0000${item.id}`)
+          cursor.ids.push(item.id)
+          if (cursor.ids.length > 200) cursor.ids.splice(0, cursor.ids.length - 200)
+        }
+        cursor.seq = Math.max(cursor.seq, item.event.seq ?? 0)
+      }
+      if (pending.length) await saveCursors()
+    })().catch((err) => {
+      if (process.env.WHALE_DEBUG) {
+        void appendFile(join(dir, 'outbox.log'), `${new Date().toISOString()} flush ${sessionId} failed: ${String(err?.message ?? err)}\n`).catch(() => {})
+      }
+    }).finally(() => {
+      flushing.delete(sessionId)
+    })
+    flushing.set(sessionId, work)
+    return work
+  }
+
+  // A turn is over when she goes idle: that is the moment the whole turn is on
+  // the record, tool steps included.
+  ctx.on('agent/status', (payload = {}) => {
+    const header = payload.agent?.session?.header
+    if (process.env.WHALE_DEBUG) {
+      void appendFile(join(dir, 'outbox.log'), `${new Date().toISOString()} status=${payload.status} session=${header?.id} header=${header?.agentPreset} preset=${presetOf(payload.agent)}\n`).catch(() => {})
+    }
+    const waiting = turnWaiters.get(header?.id)
+    if (waiting?.length) {
+      if (payload.status === 'running') for (const waiter of waiting) waiter.sawRunning = true
+      else if (payload.status === 'idle') for (const waiter of [...waiting]) if (waiter.sawRunning) waiter.finish('idle')
+    }
+    const id = header?.id
+    if (id === room) roomRunning.value = payload.status === 'running'
+    const preset = presetOf(payload.agent)
+    const hers = !!id && preset === c.roomPreset && (header?.delegationDepth ?? 0) === 0
+    // A session can be created under her preset and switched to another mode:
+    // membership must follow the latest preset, never stay sticky.
+    if (id) {
+      if (hers) speakingSessions.add(id)
+      else speakingSessions.delete(id)
+    }
+    if (payload.status !== 'idle') return
+    if (!hers) return
+    void flushSession(id, header, preset)
+  })
+
+  // Safety net for a status event that never arrives, and for lines she commits
+  // outside a turn boundary. A missed event costs seconds, never a line.
+  const outboxTimer = setInterval(() => {
+    for (const sessionId of speakingSessions) void flushSession(sessionId)
+    for (const sessionId of Object.keys(cursors)) void flushSession(sessionId)
+  }, 5000)
+  outboxTimer.unref?.()
+  ctx.effect(() => () => clearInterval(outboxTimer))
+
+  // A reply typed into the bubble: it enters the room as a real message from
+  // the user, so the timeline stays the single record of the conversation.
+  let replyOffset = 0
+  let replyReady = false
+  void (async () => {
+    await ready.catch(() => {})
+    try {
+      const raw = await readFile(petRepliesPath, 'utf8')
+      replyOffset = raw.length
+    } catch {
+      replyOffset = 0
+    }
+    replyReady = true
+  })()
+  const replyTimer = setInterval(async () => {
+    if (!replyReady) return
+    try {
+      const raw = await readFile(petRepliesPath, 'utf8')
+      if (raw.length <= replyOffset) return
+      const chunk = raw.slice(replyOffset)
+      replyOffset = raw.length
+      for (const line of chunk.split('\n')) {
+        if (!line.trim()) continue
+        let item
+        try {
+          item = JSON.parse(line)
+        } catch {
+          continue
+        }
+        const text = String(item?.text ?? '').trim()
+        if (!text) continue
+        await ensureSession(room)
+        await ctx.sessionController.prompt(
+          { sessionId: room, requestId: `${room}-bubble-${Date.now()}`, mode: 'queue', content: [{ type: 'text', text }] },
+          new AbortController().signal,
+        )
+      }
+    } catch {
+      // the room may not exist yet; the next tick retries
+    }
+  }, 1500)
+  replyTimer.unref?.()
+  ctx.effect(() => () => clearInterval(replyTimer))
+
+  // "她记得的": one page, three blocks. Served here so it can read and write
+  // her files; the page secret comes from the same data folder the pet reads.
+  const uiSecret = randomUUID()
+  void writeFile(uiPath, JSON.stringify({ secret: uiSecret })).catch(() => {})
+
+  const memoryUser = async () => {
+    const raw = await readFile(userPath, 'utf8').catch(() => '')
+    const items = []
+    raw.split('\n').forEach((line, index) => {
+      const parsed = parseEntry(line)
+      if (parsed) items.push({ index, text: parsed.text, observed: parsed.observed, source: parsed.source })
+    })
+    return { raw, items }
+  }
+
+  const memoryCommitments = async () => {
+    const raw = await readFile(commitmentsPath, 'utf8').catch(() => '')
+    const items = []
+    raw.split('\n').forEach((line, index) => {
+      const parsed = parseCommitment(line)
+      if (parsed?.open) items.push({ index, text: parsed.text })
+    })
+    return raw
+  }
+
+  const memoryRecent = async () => {
+    const days = []
+    let names = []
+    try {
+      names = readdirSync(memoryDir)
+    } catch {
+      names = []
+    }
+    for (const name of names.filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n)).sort().slice(-3).reverse()) {
+      const raw = await readFile(join(memoryDir, name), 'utf8').catch(() => '')
+      const lines = raw
+        .split('\n')
+        .map((line) => line.replace(/^-\s*/, '').trim())
+        .filter((line) => line && !line.startsWith('定时检查') && !line.startsWith('（无事）'))
+        .slice(-6)
+      if (lines.length) {
+        const [, month, date] = name.slice(0, 10).split('-')
+        days.push({ label: `${Number(month)}月${Number(date)}日`, lines })
+      }
+    }
+    return days
+  }
+
+  const saveLines = async (path, lines) => writeFile(path, `${lines.join('\n')}\n`)
+
+  const uiServer = (req, res) => {
+    void (async () => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+      if (url.searchParams.get('k') !== uiSecret) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end('打不开')
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/whale/inbox') {
+        const chunks = []
+        let size = 0
+        let tooLarge = false
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 64 * 1024) {
+            tooLarge = true
+            break
+          }
+          chunks.push(chunk)
+        }
+        if (tooLarge) {
+          res.writeHead(413, { 'content-type': 'text/plain; charset=utf-8' })
+          res.end('too large')
+          return
+        }
+        const raw = Buffer.concat(chunks).toString('utf8')
+        const result = await appendInbox('event', raw)
+        res.writeHead(202, { 'content-type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ accepted: true, seq: result.entry?.seq ?? null, duplicate: result.duplicate === true }))
+        if (!result.duplicate && !waking) void wake({ via: 'event' })
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/memory') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(memoryPageHtml)
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/remote') {
+        const targets = await loadTargets(join(dir, '..'))
+        const results = []
+        for (const target of targets) {
+          try {
+            const remote = await connectTarget(target, undefined, { force: true })
+            // the cookie never leaves this process except as a request header
+            results.push({ ...remote.status, label: remote.label, origin: remote.origin, pairedAt: remote.pairedAt, expiresAt: remote.expiresAt })
+          } catch (err) {
+            results.push({ label: target.label, origin: target.origin, pairedAt: target.pairedAt, expiresAt: target.expiresAt, auth: 'error', connected: false, error: String(err?.message ?? err), ops: {} })
+          }
+        }
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ targets: results }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
+        // The desktop panel reads the same conversation the room shows: her
+        // words and the user's, nothing that only exists for the machinery.
+        const events = (await ctx.sessionController.inspect(room).catch(() => undefined))?.events ?? []
+        const messages = []
+        // Proactive means: this turn carried no words the user typed. A turn
+        // can start from a background-job notice, a settled subagent, or her own
+        // check material; none of those is him speaking. Injected context that
+        // arrives alongside his line is not speech either.
+        let turnHasUser = false
+        for (const event of events) {
+          if (event?.type === 'turn/start') {
+            turnHasUser = false
+            continue
+          }
+          if (event?.type === 'user/message') {
+            const raw = messageText(event)
+            if (event?.data?.source?.kind !== 'user') continue
+            const said = cleanTalkText(raw)
+            const images = messageImages(event)
+            // `said` may be indented markdown; the sentinel tests want the head.
+            const head = said.trimStart()
+            // An image with no words is still him speaking, so a turn that
+            // carries one is not proactive.
+            if ((said || images.length) && !isWakeMark(head)) turnHasUser = true
+            if (!said && !images.length) continue
+            if (isWakeMark(head)) continue
+            // Nothing addressed to the machinery, and no harness-injected context.
+            if (head.startsWith('（')) continue
+            if (/^(Current runtime context|Time sampled|<system-reminder)/.test(head)) continue
+            messages.push({
+              id: String(event?.data?.message?.id ?? `seq-${event?.seq ?? messages.length}`),
+              role: 'user',
+              text: said,
+              at: new Date(Number(event?.time) || Date.now()).toISOString(),
+              proactive: false,
+              images,
+            })
+            continue
+          }
+          if (event?.type !== 'assistant/message') continue
+          const text = cleanTalkText(messageText(event))
+          if (!text) continue
+          if (/^[（(]\s*无事\s*[）)]$/.test(text.trim())) continue
+          messages.push({
+            id: String(event?.data?.message?.id ?? `seq-${event?.seq ?? messages.length}`),
+            role: 'her',
+            text,
+            at: new Date(Number(event?.time) || Date.now()).toISOString(),
+            proactive: !turnHasUser,
+            images: messageImages(event),
+          })
+        }
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ messages: messages.slice(-20), running: roomRunning.value }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/talk/image') {
+        // The panel paints what `recent` named. An id is opaque; nothing about
+        // it goes into a log, and the bytes never enter a response body as text.
+        const id = String(url.searchParams.get('id') ?? '')
+        if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(id)) {
+          res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
+          res.end('bad id')
+          return
+        }
+        let found
+        try {
+          found = await ctx.sessionController.attachment({ sessionId: room, attachmentId: id })
+        } catch {
+          // not referenced by this room, unknown id, unreadable store: all 404
+          ctx.logger?.warn?.('[whale-girl] talk image unavailable')
+          found = undefined
+        }
+        const data = found ? Buffer.from(String(found.data ?? ''), 'base64') : undefined
+        if (!data || data.length === 0) {
+          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+          res.end('not found')
+          return
+        }
+        res.writeHead(200, {
+          'content-type': String(found.attachment?.mediaType ?? 'application/octet-stream'),
+          'cache-control': 'no-store',
+          'content-length': String(data.length),
+        })
+        res.end(data)
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/whale/talk/say') {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        let body = {}
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+        } catch {
+          body = {}
+        }
+        const images = talkImageParts(body?.images)
+        if (!images.ok) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ accepted: false, error: 'bad-images' }))
+          return
+        }
+        const text = String(body?.text ?? '').trim()
+        // Words are optional only when she is being shown something.
+        if (!text && images.parts.length === 0) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ accepted: false, error: 'empty' }))
+          return
+        }
+        await ensureSession(room)
+        // 她正在干活时插话走 steer：agent 在下一个 step 的边界就读到，不用等这一轮跑完。
+        // 闲着时照旧开一轮（steer 在 idle driver 上也会开一轮，但 queue 的语义更直白）。
+        const steering = roomRunning.value === true
+        await ctx.sessionController.prompt(
+          {
+            sessionId: room,
+            requestId: `${room}-talk-${Date.now()}`,
+            mode: steering ? 'steer' : 'queue',
+            content: talkContent(text, images.parts),
+          },
+          new AbortController().signal,
+        )
+        ctx.logger?.info?.(`[whale-girl] talk say: ${steering ? 'steer' : 'queue'}${images.parts.length ? ` +${images.parts.length} image` : ''}`)
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ accepted: true, steered: steering }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/memory/data') {
+        const user = await memoryUser()
+        const commitmentsRaw = await memoryCommitments()
+        const commitments = []
+        commitmentsRaw.split('\n').forEach((line, index) => {
+          const parsed = parseCommitment(line)
+          if (parsed?.open) commitments.push({ index, text: parsed.text })
+        })
+        const body = JSON.stringify({
+          user: user.items.map(({ index, text }) => ({ index, text })),
+          commitments,
+          recent: await memoryRecent(),
+        })
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(body)
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/whale/memory/action') {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        let action = {}
+        try {
+          action = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+        } catch {
+          action = {}
+        }
+        try {
+          if (action.action === 'user/update') {
+            const user = await memoryUser()
+            const item = user.items.find((entry) => entry.index === action.index)
+            if (item) {
+              const lines = user.raw.split('\n')
+              lines[item.index] = formatEntry(String(action.text ?? '').trim(), item.observed, item.source)
+              await saveLines(userPath, lines)
+            }
+          } else if (action.action === 'user/delete') {
+            const user = await memoryUser()
+            const lines = user.raw.split('\n')
+            lines.splice(action.index, 1)
+            await saveLines(userPath, lines)
+          } else if (action.action === 'commitment/close') {
+            const raw = await readFile(commitmentsPath, 'utf8').catch(() => '')
+            const lines = raw.split('\n')
+            if (lines[action.index] !== undefined) lines[action.index] = lines[action.index].replace('- [ ]', '- [x]')
+            await saveLines(commitmentsPath, lines)
+          } else if (action.action === 'memory/clear') {
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+            const backup = join(dir, `memory-backup-${stamp}`)
+            await mkdir(backup, { recursive: true })
+            for (const name of ['USER.md', 'MEMORY.md', 'DREAMS.md', 'NOTES.md']) {
+              await rename(join(workspace, name), join(backup, name)).catch(() => {})
+            }
+            try {
+              for (const name of readdirSync(memoryDir)) await rename(join(memoryDir, name), join(backup, `day-${name}`)).catch(() => {})
+            } catch {
+              // no day files yet
+            }
+            await seedWorkspace(workspace)
+            await writeFile(join(uiPath, '..', 'cleared.json'), JSON.stringify({ at: new Date().toISOString(), backup })).catch(() => {})
+          }
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true }))
+        } catch (err) {
+          res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
+          res.end(String(err?.message ?? err))
+        }
+        return
+      }
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end('not found')
+    })().catch(() => {
+      try {
+        res.writeHead(500).end()
+      } catch {
+        // response already gone
+      }
+    })
+  }
+
+  // The pet needs an addressed page to open; the connection service can sign
+  // one for this exact process, so nothing has to be pasted or stored by hand.
+  ctx.inject(['webServer', 'connection'], (scoped) => {
+    scoped.effect(() => scoped.webServer.register({ kind: 'prefix', path: '/whale', handler: uiServer }), 'whale-girl: memory page')
+    const publish = () => {
+      let base = ''
+      try {
+        base = scoped.webServer.getOrigin()
+      } catch {
+        base = ''
+      }
+      let url = base
+      try {
+        url = scoped.connection.authenticatedUrl(base)
+      } catch {
+        url = base
+      }
+      void writeFile(uiPath, JSON.stringify({ url, origin: base, secret: uiSecret })).catch(() => {})
+    }
+    publish()
+    const publishTimer = setInterval(publish, 30_000)
+    publishTimer.unref?.()
+    scoped.effect(() => () => clearInterval(publishTimer))
+  })
+}

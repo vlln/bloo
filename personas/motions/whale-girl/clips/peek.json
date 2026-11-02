@@ -1,0 +1,49 @@
+{
+  "schema": "clip/1",
+  "version": 1,
+  "id": "peek",
+  "slot": "peek",
+  "layer": "overlay",
+  "duration": 280,
+  "weight": 1,
+  "requires": {},
+  "blend": {
+    "in": 40,
+    "out": 140
+  },
+  "kind": "transform",
+  "tracks": [
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": 0,
+      "to": -3,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "rotate",
+      "from": -3,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 150
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": 0,
+      "to": -3,
+      "easing": "ease_out",
+      "at": 0
+    },
+    {
+      "target": "body",
+      "property": "dy",
+      "from": -3,
+      "to": 0,
+      "easing": "ease_in_out",
+      "at": 150
+    }
+  ]
+}
