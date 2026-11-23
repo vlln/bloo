@@ -54,9 +54,9 @@ struct PetState {
     regions: Mutex<Vec<HitRect>>,
     /// 命中状态记忆，避免每帧重复调 set_ignore_cursor_events。
     ignoring: Mutex<bool>,
-    /// "rdev"（全局事件）| "poll"（cursor_position 轮询回退）
+    /// "tap"（macOS CGEventTap 全局事件）| "poll"（cursor_position 轮询回退）
     source: Mutex<&'static str>,
-    /// rdev 线程最后一次 emit 时刻（Instant 的 nanos 快照，0 = 从未收到）。
+    /// 事件/轮询线程最后一次 emit 时刻（nanos，0 = 从未收到）。
     last_emit_ns: std::sync::atomic::AtomicU64,
 }
 
@@ -140,7 +140,7 @@ fn emit_cursor_physical(app: &tauri::AppHandle, state: &PetState, phys: Physical
     emit_cursor(app, state, phys.to_logical::<f64>(sf));
 }
 
-/// 轮询回退路径（~40ms）：rdev 事件源从未成功、或 1.5s 内没再产出事件时生效。
+/// 轮询回退路径（~40ms）：事件源从未成功、或 1.5s 内没再产出事件时生效。
 /// Tauri 无法取消线程；线程与进程同生命周期，退出时一并终止。
 fn spawn_cursor_poll(app: tauri::AppHandle, state: &'static PetState) {
     thread::spawn(move || loop {
@@ -162,32 +162,149 @@ fn spawn_cursor_poll(app: tauri::AppHandle, state: &'static PetState) {
     });
 }
 
-/// 全局鼠标监听：rdev 监听失败（macOS 未授「输入监控」时 listen 可能直接
-/// 报错或静默无事件）时只靠上面的轮询回退，对外 `pet://cursor` 接口不变。
-/// `rdev::listen` 为阻塞调用，必须放独立线程；无取消机制，进程退出即终止。
+/// macOS 全局鼠标监听：只监听 MouseMoved/三种 Dragged 的 CGEventTap。
+///
+/// 为什么不用 rdev：rdev 0.5 的 CGEventTap mask 是 kCGEventMaskForAllEvents，
+/// 含键盘事件；其回调在后台 CFRunLoop 线程把按键转成字符串
+/// （Keyboard::string_from_code → TSMGetInputSourceProperty），
+/// TSM 必须在主队列，真机按键即 dispatch_assert_queue → SIGTRAP 崩进程。
+/// 这里 eventsOfInterest 只挂鼠标位（不含任何键盘类型），
+/// 键盘事件根本进不了回调，TSM 路径不存在。
+///
+/// CGEventTapGetLocation 返回的是 CGEvent 点（全局逻辑坐标），
+/// 与窗口 logical 坐标同系，前端按 innerPosition/scaleFactor 相减。
+/// CFRunLoopRun 不返回：线程与进程同生命周期，无取消，退出即终止。
+#[cfg(target_os = "macos")]
+mod macos_cursor_tap {
+    use super::{emit_cursor, PetState};
+    use std::os::raw::c_void;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::OnceLock;
+    use std::thread;
+    use tauri::{AppHandle, LogicalPosition};
+
+    type CFMachPortRef = *mut c_void;
+    type CFAllocatorRef = *const c_void;
+    type CFRunLoopRef = *const c_void;
+    type CFRunLoopSourceRef = *const c_void;
+    type CFRunLoopMode = *const c_void;
+    type CGEventRef = *mut c_void;
+    type CGEventTapProxy = *const c_void;
+
+    const K_CG_HID_EVENT_TAP: u32 = 0;
+    const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
+    const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
+    // CGEventType：MouseMoved=5, LeftMouseDragged=6, RightMouseDragged=7,
+    // OtherMouseDragged=27；mask 故意不含任何键盘位（见模块注释）。
+    const MOUSE_MOVE_MASK: u64 = (1 << 5) | (1 << 6) | (1 << 7) | (1 << 27);
+    const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFFFFFE;
+    const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFFFFFF;
+
+    #[repr(C)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    #[link(name = "CoreFoundation", kind = "framework")]
+    #[link(name = "objc", kind = "dylib")]
+    extern "C" {
+        fn CGEventTapCreate(
+            tap: u32,
+            place: u32,
+            options: u32,
+            events_of_interest: u64,
+            callback: TapCallback,
+            user_info: *mut c_void,
+        ) -> CFMachPortRef;
+        fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
+        fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
+        fn CFMachPortCreateRunLoopSource(
+            allocator: CFAllocatorRef,
+            tap: CFMachPortRef,
+            order: i64,
+        ) -> CFRunLoopSourceRef;
+        fn CFRunLoopGetCurrent() -> CFRunLoopRef;
+        fn CFRunLoopAddSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFRunLoopMode);
+        fn CFRunLoopRun();
+        static kCFRunLoopCommonModes: CFRunLoopMode;
+    }
+
+    type TapCallback =
+        unsafe extern "C" fn(CGEventTapProxy, u32, CGEventRef, *mut c_void) -> CGEventRef;
+
+    static TAP_HANDLER: OnceLock<Box<dyn Fn(f64, f64) + Send + Sync>> = OnceLock::new();
+    /// 系统超时/用户输入把 tap 停用后，回调里靠这个 port 重新 enable。
+    static TAP_PORT: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "C" fn on_tap_event(
+        _proxy: CGEventTapProxy,
+        event_type: u32,
+        event: CGEventRef,
+        _user_info: *mut c_void,
+    ) -> CGEventRef {
+        match event_type {
+            5 | 6 | 7 | 27 => {
+                if let Some(handler) = TAP_HANDLER.get() {
+                    let p = CGEventGetLocation(event);
+                    handler(p.x, p.y);
+                }
+            }
+            K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT | K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT => {
+                let port = TAP_PORT.load(Ordering::Relaxed) as CFMachPortRef;
+                if !port.is_null() {
+                    CGEventTapEnable(port, true);
+                }
+            }
+            _ => {}
+        }
+        // ListenOnly tap：返回值被忽略；按惯例原样交回。
+        event
+    }
+
+    /// 安装 tap 并跑当前线程的 CFRunLoop（阻塞）。tap 创建失败
+    /// （典型：未授「输入监控」/辅助功能权限）时线程直接退出，回退靠轮询线程。
+    pub fn start(app: AppHandle, state: &'static PetState) {
+        thread::spawn(move || {
+            let app_cb = app.clone();
+            let _ = TAP_HANDLER.set(Box::new(move |x, y| {
+                if let Ok(mut src) = state.source.lock() {
+                    *src = "tap";
+                }
+                emit_cursor(&app_cb, state, LogicalPosition::new(x, y));
+            }));
+            unsafe {
+                let tap = CGEventTapCreate(
+                    K_CG_HID_EVENT_TAP,
+                    K_CG_HEAD_INSERT_EVENT_TAP,
+                    K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
+                    MOUSE_MOVE_MASK,
+                    on_tap_event,
+                    std::ptr::null_mut(),
+                );
+                if tap.is_null() {
+                    return; // source 保持 "poll"
+                }
+                TAP_PORT.store(tap as usize, Ordering::Relaxed);
+                let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
+                if source.is_null() {
+                    return;
+                }
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+                CGEventTapEnable(tap, true);
+                CFRunLoopRun();
+            }
+        });
+    }
+}
+
+/// 全局鼠标监听：事件驱动优先，失败/无事件时靠上面的轮询回退，
+/// 对外 `pet://cursor` 接口不变（macOS 走 CGEventTap；其余平台暂只有轮询）。
 fn start_global_cursor(app: &tauri::AppHandle, state: &'static PetState) {
     spawn_cursor_poll(app.clone(), state);
-    let app = app.clone();
-    thread::spawn(move || {
-        let app_cb = app.clone();
-        if rdev::listen(move |event| {
-            if let rdev::EventType::MouseMove { x, y } = event.event_type {
-                if let Ok(mut src) = state.source.lock() {
-                    *src = "rdev";
-                }
-                // rdev 坐标语义因平台而异：macOS 是逻辑点，Windows/Linux 是物理像素。
-                #[cfg(target_os = "macos")]
-                emit_cursor(&app_cb, state, LogicalPosition::new(x, y));
-                #[cfg(not(target_os = "macos"))]
-                emit_cursor_physical(&app_cb, state, PhysicalPosition::new(x, y));
-            }
-        })
-        .is_err()
-        {
-            // 监听未能启动（典型：macOS 未授输入监控权限）——
-            // 轮询线程已在跑，source 保持 "poll"。
-        }
-    });
+    #[cfg(target_os = "macos")]
+    macos_cursor_tap::start(app.clone(), state);
 }
 
 struct BootState {
@@ -1307,7 +1424,7 @@ fn pet_hit_regions(
     Ok(())
 }
 
-/// 诊断用：当前光标来源 "rdev"（全局事件）或 "poll"（轮询回退）。
+/// 诊断用：当前光标来源 "tap"（全局事件）或 "poll"（轮询回退）。
 #[tauri::command]
 fn pet_cursor_source() -> &'static str {
     pet_state()
