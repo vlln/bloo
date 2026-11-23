@@ -129,6 +129,7 @@ export function MessageStream({
   const [commentCardId, setCommentCardId] = React.useState<string | null>(null)
   const [commentDraft, setCommentDraft] = React.useState('')
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null)
+  const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null)
   const prevLenRef = React.useRef(messages.length)
   const commentIme = useImeGuard()
   const words = chatMessages[chatLocale()]
@@ -158,6 +159,17 @@ export function MessageStream({
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  // 消息间隔超过一天的分隔标签：跨天带日期，同一天只给时刻。
+  const formatGapDivider = (prevIso: string | undefined, iso: string) => {
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return ''
+    const prev = prevIso ? new Date(prevIso) : null
+    const sameDay = prev && d.toDateString() === prev.toDateString()
+    return sameDay
+      ? formatTime(iso)
+      : d.toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
   }
 
   const scrollToBottom = React.useCallback((smooth = true) => {
@@ -209,9 +221,9 @@ export function MessageStream({
     if (nearBottom) setHasNewBelow(false)
   }
 
-  const metaRow = (msg: ChatMessage, copyText?: string) => (
+  const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => (
     <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
-      {msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
+      {showTime && msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
       {copyText && (
         <button
           type="button"
@@ -249,8 +261,10 @@ export function MessageStream({
       <div
         key={msg.id}
         id={`msg-${msg.id}`}
-        className={cn('group flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
+        className={cn('flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
+        onMouseEnter={() => setHoveredMsgId(msg.id)}
       >
+        <div className="relative flex flex-col items-end">
         <div
           className={cn(
             'relative max-w-[76%] px-3.5 py-2',
@@ -263,8 +277,8 @@ export function MessageStream({
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
           )}
         >
-          {/* 时间/复制/引用放在气泡外侧左缘贴顶，不占气泡下方面积。 */}
-          <div className="absolute right-full top-1 mr-1.5 flex justify-end">{metaRow(msg, msg.text)}</div>
+          {/* 复制/引用放在气泡外侧左缘贴顶；时间戳由组级左上角统一显示。 */}
+          <div className="absolute right-full top-1 mr-1.5 flex justify-end">{metaRow(msg, msg.text, false)}</div>
           {quote && <div className="mb-1.5"><QuoteBlock {...quote} /></div>}
           {msg.mentions && msg.mentions.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-1">
@@ -283,6 +297,22 @@ export function MessageStream({
           )}
           {msg.text}
         </div>
+        </div>
+      </div>
+    )
+  }
+
+  const userGroup = (group: MessageGroup) => {
+    const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[group.messages.length - 1]
+    return (
+      <div className="group relative" onMouseLeave={() => setHoveredMsgId(null)}>
+        {/* 组时间戳：整批气泡外侧左上角，hover 到哪条显示哪条的时间。 */}
+        {stamped?.at && (
+          <span className="absolute left-0 top-0 -translate-y-3 font-mono text-[10px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+            {formatTime(stamped.at)}
+          </span>
+        )}
+        {group.messages.map((msg) => userBubble(msg, group))}
       </div>
     )
   }
@@ -325,12 +355,14 @@ export function MessageStream({
         key={msg.id}
         id={`msg-${msg.id}`}
         className="relative flex flex-col gap-2.5 animate-fade-up px-4 py-3"
+        onMouseEnter={() => setHoveredMsgId(msg.id)}
       >
-        {/* 卡片外侧右边缘的悬浮轨：上排时间/复制/引用，下面动作按钮，
-            都不进卡片内容流；打回/回答的意见输入框仍留在卡片内底部。 */}
+        {/* 卡片外侧右边缘的悬浮轨：上排复制/引用，下面动作按钮，
+            都不进卡片内容流；打回/回答的意见输入框仍留在卡片内底部。
+            消息时间戳在整组卡片外侧左上角（assistantGroup 渲染），不在这。 */}
         {((actionBlock?.actions && actionBlock.actions.length > 0 && !msg.resolvedLabel) || bodyText) && (
           <div className="absolute right-0 top-2 z-10 flex translate-x-[calc(100%+8px)] flex-col items-start gap-1.5">
-            {bodyText && metaRow(msg, bodyText)}
+            {bodyText && metaRow(msg, bodyText, false)}
             {actionBlock?.actions && !msg.resolvedLabel && actionBlock.actions.map((act) => {
               const needsComment = act.id === commentAction
               return (
@@ -373,7 +405,6 @@ export function MessageStream({
             </span>
             <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">
               {msg.workCard === 'delivery' ? '交付结果' : '需要你回答'}
-              {msg.at && <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">{formatTime(msg.at)}</span>}
             </h3>
             {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? '待验收' : '待回答'}</Badge>}
           </header>
@@ -484,10 +515,17 @@ export function MessageStream({
   const assistantGroup = (group: MessageGroup) => {
     const merged = group.messages.length > 1
     const hasCard = group.messages.some((msg) => msg.workCard || msg.confirmation)
+    const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[group.messages.length - 1]
     return (
-      // pr-[88px] 给卡片外侧右缘的悬浮轨（时间/复制/引用/动作按钮）留位置；
-      // 不用 overflow-hidden：它会把 absolute 出界的轨道裁掉（ hover 永远看不到）。
-      <div className="group relative flex flex-col items-start pr-[88px]">
+      // pr-[88px] 给卡片外侧右缘的悬浮轨（复制/引用/动作按钮）留位置；
+      // 不用 overflow-hidden：它会把 absolute 出界的轨道裁掉（hover 永远看不到）。
+      <div className="group relative flex flex-col items-start pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
+        {/* 组时间戳：整组卡片外侧左上角，hover 到哪条就显示哪条的时间。 */}
+        {stamped?.at && (
+          <span className="absolute left-0 top-0 -translate-y-3 font-mono text-[10px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+            {formatTime(stamped.at)}
+          </span>
+        )}
         <div
           className={cn(
             'glass-surface rounded-[16px] rounded-bl-[6px]',
@@ -541,16 +579,27 @@ export function MessageStream({
               <p className="text-[14px] text-[var(--text-primary)] opacity-80">{words.emptyHint}</p>
             </div>
           ) : (
-            groups.map((group, groupIndex) => (
+            groups.map((group, groupIndex) => {
+              // 跨天或间隔 >30 分钟插一条居中时间分隔（同天只给时刻）。
+              const prevGroup = groups[groupIndex - 1]
+              const prevAt = prevGroup?.messages[prevGroup.messages.length - 1]?.at
+              const firstAt = group.messages[0].at
+              const gapMs = prevAt ? Math.abs(new Date(firstAt).getTime() - new Date(prevAt).getTime()) : 0
+              const divider = groupIndex > 0 && gapMs > 30 * 60 * 1000 ? formatGapDivider(prevAt, firstAt) : ''
+              return (
               <div
                 key={`${group.role}-${group.messages[0].id}`}
                 className={cn('flex flex-col', groupIndex > 0 && 'mt-5')}
               >
+                {divider && (
+                  <p className="mb-3 text-center font-mono text-[11px] text-[var(--text-muted)]">{divider}</p>
+                )}
                 {group.role === 'user'
-                  ? group.messages.map((msg) => userBubble(msg, group))
+                  ? userGroup(group)
                   : assistantGroup(group)}
               </div>
-            ))
+              )
+            })
           )}
 
           {busy && (
