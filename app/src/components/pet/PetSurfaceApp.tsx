@@ -305,7 +305,14 @@ export function PetSurfaceApp() {
 
   const handleZoneDown = (_zone: 'head' | 'body', e: React.PointerEvent) => {
     if (e.button !== 0) return
+    // 隐式 setPointerCapture：保证 pointerup/pointercancel 一定回到 canvas，
+    // dragOrigin 不会因松键发生在窗外而残留。
+    e.currentTarget.setPointerCapture?.(e.pointerId)
     dragOriginRef.current = { x: e.clientX, y: e.clientY, started: false }
+  }
+
+  const handleZoneCancel = () => {
+    dragOriginRef.current = null
   }
 
   const handleZoneUp = (zone: 'head' | 'body', e: React.PointerEvent) => {
@@ -336,7 +343,10 @@ export function PetSurfaceApp() {
 
   const handleZoneMove = (zone: 'head' | 'body', e: React.PointerEvent) => {
     const origin = dragOriginRef.current
-    if (origin && !origin.started && e.buttons === 1) {
+    // 不再要求 e.buttons===1：合成事件流（CGEvent 等自动化注入）常带
+    // buttons:0 的 pointermove；origin 只可能由主键 pointerdown 建立，
+    // 且 pointerup/cancel 经 capture 保证到达，足以区分「悬停移动」。
+    if (origin && !origin.started) {
       const dist = Math.hypot(e.clientX - origin.x, e.clientY - origin.y)
       if (dist > 4) {
         origin.started = true
@@ -469,6 +479,7 @@ export function PetSurfaceApp() {
           onZoneDown={handleZoneDown}
           onZoneUp={handleZoneUp}
           onZoneMove={handleZoneMove}
+          onZoneCancel={handleZoneCancel}
           onZoneDoubleClick={handleZoneDoubleClick}
         />
       </div>

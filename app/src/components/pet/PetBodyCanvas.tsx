@@ -32,6 +32,7 @@ interface PetBodyCanvasProps {
   onZoneDown: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneUp: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneMove: (zone: 'head' | 'body', e: React.PointerEvent) => void
+  onZoneCancel?: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneDoubleClick: (zone: 'head' | 'body') => void
 }
 
@@ -154,6 +155,7 @@ export function PetBodyCanvas({
   onZoneDown,
   onZoneUp,
   onZoneMove,
+  onZoneCancel,
   onZoneDoubleClick,
 }: PetBodyCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -927,6 +929,7 @@ export function PetBodyCanvas({
         className="h-full w-full cursor-grab active:cursor-grabbing"
         onPointerDown={(e) => onZoneDown(getZoneFromPointer(e), e)}
         onPointerUp={(e) => onZoneUp(getZoneFromPointer(e), e)}
+        onPointerCancel={(e) => onZoneCancel?.(getZoneFromPointer(e), e)}
         onPointerMove={(e) => onZoneMove(getZoneFromPointer(e), e)}
         onDoubleClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
