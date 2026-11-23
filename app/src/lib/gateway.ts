@@ -357,7 +357,19 @@ function apiUrl(path: string): string {
 
 export function workKey(): string {
   if (typeof window === 'undefined') return ''
-  return window.sessionStorage.getItem(`whale.work.key:${resolveGatewayBaseUrl()}`) || ''
+  const scoped = window.sessionStorage.getItem(`whale.work.key:${resolveGatewayBaseUrl()}`)
+  if (scoped) return scoped
+  // Fallback: the managed gateway may have restarted on a new port, orphaning the
+  // key stored under the old URL. There is only ever one managed key per app run,
+  // so accept any whale.work.key:* entry rather than stranding the UI keyless.
+  for (let i = 0; i < window.sessionStorage.length; i += 1) {
+    const k = window.sessionStorage.key(i)
+    if (k?.startsWith('whale.work.key:')) {
+      const v = window.sessionStorage.getItem(k)
+      if (v) return v
+    }
+  }
+  return ''
 }
 
 export function saveWorkKey(key: string) {
@@ -405,6 +417,8 @@ export interface FeishuSetupStatus {
     phase: 'idle' | 'starting' | 'waiting' | 'saving' | 'authorized' | 'expired' | 'cancelled' | 'denied' | 'failed'
     url?: string
     expiresAt?: number
+    /** 服务端透出的失败原因（feishu-setup.mjs status().scan.error）。 */
+    error?: string
   }
 }
 
@@ -891,10 +905,10 @@ export async function updatePetHitRegions(regions: PetHitRect[]): Promise<void> 
   }
 }
 
-/** 在 pet 窗口当前光标处弹原生右键菜单；`dnd` 仅用于刷新菜单项文案。 */
-export async function openPetContextMenu(dnd: boolean): Promise<void> {
+/** 在 pet 窗口当前光标处弹原生右键菜单；`dnd`/`gaze` 仅用于刷新菜单项文案。 */
+export async function openPetContextMenu(dnd: boolean, gaze: boolean): Promise<void> {
   try {
-    await tauriInvoke('pet_context_menu', { dnd })
+    await tauriInvoke('pet_context_menu', { dnd, gaze })
   } catch {
     // 非 Tauri 环境静默跳过。
   }

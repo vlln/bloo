@@ -50,6 +50,12 @@ export function PetSurfaceApp() {
   const [activeCue, setActiveCue] = useState<BodyCuePayload | null>(null)
   const [whisper, setWhisper] = useState<{ text: string; taskId?: string } | null>(null)
   const [pointerOffset, setPointerOffset] = useState({ x: 0, y: 0 })
+  // 注视跟踪开关：右键菜单可关（状态持久化到 localStorage）；关闭时眼球/头部回正。
+  const [gazeEnabled, setGazeEnabled] = useState(() => {
+    try { return window.localStorage.getItem('whale.pet.gaze') !== 'off' } catch { return true }
+  })
+  const gazeRef = useRef(gazeEnabled)
+  gazeRef.current = gazeEnabled
   const [reflexPulse, setReflexPulse] = useState(0)
   const [cursorHit, setCursorHit] = useState(false)
   const [quickText, setQuickText] = useState('')
@@ -179,6 +185,15 @@ export function PetSurfaceApp() {
     let disposed = false
     let unlisten: (() => void) | undefined
     void listen<{ x: number; y: number }>('pet://cursor', (event) => {
+      if (!gazeRef.current) {
+        // 注视关闭：不做眼球跟踪，但仍要更新 hover 命中（穿透开关依赖它）。
+        const dx0 = event.payload.x - winPosRef.current.x
+        const dy0 = event.payload.y - winPosRef.current.y
+        setCursorHit(hitRegionsRef.current.some(
+          (r) => dx0 >= r.x && dx0 <= r.x + r.w && dy0 >= r.y && dy0 <= r.y + r.h,
+        ))
+        return
+      }
       const dx = event.payload.x - winPosRef.current.x
       const dy = event.payload.y - winPosRef.current.y
       // 跟踪以窗口中心为原点归一化到 [-1,1]；光标远离时自动饱和回中。
@@ -207,6 +222,13 @@ export function PetSurfaceApp() {
     void listen<{ id: string }>('pet://menu-action', (event) => {
       if (event.payload?.id === 'pet:toggle_dnd') {
         void updateGatewayPresence({ dnd: !presenceRef.current.dnd })
+      } else if (event.payload?.id === 'pet:toggle_gaze') {
+        setGazeEnabled((prev) => {
+          const next = !prev
+          try { window.localStorage.setItem('whale.pet.gaze', next ? 'on' : 'off') } catch {}
+          return next
+        })
+        setPointerOffset({ x: 0, y: 0 })
       }
     }).then((fn) => {
       if (disposed) fn()
@@ -297,6 +319,7 @@ export function PetSurfaceApp() {
 
   const handlePointerMoveRoot = (e: React.PointerEvent<HTMLDivElement>) => {
     // 窗口内的低延迟跟踪路径；窗口外的跟踪由 pet://cursor 全局流驱动。
+    if (!gazeRef.current) return
     const rect = e.currentTarget.getBoundingClientRect()
     const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2
     const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2
@@ -469,7 +492,7 @@ export function PetSurfaceApp() {
           右键弹原生菜单；点击穿透由全局 hit-test 驱动，窗口整体不设 drag-region。 */}
       <div ref={charRef} onContextMenu={(e) => {
         e.preventDefault()
-        void openPetContextMenu(Boolean(presence.dnd))
+        void openPetContextMenu(Boolean(presence.dnd), gazeEnabled)
       }}>
         <PetBodyCanvas
           presence={presence}
@@ -496,6 +519,10 @@ export function PetSurfaceApp() {
         <input
           type="text"
           value={quickText}
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          autoComplete="off"
           onChange={(e) => setQuickText(e.target.value)}
           onCompositionStart={() => {
             composingRef.current = true

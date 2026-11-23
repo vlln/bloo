@@ -75,6 +75,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
           <li>
             <p><strong>1. 用飞书授权</strong></p>
             {state.scan.phase !== 'idle' && <p role="status">{scanLabel[state.scan.phase]}</p>}
+            {state.scan.error && <p role="alert" className="text-[var(--status-danger)]">{state.scan.error}</p>}
             {state.scan.url && (
               <p>
                 <a href={state.scan.url} target="_blank" rel="noopener noreferrer" className="font-medium underline">前往飞书确认授权</a>

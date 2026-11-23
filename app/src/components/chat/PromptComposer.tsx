@@ -386,6 +386,10 @@ export function PromptComposer({
             ref={editorRef}
             contentEditable={!disabled}
             suppressContentEditableWarning
+            // WKWebView 的自动纠正/文本预测会在英文输入时弹出系统候选小框，关掉。
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             role="textbox"
             aria-multiline="true"
             aria-label={words.input}

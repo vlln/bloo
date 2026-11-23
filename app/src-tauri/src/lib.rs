@@ -1439,11 +1439,13 @@ fn pet_cursor_source() -> &'static str {
 /// 需要走 gateway，emit `pet://menu-action` 交给前端处理。
 /// `dnd` 参数只用于刷新菜单项显示文案（前端侧唯一持有 dnd 状态）。
 #[tauri::command]
-fn pet_context_menu(app: tauri::AppHandle, dnd: Option<bool>) -> Result<(), String> {
+fn pet_context_menu(app: tauri::AppHandle, dnd: Option<bool>, gaze: Option<bool>) -> Result<(), String> {
     let dnd_label = if dnd.unwrap_or(false) { "退出勿扰" } else { "开启勿扰" };
+    let gaze_label = if gaze.unwrap_or(true) { "关闭注视跟踪" } else { "开启注视跟踪" };
     let menu = MenuBuilder::new(&app)
         .item(&MenuItemBuilder::with_id("pet:focus_main", "打开主窗口").build(&app).map_err(|e| e.to_string())?)
         .item(&MenuItemBuilder::with_id("pet:toggle_dnd", dnd_label).build(&app).map_err(|e| e.to_string())?)
+        .item(&MenuItemBuilder::with_id("pet:toggle_gaze", gaze_label).build(&app).map_err(|e| e.to_string())?)
         .separator()
         .item(&MenuItemBuilder::with_id("pet:hide", "隐藏桌宠").build(&app).map_err(|e| e.to_string())?)
         .build()
@@ -1485,6 +1487,9 @@ pub fn run() {
             }
             "pet:toggle_dnd" => {
                 let _ = app.emit("pet://menu-action", json!({ "id": "pet:toggle_dnd" }));
+            }
+            "pet:toggle_gaze" => {
+                let _ = app.emit("pet://menu-action", json!({ "id": "pet:toggle_gaze" }));
             }
             "pet:hide" => {
                 if let Some(win) = app.get_webview_window("pet") {

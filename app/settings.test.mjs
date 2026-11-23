@@ -43,7 +43,7 @@ test('the three top views are always there, and each view shows its sections', (
     assert.match(html, /通道[\s\S]*能力[\s\S]*内部|Channels[\s\S]*Capabilities[\s\S]*Internal/)
   }
   const channels = render('channels')
-  assert.match(channels, /aria-label="渠道"[\s\S]*aria-label="飞书连接"[\s\S]*Web/)
+  assert.match(channels, /aria-label="渠道"[\s\S]*aria-label="飞书连接"/)
   assert.match(channels, /aria-label="密钥"/)
   assert.doesNotMatch(render('capabilities'), /aria-label="飞书连接"/)
   const internal = render('internal')
@@ -51,21 +51,22 @@ test('the three top views are always there, and each view shows its sections', (
   assert.match(internal, /aria-label="用量限制"[\s\S]*aria-label="统计"/)
 })
 
-test('the dead desktop panel channel never shows in the surface list', () => {
+test('the dead desktop panel channel and this client itself never show in the surface list', () => {
   const html = render('channels', {
     state: {
       extensions: [],
       runtime: {
         surfaces: [
           { id: 'desktop:panel', kind: 'desktop', name: '桌面面板', status: 'offline' },
-          { id: 'web', kind: 'web', name: 'Web', status: 'online', current: true },
+          { id: 'web', kind: 'web', name: '主 Client', status: 'online', current: true },
+          { id: 'desktop:pet', kind: 'pet', name: '桌宠身体', status: 'online' },
         ],
         workers: [],
       },
     },
   })
-  assert.doesNotMatch(html, /桌面面板|desktop:panel/)
-  assert.match(html, /Web/)
+  assert.doesNotMatch(html, /桌面面板|desktop:panel|主 Client/)
+  assert.match(html, /桌宠身体/)
 })
 
 test('tools display Worker and extension entries, usages sit on the same view, and limits are not guessed', () => {

@@ -763,7 +763,7 @@ export function App() {
             tasks={liveTasks}
             workError={workError}
             hostSettings={workSettings}
-            hostStatus={!connected ? 'Gateway 未连接' : !workKey() ? '请在「工具 → 密钥」设置访问密钥'
+            hostStatus={!connected ? 'Gateway 未连接' : !workKey() ? '请在「通道 → 密钥」设置访问密钥'
               : settingsStatus || (!workSettings ? '正在读取宿主设置…' : null)}
             usageStatus={!connected ? 'Gateway 未连接' : workError || (!workLoaded ? '正在读取工单统计…' : null)}
             onSetWorkKey={(key) => {

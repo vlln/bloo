@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
+import { ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -77,12 +77,13 @@ function QuoteBlock({ sender, text, targetId }: { sender: string; text: string; 
         scrollToMessage(targetId)
       }}
       className={cn(
-        'w-full max-w-full text-left rounded-[9px] border-l-2 border-[var(--accent-primary)]',
-        'bg-[var(--bg-pill)] px-2.5 py-1.5 cursor-pointer transition-colors hover:bg-[var(--bg-surface-hover)]',
+        'flex w-full max-w-full items-center gap-1.5 text-left rounded-[7px]',
+        'text-[11px] leading-5 cursor-pointer text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]',
       )}
     >
-      <span className="block truncate text-[11px] font-medium text-[var(--accent-primary)]">{sender}</span>
-      <span className="block truncate text-[12px] leading-snug text-[var(--text-secondary)]">{text}</span>
+      <CornerUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+      <span className="shrink-0 font-medium text-[var(--accent-primary)]">{sender}</span>
+      <span className="min-w-0 truncate">{text}</span>
     </button>
   )
 }
@@ -322,8 +323,43 @@ export function MessageStream({
       <div
         key={msg.id}
         id={`msg-${msg.id}`}
-        className="flex flex-col gap-2.5 animate-fade-up px-4 py-3"
+        className="relative flex flex-col gap-2.5 animate-fade-up px-4 py-3"
       >
+        {/* 卡片动作按钮放在卡片外侧右上（贴顶），不进卡片内容流；
+            打回/回答需要意见时输入框仍留在卡片内底部。 */}
+        {actionBlock?.actions && actionBlock.actions.length > 0 && !msg.resolvedLabel && (
+          <div className="absolute right-0 top-2 z-10 flex translate-x-[calc(100%+8px)] flex-col items-start gap-1.5">
+            {actionBlock.actions.map((act) => {
+              const needsComment = act.id === commentAction
+              return (
+                <Button
+                  key={act.id}
+                  size="sm"
+                  variant={
+                    act.style === 'primary'
+                      ? 'primary'
+                      : act.style === 'danger'
+                        ? 'danger'
+                        : 'secondary'
+                  }
+                  onClick={() => {
+                    if (needsComment && !isCommenting) {
+                      setCommentCardId(msg.id)
+                      setCommentDraft('')
+                      return
+                    }
+                    if (needsComment && !commentDraft.trim()) return
+                    onCardAction(msg, act.id, act.label, needsComment ? commentDraft.trim() : undefined)
+                    setCommentCardId(null)
+                    setCommentDraft('')
+                  }}
+                >
+                  {needsComment && isCommenting ? '提交' : act.label}
+                </Button>
+              )
+            })}
+          </div>
+        )}
         {quote && <QuoteBlock {...quote} />}
         {msg.workCard && (
           <header className="flex items-center gap-2.5">
@@ -413,63 +449,29 @@ export function MessageStream({
                 <span>{msg.resolvedLabel}</span>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {isCommenting && (
-                  <input
-                    type="text"
-                    autoFocus
-                    value={commentDraft}
-                    placeholder={msg.workCard === 'question' ? '输入答复…' : '补充修改意见…'}
-                    onChange={(e) => setCommentDraft(e.target.value)}
-                    onCompositionStart={commentIme.onCompositionStart}
-                    onCompositionEnd={commentIme.onCompositionEnd}
-                    onKeyDown={(e) => {
-                      if (commentIme.guard(e.nativeEvent)) return
-                      if (e.key === 'Enter' && commentDraft.trim()) {
-                        onCardAction(msg, commentAction, msg.workCard === 'question' ? '回答' : '打回', commentDraft.trim())
-                        setCommentCardId(null)
-                        setCommentDraft('')
-                      } else if (e.key === 'Escape') {
-                        setCommentCardId(null)
-                        setCommentDraft('')
-                      }
-                    }}
-                    className="w-full h-8 px-3 rounded-[9px] text-[12px] outline-none bg-[var(--bg-pill)] border border-[var(--border-hairline)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
-                  />
-                )}
-                <div className={cn('flex flex-wrap items-center gap-2', msg.workCard === 'question' ? 'justify-start' : 'justify-end')}>
-                  {actionBlock.actions.map((act) => {
-                    const needsComment = act.id === commentAction
-                    return (
-                      <Button
-                        key={act.id}
-                        size={msg.workCard ? 'md' : 'sm'}
-                        className={msg.workCard === 'delivery' ? 'min-w-[72px]' : undefined}
-                        variant={
-                          act.style === 'primary'
-                            ? 'primary'
-                            : act.style === 'danger'
-                              ? 'danger'
-                              : 'secondary'
-                        }
-                        onClick={() => {
-                          if (needsComment && !isCommenting) {
-                            setCommentCardId(msg.id)
-                            setCommentDraft('')
-                            return
-                          }
-                          if (needsComment && !commentDraft.trim()) return
-                          onCardAction(msg, act.id, act.label, needsComment ? commentDraft.trim() : undefined)
-                          setCommentCardId(null)
-                          setCommentDraft('')
-                        }}
-                      >
-                        {needsComment && isCommenting ? '提交' : act.label}
-                      </Button>
-                    )
-                  })}
-                </div>
-              </div>
+              isCommenting && (
+                <input
+                  type="text"
+                  autoFocus
+                  value={commentDraft}
+                  placeholder={msg.workCard === 'question' ? '输入答复…' : '补充修改意见…'}
+                  onChange={(e) => setCommentDraft(e.target.value)}
+                  onCompositionStart={commentIme.onCompositionStart}
+                  onCompositionEnd={commentIme.onCompositionEnd}
+                  onKeyDown={(e) => {
+                    if (commentIme.guard(e.nativeEvent)) return
+                    if (e.key === 'Enter' && commentDraft.trim()) {
+                      onCardAction(msg, commentAction, msg.workCard === 'question' ? '回答' : '打回', commentDraft.trim())
+                      setCommentCardId(null)
+                      setCommentDraft('')
+                    } else if (e.key === 'Escape') {
+                      setCommentCardId(null)
+                      setCommentDraft('')
+                    }
+                  }}
+                  className="w-full h-8 px-3 rounded-[9px] text-[12px] outline-none bg-[var(--bg-pill)] border border-[var(--border-hairline)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
+                />
+              )
             )}
           </div>
         )}

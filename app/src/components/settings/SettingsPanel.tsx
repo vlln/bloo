@@ -88,9 +88,10 @@ export function SettingsPanel({
         <>
           <Section title={words.section.channels}>
             <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
-            {/* `desktop:panel` is a dead channel from an earlier build and is always offline. */}
+            {/* `desktop:panel` is a dead channel from an earlier build and is always
+                offline; `web` is this very client, redundant as a surface row. */}
             {(state?.runtime.surfaces ?? [])
-              .filter(({ id }) => !['im:feishu', 'desktop:panel'].includes(id))
+              .filter(({ id }) => !['im:feishu', 'desktop:panel', 'web'].includes(id))
               .map((surface) => {
                 const Icon = surface.kind === 'im' ? Globe : surface.kind === 'web' ? Globe : Monitor
                 return (
