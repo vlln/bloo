@@ -519,10 +519,6 @@ export function PetSurfaceApp() {
         <input
           type="text"
           value={quickText}
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          autoComplete="off"
           onChange={(e) => setQuickText(e.target.value)}
           onCompositionStart={() => {
             composingRef.current = true

@@ -249,8 +249,10 @@ export function MessageStream({
       <div
         key={msg.id}
         id={`msg-${msg.id}`}
-        className={cn('group flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
+        className={cn('group relative flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
       >
+        {/* 时间/复制/引用放在气泡外左侧贴顶，不占气泡下方面积。 */}
+        <div className="absolute right-full top-1 mr-1.5 flex justify-end">{metaRow(msg, msg.text)}</div>
         <div
           className={cn(
             'max-w-[76%] px-3.5 py-2',
@@ -281,7 +283,6 @@ export function MessageStream({
           )}
           {msg.text}
         </div>
-        <div className="mt-0.5 mr-1 flex justify-end">{metaRow(msg, msg.text)}</div>
       </div>
     )
   }
@@ -475,7 +476,8 @@ export function MessageStream({
             )}
           </div>
         )}
-        {bodyText && <div className="-mb-1">{metaRow(msg, bodyText)}</div>}
+        {/* 时间/复制/引用浮在卡片内侧右上角，不占内容流高度。 */}
+        {bodyText && <div className="absolute right-3 top-2">{metaRow(msg, bodyText)}</div>}
       </div>
     )
   }
@@ -544,12 +546,11 @@ export function MessageStream({
           )}
 
           {busy && (
-            <div className="mt-5 max-w-[260px] glass-surface rounded-[16px] rounded-bl-[6px] px-4 py-3 flex flex-col gap-2 animate-fade-up">
-              {doingText && (
-                <p className="truncate text-[11px] text-[var(--text-secondary)]">{doingText}</p>
-              )}
-              <Skeleton className="h-3 w-40" />
-              <Skeleton className="h-3 w-28" />
+            <div className="mt-3 flex max-w-[320px] items-center gap-2 rounded-full glass-surface px-3 py-1.5 animate-fade-up">
+              <Skeleton className="h-3 w-3 shrink-0 rounded-full" />
+              <span className="truncate text-[11px] text-[var(--text-secondary)]">
+                {doingText || words.replying}
+              </span>
             </div>
           )}
         </div>
