@@ -8,4 +8,7 @@ __pycache__/
 *.bak.*
 *.log
 temp/
+.work/
 reference/
+/AGENTS.local.md
+client/src-tauri/target/

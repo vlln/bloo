@@ -1,0 +1,1042 @@
+// Standalone lightweight Gateway process: unified multi-channel/client ingress,
+// dual-path routing (Path A -> HyperAgent, Path B -> Worker bypass), Outbox & HTTP server.
+import { createServer } from 'node:http'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createDiscoveryBridge } from './bridges.mjs'
+import { registerDesktopChannels } from './adapters/client-desktop.mjs'
+import { createWebClientAdapter } from './adapters/client-web.mjs'
+import {
+  createInboundEnvelope,
+  createOutboundEnvelope,
+  extractInboundText,
+  normalizeChannelCapabilities,
+} from '../protocol/envelope.mjs'
+import { GatewayOutbox } from './outbox.mjs'
+
+function readJsonBody(req, limitBytes = 2 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limitBytes) {
+        reject(Object.assign(new Error('Request body too large'), { statusCode: 413 }))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim()
+      if (!raw) {
+        resolve({})
+        return
+      }
+      try {
+        resolve(JSON.parse(raw))
+      } catch {
+        reject(Object.assign(new Error('Invalid JSON body'), { statusCode: 400 }))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+const CORS_HEADERS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, authorization, x-whale-secret',
+}
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, {
+    ...CORS_HEADERS,
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  })
+  res.end(JSON.stringify(payload))
+}
+
+export function createGateway(options = {}) {
+  const outbox =
+    options.outbox ??
+    new GatewayOutbox({
+      workspace: options.workspace || '',
+      fallbackChain: options.fallbackChain,
+      quietFrom: options.quietFrom ?? 23,
+      quietTo: options.quietTo ?? 8,
+      nowFn: options.nowFn,
+    })
+
+  let hyperAgent = options.hyperAgent || null
+  let workerRouter = options.workerRouter || null
+  let stateProvider = options.stateProvider || null
+  let pausedAutonomous = false
+  const channels = new Map()
+  const bodySurfaces = new Map()
+  const subscribers = new Set()
+  const timeline = []
+  let lastBodyCue = null
+  let currentPresence = {
+    personaName: '鲸鱼娘',
+    coreState: 'idle',
+    busy: false,
+    running: false,
+    dnd: false,
+    activeTasks: 0,
+    motionSlot: 'idle',
+    pausedAutonomous: false,
+  }
+
+  function readJsonSafe(filePath, fallback) {
+    if (!filePath || !existsSync(filePath)) return fallback
+    try {
+      return JSON.parse(readFileSync(filePath, 'utf8'))
+    } catch {
+      return fallback
+    }
+  }
+
+  function readLinesSafe(filePath, limit = 40) {
+    if (!filePath || !existsSync(filePath)) return []
+    try {
+      return readFileSync(filePath, 'utf8')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith('#'))
+        .slice(-limit)
+    } catch {
+      return []
+    }
+  }
+
+  function emitEvent(type, payload) {
+    const event = { type, ...payload, at: payload?.at || new Date().toISOString() }
+    for (const listener of subscribers) {
+      try {
+        listener(event)
+      } catch {
+        // Isolate subscriber errors.
+      }
+    }
+  }
+
+  async function deliverAndEmit(rawOutbound, deliverOptions = {}) {
+    const result = await outbox.deliver(rawOutbound, channels, deliverOptions)
+    if (result?.delivered && typeof result.seq === 'number') {
+      const record = outbox.records.find((r) => r.seq === result.seq)
+      if (record) {
+        timeline.push({ kind: 'outbound', ...record })
+        if (timeline.length > 200) timeline.shift()
+        emitEvent('outbound', { item: record })
+      }
+    }
+    return result
+  }
+
+  const gateway = {
+    outbox,
+    channels,
+
+    subscribe(listener) {
+      if (typeof listener !== 'function') throw new TypeError('subscribe requires a listener function')
+      subscribers.add(listener)
+      return () => subscribers.delete(listener)
+    },
+
+    setHyperAgent(client) {
+      hyperAgent = client
+    },
+
+    setWorkerRouter(router) {
+      workerRouter = router
+    },
+
+    async registerChannel(adapter) {
+      if (!adapter || typeof adapter.id !== 'string' || !adapter.id.trim()) {
+        throw new TypeError('ChannelAdapter requires a non-empty string id')
+      }
+      if (typeof adapter.deliver !== 'function') {
+        throw new TypeError(`ChannelAdapter(${adapter.id}) must implement deliver()`)
+      }
+      const id = adapter.id.trim()
+      const wrapped = {
+        id,
+        capabilities: normalizeChannelCapabilities(adapter.capabilities),
+        deliver: (envelope) => adapter.deliver(envelope),
+        stop: typeof adapter.stop === 'function' ? () => adapter.stop() : undefined,
+        syncPresence: typeof adapter.syncPresence === 'function' ? (state) => adapter.syncPresence(state) : undefined,
+        handleHttpRequest:
+          typeof adapter.handleHttpRequest === 'function'
+            ? (req, res) => adapter.handleHttpRequest(req, res, gateway)
+            : undefined,
+      }
+      if (channels.has(id)) {
+        await channels.get(id).stop?.().catch(() => {})
+      }
+      channels.set(id, wrapped)
+      if (typeof adapter.start === 'function') {
+        await adapter.start((rawEnvelope) => gateway.handleInbound(rawEnvelope))
+      }
+      return () => gateway.unregisterChannel(id)
+    },
+
+    async unregisterChannel(id) {
+      const existing = channels.get(id)
+      if (!existing) return false
+      channels.delete(id)
+      await existing.stop?.().catch(() => {})
+      return true
+    },
+
+    listChannels() {
+      return [...channels.values()].map((c) => ({
+        id: c.id,
+        capabilities: c.capabilities,
+      }))
+    },
+
+    /**
+     * Dual-path inbound router:
+     * - target.kind === 'worker' -> direct bypass to workerRouter (never wakes HyperAgent)
+     * - target.kind === 'hyperagent' -> routed to HyperAgent PersistentAgent, reply sent back via Outbox
+     */
+    async handleInbound(rawEnvelope) {
+      const envelope = createInboundEnvelope(rawEnvelope)
+
+      if (envelope.target.kind === 'worker') {
+        if (!workerRouter || typeof workerRouter.send !== 'function') {
+          throw Object.assign(new Error('Worker direct router is not configured'), { statusCode: 501 })
+        }
+        const text = extractInboundText(envelope)
+        const result = await workerRouter.send(envelope.target, text, {
+          requestId: envelope.id,
+          mode: envelope.replyTo ? 'followup' : 'steer',
+          channelId: envelope.channelId,
+          content: envelope.content,
+        })
+        return {
+          routed: 'worker',
+          envelopeId: envelope.id,
+          workerId: envelope.target.workerId,
+          ...(envelope.target.sessionId ? { sessionId: envelope.target.sessionId } : {}),
+          result,
+        }
+      }
+
+      if (!hyperAgent || typeof hyperAgent.submitInput !== 'function') {
+        throw Object.assign(new Error('HyperAgent client is not configured'), { statusCode: 503 })
+      }
+
+      const inboundText = extractInboundText(envelope)
+      if (inboundText && envelope.triggerType === 'message' && !envelope.replyTo) {
+        timeline.push({
+          kind: 'inbound',
+          id: envelope.id,
+          text: inboundText,
+          at: envelope.receivedAt,
+        })
+        if (timeline.length > 200) timeline.shift()
+      }
+
+      const reply = await hyperAgent.submitInput(envelope)
+      let delivery = null
+      const hasReplyContent =
+        typeof reply === 'string'
+          ? reply.trim().length > 0
+          : Boolean(reply && (reply.text || (Array.isArray(reply.blocks) && reply.blocks.length > 0)))
+      if (hasReplyContent) {
+        const outbound =
+          typeof reply === 'string'
+            ? createOutboundEnvelope({
+                sourceChannelId: envelope.channelId,
+                form: 'line',
+                urgency: 'now',
+                text: reply,
+              })
+            : createOutboundEnvelope({
+                sourceChannelId: envelope.channelId,
+                form: reply.form || 'line',
+                urgency: reply.urgency || 'now',
+                ...reply,
+              })
+        delivery = await deliverAndEmit(outbound)
+      }
+
+      return {
+        routed: 'hyperagent',
+        envelopeId: envelope.id,
+        reply,
+        delivery,
+      }
+    },
+
+    /** Path B direct read bypass for live Worker / Sessionful inspection. */
+    async readWorker(target, readOptions = {}) {
+      if (!workerRouter || typeof workerRouter.read !== 'function') {
+        throw Object.assign(new Error('Worker direct router is not configured'), { statusCode: 501 })
+      }
+      return workerRouter.read(target, readOptions)
+    },
+
+    /** Path B direct event stream subscription bypass. */
+    subscribeWorker(target, onEvent) {
+      if (!workerRouter || typeof workerRouter.subscribe !== 'function') {
+        throw Object.assign(new Error('Worker direct subscribe is not configured'), { statusCode: 501 })
+      }
+      return workerRouter.subscribe(target, onEvent)
+    },
+
+    async publishOutbound(rawOutbound, deliverOptions = {}) {
+      return deliverAndEmit(rawOutbound, deliverOptions)
+    },
+
+    /** Northbound Cron trigger ingress: converts scheduled trigger into a standardized InboundEnvelope. */
+    async triggerCron({ id, scheduleId = 'default', agentId = 'whale', taskId, text = '', goal = '', target } = {}) {
+      if (pausedAutonomous) {
+        return { paused: true, skipped: true, triggerType: 'cron', scheduleId }
+      }
+      const schedule = String(scheduleId || 'default').trim() || 'default'
+      const bodyText = String(text || goal || `Cron 定时触发: ${schedule}`).trim()
+      return gateway.handleInbound({
+        id,
+        triggerType: 'cron',
+        scheduleId: schedule,
+        agentId,
+        ...(taskId ? { taskId } : {}),
+        channelId: `cron:${schedule}`,
+        senderId: `cron:${schedule}`,
+        ...(target ? { target } : {}),
+        text: bodyText,
+      })
+    },
+
+    /** Northbound business/system event (E2A) ingress. */
+    async emitEvent({ id, eventType = 'system', source = 'system', agentId = 'whale', taskId, text = '', payload, target } = {}) {
+      if (pausedAutonomous) {
+        return { paused: true, skipped: true, triggerType: 'event', eventType }
+      }
+      const evType = String(eventType || 'system').trim() || 'system'
+      const evSource = String(source || evType).trim() || evType
+      const summary = String(text || (payload ? JSON.stringify(payload) : `Event: ${evType}`)).trim()
+      return gateway.handleInbound({
+        id,
+        triggerType: 'event',
+        eventType: evType,
+        agentId,
+        ...(taskId ? { taskId } : {}),
+        channelId: `event:${evSource}`,
+        senderId: `event:${evSource}`,
+        ...(target ? { target } : {}),
+        text: summary,
+      })
+    },
+
+    /** Push async Task progress/artifacts back to the originating conversation channel via Outbox. */
+    async pushTaskProgress({
+      id,
+      taskId,
+      ownerAgentId = 'whale',
+      sourceChannelId,
+      status = 'running',
+      summary = '',
+      artifacts = [],
+      urgency = 'now',
+    } = {}) {
+      if (!taskId) throw new TypeError('pushTaskProgress requires taskId')
+      const blocks = []
+      const line = String(summary || `任务 ${taskId} 状态更新：${status}`).trim()
+      if (line) blocks.push({ type: 'text', text: line })
+      for (const item of Array.isArray(artifacts) ? artifacts : []) {
+        const pathOrUrl = typeof item === 'string' ? item : String(item?.path ?? item?.url ?? '')
+        if (pathOrUrl) {
+          blocks.push({ type: 'file', pathOrUrl, name: pathOrUrl.split('/').pop() || 'artifact' })
+        }
+      }
+      return deliverAndEmit(
+        {
+          id,
+          taskId,
+          sourceChannelId,
+          form: blocks.length > 1 ? 'card' : 'line',
+          urgency,
+          blocks,
+          refs: [`agent:${ownerAgentId}`, `task:${taskId}`, `status:${status}`],
+        },
+        {},
+      )
+    },
+
+    /** Handle inline card action (approval / acceptance) and broadcast resolution to connected clients. */
+    async submitCardAction({
+      cardId,
+      actionId,
+      kind = 'approval',
+      taskId,
+      label = '',
+      comment = '',
+      channelId = 'web',
+      senderId = 'owner',
+      forwardToAgent = true,
+    } = {}) {
+      const normalizedCardId = String(cardId || '').trim()
+      const normalizedActionId = String(actionId || '').trim()
+      if (!normalizedCardId || !normalizedActionId) {
+        throw new TypeError('submitCardAction requires cardId and actionId')
+      }
+      const action = {
+        cardId: normalizedCardId,
+        actionId: normalizedActionId,
+        kind: String(kind || 'approval'),
+        ...(taskId ? { taskId: String(taskId) } : {}),
+        label: String(label || normalizedActionId),
+        ...(comment ? { comment: String(comment) } : {}),
+        at: new Date().toISOString(),
+      }
+      emitEvent('card_action', { action })
+
+      let forwarded = null
+      if (forwardToAgent && hyperAgent && typeof hyperAgent.submitInput === 'function') {
+        const decisionText = comment
+          ? `[卡片操作:${action.kind}] ${action.label} (${action.actionId}) - ${comment}`
+          : `[卡片操作:${action.kind}] ${action.label} (${action.actionId})`
+        forwarded = await gateway.handleInbound({
+          channelId,
+          senderId,
+          replyTo: {
+            envelopeId: normalizedCardId,
+            ...(taskId ? { taskId: String(taskId) } : {}),
+            actionId: normalizedActionId,
+          },
+          ...(taskId ? { taskId: String(taskId) } : {}),
+          text: decisionText,
+        })
+      }
+      return { ok: true, action, ...(forwarded ? { forwarded } : {}) }
+    },
+
+    async flushHeld(now) {
+      const res = await outbox.flushHeld(channels, now)
+      for (const item of res.flushed || []) {
+        if (typeof item?.seq === 'number') {
+          const record = outbox.records.find((r) => r.seq === item.seq)
+          if (record) emitEvent('outbound', { item: record })
+        }
+      }
+      return res
+    },
+
+    async syncPresence(state = {}) {
+      const merged = { ...currentPresence, ...state }
+      if (merged.dnd) {
+        merged.coreState = 'dnd'
+      } else if (!state.coreState) {
+        merged.coreState =
+          merged.busy || merged.running
+            ? 'working'
+            : (merged.pendingApprovals || 0) > 0
+              ? 'waiting_user'
+              : 'idle'
+      }
+      currentPresence = merged
+      emitEvent('presence', { presence: { ...currentPresence } })
+      await Promise.allSettled(
+        [...channels.values()].map((adapter) => adapter.syncPresence?.(currentPresence)).filter(Boolean),
+      )
+      return currentPresence
+    },
+
+    async setPausedAutonomous(paused) {
+      pausedAutonomous = Boolean(paused)
+      await gateway.syncPresence({ pausedAutonomous })
+      return { pausedAutonomous }
+    },
+
+    async getWorkModeState() {
+      if (typeof stateProvider === 'function') {
+        const provided = await stateProvider()
+        if (provided && typeof provided === 'object') {
+          return {
+            tasks: Array.isArray(provided.tasks) ? provided.tasks : [],
+            facts: Array.isArray(provided.facts) ? provided.facts : [],
+            dreams: Array.isArray(provided.dreams) ? provided.dreams : [],
+            extensions: Array.isArray(provided.extensions) ? provided.extensions : [],
+            runtime: {
+              channels: gateway.listChannels(),
+              presence: gateway.getPresence(),
+              outboxSeq: outbox.seq,
+              heldRemaining: outbox.heldQueue.length,
+              pausedAutonomous,
+              ...(provided.runtime || {}),
+            },
+          }
+        }
+      }
+      const ws = options.workspace || ''
+      const tasksRaw = readJsonSafe(ws ? join(ws, 'tasks.json') : '', null)
+      const tasks = Array.isArray(tasksRaw) ? tasksRaw : Array.isArray(tasksRaw?.tasks) ? tasksRaw.tasks : []
+      const extRaw = readJsonSafe(ws ? join(ws, 'extensions.json') : '', null)
+      const extensions = Array.isArray(extRaw) ? extRaw : Array.isArray(extRaw?.items) ? extRaw.items : []
+      const workersRaw = readJsonSafe(ws ? join(ws, 'workers.json') : '', null)
+      const workers = Array.isArray(workersRaw) ? workersRaw : Array.isArray(workersRaw?.workers) ? workersRaw.workers : []
+      const surfaceMap = new Map()
+      const describeSurface = (id, hasBody) => {
+        if (id === 'web') {
+          return { id, name: '主 Client', kind: 'desktop', status: 'online', current: true, detail: '对话与工作面板' }
+        }
+        if (id.startsWith('desktop:pet')) {
+          return {
+            id,
+            name: '桌宠身体',
+            kind: 'pet',
+            status: 'online',
+            detail: hasBody ? 'BodySurface 已挂载' : '桌面陪伴',
+          }
+        }
+        if (id === 'desktop:panel') {
+          return { id, name: '桌面面板', kind: 'desktop', status: 'online', detail: '快速面板' }
+        }
+        if (id.startsWith('im:')) {
+          return { id, name: id.slice(3).toUpperCase(), kind: 'im', status: 'online', detail: 'IM 通道' }
+        }
+        return { id, name: id, kind: 'web', status: 'online' }
+      }
+      for (const ch of gateway.listChannels()) {
+        surfaceMap.set(ch.id, describeSurface(ch.id, bodySurfaces.has(ch.id)))
+      }
+      for (const bs of bodySurfaces.values()) {
+        surfaceMap.set(bs.surfaceId, describeSurface(bs.surfaceId, true))
+      }
+      const facts = [
+        ...readLinesSafe(ws ? join(ws, 'USER.md') : '', 20),
+        ...readLinesSafe(ws ? join(ws, 'MEMORY.md') : '', 20),
+      ]
+      const dreams = readLinesSafe(ws ? join(ws, 'DREAMS.md') : '', 30)
+      return {
+        tasks,
+        facts,
+        dreams,
+        extensions,
+        runtime: {
+          channels: gateway.listChannels(),
+          surfaces: [...surfaceMap.values()],
+          workers,
+          presence: gateway.getPresence(),
+          outboxSeq: outbox.seq,
+          heldRemaining: outbox.heldQueue.length,
+          pausedAutonomous,
+        },
+      }
+    },
+
+    getPresence() {
+      return { ...currentPresence }
+    },
+
+    registerBodySurface({ surfaceId = 'desktop:pet', capabilities = {} } = {}) {
+      const id = String(surfaceId || 'desktop:pet').trim() || 'desktop:pet'
+      const normalized = {
+        coreStates: Array.isArray(capabilities?.coreStates) && capabilities.coreStates.length
+          ? capabilities.coreStates
+          : ['idle', 'working', 'waiting_user', 'dnd'],
+        extendedActivities: Array.isArray(capabilities?.extendedActivities) ? capabilities.extendedActivities : [],
+        supportedMoods: Array.isArray(capabilities?.supportedMoods) ? capabilities.supportedMoods : [],
+        supportsWhisper: Boolean(capabilities?.supportsWhisper),
+        supportedCues: Array.isArray(capabilities?.supportedCues) ? capabilities.supportedCues : [],
+        supportedInteractions: Array.isArray(capabilities?.supportedInteractions) ? capabilities.supportedInteractions : [],
+        interactionZones: Array.isArray(capabilities?.interactionZones) ? capabilities.interactionZones : [],
+      }
+      const entry = {
+        surfaceId: id,
+        capabilities: normalized,
+        updatedAt: new Date().toISOString(),
+      }
+      bodySurfaces.set(id, entry)
+      emitEvent('body_surface', { surface: entry })
+      return entry
+    },
+
+    getBodyCapabilities() {
+      const result = [...bodySurfaces.values()]
+      for (const adapter of channels.values()) {
+        if (adapter.capabilities?.body && !bodySurfaces.has(adapter.id)) {
+          result.push({
+            surfaceId: adapter.id,
+            capabilities: adapter.capabilities.body,
+            updatedAt: null,
+          })
+        }
+      }
+      return result
+    },
+
+    async dispatchBodyCue(rawCue = {}) {
+      const cue = String(rawCue?.cue || '').trim()
+      const category = String(rawCue?.category || 'ack').trim() || 'ack'
+      const fallbackCue = rawCue?.fallbackCue ? String(rawCue.fallbackCue).trim() : undefined
+      const surfaces = gateway.getBodyCapabilities()
+      let resolvedCue = cue || null
+      if (surfaces.length > 0 && cue) {
+        const allCues = surfaces.flatMap((s) => s.capabilities?.supportedCues || [])
+        if (allCues.length > 0) {
+          const exact = allCues.find((c) => c.name === cue)
+          const fb = !exact && fallbackCue ? allCues.find((c) => c.name === fallbackCue) : null
+          const byCat = !exact && !fb ? allCues.find((c) => c.category === category) : null
+          resolvedCue = exact?.name || fb?.name || byCat?.name || null
+        }
+      }
+      const normalized = {
+        id: `cue-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        cue: cue || category,
+        resolvedCue,
+        category,
+        ...(fallbackCue ? { fallbackCue } : {}),
+        ...(rawCue?.whisper ? { whisper: String(rawCue.whisper).slice(0, 120) } : {}),
+        ...(rawCue?.taskId ? { taskId: String(rawCue.taskId) } : {}),
+        priority: rawCue?.priority === 'high' || rawCue?.priority === 'low' ? rawCue.priority : 'normal',
+        durationMs: typeof rawCue?.durationMs === 'number' && rawCue.durationMs > 0 ? rawCue.durationMs : 2600,
+        ...(rawCue?.params && typeof rawCue.params === 'object' ? { params: rawCue.params } : {}),
+        at: new Date().toISOString(),
+      }
+      lastBodyCue = normalized
+      emitEvent('body_cue', { cue: normalized })
+      return normalized
+    },
+
+    async handleBodyInteraction(rawEvent = {}) {
+      const kind = String(rawEvent?.kind || 'tap').trim() || 'tap'
+      const tier = rawEvent?.tier === 'reflex' || rawEvent?.tier === 'surface' || rawEvent?.tier === 'agent'
+        ? rawEvent.tier
+        : kind === 'activate' || kind === 'bubble_click'
+          ? 'surface'
+          : kind === 'file_drop' || kind === 'utterance' || kind === 'pet' || kind === 'poke'
+            ? 'agent'
+            : 'reflex'
+      const interaction = {
+        kind,
+        tier,
+        ...(rawEvent?.surfaceId ? { surfaceId: String(rawEvent.surfaceId) } : {}),
+        ...(rawEvent?.zone ? { zone: String(rawEvent.zone) } : {}),
+        ...(typeof rawEvent?.count === 'number' ? { count: rawEvent.count } : {}),
+        ...(typeof rawEvent?.durationMs === 'number' ? { durationMs: rawEvent.durationMs } : {}),
+        ...(rawEvent?.payload && typeof rawEvent.payload === 'object' ? { payload: rawEvent.payload } : {}),
+        at: new Date().toISOString(),
+      }
+      emitEvent('body_interaction', { interaction })
+
+      if (tier === 'reflex') {
+        return { ok: true, handled: 'reflex', interaction }
+      }
+
+      if (tier === 'surface') {
+        if (kind === 'activate' || kind === 'bubble_click') {
+          emitEvent('surface_focus', {
+            target: 'main',
+            taskId: interaction.payload?.taskId || null,
+            source: interaction.surfaceId || 'desktop:pet',
+          })
+        } else if (kind === 'dnd_toggle') {
+          await gateway.syncPresence({ dnd: !currentPresence.dnd })
+        }
+        return { ok: true, handled: 'surface', interaction }
+      }
+
+      // tier === 'agent'
+      if (kind === 'pet') {
+        await gateway.syncPresence({ mood: 'happy' })
+      }
+
+      if (kind === 'utterance' && interaction.payload?.text && hyperAgent && typeof hyperAgent.submitInput === 'function') {
+        const inboundResult = await gateway.handleInbound({
+          channelId: interaction.surfaceId || 'desktop:pet',
+          content: [{ type: 'text', text: String(interaction.payload.text) }],
+        })
+        return { ok: true, handled: 'agent_inbound', interaction, inbound: inboundResult }
+      }
+
+      if (kind === 'file_drop' && Array.isArray(interaction.payload?.files) && interaction.payload.files.length > 0 && hyperAgent && typeof hyperAgent.submitInput === 'function') {
+        const files = interaction.payload.files.map((f) => String(f)).join(', ')
+        const inboundResult = await gateway.handleInbound({
+          channelId: interaction.surfaceId || 'desktop:pet',
+          content: [{ type: 'text', text: `请帮我看看这些拖给你的文件：${files}` }],
+        })
+        return { ok: true, handled: 'agent_inbound', interaction, inbound: inboundResult }
+      }
+
+      if ((kind === 'pet' || kind === 'poke') && hyperAgent && typeof hyperAgent.submitInput === 'function') {
+        const summary = kind === 'pet'
+          ? `[BodyInteraction] 用户在${interaction.zone || 'head'}区域轻抚了你（持续 ${interaction.durationMs || 1500}ms）`
+          : `[BodyInteraction] 用户连戳了你的${interaction.zone || 'body'}（${interaction.count || 3} 次）`
+        const inboundResult = await gateway.handleInbound({
+          channelId: interaction.surfaceId || 'desktop:pet',
+          content: [{ type: 'text', text: summary }],
+        })
+        return { ok: true, handled: 'agent_inbound', interaction, inbound: inboundResult }
+      }
+
+      return { ok: true, handled: 'recorded', interaction }
+    },
+
+    getLastBodyCue() {
+      return lastBodyCue
+    },
+
+    startServer({ port = 0, host = '127.0.0.1', dataDir = '', secret = '', onWhaleImage, onWhaleRecent } = {}) {
+      const sseClients = new Set()
+      const server = createServer((req, res) => {
+        void (async () => {
+          const url = new URL(req.url ?? '/', `http://${host}`)
+
+          if (secret && url.pathname.startsWith('/whale/')) {
+            const provided = url.searchParams.get('k') || req.headers['x-whale-secret'] || ''
+            if (provided !== secret) {
+              res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
+              res.end('forbidden')
+              return
+            }
+          }
+
+          if (req.method === 'GET' && url.pathname === '/whale/talk/recent' && typeof onWhaleRecent === 'function') {
+            const handled = await onWhaleRecent(req, res, url)
+            if (handled === true || res.writableEnded) return
+          }
+
+          for (const adapter of channels.values()) {
+            if (typeof adapter.handleHttpRequest === 'function') {
+              const handled = await adapter.handleHttpRequest(req, res, gateway)
+              if (handled === true || res.writableEnded) return
+            }
+          }
+
+          if (req.method === 'GET' && url.pathname === '/whale/talk/image' && typeof onWhaleImage === 'function') {
+            await onWhaleImage(req, res, url)
+            return
+          }
+
+          if (req.method === 'OPTIONS') {
+            res.writeHead(204, { ...CORS_HEADERS, 'cache-control': 'no-store' })
+            res.end()
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/health') {
+            sendJson(res, 200, {
+              ok: true,
+              channels: gateway.listChannels(),
+              presence: gateway.getPresence(),
+              outboxSeq: outbox.seq,
+            })
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/state') {
+            const state = await gateway.getWorkModeState()
+            sendJson(res, 200, { ok: true, ...state })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/pause') {
+            const body = await readJsonBody(req)
+            const result = await gateway.setPausedAutonomous(body?.paused)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/inbound') {
+            const body = await readJsonBody(req)
+            const result = await gateway.handleInbound(body)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/outbound') {
+            const body = await readJsonBody(req)
+            const result = await gateway.publishOutbound(body)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/cron') {
+            const body = await readJsonBody(req)
+            const result = await gateway.triggerCron(body)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/events') {
+            const body = await readJsonBody(req)
+            const result = await gateway.emitEvent(body)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/tasks/progress') {
+            const body = await readJsonBody(req)
+            const result = await gateway.pushTaskProgress(body)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/actions') {
+            const body = await readJsonBody(req)
+            const result = await gateway.submitCardAction(body)
+            sendJson(res, 200, result)
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/presence') {
+            const body = await readJsonBody(req)
+            const presence = await gateway.syncPresence(body)
+            sendJson(res, 200, { ok: true, presence })
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/body/capabilities') {
+            sendJson(res, 200, { ok: true, surfaces: gateway.getBodyCapabilities() })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/body/register') {
+            const body = await readJsonBody(req)
+            const surface = gateway.registerBodySurface(body)
+            sendJson(res, 200, { ok: true, surface })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/body/cue') {
+            const body = await readJsonBody(req)
+            const cue = await gateway.dispatchBodyCue(body)
+            sendJson(res, 200, { ok: true, cue })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/body/interaction') {
+            const body = await readJsonBody(req)
+            const result = await gateway.handleBodyInteraction(body)
+            sendJson(res, 200, result)
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/stream') {
+            res.writeHead(200, {
+              ...CORS_HEADERS,
+              'content-type': 'text/event-stream; charset=utf-8',
+              'cache-control': 'no-cache, no-transform',
+              connection: 'keep-alive',
+            })
+            const writeEvent = (event, data, id) => {
+              if (res.writableEnded) return
+              if (id !== undefined) res.write(`id: ${id}\n`)
+              res.write(`event: ${event}\n`)
+              res.write(`data: ${JSON.stringify(data)}\n\n`)
+            }
+            writeEvent('ready', {
+              ok: true,
+              presence: gateway.getPresence(),
+              outboxSeq: outbox.seq,
+              channels: gateway.listChannels(),
+            })
+            if (url.searchParams.has('after')) {
+              const after = Number(url.searchParams.get('after') ?? '0') || 0
+              for (const item of outbox.readAfter(after).items) {
+                writeEvent('outbound', item, item.seq)
+              }
+            }
+            const unsubscribe = gateway.subscribe((ev) => {
+              if (ev.type === 'outbound' && ev.item) {
+                writeEvent('outbound', ev.item, ev.item.seq)
+              } else if (ev.type === 'presence') {
+                writeEvent('presence', ev.presence)
+              } else if (ev.type === 'card_action') {
+                writeEvent('card_action', ev.action)
+              } else if (ev.type === 'body_cue') {
+                writeEvent('body_cue', ev.cue)
+              } else if (ev.type === 'body_interaction') {
+                writeEvent('body_interaction', ev.interaction)
+              } else if (ev.type === 'surface_focus') {
+                writeEvent('surface_focus', { target: ev.target, taskId: ev.taskId, source: ev.source })
+              }
+            })
+            const keepalive = setInterval(() => {
+              if (!res.writableEnded) res.write(': keepalive\n\n')
+            }, 15_000)
+            keepalive.unref?.()
+            const closeClient = () => {
+              clearInterval(keepalive)
+              unsubscribe()
+              sseClients.delete(closeClient)
+              if (!res.writableEnded) res.end()
+            }
+            sseClients.add(closeClient)
+            req.on('close', closeClient)
+            res.on('close', closeClient)
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/history') {
+            sendJson(res, 200, { ok: true, items: timeline, outboxSeq: outbox.seq })
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/outbox') {
+            const after = Number(url.searchParams.get('after') ?? '0') || 0
+            sendJson(res, 200, { ok: true, ...outbox.readAfter(after) })
+            return
+          }
+
+          const workerReadMatch = /^\/gateway\/workers\/([^/]+)\/read$/.exec(url.pathname)
+          if (req.method === 'GET' && workerReadMatch) {
+            const workerId = decodeURIComponent(workerReadMatch[1])
+            const sessionId = url.searchParams.get('sessionId') || undefined
+            const afterSeq = url.searchParams.has('afterSeq') ? Number(url.searchParams.get('afterSeq')) : undefined
+            const offset = url.searchParams.has('offset') ? Number(url.searchParams.get('offset')) : undefined
+            const data = await gateway.readWorker(
+              { workerId, ...(sessionId ? { sessionId } : {}) },
+              {
+                ...(Number.isFinite(afterSeq) ? { afterSeq } : {}),
+                ...(Number.isFinite(offset) ? { offset } : {}),
+              },
+            )
+            sendJson(res, 200, { ok: true, workerId, ...(sessionId ? { sessionId } : {}), ...data })
+            return
+          }
+
+          const workerSendMatch = /^\/gateway\/workers\/([^/]+)\/send$/.exec(url.pathname)
+          if (req.method === 'POST' && workerSendMatch) {
+            const workerId = decodeURIComponent(workerSendMatch[1])
+            const body = await readJsonBody(req)
+            const result = await gateway.handleInbound({
+              ...body,
+              target: {
+                kind: 'worker',
+                workerId,
+                ...(body?.sessionId ? { sessionId: body.sessionId } : {}),
+              },
+            })
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          sendJson(res, 404, { ok: false, error: 'not-found' })
+        })().catch((error) => {
+          if (res.writableEnded) return
+          const status = Number(error?.statusCode) || (error instanceof TypeError ? 400 : 500)
+          sendJson(res, status, { ok: false, error: String(error?.message ?? error) })
+        })
+      })
+
+      return new Promise((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(port, host, () => {
+          server.removeListener('error', reject)
+          const addr = server.address()
+          const resolvedPort = typeof addr === 'object' && addr ? addr.port : port
+          const origin = `http://${host}:${resolvedPort}`
+          const infoPath = dataDir ? join(dataDir, 'gateway.json') : ''
+          if (infoPath) {
+            try {
+              mkdirSync(dataDir, { recursive: true })
+              writeFileSync(
+                infoPath,
+                `${JSON.stringify({ origin, url: origin, port: resolvedPort, ...(secret ? { secret } : {}), pid: process.pid }, null, 2)}\n`,
+              )
+            } catch {
+              // Non-fatal if discovery file cannot be written.
+            }
+          }
+          resolve({
+            server,
+            host,
+            port: resolvedPort,
+            url: origin,
+            close: () =>
+              new Promise((done) => {
+                if (infoPath) {
+                  try {
+                    const current = JSON.parse(readFileSync(infoPath, 'utf8'))
+                    if (current?.pid === process.pid) rmSync(infoPath, { force: true })
+                  } catch {
+                    // Ignore cleanup errors.
+                  }
+                }
+                for (const closeClient of [...sseClients]) {
+                  closeClient()
+                }
+                server.close(() => done())
+                server.closeAllConnections?.()
+              }),
+          })
+        })
+      })
+    },
+  }
+
+  return gateway
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2)
+  const flag = (name, fallback = '') => {
+    const idx = args.indexOf(name)
+    return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : fallback
+  }
+  const port = Number(flag('--port', process.env.WHALE_GATEWAY_PORT || '0')) || 0
+  const host = flag('--host', process.env.WHALE_GATEWAY_HOST || '127.0.0.1')
+  const dataDir = flag('--data-dir', process.env.WHALE_HOME || '')
+  const secret = flag('--secret', process.env.WHALE_GATEWAY_SECRET || '')
+  const hostOrigin = flag('--host-url', process.env.WHALE_HYPERAGENT_URL || '')
+  const hostSecret = flag('--host-secret', process.env.WHALE_HYPERAGENT_SECRET || '')
+  const bridge = (dataDir || hostOrigin)
+    ? createDiscoveryBridge({ dataDir, baseUrl: hostOrigin, secret: hostSecret })
+    : null
+  const gw = createGateway({
+    workspace: dataDir,
+    ...(bridge ? { hyperAgent: bridge.hyperAgent, workerRouter: bridge.workerRouter } : {}),
+  })
+  await registerDesktopChannels(gw)
+  await gw.registerChannel(createWebClientAdapter({ id: 'web' }))
+  const started = await gw.startServer({
+    port,
+    host,
+    dataDir,
+    secret,
+    ...(bridge
+      ? {
+          onWhaleRecent: async (_req, res, url) => {
+            try {
+              const upstream = await bridge.fetchWhale(`${url.pathname}${url.search}`)
+              if (upstream.ok) {
+                const body = await upstream.text()
+                res.writeHead(200, {
+                  'content-type': 'application/json; charset=utf-8',
+                  'cache-control': 'no-store',
+                })
+                res.end(body)
+                return true
+              }
+            } catch {
+              // Fall back to in-memory desktop adapter recent messages when host is offline.
+            }
+            return false
+          },
+          onWhaleImage: async (_req, res, url) => {
+            const upstream = await bridge.fetchWhale(`${url.pathname}${url.search}`)
+            const buf = Buffer.from(await upstream.arrayBuffer())
+            res.writeHead(upstream.status, {
+              'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+              'cache-control': 'no-store',
+            })
+            res.end(buf)
+          },
+        }
+      : {}),
+  })
+  process.stdout.write(`${JSON.stringify({ ok: true, url: started.url, port: started.port })}\n`)
+  const shutdown = () => {
+    void started.close().finally(() => process.exit(0))
+  }
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+}

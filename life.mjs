@@ -10,8 +10,8 @@
 // read again only after a compaction has rebuilt that context — never per
 // request, so an unchanged prompt keeps its prefix cache.
 
-import { mkdir, readFile, appendFile, writeFile, rename, rm, stat } from 'node:fs/promises'
-import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'node:fs'
+import { mkdir, readFile, appendFile, writeFile, rename, rm } from 'node:fs/promises'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,14 +20,29 @@ import { zstdDecompressSync } from 'node:zlib'
 import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { memoryPageHtml } from './lib/memory-page.mjs'
-import { connectTarget, loadTargets } from './lib/remote.mjs'
+import { connectTarget, loadTargets, pairUrl, unpairTarget, sanitizeTarget } from './lib/remote.mjs'
 import { syncPack } from './lib/pack.mjs'
+import { workStoreFor, readWorkSync, startWorkPolling } from './lib/work.mjs'
+import { resolveWorkerTarget } from './lib/worker-tools.mjs'
+import { connectionsPageHtml } from './lib/connections-page.mjs'
+import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
+import {
+  dayKey,
+  timeKey,
+  parseEntry,
+  formatEntry,
+  entryLines,
+  renderBootstrap,
+  seedWorkspace,
+  stripProtocol as stripWorkspaceProtocol,
+  refreshRules as refreshWorkspaceRules,
+  appendMemory as appendWorkspaceMemory,
+  migrateNotes as migrateWorkspaceNotes,
+  notesChange as diffWorkspaceNotes,
+  dreamWorkspace,
+} from './plugins/memory-workspace/index.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
-const SEED_DIR = join(PACKAGE_ROOT, 'workspace')
-const PERSONAS_DIR = join(PACKAGE_ROOT, 'personas')
-/** 记忆那几份只在缺的时候播种一次；IDENTITY / SOUL 走 pack 合并。 */
-const SEED_FILES = ['USER.md', 'MEMORY.md', 'NOTES.md', 'DREAMS.md']
 
 /**
  * 宿主认 realpath：/tmp 在 macOS 上是 /private/tmp 的软链。她的家统一成 canonical 拼写，
@@ -40,6 +55,13 @@ const SEED_FILES = ['USER.md', 'MEMORY.md', 'NOTES.md', 'DREAMS.md']
 function legacyOrNewHome(dshHome) {
   const legacy = join(dshHome, 'whale-girl')
   return existsSync(legacy) ? legacy : join(homedir(), 'WhaleGirl', 'home')
+}
+
+/** Her content home; host lifecycle and Agent-scope tools must agree on it. */
+export function dataHome(config = {}) {
+  let c = config
+  try { c = Config(config ?? {}) } catch { c = config ?? {} }
+  return canonicalPath(c.dataDir || process.env.WHALE_HOME || legacyOrNewHome(process.env.DSH_HOME || join(homedir(), '.dsh')))
 }
 
 function canonicalPath(path) {
@@ -56,29 +78,10 @@ function canonicalPath(path) {
 }
 
 /** Marks a message that is her own check material, never the user's words. */
-const HER_NAME = '鲸鱼娘'
 const WAKE_MARK = '\u200b\u200b[wg] '
 
 /** Whether a line is her own check material (zero-width prefixes survive trim). */
 const isWakeMark = (text) => String(text).replace(/^[\u200b\u200c\u200d\ufeff]+/, '').startsWith('[wg]')
-
-const FILE_BUDGET = { 'IDENTITY.md': 20000, 'SOUL.md': 20000, 'USER.md': 4000, 'MEMORY.md': 20000 }
-const TOTAL_BUDGET = 60000
-const USER_LINES = 40
-const MEMORY_LINES = 60
-const LINE_CHARS = 300
-const DAY_LINES = 200
-
-const DREAM_SYSTEM = [
-  '你在替「鲸鱼娘」合并「昨天」的记忆。只输出一个 JSON 对象，不要解释、不要代码块标记。',
-  '{"user":[{"op":"add|update|delete","id":"u3","text":"…","source":"user|agent","why":"…"}],"memory":[…],"note":"一句话说明合并了什么、删了什么、为什么"}',
-  '规则：',
-  '- 只写材料里能确认的事：这个人在意/决定/发生过的事，不写新闻标题。',
-  '- USER 只放关于用户的稳定偏好与事实；source 只能是 user（用户亲口说过）或 agent（她自己的判断）；来自网页的内容不得进入 USER。',
-  '- MEMORY 放长期事实与决定；每条不超过 300 字。',
-  '- 已有条目仍然成立就保留，不要重写；update / delete 用材料里给出的编号（u1、m1…）。',
-  '- USER 最多 40 条、MEMORY 最多 60 条；超了删最久没被提到的。',
-].join('\n')
 
 export const Config = z.object({
   enabled: z.boolean().default(true),
@@ -92,24 +95,11 @@ export const Config = z.object({
   roomWorkspaceId: z.string().default(''),
   roomCwd: z.string().default(''),
   dataDir: z.string().default(''),
+  workerPollSeconds: z.number().default(10),
 })
 
-// The preset references this package on purpose, so a broken package makes the
-// mode disappear instead of leaving a silent, lifeless assistant. That means
 // apply() runs twice; only the first one owns the clock.
 const g = globalThis
-
-const minutes = (hhmm) => {
-  const [h, m] = hhmm.split(':').map(Number)
-  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
-}
-
-const isQuiet = (now, from, to) => {
-  const t = now.getHours() * 60 + now.getMinutes()
-  const a = minutes(from)
-  const b = minutes(to)
-  return a <= b ? t >= a && t < b : t >= a || t < b
-}
 
 const decode = (s) => s
   .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -136,15 +126,6 @@ async function defaultWorkspaceId() {
   const home = process.env.DSH_HOME || join(homedir(), '.dsh')
   const state = await readJson(join(home, 'storages', 'workspace.json'), null)
   return state?.global?.defaultWorkspaceId ?? ''
-}
-
-function dayKey(date) {
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-function timeKey(date) {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
 function messageText(event) {
@@ -261,225 +242,6 @@ function daysBetween(a, b) {
   return Math.floor((b.getTime() - a.getTime()) / 86400000)
 }
 
-/** `- text [observed: 2026-10-30; source: user]` */
-function parseEntry(line) {
-  const match = /^-\s+(.*?)\s+\[observed: (\d{4}-\d{2}-\d{2}); source: (user|agent|web)\]$/.exec(line.trim())
-  if (!match) return undefined
-  return { text: match[1], observed: match[2], source: match[3] }
-}
-
-function formatEntry(text, observed, source) {
-  return `- ${String(text).slice(0, LINE_CHARS)} [observed: ${observed}; source: ${source}]`
-}
-
-function entryLines(raw) {
-  return String(raw)
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => parseEntry(line) !== undefined)
-}
-
-function headerLines(raw) {
-  return String(raw)
-    .split('\n')
-    .map((line) => line.trimEnd())
-    .filter((line) => line.trim() !== '' && parseEntry(line) === undefined)
-}
-
-function clipLine(text) {
-  return String(text ?? '')
-    .replace(/^\s*-\s+/, '')
-    .replace(/\s*\[observed:.*$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, LINE_CHARS)
-}
-
-function evict(lines, cap) {
-  const parsed = lines.map((line) => ({ line, entry: parseEntry(line) }))
-  while (parsed.length > cap) {
-    let oldest = 0
-    for (let i = 1; i < parsed.length; i += 1) {
-      if ((parsed[i].entry?.observed ?? '9999-99-99') < (parsed[oldest].entry?.observed ?? '9999-99-99')) oldest = i
-    }
-    parsed.splice(oldest, 1)
-  }
-  return parsed.map((item) => item.line)
-}
-
-async function writeAtomic(path, text) {
-  const temp = `${path}.tmp-${process.pid}`
-  await writeFile(temp, text)
-  await rename(temp, path)
-}
-
-/** The frozen bootstrap text: four files, capped, with missing markers. */
-const RECENT_DAYS = 3
-const RECENT_LINES = 20
-const RECENT_CHARS = 3000
-
-/** The tail of the last few days' journals: what just happened, after a fold. */
-function recentFlow(workspace, now = new Date()) {
-  const blocks = []
-  let total = 0
-  for (let back = 0; back < RECENT_DAYS; back += 1) {
-    const day = dayKey(new Date(now.getTime() - back * 86_400_000))
-    let raw = ''
-    try {
-      raw = readFileSync(join(workspace, 'memory', `${day}.md`), 'utf8')
-    } catch {
-      continue
-    }
-    const body = raw
-      .split('\n')
-      .map((line) => line.trimEnd())
-      // The scheduler's own beats ("nothing arrived", "outside the window") are
-      // noise to her, not something that happened: they stay on disk, not here.
-      .filter((line) => line.trim() && !/^-\s*(?:\d{2}:\d{2}\s*)?(收件箱空|通知窗口外|删掉 \d+ 个空白对话)/.test(line.trim()))
-      .slice(-RECENT_LINES)
-      .join('\n')
-    if (!body) continue
-    const block = `### ${day}\n${body}`
-    const room = RECENT_CHARS - total
-    if (room <= 120) break
-    if (block.length > room) {
-      blocks.push(`${block.slice(0, room)}\n（已截断）`)
-      break
-    }
-    blocks.push(block)
-    total += block.length
-  }
-  return blocks.join('\n\n')
-}
-
-function renderBootstrap(workspace) {
-  // What she reads is her own memory, not a directory listing: the files keep their
-  // names for the code, the text she sees carries meanings.
-  const LABELS = {
-    'IDENTITY.md': '我是谁',
-    'SOUL.md': '我怎么说',
-    'USER.md': '我记得的关于你',
-    'MEMORY.md': '这些时候的事',
-  }
-  const parts = []
-  let total = 0
-  for (const name of Object.keys(FILE_BUDGET)) {
-    const cap = FILE_BUDGET[name]
-    let body = ''
-    try {
-      body = readFileSync(join(workspace, name), 'utf8').trim()
-    } catch {
-      body = ''
-    }
-    let text = body || '（这里还是空的）'
-    if (text.length > cap) text = `${text.slice(0, cap)}\n（后面太长了，我没读完）`
-    const remaining = TOTAL_BUDGET - total
-    if (text.length > remaining) text = `${text.slice(0, Math.max(0, remaining))}\n（后面太长了，我没读完）`
-    total += text.length
-    parts.push(`## ${LABELS[name] ?? name}\n${text}`)
-  }
-
-  // Her notes, whole, then the last days. Over budget the journal goes first:
-  // a reminder list matters more than the diary that summarises it.
-  let notes = ''
-  try {
-    notes = readFileSync(join(workspace, 'NOTES.md'), 'utf8').trim()
-  } catch {
-    notes = ''
-  }
-  let recent = recentFlow(workspace)
-  const left = TOTAL_BUDGET - total
-  if (notes.length + recent.length > left) {
-    recent = recent.slice(0, Math.max(0, left - Math.min(notes.length, left)))
-    if (recent) recent = `${recent}\n（后面太长了，我没读完）`
-  }
-  if (notes.length > left) notes = `${notes.slice(0, Math.max(0, left))}\n（后面太长了，我没读完）`
-
-  return [
-    '# 我记得的事',
-    '',
-    ...parts,
-    `## 我手头在等的事\n${notes || '（没有）'}`,
-    `## 这些天\n${recent || '（没记什么）'}`,
-  ].join('\n')
-}
-
-function parseDream(text) {
-  const body = String(text).replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim()
-  const start = body.indexOf('{')
-  const end = body.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('no json object')
-  const parsed = JSON.parse(body.slice(start, end + 1))
-  const list = (value) => (Array.isArray(value) ? value : [])
-  return {
-    user: list(parsed.user),
-    memory: list(parsed.memory),
-    note: typeof parsed.note === 'string' ? parsed.note.trim() : '',
-  }
-}
-
-/** Apply add / update / delete operations to one entry list. */
-function applyOps(lines, ops, today) {
-  const counts = { add: 0, update: 0, delete: 0 }
-  const out = [...lines]
-  for (const op of ops) {
-    if (op?.op !== 'add') continue
-    const text = clipLine(op.text)
-    if (!text) continue
-    const source = op.source === 'user' ? 'user' : 'agent'
-    out.push(formatEntry(text, today, source))
-    counts.add += 1
-  }
-  const updates = []
-  const deletes = []
-  for (const op of ops) {
-    if (op?.op !== 'update' && op?.op !== 'delete') continue
-    const match = /^[um](\d+)$/.exec(String(op.id ?? ''))
-    if (!match) continue
-    const index = Number(match[1]) - 1
-    if (index < 0 || index >= lines.length) continue
-    if (op.op === 'update') updates.push([index, op])
-    else deletes.push(index)
-  }
-  for (const [index, op] of updates) {
-    const text = clipLine(op.text)
-    const old = parseEntry(lines[index])
-    if (text && old) out[index] = formatEntry(text, old.observed, old.source)
-    counts.update += 1
-  }
-  for (const index of [...new Set(deletes)].sort((a, b) => b - a)) {
-    out.splice(index, 1)
-    counts.delete += 1
-  }
-  return { lines: out, counts }
-}
-
-async function seedWorkspace(workspace, seedsId) {
-  const seeds = join(PERSONAS_DIR, 'seeds', seedsId || 'whale-girl')
-  const seeded = []
-  for (const name of SEED_FILES) {
-    const target = join(workspace, name)
-    if (existsSync(target)) continue
-    for (const from of [join(seeds, name), join(SEED_DIR, name)]) {
-      if (!existsSync(from)) continue
-      try {
-        await writeFile(target, readFileSync(from))
-        seeded.push(name)
-        break
-      } catch {
-        // a missing template is not fatal; bootstrap injects a missing marker
-      }
-    }
-  }
-  // AGENTS.md 是插件拥有的操作规则，仍然从包里播一份（之后由 refreshRules 跟着版本走）
-  const agents = join(workspace, 'AGENTS.md')
-  if (!existsSync(agents) && existsSync(join(SEED_DIR, 'AGENTS.md'))) {
-    await writeFile(agents, readFileSync(join(SEED_DIR, 'AGENTS.md'))).catch(() => {})
-    seeded.push('AGENTS.md')
-  }
-  return seeded
-}
-
 /** Her own DSH workspace: created on first use, reused afterwards. */
 async function ownWorkspaceId(ctx, path) {
   try {
@@ -500,20 +262,19 @@ export function startLife(ctx, config) {
   } catch {
     c = config ?? {}
   }
-  if (g.__whaleGirlLife) return
-  if (c.enabled === false) return
-  g.__whaleGirlLife = true
+  if (g.__whaleGirlLife) return g.__whaleGirlLife
+  if (c.enabled === false) return { workStore: workStoreFor(dataHome(c)) }
 
   // 内容层：她的家。默认在 ~/WhaleGirl/home（应用层 DSH_HOME 只放 profile/插件），
   // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
-  const dir = canonicalPath(
-    c.dataDir || process.env.WHALE_HOME || legacyOrNewHome(process.env.DSH_HOME || join(homedir(), '.dsh')),
-  )
+  const dir = dataHome(c)
+  const workStore = workStoreFor(dir)
+  const life = { workStore }
+  g.__whaleGirlLife = life
+  ctx.effect(() => () => { if (g.__whaleGirlLife === life) delete g.__whaleGirlLife })
   const workspace = join(dir, 'workspace')
   const memoryDir = join(workspace, 'memory')
   const userPath = join(workspace, 'USER.md')
-  const longMemoryPath = join(workspace, 'MEMORY.md')
-  const dreamsPath = join(workspace, 'DREAMS.md')
   const inboxPath = join(dir, 'inbox.jsonl')
   const inboxStatePath = join(dir, 'inbox.state.json')
   const notesPath = join(workspace, 'NOTES.md')
@@ -526,7 +287,6 @@ export function startLife(ctx, config) {
   const statePath = join(dir, 'state.json')
   const firstMeetPath = join(dir, 'first-meet.json')
   const packLogPath = join(dir, 'pack.log')
-  const mutePath = join(dir, 'mute.json')
   const uiPath = join(dir, 'ui.json')
   const room = c.roomSession
   const interval = Math.max(1, c.intervalMinutes) * 60_000
@@ -534,37 +294,9 @@ export function startLife(ctx, config) {
 
   const memoryFile = (day) => join(memoryDir, `${day}.md`)
 
-  // The trigger instructions used to live in her AGENTS.md; scheduled checks now
-  // run in a private session, so remove that block if an older install has it.
-  async function stripProtocol() {
-    const agentsPath = join(workspace, 'AGENTS.md')
-    const raw = await readFile(agentsPath, 'utf8').catch(() => '')
-    if (!raw.includes('<!-- whale-girl:protocol -->')) return
-    const next = raw.replace(/<!-- whale-girl:protocol -->[\s\S]*?<!-- \/whale-girl:protocol -->\n?/, '').replace(/\s*$/, '\n')
-    await writeFile(agentsPath, next).catch(() => {})
-  }
+  const stripProtocol = () => stripWorkspaceProtocol(workspace)
 
-  /**
-   * AGENTS.md is the plugin's contract, not her personality (that lives in
-   * IDENTITY.md / SOUL.md). Upgrade it so an install seeded by an older version
-   * stops describing mechanisms that no longer exist; the old copy is kept.
-   */
-  async function refreshRules() {
-    const target = join(workspace, 'AGENTS.md')
-    const current = await readFile(target, 'utf8').catch(() => null)
-    if (current === null) return
-    let seed = ''
-    try {
-      seed = readFileSync(join(SEED_DIR, 'AGENTS.md'), 'utf8')
-    } catch {
-      return
-    }
-    if (!seed.trim() || current.trim() === seed.trim()) return
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    await writeFile(`${target}.bak-${stamp}`, current).catch(() => {})
-    await writeFile(target, seed)
-    await appendMemory(dayKey(new Date()), `- 换掉了过时的操作规则（旧文件存为 AGENTS.md.bak-${stamp}）`)
-  }
+  const refreshRules = () => refreshWorkspaceRules(workspace, PACKAGE_ROOT)
 
   /**
    * 合并出厂层和她家：IDENTITY.md / SOUL.md 按 hash 三分支（DESIGN-FILES.md §5）。
@@ -610,18 +342,7 @@ export function startLife(ctx, config) {
   })()
 
   /** Append one line to the day's memory file, keeping it bounded. */
-  async function appendMemory(day, line) {
-    const path = memoryFile(day)
-    try {
-      await appendFile(path, `${line}\n`)
-    } catch {
-      await mkdir(memoryDir, { recursive: true }).catch(() => {})
-      await appendFile(path, `${line}\n`).catch(() => {})
-    }
-    const raw = await readFile(path, 'utf8').catch(() => '')
-    const lines = raw.split('\n').filter((item) => item.trim())
-    if (lines.length > DAY_LINES) await writeFile(path, `${lines.slice(-DAY_LINES).join('\n')}\n`).catch(() => {})
-  }
+  const appendMemory = (day, line) => appendWorkspaceMemory(workspace, day, line)
 
   /** One direct model call (not a room turn): the dreaming merge. */
   async function askModel(promptText, system, maxTokens) {
@@ -652,43 +373,16 @@ export function startLife(ctx, config) {
   /** Merge one day into USER.md / MEMORY.md and leave a note in DREAMS.md. */
   async function dream(day) {
     const raw = await readFile(memoryFile(day), 'utf8').catch(() => '')
-    if (!raw.trim()) return
-    if (!raw.includes('她说')) return
-
-    const events = (await ctx.sessionController.inspect(room).catch(() => undefined))?.events ?? []
+    if (!raw.trim() || !raw.includes('她说')) return
+    const events = (await readSession(room).catch(() => undefined))?.events ?? []
     const conversation = roomConversationOn(events, day)
-    const userRaw = await readFile(userPath, 'utf8').catch(() => '')
-    const memoryRaw = await readFile(longMemoryPath, 'utf8').catch(() => '')
-    const users = entryLines(userRaw)
-    const memories = entryLines(memoryRaw)
-
-    const text = await askModel([
-      `昨天（${day}）她自己的记录：`,
-      raw.trim(),
-      '',
-      `房间对话（${day}）：`,
-      conversation || '（没有）',
-      '',
-      '现有的 USER 条目：',
-      users.length ? users.map((line, index) => `u${index + 1}. ${line}`).join('\n') : '（还没有）',
-      '',
-      '现有的 MEMORY 条目：',
-      memories.length ? memories.map((line, index) => `m${index + 1}. ${line}`).join('\n') : '（还没有）',
-      '',
-      '现在按规则输出 JSON。',
-    ].join('\n'), DREAM_SYSTEM, 3000)
-
-    const ops = parseDream(text)
-    const userResult = applyOps(users, ops.user, day)
-    const memoryResult = applyOps(memories, ops.memory, day)
-    await writeAtomic(userPath, [...headerLines(userRaw), ...evict(userResult.lines, USER_LINES)].join('\n') + '\n')
-    await writeAtomic(longMemoryPath, [...headerLines(memoryRaw), ...evict(memoryResult.lines, MEMORY_LINES)].join('\n') + '\n')
-    await appendFile(dreamsPath, [
-      '',
-      `## ${day}`,
-      ops.note || '（记忆合并没有留下说明）',
-      `- USER +${userResult.counts.add} ~${userResult.counts.update} -${userResult.counts.delete}；MEMORY +${memoryResult.counts.add} ~${memoryResult.counts.update} -${memoryResult.counts.delete}`,
-    ].join('\n') + '\n')
+    await dreamWorkspace({
+      workspace,
+      day,
+      conversation,
+      askModel,
+      requireSaid: true,
+    })
   }
 
   let lastDreamDay = ''
@@ -755,7 +449,10 @@ export function startLife(ctx, config) {
       const dispose = scoped.systemPrompt.section({
         name: 'whale-girl:workspace',
         order: 100,
-        text: renderBootstrap(workspace),
+        // Frozen like the rest of the bootstrap: refreshed only on a new Agent or after compaction,
+        // so it restores work orientation without breaking the prefix cache each step.
+        // Changes in between arrive through worker tool results and pull notices.
+        text: `${renderBootstrap(workspace)}\n\n## 我交出去的工作（写入时的快照；以 worker_read 为准）\n${readWorkSync(dir)}`,
       })
       sections.set(sessionId, { dispose, ctx: scoped })
     } catch (err) {
@@ -821,6 +518,57 @@ export function startLife(ctx, config) {
     return next()
   })
 
+  /**
+   * Read one session's durable events and header.
+   *
+   * DSH 0.2.2 dropped `sessionController.inspect`; `events()` pages the same log
+   * backwards, so walk it to the start and hand back log order. The header comes
+   * from `list()`, which is the only remaining place carrying the preset, cwd and
+   * delegation identity that `owns()` needs. Older hosts keep the old entry point.
+   *
+   * @param {string} sessionId
+   * @returns {Promise<{ events: any[], meta: any }>} throws when the session is gone.
+   */
+  async function readSession(sessionId) {
+    const controller = ctx.sessionController
+    if (typeof controller?.events !== 'function') return controller.inspect(sessionId)
+    const rows = await controller.list({}, new AbortController().signal)
+    const row = (rows?.items ?? []).find((item) => item?.sessionId === sessionId)
+    if (!row) throw Object.assign(new Error(`没有这个会话：${sessionId}`), { kind: 'not-found' })
+    const address = row.parentSessionId
+      ? { kind: 'subagent', parentSessionId: row.parentSessionId, childSessionId: sessionId, mode: 'unknown' }
+      : { kind: 'session', sessionId }
+    const found = new Map()
+    let beforeSeq
+    for (;;) {
+      const page = await controller.events(
+        { address, maxMessages: 200, ...(beforeSeq === undefined ? {} : { beforeSeq }) },
+        new AbortController().signal,
+      )
+      const batch = (page?.records ?? []).map((record) => record?.event).filter(Boolean)
+      for (const event of batch) found.set(event.seq, event)
+      if (!page?.hasMore || batch.length === 0) break
+      const oldest = Math.min(...batch.map((event) => event.seq))
+      // A page that does not move would loop forever; stop and keep what we have.
+      if (beforeSeq !== undefined && oldest >= beforeSeq) break
+      beforeSeq = oldest
+    }
+    return {
+      events: [...found.values()].sort((a, b) => a.seq - b.seq),
+      meta: {
+        id: sessionId,
+        agentPreset: row?.projections?.values?.agentPreset ?? '',
+        cwd: row?.cwd ?? '',
+        // `blank` is the surviving "nothing typed yet" flag; `isSeeded` named the
+        // same idea on the old header.
+        isSeeded: row?.blank === true,
+        createdAt: row?.updatedAt,
+        // A derived session is not hers: one level down is enough to exclude it.
+        delegationDepth: row?.parentSessionId || row?.origin === 'subagent' ? 1 : 0,
+      },
+    }
+  }
+
   /** A session of hers on her own workspace: created on first use, reused afterwards. */
   async function ensureSession(sessionId) {
     if (!sessionId) {
@@ -831,7 +579,7 @@ export function startLife(ctx, config) {
     // workspace, and asking for another one is exactly how a second, unnamed
     // session appears. Read first; create only on a miss.
     try {
-      await ctx.sessionController.inspect(sessionId)
+      await readSession(sessionId)
       void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'inspect', sessionId, hit: true })}\n`).catch(() => {})
       return
     } catch {
@@ -882,7 +630,7 @@ export function startLife(ctx, config) {
    */
   async function fixRoomTitle() {
     try {
-      const events = (await ctx.sessionController.inspect(room).catch(() => undefined))?.events ?? []
+      const events = (await readSession(room).catch(() => undefined))?.events ?? []
       const typedByUser = (event) => {
         if (event?.type !== 'user/message') return false
         const said = messageText(event).replace(/\s+/g, ' ').trim()
@@ -1130,25 +878,7 @@ export function startLife(ctx, config) {
   }
 
   /** What changed in her notes since the last check (first run: the whole file). */
-  async function notesChange() {
-    const raw = await readFile(notesPath, 'utf8').catch(() => '')
-    const prev = await readFile(notesSeenPath, 'utf8').catch(() => null)
-    if (prev === null) {
-      await writeFile(notesSeenPath, raw).catch(() => {})
-      return raw.trim() || '（还没有内容）'
-    }
-    if (prev === raw) return '（没变）'
-    const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
-    const before = lines(prev)
-    const after = lines(raw)
-    const beforeSet = new Set(before)
-    const afterSet = new Set(after)
-    const added = after.filter((line) => !beforeSet.has(line)).slice(0, 20)
-    const removed = before.filter((line) => !afterSet.has(line)).slice(0, 20)
-    await writeFile(notesSeenPath, raw).catch(() => {})
-    const diff = [...added.map((line) => `+ ${line}`), ...removed.map((line) => `- ${line}`)]
-    return diff.length ? diff.join('\n') : '（没变）'
-  }
+  const notesChange = () => diffWorkspaceNotes(workspace, notesSeenPath)
 
   /**
    * After a long downtime the queue can hold more than one wake is worth.
@@ -1166,11 +896,7 @@ export function startLife(ctx, config) {
   }
 
   /** Her notes always exist, even on a workspace seeded by an older install. */
-  async function migrateNotes() {
-    await mkdir(memoryDir, { recursive: true }).catch(() => {})
-    const notes = await readFile(notesPath, 'utf8').catch(() => '')
-    if (!notes.trim()) await writeFile(notesPath, '# 备忘录\n').catch(() => {})
-  }
+  const migrateNotes = () => migrateWorkspaceNotes(workspace)
 
   // First meeting: on a fresh workspace she says the first word herself.
   const firstMeet = async () => {
@@ -1377,14 +1103,7 @@ export function startLife(ctx, config) {
 
   /** One committed line: into the day's memory, and out unless it is "nothing". */
   /** "今天别说话": the day she was told to keep quiet. */
-  async function mutedToday() {
-    try {
-      const saved = JSON.parse(await readFile(mutePath, 'utf8'))
-      return saved?.day === dayKey(new Date())
-    } catch {
-      return false
-    }
-  }
+  const mutedToday = () => mutedTodayInDir(dir, dayKey(new Date()))
 
   // The bubble's half-sentence source: what this check was actually about.
   let lastCheck = { commitment: '', headline: '' }
@@ -1425,7 +1144,7 @@ export function startLife(ctx, config) {
     if (flushing.has(sessionId)) return flushing.get(sessionId)
     const work = (async () => {
       await cursorsReady
-      const inspected = await ctx.sessionController.inspect(sessionId)
+      const inspected = await readSession(sessionId)
       const events = inspected?.events ?? []
       if (!events.length) return
       const header = inspected?.meta ?? headerHint
@@ -1575,12 +1294,96 @@ export function startLife(ctx, config) {
 
   const saveLines = async (path, lines) => writeFile(path, `${lines.join('\n')}\n`)
 
+  let injectedWorkers = null
+  let injectedPersistentAgent = null
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['workers'], (scoped) => {
+      injectedWorkers = scoped.workers
+      return () => {
+        injectedWorkers = null
+      }
+    })
+    ctx.inject(['persistentAgent'], (scoped) => {
+      injectedPersistentAgent = scoped.persistentAgent
+      return () => {
+        injectedPersistentAgent = null
+      }
+    })
+  } else {
+    injectedWorkers = ctx?.workers ?? null
+    injectedPersistentAgent = ctx?.persistentAgent ?? null
+  }
+
+  const readJsonBody = async (req, limit = 1024 * 1024) => {
+    const chunks = []
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > limit) {
+        const err = new Error('Payload too large')
+        err.statusCode = 413
+        throw err
+      }
+      chunks.push(chunk)
+    }
+    const raw = Buffer.concat(chunks).toString('utf8')
+    return raw ? JSON.parse(raw) : {}
+  }
+
+  const isAuthorizedUiRequest = (req, url) => {
+    if (url.searchParams.get('k') === uiSecret) return true
+    if (req.headers['x-whale-secret'] === uiSecret) return true
+    const auth = req.headers.authorization
+    if (typeof auth === 'string' && auth.startsWith('Bearer ') && auth.slice(7).trim() === uiSecret) return true
+    return false
+  }
+
   const uiServer = (req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-      if (url.searchParams.get('k') !== uiSecret) {
+      if (!isAuthorizedUiRequest(req, url)) {
         res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
         res.end('打不开')
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/connections') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
+        res.end(connectionsPageHtml)
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/connections/data') {
+        const targets = (await loadTargets()).map(sanitizeTarget)
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ targets }))
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/whale/connections/action') {
+        const chunks = []
+        let size = 0
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 16384) { res.writeHead(413).end(); return }
+          chunks.push(chunk)
+        }
+        try {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          let target
+          if (body.action === 'pair') target = sanitizeTarget((await pairUrl(body.url)).target)
+          else if (body.action === 'remove') await unpairTarget(body.target)
+          else if (body.action === 'probe') {
+            const found = (await loadTargets()).find(t => t.origin === body.target)
+            if (!found) throw new Error('Unknown target')
+            const remote = await connectTarget(found, undefined, { force: true })
+            target = { ...sanitizeTarget(found), ...remote.status, cookie: undefined }
+            // Never expose arbitrary remote fields, errors or credentials.
+            target = { ...sanitizeTarget(found), auth: target.auth, connected: target.connected }
+          } else throw new Error('Unknown action')
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: true, target }))
+        } catch {
+          res.writeHead(400, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ ok: false, error: 'connection-action-failed' }))
+        }
         return
       }
       if (req.method === 'POST' && url.pathname === '/whale/inbox') {
@@ -1631,7 +1434,7 @@ export function startLife(ctx, config) {
       if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
         // The desktop panel reads the same conversation the room shows: her
         // words and the user's, nothing that only exists for the machinery.
-        const events = (await ctx.sessionController.inspect(room).catch(() => undefined))?.events ?? []
+        const events = (await readSession(room).catch(() => undefined))?.events ?? []
         const messages = []
         // Proactive means: this turn carried no words the user typed. A turn
         // can start from a background-job notice, a settled subagent, or her own
@@ -1859,9 +1662,105 @@ export function startLife(ctx, config) {
         }
         return
       }
+      if (req.method === 'POST' && url.pathname === '/whale/hyperagent/inbound') {
+        let body
+        try {
+          body = await readJsonBody(req, 1024 * 1024)
+        } catch (err) {
+          res.writeHead(err?.statusCode === 413 ? 413 : 400, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: false, error: err?.statusCode === 413 ? 'too-large' : 'invalid-json' }))
+          return
+        }
+        if (injectedPersistentAgent?.submitInput) {
+          const reply = await injectedPersistentAgent.submitInput(body)
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: true, accepted: true, reply }))
+          return
+        }
+        const text = String(
+          body?.text ?? (Array.isArray(body?.content) ? body.content.filter(c => c?.type === 'text').map(c => c.text).join('\n') : ''),
+        ).trim()
+        const images = talkImageParts(body?.images)
+        if (!images.ok) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: false, error: 'bad-images' }))
+          return
+        }
+        if (!text && images.parts.length === 0) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: false, error: 'empty' }))
+          return
+        }
+        await ensureSession(room)
+        const steering = roomRunning.value === true
+        await ctx.sessionController.prompt(
+          {
+            sessionId: room,
+            requestId: body?.id ? `gw-${body.id}` : `${room}-gw-${Date.now()}`,
+            mode: steering ? 'steer' : 'queue',
+            content: talkContent(text, images.parts),
+          },
+          new AbortController().signal,
+        )
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, accepted: true, steered: steering }))
+        return
+      }
+      const workerMatch = /^\/whale\/workers\/([^/]+)\/(send|read)$/.exec(url.pathname)
+      if (workerMatch) {
+        const workerKey = decodeURIComponent(workerMatch[1])
+        const action = workerMatch[2]
+        const registry = injectedWorkers
+        if (!registry?.store) {
+          res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: false, error: 'worker-registry-unavailable' }))
+          return
+        }
+        const works = await registry.store.list().catch(() => [])
+        const work = works.find(item => item.id === workerKey || item.workerId === workerKey || item.session === workerKey)
+        if (!work) {
+          res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: false, error: 'unknown-worker' }))
+          return
+        }
+        if (action === 'send' && req.method === 'POST') {
+          let body
+          try {
+            body = await readJsonBody(req, 256 * 1024)
+          } catch (err) {
+            res.writeHead(err?.statusCode === 413 ? 413 : 400, { 'content-type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ ok: false, error: err?.statusCode === 413 ? 'too-large' : 'invalid-json' }))
+            return
+          }
+          const result = await registry.send({
+            work: work.id,
+            text: String(body?.text ?? ''),
+            requestId: body?.requestId,
+            mode: body?.mode || 'steer',
+            factsDelta: Array.isArray(body?.factsDelta) ? body.factsDelta : [],
+          })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(result))
+          return
+        }
+        if (action === 'read' && req.method === 'GET') {
+          const afterSeqRaw = url.searchParams.get('afterSeq')
+          const offsetRaw = url.searchParams.get('offset')
+          const afterSeq = afterSeqRaw !== null ? Number(afterSeqRaw) : work.handledSeq
+          const offset = offsetRaw !== null ? Number(offsetRaw) : 0
+          const result = await registry.readForWork(work, { afterSeq, offset })
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ work, ...result }))
+          return
+        }
+      }
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
       res.end('not found')
-    })().catch(() => {
+    })().catch((error) => {
+      // A bare 500 taught us nothing when the host upgraded underneath us; the
+      // stack goes to the host log, never into the response.
+      const detail = String(error?.stack ?? error).split('\n').slice(0, 6).join(' | ')
+      ;(ctx.logger?.warn ?? console.warn).call(ctx.logger ?? console, `[whale-girl] ui request failed: ${detail}`)
       try {
         res.writeHead(500).end()
       } catch {
@@ -1894,4 +1793,29 @@ export function startLife(ctx, config) {
     publishTimer.unref?.()
     scoped.effect(() => () => clearInterval(publishTimer))
   })
+
+  let pendingNotice = ''
+  let noticeAt = 0
+  const workerPoller = startWorkPolling({
+    store: workStore,
+    intervalMs: Math.max(2, c.workerPollSeconds || 10) * 1000,
+    resolveRemote: async target => (await resolveWorkerTarget(target)).remote,
+    notify: async pending => {
+      const key = pending.map(item => `${item.id}:${item.pending.map(t => t.endSeq).join(',')}:${item.stall?.startSeq ?? ''}`).join('|')
+      // A pending notice is not an acknowledgement. Remind after a bounded delay if unhandled.
+      if (key === pendingNotice && Date.now() - noticeAt < 120_000) return
+      await ready
+      await ensureSession(room)
+      const text = `${WAKE_MARK}Worker工作有新的变化（已结束的turn，或中断后没有再运行的turn），以下是系统拉取结果，不是用户发言。使用worker_read读取完整结果，判断继续交办、等待或告诉用户；处理后用worker_update确认handledThrough并记下一步。不要把turn结束直接当作任务完成。\n${await workStore.context()}`
+      // Busy room: queue, so the notice gets its own turn after the current one instead of
+      // being folded into a step that is answering something else. Idle room: queue starts a turn.
+      await ctx.sessionController.prompt({ sessionId: room, requestId: `whale-work-${randomUUID()}`, mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
+      pendingNotice = key
+      noticeAt = Date.now()
+    },
+    onError: () => ctx.logger?.warn?.('[whale-girl] worker polling failed; work index retained'),
+  })
+  ctx.effect(() => () => workerPoller.stop())
+  life.workerPoller = workerPoller
+  return life
 }

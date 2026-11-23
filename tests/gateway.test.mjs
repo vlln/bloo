@@ -1,0 +1,776 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  createInboundEnvelope,
+  createOutboundEnvelope,
+  degradeEnvelopeForChannel,
+  extractPlainText,
+  normalizeChannelCapabilities,
+} from '../protocol/envelope.mjs'
+import { GatewayOutbox } from '../gateway/outbox.mjs'
+import { createGateway } from '../gateway/index.mjs'
+import {
+  createTaskRecord,
+  updateTaskRecord,
+  ISSUE_STATUS,
+  TASK_STATUS,
+} from '../protocol/task.mjs'
+import { createDiscoveryBridge } from '../gateway/bridges.mjs'
+import {
+  createDesktopClientAdapter,
+  registerDesktopChannels,
+} from '../gateway/adapters/client-desktop.mjs'
+import { createWebClientAdapter } from '../gateway/adapters/client-web.mjs'
+import { createImChannelAdapter } from '../gateway/adapters/channel-im.mjs'
+
+test('protocol/envelope constructs envelopes and degrades question + rich blocks for IM channels', () => {
+  assert.throws(() => createInboundEnvelope({ target: { kind: 'worker', workerId: '' } }), TypeError)
+
+  const workerInbound = createInboundEnvelope({
+    channelId: 'web',
+    text: 'Check status',
+    target: { kind: 'worker', workerId: 'codex-1', sessionId: 'thread-7' },
+  })
+  assert.equal(workerInbound.target.kind, 'worker')
+  assert.equal(workerInbound.target.workerId, 'codex-1')
+  assert.equal(workerInbound.target.sessionId, 'thread-7')
+
+  const question = createOutboundEnvelope({
+    id: 'out-q-1',
+    taskId: 't-99',
+    form: 'question',
+    urgency: 'now',
+    blocks: [
+      { type: 'text', text: '是否覆盖测试数据？' },
+      { type: 'code', language: 'sh', code: 'rm -rf ./cache' },
+      { type: 'image', pathOrUrl: '/tmp/preview.png', caption: '预览' },
+      {
+        type: 'action_group',
+        actions: [
+          { id: 'yes', label: '确认', style: 'primary' },
+          { id: 'no', label: '取消', style: 'danger' },
+        ],
+      },
+    ],
+  })
+
+  const imCaps = normalizeChannelCapabilities({
+    forms: ['line', 'card'],
+    blocks: ['text'],
+    canAsk: false,
+    canInterrupt: true,
+    streaming: false,
+    quietHoursAware: true,
+  })
+
+  const degraded = degradeEnvelopeForChannel(question, imCaps)
+  assert.equal(degraded.id, 'out-q-1')
+  assert.equal(degraded.taskId, 't-99')
+  assert.equal(degraded.degradedFrom, 'question')
+  assert.equal(degraded.form, 'card')
+  assert.equal(degraded.blocks.every((b) => b.type === 'text'), true)
+
+  const plain = extractPlainText(degraded)
+  assert.match(plain, /是否覆盖测试数据/)
+  assert.match(plain, /rm -rf \.\/cache/)
+  assert.match(plain, /\[图片\] 预览/)
+  assert.match(plain, /1\. 确认 \[yes\]/)
+  assert.match(plain, /2\. 取消 \[no\]/)
+})
+
+test('GatewayOutbox deduplicates globally, enforces quiet hours, routes source-first, and uses fallback chain', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-outbox-test-'))
+  try {
+    let currentTime = new Date(2026, 10, 14, 23, 45, 0) // quiet hours (23:45)
+    const outbox = new GatewayOutbox({
+      workspace,
+      fallbackChain: ['desktop:pet', 'im:telegram', 'web'],
+      quietFrom: 23,
+      quietTo: 8,
+      nowFn: () => currentTime,
+    })
+
+    const channels = new Map()
+    const web = createWebClientAdapter()
+    const im = createImChannelAdapter({ platform: 'telegram' })
+    channels.set(im.id, im)
+    channels.set(web.id, web)
+
+    // 1. Proactive `when-free` notification during quiet hours -> held.
+    const heldRes = await outbox.deliver(
+      { id: 'env-held-1', form: 'line', urgency: 'when-free', text: '夜间巡检摘要' },
+      channels,
+    )
+    assert.equal(heldRes.delivered, false)
+    assert.equal(heldRes.heldForQuietHours, true)
+    assert.equal(im.sent.length, 0)
+
+    // 2. Direct reply (`sourceChannelId`) during quiet hours -> delivers immediately to source channel.
+    const replyRes = await outbox.deliver(
+      { id: 'env-reply-1', sourceChannelId: 'im:telegram', form: 'line', urgency: 'when-free', text: '晚上好' },
+      channels,
+    )
+    assert.equal(replyRes.delivered, true)
+    assert.equal(replyRes.channelId, 'im:telegram')
+    assert.equal(im.sent.length, 1)
+
+    // 3. Urgent (`now`) notification during quiet hours -> falls back from missing desktop:pet to im:telegram.
+    const urgentRes = await outbox.deliver(
+      { id: 'env-urgent-1', form: 'question', urgency: 'now', text: '需要确认', actions: [{ id: 'ok', label: '好的' }] },
+      channels,
+    )
+    assert.equal(urgentRes.delivered, true)
+    assert.equal(urgentRes.channelId, 'im:telegram')
+    assert.equal(urgentRes.envelope.degradedFrom, 'question')
+
+    // 4. Duplicate id -> ignored globally.
+    const dupRes = await outbox.deliver(
+      { id: 'env-urgent-1', targetChannelId: 'web', form: 'line', urgency: 'now', text: '重复' },
+      channels,
+    )
+    assert.equal(dupRes.delivered, false)
+    assert.equal(dupRes.deduplicated, true)
+    assert.equal(web.delivered.length, 0)
+
+    // 5. After quiet hours end -> flushHeld delivers env-held-1.
+    currentTime = new Date(2026, 10, 14, 9, 30, 0)
+    const flushed = await outbox.flushHeld(channels)
+    assert.equal(flushed.flushed.length, 1)
+    assert.equal(flushed.heldRemaining, 0)
+    assert.equal(im.sent.some((m) => m.envelopeId === 'env-held-1'), true)
+
+    // 6. Reloading from workspace restores monotonic seq and deliveredIds.
+    const reloaded = new GatewayOutbox({ workspace })
+    const after0 = reloaded.readAfter(0)
+    assert.equal(after0.seq, 3)
+    assert.equal(after0.items.length, 3)
+    const afterReloadDup = await reloaded.deliver(
+      { id: 'env-held-1', form: 'line', urgency: 'now', text: 'replay' },
+      channels,
+    )
+    assert.equal(afterReloadDup.deduplicated, true)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('Gateway handles Path A (HyperAgent source routing) and Path B (Worker direct bypass) over adapters and HTTP', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-test-'))
+  const hyperAgentCalls = []
+  const workerSendCalls = []
+  const workerReadCalls = []
+
+  const gateway = createGateway({
+    workspace,
+    nowFn: () => new Date(2026, 10, 14, 14, 0, 0),
+    hyperAgent: {
+      async submitInput(envelope) {
+        hyperAgentCalls.push(envelope)
+        const text = envelope.content.map((c) => c.text).join(' ')
+        if (text.includes('ask-me')) {
+          return {
+            form: 'question',
+            urgency: 'now',
+            text: '要继续部署吗？',
+            actions: [{ id: 'deploy', label: '立即部署' }],
+          }
+        }
+        return { form: 'line', urgency: 'now', text: `主助手回复(${envelope.channelId})：${text}` }
+      },
+    },
+    workerRouter: {
+      async send(target, text, opts) {
+        workerSendCalls.push({ target, text, opts })
+        return { accepted: true, seq: 11 }
+      },
+      async read(target, opts) {
+        workerReadCalls.push({ target, opts })
+        return {
+          running: true,
+          nextSeq: 12,
+          events: [{ type: 'worker/progress', seq: 11, summary: 'tests 100% passing' }],
+        }
+      },
+    },
+  })
+
+  const { pet } = await registerDesktopChannels(gateway)
+  const web = createWebClientAdapter()
+  const im = createImChannelAdapter({ platform: 'telegram', canAsk: false })
+  await gateway.registerChannel(web)
+  await gateway.registerChannel(im)
+
+  // Path A via Desktop Pet -> delivers back to desktop:pet only.
+  await pet.sendSay({ text: '汇报一下状态' })
+  assert.equal(hyperAgentCalls.length, 1)
+  assert.equal(pet.deliveredEnvelopes.length, 1)
+  assert.match(pet.deliveredEnvelopes[0].blocks[0].text, /主助手回复\(desktop:pet\)/)
+  assert.equal(im.sent.length, 0)
+
+  // Path A via Telegram IM asking for question -> delivers back to im:telegram with degradation.
+  await im.receiveExternalMessage({ senderId: 'u-tg', text: 'ask-me please' })
+  assert.equal(hyperAgentCalls.length, 2)
+  assert.equal(im.sent.length, 1)
+  assert.equal(im.sent[0].envelope.degradedFrom, 'question')
+  assert.match(im.sent[0].text, /1\. 立即部署 \[deploy\]/)
+
+  // Path B via Web adapter targeting specific Worker -> bypasses HyperAgent completely.
+  const bypassRes = await web.sendToWorker({
+    workerId: 'codex-1',
+    sessionId: 'thread-99',
+    text: 'Run npm test',
+  })
+  assert.equal(bypassRes.routed, 'worker')
+  assert.equal(hyperAgentCalls.length, 2) // NOT woken!
+  assert.equal(workerSendCalls.length, 1)
+  assert.deepEqual(workerSendCalls[0].target, { kind: 'worker', workerId: 'codex-1', sessionId: 'thread-99' })
+  assert.equal(workerSendCalls[0].text, 'Run npm test')
+
+  // Presence sync reaches desktop adapter.
+  await gateway.syncPresence({ running: false, activeTasks: 1, motionSlot: 'working', busy: true })
+  assert.equal(pet.recentMessages().presence.motionSlot, 'working')
+
+  // Standalone HTTP server end-to-end check.
+  const srv = await gateway.startServer({ port: 0, dataDir: workspace, secret: 'gw-secret-1' })
+  try {
+    const gwInfo = JSON.parse(await readFile(join(workspace, 'gateway.json'), 'utf8'))
+    assert.equal(gwInfo.origin, srv.url)
+    assert.equal(gwInfo.secret, 'gw-secret-1')
+
+    const deniedRes = await fetch(`${srv.url}/whale/talk/recent`)
+    assert.equal(deniedRes.status, 403)
+
+    const healthRes = await fetch(`${srv.url}/gateway/health`)
+    assert.equal(healthRes.status, 200)
+    const health = await healthRes.json()
+    assert.equal(health.ok, true)
+    assert.ok(health.channels.some((c) => c.id === 'desktop:pet'))
+    assert.ok(health.channels.some((c) => c.id === 'im:telegram'))
+
+    // HTTP Path B worker read & send bypass.
+    const wReadRes = await fetch(`${srv.url}/gateway/workers/codex-1/read?sessionId=thread-99&afterSeq=5`)
+    assert.equal(wReadRes.status, 200)
+    const wRead = await wReadRes.json()
+    assert.equal(wRead.running, true)
+    assert.equal(wRead.events[0].summary, 'tests 100% passing')
+    assert.equal(hyperAgentCalls.length, 2)
+
+    const wSendRes = await fetch(`${srv.url}/gateway/workers/codex-1/send`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'thread-99', text: 'Follow up' }),
+    })
+    assert.equal(wSendRes.status, 200)
+    assert.equal(workerSendCalls.length, 2)
+    assert.equal(hyperAgentCalls.length, 2)
+
+    // HTTP Desktop /whale/talk/say and /whale/talk/recent with secret query param.
+    const sayRes = await fetch(`${srv.url}/whale/talk/say?k=gw-secret-1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'HTTP桌面发言' }),
+    })
+    assert.equal(sayRes.status, 200)
+    assert.equal(hyperAgentCalls.length, 3)
+
+    const recentRes = await fetch(`${srv.url}/whale/talk/recent?k=gw-secret-1`)
+    assert.equal(recentRes.status, 200)
+    const recent = await recentRes.json()
+    assert.ok(recent.messages.some((m) => m.role === 'her' && m.text.includes('HTTP桌面发言')))
+  } finally {
+    await srv.close()
+    await assert.rejects(() => readFile(join(workspace, 'gateway.json'), 'utf8'))
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('gateway/* and plugins/* maintain strict architectural boundaries and subpath exports resolve', async () => {
+  async function listMjs(dirUrl) {
+    const out = []
+    const entries = await readdir(dirUrl, { withFileTypes: true })
+    for (const entry of entries) {
+      const child = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dirUrl)
+      if (entry.isDirectory()) {
+        out.push(...(await listMjs(child)))
+      } else if (entry.name.endsWith('.mjs')) {
+        out.push(child)
+      }
+    }
+    return out
+  }
+
+  // gateway/ must not depend on @deepseek-ai/* or plugins/*
+  const gwFiles = await listMjs(new URL('../gateway/', import.meta.url))
+  const importRe = /(?:from|import)\s*\(?['"]([^'"]+)['"]\)?/g
+  for (const fileUrl of gwFiles) {
+    const src = await readFile(fileUrl, 'utf8')
+    for (const match of src.matchAll(importRe)) {
+      const spec = match[1]
+      assert.doesNotMatch(spec, /^@deepseek-ai\//, `${fileUrl.pathname} must not import ${spec}`)
+      assert.doesNotMatch(spec, /plugins\//, `${fileUrl.pathname} must not import ${spec}`)
+    }
+  }
+
+  // Verify package.json exports resolve cleanly for Step 2 and Step 3 modules.
+  const mods = await Promise.all([
+    import('whale-girl-bot/protocol/envelope'),
+    import('whale-girl-bot/gateway'),
+    import('whale-girl-bot/gateway/outbox'),
+    import('whale-girl-bot/gateway/adapters/client-desktop'),
+    import('whale-girl-bot/gateway/adapters/client-web'),
+    import('whale-girl-bot/gateway/adapters/channel-im'),
+    import('whale-girl-bot/plugins/memory'),
+    import('whale-girl-bot/plugins/memory/agent'),
+    import('whale-girl-bot/plugins/memory-workspace'),
+    import('whale-girl-bot/plugins/persona-whale'),
+    import('whale-girl-bot/plugins/persistent-agent'),
+  ])
+  assert.equal(typeof mods[0].degradeEnvelopeForChannel, 'function')
+  assert.equal(typeof mods[1].createGateway, 'function')
+  assert.equal(typeof mods[2].GatewayOutbox, 'function')
+  assert.equal(typeof mods[3].createDesktopClientAdapter, 'function')
+  assert.equal(typeof mods[4].createWebClientAdapter, 'function')
+  assert.equal(typeof mods[5].createImChannelAdapter, 'function')
+  assert.equal(mods[6].name, 'whale-memory')
+  assert.equal(mods[7].name, 'whale-memory-agent')
+  assert.equal(mods[8].name, 'whale-memory-workspace')
+  assert.equal(mods[9].name, 'whale-persona-whale')
+  assert.equal(mods[10].name, 'whale-persistent-agent')
+})
+
+test('createDiscoveryBridge resolves ui.json and bridges Path A + Path B over HTTP with x-whale-secret', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-bridge-'))
+  const seenHeaders = []
+  const seenPaths = []
+  const hostServer = createServer(async (req, res) => {
+    seenHeaders.push(req.headers['x-whale-secret'])
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    seenPaths.push(`${req.method} ${url.pathname}${url.search}`)
+    if (req.headers['x-whale-secret'] !== 'host-secret-123') {
+      res.writeHead(403).end('forbidden')
+      return
+    }
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null
+    if (url.pathname === '/whale/hyperagent/inbound' && req.method === 'POST') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        ok: true,
+        reply: { id: 'r1', channelId: body.channelId, content: [{ type: 'text', text: '桥接已送达' }] },
+      }))
+      return
+    }
+    if (url.pathname === '/whale/workers/codex-1/send' && req.method === 'POST') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, work: 'codex-1', echoed: body.text }))
+      return
+    }
+    if (url.pathname === '/whale/workers/codex-1/read' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, lines: ['done'] }))
+      return
+    }
+    res.writeHead(404).end()
+  })
+
+  try {
+    await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
+    const addr = hostServer.address()
+    const origin = `http://127.0.0.1:${addr.port}`
+    await writeFile(join(dir, 'ui.json'), JSON.stringify({ origin, secret: 'host-secret-123' }))
+
+    const bridge = createDiscoveryBridge({ dataDir: dir })
+    const gw = createGateway({
+      workspace: dir,
+      hyperAgent: bridge.hyperAgent,
+      workerRouter: bridge.workerRouter,
+    })
+
+    const resA = await gw.handleInbound({
+      id: 'in-bridge-a',
+      channelId: 'web:chat',
+      content: [{ type: 'text', text: '你好' }],
+    })
+    assert.equal(resA.routed, 'hyperagent')
+    assert.equal(resA.reply.content[0].text, '桥接已送达')
+
+    const resB = await gw.handleInbound({
+      id: 'in-bridge-b',
+      channelId: 'desktop:pet',
+      target: { kind: 'worker', workerId: 'codex-1' },
+      content: [{ type: 'text', text: '继续执行' }],
+    })
+    assert.equal(resB.routed, 'worker')
+    assert.equal(resB.result.echoed, '继续执行')
+
+    const readRes = await bridge.workerRouter.read({ workerId: 'codex-1' }, { afterSeq: 2 })
+    assert.deepEqual(readRes.lines, ['done'])
+    assert.ok(seenHeaders.every((h) => h === 'host-secret-123'))
+    assert.deepEqual(seenPaths, [
+      'POST /whale/hyperagent/inbound',
+      'POST /whale/workers/codex-1/send',
+      'GET /whale/workers/codex-1/read?afterSeq=2',
+    ])
+  } finally {
+    await new Promise((resolve) => hostServer.close(() => resolve()))
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves /whale/* & bridges to ui.json', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-gw-cli-'))
+  const mockHost = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    if (req.headers['x-whale-secret'] !== 'host-cli-sec') {
+      res.writeHead(403).end('forbidden')
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/whale/hyperagent/inbound') {
+      const chunks = []
+      for await (const c of req) chunks.push(c)
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        ok: true,
+        reply: { id: 'cli-r1', channelId: body.channelId, blocks: [{ type: 'text', text: 'CLI收到' }] },
+      }))
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/whale/talk/image') {
+      res.writeHead(200, { 'content-type': 'image/png' })
+      res.end(Buffer.from('PNG_DATA'))
+      return
+    }
+    res.writeHead(404).end()
+  })
+  await new Promise((resolve) => mockHost.listen(0, '127.0.0.1', resolve))
+  const hostPort = mockHost.address().port
+  await writeFile(join(dir, 'ui.json'), JSON.stringify({ origin: `http://127.0.0.1:${hostPort}`, secret: 'host-cli-sec' }))
+
+  const child = spawn(
+    process.execPath,
+    ['gateway/index.mjs', '--port', '0', '--data-dir', dir, '--secret', 'cli-sec-9'],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  try {
+    const startupLine = await new Promise((resolve, reject) => {
+      let buf = ''
+      const timer = setTimeout(() => reject(new Error(`Gateway CLI startup timeout: ${buf}`)), 5000)
+      child.stdout.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        const idx = buf.indexOf('\n')
+        if (idx >= 0) {
+          clearTimeout(timer)
+          resolve(buf.slice(0, idx).trim())
+        }
+      })
+      child.on('exit', (code) => {
+        clearTimeout(timer)
+        reject(new Error(`Gateway CLI exited early (${code}): ${buf}`))
+      })
+    })
+    const info = JSON.parse(startupLine)
+    assert.equal(info.ok, true)
+    assert.ok(info.port > 0)
+
+    const gwJson = JSON.parse(await readFile(join(dir, 'gateway.json'), 'utf8'))
+    assert.equal(gwJson.origin, info.url)
+    assert.equal(gwJson.secret, 'cli-sec-9')
+
+    const health = await fetch(`${info.url}/gateway/health`).then((r) => r.json())
+    assert.equal(health.ok, true)
+    const ids = health.channels.map((c) => c.id)
+    assert.ok(ids.includes('desktop:pet'))
+    assert.ok(ids.includes('desktop:panel'))
+    assert.ok(ids.includes('web'))
+
+    const denied = await fetch(`${info.url}/whale/talk/recent`)
+    assert.equal(denied.status, 403)
+
+    const presence = await fetch(`${info.url}/whale/presence?k=cli-sec-9`).then((r) => r.json())
+    assert.equal(presence.ok, true)
+    assert.equal(presence.presence.motionSlot, 'idle')
+
+    const sayRes = await fetch(`${info.url}/whale/talk/say?k=cli-sec-9`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: '桌宠你好' }),
+    }).then((r) => r.json())
+    assert.equal(sayRes.accepted, true)
+
+    const recent = await fetch(`${info.url}/whale/talk/recent?k=cli-sec-9`).then((r) => r.json())
+    assert.ok(recent.messages.some((m) => m.text === 'CLI收到'))
+
+    const imgRes = await fetch(`${info.url}/whale/talk/image?path=test.png&k=cli-sec-9`)
+    assert.equal(imgRes.status, 200)
+    assert.equal(await imgRes.text(), 'PNG_DATA')
+  } finally {
+    child.kill('SIGTERM')
+    await new Promise((resolve) => {
+      const t = setTimeout(() => {
+        try { child.kill('SIGKILL') } catch {}
+        resolve()
+      }, 2000)
+      child.once('exit', () => {
+        clearTimeout(t)
+        resolve()
+      })
+    })
+    await new Promise((resolve) => mockHost.close(() => resolve()))
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('structured Task record + Gateway /gateway/cron, /gateway/events, and /gateway/tasks/progress', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-cron-ev-'))
+  try {
+    const task = createTaskRecord({
+      id: 'task-struct-1',
+      ownerAgentId: 'whale',
+      sourceChannelId: 'web',
+      workspaceDir: '/tmp/repo-alpha',
+      goal: '完成架构对齐',
+      todos: [{ text: '结构化 Task' }, { id: 't2', text: 'Cron 接口', done: true }],
+      artifactRefs: [{ path: 'protocol/task.mjs', version: 'v2' }],
+      handoffSummary: '已完成协议层，待联调',
+    })
+    assert.equal(task.status, ISSUE_STATUS.OPEN)
+    assert.equal(task.workspaceDir, '/tmp/repo-alpha')
+    assert.equal(task.ownerAgentId, 'whale')
+    assert.equal(task.todos.length, 2)
+    assert.equal(task.artifactRefs[0].version, 'v2')
+
+    const updated = updateTaskRecord(task, {
+      status: ISSUE_STATUS.IN_PROGRESS,
+      runIds: ['run-codex-1'],
+      factsDelta: ['新增 cron 接口'],
+      handoffSummary: '正在推进 Gateway',
+    })
+    assert.equal(updated.status, ISSUE_STATUS.IN_PROGRESS)
+    assert.deepEqual(updated.runIds, ['run-codex-1'])
+    assert.deepEqual(updated.facts, ['新增 cron 接口'])
+    assert.equal(updated.handoffSummary, '正在推进 Gateway')
+
+    const seenEnvelopes = []
+    const gw = createGateway({
+      workspace: dir,
+      hyperAgent: {
+        async submitInput(envelope) {
+          seenEnvelopes.push(envelope)
+          return null
+        },
+      },
+    })
+    const web = createWebClientAdapter({ id: 'web' })
+    await gw.registerChannel(web)
+    const srv = await gw.startServer({ port: 0 })
+    try {
+      const cronRes = await fetch(`${srv.url}/gateway/cron`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scheduleId: 'morning-check', agentId: 'whale', text: '晨间巡检' }),
+      }).then((r) => r.json())
+      assert.equal(cronRes.ok, true)
+      assert.equal(seenEnvelopes[0].triggerType, 'cron')
+      assert.equal(seenEnvelopes[0].scheduleId, 'morning-check')
+      assert.equal(seenEnvelopes[0].agentId, 'whale')
+
+      const evRes = await fetch(`${srv.url}/gateway/events`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ eventType: 'ci.failed', source: 'github', taskId: 'task-struct-1', text: 'CI 红了' }),
+      }).then((r) => r.json())
+      assert.equal(evRes.ok, true)
+      assert.equal(seenEnvelopes[1].triggerType, 'event')
+      assert.equal(seenEnvelopes[1].eventType, 'ci.failed')
+      assert.equal(seenEnvelopes[1].taskId, 'task-struct-1')
+
+      const progRes = await fetch(`${srv.url}/gateway/tasks/progress`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          taskId: 'task-struct-1',
+          ownerAgentId: 'whale',
+          sourceChannelId: 'web',
+          status: 'running',
+          summary: '测试已跑通 50%',
+          artifacts: ['reports/cov.json'],
+        }),
+      }).then((r) => r.json())
+      assert.equal(progRes.ok, true)
+      assert.equal(progRes.delivered, true)
+      assert.equal(progRes.channelId, 'web')
+      assert.equal(web.delivered.length, 1)
+      assert.equal(web.delivered[0].taskId, 'task-struct-1')
+      assert.ok(web.delivered[0].blocks.some((b) => b.type === 'file' && b.pathOrUrl === 'reports/cov.json'))
+
+      // Phase 0: SSE stream (/gateway/stream) + card action (/gateway/actions)
+      const abort = new AbortController()
+      const sseRes = await fetch(`${srv.url}/gateway/stream?after=0`, { signal: abort.signal })
+      assert.equal(sseRes.status, 200)
+      assert.match(sseRes.headers.get('content-type') || '', /text\/event-stream/)
+
+      const reader = sseRes.body.getReader()
+      const decoder = new TextDecoder()
+      let sseBuffer = ''
+      const readUntil = async (predicate) => {
+        const deadline = Date.now() + 3000
+        while (!predicate(sseBuffer)) {
+          if (Date.now() > deadline) throw new Error(`Timed out waiting for SSE data: ${sseBuffer}`)
+          const { value, done } = await reader.read()
+          if (done) break
+          sseBuffer += decoder.decode(value, { stream: true })
+        }
+      }
+
+      await readUntil((buf) => buf.includes('event: ready') && buf.includes('测试已跑通 50%'))
+
+      await gw.syncPresence({ busy: true, motionSlot: 'thinking' })
+      await readUntil((buf) => buf.includes('event: presence') && buf.includes('"thinking"'))
+
+      const actionRes = await fetch(`${srv.url}/gateway/actions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          cardId: 'card-approve-1',
+          actionId: 'allow',
+          kind: 'approval',
+          taskId: 'task-struct-1',
+          label: '允许',
+        }),
+      }).then((r) => r.json())
+      assert.equal(actionRes.ok, true)
+      assert.equal(actionRes.action.cardId, 'card-approve-1')
+      assert.equal(seenEnvelopes.at(-1).replyTo.envelopeId, 'card-approve-1')
+      assert.equal(seenEnvelopes.at(-1).replyTo.actionId, 'allow')
+      assert.match(seenEnvelopes.at(-1).content[0].text, /允许/)
+
+      await readUntil((buf) => buf.includes('event: card_action') && buf.includes('card-approve-1'))
+      await reader.cancel().catch(() => {})
+      abort.abort()
+
+      // Phase 3: /gateway/state & /gateway/pause
+      const stateRes = await fetch(`${srv.url}/gateway/state`).then((r) => r.json())
+      assert.equal(stateRes.ok, true)
+      assert.ok(Array.isArray(stateRes.tasks))
+      assert.ok(Array.isArray(stateRes.facts))
+      assert.ok(Array.isArray(stateRes.dreams))
+      assert.ok(Array.isArray(stateRes.extensions))
+      assert.equal(stateRes.runtime.pausedAutonomous, false)
+
+      const pauseRes = await fetch(`${srv.url}/gateway/pause`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paused: true }),
+      }).then((r) => r.json())
+      assert.equal(pauseRes.ok, true)
+      assert.equal(pauseRes.pausedAutonomous, true)
+
+      const pausedCron = await fetch(`${srv.url}/gateway/cron`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scheduleId: 'skipped-while-paused' }),
+      }).then((r) => r.json())
+      assert.equal(pausedCron.paused, true)
+      assert.equal(pausedCron.skipped, true)
+    } finally {
+      await srv.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('BodySurface protocol supports capability registration, cue fallback resolution, and 3-tier interaction routing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-body-'))
+  try {
+    const inboundSeen = []
+    const gw = createGateway({
+      workspace: dir,
+      hyperAgent: {
+        async submitInput(envelope) {
+          inboundSeen.push(envelope)
+          return { text: '收到啦' }
+        },
+      },
+    })
+    const srv = await gw.startServer({ host: '127.0.0.1', port: 0 })
+    try {
+      // 1. Register BodyCapabilities
+      const regRes = await fetch(`${srv.url}/gateway/body/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          surfaceId: 'desktop:pet:rive',
+          capabilities: {
+            coreStates: ['idle', 'working', 'waiting_user', 'dnd'],
+            supportsWhisper: true,
+            supportedCues: [
+              { name: 'wave', category: 'greet' },
+              { name: 'alert', category: 'alert' },
+            ],
+            supportedInteractions: ['activate', 'bubble_click', 'pet', 'utterance'],
+          },
+        }),
+      }).then((r) => r.json())
+      assert.equal(regRes.ok, true)
+      assert.equal(regRes.surface.surfaceId, 'desktop:pet:rive')
+
+      const capsRes = await fetch(`${srv.url}/gateway/body/capabilities`).then((r) => r.json())
+      assert.equal(capsRes.ok, true)
+      assert.equal(capsRes.surfaces[0].surfaceId, 'desktop:pet:rive')
+
+      // 2. Cue resolution & fallback chain (unknown cue -> fallbackCue -> category)
+      const cueExact = await fetch(`${srv.url}/gateway/body/cue`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cue: 'wave', category: 'greet', whisper: '早安呀' }),
+      }).then((r) => r.json())
+      assert.equal(cueExact.ok, true)
+      assert.equal(cueExact.cue.resolvedCue, 'wave')
+
+      const cueCatFallback = await fetch(`${srv.url}/gateway/body/cue`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cue: 'megaphone_blast', fallbackCue: 'missing_fb', category: 'alert' }),
+      }).then((r) => r.json())
+      assert.equal(cueCatFallback.cue.resolvedCue, 'alert')
+
+      // 3. 3-tier interaction routing
+      const reflexRes = await fetch(`${srv.url}/gateway/body/interaction`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'tap', tier: 'reflex', zone: 'head' }),
+      }).then((r) => r.json())
+      assert.equal(reflexRes.handled, 'reflex')
+      assert.equal(inboundSeen.length, 0)
+
+      const surfaceRes = await fetch(`${srv.url}/gateway/body/interaction`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'bubble_click', tier: 'surface', payload: { taskId: 't-1' } }),
+      }).then((r) => r.json())
+      assert.equal(surfaceRes.handled, 'surface')
+      assert.equal(inboundSeen.length, 0)
+
+      const petRes = await fetch(`${srv.url}/gateway/body/interaction`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'pet', tier: 'agent', zone: 'head', durationMs: 1600 }),
+      }).then((r) => r.json())
+      assert.equal(petRes.handled, 'agent_inbound')
+      assert.equal(gw.getPresence().mood, 'happy')
+      assert.equal(inboundSeen.length, 1)
+    } finally {
+      await srv.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -1,0 +1,464 @@
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import {
+  ArrowUp,
+  Cpu,
+  FileText,
+  FolderKanban,
+  Paperclip,
+  Sparkles,
+  Terminal,
+  X,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+
+export interface MentionRef {
+  id: string
+  kind: 'task' | 'worker' | 'file' | 'skill' | 'command'
+  label: string
+  detail?: string
+  onExecute?: () => void
+}
+
+interface AttachmentDraft {
+  id: string
+  name: string
+  pathOrUrl: string
+}
+
+interface PromptComposerProps {
+  disabled?: boolean
+  sending?: boolean
+  inputRef?: React.RefObject<HTMLDivElement | null>
+  mentionCandidates?: MentionRef[]
+  slashCandidates?: MentionRef[]
+  onSend: (text: string, files: AttachmentDraft[], mentions: MentionRef[]) => Promise<void> | void
+}
+
+const KIND_LABEL: Record<MentionRef['kind'], string> = {
+  task: 'Task',
+  worker: 'Worker',
+  file: 'File',
+  skill: 'Skill',
+  command: 'Cmd',
+}
+
+export function MentionKindIcon({
+  kind,
+  className,
+}: {
+  kind: MentionRef['kind']
+  className?: string
+}) {
+  if (kind === 'task') {
+    return <FolderKanban className={cn('h-3 w-3 text-[var(--accent-primary)]', className)} />
+  }
+  if (kind === 'worker') {
+    return <Cpu className={cn('h-3 w-3 text-[var(--status-warning)]', className)} />
+  }
+  if (kind === 'file') {
+    return <FileText className={cn('h-3 w-3 text-[var(--text-secondary)]', className)} />
+  }
+  if (kind === 'skill') {
+    return <Sparkles className={cn('h-3 w-3 text-[var(--status-info)]', className)} />
+  }
+  return <Terminal className={cn('h-3 w-3 text-[var(--accent-primary)]', className)} />
+}
+
+function serializeEditor(root: HTMLElement): { text: string; mentions: MentionRef[] } {
+  const mentions: MentionRef[] = []
+  const seen = new Set<string>()
+  const parts: string[] = []
+
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      parts.push(node.textContent ?? '')
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const el = node as HTMLElement
+    const mentionId = el.dataset.mentionId
+    const mentionKind = el.dataset.mentionKind as MentionRef['kind'] | undefined
+    const mentionLabel = el.dataset.mentionLabel
+    if (mentionId && mentionKind && mentionLabel) {
+      const key = `${mentionKind}:${mentionId}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        mentions.push({ id: mentionId, kind: mentionKind, label: mentionLabel })
+      }
+      parts.push(`@${mentionLabel}`)
+      return
+    }
+    if (el.tagName === 'BR') {
+      parts.push('\n')
+      return
+    }
+    const isBlock = el.tagName === 'DIV' || el.tagName === 'P'
+    if (isBlock && parts.length > 0 && !parts[parts.length - 1]?.endsWith('\n')) {
+      parts.push('\n')
+    }
+    el.childNodes.forEach(walk)
+  }
+
+  root.childNodes.forEach(walk)
+  // Normalize non-breaking spaces inserted for caret stability.
+  const text = parts.join('').replace(/\u00A0/g, ' ').trim()
+  return { text, mentions }
+}
+
+function getTriggerBeforeCaret(root: HTMLElement): { trigger: '@' | '/'; query: string } | null {
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null
+  const range = sel.getRangeAt(0)
+  if (!root.contains(range.startContainer)) return null
+  if (range.startContainer.nodeType !== Node.TEXT_NODE) return null
+  const before = (range.startContainer.textContent ?? '').slice(0, range.startOffset)
+  const atMatch = before.match(/(?:^|[\s\u00A0])@([^\s@\u00A0]*)$/)
+  if (atMatch) return { trigger: '@', query: atMatch[1] ?? '' }
+  const slashMatch = before.match(/(?:^|[\s\u00A0])\/([^\s\/\u00A0]*)$/)
+  if (slashMatch) return { trigger: '/', query: slashMatch[1] ?? '' }
+  return null
+}
+
+export function PromptComposer({
+  disabled,
+  sending,
+  inputRef,
+  mentionCandidates = [],
+  slashCandidates = [],
+  onSend,
+}: PromptComposerProps) {
+  const [hasContent, setHasContent] = React.useState(false)
+  const [files, setFiles] = React.useState<AttachmentDraft[]>([])
+  const [triggerMode, setTriggerMode] = React.useState<'@' | '/' | null>(null)
+  const [mentionQuery, setMentionQuery] = React.useState('')
+  const [mentionIndex, setMentionIndex] = React.useState(0)
+  const [dragging, setDragging] = React.useState(false)
+  const [focused, setFocused] = React.useState(false)
+  const localRef = React.useRef<HTMLDivElement | null>(null)
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const mentionItemRefs = React.useRef<Array<HTMLButtonElement | null>>([])
+  const composingRef = React.useRef(false)
+  const editorRef = inputRef ?? localRef
+
+  const mentionOpen = triggerMode !== null
+
+  const syncEditorState = React.useCallback(() => {
+    const el = editorRef.current
+    if (!el) return
+    const { text, mentions } = serializeEditor(el)
+    if (!text && mentions.length === 0 && el.innerHTML !== '') {
+      // Clear stray <br> left by browser contentEditable so :empty placeholder shows cleanly.
+      el.innerHTML = ''
+    }
+    setHasContent(Boolean(text || mentions.length > 0))
+    if (!composingRef.current) {
+      const detected = getTriggerBeforeCaret(el)
+      const pool = detected?.trigger === '/' ? slashCandidates : mentionCandidates
+      if (detected && pool.length > 0) {
+        setTriggerMode(detected.trigger)
+        setMentionQuery(detected.query)
+        setMentionIndex(0)
+      } else {
+        setTriggerMode(null)
+      }
+    }
+  }, [editorRef, mentionCandidates.length, slashCandidates.length])
+
+  const filteredMentions = React.useMemo(() => {
+    const q = mentionQuery.trim().toLowerCase()
+    const pool = triggerMode === '/' ? slashCandidates : mentionCandidates
+    return pool
+      .filter((c) => !q || c.label.toLowerCase().includes(q) || (c.detail ?? '').toLowerCase().includes(q))
+      .slice(0, 8)
+  }, [mentionCandidates, slashCandidates, triggerMode, mentionQuery])
+
+  React.useEffect(() => {
+    if (!mentionOpen) return
+    mentionItemRefs.current[mentionIndex]?.scrollIntoView({ block: 'nearest' })
+  }, [mentionIndex, mentionOpen])
+
+  const insertInlineMention = (item: MentionRef) => {
+    const root = editorRef.current
+    if (!root) return
+    root.focus()
+
+    const sel = window.getSelection()
+    let range: Range | null = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null
+    if (!range || !root.contains(range.startContainer)) {
+      range = document.createRange()
+      range.selectNodeContents(root)
+      range.collapse(false)
+    }
+
+    // Remove the trailing @query or /query text before caret (save endIdx before mutating range!).
+    if (range.startContainer.nodeType === Node.TEXT_NODE) {
+      const textNode = range.startContainer as Text
+      const endIdx = range.startOffset
+      const before = textNode.data.slice(0, endIdx)
+      const match = before.match(/(?:^|[\s\u00A0])([@/][^\s@/\u00A0]*)$/)
+      if (match && match[1]) {
+        const startIdx = before.length - match[1].length
+        range.setStart(textNode, startIdx)
+        range.setEnd(textNode, endIdx)
+        range.deleteContents()
+      }
+    }
+
+    if (item.onExecute) {
+      setTriggerMode(null)
+      setMentionQuery('')
+      setMentionIndex(0)
+      syncEditorState()
+      item.onExecute()
+      return
+    }
+
+    const chip = document.createElement('span')
+    chip.contentEditable = 'false'
+    chip.className = 'mention-inline'
+    chip.dataset.mentionId = item.id
+    chip.dataset.mentionKind = item.kind
+    chip.dataset.mentionLabel = item.label
+    const iconWrap = document.createElement('span')
+    iconWrap.className = 'inline-flex items-center shrink-0'
+    iconWrap.innerHTML = renderToStaticMarkup(
+      <MentionKindIcon kind={item.kind} className="h-[13px] w-[13px] text-current" />,
+    )
+    chip.appendChild(iconWrap)
+    const lbl = document.createElement('span')
+    lbl.textContent = item.label
+    chip.appendChild(lbl)
+
+    const spacer = document.createTextNode('\u00A0')
+    range.insertNode(spacer)
+    range.insertNode(chip)
+
+    const nextRange = document.createRange()
+    nextRange.setStartAfter(spacer)
+    nextRange.collapse(true)
+    sel?.removeAllRanges()
+    sel?.addRange(nextRange)
+
+    setTriggerMode(null)
+    setMentionQuery('')
+    setMentionIndex(0)
+    syncEditorState()
+  }
+
+  const submit = async () => {
+    const el = editorRef.current
+    const { text, mentions } = el ? serializeEditor(el) : { text: '', mentions: [] }
+    if ((!text && files.length === 0 && mentions.length === 0) || disabled || sending) return
+    const nextFiles = [...files]
+    if (el) el.innerHTML = ''
+    setHasContent(false)
+    setFiles([])
+    setTriggerMode(null)
+    // Strip duplicated @label prefix when mentions already carry structured refs.
+    const cleanText = mentions.reduce((acc, m) => acc.replaceAll(`@${m.label}`, '').trim(), text)
+    await onSend(cleanText, nextFiles, mentions)
+  }
+
+  const addFileList = (list: FileList | null) => {
+    if (!list) return
+    const next: AttachmentDraft[] = []
+    for (const f of Array.from(list)) {
+      next.push({
+        id: `${f.name}-${f.size}-${Date.now()}`,
+        name: f.name,
+        pathOrUrl: f.name,
+      })
+    }
+    if (next.length > 0) setFiles((prev) => [...prev, ...next])
+  }
+
+  const canSend = !disabled && !sending && (hasContent || files.length > 0)
+
+  return (
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-6 z-30">
+      <div className="mx-auto max-w-[680px] relative">
+        {mentionOpen && filteredMentions.length > 0 && (
+          <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 glass-elevated rounded-[16px] p-1.5 max-h-[240px] overflow-y-auto scroll-hover animate-fade-up">
+            {filteredMentions.map((item, idx) => (
+              <button
+                key={`${item.kind}-${item.id}`}
+                ref={(el) => {
+                  mentionItemRefs.current[idx] = el
+                }}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  insertInlineMention(item)
+                }}
+                className={cn(
+                  'w-full px-2.5 py-1.5 rounded-[10px] flex items-center justify-between gap-2 text-left cursor-pointer transition-colors',
+                  idx === mentionIndex ? 'bg-[var(--bg-pill)]' : 'hover:bg-[var(--bg-pill)]/70',
+                )}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <MentionKindIcon kind={item.kind} />
+                  <span className="text-[12px] font-medium text-[var(--text-primary)] truncate">
+                    {item.label}
+                  </span>
+                  {item.detail && (
+                    <span className="text-[11px] text-[var(--text-secondary)] truncate">
+                      {item.detail}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                  {KIND_LABEL[item.kind]}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragging(false)
+            addFileList(e.dataTransfer.files)
+          }}
+          className={cn(
+            'pointer-events-auto glass-elevated rounded-[var(--radius-composer)] px-4 pt-3 pb-2.5',
+            'transition-all duration-150 ease-[var(--ease-panel)]',
+            focused && !dragging && 'ring-2 ring-[var(--accent-soft)]',
+            dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
+          )}
+        >
+          {files.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {files.map((f) => (
+                <span
+                  key={f.id}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]"
+                >
+                  <span className="truncate max-w-[160px]">{f.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFiles((prev) => prev.filter((item) => item.id !== f.id))}
+                    className="hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div
+            ref={editorRef}
+            contentEditable={!disabled}
+            suppressContentEditableWarning
+            role="textbox"
+            aria-multiline="true"
+            aria-label="输入消息"
+            data-placeholder={disabled ? '等待重连...' : '说点什么... (@ 引用 · / 技能与命令)'}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onCompositionStart={() => {
+              composingRef.current = true
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false
+              syncEditorState()
+            }}
+            onInput={syncEditorState}
+            onPaste={(e) => {
+              const items = e.clipboardData?.files
+              if (items && items.length > 0) {
+                e.preventDefault()
+                addFileList(items)
+                return
+              }
+              const plain = e.clipboardData?.getData('text/plain')
+              if (plain !== undefined) {
+                e.preventDefault()
+                document.execCommand('insertText', false, plain)
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || composingRef.current) return
+              if (mentionOpen && filteredMentions.length > 0) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  setMentionIndex((i) => (i + 1) % filteredMentions.length)
+                  return
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  setMentionIndex((i) => (i - 1 + filteredMentions.length) % filteredMentions.length)
+                  return
+                }
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  const target = filteredMentions[mentionIndex] ?? filteredMentions[0]
+                  if (target) insertInlineMention(target)
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setTriggerMode(null)
+                  return
+                }
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                void submit()
+              }
+            }}
+            className={cn(
+              'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-hover outline-none',
+              'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
+              disabled && 'opacity-50 pointer-events-none',
+            )}
+          />
+
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-0.5 -ml-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  addFileList(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={disabled}
+                aria-label="添加附件"
+                className="h-7 w-7"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <Button
+              variant={canSend ? 'primary' : 'secondary'}
+              size="icon"
+              disabled={!canSend}
+              onClick={() => void submit()}
+              aria-label="发送"
+              className="h-7 w-7"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

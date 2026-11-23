@@ -1,114 +1,84 @@
-# 工程约束（给改这个包的人和 agent 看，不是给用户）
+# whale-girl-bot · 工程规则
 
-基线：dsh `0.2.1-rc.4`，2026-10-30 由 Mason 在隔离 `DSH_HOME` 实测。
+> 上级：`../AGENTS.md`、`../AGENTS.local.md`；本机覆盖见 `AGENTS.local.md`。
+> 产品使用见 `README.md`；工程职责地图见 `docs/project-layout.md`。
 
-## 安装通道是硬约束
+## 产品理解与文档权威
 
-- **本地目录安装是 `link:`**：包在 profile 树外，Node 从包的真实路径向上找不到官方包。
-  现状 `index.mjs` 没有 import 官方包，所以能装；**v2 一旦 import 官方包就炸**
-  （实测：`import z from '@deepseek-ai/schemastery'` → `Cannot find package`）。
-- 因此正式通道只能是 **git 源 / tarball / npm 预构建**；本地开发要改代码时，先把 SDK link 进
-  本包自己的 `node_modules`（配方见 make-dsh-plugin `references/13-gotchas.md` 1）。
-- **profile 名用 `web`**，或从 web 模板建的自定义 profile。实测：自定义名首次用 `dsh plugin`
-  初始化只拿到 `dsh-base`，没有 `dsh-web-app`，Web 起不来。
-- **同版本重装是静默 no-op**：`dsh plugin --profile web add <同名同版本 tarball>` 不会替换
-  已装的代码，profile 里跑的还是旧的。实测（2026-10-30，rc.4，pnpm 11）：改了 `life.mjs`
-  后原版本重装，装进 profile 的文件仍是旧内容；改成新版本号后才生效。验证安装是否更新，
-  直接 `grep <你刚改的代码> profiles/<p>/node_modules/<包名>/<文件>`，别信命令成功。
-  升级时先清锁文件里的旧 tarball 引用：`pnpm remove <包名>` 再 `pnpm add <新 tarball>`
-  （旧 tarball 已删时直接 add 会报 `ENOENT ... .tgz`）。
+- 产品定位先读[产品基准](docs/product-baseline.md)：常驻个人 Agent 是主体，人格是表达层，桌宠是前台；不要反过来理解成宠物加工具。
+- 用户只面对同一个主助手；内部会话、Worker、压缩与恢复由系统管理。连续对话与任务推进不是两条替代路线。
+- 产品方向、局部设计、已有实现和验收结论必须分开写；有工具或有设计文档不等于完整闭环已实现。
+- 旧文档里的“不做任务表”“记忆是唯一状态层”“不做多助手”不能据此否定持久工作状态或内部委派；冲突按产品基准解释。
+- 文档索引见[文档导航](docs/README.md)；本文件只维护工程约束，不重复产品定义。
 
-## 装后必查四项
+## 范围与边界
 
-1. `dsh --profile <p> --dump-config | grep -A3 'preset-whale'` —— 行在，子行 10 个。
-2. Settings → Agent 预设 —— 卡片存在且**没有诊断文案**（"加载失败 / never started"）。
-3. 抓一次真实请求 —— system prompt 里有 persona 全文，`agent-preset/selected: whale`。
-4. 做一次负控 —— 故意写坏一个名字，确认失败可见（见下）。
+- 本仓库维护 bot 主线；目录整理不等于重组业务代码，不顺手改产品行为、版本或安装渠道。
+- 代码仓库、内容家、应用家是三个边界；移动检出目录不迁移数据、不重写会话。
+- 工程规则放这里；本机路径、部署参数、归档位置只放不提交的 `AGENTS.local.md`。
+- `reference/` 是外部只读参考；`dist/` 是构建物，都不是业务源码的修改入口。
 
-## 两种静默失败（v2 必须处理）
+## 安装与依赖解析
 
-| 失败 | 现象 | 危险度 |
-|---|---|---|
-| preset 子行写错 | 模式从 picker 消失；只在 Settings 里有诊断 | 中：用户看得见"没了" |
-| **宿主行 import 失败** | **模式照样在、照样能用**，只有 boot 一行 warning | **高**：自主性/记忆静默死掉 |
+- 本地目录安装使用 `link:`；Node 按包的真实路径解析依赖，树外包不能假定能找到宿主 SDK。
+  本包已有官方包 import，本地开发须先配置 SDK link；不靠向 manifest 填整套官方依赖解决。
+- 分发使用 profile 树内解析的 git 源、tarball 或 npm 预构建；Web profile 从 web 模板创建。
+- 同版本重装可能保留旧代码；必须核对安装目录的实际文件，不以命令成功代替生效证据。
+  不为验证整理而升版本、删锁文件或重装真实 profile。
+- tarball 安装路径应现场转为绝对路径，避免被包管理器误判为远端源。
 
-第二条是产品级风险：她看起来活着，但其实没有"作息"。
+## 开发 SDK 配方（仅说明，不自动执行）
 
-**对策（v2 采用）**：preset 里至少引用一个本包自己的 entry，让模式依赖包的加载。
-包坏了 → 模式直接不可用，而不是"能聊天但没有生命"。
-
-**已实测（2026-10-30，rc.4）**：加自引用行后，包 import 失败 → 模式从 picker 消失、
-Settings 留诊断、marker 0 行；SDK link 正常时 → marker 2 行（宿主行 + preset 子行，
-都在 boot 阶段）。未加自引用时宿主行坏掉，模式**仍在且可用**。
-
-**副作用与决定**：自引用会让 `index.mjs` 在两个作用域各挂一次。生命周期状态（定时器、
-日记 store）只能有一份 → **apply 用模块级单例，第二次直接 no-op**（DSH 生态的常规做法）。
-若将来确实需要按作用域区分的状态，再拆成「生命周期包 + 模式包」两个包。
-
-## 开发安装配方（已实测）
+在仓库根运行；从 CLI 的真实入口求安装根，不依赖机器路径或外层 npm 布局。
+入口布局以现场安装为准（例如 `lib/bin.js` 或 `bin/dsh.mjs`）；SDK 位于该安装根的 `node_modules/@deepseek-ai`。
 
 ```sh
-cd ~/Project/dsh-plugins/whale-girl/next
-DSH_AI="$(dirname "$(dirname "$(dirname "$(realpath "$(command -v dsh)")")")")"
+DSH_BIN="$(node -e 'console.log(require("node:fs").realpathSync(process.argv[1]))' "$(command -v dsh)")"
+DSH_ROOT="$(dirname "$(dirname "$DSH_BIN")")"
+case "$DSH_BIN" in
+  "$DSH_ROOT/lib/bin.js"|"$DSH_ROOT/bin/dsh.mjs") ;;
+  *) echo "请先核对 dsh 入口布局" >&2; exit 1 ;;
+esac
+DSH_AI="$DSH_ROOT/node_modules/@deepseek-ai"
+[ -d "$DSH_AI" ] || { echo "安装根内未找到 SDK" >&2; exit 1; }
 mkdir -p node_modules
-ln -sfn "$DSH_AI" node_modules/@deepseek-ai
-node -e "import('@deepseek-ai/schemastery').then(m => console.log('sdk link ok:', typeof m.default))"
+# 只在目标不存在时创建；已有目录或链接须先核对，不能强制覆盖。
+if [ ! -e node_modules/@deepseek-ai ] && [ ! -L node_modules/@deepseek-ai ]; then
+  ln -s "$DSH_AI" node_modules/@deepseek-ai
+else
+  printf '已有 SDK 目标，请核对：%s\n' "$DSH_AI"
+fi
 ```
 
-- link 整个 `@deepseek-ai` 目录一次就够，不用逐包。
-- `node_modules` 不进仓库，`pnpm pack` 会自动排除。
-- **tarball 安装不需要这步**：装进 profile 树内，官方包由宿主解析。实测验过：
-  新 profile 直接装 tarball，boot 干净、marker 2 行、picker 有鲸鱼娘。
+`node_modules/` 不入库；profile 树内的打包安装不依赖这条开发链接。
 
-## 其它
+## 宿主与预设契约
 
-- 官方 14 个被引用的包在 rc.4 全部存在，工具面按真实请求的 19 个工具核过，不是按名字核。
-- 未直接跑到：`compaction-basic`、`tool-result-pruner`（要长上下文）、`agent-instructions`（工作区无 AGENTS.md）。
-- 证据目录：`mason-verify/`（不在本包内）。
+- 保留宿主挂载与 preset 自引用：包加载失败必须让模式不可用并显示诊断，不能只剩可聊天的空壳。
+- 同包在宿主与 Agent 作用域各挂载一次；生命周期计时器与 store 保持进程级单例，
+  但 Agent 作用域的工具注册不能被生命周期 no-op 一起跳过。
+- preset 的 `config.id` 是会话身份；不把变更显示文案当成改身份的理由。
+- 经授权的隔离验证要核对：合并配置的预设行、无诊断的模式卡、请求中的人格与所选 preset，
+  并用故意损坏的隔离副本证明加载失败可见；不要固定子行数量或 marker 次数作为通用契约。
 
-## 纪律（不随版本变）
+## 桌面与呈现
 
-- **禁止全局 pkill**（`pet.py` / `dsh`）。只杀自己记下的 pid，或只匹配自己隔离目录的 pattern；
-  测试进程必须带独立 `WHALE_DATA` / `WHALE_LOG`，绝不对真实会话发测试话。
-- **PyObjC 两条硬规矩**：子类调父类一律 `objc.super(类名, self)`（Python 的 `super()` 会让宠物
-  SIGABRT）；带参数的 selector 必须以 `_` 结尾，一个冒号一个参数（`talkImagePath_`、
-  `stageAttachmentBytes_mediaType_suffix_`）。名字不对只在建真实窗口/对象时才炸。
-- **宠物半的改动必须真开一次窗**（打开 → 关闭 → 再打开 → 输入 → 键盘回车发送）。离屏渲染只跑
-  `drawRect:`，不跑 `updateTrackingAreas`、首响应者链和鼠标进出，所以它永远是绿的、不能当验收。
-- **样式只写在 `theme.py`**：颜色、字号、圆角、间距、时长、图片尺寸上限都在那里，
-  绘制代码里不出现字面量；`motion/verify.py` 的 style 项会扫 `pet.py` 与 `rich.py`。
-- **截图必须来自真窗口**（`screencapture -l <windowid>`）。离屏图可以当参考，不能当"实测通过"。
-  截屏失败先怀疑"窗口还没落位"：加 0.8 秒再拍，别急着判定画不出来。
-- **网页是后台**：不隐藏原生时间、用量、工具、思考、模型与权限控件；桌面才是前台。
-- **小窗是她的嘴，不是终端日志**：工具产出不自动进对话，只有她自己在回复里写出本地图片路径
-  （或 markdown 图片语法）才会被画出来。
-- **发版顺序固定**：`./verify.sh` 全绿 → 打包 → 用**绝对路径**的 tarball 安装。
-  相对路径会被 pnpm 当成 GitHub 仓库去 resolve，失败时还会把插件从 profile 里摘掉。
+- PyObjC 父类调用使用 `objc.super(类名, self)`；带参数的 selector 以 `_` 结尾，冒号与参数对应。
+- 样式集中在桌面主题模块，不在绘制逻辑中散落颜色、字号、间距等字面量。
+- 桌面交互改动需经授权用隔离真窗口验证打开、关闭、重开、输入和回车发送；
+  离屏渲染不覆盖响应者链、tracking area 与鼠标进出，不能替代交互验收。
+- 截图证据来自真窗口；离屏图只作参考。未获准开窗时明确报告未验收，不启动真实宠物补证据。
+- 网页是后台，不隐藏宿主的时间、用量、工具、思考、模型与权限控件；桌面是前台。
+- 小窗是她的表达，不是终端日志；工具产出不自动显示，图片由回复中的本地路径或 Markdown 引用呈现。
 
-## 现在的事实（路径与运行方式）
+## 验证与发布门禁
 
-| 东西 | 值 |
-|---|---|
-| 仓库 | `~/DeepSeek Bot/whale-girl-bot`（有 git；`reference/` 是外部克隆，不入库） |
-| 内容家 | `~/WhaleGirl/home`（`workspace/`、`sessions/`、`cache/talk/`、`pet.log`） |
-| 应用家 | `~/.whale-girl`（profile `whale-day`、插件、`integrations/`） |
-| 宿主 | `http://127.0.0.1:54379`，端口由 LaunchAgent 启动命令里的 `--port 54379` 固定 |
-| 宿主的地址与密钥 | `<内容家>/ui.json`（`url` / `origin` / `secret`，每次启动换） |
-| 桌宠 | LaunchAgent `gui/501/com.whalegirl.pet`，plist 在 `~/Library/LaunchAgents/` |
-| 重启桌宠 | `launchctl kickstart -k gui/501/com.whalegirl.pet` |
-| 桌宠代码 | 从仓库直接跑（`desktop/pet/run.sh`），改 `.py` 重启即生效 |
-| 插件代码 | 必须打包安装（`life.mjs`、`index.mjs`、`lib/client.js`），装完要重启宿主 |
-
-宿主的默认端口是 3080，而 3080 在这台机器上被另一个 harness（`~/agent-space`）占着；
-所以启动命令必须带 `--port`，缺了就会 `EADDRINUSE` 起不来（表现是桌宠一直"离线"）。
-
-## 验证与发版
-
-```sh
-./verify.sh                 # 语法 + PyObjC 规矩 + 渲染 + 真窗口交互 + 动作库，约一分钟
-./scripts/release.sh        # 先跑 verify.sh，再升版本、打包到 dist/
-./scripts/deploy.sh         # 用绝对路径装进 profile，重启宿主与桌宠，探一次 recent
-```
-
-`verify.sh` 里凡是开窗的项都是隔离实例（独立 `WHALE_DATA` 与日志），不会动到你桌上那只。
-`deploy.sh` 会写 `~/.whale-girl` 并重启进程，需要放行一次。
+- **`./verify.sh` 默认读取真实内容家**；窗口子项使用独立数据和日志，不代表整个入口已隔离。
+  具体默认位置见本机覆盖；运行前先读脚本和所调子项，核对每个数据入口。
+- **迁移阶段只允许隔离数据测试，禁止直接 deploy/release 和启动真实服务**；
+  不运行默认验证、不调用真实会话、不自动启动或重启宿主与桌宠。本轮文档整理不执行测试或服务。
+- 后续获准测试时，内容校验显式指定隔离 `WHALE_HOME`；桌面使用隔离 `WHALE_DATA`、
+  `WHALE_LOG`，宿主另用隔离 `DSH_HOME` 与随机端口；仅改一个变量不足以证明隔离。
+- 禁止全局 `pkill`；只处理本次记录的 PID，且先确认属于自己的隔离实例。
+- 脚本的职责和副作用见工程地图；发布另行授权，按隔离验证 → 打包 → 核验包内容 → 安装处理。
+  不把“文档整理已完成”写成“运行、兼容性或交互已验证”。

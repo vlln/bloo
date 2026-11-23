@@ -762,3 +762,37 @@ Web GUI URL）。用户 22:50 / 22:55 的两句就是落在那里，和 whale-ro
 - **回车判定不再读系统当前事件**：`doCommandBySelector_` 原来会回退去看 `NSApp.currentEvent()`，
   偶尔把上一次 Shift+Enter 的状态带进来，把发送当成换行（测试里偶发）。改成只认本次 `keyDown_`
   记下的修饰键，连跑三次稳定。
+
+## 0.7.0（2026-11-13）：把长活交给普通 DSH Worker
+
+她不再自己一个人扛着跑完长任务：交办给已经配对的另一台 DSH 上的普通 Session，自己继续陪人说话。
+
+- **`worker_*` 工具**（`lib/worker-tools.mjs`）：`worker_hosts / start / send / read / track / update / stop`。
+  交办和补充都是普通文本，宿主一接收就返回，不等 Worker 回话；只有她调用 `worker_update` 确认过的
+  `endSeq` 才算处理完，中途被打断的结果会留着重新通知。
+- **按 turn 读结果**（`lib/remote.mjs`）：只取已结束 turn 的最后一条回复。`final=false` 的中断、
+  出错、取消都不当结果。会话列表里的游标是缓存、崩溃后可能很旧，读之前会往后探到真实日志末尾。
+- **工作索引**（`lib/work.mjs`）：目标、自然语言说明、Session 与游标；宿主每轮只拉状态不调模型，
+  有新结果才排队通知；重启和压缩后用快照恢复。
+- **工具只挂在鲸鱼娘 preset**（`agent.mjs`）：装在宿主作用域会让普通 Worker 也看见 `worker_*`，
+  现在由 `whale-girl-bot/agent` 单独注册。
+- **配对页**：桌宠右键「连接 DSH」打开 `/whale/connections`，可配对、探测、移除；页面只显示公开字段。
+- **实测**：隔离宿主 + 脚本化假模型跑通 34 项检查（配对、非阻塞、修改只到目标、提问转达、重启、
+  崩溃续做、`/compact` 后快照重建）；单元测试 30 项。真实模型与真机点击未验。
+
+### 0.7.0 附带：适配 DSH 0.2.2 与桌宠自启修复（2026-11-14 实测）
+
+升级到 DSH 0.2.2-rc.2 后暴露了三处，都会让真实环境直接不可用：
+
+- **`sessionController.inspect` 没了**：0.2.2 用 `events()` 分页读同一份日志。新增 `readSession()`，
+  先用 `list()` 拿 header（preset、cwd、是否派生），再倒着翻完 `events()` 按 seq 归位；旧宿主仍走 `inspect`。
+  不修就是对话面板 500。
+- **preset 里的 `dsh-tool-subagent-control/list-agents` 子路径不存在了**：整条 preset 起不来
+  （`tool-subagent-list-agents ... never started`），恢复她的会话直接失败——桌宠发消息 500。
+  该子路径已删，`dsh-tool-subagent-control` 自己就提供 `list_agents`。
+- **桌宠拉不起宿主**：launchd 的 PATH 没有 pi-node，`dsh` 的 `#!/usr/bin/env node` 直接
+  `env: node: No such file or directory`。`boot_host()` 现在找到 node 所在目录并补进子进程 PATH。
+
+另外把 `/whale` 路由的空 500 改成写宿主日志（之前只回 500、不留痕迹，排查全靠猜）。
+隔离站 34 项端到端检查在 0.2.2 上全绿；真实宿主：`talk/recent` 200、`connections` 200、
+`talk/say` 200 并收到她的回复。
