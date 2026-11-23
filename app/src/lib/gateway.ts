@@ -711,6 +711,9 @@ export async function sendBodyInteraction(event: BodyInteractionEvent): Promise<
 
 export function connectGatewayStream(handlers: {
   afterSeq?: number
+  /** SSE 报的身份；桌面端必须传自己的 channelId（如 'desktop:pet'），
+   *  服务端用它计数在线状态，缺省 'web' 会让桌面表面显示离线。 */
+  channelId?: string
   onReady?: (data: { presence?: PresenceState; outboxSeq?: number }) => void
   onOutbound?: (record: OutboundRecord) => void
   onPresence?: (presence: PresenceState) => void
@@ -721,7 +724,10 @@ export function connectGatewayStream(handlers: {
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0
-  const es = new EventSource(apiUrl(`/gateway/stream?after=${after}`))
+  const channelQuery = handlers.channelId
+    ? `&channelId=${encodeURIComponent(handlers.channelId)}`
+    : ''
+  const es = new EventSource(apiUrl(`/gateway/stream?after=${after}${channelQuery}`))
 
   es.addEventListener('ready', (ev) => {
     try {
@@ -843,6 +849,32 @@ export async function togglePetWindow(visible?: boolean): Promise<boolean> {
     return Boolean(await tauriInvoke('toggle_pet_window', { visible: visible ?? null }))
   } catch {
     return false
+  }
+}
+
+/** CSS 逻辑像素矩形，原点在窗口内容区左上角；与 Rust HitRect 对应。 */
+export interface PetHitRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** 上报当前可交互区域；空列表 = 整窗点击穿透。 */
+export async function updatePetHitRegions(regions: PetHitRect[]): Promise<void> {
+  try {
+    await tauriInvoke('pet_hit_regions', { regions })
+  } catch {
+    // 非 Tauri 环境（pet-studio 的浏览器调试页）静默跳过。
+  }
+}
+
+/** 在 pet 窗口当前光标处弹原生右键菜单；`dnd` 仅用于刷新菜单项文案。 */
+export async function openPetContextMenu(dnd: boolean): Promise<void> {
+  try {
+    await tauriInvoke('pet_context_menu', { dnd })
+  } catch {
+    // 非 Tauri 环境静默跳过。
   }
 }
 

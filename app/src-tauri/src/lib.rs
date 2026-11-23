@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder},
     tray::TrayIconBuilder,
-    DragDropEvent, Emitter, Manager, RunEvent, WindowEvent,
+    DragDropEvent, Emitter, LogicalPosition, Manager, PhysicalPosition, RunEvent,
+    WebviewWindow, WindowEvent,
 };
 
 const PROFILE_NAME: &str = "whale-day";
@@ -35,6 +36,158 @@ struct ManagedGateway {
     host: Mutex<Option<Child>>,
     gateway: Mutex<Option<Child>>,
     url: Mutex<Option<String>>,
+}
+
+/// 桌宠窗口可交互区域（CSS 逻辑像素，原点在窗口内容区左上角），
+/// 由前端经 `pet_hit_regions` 上报；光标落在任一矩形内时窗口恢复接收事件。
+#[derive(Clone, Copy, serde::Deserialize)]
+struct HitRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// 桌宠交互运行时：前端上报的命中区域 + 当前 ignore-cursor-events 状态 +
+/// 光标上报线程最后一次 emit 的时间（供轮询线程判断是否仍有事件源在工作）。
+struct PetState {
+    regions: Mutex<Vec<HitRect>>,
+    /// 命中状态记忆，避免每帧重复调 set_ignore_cursor_events。
+    ignoring: Mutex<bool>,
+    /// "rdev"（全局事件）| "poll"（cursor_position 轮询回退）
+    source: Mutex<&'static str>,
+    /// rdev 线程最后一次 emit 时刻（Instant 的 nanos 快照，0 = 从未收到）。
+    last_emit_ns: std::sync::atomic::AtomicU64,
+}
+
+impl PetState {
+    fn new() -> Self {
+        Self {
+            regions: Mutex::new(Vec::new()),
+            ignoring: Mutex::new(true),
+            source: Mutex::new("poll"),
+            last_emit_ns: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+}
+
+fn now_ns() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0)
+}
+
+/// 命中区域全部以窗口逻辑（CSS）坐标存储，`pos` 为全屏逻辑坐标。
+fn pet_hit_test(win: &WebviewWindow, state: &PetState, pos: LogicalPosition<f64>) -> bool {
+    let regions = match state.regions.lock() {
+        Ok(r) => r.clone(),
+        Err(_) => return false,
+    };
+    if regions.is_empty() {
+        return false;
+    }
+    let sf = win.scale_factor().unwrap_or(1.0);
+    let origin = win
+        .inner_position()
+        .map(|p| p.to_logical::<f64>(sf))
+        .unwrap_or_default();
+    let rx = pos.x - origin.x;
+    let ry = pos.y - origin.y;
+    regions
+        .iter()
+        .any(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h)
+}
+
+/// 命中 → ignore=false（窗口可交互）；未命中 → ignore=true（点击穿透给下方窗口）。
+/// 只有状态翻转时才调用，避免事件风暴里反复打原生调用。
+fn apply_passthrough(win: &WebviewWindow, state: &PetState, pos: LogicalPosition<f64>) {
+    let hit = pet_hit_test(win, state, pos);
+    let mut ignoring = match state.ignoring.lock() {
+        Ok(g) => g,
+        Err(_) => return,
+    };
+    let next = !hit;
+    if next != *ignoring {
+        *ignoring = next;
+        let _ = win.set_ignore_cursor_events(next);
+    }
+}
+
+fn emit_cursor(app: &tauri::AppHandle, state: &PetState, logical: LogicalPosition<f64>) {
+    state
+        .last_emit_ns
+        .store(now_ns(), std::sync::atomic::Ordering::Relaxed);
+    if let Some(win) = app.get_webview_window("pet") {
+        apply_passthrough(&win, state, logical);
+        let _ = app.emit("pet://cursor", json!({ "x": logical.x, "y": logical.y }));
+    }
+}
+
+/// 物理坐标 → 逻辑坐标：scale factor 取光标所在显示器（多屏缩放任一不同时
+/// 用窗口的 sf 会算错）；读不到显示器时退回窗口自身的 sf。
+fn emit_cursor_physical(app: &tauri::AppHandle, state: &PetState, phys: PhysicalPosition<f64>) {
+    let sf = app
+        .monitor_from_point(phys.x, phys.y)
+        .ok()
+        .flatten()
+        .map(|m| m.scale_factor())
+        .or_else(|| {
+            app.get_webview_window("pet")
+                .and_then(|w| w.scale_factor().ok())
+        })
+        .unwrap_or(1.0);
+    emit_cursor(app, state, phys.to_logical::<f64>(sf));
+}
+
+/// 轮询回退路径（~40ms）：rdev 事件源从未成功、或 1.5s 内没再产出事件时生效。
+/// Tauri 无法取消线程；线程与进程同生命周期，退出时一并终止。
+fn spawn_cursor_poll(app: tauri::AppHandle, state: &'static PetState) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_millis(40));
+        let quiet = {
+            let last = state
+                .last_emit_ns
+                .load(std::sync::atomic::Ordering::Relaxed);
+            last == 0 || now_ns().saturating_sub(last) > 1_500_000_000
+        };
+        if !quiet {
+            continue;
+        }
+        if let Some(win) = app.get_webview_window("pet") {
+            if let Ok(phys) = win.cursor_position() {
+                emit_cursor_physical(&app, state, phys);
+            }
+        }
+    });
+}
+
+/// 全局鼠标监听：rdev 监听失败（macOS 未授「输入监控」时 listen 可能直接
+/// 报错或静默无事件）时只靠上面的轮询回退，对外 `pet://cursor` 接口不变。
+/// `rdev::listen` 为阻塞调用，必须放独立线程；无取消机制，进程退出即终止。
+fn start_global_cursor(app: &tauri::AppHandle, state: &'static PetState) {
+    spawn_cursor_poll(app.clone(), state);
+    let app = app.clone();
+    thread::spawn(move || {
+        let app_cb = app.clone();
+        if rdev::listen(move |event| {
+            if let rdev::EventType::MouseMove { x, y } = event.event_type {
+                if let Ok(mut src) = state.source.lock() {
+                    *src = "rdev";
+                }
+                // rdev 坐标语义因平台而异：macOS 是逻辑点，Windows/Linux 是物理像素。
+                #[cfg(target_os = "macos")]
+                emit_cursor(&app_cb, state, LogicalPosition::new(x, y));
+                #[cfg(not(target_os = "macos"))]
+                emit_cursor_physical(&app_cb, state, PhysicalPosition::new(x, y));
+            }
+        })
+        .is_err()
+        {
+            // 监听未能启动（典型：macOS 未授输入监控权限）——
+            // 轮询线程已在跑，source 保持 "poll"。
+        }
+    });
 }
 
 struct BootState {
@@ -1132,6 +1285,67 @@ fn toggle_pet_window(app: tauri::AppHandle, visible: Option<bool>) -> Result<boo
     Ok(false)
 }
 
+/// 前端上报当前可交互矩形集合（CSS 逻辑像素，原点在窗口内容区左上角）。
+/// 角色本体/气泡/输入条出现或布局变化时前端重发；空列表 = 整窗穿透。
+#[tauri::command]
+fn pet_hit_regions(
+    app: tauri::AppHandle,
+    regions: Vec<HitRect>,
+) -> Result<(), String> {
+    let state = pet_state();
+    {
+        let mut guard = state.regions.lock().map_err(|e| e.to_string())?;
+        *guard = regions;
+    }
+    // 用最新区域立即对当前光标重判一次，避免状态翻转后窗口卡在不可点。
+    if let Some(win) = app.get_webview_window("pet") {
+        if let Ok(phys) = win.cursor_position() {
+            let sf = win.scale_factor().unwrap_or(1.0);
+            apply_passthrough(&win, state, phys.to_logical::<f64>(sf));
+        }
+    }
+    Ok(())
+}
+
+/// 诊断用：当前光标来源 "rdev"（全局事件）或 "poll"（轮询回退）。
+#[tauri::command]
+fn pet_cursor_source() -> &'static str {
+    pet_state()
+        .source
+        .lock()
+        .map(|g| *g)
+        .unwrap_or("poll")
+}
+
+/// 角色区域右键 → 原生上下文菜单（MenuBuilder 复用托盘同款 MenuItem）。
+/// 项点击经全局 `.on_menu_event` 分发：窗口操作就地执行，"toggle_dnd"
+/// 需要走 gateway，emit `pet://menu-action` 交给前端处理。
+/// `dnd` 参数只用于刷新菜单项显示文案（前端侧唯一持有 dnd 状态）。
+#[tauri::command]
+fn pet_context_menu(app: tauri::AppHandle, dnd: Option<bool>) -> Result<(), String> {
+    let dnd_label = if dnd.unwrap_or(false) { "退出勿扰" } else { "开启勿扰" };
+    let menu = MenuBuilder::new(&app)
+        .item(&MenuItemBuilder::with_id("pet:focus_main", "打开主窗口").build(&app).map_err(|e| e.to_string())?)
+        .item(&MenuItemBuilder::with_id("pet:toggle_dnd", dnd_label).build(&app).map_err(|e| e.to_string())?)
+        .separator()
+        .item(&MenuItemBuilder::with_id("pet:hide", "隐藏桌宠").build(&app).map_err(|e| e.to_string())?)
+        .build()
+        .map_err(|e| e.to_string())?;
+    if let Some(win) = app.get_webview_window("pet") {
+        // 原生右键 popup：显示在当前光标位置。
+        win.popup_menu(&menu).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// 'static 单例：detach 的监听/轮询线程（无法 join）与 tauri 命令共用同一个
+/// PetState，借 OnceLock 获得 'static 引用。
+static PET_STATE: OnceLock<PetState> = OnceLock::new();
+
+fn pet_state() -> &'static PetState {
+    PET_STATE.get_or_init(PetState::new)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(unix)]
@@ -1142,7 +1356,33 @@ pub fn run() {
             gateway: Mutex::new(None),
             url: Mutex::new(None),
         })
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            // 桌宠右键菜单项（pet_context_menu 弹出）。窗口操作直接执行；
+            // toggle_dnd 要改 gateway presence，交由 pet surface 前端处理。
+            "pet:focus_main" => {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.unminimize();
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+            }
+            "pet:toggle_dnd" => {
+                let _ = app.emit("pet://menu-action", json!({ "id": "pet:toggle_dnd" }));
+            }
+            "pet:hide" => {
+                if let Some(win) = app.get_webview_window("pet") {
+                    let _ = win.hide();
+                }
+            }
+            _ => {}
+        })
         .setup(|app| {
+            // 桌宠常驻点击穿透：只有光标进入前端上报的可交互区域才恢复事件。
+            // 区域为空（前端尚未上报）时整窗穿透，等 pet_hit_regions 第一次更新。
+            if let Some(win) = app.get_webview_window("pet") {
+                let _ = win.set_ignore_cursor_events(true);
+            }
+            start_global_cursor(&app.handle(), pet_state());
             let show_main = MenuItem::with_id(app, "show_main", "显示主窗口", true, None::<&str>)?;
             let toggle_pet = MenuItem::with_id(app, "toggle_pet", "显示 / 隐藏桌宠", true, None::<&str>)?;
             let open_host = MenuItem::with_id(app, "open_host", "打开宿主后台（配置模型）", true, None::<&str>)?;
@@ -1217,7 +1457,10 @@ pub fn run() {
             open_path,
             start_dragging,
             focus_main_window,
-            toggle_pet_window
+            toggle_pet_window,
+            pet_hit_regions,
+            pet_cursor_source,
+            pet_context_menu
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

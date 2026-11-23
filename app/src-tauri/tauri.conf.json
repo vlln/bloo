@@ -27,7 +27,7 @@
         "title": "鲸鱼娘 Pet",
         "url": "index.html?surface=pet",
         "width": 240,
-        "height": 280,
+        "height": 320,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

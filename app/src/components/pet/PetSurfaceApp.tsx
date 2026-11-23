@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
-import { EyeOff, MessageSquare, Moon, Send } from 'lucide-react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { Send } from 'lucide-react'
 import {
   checkGatewayHealth,
   connectGatewayStream,
   focusMainWindow,
   initGatewayDiscovery,
+  isTauriRuntime,
+  openPetContextMenu,
   registerBodySurface,
   sendBodyInteraction,
   startWindowDragging,
-  togglePetWindow,
   updateGatewayPresence,
+  updatePetHitRegions,
   type BodyCapabilities,
   type BodyCuePayload,
+  type PetHitRect,
   type PresenceState,
 } from '../../lib/gateway'
 import { PetBodyCanvas } from './PetBodyCanvas'
@@ -47,7 +51,7 @@ export function PetSurfaceApp() {
   const [whisper, setWhisper] = useState<{ text: string; taskId?: string } | null>(null)
   const [pointerOffset, setPointerOffset] = useState({ x: 0, y: 0 })
   const [reflexPulse, setReflexPulse] = useState(0)
-  const [hovering, setHovering] = useState(false)
+  const [cursorHit, setCursorHit] = useState(false)
   const [quickText, setQuickText] = useState('')
   const [dragOver, setDragOver] = useState(false)
 
@@ -60,6 +64,17 @@ export function PetSurfaceApp() {
     distance: 0,
     lastCooldownAt: 0,
   })
+  const charRef = useRef<HTMLDivElement | null>(null)
+  const bubbleRef = useRef<HTMLButtonElement | null>(null)
+  const pillRef = useRef<HTMLFormElement | null>(null)
+  /** 窗口在屏幕上的逻辑坐标（innerPosition / sf），onMoved + 慢速轮询刷新。 */
+  const winPosRef = useRef({ x: 0, y: 0 })
+  /** 最近一次全局光标 → hit 计算用的区域快照（与 Rust 侧同一套矩形）。 */
+  const hitRegionsRef = useRef<PetHitRect[]>([])
+  const composingRef = useRef(false)
+  const compositionEndAtRef = useRef(0)
+  const presenceRef = useRef(presence)
+  presenceRef.current = presence
 
   const showWhisper = useCallback((text: string, taskId?: string, durationMs = 5200) => {
     const trimmed = text.trim()
@@ -85,6 +100,124 @@ export function PetSurfaceApp() {
     [showWhisper],
   )
 
+  /**
+   * 角色本体命中区域 = canvas 包围盒按比例内缩（可调参数）。
+   * canvas 是角色贴图的外接矩形，四周透明边大概各 13% 宽 / 6% 高；
+   * 内缩量刻意偏小：宁可多一点可点空白，也不要点她头发却穿透过去。
+   */
+  const CHARACTER_INSET_X = 0.13
+  const CHARACTER_INSET_TOP = 0.05
+  const CHARACTER_INSET_BOTTOM = 0.02
+
+  const computeRegions = useCallback((): PetHitRect[] => {
+    const regions: PetHitRect[] = []
+    const char = charRef.current?.getBoundingClientRect()
+    if (char) {
+      regions.push({
+        x: char.x + char.width * CHARACTER_INSET_X,
+        y: char.y + char.height * CHARACTER_INSET_TOP,
+        w: char.width * (1 - CHARACTER_INSET_X * 2),
+        h: char.height * (1 - CHARACTER_INSET_TOP - CHARACTER_INSET_BOTTOM),
+      })
+    }
+    // 气泡出现时整块可点（点开回主窗口）；输入条常亮在底部，常驻可点。
+    const bubble = whisper ? bubbleRef.current?.getBoundingClientRect() : null
+    if (bubble) regions.push({ x: bubble.x, y: bubble.y, w: bubble.width, h: bubble.height })
+    const pill = pillRef.current?.getBoundingClientRect()
+    if (pill) regions.push({ x: pill.x, y: pill.y, w: pill.width, h: pill.height })
+    return regions
+  }, [whisper])
+
+  // 可交互区域变化 → 同步给 Rust 做全局 hit-test（也保留本地快照供 hover 判断）。
+  useEffect(() => {
+    const regions = computeRegions()
+    hitRegionsRef.current = regions
+    void updatePetHitRegions(regions)
+    // 首帧 DOM 尺寸可能还没就位，下一帧再校正一次。
+    const raf = requestAnimationFrame(() => {
+      const again = computeRegions()
+      hitRegionsRef.current = again
+      void updatePetHitRegions(again)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [computeRegions])
+
+  // 窗口屏幕位置缓存：innerPosition 是物理像素，除以 scaleFactor 得逻辑坐标，
+  // 与 Rust 下发的 pet://cursor 逻辑坐标对齐。onMoved 刷新 + 慢速轮询兜底
+  // （部分移动路径不触发 onMoved，如 macOS 空格切换吸附）。
+  useEffect(() => {
+    if (!isTauriRuntime()) return
+    let disposed = false
+    let unlistenMoved: (() => void) | undefined
+    const win = getCurrentWindow()
+    const refresh = async () => {
+      try {
+        const [pos, sf] = await Promise.all([win.innerPosition(), win.scaleFactor()])
+        if (!disposed) winPosRef.current = { x: pos.x / sf, y: pos.y / sf }
+      } catch {
+        // 窗口还没建好，下一轮再试。
+      }
+    }
+    void refresh()
+    void win.onMoved(() => void refresh()).then((fn) => {
+      if (disposed) fn()
+      else unlistenMoved = fn
+    })
+    const poll = window.setInterval(refresh, 500)
+    return () => {
+      disposed = true
+      unlistenMoved?.()
+      window.clearInterval(poll)
+    }
+  }, [])
+
+  // 全局光标 → 眼球/头部跟踪 + 可交互 hover。Rust 侧 rdev 事件驱动
+  // （macOS 无「输入监控」权限时自动退到 ~40ms 轮询，接口一致）。
+  // onPointerMove 的本地路径仍保留作低延迟补充；指针出窗靠这条全局流复位。
+  useEffect(() => {
+    if (!isTauriRuntime()) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listen<{ x: number; y: number }>('pet://cursor', (event) => {
+      const dx = event.payload.x - winPosRef.current.x
+      const dy = event.payload.y - winPosRef.current.y
+      // 跟踪以窗口中心为原点归一化到 [-1,1]；光标远离时自动饱和回中。
+      const nx = Math.max(-1, Math.min(1, (dx / Math.max(1, window.innerWidth) - 0.5) * 2))
+      const ny = Math.max(-1, Math.min(1, (dy / Math.max(1, window.innerHeight) - 0.5) * 2))
+      setPointerOffset((prev) => (Math.abs(prev.x - nx) > 0.004 || Math.abs(prev.y - ny) > 0.004 ? { x: nx, y: ny } : prev))
+      const hit = hitRegionsRef.current.some(
+        (r) => dx >= r.x && dx <= r.x + r.w && dy >= r.y && dy <= r.y + r.h,
+      )
+      setCursorHit(hit)
+    }).then((fn) => {
+      if (disposed) fn()
+      else unlisten = fn
+    })
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
+
+  // 右键原生菜单的 "toggle_dnd" 项经 Rust emit 回来（窗口类操作 Rust 侧已直接处理）。
+  useEffect(() => {
+    if (!isTauriRuntime()) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listen<{ id: string }>('pet://menu-action', (event) => {
+      if (event.payload?.id === 'pet:toggle_dnd') {
+        void updateGatewayPresence({ dnd: !presenceRef.current.dnd })
+      }
+    }).then((fn) => {
+      if (disposed) fn()
+      else unlisten = fn
+    })
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
+
   useEffect(() => {
     let stopStream: (() => void) | undefined
     let disposed = false
@@ -102,9 +235,18 @@ export function PetSurfaceApp() {
         // Offline tolerance: Gateway SSE will reconnect when available.
       }
 
-      registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES).catch(() => {})
+      // 先注册 body surface 再开流：/gateway/stream?channelId=desktop:pet
+      // 对未知 desktop 表面直接 400。
+      try {
+        await registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES)
+      } catch {
+        // 注册失败也只是缺身体能力上报，不挡事件流。
+      }
+      if (disposed) return
 
       stopStream = connectGatewayStream({
+        // desktop:pet 身份计数在线状态；缺省 'web' 会让桌宠显示离线。
+        channelId: 'desktop:pet',
         onReady: (data) => {
           if (data.presence) setPresence(data.presence)
         },
@@ -154,6 +296,7 @@ export function PetSurfaceApp() {
   }, [showWhisper, triggerCue])
 
   const handlePointerMoveRoot = (e: React.PointerEvent<HTMLDivElement>) => {
+    // 窗口内的低延迟跟踪路径；窗口外的跟踪由 pet://cursor 全局流驱动。
     const rect = e.currentTarget.getBoundingClientRect()
     const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2
     const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2
@@ -267,6 +410,8 @@ export function PetSurfaceApp() {
 
   const handleQuickUtterance = async (e: React.FormEvent) => {
     e.preventDefault()
+    // IME 组词中（或 compositionend 后 80ms 内）的 Enter 是确认候选词，不是发送。
+    if (composingRef.current || Date.now() - compositionEndAtRef.current < 80) return
     const text = quickText.trim()
     if (!text) return
     setQuickText('')
@@ -282,13 +427,6 @@ export function PetSurfaceApp() {
 
   return (
     <div
-      data-tauri-drag-region="deep"
-      onPointerEnter={() => setHovering(true)}
-      onPointerLeave={() => {
-        setHovering(false)
-        setPointerOffset({ x: 0, y: 0 })
-        dragOriginRef.current = null
-      }}
       onPointerMove={handlePointerMoveRoot}
       onDragOver={(e) => {
         e.preventDefault()
@@ -298,46 +436,14 @@ export function PetSurfaceApp() {
       onDrop={handleDropFiles}
       className="relative flex h-screen w-screen flex-col items-center justify-end overflow-hidden bg-transparent pb-2 select-none"
     >
-      {/* Hover quick controls (Focus main / DND / Hide pet) */}
-      <div
-        className={`absolute top-2 right-2 z-20 flex items-center gap-1 rounded-full border border-white/75 bg-white/82 px-1.5 py-1 shadow-[0_6px_14px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
-          hovering ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => void focusMainWindow()}
-          title="打开主窗口"
-          className="flex h-5 w-5 items-center justify-center rounded-full text-[#334b6b] transition hover:bg-[#e8f0fa]"
-        >
-          <MessageSquare className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void updateGatewayPresence({ dnd: !presence.dnd })}
-          title={presence.dnd ? '退出勿扰' : '开启勿扰'}
-          className={`flex h-5 w-5 items-center justify-center rounded-full transition ${
-            presence.dnd ? 'bg-[#3d78c2] text-white' : 'text-[#334b6b] hover:bg-[#e8f0fa]'
-          }`}
-        >
-          <Moon className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void togglePetWindow(false)}
-          title="隐藏桌宠"
-          className="flex h-5 w-5 items-center justify-center rounded-full text-[#334b6b] transition hover:bg-[#e8f0fa]"
-        >
-          <EyeOff className="h-3 w-3" />
-        </button>
-      </div>
-
-      {/* Porcelain Glass Whisper Bubble */}
+      {/* Porcelain Glass Whisper Bubble：absolute 挂头顶，脱离文档流，
+          窗口加高到 320 后气泡不再把角色顶出可视区。 */}
       {whisper && (
         <button
+          ref={bubbleRef}
           type="button"
           onClick={handleBubbleClick}
-          className="mb-1.5 max-w-[208px] cursor-pointer rounded-2xl border border-white/75 bg-white/82 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
+          className="absolute top-1.5 left-1/2 z-20 w-[208px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/82 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
           title="点击回到主窗口"
         >
           <p className="line-clamp-2">{whisper.text}</p>
@@ -349,29 +455,53 @@ export function PetSurfaceApp() {
         <div className="pointer-events-none absolute inset-4 rounded-3xl border-2 border-dashed border-[#4e8fd9]/70 bg-[#e8f2fc]/35 backdrop-blur-xs" />
       )}
 
-      {/* Body Renderer */}
-      <PetBodyCanvas
-        presence={presence}
-        activeCue={activeCue}
-        pointerOffset={pointerOffset}
-        reflexPulse={reflexPulse}
-        onZoneDown={handleZoneDown}
-        onZoneUp={handleZoneUp}
-        onZoneMove={handleZoneMove}
-        onZoneDoubleClick={handleZoneDoubleClick}
-      />
+      {/* Body Renderer：拖拽改成 JS 手动（zone down 超 4px 位移后 startDragging），
+          右键弹原生菜单；点击穿透由全局 hit-test 驱动，窗口整体不设 drag-region。 */}
+      <div ref={charRef} onContextMenu={(e) => {
+        e.preventDefault()
+        void openPetContextMenu(Boolean(presence.dnd))
+      }}>
+        <PetBodyCanvas
+          presence={presence}
+          activeCue={activeCue}
+          pointerOffset={pointerOffset}
+          reflexPulse={reflexPulse}
+          onZoneDown={handleZoneDown}
+          onZoneUp={handleZoneUp}
+          onZoneMove={handleZoneMove}
+          onZoneDoubleClick={handleZoneDoubleClick}
+        />
+      </div>
 
-      {/* Subtle hover quick-say pill */}
+      {/* Subtle hover quick-say pill：光标进入任一可交互区域时浮现
+          （穿透模式下 enter/leave 不可靠，hover 由全局光标流计算）。 */}
       <form
+        ref={pillRef}
         onSubmit={handleQuickUtterance}
         className={`mt-0.5 flex w-[184px] items-center gap-1 rounded-full border border-white/75 bg-white/82 px-2.5 py-1 shadow-[0_6px_16px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
-          hovering || quickText ? 'opacity-100' : 'pointer-events-none opacity-0'
+          cursorHit || quickText ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
         <input
           type="text"
           value={quickText}
           onChange={(e) => setQuickText(e.target.value)}
+          onCompositionStart={() => {
+            composingRef.current = true
+          }}
+          onCompositionEnd={() => {
+            composingRef.current = false
+            compositionEndAtRef.current = Date.now()
+          }}
+          onKeyDown={(e) => {
+            // 中文输入法确认候选词的 Enter 不能触发 form submit。
+            if (
+              e.key === 'Enter' &&
+              (e.nativeEvent.isComposing || e.keyCode === 229 || composingRef.current || Date.now() - compositionEndAtRef.current < 80)
+            ) {
+              e.preventDefault()
+            }
+          }}
           placeholder="轻声说一句…"
           className="min-w-0 flex-1 bg-transparent text-[11px] text-[#1c2b40] placeholder:text-[#7c8ca3] focus:outline-none"
         />
