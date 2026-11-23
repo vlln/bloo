@@ -6,11 +6,15 @@ import {
   FileText,
   FolderKanban,
   Paperclip,
+  Quote,
   Sparkles,
   Terminal,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
+import { useImeGuard } from '@/lib/ime'
+import type { ReplyRef } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 
 export interface MentionRef {
@@ -33,7 +37,10 @@ interface PromptComposerProps {
   inputRef?: React.RefObject<HTMLDivElement | null>
   mentionCandidates?: MentionRef[]
   slashCandidates?: MentionRef[]
-  onSend: (text: string, files: AttachmentDraft[], mentions: MentionRef[]) => Promise<void> | void
+  /** The message this draft answers; a strip above the editor shows it and can be cancelled. */
+  quoting?: { ref: ReplyRef; sender: string; text: string } | null
+  onCancelQuote?: () => void
+  onSend: (text: string, files: AttachmentDraft[], mentions: MentionRef[], replyTo?: ReplyRef) => Promise<void> | void
 }
 
 const KIND_LABEL: Record<MentionRef['kind'], string> = {
@@ -127,6 +134,8 @@ export function PromptComposer({
   inputRef,
   mentionCandidates = [],
   slashCandidates = [],
+  quoting = null,
+  onCancelQuote,
   onSend,
 }: PromptComposerProps) {
   const [hasContent, setHasContent] = React.useState(false)
@@ -139,8 +148,9 @@ export function PromptComposer({
   const localRef = React.useRef<HTMLDivElement | null>(null)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const mentionItemRefs = React.useRef<Array<HTMLButtonElement | null>>([])
-  const composingRef = React.useRef(false)
+  const ime = useImeGuard()
   const editorRef = inputRef ?? localRef
+  const words = chatMessages[chatLocale()]
 
   const mentionOpen = triggerMode !== null
 
@@ -153,7 +163,7 @@ export function PromptComposer({
       el.innerHTML = ''
     }
     setHasContent(Boolean(text || mentions.length > 0))
-    if (!composingRef.current) {
+    if (!ime.composing) {
       const detected = getTriggerBeforeCaret(el)
       const pool = detected?.trigger === '/' ? slashCandidates : mentionCandidates
       if (detected && pool.length > 0) {
@@ -258,7 +268,7 @@ export function PromptComposer({
     setTriggerMode(null)
     // Strip duplicated @label prefix when mentions already carry structured refs.
     const cleanText = mentions.reduce((acc, m) => acc.replaceAll(`@${m.label}`, '').trim(), text)
-    await onSend(cleanText, nextFiles, mentions)
+    await onSend(cleanText, nextFiles, mentions, quoting?.ref)
   }
 
   const addFileList = (list: FileList | null) => {
@@ -334,6 +344,24 @@ export function PromptComposer({
             dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
           )}
         >
+          {quoting && (
+            <div className="mb-2 flex items-center gap-2 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 py-1.5 animate-fade-up">
+              <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] font-medium text-[var(--accent-primary)]">{quoting.sender}</div>
+                <div className="truncate text-[11px] text-[var(--text-secondary)]">{quoting.text || words.quoteEmpty}</div>
+              </div>
+              <button
+                type="button"
+                onClick={onCancelQuote}
+                aria-label={words.replyPlaceholder}
+                className="shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {files.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {files.map((f) => (
@@ -360,15 +388,13 @@ export function PromptComposer({
             suppressContentEditableWarning
             role="textbox"
             aria-multiline="true"
-            aria-label="输入消息"
-            data-placeholder={disabled ? '等待重连...' : '说点什么... (@ 引用 · / 技能与命令)'}
+            aria-label={words.input}
+            data-placeholder={disabled ? words.placeholderOffline : words.placeholder}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            onCompositionStart={() => {
-              composingRef.current = true
-            }}
+            onCompositionStart={ime.onCompositionStart}
             onCompositionEnd={() => {
-              composingRef.current = false
+              ime.onCompositionEnd()
               syncEditorState()
             }}
             onInput={syncEditorState}
@@ -386,7 +412,7 @@ export function PromptComposer({
               }
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || composingRef.current) return
+              if (ime.guard(e.nativeEvent)) return
               if (mentionOpen && filteredMentions.length > 0) {
                 if (e.key === 'ArrowDown') {
                   e.preventDefault()
@@ -439,7 +465,7 @@ export function PromptComposer({
                 size="icon"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={disabled}
-                aria-label="添加附件"
+                aria-label={words.attach}
                 className="h-7 w-7"
               >
                 <Paperclip className="h-3.5 w-3.5" />
@@ -451,7 +477,7 @@ export function PromptComposer({
               size="icon"
               disabled={!canSend}
               onClick={() => void submit()}
-              aria-label="发送"
+              aria-label={words.send}
               className="h-7 w-7"
             >
               <ArrowUp className="h-3.5 w-3.5" />

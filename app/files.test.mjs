@@ -102,7 +102,10 @@ test('the memory page offers the files next to the facts list', (t) => {
   t.after(() => browser ? Object.defineProperty(globalThis, 'navigator', browser) : delete globalThis.navigator)
   const page = (language) => {
     Object.defineProperty(globalThis, 'navigator', { value: { language }, configurable: true })
-    return renderToStaticMarkup(createElement(SettingsPanel, { page: 'memory', state: null, onPage: () => {}, onSetWorkKey: () => {}, locate: () => {} }))
+    return renderToStaticMarkup(createElement(SettingsPanel, {
+      page: 'internal', navigate() {}, state: null, tasks: [], hostSettings: null, hostStatus: null,
+      usageStatus: null, memoryRefresh: 0, locate() {}, onSetWorkKey() {},
+    }))
   }
   assert.match(page('zh-CN'), /aria-pressed="true"[^>]*>事实<\/button><button[^>]*aria-pressed="false"[^>]*>文件<\/button><button[^>]*>夜间整理<\/button>/)
   assert.match(page('en-US'), />Files<\/button>/)

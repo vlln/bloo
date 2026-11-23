@@ -21,7 +21,7 @@ const KIND_ICON: Record<ConfirmationKind, React.ComponentType<{ className?: stri
 
 const RISK_TONE = { low: 'success', medium: 'warning', high: 'danger' } as const
 
-export function HostConfirmationCard({ state, assistant, at, disabled, highlighted, onDecide }: {
+export function HostConfirmationCard({ state, assistant, at, disabled, highlighted, embedded, onDecide }: {
   state: ConfirmationState<ConfirmationCard>
   /** Persona name used in the request sentence. */
   assistant?: string
@@ -29,6 +29,8 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
   at?: string
   disabled?: boolean
   highlighted?: boolean
+  /** Inside a merged message container: the container owns the glass frame and radius. */
+  embedded?: boolean
   onDecide: (approve: boolean) => void
 }) {
   const locale = typeof navigator !== 'undefined' && navigator.language.startsWith('en') ? 'en' : 'zh'
@@ -56,10 +58,11 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
       aria-label={`${info.title}${decided ? ` · ${decided.label}` : ''}`}
       data-confirmation-status={status}
       className={cn(
-        'w-full max-w-[540px] glass-surface rounded-[16px] rounded-bl-[6px] overflow-hidden',
+        'w-full overflow-hidden',
+        embedded ? '' : 'max-w-[540px] glass-surface rounded-[16px] rounded-bl-[6px]',
         'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
-        open && 'ring-1 ring-[var(--accent-soft)]',
-        highlighted && 'animate-card-pulse',
+        open && !embedded && 'ring-1 ring-[var(--accent-soft)]',
+        highlighted && !embedded && 'animate-card-pulse',
       )}
     >
       <header className="flex items-center gap-2.5 px-4 pt-3.5">
