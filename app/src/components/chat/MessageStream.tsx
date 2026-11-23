@@ -249,13 +249,11 @@ export function MessageStream({
       <div
         key={msg.id}
         id={`msg-${msg.id}`}
-        className={cn('group relative flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
+        className={cn('group flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
       >
-        {/* 时间/复制/引用放在气泡外左侧贴顶，不占气泡下方面积。 */}
-        <div className="absolute right-full top-1 mr-1.5 flex justify-end">{metaRow(msg, msg.text)}</div>
         <div
           className={cn(
-            'max-w-[76%] px-3.5 py-2',
+            'relative max-w-[76%] px-3.5 py-2',
             isFirst && isLast ? 'rounded-[16px] rounded-br-[6px]'
               : isFirst ? 'rounded-[16px] rounded-br-[6px] rounded-b-[8px]'
               : isLast ? 'rounded-[16px] rounded-br-[6px] rounded-t-[8px]'
@@ -265,6 +263,8 @@ export function MessageStream({
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
           )}
         >
+          {/* 时间/复制/引用放在气泡外侧左缘贴顶，不占气泡下方面积。 */}
+          <div className="absolute right-full top-1 mr-1.5 flex justify-end">{metaRow(msg, msg.text)}</div>
           {quote && <div className="mb-1.5"><QuoteBlock {...quote} /></div>}
           {msg.mentions && msg.mentions.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-1">
@@ -485,10 +485,12 @@ export function MessageStream({
     const merged = group.messages.length > 1
     const hasCard = group.messages.some((msg) => msg.workCard || msg.confirmation)
     return (
-      <div className="group flex flex-col items-start">
+      // pr-[88px] 给卡片外侧右缘的悬浮轨（时间/复制/引用/动作按钮）留位置；
+      // 不用 overflow-hidden：它会把 absolute 出界的轨道裁掉（ hover 永远看不到）。
+      <div className="group relative flex flex-col items-start pr-[88px]">
         <div
           className={cn(
-            'glass-surface rounded-[16px] rounded-bl-[6px] overflow-hidden',
+            'glass-surface rounded-[16px] rounded-bl-[6px]',
             hasCard ? 'w-full' : 'max-w-[86%] sm:max-w-[540px]',
             'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
             group.messages.some((msg) => highlightedCardId === msg.id) && 'animate-card-pulse',
@@ -498,7 +500,14 @@ export function MessageStream({
           {group.messages.map((msg) => {
             const pending = msg.workCard && !msg.resolvedLabel
             return (
-              <div key={msg.id} className={cn(pending && merged && 'bg-[var(--accent-soft)]/30')}>
+              <div
+                key={msg.id}
+                className={cn(
+                  pending && merged && 'bg-[var(--accent-soft)]/30',
+                  // overflow-hidden 移除后，带底色的首/尾块自己补圆角防溢出。
+                  'first:rounded-t-[15px] last:rounded-b-[15px] last:rounded-bl-[5px]',
+                )}
+              >
                 {assistantItem(msg, merged)}
               </div>
             )
