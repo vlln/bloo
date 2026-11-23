@@ -1,6 +1,7 @@
-# Worker 连续工作闭环 · 实施与验收
+# Worker 连续工作闭环 · 契约
 
-状态：implemented，已通过隔离验收（2026-11-05）。尚未在真实宿主、真实模型上验收，也未发布。
+> 状态：现行契约。验收与版本兼容记录见 [history/worker-loop-acceptance.md](history/worker-loop-acceptance.md)；
+> 本文只描述机制不变量，不记录某次测试过程。
 
 ## 交付前检查
 
@@ -44,7 +45,7 @@
 | 主 Agent 工具 `worker_hosts/start/send/read/track/update/stop` | [worker-tools.mjs](../host/lib/worker-tools.mjs) |
 | 工具只挂在鲸鱼娘 preset 的 Agent 作用域 | [agent.mjs](../host/agent.mjs)，[cordis.patch.yml](../host/cordis.patch.yml) |
 | 宿主轮询、新结果通知、连接页路由、恢复快照 | [life.mjs](../host/life.mjs) |
-| 连接页与桌面右键「连接 DSH」 | [connections-page.mjs](../host/lib/connections-page.mjs)，[pet.py](../desktop/pet/archive/pet.py) |
+| 连接页与桌面「连接 DSH」入口 | [connections-page.mjs](../host/lib/connections-page.mjs)，app 侧网关连接页 |
 | 主 Agent 行为约束 | [workspace/AGENTS.md](../host/workspace/AGENTS.md) |
 
 ## 关键设计
@@ -56,36 +57,6 @@
 - 会话列表里的 `asOfSeq` 只是下限：冷 Session 的投影缓存在崩溃后可能落后很多。读取前按 `session/page` 拒绝越界游标（`gateway/bad-request`）这一行为向上探测并二分出真实游标；稳定后每次只多一次探测。
 - 通知用 `queue`：主 Agent 忙时等当前 turn 结束，单独开一个 turn 处理，避免混进正在回答别的事的 step。未确认的通知 120 秒后重发。
 - 工作索引快照写进冻结的 bootstrap 段，只在新建 Agent 和压缩后刷新，不会每一步破坏前缀缓存。中间变化通过工具结果和通知传递。
-
-## 验收
-
-单元测试：`node --test tests/*.test.mjs`，30 项全部通过（远端、索引、工具、连接页）。
-
-隔离端到端：独立 `DSH_HOME`、`WHALE_HOME` 和端口 54389 上启动真实 DSH 宿主，装入当前打包的插件和一个本地确定性假模型（不联网、不读凭据）。宿主自己配对自己，作为 Worker 宿主。覆盖：
-
-- 配对：页面可访问、错误 key 被拒、错误地址失败且不回显、配对成功、数据只含公开字段、探测、存储权限 600、移除。
-- 非阻塞：交办 A 约 0.5 秒返回；A 运行中可以接 B。
-- turn：A 的中间短回复不被当成结果；修改送到 A 且不进 B。处理 B 的结果时用户插话，B 没被确认，之后重新通知并只报一次；先后顺序不作要求。
-- 提问：C 的问题转给用户，回答送回同一 Session，C 完成。
-- 去重：每个结果只报一次；处理后索引里没有待处理结果；系统材料不出现在桌面对话里。
-- 重启：配对与索引保留，不重复报告，不新建或重发 Worker。
-- 压缩：E 在 Agent 创建后交办，冻结快照里没有 E；通过 `commands/execute` 执行 `/compact` 后快照重建并包含 E。假模型的摘要故意不提工作，恢复只能来自快照。E 跨压缩完成，只报一次。
-- 崩溃：交办 D 后强杀宿主；重启后识别中断 turn，在原 Session 续做，结果只报一次。
-
-## DSH 版本兼容（2026-11-14，0.2.2-rc.2 实测）
-
-升级到 0.2.2 后，真实环境出现两处会让产品直接不可用的差异，已修：
-
-- `sessionController.inspect` 被移除，改用 `events()` 分页读日志；`readSession()` 同时从 `list()` 取 header。旧宿主保留 `inspect` 回退。
-- preset 里 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 子路径不存在，导致整条 preset 起不来、会话无法恢复；已删除该行，`list_agents` 由控制插件本身提供。
-
-同时修了桌宠在 launchd 下找不到 `node`（宿主挂了无法自启）和 `/whale` 路由 500 不留日志。
-
-## 未覆盖
-
-- 真实模型是否稳定遵守 workspace 规则（只用假模型验证了机制）。
-- 跨机器宿主、凭据过期后的重新配对、桌宠窗口的实际点击。
-- 由上下文压力自动触发的压缩（手动 `/compact` 与它共用同一个 `compaction/end` 事件和重建路径）。
 
 ## 操作边界
 

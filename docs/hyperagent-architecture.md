@@ -7,7 +7,7 @@
 >
 > - 产品方向与原则见 [产品基准](product-baseline.md)
 > - 分层差异参照见 [架构对照表](architecture-comparison.md)
-> - 当前 v0.7.0 代码现状见 [工程职责地图](project-layout.md) 与 [Worker 闭环记录](worker-loop-plan.md)
+> - 当前代码现状见 [工程职责地图](project-layout.md)；Worker 机制契约见 [worker-contract](worker-contract.md)
 > - 通道基础模型沿用并扩展 [通道设计](history/DESIGN-CHANNELS.md)
 
 ---
