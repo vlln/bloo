@@ -32,7 +32,7 @@ dsh --profile whale-day --port 0
 - 本地目录安装（`add .`）使用 `link:`；导入宿主 SDK 时须先配置开发依赖链接，方法见[工程规则](AGENTS.md)。tarball / git 源在 profile 树内解析；不要为文档整理重装真实 profile。
 - 上述命令是安装示例，不是验证授权；在本机执行前先读工程规则与本机覆盖，不能直接用于现有部署。
 
-工程结构与维护约束见 [工程说明](docs/project-layout.md)。
+工程结构与维护约束见 [工程说明](docs/project-layout.md)；Tauri 壳的 UI/组件/验收约束见 [app/AGENTS.md](app/AGENTS.md)。
 
 桌角那只是 Tauri 客户端的 `pet` 窗口（WebGL 身体），随 app 一起出现，可在托盘菜单显示 / 隐藏。
 旧的 PyObjC 桌宠已退役，源码与分层素材留在 `desktop/pet/` 作档案，见[其说明](desktop/pet/README.md)。

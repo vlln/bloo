@@ -35,7 +35,8 @@
 - 根 `devDependencies`（`@larksuiteoapi/node-sdk`）只为 `tests/` 里直接 import 它的测试服务；
   安装目录的 optionalDependencies 由 `host/package.json` 声明，二者分工不同。
 - npm（非 pnpm）在根执行 `install`/`pack` 会向 `node_modules/@deepseek-ai` 链接目录里写包
-  而 EPERM；开发装包用 pnpm，`npm pack` 一律带 `--workspace=host`。
+  而 EPERM；开发装包用 pnpm，打包用 `npm pack ./host`（`--workspace` 需要 workspaces 字段，
+  本仓库不设；`npm pack host` 不带 `./` 会被当 registry 包名解析）。
 
 ## 开发 SDK 配方（仅说明，不自动执行）
 
@@ -70,6 +71,17 @@ fi
 - preset 的 `config.id` 是会话身份；不把变更显示文案当成改身份的理由。
 - 经授权的隔离验证要核对：合并配置的预设行、无诊断的模式卡、请求中的人格与所选 preset，
   并用故意损坏的隔离副本证明加载失败可见；不要固定子行数量或 marker 次数作为通用契约。
+
+## 分域验收口径
+
+「做完」按改动的域判定，不是按感觉；各域的细化约束写在该域 `AGENTS.md`（app/ 有，host/ 暂无）。
+
+| 域 | 验收线 |
+|---|---|
+| `host/`（插件包） | `node --test tests/*.test.mjs` 过（两个本机环境依赖用例除外）＋ `npm pack ./host --dry-run` 包根含 `cordis.patch.yml`、入口与 `files` 白名单内全部文件；挂载契约改动另走本文件「宿主与预设契约」的隔离核对 |
+| `app/`（Tauri 壳） | 见 [app/AGENTS.md](app/AGENTS.md)：build + SSR 测试 + 编排层改动真实 `.app` 首启 |
+| `scripts/`、`verify.sh` | 改动路径引用后跑对应脚本到能验证的最近一步；deploy/release 的副作用段不执行（发布另行授权） |
+| `docs/`、README、AGENTS | 链接到被移动文件的相对路径同步更新，`docs/` 链接校验不新增 broken |
 
 ## 桌面与呈现
 
