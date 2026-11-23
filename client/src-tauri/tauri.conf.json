@@ -46,7 +46,8 @@
     "icon": ["icons/icon.png"],
     "resources": {
       "../../gateway": "gateway",
-      "../../protocol": "protocol"
+      "../../protocol": "protocol",
+      "../../dist/whale-girl-bot.tgz": "plugins/whale-girl-bot.tgz"
     }
   }
 }

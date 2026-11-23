@@ -29,8 +29,11 @@
 - `lib/memory-page.mjs`：宿主提供的记忆页面；`lib/remote.mjs`：其他宿主的连接与配对辅助；
   `lib/pack.mjs`：出厂内容与内容家的合并，保留用户已修改的人格文件。
   因此 `lib/` 并非全是浏览器代码，不能仅凭目录名改构建归属。
-- `desktop/pet/`：原生桌宠窗口、气泡、输入与富文本呈现、主题、动作渲染及交互验证。
-  `run.sh` 是仓库内桌面启动入口；它不是宿主插件的打包安装入口。
+- `desktop/pet/`：旧 PyObjC 桌宠，**已退役**为分层素材与动作档案，不再分发；产品桌宠前台是
+  `client/` 的 Tauri `pet` 窗口（WebGL 身体）。
+- `client/`：产品客户端 = Vite/React 前端 + `src-tauri` 原生壳。Rust 侧负责进程编排：
+  首启建独立 `DSH_HOME`、装内嵌插件 tarball、spawn `dsh --profile whale-day` 宿主与
+  `gateway/` 进程，管理 work key 注入与托盘生命周期。构建出「鲸鱼娘.app」。
 - `personas/` 提供出厂素材，`workspace/` 提供运行规则模板；用户身份、记忆与会话留在内容家。
   搬仓库不复制、覆盖或重建这些运行数据。
 
@@ -40,7 +43,8 @@
 |---|---|---|
 | `verify.sh` | 语法、渲染、真窗口交互、动作与内容校验 | 默认读取真实内容家；窗口子项隔离不等于整套隔离，需逐项核对数据入口 |
 | `scripts/release.sh` | 默认先验证，然后改版本并打包到 `dist/` | 不是只读检查；迁移阶段禁止直接执行 |
-| `scripts/deploy.sh` | 将包安装进应用 profile，并重启宿主与桌宠、探测接口 | 会读连接凭据并触及真实服务；迁移阶段禁止直接执行 |
+| `scripts/deploy.sh` | 将包安装进应用 profile，并重启宿主、探测接口 | 会读连接凭据并触及真实服务；迁移阶段禁止直接执行 |
+| `scripts/build-app.sh` | 打「鲸鱼娘.app」：release.sh 产包 → 嵌进 Tauri resources → vite build + tauri build | 产物在 `client/src-tauri/target/release/bundle/`；不签名时分发要过 Gatekeeper |
 | `scripts/move-home.mjs` | 迁移内容家、会话及工作区路径关联 | 属于数据迁移，不由代码检出搬迁隐式触发 |
 | `scripts/bind-im.mjs` | 修改渠道的工作区、preset 与会话绑定 | 会写应用状态，不作为普通文档或代码验证步骤 |
 

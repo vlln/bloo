@@ -282,7 +282,7 @@ export function PetSurfaceApp() {
 
   return (
     <div
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
       onPointerEnter={() => setHovering(true)}
       onPointerLeave={() => {
         setHovering(false)

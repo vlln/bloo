@@ -48,7 +48,7 @@ export function TopBar({
 
   return (
     <header
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
       className={cn(
         'min-h-12 shrink-0 pr-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 select-none',
         doing && 'content-center',

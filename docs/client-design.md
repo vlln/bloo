@@ -297,3 +297,7 @@
 - **Phase 2（交互卡片与微动效）**：实现 3 类内嵌交互卡片及折叠态、待处理微胶囊、键盘快捷键与断连恢复态。
 - **Phase 3（工作模式面板）**：实现同窗平滑展开的 `WorkModeDrawer`（Tasks 验收、Memory & Dreams 审阅、Extensions & Triggers 管理、Runtime 透视）。
 - **Phase 4（Tauri v2 桌面化）**：封装 Tauri v2 原生壳（窗口记忆、快捷键呼出、原生质感调优），保持与 `desktop/pet/` 通过 `gateway/` 独立协同。
+- **Phase 5（产品化，已实现）**：原生壳接管整套运行栈——首启自检 `dsh` → 建隔离 `DSH_HOME`
+  （`~/Library/Application Support/whale-girl`）→ 装内嵌 `whale-girl-bot.tgz` → spawn 宿主与
+  gateway → work key 自动注入。`pet` 窗口承载 WebGL 桌宠，`desktop/pet/` 的 PyObjC 版退役。
+  首启向导 `SetupScreen` 覆盖 dsh 缺失指引、阶段进度与宿主后台入口；打包见 `scripts/build-app.sh`。

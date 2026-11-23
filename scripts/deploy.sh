@@ -1,5 +1,6 @@
 #!/bin/sh
-# 把 tarball 装进 profile，重启宿主和桌宠，再探一次她的接口。
+# 把 tarball 装进 profile，重启宿主，再探一次她的接口。
+# 桌宠已迁移到 Tauri 客户端的 pet 窗口（client/），本脚本不再管 PyObjC 桌宠。
 #
 #   ./scripts/deploy.sh                                   # 装 dist 里最新的包
 #   ./scripts/deploy.sh /abs/path/whale-girl-bot-0.6.5.tgz
@@ -42,7 +43,6 @@ dsh plugin --profile "$PROFILE" add "$TGZ" --offline 2>&1 | tail -3
 INST="$DSH_HOME/profiles/$PROFILE/node_modules/whale-girl-bot"
 [ -d "$INST" ] || { echo "装完没有 $INST"; exit 1; }
 grep -q "/whale/talk/image" "$INST/life.mjs" || { echo "装进去的 life.mjs 还是旧的"; exit 1; }
-[ -f "$INST/desktop/pet/rich.py" ] || { echo "装进去的桌宠半缺 rich.py"; exit 1; }
 echo "装好了：$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$INST/package.json")"
 
 echo "== 重启宿主（端口 ${PORT}）"
@@ -77,10 +77,6 @@ if [ -z "$READY" ]; then
 fi
 echo "宿主就绪：$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['origin'])" "$UI")"
 
-echo "== 重启桌宠"
-launchctl kickstart -k gui/"$(id -u)"/com.whalegirl.pet
-sleep 3
-
 echo "== 探一次她的接口"
 python3 - "$UI" <<'PY'
 import json, sys, urllib.parse, urllib.request
@@ -94,4 +90,4 @@ print("recent：%d 条，running=%s，每条都带 images=%s" % (
 PY
 
 echo
-echo "完成。桌宠日志：$WHALE_HOME/pet.log"
+echo "完成。宿主日志：$LOG"

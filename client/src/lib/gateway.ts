@@ -260,17 +260,66 @@ export interface CardActionEvent {
 
 let discoveredBaseUrl = ''
 
+export function isTauriRuntime(): boolean {
+  if (typeof window === 'undefined') return false
+  const tauri = (window as unknown as {
+    __TAURI_INTERNALS__?: { invoke?: unknown }
+  }).__TAURI_INTERNALS__
+  return typeof tauri?.invoke === 'function'
+}
+
+function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+  const tauri = (window as unknown as {
+    __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
+  }).__TAURI_INTERNALS__
+  if (typeof tauri?.invoke !== 'function') return Promise.resolve(null)
+  return tauri.invoke(cmd, args) as Promise<T | null>
+}
+
+export type BootStage = 'dsh' | 'plugin' | 'host' | 'gateway'
+
+export interface BootStatus {
+  state: 'not_started' | 'starting' | 'ready' | 'error'
+  stage: BootStage | null
+  gatewayUrl: string | null
+  workKey: string | null
+  hostOrigin: string | null
+  /** ui.json.url: the bare origin plus its auth token — the link to open in a browser. */
+  hostUrl: string | null
+  error: string | null
+  dshPath: string | null
+}
+
+export function bootStatus(): Promise<BootStatus | null> {
+  return tauriInvoke<BootStatus>('boot_status')
+}
+
+export function retryBoot(): Promise<BootStatus | null> {
+  return tauriInvoke<BootStatus>('retry_boot')
+}
+
 export async function initGatewayDiscovery(): Promise<string> {
   if (typeof window === 'undefined') return ''
-  const tauri = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke?: (cmd: string) => Promise<string | null> }
-  }).__TAURI_INTERNALS__
-  if (typeof tauri?.invoke === 'function') {
+  if (isTauriRuntime()) {
     try {
-      const url = await tauri.invoke('discover_gateway_url')
+      const url = await tauriInvoke<string>('discover_gateway_url')
       if (url) discoveredBaseUrl = url.replace(/\/+$/, '')
     } catch {
       // Fall back to query/localStorage/relative origin.
+    }
+    try {
+      const status = await bootStatus()
+      const reported = status?.gatewayUrl?.replace(/\/+$/, '') ?? null
+      if (reported && !resolveGatewayBaseUrl()) {
+        discoveredBaseUrl = reported
+      }
+      // The host hands us the work panel key, so the user never types it. Only
+      // bind it to the gateway it was issued for (ignore ?gateway= overrides).
+      if (status?.workKey && reported && resolveGatewayBaseUrl() === reported) {
+        saveWorkKey(status.workKey)
+      }
+    } catch {
+      // Older builds without boot_status just skip auto-provisioning.
     }
   }
   return resolveGatewayBaseUrl()
@@ -742,12 +791,9 @@ export async function openPathWithSystem(pathOrUrl: string): Promise<'opened' | 
     window.open(pathOrUrl, '_blank', 'noopener,noreferrer')
     return 'opened'
   }
-  const tauri = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
-  }).__TAURI_INTERNALS__
-  if (typeof tauri?.invoke === 'function') {
+  if (isTauriRuntime()) {
     try {
-      await tauri.invoke('open_path', { path: pathOrUrl })
+      await tauriInvoke('open_path', { path: pathOrUrl })
       return 'opened'
     } catch {
       // Fall back to clipboard copy below.
@@ -761,61 +807,51 @@ export async function openPathWithSystem(pathOrUrl: string): Promise<'opened' | 
   return 'copied'
 }
 
-export async function startWindowDragging(): Promise<boolean> {
-  const tauri = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
-  }).__TAURI_INTERNALS__
-  if (typeof tauri?.invoke === 'function') {
+/** URLs and paths alike through the OS handler — the system browser opens links. */
+export async function openExternalTarget(pathOrUrl: string): Promise<'opened' | 'copied'> {
+  if (isTauriRuntime()) {
     try {
-      await tauri.invoke('start_dragging')
-      return true
+      await tauriInvoke('open_path', { path: pathOrUrl })
+      return 'opened'
     } catch {
-      return false
+      // Fall back to the generic opener below.
     }
   }
-  return false
+  return openPathWithSystem(pathOrUrl)
+}
+
+export async function startWindowDragging(): Promise<boolean> {
+  try {
+    await tauriInvoke('start_dragging')
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function focusMainWindow(): Promise<boolean> {
-  const tauri = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
-  }).__TAURI_INTERNALS__
-  if (typeof tauri?.invoke === 'function') {
-    try {
-      await tauri.invoke('focus_main_window')
-      return true
-    } catch {
-      return false
-    }
+  try {
+    await tauriInvoke('focus_main_window')
+    return true
+  } catch {
+    return false
   }
-  return false
 }
 
 export async function togglePetWindow(visible?: boolean): Promise<boolean> {
-  const tauri = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
-  }).__TAURI_INTERNALS__
-  if (typeof tauri?.invoke === 'function') {
-    try {
-      return Boolean(await tauri.invoke('toggle_pet_window', { visible: visible ?? null }))
-    } catch {
-      return false
-    }
+  try {
+    return Boolean(await tauriInvoke('toggle_pet_window', { visible: visible ?? null }))
+  } catch {
+    return false
   }
-  return false
 }
 
 export async function openPetStudio(): Promise<void> {
-  const tauri = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
-  }).__TAURI_INTERNALS__
-  if (typeof tauri?.invoke === 'function') {
-    try {
-      await tauri.invoke('open_pet_studio')
-      return
-    } catch {
-      // Fall back to browser window below.
-    }
+  try {
+    await tauriInvoke('open_pet_studio')
+    return
+  } catch {
+    // Fall back to browser window below.
   }
   window.open('?surface=pet-studio', '_blank', 'noopener,noreferrer')
 }

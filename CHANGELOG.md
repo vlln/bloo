@@ -3,6 +3,25 @@
 从 `AGENTS.md` 拆出来的部分：这里只写每个版本做了什么、踩了什么坑、实测到哪些数字。
 **现在仍然成立的硬约束与纪律在 [AGENTS.md](AGENTS.md)**，找规则不要去翻这里。
 
+## 产品化 0.7.x：Tauri app 接管整套运行栈（2026-11-23 实测）
+
+- **形态**：「鲸鱼娘.app」 = React 前端 + `src-tauri` 编排层 + 内嵌 `whale-girl-bot.tgz`。
+  首启自检 `dsh` → 建隔离 `DSH_HOME`（`~/Library/Application Support/whale-girl`，
+  `WHALE_ROOT` 可覆盖）→ `dsh plugin` 装包 → spawn `dsh --profile whale-day` 与 gateway →
+  work key 自动注入前端，用户从不手输。
+- **实测坑位（编排必须处理）**：
+  - 裸 `plugin add` 建的 profile 基座是 `dsh-base` 无 web UI；必须先
+    `--from-default-profile web --dump-config` 建 profile。
+  - 每次 `plugin remove/add` 会把 `dsh.profile.bundles` 重置回模板，把 `whale-girl-bot` 踢掉；
+    装完要幂等写回 bundles，否则 whale 一行不挂、`ui.json` 永不出现。
+  - `plugin add` 遇 `ERR_PNPM_IGNORED_BUILDS`（如 protobufjs）退出码 1 但包已装好；
+    成功判据以 `node_modules/whale-girl-bot/package.json` 版本为准，不是退出码。
+- **退役**：PyObjC 桌宠退出产品入口，`desktop/pet/` 留作素材档案不再分发；`deploy.sh`
+  不再 kickstart launchd 桌宠。WebGL `pet` 窗口随 app 出现。
+- **files 修复**：`lib/` 此前按文件名单列漏了 `doing-now.mjs`，bundle 装载即炸
+  （ERR_MODULE_NOT_FOUND）；改为整目录 `"lib"`。
+- **未做**：常驻（launchd opt-in）、自动更新、公证签名——分发时先按右键打开或 ad-hoc 签名。
+
 ## 私有会话：唤醒那一轮要能调工具（0.2.9；**已在 0.4.0 移除**，留作历史）
 
 工具只挂在会话上，所以唤醒不再是一次直连模型调用，而是她自己的一个固定会话

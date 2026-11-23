@@ -10,7 +10,15 @@
 
 ## 安装
 
-独立 profile，装完不动你日常用的 `web` profile：
+**产品形态是桌面应用「鲸鱼娘.app」**（`client/` 下的 Tauri 壳）：首次打开自动建独立的
+`DSH_HOME`（`~/Library/Application Support/whale-girl`，不动你日常的 `~/.dsh`），
+安装内嵌插件、拉起宿主与 Gateway；工作面板密钥自动注入，不需要手输。
+前提只有两条：装了 `dsh` CLI（`npm install -g @deepseek-ai/dsh`，首次启动界面会给出指引）
+和 Node.js。构建与分发见[客户端设计](docs/client-design.md)；发布脚本 `scripts/build-app.sh`
+打出的 `.app` 在 `client/src-tauri/target/release/bundle/macos/`，未签名时分发走
+「右键 → 打开」或公证。
+
+下面是手动安装路径（开发/进阶）：独立 profile，装完不动你日常用的 `web` profile：
 
 ```sh
 dsh --profile whale-day --from-default-profile web --dump-config > /dev/null
@@ -26,18 +34,14 @@ dsh --profile whale-day --port 0
 
 工程结构与维护约束见 [工程说明](docs/project-layout.md)。
 
-桌角那只（气泡、右键菜单、开机动不动）在仓库根目录单独启动：
+桌角那只是 Tauri 客户端的 `pet` 窗口（WebGL 身体），随 app 一起出现，可在托盘菜单显示 / 隐藏。
+旧的 PyObjC 桌宠已退役，源码与分层素材留在 `desktop/pet/` 作档案，见[其说明](desktop/pet/README.md)。
 
-```sh
-WHALE_BOOT_CMD="dsh --profile whale-day --no-open" ./desktop/pet/run.sh
-```
-
-- 点她 = 展开原生桌面对话面板；右键「打开对话」进入网页房间，见[桌面入口实现](desktop/pet/pet.py#L2362-L2384)。
+- 点她 = 展开原生桌面对话面板；右键「打开对话」进入网页房间，见[客户端实现](client/src/components/pet/PetSurfaceApp.tsx)。
 - 她说话时头顶冒气泡（最多两行 + 半句来源），气泡里能直接回一句（回车发送，Esc 关掉）。
 - 右键是唯一的菜单：打开对话 / 她记得的 / 今天别说话 / 开机自动出现 / 退出。
 - 她没起来时变灰，点一下就试着把她叫起来；起没起来只体现在灰不灰，不弹任何技术提示。
 - 「她记得的」是一个页面：关于你（可改可删）、她在盯（可划掉）、最近（只读），底部可以清空记忆。
-- 位置记住、开机自动出现（写 `~/Library/LaunchAgents/com.whalegirl.pet.plist`）。
 
 ## 用起来是什么样
 
@@ -96,7 +100,7 @@ WHALE_BOOT_CMD="dsh --profile whale-day --no-open" ./desktop/pet/run.sh
 | 生命周期基础（定时检查、通知窗口、记忆合并） | 已有机制，见 [life.mjs](life.mjs)；不等于任务闭环已验收 |
 | 长期记忆（`IDENTITY/SOUL/USER/MEMORY/DREAMS` + 按天材料） | ✅ 文件式，注入时冻结 |
 | 盯事（`NOTES.md`，变化才说） | ✅ |
-| 出站协议 `outbox.jsonl` + 桌面气泡 | ✅ 宠物壳在 `desktop/pet/` |
+| 出站协议 `outbox.jsonl` + 桌面气泡 | ✅ 桌宠前台在 `client/`（Tauri pet 窗口） |
 | 多渠道 | 飞书任务频道可选；Slack / 微信尚未接入 |
 
 ## 兼容性

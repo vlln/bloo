@@ -7,6 +7,7 @@ import { MessageStream, type ChatMessage } from '@/components/chat/MessageStream
 import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
 import { WorkModeDrawer, type WorkTab } from '@/components/work/WorkModeDrawer'
+import { SetupScreen } from '@/components/setup/SetupScreen'
 import { isOpenConfirmation, mergeConfirmations, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
   acknowledgeWorkDeliveries,
@@ -18,6 +19,7 @@ import {
   fetchWorkModeState,
   focusMainWindow,
   initGatewayDiscovery,
+  isTauriRuntime,
   openPathWithSystem,
   saveWorkKey,
   sendInboundMessage,
@@ -611,6 +613,10 @@ export function App() {
     now: workError ? null : doingNow,
   }, doingLocale())
 
+  // In the packaged app the gateway may still be booting; show the setup
+  // guide instead of a dead chat shell until the stream actually connects.
+  const showSetup = isTauriRuntime() && !connected
+
   const effectiveCoreState: CoreAgentState = dnd
     ? 'dnd'
     : presence.coreState && presence.coreState !== 'idle'
@@ -648,6 +654,9 @@ export function App() {
       />
 
       <main className="relative flex-1 min-h-0 flex overflow-hidden">
+        {showSetup ? (
+          <SetupScreen onReady={() => setReconnectTick((t) => t + 1)} />
+        ) : (
         <section className="relative isolate flex-1 min-w-[320px] flex flex-col min-h-0">
           {overduePromises > 0 && (
             <div role="status" className="relative z-10 mx-auto mt-3 max-w-[calc(100%-24px)] pl-3.5 pr-1.5 py-1 rounded-full glass-surface flex items-center gap-2 text-[12px] text-[var(--text-primary)] animate-fade-up">
@@ -686,6 +695,7 @@ export function App() {
             onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))}
           />
         </section>
+        )}
 
         <aside
           aria-hidden={!workMode}
