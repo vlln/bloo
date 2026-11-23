@@ -74,7 +74,7 @@ fi
 
 ## 分域验收口径
 
-「做完」按改动的域判定，不是按感觉；各域的细化约束写在该域 `AGENTS.md`（app/ 有，host/ 暂无）。
+「做完」按改动的域判定，不是按感觉；各域的细化约束写在该域 `AGENTS.md`（[app](app/AGENTS.md)、[host](host/AGENTS.md)）。
 
 | 域 | 验收线 |
 |---|---|
@@ -82,6 +82,15 @@ fi
 | `app/`（Tauri 壳） | 见 [app/AGENTS.md](app/AGENTS.md)：build + SSR 测试 + 编排层改动真实 `.app` 首启 |
 | `scripts/`、`verify.sh` | 改动路径引用后跑对应脚本到能验证的最近一步；deploy/release 的副作用段不执行（发布另行授权） |
 | `docs/`、README、AGENTS | 链接到被移动文件的相对路径同步更新，`docs/` 链接校验不新增 broken |
+
+### 测试约定
+
+- `tests/` 的用例必须数据隔离（tmp `WHALE_HOME`/fixture），不读真实内容家、不依赖本机路径。
+- 不依赖本机环境的断言（时区、平台符号链接解析、PATH 布局）；需要时显式给定环境变量。
+- 自包导入经 `node_modules/whale-girl-bot` dev-link 解析（`scripts/dev-link.mjs`）；
+  写 `import 'whale-girl-bot/…'`，不写 `../host/…`。
+- 现存两个已知本机环境失败（notes-store 的 `/private/var` 符号链接断言、soak 的本地时区
+  quiet-hours），不算回归；新增同类失败先按环境问题排查再下结论。
 
 ## 桌面与呈现
 

@@ -29,6 +29,8 @@
 | [样式标准](history/STYLE.md) | 局部视觉约束 | 不承担产品定位或调度职责 |
 | [桌面档案](../desktop/pet/README.md) | PyObjC 版档案索引与机制说明 | 已退役；产品桌宠在 `app/`，不作为运行结论 |
 | [app UI 约束](../app/AGENTS.md) | surface 模型、tokens 唯一来源、组件分层、前端验收口径 | 现行约束，随代码更新；写约束不写愿景 |
+| [host 包契约](../host/AGENTS.md) | 挂载契约、内部目录边界、依赖解析、打包面单 | 现行约束；`npm pack` 不进包（files 白名单外） |
+| [运行时地图](runtime-map.md) | .app 数据根、boot 顺序、进程形态、凭据生命周期、排障索引 | 排障索引不是目标设计；lib.rs 是唯一真相 |
 | [变更记录](../CHANGELOG.md) | 历史记录 | 不重写历史，不从某次发布说明推定当前兼容性 |
 
 ## 冲突时如何判断
