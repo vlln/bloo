@@ -255,11 +255,19 @@ function normalizeOutboundBlocks(raw) {
   return blocks
 }
 
+function normalizeOutboundReplyTo(raw) {
+  if (!raw || typeof raw !== 'object') return undefined
+  const envelopeId = String(raw.envelopeId ?? '').trim()
+  if (!envelopeId) return undefined
+  return { envelopeId }
+}
+
 /** Construct and normalize an OutboundEnvelope. */
 export function createOutboundEnvelope(raw = {}) {
   const form = VALID_FORMS.has(raw?.form) ? raw.form : 'line'
   const urgency = VALID_URGENCIES.has(raw?.urgency) ? raw.urgency : 'when-free'
   const refs = Array.isArray(raw?.refs) ? raw.refs.map((r) => String(r)).filter(Boolean) : undefined
+  const replyTo = normalizeOutboundReplyTo(raw?.replyTo)
   return {
     id: typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : `out_${randomUUID()}`,
     createdAt: typeof raw?.createdAt === 'string' && raw.createdAt.trim() ? raw.createdAt.trim() : new Date().toISOString(),
@@ -270,6 +278,7 @@ export function createOutboundEnvelope(raw = {}) {
     urgency,
     blocks: normalizeOutboundBlocks(raw),
     ...(refs?.length ? { refs } : {}),
+    ...(replyTo ? { replyTo } : {}),
     ...(raw?.degradedFrom ? { degradedFrom: String(raw.degradedFrom) } : {}),
   }
 }

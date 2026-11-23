@@ -34,18 +34,25 @@ SRC="dist/whale-girl-bot-$VERSION.tgz"
 cp "$SRC" dist/whale-girl-bot.tgz
 echo "内嵌：$SRC → dist/whale-girl-bot.tgz"
 
-echo "== 2/4 构建前端"
+echo "== 2/5 vendor 飞书 SDK"
+# tauri.conf.json 的 resources 把整个 host/gateway 打进 Resources/gateway/；
+# 飞书 SDK 是 optionalDependency，.app 里不会有 node_modules，先 vendor 进去。
+node scripts/vendor-lark-sdk.mjs
+[ -d "host/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo "vendor 缺 node-sdk"; exit 1; }
+
+echo "== 3/5 构建前端"
 (cd app && npm run build)
 
-echo "== 3/4 打 Tauri 包"
+echo "== 4/5 打 Tauri 包"
 (cd app && npx tauri build --bundles app)
 
 APP=$(ls -d app/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1)
-echo "== 4/4 核验"
+echo "== 5/5 核验"
 [ -d "$APP" ] || { echo "没打出 .app"; exit 1; }
 tar -tzf dist/whale-girl-bot.tgz | grep -q "package/cordis.patch.yml" || { echo "tgz 缺 cordis.patch.yml"; exit 1; }
 [ -f "$APP/Contents/Resources/plugins/whale-girl-bot.tgz" ] || { echo ".app 里缺 plugins/whale-girl-bot.tgz"; exit 1; }
 [ -d "$APP/Contents/Resources/gateway" ] || { echo ".app 里缺 gateway/"; exit 1; }
+[ -d "$APP/Contents/Resources/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo ".app 里缺 gateway/vendor/@larksuiteoapi/node-sdk"; exit 1; }
 
 echo
 echo "完成：$APP"

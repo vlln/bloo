@@ -699,7 +699,7 @@ export const removeTarget = unpairTarget
 /** Resolve a paired DSH host by origin or label. */
 export async function pairedDshTarget(wanted, home) {
   const targets = await loadTargets(home)
-  if (!targets.length) throw new Error('尚未连接 DSH。请从桌面右键“连接 DSH”完成配对。')
+  if (!targets.length) throw new Error('尚未连接 DSH。请在应用的 设置→能力→连接 里完成配对。')
   const target = wanted ? targets.find((t) => t.origin === wanted || t.label === wanted) : targets.length === 1 ? targets[0] : undefined
   if (!target) throw new Error('请明确选择目标 DSH；使用 worker_hosts 查看。')
   return target

@@ -1,4 +1,5 @@
 node_modules/
+host/gateway/vendor/
 dist/
 *.tgz
 __pycache__/

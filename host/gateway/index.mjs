@@ -94,6 +94,8 @@ export function createGateway(options = {}) {
   const replyCursorPath = options.workspace ? join(options.workspace, '.host-reply-cursor.json') : ''
   let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
   let replySync = null
+  let presenceSync = null
+  let lastPresenceSyncSignature = ''
   let lastBodyCue = null
   let currentPresence = {
     personaName: '鲸鱼娘',
@@ -104,6 +106,8 @@ export function createGateway(options = {}) {
     activeTasks: 0,
     motionSlot: 'idle',
     pausedAutonomous: false,
+    activity: 'idle',
+    doing: null,
   }
 
   function readJsonSafe(filePath, fallback) {
@@ -170,6 +174,37 @@ export function createGateway(options = {}) {
       }
     })().finally(() => { replySync = null })
     return replySync
+  }
+
+  /**
+   * Low-frequency presence poll: the host's /whale/presence carries busy/running and the
+   * doingNow snapshot verbatim. Only state changes are merged and broadcast, so a quiet
+   * host costs one GET per tick and no SSE spam.
+   */
+  function syncHostPresence() {
+    if (presenceSync) return presenceSync
+    if (typeof workBridge?.presence !== 'function') return Promise.resolve(false)
+    presenceSync = (async () => {
+      const snapshot = await workBridge.presence()
+      if (!snapshot || typeof snapshot !== 'object') return false
+      const doing = snapshot.doing && typeof snapshot.doing === 'object' ? snapshot.doing : null
+      const activity = typeof snapshot.activity === 'string' && snapshot.activity
+        ? snapshot.activity
+        : (doing?.state ?? 'idle')
+      const merged = {
+        running: Boolean(snapshot.running),
+        busy: Boolean(snapshot.busy),
+        activity,
+        doing,
+        ...(doing && Number.isSafeInteger(doing.activeTasks) ? { activeTasks: doing.activeTasks } : {}),
+      }
+      const signature = JSON.stringify(merged)
+      if (signature === lastPresenceSyncSignature) return false
+      lastPresenceSyncSignature = signature
+      await gateway.syncPresence(merged)
+      return true
+    })().finally(() => { presenceSync = null })
+    return presenceSync
   }
 
   const gateway = {
@@ -284,6 +319,9 @@ export function createGateway(options = {}) {
           ? reply.trim().length > 0
           : Boolean(reply && (reply.text || (Array.isArray(reply.blocks) && reply.blocks.length > 0)))
       if (hasReplyContent) {
+        // A direct reply to a user inbound always carries the inbound envelope id so the
+        // client can bind the answer to its locally tracked message.
+        const replyTo = { envelopeId: envelope.id }
         const outbound =
           typeof reply === 'string'
             ? createOutboundEnvelope({
@@ -291,12 +329,14 @@ export function createGateway(options = {}) {
                 form: 'line',
                 urgency: 'now',
                 text: reply,
+                replyTo,
               })
             : createOutboundEnvelope({
                 sourceChannelId: envelope.channelId,
                 form: reply.form || 'line',
                 urgency: reply.urgency || 'now',
                 ...reply,
+                replyTo: reply.replyTo || replyTo,
               })
         delivery = await deliverAndEmit(outbound)
       }
@@ -785,7 +825,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact'].includes(url.pathname)) {
+          if (['/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!workBridge || !secret) return sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -852,6 +892,14 @@ export function createGateway(options = {}) {
               }
               const { taskId, cardId, actionId, comment } = input
               return sendJson(res, 200, await workBridge.act({ taskId, cardId, actionId, comment }))
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/work/connections') {
+              if (!workBridge.connectionsAction) return sendJson(res, 503, { ok: false, error: 'Connections unavailable' })
+              const input = await readJsonBody(req, 64 * 1024)
+              if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.action !== 'string' || !input.action) {
+                return sendJson(res, 400, { ok: false, error: 'Invalid connections action' })
+              }
+              return sendJson(res, 200, await workBridge.connectionsAction(input))
             }
             if (req.method === 'POST' && url.pathname === '/gateway/work/receipts') {
               const input = await readJsonBody(req, 64 * 1024)
@@ -1100,9 +1148,13 @@ export function createGateway(options = {}) {
               // Non-fatal if discovery file cannot be written.
             }
           }
-          const replyTimer = setInterval(() => { void syncHostReplies().catch(() => {}) }, Math.max(10, options.replyPollMs ?? 1_000))
+          const pollTick = () => {
+            void syncHostReplies().catch(() => {})
+            void syncHostPresence().catch(() => {})
+          }
+          const replyTimer = setInterval(pollTick, Math.max(10, options.replyPollMs ?? 1_000))
           replyTimer.unref?.()
-          void syncHostReplies().catch(() => {})
+          pollTick()
           resolve({
             server,
             host,
@@ -1111,6 +1163,7 @@ export function createGateway(options = {}) {
             close: async () => {
               clearInterval(replyTimer)
               await replySync?.catch(() => {})
+              await presenceSync?.catch(() => {})
               return new Promise((done) => {
                 if (infoPath) {
                   try {

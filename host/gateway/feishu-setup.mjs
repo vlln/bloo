@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createFeishuChannelAdapter } from './adapters/channel-feishu.mjs'
 import { createFeishuTransport } from './adapters/feishu-transport.mjs'
 import { createEvidenceProjector } from './evidence.mjs'
+import { loadFeishuSdk } from './feishu-sdk.mjs'
 
 class SetupError extends Error {
   constructor(statusCode, message) {
@@ -18,7 +19,7 @@ const openIdPattern = /^ou_[\w-]{1,125}$/
 const activeScan = (scan) => ['starting', 'waiting', 'saving'].includes(scan?.phase)
 
 async function registerFeishuApp(options) {
-  const { registerApp } = await import('@larksuiteoapi/node-sdk')
+  const { registerApp } = await loadFeishuSdk()
   return registerApp(options)
 }
 
@@ -54,6 +55,7 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
       ...adapter?.setupStatus(),
       scan: scan ? {
         phase: scan.phase,
+        ...(scan.error ? { error: scan.error } : {}),
         ...(scan.phase === 'waiting' && scan.expiresAt > Date.now() ? { url: scan.url, expiresAt: scan.expiresAt } : {}),
       } : { phase: 'idle' },
     }
@@ -118,7 +120,9 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
       }, ms)
       timeout.unref()
     }
-    expireAfter(30_000)
+    // Budget for reaching the QR stage only; once the code is on screen the
+    // provider's own expiry (expireIn, via onQRCodeReady) drives the timeout.
+    expireAfter(60_000)
     try {
       const result = await registerApp({
         domain: 'accounts.feishu.cn', source: 'whale-girl-bot', signal: controller.signal,
@@ -156,10 +160,12 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
       const authorizedOpenId = saved?.authorizedOpenId
         ?? (typeof user?.open_id === 'string' && openIdPattern.test(user.open_id) ? user.open_id : undefined)
       await connect({ appId: nextAppId, appSecret, authorizedOpenId }, { persist: true })
+      delete job.error
       job.phase = 'authorized'
     } catch (error) {
       if (controller.signal.aborted) return
       job.phase = error?.code === 'expired_token' ? 'expired' : error?.code === 'access_denied' ? 'denied' : 'failed'
+      job.error = String(error?.message ?? error)
     } finally {
       clearTimeout(timeout)
       delete job.url

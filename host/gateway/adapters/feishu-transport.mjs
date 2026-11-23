@@ -1,3 +1,5 @@
+import { loadFeishuSdk } from '../feishu-sdk.mjs'
+
 const origin = 'https://open.feishu.cn'
 
 export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
@@ -67,7 +69,7 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
 }
 
 export async function createFeishuTransport({ appId, appSecret, warn = console.warn, info = console.error,
-  loadSdk = () => import('@larksuiteoapi/node-sdk') }) {
+  loadSdk = loadFeishuSdk }) {
   const { WSClient, EventDispatcher, Domain } = await loadSdk()
   const logger = { debug() {}, info() {}, warn() {}, error: () => warn('Feishu long connection reported an error') }
   let client

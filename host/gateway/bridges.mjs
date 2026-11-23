@@ -87,6 +87,8 @@ export function createDiscoveryBridge({
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),
       writeFile: (input) => requestWork('/work/files', input),
+      presence: () => requestWork('/presence', undefined, Math.min(timeoutMs, 3_000)),
+      connectionsAction: (input) => requestWork('/connections/action', input),
       feishu: {
         dispatch: (input) => requestWork('/work/feishu/dispatch', input),
         cards: (owner) => requestWork('/work/feishu/cards', owner),

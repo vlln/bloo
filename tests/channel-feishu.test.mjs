@@ -366,7 +366,10 @@ test('official Feishu authorization links target the right app and bind only the
   assert.throws(() => pending.options.onQRCodeReady({ url: link('clientID=' + appId).replace('open.feishu.cn', 'bad.invalid'), expireIn: 60 }))
   pending.options.onQRCodeReady({ url: link('clientID=' + appId), expireIn: 60 })
   pending.resolve({ client_id: 'cli_ffeeddccbbaa9988', client_secret: appSecret, ...identity })
-  assert.equal((await next('failed')).scan.url, undefined)
+  const failed = await next('failed')
+  assert.equal(failed.scan.url, undefined)
+  assert.ok(typeof failed.scan.error === 'string' && failed.scan.error.length > 0)
+  assert.doesNotMatch(failed.scan.error, new RegExp(appSecret))
   await assert.rejects(stat(credentials), { code: 'ENOENT' })
 
   setup.startScan({ mode: 'existing', appId })

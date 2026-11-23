@@ -170,6 +170,162 @@ test('GatewayOutbox deduplicates globally, enforces quiet hours, routes source-f
   }
 })
 
+test('direct replies carry replyTo.envelopeId through outbox records, SSE and history', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-replyto-'))
+  try {
+    const gateway = createGateway({
+      workspace,
+      nowFn: () => new Date(2026, 10, 14, 14, 0, 0),
+      hyperAgent: {
+        async submitInput() {
+          return { form: 'line', urgency: 'now', text: '收到，马上处理' }
+        },
+      },
+    })
+    const web = createWebClientAdapter()
+    await gateway.registerChannel(web)
+
+    const inbound = createInboundEnvelope({ channelId: 'web', text: '帮我看下进度' })
+    const res = await gateway.handleInbound(inbound)
+    assert.equal(res.envelopeId, inbound.id)
+    assert.equal(res.delivery.delivered, true)
+    assert.equal(res.delivery.envelope.replyTo.envelopeId, inbound.id)
+    assert.equal(web.delivered[0].replyTo.envelopeId, inbound.id)
+
+    // Persisted outbox record carries replyTo both on the record and inside the envelope.
+    const record = gateway.outbox.records.find((r) => r.id === res.delivery.envelope.id)
+    assert.equal(record.replyTo.envelopeId, inbound.id)
+    assert.equal(record.envelope.replyTo.envelopeId, inbound.id)
+
+    // History + SSE expose the same record.
+    const srv = await gateway.startServer({ port: 0, dataDir: workspace, replyPollMs: 50 })
+    try {
+      const history = await fetch(`${srv.url}/gateway/history`).then((r) => r.json())
+      const item = history.items.find((r) => r.id === res.delivery.envelope.id)
+      assert.equal(item.replyTo.envelopeId, inbound.id)
+
+      const abort = new AbortController()
+      const sseRes = await fetch(`${srv.url}/gateway/stream?after=0`, { signal: abort.signal })
+      const reader = sseRes.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ''
+      const deadline = Date.now() + 3000
+      while (!buf.includes(`"envelopeId":"${inbound.id}"`) && Date.now() < deadline) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+      }
+      await reader.cancel().catch(() => {})
+      abort.abort()
+      assert.ok(buf.includes(`"envelopeId":"${inbound.id}"`), `SSE outbound missing replyTo: ${buf}`)
+    } finally {
+      await srv.close()
+    }
+
+    // Reloaded outbox keeps the persisted replyTo.
+    const reloaded = new GatewayOutbox({ workspace, storagePrefix: 'gateway-' })
+    assert.equal(reloaded.records.find((r) => r.id === res.delivery.envelope.id).replyTo.envelopeId, inbound.id)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('POST /gateway/work/connections proxies pairing to the host connections action', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-conns-'))
+  try {
+    const calls = []
+    const gateway = createGateway({
+      workspace,
+      workBridge: {
+        async connectionsAction(input) {
+          calls.push(input)
+          return { ok: true, target: { label: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080' } }
+        },
+      },
+    })
+    const srv = await gateway.startServer({ port: 0, dataDir: workspace, secret: 'gw-secret-1' })
+    try {
+      const denied = await fetch(`${srv.url}/gateway/work/connections`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'pair', url: 'http://127.0.0.1:3080/x' }),
+      })
+      assert.equal(denied.status, 403)
+
+      const res = await fetch(`${srv.url}/gateway/work/connections`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer gw-secret-1' },
+        body: JSON.stringify({ action: 'pair', url: 'http://127.0.0.1:3080/x' }),
+      }).then((r) => r.json())
+      assert.equal(res.ok, true)
+      assert.equal(res.target.origin, 'http://127.0.0.1:3080')
+      assert.deepEqual(calls, [{ action: 'pair', url: 'http://127.0.0.1:3080/x' }])
+
+      const bad = await fetch(`${srv.url}/gateway/work/connections`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer gw-secret-1' },
+        body: JSON.stringify({ url: 'http://127.0.0.1:3080/x' }),
+      }).then((r) => r.json())
+      assert.equal(bad.ok, false)
+    } finally {
+      await srv.close()
+    }
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('host presence poll maps busy/running/activity/doing into presence without spamming unchanged state', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-pres-'))
+  try {
+    const doing = { state: 'tool', since: '2026-11-14T12:00:00.000Z', tool: 'bash', subject: 'ls', activeTasks: 2, waitingTasks: 0 }
+    let polled = 0
+    const gateway = createGateway({
+      workspace,
+      replyPollMs: 40,
+      hyperAgent: {
+        async submitInput() { return null },
+        async readReplies() { return { entries: [] } },
+      },
+      workBridge: {
+        async presence() {
+          polled += 1
+          return { ok: true, busy: true, running: true, activity: doing.state, doing }
+        },
+      },
+    })
+    const web = createWebClientAdapter()
+    let presenceEvents = 0
+    gateway.subscribe((ev) => { if (ev.type === 'presence') presenceEvents += 1 })
+    await gateway.registerChannel(web)
+    const srv = await gateway.startServer({ port: 0, dataDir: workspace })
+    try {
+      const deadline = Date.now() + 3000
+      while (!gateway.getPresence().doing && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      const presence = gateway.getPresence()
+      assert.equal(presence.busy, true)
+      assert.equal(presence.running, true)
+      assert.equal(presence.activity, 'tool')
+      assert.deepEqual(presence.doing, doing)
+      assert.equal(presence.activeTasks, 2)
+      assert.equal(web.presence.busy, true)
+      assert.ok(polled >= 1)
+
+      // Unchanged host state merges once: later polls do not re-emit presence.
+      const emitted = presenceEvents
+      await new Promise((r) => setTimeout(r, 200))
+      assert.equal(presenceEvents, emitted)
+      assert.ok(polled >= 3)
+    } finally {
+      await srv.close()
+    }
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
 test('Gateway handles Path A (HyperAgent source routing) and Path B (Worker direct bypass) over adapters and HTTP', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-test-'))
   const hyperAgentCalls = []

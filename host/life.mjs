@@ -1374,6 +1374,17 @@ export function startLife(ctx, config) {
       if (await handleWorkHttp(req, res, url, {
         tasks: injectedTasks, workers: injectedWorkers, extensions: injectedExtensions, memory: injectedMemory, doing: doingNow, usages: injectedUsages, readBody: readJsonBody,
       })) return
+      if (req.method === 'GET' && url.pathname === '/whale/presence') {
+        // What the room is doing right now, for the gateway's presence fan-out.
+        const works = await (injectedWorkers?.store?.list() ?? Promise.resolve([])).catch(() => [])
+        const items = await (injectedTasks?.list() ?? Promise.resolve([])).catch(() => [])
+        const doing = doingNow.snapshot({ tasks: items ?? [], works: works ?? [] })
+        const running = roomRunning.value
+        const busy = running || ['tool', 'thinking', 'working'].includes(doing.state)
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing }))
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/whale/outbox') {
         const after = Number(url.searchParams.get('after') ?? '0')
         if (!Number.isSafeInteger(after) || after < 0) {

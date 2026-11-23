@@ -204,6 +204,7 @@ export class GatewayOutbox {
             id: envelope.id,
             channelId: adapter.id,
             ...(degraded.taskId ? { taskId: degraded.taskId } : {}),
+            ...(degraded.replyTo ? { replyTo: degraded.replyTo } : {}),
             form: degraded.form,
             urgency: degraded.urgency,
             text: extractPlainText(degraded),
