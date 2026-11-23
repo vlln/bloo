@@ -7,7 +7,7 @@
 
 1. **适用范围**：本文档定义 **HyperAgent 主 Client**（桌面主窗口与同源 Web 端）的产品边界、Design Language、UX 规范、原型结构与技术选型。
 2. **明确排除项**：
-   - `desktop/pet/`（桌面宠物/轻态身体）属于独立前台表面，需另行单独设计，不与主 Client 耦合；两者通过 `gateway/` 共享状态。
+   - 桌宠表面（`app/` 的 `pet` 窗口）属于独立前台表面，需另行单独设计，不与主 Client 耦合；两者通过 `gateway/` 共享状态。
    - **移动端（Mobile）** 本期不设计页面与交互，仅在 Design Token 平台无关性与 IM 单栏结构上预留未来复用能力。
 3. **活文档原则（Living Spec）**：
    - 本文档是后续开发的统一基准，用于防止实现走样或遗忘设计约束。
@@ -137,7 +137,7 @@
 
 顶栏她的名字下面有一行字，说她此刻在做什么，不用打开工作面板。手机宽度下这一行独占名字下方的整行，`sm` 以上排在名字那一列。
 
-- **数据来源**：宿主在 `GET /whale/work`（Web 经 `/gateway/work`，需所有者密钥）的回答里附带 `now`，客户端沿用已有的工单轮询读取，不另开请求；她在回话期间轮询从 3 秒加快到 1 秒。实现见 `lib/doing-now.mjs`。
+- **数据来源**：宿主在 `GET /whale/work`（Web 经 `/gateway/work`，需所有者密钥）的回答里附带 `now`，客户端沿用已有的工单轮询读取，不另开请求；她在回话期间轮询从 3 秒加快到 1 秒。实现见 `host/lib/doing-now.mjs`。
 - **取值顺序**：主会话的回合优先（`tool` 正在等一次工具调用，`thinking` 在想或在写），其次是后台 Worker（`working`），再次是等他处理的工单（`waiting`），都没有就是 `idle`。
 - **回合的起因**：他的话（`talk`）、触发器到点（`trigger`，带用法的名字）、她自己的定时检查（`check`）、宿主通知（`notice`，例如 Worker 有新进展）。同一回合里他插话，就按他的话算。
 - **后台在做的判定**：Worker 的回合正在跑，或者它的工单还在她手里（未开始、进行中，包括结果已回来、她还没核对完）。工单已交给他验收或卡在他那里时算「等你处理」，不算「后台在做」。
@@ -271,7 +271,7 @@
 - **前端工程**：`React + TypeScript + Vite`
 - **样式与 Token**：`CSS Variables`（承载全部 Design Tokens）+ `Tailwind CSS`（原子布局与状态样式）
 - **桌面容器**：`Tauri v2`（轻量原生 macOS 窗口，支持半透明毛玻璃、系统快捷键；开发期可直接在浏览器热更新调试，同时前端构建产物可直接复用为 `gateway/` 托管的 Web 端）
-- **协议对接**：直连 `gateway/`（HTTP + SSE/WebSocket 推送）；与 `desktop/pet/` 及 `plugins/*` 彻底解耦
+- **协议对接**：直连 `gateway/`（HTTP + SSE/WebSocket 推送）；与 pet 表面及 `plugins/*` 彻底解耦
 
 ### 5.2 UI 组件分层与源码复制选型
 采用 **「无头交互原语 + 源码复制模式 + 核心领域组件自研」**，避免引入自带强视觉风格的黑盒 UI 库：
@@ -296,7 +296,7 @@
 - **Phase 1（骨架与 IM 主态）**：搭建前端工程与 Design Tokens（Light/Dark），接入 `shadcn/ui (Base UI)` 与 `prompt-kit` 基础原语，跑通连续对话流、智能贴底滚动与基础附件上传。
 - **Phase 2（交互卡片与微动效）**：实现 3 类内嵌交互卡片及折叠态、待处理微胶囊、键盘快捷键与断连恢复态。
 - **Phase 3（工作模式面板）**：实现同窗平滑展开的 `WorkModeDrawer`（Tasks 验收、Memory & Dreams 审阅、Extensions & Triggers 管理、Runtime 透视）。
-- **Phase 4（Tauri v2 桌面化）**：封装 Tauri v2 原生壳（窗口记忆、快捷键呼出、原生质感调优），保持与 `desktop/pet/` 通过 `gateway/` 独立协同。
+- **Phase 4（Tauri v2 桌面化）**：封装 Tauri v2 原生壳（窗口记忆、快捷键呼出、原生质感调优），保持与 pet 表面通过 `gateway/` 独立协同。
 - **Phase 5（产品化，已实现）**：原生壳接管整套运行栈——首启自检 `dsh` → 建隔离 `DSH_HOME`
   （`~/Library/Application Support/whale-girl`）→ 装内嵌 `whale-girl-bot.tgz` → spawn 宿主与
   gateway → work key 自动注入。`pet` 窗口承载 WebGL 桌宠，`desktop/pet/` 的 PyObjC 版退役。
