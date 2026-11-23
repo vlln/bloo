@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { RemoteTarget } from '../plugins/worker-dsh/remote.mjs'
-import { parseSchedule } from '../protocol/triggers.mjs'
-import { isSilentOutput } from '../life.mjs'
+import { RemoteTarget } from '../host/plugins/worker-dsh/remote.mjs'
+import { parseSchedule } from '../host/protocol/triggers.mjs'
+import { isSilentOutput } from '../host/life.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const DAY = 86_400_000
@@ -62,9 +62,9 @@ async function boot(t, journal) {
   await once(spawn('dsh', ['--profile', 'web', '--dump-config'], { cwd: root, env, stdio: 'ignore' }), 'exit')
   const modules = join(env.DSH_HOME, 'profiles/web/node_modules')
   await mkdir(modules, { recursive: true })
-  await symlink(root, join(modules, 'whale-girl-bot'))
+  await symlink(join(root, 'host'), join(modules, 'whale-girl-bot'))
   let output = ''
-  const child = spawn('dsh', ['--profile', 'web', '--patch', join(root, 'cordis.patch.yml'), '--patch', overlay, '--no-open', '--port', '0'],
+  const child = spawn('dsh', ['--profile', 'web', '--patch', join(root, 'host/cordis.patch.yml'), '--patch', overlay, '--no-open', '--port', '0'],
     { cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'] })
   t.after(async () => {
     if (child.exitCode !== null) return

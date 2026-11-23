@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { RemoteTarget } from '../plugins/worker-dsh/remote.mjs'
+import { RemoteTarget } from '../host/plugins/worker-dsh/remote.mjs'
 
 const home = process.env.WGB_DSH_TEST_HOME
 const log = process.env.WGB_DSH_TEST_LOG

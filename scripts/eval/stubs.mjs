@@ -1,9 +1,9 @@
 import { readFileSync, appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { apply as applyMain, inject } from '../../agent.mjs'
-import { memoryToolSpecs } from '../../plugins/memory/agent.mjs'
-import { modelToolValue } from '../../plugins/worker/model-view.mjs'
+import { apply as applyMain, inject } from '../../host/agent.mjs'
+import { memoryToolSpecs } from '../../host/plugins/memory/agent.mjs'
+import { modelToolValue } from '../../host/plugins/worker/model-view.mjs'
 
 export const name = 'whale-eval-main-tools'
 export { inject }

@@ -16,6 +16,10 @@
     装完要幂等写回 bundles，否则 whale 一行不挂、`ui.json` 永不出现。
   - `plugin add` 遇 `ERR_PNPM_IGNORED_BUILDS`（如 protobufjs）退出码 1 但包已装好；
     成功判据以 `node_modules/whale-girl-bot/package.json` 版本为准，不是退出码。
+  - GUI 启动的 PATH 是 launchd 最小集（`/usr/bin:/bin:/usr/sbin:/sbin`），没有 node；
+    dsh 是 `#!/usr/bin/env node` 脚本，`find_dsh` 的探活必败。app 自己探测
+    `WHALE_NODE_BIN` / `~/.local/share/pi-node/*/bin` / homebrew 下的 node，
+    增补 PATH 传给全部子进程（`augmented_path`，2026-11-23 真实 .app 首跑踩中）。
 - **退役**：PyObjC 桌宠退出产品入口，`desktop/pet/` 留作素材档案不再分发；`deploy.sh`
   不再 kickstart launchd 桌宠。WebGL `pet` 窗口随 app 出现。
 - **files 修复**：`lib/` 此前按文件名单列漏了 `doing-now.mjs`，bundle 装载即炸

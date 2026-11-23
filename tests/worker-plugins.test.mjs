@@ -10,13 +10,13 @@ import {
   needsAttention,
   normalizeWorkerCapabilities,
   validateWorkerDriver,
-} from '../protocol/task.mjs'
-import { apply as applyWorkerHost, WorkStore } from '../plugins/worker/index.mjs'
-import { apply as applyWorkerAgent } from '../plugins/worker/agent.mjs'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { apply as applyDshPlugin } from '../plugins/worker-dsh/index.mjs'
-import { apply as applyClaudePlugin, createClaudeWorkerDriver } from '../plugins/worker-claude/index.mjs'
-import { apply as applyCodexPlugin, createCodexWorkerDriver } from '../plugins/worker-codex/index.mjs'
+} from '../host/protocol/task.mjs'
+import { apply as applyWorkerHost, WorkStore } from '../host/plugins/worker/index.mjs'
+import { apply as applyWorkerAgent } from '../host/plugins/worker/agent.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { apply as applyDshPlugin } from '../host/plugins/worker-dsh/index.mjs'
+import { apply as applyClaudePlugin, createClaudeWorkerDriver } from '../host/plugins/worker-claude/index.mjs'
+import { apply as applyCodexPlugin, createCodexWorkerDriver } from '../host/plugins/worker-codex/index.mjs'
 import { approveExtension } from './fixtures/approve-extension.mjs'
 
 function createMockCordisHost() {
@@ -355,7 +355,7 @@ test('worker-codex parses JSONL items, artifacts, steer resume, and turn failure
 })
 
 test('plugins/* maintain strict isolation with zero cross-plugin relative imports', async () => {
-  const pluginsRoot = new URL('../plugins/', import.meta.url)
+  const pluginsRoot = new URL('../host/plugins/', import.meta.url)
   const dirs = await readdir(pluginsRoot, { withFileTypes: true })
   const importPattern = /(?:from|import)\s*\(?['"](\.\.[^'"]+)['"]\)?/g
 
@@ -386,8 +386,8 @@ test('package.json subpath exports and legacy agent/host entries resolve cleanly
     import('whale-girl-bot/plugins/worker-dsh'),
     import('whale-girl-bot/plugins/worker-claude'),
     import('whale-girl-bot/plugins/worker-codex'),
-    import('../agent.mjs'),
-    import('../index.mjs'),
+    import('../host/agent.mjs'),
+    import('../host/index.mjs'),
   ])
   assert.equal(typeof taskMod.validateWorkerDriver, 'function')
   assert.equal(workerMod.name, 'whale-worker')

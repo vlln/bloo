@@ -157,7 +157,7 @@ in the host calls it.
 
 ## Checks
 
-`node --test tests/*.test.mjs`; `npm run build` in `client/`.
+`node --test tests/*.test.mjs`; `npm run build` in `app/`.
 `tests/memory-real-dsh.test.mjs` uses an isolated sdk-minimal DSH process and skips
 unless DEEPSEEK_API_KEY is available. It exercises actual model tool calls, then
 verifies the next Agent's contributed system-memory section. It does not start

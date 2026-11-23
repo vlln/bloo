@@ -11,4 +11,7 @@ temp/
 .work/
 reference/
 /AGENTS.local.md
-client/src-tauri/target/
+app/src-tauri/target/
+*.tsbuildinfo
+
+pnpm-workspace.yaml

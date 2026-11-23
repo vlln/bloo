@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MemoryService } from '../plugins/memory/index.mjs'
-import { handleWorkHttp } from '../lib/work-http.mjs'
+import { MemoryService } from '../host/plugins/memory/index.mjs'
+import { handleWorkHttp } from '../host/lib/work-http.mjs'
 import {
   bindConfirmationHistory, createConfirmationGate, decideConfirmation, decidedConfirmations, pendingConfirmations,
-} from '../protocol/confirmation.mjs'
+} from '../host/protocol/confirmation.mjs'
 
 const grant = (id) => ({ id, kind: 'connector', name: `Docs ${id}`, transport: 'mcp', entrypoint: 'npx docs-mcp' })
 
@@ -111,7 +111,7 @@ test('the journal keeps the latest 200 decided cards and lists the latest 50', a
 })
 
 test('the stock whale preset mounts the self-extension tools in the Agent scope', async () => {
-  const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const patch = await readFile(new URL('../host/cordis.patch.yml', import.meta.url), 'utf8')
   const [host, preset] = patch.split(/^ {4}- id: preset-whale$/m)
   assert.ok(preset, 'preset row')
   assert.match(host, /^ {6}name: whale-girl-bot\/plugins\/extensions$/m, 'host registry')

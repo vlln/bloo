@@ -39,13 +39,13 @@
 
 | 部分 | 文件 |
 |---|---|
-| 远端通信：非阻塞 `send`、`create`、按 turn 的 `readTurns`、探测真实日志游标 | [remote.mjs](../lib/remote.mjs) |
-| 工作索引、轮询、中断判定、恢复摘要 | [work.mjs](../lib/work.mjs) |
-| 主 Agent 工具 `worker_hosts/start/send/read/track/update/stop` | [worker-tools.mjs](../lib/worker-tools.mjs) |
-| 工具只挂在鲸鱼娘 preset 的 Agent 作用域 | [agent.mjs](../agent.mjs)，[cordis.patch.yml](../cordis.patch.yml) |
-| 宿主轮询、新结果通知、连接页路由、恢复快照 | [life.mjs](../life.mjs) |
-| 连接页与桌面右键「连接 DSH」 | [connections-page.mjs](../lib/connections-page.mjs)，[pet.py](../desktop/pet/pet.py) |
-| 主 Agent 行为约束 | [workspace/AGENTS.md](../workspace/AGENTS.md) |
+| 远端通信：非阻塞 `send`、`create`、按 turn 的 `readTurns`、探测真实日志游标 | [remote.mjs](../host/lib/remote.mjs) |
+| 工作索引、轮询、中断判定、恢复摘要 | [work.mjs](../host/lib/work.mjs) |
+| 主 Agent 工具 `worker_hosts/start/send/read/track/update/stop` | [worker-tools.mjs](../host/lib/worker-tools.mjs) |
+| 工具只挂在鲸鱼娘 preset 的 Agent 作用域 | [agent.mjs](../host/agent.mjs)，[cordis.patch.yml](../host/cordis.patch.yml) |
+| 宿主轮询、新结果通知、连接页路由、恢复快照 | [life.mjs](../host/life.mjs) |
+| 连接页与桌面右键「连接 DSH」 | [connections-page.mjs](../host/lib/connections-page.mjs)，[pet.py](../desktop/pet/archive/pet.py) |
+| 主 Agent 行为约束 | [workspace/AGENTS.md](../host/workspace/AGENTS.md) |
 
 ## 关键设计
 

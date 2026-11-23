@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { browserFailure, createBrowserTester, runBrowserTest, validateBrowserAction, verifyUI } from '../plugins/worker/verify-ui.mjs'
-import { inspectDelivery } from '../plugins/worker/quality.mjs'
+import { browserFailure, createBrowserTester, runBrowserTest, validateBrowserAction, verifyUI } from '../host/plugins/worker/verify-ui.mjs'
+import { inspectDelivery } from '../host/plugins/worker/quality.mjs'
 
 const passed = { findings: [], steps: 1, completed: true }
 const tagged = (stage, reason, retryable) => Object.assign(new Error('private raw data'), { browserFailure: { stage, reason, retryable } })

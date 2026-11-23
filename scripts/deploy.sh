@@ -1,6 +1,6 @@
 #!/bin/sh
 # 把 tarball 装进 profile，重启宿主，再探一次她的接口。
-# 桌宠已迁移到 Tauri 客户端的 pet 窗口（client/），本脚本不再管 PyObjC 桌宠。
+# 桌宠已迁移到 Tauri 客户端的 pet 窗口（app/），本脚本不再管 PyObjC 桌宠。
 #
 #   ./scripts/deploy.sh                                   # 装 dist 里最新的包
 #   ./scripts/deploy.sh /abs/path/whale-girl-bot-0.6.5.tgz

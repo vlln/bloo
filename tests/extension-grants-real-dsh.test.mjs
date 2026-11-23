@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ExtensionRegistry } from '../plugins/extensions/index.mjs'
-import { createClaudeWorkerDriver } from '../plugins/worker-claude/index.mjs'
-import { createCodexWorkerDriver } from '../plugins/worker-codex/index.mjs'
+import { ExtensionRegistry } from '../host/plugins/extensions/index.mjs'
+import { createClaudeWorkerDriver } from '../host/plugins/worker-claude/index.mjs'
+import { createCodexWorkerDriver } from '../host/plugins/worker-codex/index.mjs'
 
 async function until(read) {
   const end = Date.now() + 120_000

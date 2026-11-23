@@ -123,7 +123,7 @@
   - 她在运行中途说的话（真实模型大约三次有一次先说一句「我先读一下最近几天的日记。」）不会到他那里，见第 3 节「一次运行只送最后一段回复」。
 - `WHALE_USAGE_SCHEDULES='{"nightly-cleanup":"@every 20s"}'`（或插件配置 `schedules`）只改内置用法的计划，用于部署调整和隔离验证。
 - 回放评测照常装上内置用法；用例里对 `skills` 目录的文件断言只看她自己写的用法，内置的不计入（`scripts/eval.mjs`）。
-- 网页「设置 → 工具 → 定时任务」把全部用法列在一张表里（`client/src/components/settings/UsageList.tsx`，文案在同目录
+- 网页「设置 → 工具 → 定时任务」把全部用法列在一张表里（`app/src/components/settings/UsageList.tsx`，文案在同目录
   `usage-list-text.ts`，中英各一份，跟浏览器语言走）：名称、下次运行时间或触发方式、来源（内置 / 她写的）、状态、当前版本和上次运行。
   没有版本生效的用法（已停用、只有草稿）不显示下次运行时间，写「不会运行」。
   开关就是上面的 `disable` / `enable`，「回滚」只列生效过的版本（`rollbackTo`）。页面只经 Gateway 的
@@ -139,7 +139,7 @@ node --test tests/notes-store.test.mjs tests/skill-store.test.mjs tests/trigger-
 node --test tests/run-replies.test.mjs                                  # 定时运行只送最后一段回复：规则本身
 DEEPSEEK_API_KEY=... node --test tests/triggers-real-dsh.test.mjs      # 真实 DSH：对话登记、批准、定时与事件触发；她写的触发器中途说的话不进 outbox
 node --test tests/usage-builtin.test.mjs                                # 内置用法：安装、停用/回滚、清理规则、权限、Gateway 转发
-(cd client && node --test usages.test.mjs)                              # 设置页的用法列表：两种来源、中英文案、开关与回滚
+(cd app && node --test usages.test.mjs)                              # 设置页的用法列表：两种来源、中英文案、开关与回滚
 DEEPSEEK_API_KEY=... node --test tests/nightly-cleanup-real-dsh.test.mjs   # 真实 DSH：调度器触发夜间清理，清掉种好的过期状态
 DEEPSEEK_API_KEY=... node --test tests/automation-discovery-real-dsh.test.mjs   # 真实 DSH：回顾日记后提议一件、他答应后落成用法；没有反复或提过时不说话；outbox、小窗、日记里只有最后一段
 DEEPSEEK_API_KEY=... node scripts/eval.mjs --case 'grow-*' --runs 3     # 真实 DSH：对话组装用法并归档下一条点子

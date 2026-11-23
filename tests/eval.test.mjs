@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { validateCase, assertReplay, assertFiles, pathGlob, score, subset, glob, visibleReply, dimensions } from '../scripts/eval/core.mjs'
 import { importEvents, redact, writeImports } from '../scripts/eval/import.mjs'
-import { TaskStore } from '../plugins/task/index.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
 import { judgeInput } from '../scripts/eval/judge.mjs'
 
 const sample = () => ({ id: 'unit', dimension: 'routing', source: 'synthetic', setup: {}, input: { kind: 'user', text: '做事' }, stubs: {}, expect: { mustCall: ['work_start'] } })

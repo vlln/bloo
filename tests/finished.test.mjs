@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { deliveryParts, plainSentence, resultView, shortPaths } from '../plugins/task/finished.mjs'
-import { createTaskRecord, updateTaskRecord } from '../protocol/task.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { deliveryParts, plainSentence, resultView, shortPaths } from '../host/plugins/task/finished.mjs'
+import { createTaskRecord, updateTaskRecord } from '../host/protocol/task.mjs'
 
 test('paths are cut down to the file they end in and prose with slashes is left alone', () => {
   assert.equal(shortPaths('看 /home/ubuntu/a/b.md 和 ~/x/y/ 的结果'), '看 b.md 和 y 的结果')

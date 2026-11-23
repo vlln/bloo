@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { pairUrl, RemoteTarget } from '../plugins/worker-dsh/remote.mjs'
+import { pairUrl, RemoteTarget } from '../host/plugins/worker-dsh/remote.mjs'
 import { checkRun, completedChatTurn, promiseWakeReplies, fileSizes, readJson } from './soak-invariants.mjs'
 import { approveWorkloadConfirmation, codeFixture, rejectionText, soakActionDue, soakDuration as duration } from './soak-workload.mjs'
 
@@ -99,7 +99,7 @@ async function prepare(role) {
   if (role === 'main') {
     const modules = join(env.DSH_HOME, 'profiles/web/node_modules')
     await mkdir(modules, { recursive: true })
-    await symlink(root, join(modules, 'whale-girl-bot'))
+    await symlink(join(root, 'host'), join(modules, 'whale-girl-bot'))
   }
   const overlay = [
     { id: 'agent-default-model', config: { provider: 'deepseek-official', model: 'deepseek-chat' } },
@@ -114,7 +114,7 @@ async function prepare(role) {
 }
 async function startHost(role) {
   const env = environment(role)
-  const state = launch(role, 'dsh', ['--profile', 'web', ...(role === 'main' ? ['--patch', join(root, 'cordis.patch.yml')] : []),
+  const state = launch(role, 'dsh', ['--profile', 'web', ...(role === 'main' ? ['--patch', join(root, 'host/cordis.patch.yml')] : []),
     '--patch', join(homes[role], 'overlay.yml'), '--no-open', '--port', String(ports[role])],
   { cwd: join(env.WHALE_HOME, 'workspace'), env })
   const startup = await until(() => {
@@ -130,7 +130,7 @@ async function startHost(role) {
   if (role === 'main') await until(async () => (await readJson(join(env.WHALE_HOME, 'ui.json'), {})).origin)
 }
 async function startGateway() {
-  launch('gateway', process.execPath, [join(root, 'gateway/index.mjs'), '--host', '127.0.0.1', '--port', String(ports.gateway),
+  launch('gateway', process.execPath, [join(root, 'host/gateway/index.mjs'), '--host', '127.0.0.1', '--port', String(ports.gateway),
     '--data-dir', homes.gateway], { cwd: root, env: { ...environment('gateway'), WHALE_GATEWAY_SECRET: secret } })
   gatewayUrl = `http://127.0.0.1:${ports.gateway}`
   await until(() => api('/gateway/work/settings'))

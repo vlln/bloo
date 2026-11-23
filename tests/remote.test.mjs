@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RemoteTarget, connectTarget, pairUrl, saveTargets, loadTargets, sanitizeTarget, unpairTarget } from '../lib/remote.mjs'
+import { RemoteTarget, connectTarget, pairUrl, saveTargets, loadTargets, sanitizeTarget, unpairTarget } from '../host/lib/remote.mjs'
 
 const target = { label: 'mock', origin: 'http://mock.invalid', cookie: 'dsh-auth=fake' }
 const rpc = value => ({ status: 200, json: async () => ({ result: { ok: true, value } }) })

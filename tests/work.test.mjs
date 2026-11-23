@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { WorkStore, pollWork, startWorkPolling, STALL_POLLS, isStalled, needsAttention, readWorkSync } from '../lib/work.mjs'
+import { WorkStore, pollWork, startWorkPolling, STALL_POLLS, isStalled, needsAttention, readWorkSync } from '../host/lib/work.mjs'
 
 const fixture = async () => new WorkStore(await mkdtemp(join(tmpdir(), 'wg-work-test-')))
 test('index survives restart; observation and acknowledgement are distinct', async () => {

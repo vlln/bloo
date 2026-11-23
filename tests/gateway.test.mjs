@@ -11,22 +11,22 @@ import {
   degradeEnvelopeForChannel,
   extractPlainText,
   normalizeChannelCapabilities,
-} from '../protocol/envelope.mjs'
-import { GatewayOutbox } from '../gateway/outbox.mjs'
-import { createGateway } from '../gateway/index.mjs'
+} from '../host/protocol/envelope.mjs'
+import { GatewayOutbox } from '../host/gateway/outbox.mjs'
+import { createGateway } from '../host/gateway/index.mjs'
 import {
   createTaskRecord,
   updateTaskRecord,
   ISSUE_STATUS,
   TASK_STATUS,
-} from '../protocol/task.mjs'
-import { createDiscoveryBridge } from '../gateway/bridges.mjs'
+} from '../host/protocol/task.mjs'
+import { createDiscoveryBridge } from '../host/gateway/bridges.mjs'
 import {
   createDesktopClientAdapter,
   registerDesktopChannels,
-} from '../gateway/adapters/client-desktop.mjs'
-import { createWebClientAdapter } from '../gateway/adapters/client-web.mjs'
-import { createImChannelAdapter } from '../gateway/adapters/channel-im.mjs'
+} from '../host/gateway/adapters/client-desktop.mjs'
+import { createWebClientAdapter } from '../host/gateway/adapters/client-web.mjs'
+import { createImChannelAdapter } from '../host/gateway/adapters/channel-im.mjs'
 
 test('Web adapter bounds its live delivery history without dropping delivery callbacks', async () => {
   const calls = [], web = createWebClientAdapter({ maxRecords: 3, onDeliver: item => calls.push(item.id) })
@@ -316,7 +316,7 @@ test('gateway/* and plugins/* maintain strict architectural boundaries and subpa
   }
 
   // gateway/ must not depend on @deepseek-ai/* or plugins/*
-  const gwFiles = await listMjs(new URL('../gateway/', import.meta.url))
+  const gwFiles = await listMjs(new URL('../host/gateway/', import.meta.url))
   const importRe = /(?:from|import)\s*\(?['"]([^'"]+)['"]\)?/g
   for (const fileUrl of gwFiles) {
     const src = await readFile(fileUrl, 'utf8')
@@ -466,7 +466,7 @@ test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves 
 
   const child = spawn(
     process.execPath,
-    ['gateway/index.mjs', '--port', '0', '--data-dir', dir, '--secret', 'cli-sec-9'],
+    ['host/gateway/index.mjs', '--port', '0', '--data-dir', dir, '--secret', 'cli-sec-9'],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   )
   try {

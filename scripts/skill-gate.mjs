@@ -8,9 +8,9 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SkillStore } from '../protocol/skills.mjs'
-import { NotesStore } from '../protocol/notes.mjs'
-import { notesRoot } from '../protocol/home.mjs'
+import { SkillStore } from '../host/protocol/skills.mjs'
+import { NotesStore } from '../host/protocol/notes.mjs'
+import { notesRoot } from '../host/protocol/home.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const exec = promisify(execFile)

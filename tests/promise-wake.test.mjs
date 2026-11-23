@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { startPromiseWakes } from '../lib/promise-wake.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { startPromiseWakes } from '../host/lib/promise-wake.mjs'
 
 const base = Date.parse('2026-11-19T12:00:00Z')
 const at = (offset) => new Date(base + offset).toISOString()

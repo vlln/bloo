@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createGateway } from '../gateway/index.mjs'
-import { registerDesktopChannels } from '../gateway/adapters/client-desktop.mjs'
+import { createGateway } from '../host/gateway/index.mjs'
+import { registerDesktopChannels } from '../host/gateway/adapters/client-desktop.mjs'
 
 test('desktop registration is offline; streams track multiple clients and legacy polls expire', async (t) => {
   let clock = Date.now()

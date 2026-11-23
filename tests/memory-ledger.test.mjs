@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MemoryService } from '../plugins/memory/index.mjs'
-import { createWorkspaceMemoryProvider } from '../plugins/memory-workspace/index.mjs'
-import { prepareMemoryChange } from '../protocol/memory.mjs'
-import { normalizeArtifactRefs } from '../protocol/task.mjs'
-import { WorkerRegistry } from '../plugins/worker/registry.mjs'
-import { WorkStore } from '../plugins/worker/store.mjs'
+import { MemoryService } from '../host/plugins/memory/index.mjs'
+import { createWorkspaceMemoryProvider } from '../host/plugins/memory-workspace/index.mjs'
+import { prepareMemoryChange } from '../host/protocol/memory.mjs'
+import { normalizeArtifactRefs } from '../host/protocol/task.mjs'
+import { WorkerRegistry } from '../host/plugins/worker/registry.mjs'
+import { WorkStore } from '../host/plugins/worker/store.mjs'
 
 const user = { kind: 'user_said', ref: 'web:memory' }
 const agent = { kind: 'agent_inferred', sessionId: 'room', ref: 'call-42' }

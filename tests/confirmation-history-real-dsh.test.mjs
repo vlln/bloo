@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ExtensionRegistry } from '../plugins/extensions/index.mjs'
-import { RemoteTarget } from '../plugins/worker-dsh/remote.mjs'
+import { ExtensionRegistry } from '../host/plugins/extensions/index.mjs'
+import { RemoteTarget } from '../host/plugins/worker-dsh/remote.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const tools = ['capability_register', 'trigger_register', 'worker_driver_register', 'extension_revoke', 'extension_list', 'extension_remove']
@@ -41,7 +41,7 @@ test('stock whale preset raises grants from chat; approved, rejected and lapsed 
   await once(spawn('dsh', ['--profile', 'web', '--dump-config'], { cwd: root, env, stdio: 'ignore' }), 'exit')
   const modules = join(env.DSH_HOME, 'profiles/web/node_modules')
   await mkdir(modules, { recursive: true })
-  await symlink(root, join(modules, 'whale-girl-bot'))
+  await symlink(join(root, 'host'), join(modules, 'whale-girl-bot'))
 
   let child
   const stop = async () => {
@@ -54,7 +54,7 @@ test('stock whale preset raises grants from chat; approved, rejected and lapsed 
   const start = async () => {
     await rm(join(home, 'ui.json'), { force: true })
     let output = ''
-    child = spawn('dsh', ['--profile', 'web', '--patch', join(root, 'cordis.patch.yml'), '--patch', overlay, '--no-open', '--port', '0'],
+    child = spawn('dsh', ['--profile', 'web', '--patch', join(root, 'host/cordis.patch.yml'), '--patch', overlay, '--no-open', '--port', '0'],
       { cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'] })
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { output += chunk })

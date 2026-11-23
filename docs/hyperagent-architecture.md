@@ -8,13 +8,13 @@
 > - 产品方向与原则见 [产品基准](product-baseline.md)
 > - 分层差异参照见 [架构对照表](architecture-comparison.md)
 > - 当前 v0.7.0 代码现状见 [工程职责地图](project-layout.md) 与 [Worker 闭环记录](worker-loop-plan.md)
-> - 通道基础模型沿用并扩展 [通道设计](../DESIGN-CHANNELS.md)
+> - 通道基础模型沿用并扩展 [通道设计](history/DESIGN-CHANNELS.md)
 
 ---
 
 ## 1. 设计背景与阅读边界
 
-当前 v0.7.0 实现把 DSH 宿主视为不可修改的黑盒，将房间会话管理、定时唤醒（`[wg]` 标记消息）、记忆合并、工作索引轮询（`lib/work.mjs`）、远端 DSH 配对（`lib/remote.mjs`）以及桌面 `/whale/*` 接口和 `outbox.jsonl` 全部耦合在 [life.mjs](../life.mjs) 与单一插件中。这种“宿主外挂单文件”的写法导致：
+当前 v0.7.0 实现把 DSH 宿主视为不可修改的黑盒，将房间会话管理、定时唤醒（`[wg]` 标记消息）、记忆合并、工作索引轮询（`lib/work.mjs`）、远端 DSH 配对（`lib/remote.mjs`）以及桌面 `/whale/*` 接口和 `outbox.jsonl` 全部耦合在 [life.mjs](../host/life.mjs) 与单一插件中。这种“宿主外挂单文件”的写法导致：
 
 1. **状态与会话倒挂**：Session 被当成一等公民，Agent 级工作状态与事实同步只能靠外挂 JSON 补丁维系。
 2. **协作能力受限**：Worker 只能对接同类 DSH 宿主且依赖轮询，无法低成本扩展 Claude Code、Codex、OpenJiuwen 等异构 Agent。
@@ -149,7 +149,7 @@ export interface InboundEnvelope {
 
 #### 出站信封 `OutboundEnvelope` 与通道能力协商
 
-沿用并细化 [通道设计](../DESIGN-CHANNELS.md) 的模型，主助手与 Worker 的对外输出统一通过 `OutboundEnvelope` 交给 Gateway 投递：
+沿用并细化 [通道设计](history/DESIGN-CHANNELS.md) 的模型，主助手与 Worker 的对外输出统一通过 `OutboundEnvelope` 交给 Gateway 投递：
 
 ```ts
 export type MessageForm = 'line' | 'card' | 'question' | 'digest';
@@ -201,7 +201,7 @@ export interface ChannelAdapter {
   2. **主动消息降级链**：后台主动冒泡或 Worker 汇报时，Gateway 检查全局安静时段（Quiet Hours）和通道在线状态，按配置链（如 `desktop:pet → im → web`）自动降级（例如 `question` 在不支持交互的通道自动降级为 `line` + 选项文本或详情链接），并记录同一个 `envelope.id` 防止重复投递。
   3. **旁路流转发**：当客户端订阅某个 `workerId` 的实时进展时，Gateway 直接转发对应 `Worker` 的状态流，不经过 HyperAgent。
 - **第一批 Gateway 插件**：
-  - `client-desktop`：向 `desktop/` 客户端提供 WebSocket 长连接与 HTTP 端点（替代原 [life.mjs](../life.mjs) 中的 `/whale/*` 路由）。
+  - `client-desktop`：向 `desktop/` 客户端提供 WebSocket 长连接与 HTTP 端点（替代原 [life.mjs](../host/life.mjs) 中的 `/whale/*` 路由）。
   - `client-web`：提供 Web 控制台接口与会话/任务状态投影。
   - `channel-im`：对接 `dsh-im`（Telegram、飞书等渠道），完成外部消息与 `InboundEnvelope / OutboundEnvelope` 的双向映射。
 
@@ -459,7 +459,7 @@ whale-girl-bot/
 }
 ```
 
-在 [cordis.patch.yml](../cordis.patch.yml) 中，可以像装配原生 `@deepseek-ai/dsh-tool-*` 一样按需启用、替换或裁剪单个插件；其中调度抽象与默认全局能力留在宿主作用域，而 `task_*` 等编排工具仅挂载在 `whale` preset 的 Agent 作用域内，避免泄露给普通 Worker Session：
+在 [cordis.patch.yml](../host/cordis.patch.yml) 中，可以像装配原生 `@deepseek-ai/dsh-tool-*` 一样按需启用、替换或裁剪单个插件；其中调度抽象与默认全局能力留在宿主作用域，而 `task_*` 等编排工具仅挂载在 `whale` preset 的 Agent 作用域内，避免泄露给普通 Worker Session：
 
 ```yaml
 - insert:
@@ -501,21 +501,21 @@ whale-girl-bot/
 演进按 **“先立插件内核契约 → 再拆解单文件生命周期 → 最后剥离独立 Gateway”** 三步推进，每一步都可以独立完成隔离测试，避免一次性推倒重来失控：
 
 ### Step 1：抽出 `dsh-plugin-worker` 抽象层与多 Worker 驱动插件
-- **替换对象**：原 [lib/work.mjs](../lib/work.mjs)、[lib/remote.mjs](../lib/remote.mjs)、[lib/worker-tools.mjs](../lib/worker-tools.mjs) 与 [agent.mjs](../agent.mjs)。
+- **替换对象**：原 [lib/work.mjs](../host/lib/work.mjs)、[lib/remote.mjs](../host/lib/remote.mjs)、[lib/worker-tools.mjs](../host/lib/worker-tools.mjs) 与 [agent.mjs](../host/agent.mjs)。
 - **目标交付**：
   1. 建立 `protocol/task.mjs` 与 `plugins/worker/`（提供 `ctx.workers` 服务、Task 状态机与 `task_*` 统一工具）。
   2. 将 `lib/remote.mjs` 重构为第一个驱动插件 `plugins/worker-dsh/`（保留双游标与崩溃恢复语义）。
   3. 新增 `plugins/worker-claude/` 与 `plugins/worker-codex/` 驱动，验证异构 Worker 可通过纯插件方式扩展，无需修改 `plugins/worker/` 与上层提示词。
 
 ### Step 2：将 `life.mjs` 拆解为 `memory`、`persistent-agent` 与 `persona-whale` 插件
-- **替换对象**：原 [life.mjs](../life.mjs)（2000+ 行单文件）与 [lib/pack.mjs](../lib/pack.mjs)。
+- **替换对象**：原 [life.mjs](../host/life.mjs)（2000+ 行单文件）与 [lib/pack.mjs](../host/lib/pack.mjs)。
 - **目标交付**：
   1. 记忆文件读写、快照生成与夜间合并迁入 `plugins/memory/` + `plugins/memory-workspace/`。
   2. 内部主会话托管、压缩恢复重建、定时唤醒与 Worker 事件通知路由迁入 `plugins/persistent-agent/`，并将后台检查迁入 Sessionless 通道。
   3. 鲸鱼娘人设、语言与桌面动作映射收拢为薄薄的 `plugins/persona-whale/`。
 
 ### Step 3：抽出独立的轻量级 `gateway` 进程与多 Channel / Client 接入
-- **替换对象**：原 [life.mjs](../life.mjs) 中的 `/whale/*` HTTP 路由、`outbox.jsonl` 消费逻辑、以及 [lib/client.js](../lib/client.js)。
+- **替换对象**：原 [life.mjs](../host/life.mjs) 中的 `/whale/*` HTTP 路由、`outbox.jsonl` 消费逻辑、以及 [lib/client.js](../host/lib/client.js)。
 - **目标交付**：
   1. 建立 `protocol/envelope.mjs`、独立的轻量 `gateway/` 服务进程与 `InboundEnvelope / OutboundEnvelope` 协议。
   2. 实现 `client-desktop`、`client-web` 与 `channel-im`（对接 `dsh-im`）适配器，验证“桌面说话回桌面、IM 说话回 IM、主动通知按降级链投递”。
@@ -527,11 +527,11 @@ whale-girl-bot/
 
 | 阶段 | 已落地模块 | 隔离验证状态 | 尚待后续验收 |
 |---|---|---|---|
-| **Step 1** | [protocol/task.mjs](../protocol/task.mjs)、[protocol/cli-driver.mjs](../protocol/cli-driver.mjs)、[plugins/worker/](../plugins/worker/index.mjs)、[plugins/worker-dsh/](../plugins/worker-dsh/index.mjs)、[plugins/worker-claude/](../plugins/worker-claude/index.mjs)、[plugins/worker-codex/](../plugins/worker-codex/index.mjs) | [tests/worker-plugins.test.mjs](../tests/worker-plugins.test.mjs) 已通过隔离单测（mock Cordis 宿主、scripted CLI runner、`claude`/`codex` MCP 能力翻译）与跨插件零相对导入审计 | 真实 DSH 宿主 + 真实 Claude/Codex CLI 联调 |
-| **Step 2** | [plugins/memory/](../plugins/memory/index.mjs)（含 [agent.mjs](../plugins/memory/agent.mjs)）、[plugins/memory-workspace/](../plugins/memory-workspace/index.mjs)（含 [pack.mjs](../plugins/memory-workspace/pack.mjs)）、[plugins/persona-whale/](../plugins/persona-whale/index.mjs)、[plugins/persistent-agent/](../plugins/persistent-agent/index.mjs)；[life.mjs](../life.mjs) 已抽离重复实现并补齐 `/whale/hyperagent/inbound` 与 `/whale/workers/:id/*` 桥接路由 | [tests/memory-persistent.test.mjs](../tests/memory-persistent.test.mjs) 已完成工作事实、偏好/经历检索、夜间 Sessionless Dreaming、静音/动作槽位、压缩重建、Worker 阻塞回传与无 `[wg]` Sessionless 检查单测；隔离 `DSH_HOME` 下实机宿主启动零警告激活全部插件 | 在隔离 `DSH_HOME` / `WHALE_HOME` 完成完整真实模型长程对话与真窗口交互回归 |
-| **Step 3** | [protocol/envelope.mjs](../protocol/envelope.mjs)、[gateway/outbox.mjs](../gateway/outbox.mjs)、[gateway/index.mjs](../gateway/index.mjs)（含 CLI 默认桌面/Web 通道、`/gateway/cron`、`/gateway/events`、`/gateway/tasks/progress`）、[gateway/bridges.mjs](../gateway/bridges.mjs)（`createDiscoveryBridge`）、[gateway/adapters/client-desktop.mjs](../gateway/adapters/client-desktop.mjs)、[gateway/adapters/client-web.mjs](../gateway/adapters/client-web.mjs)、[gateway/adapters/channel-im.mjs](../gateway/adapters/channel-im.mjs)；[desktop/pet/pet.py](../desktop/pet/pet.py) 已支持 `WHALE_GATEWAY_URL`/`gateway.json`、`WHALE_HOME` 回退与本地回环绕过代理 | [tests/gateway.test.mjs](../tests/gateway.test.mjs) 已完成能力降级、全局幂等去重、安静时段门控、双路径路由、Cron/E2A/进度回传、`ui.json` 自动桥接、独立 CLI 子进程启停与跨层零越界导入审计 | `dsh-im` 真实群聊/私聊联调与 Trigger 自动调度 Runner |
-| **Task 与自扩展** | [plugins/task/](../plugins/task/index.mjs)（Issue/PR 模型，支持可选 `workspaceDir`、`requiredCapabilities`、`runIds`、`handoffSummary` 与 [agent.mjs](../plugins/task/agent.mjs) 工具）、[protocol/extension.mjs](../protocol/extension.mjs)、[plugins/extensions/](../plugins/extensions/index.mjs)（含 [agent.mjs](../plugins/extensions/agent.mjs)：`capability_register` / `trigger_register` / `worker_driver_register`） | [tests/worker-plugins.test.mjs](../tests/worker-plugins.test.mjs) 已完成 Task 与多 Worker `runIds` 接力、`workspaceDir` 继承、能力简报注入及 `52/52` 全量单测；隔离 `dsh --dump-config` 合并无诊断 | 按需补充 `broker` 远端能力代理与 Trigger 自动调度器 |
-| **组 D 扩展** | [plugins/swarm/](../plugins/swarm/index.mjs)（含 [agent.mjs](../plugins/swarm/agent.mjs)）、[plugins/rsi/](../plugins/rsi/index.mjs)（含 [agent.mjs](../plugins/rsi/agent.mjs)，按用户要求暂保持接口搁置） | [tests/swarm-rsi.test.mjs](../tests/swarm-rsi.test.mjs) 已完成异构 Worker 顺序流水线（`codex -> claude`）、并行 `fanOut`、候选改进与长期记忆回写单测 | 结合真实模型与真实任务轨迹做端到端评估 |
+| **Step 1** | [protocol/task.mjs](../host/protocol/task.mjs)、[protocol/cli-driver.mjs](../host/protocol/cli-driver.mjs)、[plugins/worker/](../host/plugins/worker/index.mjs)、[plugins/worker-dsh/](../host/plugins/worker-dsh/index.mjs)、[plugins/worker-claude/](../host/plugins/worker-claude/index.mjs)、[plugins/worker-codex/](../host/plugins/worker-codex/index.mjs) | [tests/worker-plugins.test.mjs](../tests/worker-plugins.test.mjs) 已通过隔离单测（mock Cordis 宿主、scripted CLI runner、`claude`/`codex` MCP 能力翻译）与跨插件零相对导入审计 | 真实 DSH 宿主 + 真实 Claude/Codex CLI 联调 |
+| **Step 2** | [plugins/memory/](../host/plugins/memory/index.mjs)（含 [agent.mjs](../host/plugins/memory/agent.mjs)）、[plugins/memory-workspace/](../host/plugins/memory-workspace/index.mjs)（含 [pack.mjs](../host/plugins/memory-workspace/pack.mjs)）、[plugins/persona-whale/](../host/plugins/persona-whale/index.mjs)、[plugins/persistent-agent/](../host/plugins/persistent-agent/index.mjs)；[life.mjs](../host/life.mjs) 已抽离重复实现并补齐 `/whale/hyperagent/inbound` 与 `/whale/workers/:id/*` 桥接路由 | [tests/memory-persistent.test.mjs](../tests/memory-persistent.test.mjs) 已完成工作事实、偏好/经历检索、夜间 Sessionless Dreaming、静音/动作槽位、压缩重建、Worker 阻塞回传与无 `[wg]` Sessionless 检查单测；隔离 `DSH_HOME` 下实机宿主启动零警告激活全部插件 | 在隔离 `DSH_HOME` / `WHALE_HOME` 完成完整真实模型长程对话与真窗口交互回归 |
+| **Step 3** | [protocol/envelope.mjs](../host/protocol/envelope.mjs)、[gateway/outbox.mjs](../host/gateway/outbox.mjs)、[gateway/index.mjs](../host/gateway/index.mjs)（含 CLI 默认桌面/Web 通道、`/gateway/cron`、`/gateway/events`、`/gateway/tasks/progress`）、[gateway/bridges.mjs](../host/gateway/bridges.mjs)（`createDiscoveryBridge`）、[gateway/adapters/client-desktop.mjs](../host/gateway/adapters/client-desktop.mjs)、[gateway/adapters/client-web.mjs](../host/gateway/adapters/client-web.mjs)、[gateway/adapters/channel-im.mjs](../host/gateway/adapters/channel-im.mjs)；[desktop/pet/pet.py](../desktop/pet/archive/pet.py) 已支持 `WHALE_GATEWAY_URL`/`gateway.json`、`WHALE_HOME` 回退与本地回环绕过代理 | [tests/gateway.test.mjs](../tests/gateway.test.mjs) 已完成能力降级、全局幂等去重、安静时段门控、双路径路由、Cron/E2A/进度回传、`ui.json` 自动桥接、独立 CLI 子进程启停与跨层零越界导入审计 | `dsh-im` 真实群聊/私聊联调与 Trigger 自动调度 Runner |
+| **Task 与自扩展** | [plugins/task/](../host/plugins/task/index.mjs)（Issue/PR 模型，支持可选 `workspaceDir`、`requiredCapabilities`、`runIds`、`handoffSummary` 与 [agent.mjs](../host/plugins/task/agent.mjs) 工具）、[protocol/extension.mjs](../host/protocol/extension.mjs)、[plugins/extensions/](../host/plugins/extensions/index.mjs)（含 [agent.mjs](../host/plugins/extensions/agent.mjs)：`capability_register` / `trigger_register` / `worker_driver_register`） | [tests/worker-plugins.test.mjs](../tests/worker-plugins.test.mjs) 已完成 Task 与多 Worker `runIds` 接力、`workspaceDir` 继承、能力简报注入及 `52/52` 全量单测；隔离 `dsh --dump-config` 合并无诊断 | 按需补充 `broker` 远端能力代理与 Trigger 自动调度器 |
+| **组 D 扩展** | [plugins/swarm/](../host/plugins/swarm/index.mjs)（含 [agent.mjs](../host/plugins/swarm/agent.mjs)）、[plugins/rsi/](../host/plugins/rsi/index.mjs)（含 [agent.mjs](../host/plugins/rsi/agent.mjs)，按用户要求暂保持接口搁置） | [tests/swarm-rsi.test.mjs](../tests/swarm-rsi.test.mjs) 已完成异构 Worker 顺序流水线（`codex -> claude`）、并行 `fanOut`、候选改进与长期记忆回写单测 | 结合真实模型与真实任务轨迹做端到端评估 |
 
 ---
 

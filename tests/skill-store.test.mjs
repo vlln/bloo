@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SkillStore, renderSkillsSection, validateSkillDraft, SKILL_LIMITS } from '../protocol/skills.mjs'
-import { registerSkillTool } from '../plugins/skills/agent.mjs'
-import { apply as applySkills, SKILLS_SECTION } from '../plugins/skills/index.mjs'
+import { SkillStore, renderSkillsSection, validateSkillDraft, SKILL_LIMITS } from '../host/protocol/skills.mjs'
+import { registerSkillTool } from '../host/plugins/skills/agent.mjs'
+import { apply as applySkills, SKILLS_SECTION } from '../host/plugins/skills/index.mjs'
 
 const cases = [1, 2, 3].map((n) => ({ input: `输入 ${n}`, expect: `期望 ${n}` }))
 const draft = (extra = {}) => ({ id: 'idea-filing', name: '点子归档', when: '他随口说了个点子', how: 'note append 到项目笔记', writes: 'Projects/<项目>.md', cases, ...extra })

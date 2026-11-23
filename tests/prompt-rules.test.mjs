@@ -4,15 +4,16 @@ import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { renderBootstrap, syncPack, seedWorkspace, refreshRules, estimateTokens, TOTAL_BUDGET } from '../plugins/memory-workspace/index.mjs'
-import { apply as applyPersistent, PersistentAgentService } from '../plugins/persistent-agent/index.mjs'
-import { TaskStore } from '../plugins/task/index.mjs'
+import { renderBootstrap, syncPack, seedWorkspace, refreshRules, estimateTokens, TOTAL_BUDGET } from '../host/plugins/memory-workspace/index.mjs'
+import { apply as applyPersistent, PersistentAgentService } from '../host/plugins/persistent-agent/index.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const pkgRoot = join(root, 'host')
 async function home(t) {
   const workspace = await mkdtemp(join(tmpdir(), 'whale-rules-'))
   t.after(() => rm(workspace, { recursive: true, force: true }))
-  await syncPack({ packageRoot: root, workspace })
+  await syncPack({ packageRoot: pkgRoot, workspace })
   return workspace
 }
 
@@ -49,7 +50,7 @@ test('bootstrap orders persona, unique decision rules, high memories and open ta
 })
 
 test('rejected-worker replay uses the current product wake instruction without relaxing assertions', async () => {
-  const source = await readFile(join(root, 'life.mjs'), 'utf8')
+  const source = await readFile(join(pkgRoot, 'life.mjs'), 'utf8')
   const header = source.match(/const text = `\$\{WAKE_MARK\}(.+?)\\n\$\{await workStore\.context/)[1]
   const fixture = JSON.parse(await readFile(join(root, 'evals/cases/quality-rejected-worker-wake.json'), 'utf8'))
   const replayHeader = fixture.input.text.split('\n')[0]
@@ -158,7 +159,7 @@ test('factory pack update preserves edits; reduced workspace seed replaces old r
   const identity = join(workspace, 'IDENTITY.md')
   await writeFile(identity, '自定义身份')
   await writeFile(join(workspace, 'pack.lock.json'), JSON.stringify({ 'IDENTITY.md': { sha: 'old' } }))
-  await syncPack({ packageRoot: root, workspace })
+  await syncPack({ packageRoot: pkgRoot, workspace })
   assert.equal(await readFile(identity, 'utf8'), '自定义身份')
   assert.match(await readFile(identity + '.new', 'utf8'), /name: 小肥鱼/)
   await seedWorkspace(workspace)
@@ -187,7 +188,7 @@ test('one owner mounts once, refreshes tasks each step, supports preset switch a
     memory, tasks, on(name, fn) { listeners.set(name, fn) }, provide() {},
   }, { dataDir: workspace })
   // life has other lifecycle duties but must never register a competing section.
-  const life = await readFile(join(root, 'life.mjs'), 'utf8')
+  const life = await readFile(join(pkgRoot, 'life.mjs'), 'utf8')
   assert.doesNotMatch(life, /systemPrompt\.section|name: 'whale-girl:workspace'/)
   const agent = { ctx: scoped, session: { header: { id: 'whale-room', agentPreset: 'whale' } } }
   await listeners.get('agent/created')({ agent })

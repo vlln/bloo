@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { workReviewFeedback } from '../protocol/task.mjs'
-import { WorkStore, pollWork } from '../plugins/worker/store.mjs'
-import { WorkerRegistry } from '../plugins/worker/registry.mjs'
-import { registerMainTools } from '../plugins/worker/tools.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { workReviewFeedback } from '../host/protocol/task.mjs'
+import { WorkStore, pollWork } from '../host/plugins/worker/store.mjs'
+import { WorkerRegistry } from '../host/plugins/worker/registry.mjs'
+import { registerMainTools } from '../host/plugins/worker/tools.mjs'
 
 async function fixture(t, maxConcurrent = 6) {
   const home = await mkdtemp(join(tmpdir(), 'wg-review-cycle-'))

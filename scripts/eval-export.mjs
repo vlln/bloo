@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import { resolve, dirname, relative, isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { RemoteTarget } from '../plugins/worker-dsh/remote.mjs'
+import { RemoteTarget } from '../host/plugins/worker-dsh/remote.mjs'
 
 const { values } = parseArgs({ options: { 'startup-file': { type: 'string' }, session: { type: 'string' }, out: { type: 'string' } } })
 if (!values['startup-file'] || !values.session) throw new Error('--startup-file <private-url.txt> --session <main-room-id> required')

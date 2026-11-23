@@ -1,0 +1,61 @@
+{
+  "name": "whale-girl-bot",
+  "version": "0.7.2",
+  "private": true,
+  "type": "module",
+  "description": "Whale Girl: a pet-like personal assistant mode for DeepSeek Harness.",
+  "icon": "./icon.svg",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./agent": "./agent.mjs",
+    "./client": "./lib/client.js",
+    "./gateway": "./gateway/index.mjs",
+    "./gateway/*": "./gateway/*.mjs",
+    "./protocol/*": "./protocol/*.mjs",
+    "./plugins/*": "./plugins/*/index.mjs",
+    "./plugins/worker/agent": "./plugins/worker/agent.mjs",
+    "./plugins/task/agent": "./plugins/task/agent.mjs",
+    "./plugins/extensions/agent": "./plugins/extensions/agent.mjs",
+    "./plugins/notes/agent": "./plugins/notes/agent.mjs",
+    "./plugins/skills/agent": "./plugins/skills/agent.mjs",
+    "./plugins/usages/agent": "./plugins/usages/agent.mjs",
+    "./plugins/memory/agent": "./plugins/memory/agent.mjs",
+    "./plugins/swarm/agent": "./plugins/swarm/agent.mjs",
+    "./plugins/rsi/agent": "./plugins/rsi/agent.mjs",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "agent.mjs",
+    "life.mjs",
+    "protocol",
+    "plugins",
+    "gateway",
+    "lib",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "locale/*.json",
+    "package.json",
+    "workspace/*.md",
+    "personas",
+    "skills"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "optionalDependencies": {
+    "@larksuiteoapi/node-sdk": "1.76.0"
+  },
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  }
+}

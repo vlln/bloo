@@ -5,11 +5,11 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, writeFile, appendFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as life from '../life.mjs'
-import { createDiscoveryBridge } from '../gateway/bridges.mjs'
-import { createGateway } from '../gateway/index.mjs'
-import { GatewayOutbox } from '../gateway/outbox.mjs'
-import { createWebClientAdapter } from '../gateway/adapters/client-web.mjs'
+import * as life from '../host/life.mjs'
+import { createDiscoveryBridge } from '../host/gateway/bridges.mjs'
+import { createGateway } from '../host/gateway/index.mjs'
+import { GatewayOutbox } from '../host/gateway/outbox.mjs'
+import { createWebClientAdapter } from '../host/gateway/adapters/client-web.mjs'
 
 async function homeFor(t) {
   const home = await mkdtemp(join(tmpdir(), 'whale-plain-replies-'))

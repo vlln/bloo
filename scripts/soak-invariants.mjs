@@ -2,8 +2,8 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { isQuietHours } from '../protocol/envelope.mjs'
-import { failureKey } from '../protocol/delivery-failure.mjs'
+import { isQuietHours } from '../host/protocol/envelope.mjs'
+import { failureKey } from '../host/protocol/delivery-failure.mjs'
 
 export function reminderDueOutsideQuietHours(dueAt, config = {}) {
   const date = new Date(dueAt)

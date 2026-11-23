@@ -10,12 +10,12 @@
 
 ## 安装
 
-**产品形态是桌面应用「鲸鱼娘.app」**（`client/` 下的 Tauri 壳）：首次打开自动建独立的
+**产品形态是桌面应用「鲸鱼娘.app」**（`app/` 下的 Tauri 壳）：首次打开自动建独立的
 `DSH_HOME`（`~/Library/Application Support/whale-girl`，不动你日常的 `~/.dsh`），
 安装内嵌插件、拉起宿主与 Gateway；工作面板密钥自动注入，不需要手输。
 前提只有两条：装了 `dsh` CLI（`npm install -g @deepseek-ai/dsh`，首次启动界面会给出指引）
 和 Node.js。构建与分发见[客户端设计](docs/client-design.md)；发布脚本 `scripts/build-app.sh`
-打出的 `.app` 在 `client/src-tauri/target/release/bundle/macos/`，未签名时分发走
+打出的 `.app` 在 `app/src-tauri/target/release/bundle/macos/`，未签名时分发走
 「右键 → 打开」或公证。
 
 下面是手动安装路径（开发/进阶）：独立 profile，装完不动你日常用的 `web` profile：
@@ -27,7 +27,7 @@ dsh --profile whale-day --port 0
 ```
 
 - 第一条只建 profile（从 `web` 模板复制），不启动任何东西；第二条把包装进去；第三条启动，终端会打印带 token 的地址。
-- 宿主内容目录按 `dataDir` → `WHALE_HOME` → 已存在的旧内容目录 → 新默认内容家的顺序选择，见[路径解析](life.mjs#L36-L43)与[初始化](life.mjs#L508-L510)。`workspace/` 存人格和记忆，`outbox.jsonl` 存出站消息。实际部署位置只记在本机覆盖，不在此硬编码。
+- 宿主内容目录按 `dataDir` → `WHALE_HOME` → 已存在的旧内容目录 → 新默认内容家的顺序选择，见[路径解析](host/life.mjs#L36-L43)与[初始化](host/life.mjs#L508-L510)。`host/workspace/` 存人格和记忆，`outbox.jsonl` 存出站消息。实际部署位置只记在本机覆盖，不在此硬编码。
 - 同版本重装可能保留旧代码，命令成功不能证明生效；发布与版本调整须另行授权，并核对实际安装内容。
 - 本地目录安装（`add .`）使用 `link:`；导入宿主 SDK 时须先配置开发依赖链接，方法见[工程规则](AGENTS.md)。tarball / git 源在 profile 树内解析；不要为文档整理重装真实 profile。
 - 上述命令是安装示例，不是验证授权；在本机执行前先读工程规则与本机覆盖，不能直接用于现有部署。
@@ -37,7 +37,7 @@ dsh --profile whale-day --port 0
 桌角那只是 Tauri 客户端的 `pet` 窗口（WebGL 身体），随 app 一起出现，可在托盘菜单显示 / 隐藏。
 旧的 PyObjC 桌宠已退役，源码与分层素材留在 `desktop/pet/` 作档案，见[其说明](desktop/pet/README.md)。
 
-- 点她 = 展开原生桌面对话面板；右键「打开对话」进入网页房间，见[客户端实现](client/src/components/pet/PetSurfaceApp.tsx)。
+- 点她 = 展开原生桌面对话面板；右键「打开对话」进入网页房间，见[客户端实现](app/src/components/pet/PetSurfaceApp.tsx)。
 - 她说话时头顶冒气泡（最多两行 + 半句来源），气泡里能直接回一句（回车发送，Esc 关掉）。
 - 右键是唯一的菜单：打开对话 / 她记得的 / 今天别说话 / 开机自动出现 / 退出。
 - 她没起来时变灰，点一下就试着把她叫起来；起没起来只体现在灰不灰，不弹任何技术提示。
@@ -97,10 +97,10 @@ dsh --profile whale-day --port 0
 |---|---|
 | 独立模式 + 稳定人格 | ✅ |
 | 文件 / shell / 后台 / 定时 / 提问 / 子会话 | ✅ 来自 DSH 官方插件行 |
-| 生命周期基础（定时检查、通知窗口、记忆合并） | 已有机制，见 [life.mjs](life.mjs)；不等于任务闭环已验收 |
+| 生命周期基础（定时检查、通知窗口、记忆合并） | 已有机制，见 [life.mjs](host/life.mjs)；不等于任务闭环已验收 |
 | 长期记忆（`IDENTITY/SOUL/USER/MEMORY/DREAMS` + 按天材料） | ✅ 文件式，注入时冻结 |
 | 盯事（`NOTES.md`，变化才说） | ✅ |
-| 出站协议 `outbox.jsonl` + 桌面气泡 | ✅ 桌宠前台在 `client/`（Tauri pet 窗口） |
+| 出站协议 `outbox.jsonl` + 桌面气泡 | ✅ 桌宠前台在 `app/`（Tauri pet 窗口） |
 | 多渠道 | 飞书任务频道可选；Slack / 微信尚未接入 |
 
 ## 兼容性
@@ -115,7 +115,7 @@ dsh --profile whale-day --port 0
 - 只在 macOS / Linux 上验证过 shell 行；Windows 需要把 `tool-bash` 换成 `tool-pwsh`。
 - 人格写在 `workspace/IDENTITY.md` + preset 一句话指针里；改 `config.id` 等于换身份，已有会话会拒绝恢复。
 - 定时检查跑在后台，你关掉窗口她也继续；进程不在时她只是变灰，点一下就能叫回来。
-- DSH 宿主、调度器和 Worker 的配置仍走宿主；插件 profile 配置走 `cordis.patch.yml`。
+- DSH 宿主、调度器和 Worker 的配置仍走宿主；插件 profile 配置走 `host/cordis.patch.yml`。
 
 ## 插件管理
 

@@ -3,29 +3,29 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TASK_STATUS } from '../protocol/task.mjs'
-import { apply as applyWorkerHost } from '../plugins/worker/index.mjs'
-import { apply as applyMemory, MemoryService } from '../plugins/memory/index.mjs'
-import { memoryToolSpecs } from '../plugins/memory/agent.mjs'
-import { registerMainTools } from '../plugins/worker/tools.mjs'
+import { TASK_STATUS } from '../host/protocol/task.mjs'
+import { apply as applyWorkerHost } from '../host/plugins/worker/index.mjs'
+import { apply as applyMemory, MemoryService } from '../host/plugins/memory/index.mjs'
+import { memoryToolSpecs } from '../host/plugins/memory/agent.mjs'
+import { registerMainTools } from '../host/plugins/worker/tools.mjs'
 import {
   apply as applyMemoryWorkspace,
   createWorkspaceMemoryProvider,
   evict,
   formatEntry,
   syncPack,
-} from '../plugins/memory-workspace/index.mjs'
+} from '../host/plugins/memory-workspace/index.mjs'
 import {
   HER_NAME,
   apply as applyPersonaWhale,
   derivePresenceState,
   isQuiet,
   mutedToday,
-} from '../plugins/persona-whale/index.mjs'
+} from '../host/plugins/persona-whale/index.mjs'
 import {
   apply as applyPersistentAgent,
   createPersistentAgent,
-} from '../plugins/persistent-agent/index.mjs'
+} from '../host/plugins/persistent-agent/index.mjs'
 
 function createMockCordisHost() {
   const services = {}

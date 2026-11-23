@@ -5,11 +5,11 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MemoryService } from '../plugins/memory/index.mjs'
-import { createWorkspaceMemoryProvider, renderBootstrap } from '../plugins/memory-workspace/index.mjs'
-import { handleWorkHttp } from '../lib/work-http.mjs'
-import { createGateway } from '../gateway/index.mjs'
-import { createDiscoveryBridge } from '../gateway/bridges.mjs'
+import { MemoryService } from '../host/plugins/memory/index.mjs'
+import { createWorkspaceMemoryProvider, renderBootstrap } from '../host/plugins/memory-workspace/index.mjs'
+import { handleWorkHttp } from '../host/lib/work-http.mjs'
+import { createGateway } from '../host/gateway/index.mjs'
+import { createDiscoveryBridge } from '../host/gateway/bridges.mjs'
 
 const he = { kind: 'user', ref: 'web:files' }
 const she = { kind: 'agent_inferred', sessionId: 'room', ref: 'call-7' }

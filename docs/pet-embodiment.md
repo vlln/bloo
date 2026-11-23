@@ -1,7 +1,7 @@
 # Pet 具身表面设计与接入规范（BodySurface）
 
 > 状态：target-design（目标架构与接口契约，非已实现或已验收声明）。  
-> 上级产品定位见 [产品基准](product-baseline.md)；主窗口规范见 [主 Client 设计](client-design.md)；底层动作注册契约见 [动作注册与绘制边界](../desktop/pet/MOTION.md)。
+> 上级产品定位见 [产品基准](product-baseline.md)；主窗口规范见 [主 Client 设计](client-design.md)；底层动作注册契约见 [动作注册与绘制边界](../desktop/pet/archive/MOTION.md)。
 
 ---
 
@@ -106,7 +106,7 @@ export interface BodyCuePayload {
 }
 ```
 
-- **叠播与回落**：`body_cue` 通过 [MOTION.md](../desktop/pet/MOTION.md) 的通道与优先级机制叠播在当前自主态之上；播放完成后自动停止并平滑回落到底层 `BodyStatePayload` 对应的基准姿态。
+- **叠播与回落**：`body_cue` 通过 [MOTION.md](../desktop/pet/archive/MOTION.md) 的通道与优先级机制叠播在当前自主态之上；播放完成后自动停止并平滑回落到底层 `BodyStatePayload` 对应的基准姿态。
 
 ---
 

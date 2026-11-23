@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { pairUrl, remoteForTarget } from '../plugins/worker-dsh/remote.mjs'
+import { pairUrl, remoteForTarget } from '../host/plugins/worker-dsh/remote.mjs'
 
 const image = process.env.WGB_DELIVERY_TEST_IMAGE
 const browserImage = process.env.WGB_DELIVERY_BROWSER_IMAGE
@@ -62,7 +62,7 @@ test('real DSH delivery: pass, same-session repair, honest bounded failure', {
   await exec('dsh', ['--profile', 'web', '--dump-config'], { cwd: workspace, env, maxBuffer: 4_000_000 })
   const modules = join(dshHome, 'profiles/web/node_modules')
   await mkdir(modules, { recursive: true })
-  await symlink(root, join(modules, 'whale-girl-bot'))
+  await symlink(join(root, 'host'), join(modules, 'whale-girl-bot'))
   const overlay = join(dir, 'delivery.patch.yml')
   const plugins = ['memory', 'memory-workspace', 'task', 'worker', 'worker-dsh'].map((id) => ({
     id: `whale-${id}`, name: `whale-girl-bot/plugins/${id}`,

@@ -1,5 +1,5 @@
-import { createConfirmationGate, decideConfirmation } from '../../protocol/confirmation.mjs'
-import { extensionVersion } from '../../protocol/extension.mjs'
+import { createConfirmationGate, decideConfirmation } from '../../host/protocol/confirmation.mjs'
+import { extensionVersion } from '../../host/protocol/extension.mjs'
 
 export async function approveExtension(registry, id, allow = true) {
   const memory = {}

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { rerunNodeTap } from '../plugins/worker/verify-node.mjs'
+import { rerunNodeTap } from '../host/plugins/worker/verify-node.mjs'
 
 const exec = promisify(execFile)
 const image = process.env.WGB_DELIVERY_TEST_IMAGE
@@ -33,7 +33,7 @@ test('Node verifier rejects empty, unsafe and unconfigured requests without laun
 test('Node sandbox reads evidence under umask 077 and distinguishes passing from failing tests', {
   skip: !image && 'requires WGB_DELIVERY_TEST_IMAGE with a local pinned Docker image', timeout: 120_000,
 }, async () => {
-  const url = new URL('../plugins/worker/verify-node.mjs', import.meta.url).href
+  const url = new URL('../host/plugins/worker/verify-node.mjs', import.meta.url).href
   const [pass, fail] = await privateHost(`
     const { rerunNodeTap } = await import(${JSON.stringify(url)});
     const fixture = codeFixture(false);
@@ -49,7 +49,7 @@ test('Node sandbox reads evidence under umask 077 and distinguishes passing from
 test('browser sandbox under umask 077 performs real interaction without a model key', {
   skip: !(image && browserImage) && 'requires both locally installed pinned verifier images', timeout: 120_000,
 }, async () => {
-  const url = new URL('../plugins/worker/verify-ui.mjs', import.meta.url).href
+  const url = new URL('../host/plugins/worker/verify-ui.mjs', import.meta.url).href
   const result = await privateHost(`
     const { verifyUI } = await import(${JSON.stringify(url)});
     const fixture = codeFixture(true);

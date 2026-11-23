@@ -1,8 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ExtensionRegistry } from '../../plugins/extensions/index.mjs'
-import { registerExtensionTools } from '../../plugins/extensions/agent.mjs'
-import { pendingConfirmations, decideConfirmation } from '../../protocol/confirmation.mjs'
+import { ExtensionRegistry } from '../../host/plugins/extensions/index.mjs'
+import { registerExtensionTools } from '../../host/plugins/extensions/agent.mjs'
+import { pendingConfirmations, decideConfirmation } from '../../host/protocol/confirmation.mjs'
 
 export const name = 'extension-grants-e2e'
 export const inject = ['tools']

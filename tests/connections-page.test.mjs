@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-import { connectionsPageHtml } from '../lib/connections-page.mjs'
+import { connectionsPageHtml } from '../host/lib/connections-page.mjs'
 
 const script = connectionsPageHtml.match(/<script>([\s\S]*?)<\/script>/)[1]
 class Element {
@@ -94,7 +94,7 @@ test('probe and remove use sanitized origin as API target', async () => {
 })
 
 test('desktop entry uses the expected route without logging the URL', () => {
-  const pet = readFileSync(new URL('../desktop/pet/pet.py', import.meta.url), 'utf8')
+  const pet = readFileSync(new URL('../desktop/pet/archive/pet.py', import.meta.url), 'utf8')
   assert.match(pet, /"menuConnections:"/)
   assert.match(pet, /\/whale\/connections\?k=%s/)
   const method = pet.match(/    def openConnections\(self\):([\s\S]*?)    def petClicked/)[1]

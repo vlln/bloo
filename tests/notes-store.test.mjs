@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { NotesStore, notePath, parseNote, formatNote } from '../protocol/notes.mjs'
-import { notesRoot } from '../protocol/home.mjs'
-import { registerNoteTool } from '../plugins/notes/agent.mjs'
+import { NotesStore, notePath, parseNote, formatNote } from '../host/protocol/notes.mjs'
+import { notesRoot } from '../host/protocol/home.mjs'
+import { registerNoteTool } from '../host/plugins/notes/agent.mjs'
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'whale-notes-'))

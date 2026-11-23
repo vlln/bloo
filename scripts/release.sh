@@ -25,7 +25,7 @@ fi
 if [ -z "$VERSION" ]; then
     VERSION=$(python3 - <<'PY'
 import json
-parts = json.load(open("package.json"))["version"].split(".")
+parts = json.load(open("host/package.json"))["version"].split(".")
 parts[-1] = str(int(parts[-1]) + 1)
 print(".".join(parts))
 PY
@@ -34,7 +34,7 @@ fi
 
 python3 - "$VERSION" <<'PY'
 import json, sys
-path = "package.json"
+path = "host/package.json"
 data = json.load(open(path))
 data["version"] = sys.argv[1]
 open(path, "w").write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
@@ -43,7 +43,7 @@ echo "版本：$VERSION"
 
 # npm 的缓存目录在 ~/.npm，沙箱下写不进去；指到 /tmp。
 mkdir -p dist
-npm pack --cache "${TMPDIR:-/tmp}/wg-npm-cache" --pack-destination dist 2>&1 | tail -2
+npm pack ./host --cache "${TMPDIR:-/tmp}/wg-npm-cache" --pack-destination dist 2>&1 | tail -2
 TGZ="$(pwd)/dist/whale-girl-bot-$VERSION.tgz"
 [ -f "$TGZ" ] || { echo "没打出来：$TGZ"; exit 1; }
 

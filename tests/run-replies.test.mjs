@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isRunInput, runReplies } from '../protocol/run-replies.mjs'
+import { isRunInput, runReplies } from '../host/protocol/run-replies.mjs'
 
 const WAKE = '\u200b\u200b[wg] '
 let seq = 0

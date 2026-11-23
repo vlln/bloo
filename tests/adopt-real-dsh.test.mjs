@@ -9,11 +9,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { WorkStore, WorkerRegistry, pollWork } from '../plugins/worker/index.mjs'
-import { registerMainTools } from '../plugins/worker/tools.mjs'
-import { createDshWorkerDriver } from '../plugins/worker-dsh/index.mjs'
-import { pairUrl, remoteForTarget } from '../plugins/worker-dsh/remote.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { WorkStore, WorkerRegistry, pollWork } from '../host/plugins/worker/index.mjs'
+import { registerMainTools } from '../host/plugins/worker/tools.mjs'
+import { createDshWorkerDriver } from '../host/plugins/worker-dsh/index.mjs'
+import { pairUrl, remoteForTarget } from '../host/plugins/worker-dsh/remote.mjs'
 
 const exec = promisify(execFile)
 

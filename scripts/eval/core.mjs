@@ -1,6 +1,6 @@
-import { isSilentOutput } from '../../life.mjs'
-import { notePath, parseNote } from '../../protocol/notes.mjs'
-import { validateSkillDraft } from '../../protocol/skills.mjs'
+import { isSilentOutput } from '../../host/life.mjs'
+import { notePath, parseNote } from '../../host/protocol/notes.mjs'
+import { validateSkillDraft } from '../../host/protocol/skills.mjs'
 
 export const dimensions = ['routing', 'tool_correctness', 'interruption', 'quiet', 'memory', 'tone', 'growth']
 // Tools the eval overlay replaces with canned results; everything else runs for real in the isolated home.

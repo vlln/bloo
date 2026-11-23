@@ -6,20 +6,20 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SkillStore } from '../protocol/skills.mjs'
-import { installBuiltinUsages, readBuiltinUsages, usageRecords, validateBuiltinUsage } from '../protocol/usage.mjs'
-import { reviewLedger, alreadyRecorded, STALE } from '../protocol/housekeeping.mjs'
-import { ExtensionRegistry } from '../plugins/extensions/index.mjs'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { createTriggerService } from '../plugins/triggers/index.mjs'
-import { createUsageService, handleUsageHttp } from '../plugins/usages/index.mjs'
-import { createHousekeeping } from '../plugins/usages/housekeeping.mjs'
-import { createGateway } from '../gateway/index.mjs'
+import { SkillStore } from '../host/protocol/skills.mjs'
+import { installBuiltinUsages, readBuiltinUsages, usageRecords, validateBuiltinUsage } from '../host/protocol/usage.mjs'
+import { reviewLedger, alreadyRecorded, STALE } from '../host/protocol/housekeeping.mjs'
+import { ExtensionRegistry } from '../host/plugins/extensions/index.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { createTriggerService } from '../host/plugins/triggers/index.mjs'
+import { createUsageService, handleUsageHttp } from '../host/plugins/usages/index.mjs'
+import { createHousekeeping } from '../host/plugins/usages/housekeeping.mjs'
+import { createGateway } from '../host/gateway/index.mjs'
 import { approveExtension } from './fixtures/approve-extension.mjs'
-import { createDiscoveryBridge } from '../gateway/bridges.mjs'
-import { registerHousekeepingTool, turnRequestId } from '../plugins/usages/agent.mjs'
+import { createDiscoveryBridge } from '../host/gateway/bridges.mjs'
+import { registerHousekeepingTool, turnRequestId } from '../host/plugins/usages/agent.mjs'
 
-const shipped = fileURLToPath(new URL('../plugins/usages/builtin', import.meta.url))
+const shipped = fileURLToPath(new URL('../host/plugins/usages/builtin', import.meta.url))
 const DAY = 86_400_000
 
 async function temp(t) {

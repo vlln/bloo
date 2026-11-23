@@ -27,6 +27,16 @@
   不为验证整理而升版本、删锁文件或重装真实 profile。
 - tarball 安装路径应现场转为绝对路径，避免被包管理器误判为远端源。
 
+## 开发链接（仅说明，不自动执行）
+
+- 仓库根 `package.json` 不是 npm 包（`whale-girl-bot-repo`）；真正的包在 `host/`。
+- `node scripts/dev-link.mjs` 把 `node_modules/whale-girl-bot` 链接到 `host/`，让测试里
+  `import 'whale-girl-bot/...'` 能解析；`npm test` 会经 `pretest` 自动运行。
+- 根 `devDependencies`（`@larksuiteoapi/node-sdk`）只为 `tests/` 里直接 import 它的测试服务；
+  安装目录的 optionalDependencies 由 `host/package.json` 声明，二者分工不同。
+- npm（非 pnpm）在根执行 `install`/`pack` 会向 `node_modules/@deepseek-ai` 链接目录里写包
+  而 EPERM；开发装包用 pnpm，`npm pack` 一律带 `--workspace=host`。
+
 ## 开发 SDK 配方（仅说明，不自动执行）
 
 在仓库根运行；从 CLI 的真实入口求安装根，不依赖机器路径或外层 npm 布局。
@@ -63,14 +73,14 @@ fi
 
 ## 桌面与呈现
 
-- 桌宠前台是 `client/` 的 Tauri `pet` 窗口（WebGL 身体）；`desktop/pet/` 的 PyObjC 版已退役为档案。
+- 桌宠前台是 `app/` 的 Tauri `pet` 窗口（WebGL 身体）；`desktop/pet/` 的 PyObjC 版已退役为档案。
 - 桌面交互改动需经授权用隔离真窗口验证打开、关闭、重开、输入和回车发送；
   离屏渲染不覆盖响应者链、tracking area 与鼠标进出，不能替代交互验收。
 - 截图证据来自真窗口；离屏图只作参考。未获准开窗时明确报告未验收，不启动真实宠物补证据。
 - 网页是后台，不隐藏宿主的时间、用量、工具、思考、模型与权限控件；桌面是前台。
 - 小窗是她的表达，不是终端日志；工具产出不自动显示，图片由回复中的本地路径或 Markdown 引用呈现。
-- （档案规则，仅 `desktop/pet/` 适用）PyObjC 父类调用使用 `objc.super(类名, self)`；
-  带参数的 selector 以 `_` 结尾；样式集中在 `theme.py`，不在绘制逻辑散字面量。
+- （档案规则，仅 `desktop/pet/archive/` 适用）PyObjC 父类调用使用 `objc.super(类名, self)`；
+  带参数的 selector 以 `_` 结尾；样式集中在 `archive/theme.py`，不在绘制逻辑散字面量。
 
 ## 验证与发布门禁
 

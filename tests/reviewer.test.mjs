@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inspectDelivery, createDeliveryReviewer } from '../plugins/worker/quality.mjs'
+import { inspectDelivery, createDeliveryReviewer } from '../host/plugins/worker/quality.mjs'
 
 const inspect = review => inspectDelivery({ task: { title: 'Compute', reviewRequest: { text: 'Compute 7 + 8' }, deliveryGate: { text: '15' } }, workerText: '15', review })
 

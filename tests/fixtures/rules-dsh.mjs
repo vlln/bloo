@@ -1,9 +1,9 @@
-import { MemoryService } from '../../plugins/memory/index.mjs'
-import { createWorkspaceMemoryProvider } from '../../plugins/memory-workspace/index.mjs'
-import { memoryToolSpecs } from '../../plugins/memory/agent.mjs'
-import { registerMainTools } from '../../plugins/worker/tools.mjs'
-import { TaskStore } from '../../plugins/task/index.mjs'
-import { PersistentAgentService } from '../../plugins/persistent-agent/index.mjs'
+import { MemoryService } from '../../host/plugins/memory/index.mjs'
+import { createWorkspaceMemoryProvider } from '../../host/plugins/memory-workspace/index.mjs'
+import { memoryToolSpecs } from '../../host/plugins/memory/agent.mjs'
+import { registerMainTools } from '../../host/plugins/worker/tools.mjs'
+import { TaskStore } from '../../host/plugins/task/index.mjs'
+import { PersistentAgentService } from '../../host/plugins/persistent-agent/index.mjs'
 
 export const name = 'rules-e2e'
 export const inject = ['tools', 'systemPrompt']

@@ -6,10 +6,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
-import { RemoteTarget } from '../plugins/worker-dsh/remote.mjs'
-import { MemoryLedger } from '../protocol/memory.mjs'
-import { TaskStore } from '../plugins/task/index.mjs'
-import { SkillStore } from '../protocol/skills.mjs'
+import { RemoteTarget } from '../host/plugins/worker-dsh/remote.mjs'
+import { MemoryLedger } from '../host/protocol/memory.mjs'
+import { TaskStore } from '../host/plugins/task/index.mjs'
+import { SkillStore } from '../host/protocol/skills.mjs'
 import { validateCase, assertReplay, score, glob, visibleReply } from './eval/core.mjs'
 import { redact } from './eval/import.mjs'
 import { judgeInput } from './eval/judge.mjs'
@@ -29,7 +29,7 @@ if (!process.env.DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is required
 const cli = await realpath((await exec('which', ['dsh'])).stdout.trim())
 const require = createRequire(join(dirname(dirname(cli)), 'package.json'))
 const yaml = require('js-yaml')
-const bundle = yaml.load(await readFile(join(root, 'cordis.patch.yml'), 'utf8'))
+const bundle = yaml.load(await readFile(join(root, 'host/cordis.patch.yml'), 'utf8'))
 const preset = bundle[0].insert.find(({ id }) => id === 'preset-whale')
 const toneRubric = JSON.parse(await readFile(join(root, 'evals/tone-rubric-v2.json'), 'utf8'))
 const rubric = toneRubric
@@ -151,7 +151,7 @@ async function replay(c, repetition) {
     await exec('dsh', ['--profile', 'web', '--dump-config'], { cwd: root, env, maxBuffer: 4_000_000 })
     const modules = join(env.DSH_HOME, 'profiles/web/node_modules')
     await mkdir(modules, { recursive: true })
-    await symlink(root, join(modules, 'whale-girl-bot'))
+    await symlink(join(root, 'host'), join(modules, 'whale-girl-bot'))
     const overlay = join(dir, 'eval.patch.yml')
     const plugins = preset.config.plugins.map((plugin) => plugin.id === 'main-tools'
       ? { ...plugin, name: join(root, 'scripts/eval/stubs.mjs') } : plugin)
@@ -160,7 +160,7 @@ async function replay(c, repetition) {
       { id: 'agent-default-model', config: { provider: 'deepseek-official', model: 'deepseek-chat' } },
       { id: 'session-title-llm', disabled: true },
     ]))
-    child = spawn('dsh', ['--profile', 'web', '--patch', join(root, 'cordis.patch.yml'), '--patch', overlay, '--no-open', '--port', '0'],
+    child = spawn('dsh', ['--profile', 'web', '--patch', join(root, 'host/cordis.patch.yml'), '--patch', overlay, '--no-open', '--port', '0'],
       { cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'] })
     exited = new Promise((resolve) => child.once('exit', resolve))
     child.stdout.on('data', (chunk) => { diagnostics += chunk })

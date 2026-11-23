@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from '../protocol/durable-log.mjs'
-import { GatewayOutbox } from '../gateway/outbox.mjs'
-import { PersistentInbox } from '../plugins/persistent-agent/index.mjs'
+import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from '../host/protocol/durable-log.mjs'
+import { GatewayOutbox } from '../host/gateway/outbox.mjs'
+import { PersistentInbox } from '../host/plugins/persistent-agent/index.mjs'
 
 async function fixture(t) {
   const home = await mkdtemp(join(tmpdir(), 'wg-retention-'))

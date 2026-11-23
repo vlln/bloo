@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { approveWorkloadConfirmation, codeFixture, rejectionText, soakActionDue, soakDuration } from '../scripts/soak-workload.mjs'
-import { failureKey } from '../protocol/delivery-failure.mjs'
+import { failureKey } from '../host/protocol/delivery-failure.mjs'
 import { checkRun, completedChatTurn, promiseWakeReplies, reminderDueOutsideQuietHours, slope } from '../scripts/soak-invariants.mjs'
 
 test('soak durations accept compound CLI values while rejecting empty or malformed input', () => {
