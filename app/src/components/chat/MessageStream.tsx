@@ -1,13 +1,15 @@
 import * as React from 'react'
-import { ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, RefreshCw, X } from 'lucide-react'
-import type { ConfirmationCard, OutboundBlock } from '@/lib/gateway'
+import { ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
+import type { ConfirmationCard, OutboundBlock, ReplyRef } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import type { ConfirmationState } from '@/components/work/confirmation-flow'
+import { useImeGuard } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 
 export interface ChatMessage {
@@ -19,6 +21,8 @@ export interface ChatMessage {
   taskId?: string
   form?: string
   at: string
+  /** The envelope this message answers, when the host recorded one. */
+  replyTo?: ReplyRef
   pendingCard?: boolean
   resolvedLabel?: string
   workCard?: 'delivery' | 'question'
@@ -35,30 +39,86 @@ function artifactLink(pathOrUrl: string) {
   }
 }
 
+/** Consecutive messages from one role closer than this render as one cluster. */
+export const GROUP_GAP_MS = 5 * 60 * 1000
+
+interface MessageGroup {
+  role: 'user' | 'assistant'
+  messages: ChatMessage[]
+}
+
+/** Split the stream into same-role runs; a gap over GROUP_GAP_MS starts a new run. */
+function groupMessages(messages: ChatMessage[]): MessageGroup[] {
+  const groups: MessageGroup[] = []
+  for (const msg of messages) {
+    const prev = groups[groups.length - 1]
+    const prevMsg = prev?.messages[prev.messages.length - 1]
+    const gap = prevMsg ? Math.abs(new Date(msg.at).getTime() - new Date(prevMsg.at).getTime()) : Infinity
+    if (prev && prev.role === msg.role && gap <= GROUP_GAP_MS) prev.messages.push(msg)
+    else groups.push({ role: msg.role, messages: [msg] })
+  }
+  return groups
+}
+
+function scrollToMessage(id: string) {
+  const el = document.getElementById(`msg-${id}`)
+  if (!el) return false
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  return true
+}
+
+/** The quoted strip on top of a bubble: who said it plus a one-line excerpt, clicking lands on it. */
+function QuoteBlock({ sender, text, targetId }: { sender: string; text: string; targetId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        scrollToMessage(targetId)
+      }}
+      className={cn(
+        'w-full max-w-full text-left rounded-[9px] border-l-2 border-[var(--accent-primary)]',
+        'bg-[var(--bg-pill)] px-2.5 py-1.5 cursor-pointer transition-colors hover:bg-[var(--bg-surface-hover)]',
+      )}
+    >
+      <span className="block truncate text-[11px] font-medium text-[var(--accent-primary)]">{sender}</span>
+      <span className="block truncate text-[12px] leading-snug text-[var(--text-secondary)]">{text}</span>
+    </button>
+  )
+}
+
 interface MessageStreamProps {
   messages: ChatMessage[]
   connected: boolean
   busy?: boolean
+  /** The "doing" line under her name; shown inside the busy skeleton when she works. */
+  doingText?: string
   personaName?: string
   highlightedCardId: string | null
+  /** Bumped by the parent right after a send lands so the stream snaps to the bottom. */
+  sentTick?: number
   onRetryConnect: () => void
   onCardAction: (msg: ChatMessage, actionId: string, label: string, comment?: string) => void
   onConfirmationDecide?: (cardId: string, approve: boolean) => void
   onMentionClick?: (mention: MentionRef) => void
   onOpenFile?: (pathOrUrl: string) => void
+  onQuoteMessage?: (msg: ChatMessage) => void
 }
 
 export function MessageStream({
   messages,
   connected,
   busy,
+  doingText,
   personaName,
   highlightedCardId,
+  sentTick = 0,
   onRetryConnect,
   onCardAction,
   onConfirmationDecide,
   onMentionClick,
   onOpenFile,
+  onQuoteMessage,
 }: MessageStreamProps) {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const [atBottom, setAtBottom] = React.useState(true)
@@ -69,6 +129,18 @@ export function MessageStream({
   const [commentDraft, setCommentDraft] = React.useState('')
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null)
   const prevLenRef = React.useRef(messages.length)
+  const commentIme = useImeGuard()
+  const words = chatMessages[chatLocale()]
+
+  const byId = React.useMemo(() => new Map(messages.map((msg) => [msg.id, msg])), [messages])
+  const groups = React.useMemo(() => groupMessages(messages), [messages])
+
+  const quotedFor = (msg: ChatMessage) => {
+    if (!msg.replyTo) return null
+    const target = byId.get(msg.replyTo.envelopeId)
+    const sender = target?.role === 'user' ? words.you : personaName || words.replyPlaceholder
+    return { sender, text: target?.text?.replace(/\s+/g, ' ').trim() || words.quoteEmpty, targetId: msg.replyTo.envelopeId }
+  }
 
   const copyMessageText = async (id: string, text: string) => {
     if (!text) return
@@ -100,14 +172,20 @@ export function MessageStream({
     if (!grew) return
     if (atBottom) {
       scrollToBottom(true)
-    } else {
+    } else if (messages[messages.length - 1]?.role === 'assistant') {
+      // Only her replies deserve the pill; his own sends scroll him down via `sentTick`.
       setHasNewBelow(true)
     }
-  }, [messages.length, atBottom, scrollToBottom])
+  }, [messages, atBottom, scrollToBottom])
 
   React.useEffect(() => {
     if (busy && atBottom) scrollToBottom(true)
   }, [busy, atBottom, scrollToBottom])
+
+  // Sending his own message always lands him at the newest line again.
+  React.useEffect(() => {
+    if (sentTick > 0) scrollToBottom(false)
+  }, [sentTick, scrollToBottom])
 
   React.useEffect(() => {
     if (!lightboxSrc && !previewFile) return
@@ -130,14 +208,311 @@ export function MessageStream({
     if (nearBottom) setHasNewBelow(false)
   }
 
+  const metaRow = (msg: ChatMessage, copyText?: string) => (
+    <div className="mt-1 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
+      {msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
+      {copyText && (
+        <button
+          type="button"
+          onClick={() => void copyMessageText(msg.id, copyText)}
+          aria-label={words.copy}
+          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+        >
+          {copiedMsgId === msg.id ? (
+            <Check className="h-3 w-3 text-[var(--status-success)]" />
+          ) : (
+            <Copy className="h-3 w-3" />
+          )}
+        </button>
+      )}
+      {onQuoteMessage && !msg.confirmation && (
+        <button
+          type="button"
+          onClick={() => onQuoteMessage(msg)}
+          aria-label={words.quote}
+          title={words.quote}
+          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+        >
+          <Quote className="h-3 w-3" />
+        </button>
+      )}
+    </div>
+  )
+
+  const userBubble = (msg: ChatMessage, group: MessageGroup) => {
+    const pos = group.messages.indexOf(msg)
+    const isFirst = pos === 0
+    const isLast = pos === group.messages.length - 1
+    const quote = quotedFor(msg)
+    return (
+      <div
+        key={msg.id}
+        id={`msg-${msg.id}`}
+        className={cn('group flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
+      >
+        <div
+          className={cn(
+            'max-w-[76%] px-3.5 py-2',
+            isFirst && isLast ? 'rounded-[16px] rounded-br-[6px]'
+              : isFirst ? 'rounded-[16px] rounded-br-[6px] rounded-b-[8px]'
+              : isLast ? 'rounded-[16px] rounded-br-[6px] rounded-t-[8px]'
+              : 'rounded-[8px]',
+            'bg-[var(--bg-user-bubble)] backdrop-blur-md',
+            'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
+            'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
+          )}
+        >
+          {quote && <div className="mb-1.5"><QuoteBlock {...quote} /></div>}
+          {msg.mentions && msg.mentions.length > 0 && (
+            <div className="flex flex-wrap gap-1 mb-1">
+              {msg.mentions.map((m) => (
+                <button
+                  key={`${m.kind}-${m.id}`}
+                  type="button"
+                  onClick={() => onMentionClick?.(m)}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent-primary)] hover:underline cursor-pointer"
+                >
+                  <MentionKindIcon kind={m.kind} className="h-3 w-3 text-current" />
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {msg.text}
+        </div>
+        <div className="mt-0.5 mr-1 flex justify-end">{metaRow(msg, msg.text)}</div>
+      </div>
+    )
+  }
+
+  const assistantItem = (msg: ChatMessage, embedded: boolean) => {
+    const quote = quotedFor(msg)
+    if (msg.confirmation) {
+      const { card } = msg.confirmation
+      return (
+        <div
+          key={msg.id}
+          id={`msg-${msg.id}`}
+          className={cn('animate-fade-up', embedded ? '' : 'flex flex-col items-start', !embedded && 'px-0')}
+        >
+          <HostConfirmationCard
+            state={msg.confirmation}
+            assistant={personaName}
+            at={formatTime(msg.at)}
+            disabled={!connected || !onConfirmationDecide}
+            highlighted={highlightedCardId === msg.id}
+            embedded={embedded}
+            onDecide={(approve) => onConfirmationDecide?.(card.cardId, approve)}
+          />
+        </div>
+      )
+    }
+
+    const actionBlock = msg.blocks?.find((b) => b.type === 'action_group')
+    const fileBlocks = msg.blocks?.filter((b) => b.type === 'file') ?? []
+    const imageBlocks = msg.blocks?.filter((b) => b.type === 'image') ?? []
+    const codeBlocks = msg.blocks?.filter((b) => b.type === 'code') ?? []
+    const textBlocks = msg.blocks?.filter((b) => b.type === 'text') ?? []
+    const bodyText =
+      textBlocks.length > 0 ? textBlocks.map((b) => b.text).filter(Boolean).join('\n\n') : msg.text
+    const isCommenting = commentCardId === msg.id
+    const commentAction = msg.workCard === 'question' ? 'answer' : 'request_changes'
+
+    return (
+      <div
+        key={msg.id}
+        id={`msg-${msg.id}`}
+        className="flex flex-col gap-2.5 animate-fade-up px-4 py-3"
+      >
+        {quote && <QuoteBlock {...quote} />}
+        {msg.workCard && (
+          <header className="flex items-center gap-2.5">
+            <span className={cn(
+              'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center border border-[var(--border-hairline)]',
+              msg.resolvedLabel ? 'bg-[var(--bg-pill)] text-[var(--text-secondary)]' : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
+            )}>
+              {msg.workCard === 'delivery' ? <PackageCheck className="h-3.5 w-3.5" /> : <CircleHelp className="h-3.5 w-3.5" />}
+            </span>
+            <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">
+              {msg.workCard === 'delivery' ? '交付结果' : '需要你回答'}
+              {msg.at && <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">{formatTime(msg.at)}</span>}
+            </h3>
+            {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? '待验收' : '待回答'}</Badge>}
+          </header>
+        )}
+
+        {bodyText && <MarkdownText text={bodyText} />}
+
+        {codeBlocks.map((block, bIdx) => (
+          <MarkdownText
+            key={bIdx}
+            text={`\`\`\`${block.language || ''}\n${block.code || ''}\n\`\`\``}
+            className="w-full"
+          />
+        ))}
+
+        {imageBlocks.map((block, bIdx) => (
+          <figure
+            key={bIdx}
+            className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-hairline)] max-w-[360px]"
+          >
+            {block.pathOrUrl && (
+              <button
+                type="button"
+                onClick={() => setLightboxSrc(block.pathOrUrl || null)}
+                className="block cursor-zoom-in"
+              >
+                <img
+                  src={block.pathOrUrl}
+                  alt={block.caption || ''}
+                  className="block max-h-[260px] w-auto object-cover transition-transform duration-150 hover:scale-[1.01]"
+                />
+              </button>
+            )}
+            {block.caption && (
+              <figcaption className="px-3 py-1.5 text-[12px] text-[var(--text-secondary)]">
+                {block.caption}
+              </figcaption>
+            )}
+          </figure>
+        ))}
+
+        {fileBlocks.map((block, bIdx) => (
+          <button
+            key={bIdx}
+            type="button"
+            onClick={() => {
+              if (!msg.workCard && onOpenFile && block.pathOrUrl) {
+                onOpenFile(block.pathOrUrl)
+              } else {
+                setPreviewFile({
+                  name: block.name || block.pathOrUrl || 'artifact',
+                  pathOrUrl: block.pathOrUrl || '',
+                })
+              }
+            }}
+            className="w-full px-3 py-2 rounded-[10px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+              <span className="min-w-0 text-left">
+                <span className="block font-medium text-[var(--text-primary)] truncate">{block.name || block.pathOrUrl}</span>
+                {block.caption && <span className="block text-[11px] text-[var(--text-secondary)]">{block.caption}</span>}
+                {block.warning && <span className="block text-[11px] font-semibold text-[var(--text-primary)]">{block.warning}</span>}
+              </span>
+            </span>
+            <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+          </button>
+        ))}
+
+        {actionBlock?.actions && actionBlock.actions.length > 0 && (
+          <div className="pt-2 border-t border-[var(--border-hairline)]">
+            {msg.resolvedLabel ? (
+              <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                <Check className="h-3.5 w-3.5 text-[var(--status-success)] shrink-0" />
+                <span>{msg.resolvedLabel}</span>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {isCommenting && (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={commentDraft}
+                    placeholder={msg.workCard === 'question' ? '输入答复…' : '补充修改意见…'}
+                    onChange={(e) => setCommentDraft(e.target.value)}
+                    onCompositionStart={commentIme.onCompositionStart}
+                    onCompositionEnd={commentIme.onCompositionEnd}
+                    onKeyDown={(e) => {
+                      if (commentIme.guard(e.nativeEvent)) return
+                      if (e.key === 'Enter' && commentDraft.trim()) {
+                        onCardAction(msg, commentAction, msg.workCard === 'question' ? '回答' : '打回', commentDraft.trim())
+                        setCommentCardId(null)
+                        setCommentDraft('')
+                      } else if (e.key === 'Escape') {
+                        setCommentCardId(null)
+                        setCommentDraft('')
+                      }
+                    }}
+                    className="w-full h-8 px-3 rounded-[9px] text-[12px] outline-none bg-[var(--bg-pill)] border border-[var(--border-hairline)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
+                  />
+                )}
+                <div className={cn('flex flex-wrap items-center gap-2', msg.workCard === 'question' ? 'justify-start' : 'justify-end')}>
+                  {actionBlock.actions.map((act) => {
+                    const needsComment = act.id === commentAction
+                    return (
+                      <Button
+                        key={act.id}
+                        size={msg.workCard ? 'md' : 'sm'}
+                        className={msg.workCard === 'delivery' ? 'min-w-[72px]' : undefined}
+                        variant={
+                          act.style === 'primary'
+                            ? 'primary'
+                            : act.style === 'danger'
+                              ? 'danger'
+                              : 'secondary'
+                        }
+                        onClick={() => {
+                          if (needsComment && !isCommenting) {
+                            setCommentCardId(msg.id)
+                            setCommentDraft('')
+                            return
+                          }
+                          if (needsComment && !commentDraft.trim()) return
+                          onCardAction(msg, act.id, act.label, needsComment ? commentDraft.trim() : undefined)
+                          setCommentCardId(null)
+                          setCommentDraft('')
+                        }}
+                      >
+                        {needsComment && isCommenting ? '提交' : act.label}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {bodyText && <div className="-mb-1">{metaRow(msg, bodyText)}</div>}
+      </div>
+    )
+  }
+
+  const assistantGroup = (group: MessageGroup) => {
+    const merged = group.messages.length > 1
+    const hasCard = group.messages.some((msg) => msg.workCard || msg.confirmation)
+    return (
+      <div className="group flex flex-col items-start">
+        <div
+          className={cn(
+            'glass-surface rounded-[16px] rounded-bl-[6px] overflow-hidden',
+            hasCard ? 'w-full' : 'max-w-[86%] sm:max-w-[540px]',
+            'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+            group.messages.some((msg) => highlightedCardId === msg.id) && 'animate-card-pulse',
+            merged && 'divide-y divide-[var(--border-hairline)]',
+          )}
+        >
+          {group.messages.map((msg) => {
+            const pending = msg.workCard && !msg.resolvedLabel
+            return (
+              <div key={msg.id} className={cn(pending && merged && 'bg-[var(--accent-soft)]/30')}>
+                {assistantItem(msg, merged)}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
       {!connected && (
         <div className="mx-auto mt-3 px-3.5 py-1.5 rounded-full glass-surface flex items-center gap-2.5 text-[12px] text-[var(--status-danger)] animate-fade-up">
-          <span>连接已断开</span>
+          <span>{words.disconnected}</span>
           <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" onClick={onRetryConnect}>
             <RefreshCw className="h-3 w-3" />
-            重试
+            {words.retry}
           </Button>
         </div>
       )}
@@ -151,272 +526,26 @@ export function MessageStream({
           {messages.length === 0 ? (
             <div className="py-24 flex flex-col items-center justify-center text-center select-none animate-fade-up">
               <div className="h-3 w-3 rounded-full bg-[var(--accent-primary)] animate-breathe mb-4 shadow-[0_0_12px_var(--accent-primary)]" />
-              <p className="text-[14px] text-[var(--text-primary)] opacity-80">我在，直接说就好。</p>
+              <p className="text-[14px] text-[var(--text-primary)] opacity-80">{words.emptyHint}</p>
             </div>
           ) : (
-            messages.map((msg, idx) => {
-              const prev = messages[idx - 1]
-              const sameSender = prev && prev.role === msg.role
-              const spacingClass = idx === 0 ? '' : sameSender ? 'mt-2' : 'mt-5'
-
-              if (msg.role === 'user') {
-                return (
-                  <div key={msg.id} className={cn('group flex flex-col items-end animate-fade-up', spacingClass)}>
-                    <div
-                      className={cn(
-                        'max-w-[76%] px-3.5 py-2 rounded-[16px] rounded-br-[6px]',
-                        'bg-[var(--bg-user-bubble)] backdrop-blur-md',
-                        'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
-                        'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
-                      )}
-                    >
-                      {msg.mentions && msg.mentions.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-1">
-                          {msg.mentions.map((m) => (
-                            <button
-                              key={`${m.kind}-${m.id}`}
-                              type="button"
-                              onClick={() => onMentionClick?.(m)}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent-primary)] hover:underline cursor-pointer"
-                            >
-                              <MentionKindIcon kind={m.kind} className="h-3 w-3 text-current" />
-                              {m.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {msg.text}
-                    </div>
-                    <div className="mt-1 mr-1 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
-                      {msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
-                      <button
-                        type="button"
-                        onClick={() => void copyMessageText(msg.id, msg.text)}
-                        aria-label="复制"
-                        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
-                      >
-                        {copiedMsgId === msg.id ? (
-                          <Check className="h-3 w-3 text-[var(--status-success)]" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )
-              }
-
-              if (msg.confirmation) {
-                const { card } = msg.confirmation
-                return (
-                  <div key={msg.id} id={`msg-${msg.id}`} className={cn('flex flex-col items-start animate-fade-up', spacingClass)}>
-                    <HostConfirmationCard
-                      state={msg.confirmation}
-                      assistant={personaName}
-                      at={formatTime(msg.at)}
-                      disabled={!connected || !onConfirmationDecide}
-                      highlighted={highlightedCardId === msg.id}
-                      onDecide={(approve) => onConfirmationDecide?.(card.cardId, approve)}
-                    />
-                  </div>
-                )
-              }
-
-              const actionBlock = msg.blocks?.find((b) => b.type === 'action_group')
-              const fileBlocks = msg.blocks?.filter((b) => b.type === 'file') ?? []
-              const imageBlocks = msg.blocks?.filter((b) => b.type === 'image') ?? []
-              const codeBlocks = msg.blocks?.filter((b) => b.type === 'code') ?? []
-              const textBlocks = msg.blocks?.filter((b) => b.type === 'text') ?? []
-              const bodyText =
-                textBlocks.length > 0 ? textBlocks.map((b) => b.text).filter(Boolean).join('\n\n') : msg.text
-              const isCommenting = commentCardId === msg.id
-              const commentAction = msg.workCard === 'question' ? 'answer' : 'request_changes'
-
-              return (
-                <div
-                  key={msg.id}
-                  id={`msg-${msg.id}`}
-                  className={cn('group flex flex-col items-start animate-fade-up', spacingClass)}
-                >
-                  <div
-                    className={cn(
-                      'max-w-[86%] sm:max-w-[540px] glass-surface rounded-[16px] rounded-bl-[6px] px-4 py-3',
-                      msg.workCard && 'w-full max-w-full',
-                      msg.workCard && !msg.resolvedLabel && 'ring-1 ring-[var(--accent-soft)]',
-                      'flex flex-col gap-2.5 transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
-                      highlightedCardId === msg.id && 'animate-card-pulse',
-                    )}
-                  >
-                    {msg.workCard && (
-                      <header className="flex items-center gap-2.5">
-                        <span className={cn(
-                          'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center border border-[var(--border-hairline)]',
-                          msg.resolvedLabel ? 'bg-[var(--bg-pill)] text-[var(--text-secondary)]' : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
-                        )}>
-                          {msg.workCard === 'delivery' ? <PackageCheck className="h-3.5 w-3.5" /> : <CircleHelp className="h-3.5 w-3.5" />}
-                        </span>
-                        <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">
-                          {msg.workCard === 'delivery' ? '交付结果' : '需要你回答'}
-                          {msg.at && <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">{formatTime(msg.at)}</span>}
-                        </h3>
-                        {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? '待验收' : '待回答'}</Badge>}
-                      </header>
-                    )}
-
-                    {bodyText && <MarkdownText text={bodyText} />}
-
-                    {codeBlocks.map((block, bIdx) => (
-                      <MarkdownText
-                        key={bIdx}
-                        text={`\`\`\`${block.language || ''}\n${block.code || ''}\n\`\`\``}
-                        className="w-full"
-                      />
-                    ))}
-
-                    {imageBlocks.map((block, bIdx) => (
-                      <figure
-                        key={bIdx}
-                        className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-hairline)] max-w-[360px]"
-                      >
-                        {block.pathOrUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setLightboxSrc(block.pathOrUrl || null)}
-                            className="block cursor-zoom-in"
-                          >
-                            <img
-                              src={block.pathOrUrl}
-                              alt={block.caption || ''}
-                              className="block max-h-[260px] w-auto object-cover transition-transform duration-150 hover:scale-[1.01]"
-                            />
-                          </button>
-                        )}
-                        {block.caption && (
-                          <figcaption className="px-3 py-1.5 text-[12px] text-[var(--text-secondary)]">
-                            {block.caption}
-                          </figcaption>
-                        )}
-                      </figure>
-                    ))}
-
-                    {fileBlocks.map((block, bIdx) => (
-                      <button
-                        key={bIdx}
-                        type="button"
-                        onClick={() => {
-                          if (!msg.workCard && onOpenFile && block.pathOrUrl) {
-                            onOpenFile(block.pathOrUrl)
-                          } else {
-                            setPreviewFile({
-                              name: block.name || block.pathOrUrl || 'artifact',
-                              pathOrUrl: block.pathOrUrl || '',
-                            })
-                          }
-                        }}
-                        className="w-full px-3 py-2 rounded-[10px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-                          <span className="min-w-0 text-left">
-                            <span className="block font-medium text-[var(--text-primary)] truncate">{block.name || block.pathOrUrl}</span>
-                            {block.caption && <span className="block text-[11px] text-[var(--text-secondary)]">{block.caption}</span>}
-                            {block.warning && <span className="block text-[11px] font-semibold text-[var(--text-primary)]">{block.warning}</span>}
-                          </span>
-                        </span>
-                        <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
-                      </button>
-                    ))}
-
-                    {actionBlock?.actions && actionBlock.actions.length > 0 && (
-                      <div className="pt-2 border-t border-[var(--border-hairline)]">
-                        {msg.resolvedLabel ? (
-                          <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                            <Check className="h-3.5 w-3.5 text-[var(--status-success)] shrink-0" />
-                            <span>{msg.resolvedLabel}</span>
-                          </div>
-                        ) : (
-                          <div className="space-y-2.5">
-                            {isCommenting && (
-                              <input
-                                type="text"
-                                autoFocus
-                                value={commentDraft}
-                                placeholder={msg.workCard === 'question' ? '输入答复…' : '补充修改意见…'}
-                                onChange={(e) => setCommentDraft(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' && commentDraft.trim()) {
-                                    onCardAction(msg, commentAction, msg.workCard === 'question' ? '回答' : '打回', commentDraft.trim())
-                                    setCommentCardId(null)
-                                    setCommentDraft('')
-                                  } else if (e.key === 'Escape') {
-                                    setCommentCardId(null)
-                                    setCommentDraft('')
-                                  }
-                                }}
-                                className="w-full h-8 px-3 rounded-[9px] text-[12px] outline-none bg-[var(--bg-pill)] border border-[var(--border-hairline)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
-                              />
-                            )}
-                            <div className={cn('flex flex-wrap items-center gap-2', msg.workCard === 'question' ? 'justify-start' : 'justify-end')}>
-                              {actionBlock.actions.map((act) => {
-                                const needsComment = act.id === commentAction
-                                return (
-                                  <Button
-                                    key={act.id}
-                                    size={msg.workCard ? 'md' : 'sm'}
-                                    className={msg.workCard === 'delivery' ? 'min-w-[72px]' : undefined}
-                                    variant={
-                                      act.style === 'primary'
-                                        ? 'primary'
-                                        : act.style === 'danger'
-                                          ? 'danger'
-                                          : 'secondary'
-                                    }
-                                    onClick={() => {
-                                      if (needsComment && !isCommenting) {
-                                        setCommentCardId(msg.id)
-                                        setCommentDraft('')
-                                        return
-                                      }
-                                      if (needsComment && !commentDraft.trim()) return
-                                      onCardAction(msg, act.id, act.label, needsComment ? commentDraft.trim() : undefined)
-                                      setCommentCardId(null)
-                                      setCommentDraft('')
-                                    }}
-                                  >
-                                    {needsComment && isCommenting ? '提交' : act.label}
-                                  </Button>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  {bodyText && (
-                    <div className="mt-1 ml-1 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
-                      {msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
-                      <button
-                        type="button"
-                        onClick={() => void copyMessageText(msg.id, bodyText)}
-                        aria-label="复制"
-                        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
-                      >
-                        {copiedMsgId === msg.id ? (
-                          <Check className="h-3 w-3 text-[var(--status-success)]" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )
-            })
+            groups.map((group, groupIndex) => (
+              <div
+                key={`${group.role}-${group.messages[0].id}`}
+                className={cn('flex flex-col', groupIndex > 0 && 'mt-5')}
+              >
+                {group.role === 'user'
+                  ? group.messages.map((msg) => userBubble(msg, group))
+                  : assistantGroup(group)}
+              </div>
+            ))
           )}
 
           {busy && (
             <div className="mt-5 max-w-[260px] glass-surface rounded-[16px] rounded-bl-[6px] px-4 py-3 flex flex-col gap-2 animate-fade-up">
+              {doingText && (
+                <p className="truncate text-[11px] text-[var(--text-secondary)]">{doingText}</p>
+              )}
               <Skeleton className="h-3 w-40" />
               <Skeleton className="h-3 w-28" />
             </div>
@@ -433,7 +562,7 @@ export function MessageStream({
             onClick={() => scrollToBottom(true)}
           >
             <ArrowDown className="h-3 w-3" />
-            新回复
+            {words.newReply}
           </Button>
         </div>
       )}
@@ -445,7 +574,7 @@ export function MessageStream({
         >
           <button
             type="button"
-            aria-label="关闭预览"
+            aria-label={words.closePreview}
             onClick={() => setLightboxSrc(null)}
             className="btn-glass-surface absolute top-4 right-4 h-8 w-8 rounded-full flex items-center justify-center cursor-pointer"
           >
@@ -484,7 +613,7 @@ export function MessageStream({
               {previewFile.pathOrUrl || previewFile.name}
             </div>
             {artifactLink(previewFile.pathOrUrl) && (
-              <a className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline" href={artifactLink(previewFile.pathOrUrl)} target="_blank" rel="noopener noreferrer">打开证据链接<ChevronRight className="h-3 w-3" /></a>
+              <a className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline" href={artifactLink(previewFile.pathOrUrl)} target="_blank" rel="noopener noreferrer">{words.openLink}<ChevronRight className="h-3 w-3" /></a>
             )}
           </div>
         </div>

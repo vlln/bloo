@@ -3,6 +3,7 @@ import { AlarmClock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TopBar } from '@/components/chat/TopBar'
 import { describeDoing, doingLocale } from '@/components/chat/doing-text'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { MessageStream, type ChatMessage } from '@/components/chat/MessageStream'
 import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
@@ -37,6 +38,7 @@ import {
   type WorkDecision,
   type WorkSettings,
   type WorkModeState,
+  type ReplyRef,
 } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +52,7 @@ function outboundToChatMessage(record: OutboundRecord): ChatMessage {
     taskId: record.taskId ?? record.envelope?.taskId,
     form: record.form,
     at: record.at,
+    replyTo: record.replyTo,
   }
 }
 
@@ -126,6 +129,8 @@ export function App() {
   })
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [sending, setSending] = React.useState(false)
+  const [sentTick, setSentTick] = React.useState(0)
+  const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [toasts, setToasts] = React.useState<ToastItem[]>([])
   const [reconnectTick, setReconnectTick] = React.useState(0)
@@ -170,6 +175,7 @@ export function App() {
                 role: 'user',
                 text: item.text,
                 at: item.at,
+                replyTo: item.replyTo,
               })
             } else {
               hydrated.push(outboundToChatMessage(item))
@@ -287,7 +293,7 @@ export function App() {
     return () => { controller.abort(); clearTimeout(timer) }
   }, [connected, workRefresh])
 
-  const needsHostSettings = workMode && (workTab === 'connections' || workTab === 'schedules' || workTab === 'limits' || workTab === 'confirmations')
+  const needsHostSettings = workMode && workTab !== 'tasks'
   React.useEffect(() => {
     if (!needsHostSettings) return
     if (!connected || !workKey()) return
@@ -362,6 +368,7 @@ export function App() {
     text: string,
     files: Array<{ name: string; pathOrUrl: string }>,
     mentions: MentionRef[] = [],
+    replyTo?: ReplyRef,
   ) => {
     const localId = `user-${Date.now()}`
     setMessages((prev) => [
@@ -372,16 +379,25 @@ export function App() {
         text: text || files.map((f) => f.name).join(', '),
         mentions: mentions.length > 0 ? mentions : undefined,
         at: new Date().toISOString(),
+        replyTo,
       },
     ])
     setSending(true)
+    setSentTick((tick) => tick + 1)
     try {
       const mentionPrefix =
         mentions.length > 0 ? `${mentions.map((m) => `@${m.label}`).join(' ')} ` : ''
-      await sendInboundMessage({
+      const { envelopeId } = await sendInboundMessage({
         text: `${mentionPrefix}${text}`.trim(),
         ...(files.length > 0 ? { files } : {}),
+        ...(replyTo ? { replyTo } : {}),
       })
+      // The gateway id replaces the optimistic one so history/SSE dedupe and replies stay attached.
+      if (envelopeId && envelopeId !== localId) {
+        setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, id: envelopeId } : msg)))
+        seenIdsRef.current.add(localId)
+        seenIdsRef.current.add(envelopeId)
+      }
       // Her turn starts a moment after the message lands; poll now so the line under her name follows it.
       sentAt.current = Date.now()
       setWorkRefresh((tick) => tick + 1)
@@ -526,7 +542,7 @@ export function App() {
         detail: '查看宿主与工具连接',
         onExecute: () => {
           setWorkMode(true)
-          setWorkTab('connections')
+          setWorkTab('capabilities')
         },
       },
       {
@@ -536,7 +552,7 @@ export function App() {
         detail: '查看接入、工具和行为设置',
         onExecute: () => {
           setWorkMode(true)
-          setWorkTab('settings')
+          setWorkTab('capabilities')
         },
       },
       {
@@ -560,10 +576,10 @@ export function App() {
       setWorkTab('tasks')
       handleLocateTask(m.id)
     } else if (m.kind === 'worker' || m.kind === 'skill') {
-      setWorkTab('connections')
+      setWorkTab('capabilities')
       setHighlightedItemId(m.id)
     } else {
-      setWorkTab('settings')
+      setWorkTab('capabilities')
     }
     window.setTimeout(() => setHighlightedItemId(null), 1200)
   }
@@ -603,6 +619,8 @@ export function App() {
   const overduePromises = connected && !dnd && !workError
     ? liveTasks.filter(({ promise }) => promise?.status === 'open' && promise.overdue).length
     : 0
+
+  const chatWords = chatMessages[chatLocale()]
 
   // One reading for the dot and the line under her name, so they never disagree.
   const doing = describeDoing({
@@ -647,8 +665,8 @@ export function App() {
           setWorkTab('tasks')
         }}
         onToggleSettings={() => {
-          setWorkMode(!(workMode && workTab === 'settings'))
-          setWorkTab('settings')
+          setWorkMode(!(workMode && workTab !== 'tasks'))
+          setWorkTab('capabilities')
         }}
         onToggleTheme={() => setDark((d) => !d)}
       />
@@ -671,9 +689,16 @@ export function App() {
           <MessageStream
             messages={displayMessages}
             connected={connected}
-            busy={sending || presence.busy || presence.running}
+            busy={sending || presence.busy || presence.running
+              || ['tool', 'thinking', 'working'].includes(doingNow?.state ?? '')}
+            doingText={doing.tone === 'busy' ? doing.text : undefined}
             personaName={presence.personaName || undefined}
             highlightedCardId={highlightedCardId}
+            sentTick={sentTick}
+            onQuoteMessage={(msg) => {
+              setQuoteTarget(msg)
+              inputRef.current?.focus()
+            }}
             onRetryConnect={() => setReconnectTick((t) => t + 1)}
             onCardAction={(msg, actionId, _label, comment) => {
               if (msg.taskId && msg.workCard) void handleWorkAction(msg.taskId, msg.id, actionId, comment)
@@ -688,7 +713,16 @@ export function App() {
             inputRef={inputRef}
             mentionCandidates={mentionCandidates}
             slashCandidates={slashCandidates}
-            onSend={handleSend}
+            quoting={quoteTarget ? {
+              ref: { envelopeId: quoteTarget.id },
+              sender: quoteTarget.role === 'user' ? chatWords.you : presence.personaName || chatWords.replyPlaceholder,
+              text: quoteTarget.text.replace(/\s+/g, ' ').trim(),
+            } : null}
+            onCancelQuote={() => setQuoteTarget(null)}
+            onSend={(text, files, mentions, replyTo) => {
+              setQuoteTarget(null)
+              return handleSend(text, files, mentions, replyTo)
+            }}
           />
           <ToastStack
             items={toasts}

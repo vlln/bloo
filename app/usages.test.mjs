@@ -166,21 +166,21 @@ test('the list reads and changes usages only through the authenticated gateway p
   }
 })
 
-test('the schedules page waits for the host list, and a host problem still shows the known triggers', (t) => {
+test('the usage section waits for the host list, and a host problem still shows the known triggers', (t) => {
   const browser = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   t.after(() => Object.defineProperty(globalThis, 'navigator', browser))
   const page = (language, hostStatus) => {
     Object.defineProperty(globalThis, 'navigator', { value: { language }, configurable: true })
     return renderToStaticMarkup(createElement(SettingsPanel, {
-      page: 'schedules', navigate() {}, tasks: [], hostSettings: null, hostStatus, usageStatus: null, memoryRefresh: 0, locate() {}, onSetWorkKey() {},
+      page: 'capabilities', navigate() {}, tasks: [], hostSettings: null, hostStatus, usageStatus: null, memoryRefresh: 0, locate() {}, onSetWorkKey() {},
       state: { extensions: [{ id: 'webhook', kind: 'trigger', eventType: 'ci.failed' }], runtime: { surfaces: [], workers: [] } },
     }))
   }
   const loading = page('zh-CN', null)
-  assert.match(loading, /定时任务[\s\S]*她的用法都在这里[\s\S]*正在读取用法…/)
+  assert.match(loading, /aria-label="用法"[\s\S]*她的用法都在这里[\s\S]*正在读取用法…/)
   // A trigger is listed once: not before the usage list has said which ones it already shows.
   assert.doesNotMatch(loading, /ci\.failed/)
-  assert.match(page('en-US', null), /All of her routines[\s\S]*Loading routines…/)
+  assert.match(page('en-US', null), /aria-label="Routines"[\s\S]*All of her routines[\s\S]*Loading routines…/)
   const offline = page('zh-CN', 'Gateway 未连接')
   assert.match(offline, /Gateway 未连接[\s\S]*其他触发器[\s\S]*ci\.failed/)
   assert.doesNotMatch(offline, /正在读取用法/)

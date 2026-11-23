@@ -16,6 +16,7 @@ import { describeChecks } from './finished-text'
 import { SettingsPanel, type SettingsPage } from '@/components/settings/SettingsPanel'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useImeGuard } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 
 function EmptyState({
@@ -152,6 +153,7 @@ export function WorkModeDrawer({
   const [commentTaskId, setCommentTaskId] = React.useState<string | null>(null)
   const [commentText, setCommentText] = React.useState('')
   const [workKeyDraft, setWorkKeyDraft] = React.useState('')
+  const commentIme = useImeGuard()
 
   // One card per task: in the list while it is open, under its line in the finished list once it is done.
   const taskCard = (t: TaskSummary) => {
@@ -262,7 +264,10 @@ export function WorkModeDrawer({
                                 value={commentText}
                                 placeholder="输入修改意见..."
                                 onChange={(e) => setCommentText(e.target.value)}
+                                onCompositionStart={commentIme.onCompositionStart}
+                                onCompositionEnd={commentIme.onCompositionEnd}
                                 onKeyDown={(e) => {
+                                  if (commentIme.guard(e.nativeEvent)) return
                                   if (e.key === 'Enter' && commentText.trim()) {
                                     onAcceptTask(t.id, cardId, 'request_changes', commentText.trim())
                                     setCommentTaskId(null)

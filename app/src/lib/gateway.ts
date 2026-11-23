@@ -230,6 +230,19 @@ export interface OutboundBlock {
   actions?: ActionItem[]
 }
 
+/** The envelope this record answers, by the id the gateway assigned to it. */
+export interface ReplyRef {
+  envelopeId: string
+}
+
+export interface InboundRecord {
+  kind: 'inbound'
+  id: string
+  text: string
+  at: string
+  replyTo?: ReplyRef
+}
+
 export interface OutboundRecord {
   seq: number
   id: string
@@ -239,6 +252,7 @@ export interface OutboundRecord {
   urgency: 'now' | 'when-free' | 'daily'
   text: string
   at: string
+  replyTo?: ReplyRef
   envelope?: {
     id?: string
     taskId?: string
@@ -537,6 +551,13 @@ export function acknowledgeWorkDeliveries(receipts: Array<{ taskId: string; card
   })
 }
 
+/** Contract B: kick off a dsh pairing; the host lands in `pairedHosts` of work settings. */
+export function pairDshHost(url: string) {
+  return fetchWork<{ ok: boolean }>('/gateway/work/connections', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pair', url }),
+  }, true)
+}
+
 export async function checkGatewayHealth(): Promise<{
   ok: boolean
   presence?: PresenceState
@@ -550,7 +571,7 @@ export async function checkGatewayHealth(): Promise<{
 export async function fetchGatewayHistory(): Promise<{
   ok: boolean
   items: Array<
-    | { kind: 'inbound'; id: string; text: string; at: string }
+    | InboundRecord
     | ({ kind: 'outbound' } & OutboundRecord)
   >
   outboxSeq: number
@@ -592,7 +613,8 @@ export async function sendInboundMessage(payload: {
   text: string
   files?: Array<{ name: string; pathOrUrl: string }>
   images?: Array<{ name?: string; mediaType?: string; urlOrBase64: string }>
-}): Promise<{ ok: boolean; reply?: unknown }> {
+  replyTo?: ReplyRef
+}): Promise<{ ok: boolean; envelopeId?: string; reply?: unknown }> {
   const res = await fetch(apiUrl('/gateway/inbound'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
