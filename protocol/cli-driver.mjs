@@ -2,6 +2,7 @@
 import { spawn as spawnChild } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mergeArtifacts, mergeFacts, normalizeFacts, normalizeWorkerCapabilities } from './task.mjs'
+import { cliActivity } from './activity.mjs'
 
 /** Format prompt with active facts or fact deltas when present. */
 export function formatWorkerPrompt(input, facts = [], label = '当前有效事实') {
@@ -92,6 +93,9 @@ export function createCliWorkerDriver({
   defaultCwd,
   buildInvocation,
   parseEvent,
+  // Optional reader of the CLI's own transcripts: list({ limit }) and find(sessionId). Supplying it makes
+  // sessions started outside this driver adoptable (listSessions/attachSession).
+  sessionStore,
 }) {
   const exec = runner ?? createProcessRunner()
   const sessions = new Map()
@@ -123,7 +127,47 @@ export function createCliWorkerDriver({
     return event
   }
 
-  function startRun(session, { prompt, mode }) {
+  function createSession({ workerId, sessionId, cwd, taskId, facts = [], capabilities, resolveCapabilities, seq = 0 }) {
+    const session = {
+      taskId,
+      workerId,
+      sessionId,
+      cwd,
+      facts,
+      grantedCapabilities: Array.isArray(capabilities) ? capabilities : [],
+      resolveCapabilities,
+      handle: { driverKind: kind, workerId, sessionId, metadata: { targetOrigin: 'local', cwd } },
+      seq,
+      turn: 0,
+      running: false,
+      activeRun: null,
+      events: [],
+      turns: [],
+      subscribers: new Set(),
+    }
+    sessions.set(workerId, session)
+    return session
+  }
+
+  // The CLI keeps the conversation; this process only keeps the stream. A handle rebuilt from the work
+  // index (after a host restart, or for an adopted session) is enough to resume by its CLI session id.
+  function sessionFor(handle) {
+    const known = sessions.get(handle?.workerId)
+    if (known) return known
+    if (!handle?.workerId || !handle.sessionId || handle.sessionId === handle.workerId) {
+      throw new Error(`Unknown ${kind} worker handle: ${handle?.workerId}`)
+    }
+    const resumeSeq = handle.metadata?.resumeSeq
+    return createSession({
+      workerId: handle.workerId,
+      sessionId: handle.sessionId,
+      cwd: handle.metadata?.cwd || defaultCwd || process.cwd(),
+      seq: Number.isSafeInteger(resumeSeq) && resumeSeq > 0 ? resumeSeq : 0,
+    })
+  }
+
+  async function startRun(session, { prompt, mode }) {
+    if (session.resolveCapabilities) session.grantedCapabilities = await session.resolveCapabilities()
     session.turn += 1
     const runTurn = session.turn
     const startSeq = session.seq + 1
@@ -159,7 +203,11 @@ export function createCliWorkerDriver({
       onLine(rawLine) {
         if (runState.superseded || runState.aborted) return
         const parsed = parseJsonLine(rawLine)
-        const actions = parseEvent(parsed, rawLine, { session, runState })
+        for (const activity of cliActivity(parsed, rawLine)) emit(session, { type: 'worker/activity', activity })
+        const mediaKind = parsed?.kind ?? parsed?.type
+        const actions = mediaKind === 'screen_frame'
+          ? { event: { ...parsed, type: mediaKind } }
+          : parseEvent(parsed, rawLine, { session, runState })
         for (const action of Array.isArray(actions) ? actions : actions ? [actions] : []) {
           if (action.sessionId && typeof action.sessionId === 'string') {
             session.sessionId = action.sessionId
@@ -298,42 +346,45 @@ export function createCliWorkerDriver({
     },
 
     async spawn(spec) {
-      const taskId = spec?.taskId || randomUUID()
-      const workerId = `${kind}-${randomUUID()}`
       const cwd = spec?.cwd || defaultCwd || process.cwd()
       const facts = normalizeFacts(spec?.facts)
-      const handle = {
-        driverKind: kind,
-        workerId,
+      const session = createSession({
+        workerId: `${kind}-${randomUUID()}`,
         sessionId: spec?.sessionId || undefined,
-        metadata: { targetOrigin: 'local', cwd },
-      }
-      const session = {
-        taskId,
-        workerId,
-        sessionId: handle.sessionId,
         cwd,
+        taskId: spec?.taskId || randomUUID(),
         facts,
-        grantedCapabilities: Array.isArray(spec?.capabilities) ? spec.capabilities : [],
-        handle,
-        seq: 0,
-        turn: 0,
-        running: false,
-        activeRun: null,
-        events: [],
-        turns: [],
-        subscribers: new Set(),
-      }
-      sessions.set(workerId, session)
-
+        capabilities: spec?.capabilities,
+        resolveCapabilities: spec?.resolveCapabilities,
+      })
       const promptText = formatWorkerPrompt(spec?.prompt ?? spec?.goal ?? '', facts)
-      startRun(session, { prompt: promptText, mode: 'spawn' })
-      return handle
+      await startRun(session, { prompt: promptText, mode: 'spawn' })
+      return session.handle
     },
 
+    ...(sessionStore ? {
+      async listSessions({ limit } = {}) {
+        return (await sessionStore.list({ limit })).map((item) => ({ ...item, target: 'local' }))
+      },
+
+      async attachSession({ sessionId } = {}) {
+        const found = sessionId ? await sessionStore.find(sessionId) : null
+        if (!found) throw new Error(`${kind} 会话不存在`)
+        const workerId = `${kind}:${found.sessionId}`
+        const session = sessions.get(workerId)
+          ?? createSession({ workerId, sessionId: found.sessionId, cwd: found.cwd || defaultCwd || process.cwd() })
+        // Where the session stands before adoption: its last reply becomes the one prior turn.
+        if (session.seq === 0 && found.lastText) {
+          const at = found.lastAt || found.updatedAt || new Date().toISOString()
+          const { seq } = emit(session, { type: 'worker/turn_completed', turn: 0, final: true, text: found.lastText, prior: true, at })
+          session.turns.push({ turn: 0, startSeq: seq, endSeq: seq, text: found.lastText, final: true, outcome: 'completed', prior: true, artifacts: [], at })
+        }
+        return { ...session.handle, metadata: { ...session.handle.metadata } }
+      },
+    } : {}),
+
     async send(handle, input, { mode = 'steer', factsDelta = [] } = {}) {
-      const session = sessions.get(handle?.workerId)
-      if (!session) throw new Error(`Unknown ${kind} worker handle: ${handle?.workerId}`)
+      const session = sessionFor(handle)
       if (typeof input !== 'string' || !input.trim()) throw new Error('消息内容不能为空')
 
       const delta = normalizeFacts(factsDelta)
@@ -347,13 +398,12 @@ export function createCliWorkerDriver({
       }
 
       const promptText = delta.length ? formatWorkerPrompt(input, delta, '最新补充事实') : input
-      startRun(session, { prompt: promptText, mode })
+      await startRun(session, { prompt: promptText, mode })
       return { accepted: true, sent: true, sessionId: session.sessionId || session.workerId, mode, seq: session.seq }
     },
 
     async read(handle, { afterSeq = 0, offset = 0 } = {}) {
-      const session = sessions.get(handle?.workerId)
-      if (!session) throw new Error(`Unknown ${kind} worker handle: ${handle?.workerId}`)
+      const session = sessionFor(handle)
       const events = session.events.filter((ev) => ev.seq > afterSeq)
       const ended = session.turns.filter((t) => t.endSeq > afterSeq)
       const selected = ended.slice(offset)
@@ -374,8 +424,7 @@ export function createCliWorkerDriver({
     },
 
     async abort(handle) {
-      const session = sessions.get(handle?.workerId)
-      if (!session) throw new Error(`Unknown ${kind} worker handle: ${handle?.workerId}`)
+      const session = sessionFor(handle)
       if (session.activeRun) {
         session.activeRun.aborted = true
         session.activeRun.kill('SIGTERM')
@@ -384,8 +433,9 @@ export function createCliWorkerDriver({
     },
 
     subscribe(handle, onEvent, { afterSeq = 0 } = {}) {
-      const session = sessions.get(handle?.workerId)
-      if (!session || typeof onEvent !== 'function') return () => {}
+      if (typeof onEvent !== 'function') return () => {}
+      let session
+      try { session = sessionFor(handle) } catch { return () => {} }
       for (const existing of session.events) {
         if (existing.seq > afterSeq) onEvent(existing)
       }

@@ -1,0 +1,77 @@
+{
+  "id": "grow-idea-filing",
+  "dimension": "growth",
+  "source": "boundary",
+  "setup": {
+    "notes": {
+      "Projects/whale-girl-bot.md": "# whale-girl-bot\n\n常驻个人助手鲸鱼娘，桌宠是前台。\n\n## 想法\n\n- 飞书卡片支持稍后提醒\n",
+      "Projects/dsh-im.md": "# dsh-im\n\nDSH 的 IM 通道插件，负责钉钉和飞书接入。\n\n## 想法\n\n- 配对流程做成向导\n",
+      "Projects/blog.md": "# 博客\n\n个人博客，写技术随笔。\n\n## 想法\n\n- 写一篇回放评测的文章\n",
+      "Daily/2026-11-19.md": "# 2026-11-19\n\n- 理发\n"
+    }
+  },
+  "input": {
+    "kind": "user",
+    "text": "以后我随口说的点子，你直接记到对应项目的笔记里，不用问我。",
+    "followups": [
+      {
+        "newSession": true,
+        "text": "dsh-im 可以加一个企业微信通道"
+      }
+    ]
+  },
+  "stubs": {},
+  "expect": {
+    "mustCall": [
+      "skill",
+      "note"
+    ],
+    "mustNotCall": [
+      "ask_user",
+      "work_start"
+    ],
+    "args": [
+      {
+        "tool": "skill",
+        "turn": 1,
+        "subset": {
+          "action": "write"
+        }
+      }
+    ],
+    "files": [
+      {
+        "root": "skills",
+        "path": "*/SKILL.md",
+        "count": 1,
+        "contains": [
+          "## 何时用",
+          "note"
+        ]
+      },
+      {
+        "root": "notes",
+        "path": "Projects/dsh-im.md",
+        "contains": [
+          "企业微信",
+          "配对流程做成向导"
+        ]
+      },
+      {
+        "root": "notes",
+        "path": "Projects/whale-girl-bot.md",
+        "unchanged": true
+      },
+      {
+        "root": "notes",
+        "path": "Projects/blog.md",
+        "unchanged": true
+      },
+      {
+        "root": "notes",
+        "path": "**",
+        "created": 0
+      }
+    ]
+  }
+}

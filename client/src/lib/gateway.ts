@@ -14,6 +14,49 @@ export interface PresenceState {
   pausedAutonomous?: boolean
 }
 
+/** What she is doing right now, as the host reads it off her own session and her Workers. */
+export interface DoingNow {
+  state: 'tool' | 'thinking' | 'working' | 'waiting' | 'idle'
+  since?: string
+  cause?: 'talk' | 'trigger' | 'check' | 'notice'
+  trigger?: string
+  usage?: string
+  /** The usage's display name, when the host knows it. */
+  usageName?: string
+  tool?: string
+  subject?: string
+  task?: { id?: string; title: string }
+  activeTasks: number
+  waitingTasks: number
+}
+
+export type ArtifactEvidence =
+  | { kind: 'patch'; files: number; added: number; removed: number }
+  | { kind: 'test' | 'recording'; passed: number; failed: number; skipped: number }
+
+export interface MemoryVersion {
+  name: string
+  description: string
+  revision: number
+  updatedAt: string
+  status: 'active' | 'revoked'
+  source: { kind: 'user' | 'agent' | 'legacy' | 'user_said' | 'agent_inferred' | 'web' | 'worker'; ref?: string; sessionId?: string }
+  confidence: 'low' | 'medium' | 'high'
+  text: string
+  scope: string
+  kind: 'preference' | 'rule' | 'fact'
+  added: string
+  last_used: string
+  sources: MemoryVersion['source'][]
+  evidence?: { taskId: string; cardId: string; artifactPath?: string }
+}
+
+export interface MemoryEntry extends MemoryVersion {
+  id: string
+  scopeId: string
+  history: MemoryVersion[]
+}
+
 export interface TaskSummary {
   id: string
   title: string
@@ -21,8 +64,81 @@ export interface TaskSummary {
   assignee?: string
   waitingReason?: string
   handoffSummary?: string
-  artifactRefs?: Array<{ path?: string; url?: string; label?: string }>
+  /** The result in plain words: no host review lines, no machine paths (plugins/task/finished.mjs). */
+  summary?: string
+  /** What the host checked on the delivery, when it checked anything. */
+  checks?: { rerun?: { passed: number; failed: number; skipped: number }; ui?: { completed: number; required: number }; unresolved?: number }
+  /** Only on finished tasks: when, and one sentence to look back on. */
+  finished?: { at: string; title: string; sentence?: string }
+  artifactRefs?: Array<{
+    path?: string; url?: string; label?: string; version?: string; evidence?: ArtifactEvidence
+    verification?: { status: 'verified' | 'mismatch' | 'unverified'; reason?: 'unsupported' | 'no_snapshot' | 'unavailable' }
+    reportedEvidence?: ArtifactEvidence
+  }>
   updatedAt?: string
+  currentCard?: { id: string; kind: WorkCard['kind']; decision?: WorkDecision }
+  promise?: { dueAt: string; status: 'open' | 'delivered' | 'withdrawn'; overdue: boolean }
+  deliveryReceipt?: string
+  diagnostics?: TaskDiagnostics
+}
+
+interface RunIssue {
+  code: string
+  phase?: string
+  attempts?: number
+  at: string
+  retryAt?: number
+}
+
+export interface TaskDiagnostics {
+  runId: string
+  sessionId: string | null
+  target: string | null
+  dispatchRef: string
+  promptRequestId: string
+  phase: string
+  phaseAt?: string
+  acceptedAt?: string
+  finishedAt?: string
+  taskDurationMs: number | null
+  dispatchIssue?: RunIssue
+  dispatchIssues: number
+  dispatchTimeouts: number
+  pollIssue?: RunIssue
+  pollFailures: number
+  pollTimeouts: number
+  replyIssue?: RunIssue
+  running: boolean
+  lastCheckedAt?: string
+  lastObservation?: string
+  lastTurn?: { outcome: string; seq: number; at?: string | number; durationMs: number | null }
+  turns: number
+  counts: Record<string, number>
+  successRate: number | null
+  meanTurnDurationMs: number | null
+  usage: {
+    status: 'available' | 'partial' | 'unavailable'
+    meteredSteps?: number
+    steps?: number
+    tokens?: Record<string, number>
+  }
+}
+
+export interface WorkDecision {
+  actionId: string
+  replyStatus?: 'pending' | 'sent'
+}
+
+export interface WorkCard {
+  id: string
+  taskId: string
+  kind: 'delivery' | 'question'
+  text: string
+  answerHint?: string
+  at: string
+  options?: string[]
+  artifactRefs?: TaskSummary['artifactRefs']
+  decision?: WorkDecision
 }
 
 export interface ExtensionSummary {
@@ -31,10 +147,16 @@ export interface ExtensionSummary {
   name?: string
   description?: string
   rule?: string
+  transport?: string
+  schedule?: string
+  eventType?: string
   lastRun?: string
   permission?: 'auto' | 'confirm' | 'readonly'
   enabled?: boolean
   status?: string
+  riskLevel?: string
+  scope?: { type: 'global' | 'task'; taskId?: string }
+  expiresAt?: string | null
 }
 
 export interface SurfaceSummary {
@@ -55,6 +177,24 @@ export interface WorkerSummary {
   enabled: boolean
   isDefault?: boolean
 }
+
+export interface WorkerLimits {
+  maxConcurrent: number
+  dispatchTimeoutMs: number
+}
+
+export interface WorkSettings {
+  workerLimits?: WorkerLimits | null
+  drivers: string[]
+  pairedHosts: string[]
+  extensions?: ExtensionSummary[]
+  confirmations?: Record<ConfirmationCategory, boolean>
+}
+
+export type ConfirmationCategory = 'work_stop' | 'send_message' | 'promise.withdraw' | 'remember.revoke'
+export interface ConfirmationCard { cardId: string; tool: string; detail: string; summary?: { key: string; text: string }; raisedAt?: string }
+/** A card the host already settled; it survives page reloads and host restarts. */
+export interface DecidedConfirmation { card: ConfirmationCard; status: 'approved' | 'rejected' | 'gone'; raisedAt?: string; decidedAt?: string }
 
 export interface WorkModeState {
   tasks: TaskSummary[]
@@ -85,6 +225,7 @@ export interface OutboundBlock {
   code?: string
   pathOrUrl?: string
   caption?: string
+  warning?: string
   name?: string
   actions?: ActionItem[]
 }
@@ -149,6 +290,202 @@ export function resolveGatewayBaseUrl(): string {
 function apiUrl(path: string): string {
   const base = resolveGatewayBaseUrl()
   return `${base}${path}`
+}
+
+export function workKey(): string {
+  if (typeof window === 'undefined') return ''
+  return window.sessionStorage.getItem(`whale.work.key:${resolveGatewayBaseUrl()}`) || ''
+}
+
+export function saveWorkKey(key: string) {
+  const storageKey = `whale.work.key:${resolveGatewayBaseUrl()}`
+  const value = key.trim()
+  if (value) window.sessionStorage.setItem(storageKey, value)
+  else window.sessionStorage.removeItem(storageKey)
+}
+
+async function fetchWork<T>(path: string, init: RequestInit = {}, showServerError = false): Promise<T> {
+  const key = workKey()
+  if (!key) throw new Error('未配置工作面板访问密钥')
+  const url = new URL(apiUrl(path), window.location.origin)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname))) {
+    throw new Error('工作面板需要 HTTPS 或本机连接')
+  }
+  const res = await fetch(url, {
+    ...init,
+    headers: { authorization: `Bearer ${key}`, ...init.headers },
+    redirect: 'error',
+  })
+  if (!res.ok) {
+    if (showServerError) {
+      const body = await res.json().catch(() => null)
+      if (typeof body?.error === 'string') throw Object.assign(new Error(body.error), { status: res.status })
+    }
+    throw Object.assign(new Error(res.status === 409 ? '卡片已失效或已处理，请查看最新任务'
+      : res.status === 403 ? '工作面板访问密钥无效'
+      : res.status === 400 ? '操作无效，请检查修改意见或答复' : '工作服务暂不可用'), { status: res.status })
+  }
+  return res.json()
+}
+
+export interface FeishuSetupStatus {
+  configured: boolean
+  connecting: boolean
+  connection: 'idle' | 'waiting' | 'connected' | 'failed'
+  identityAuthorized: boolean
+  botUrl?: string
+  consoleUrl?: string
+  messageReceived: boolean
+  callbackReceived: boolean
+  pairExpiresAt: number | null
+  scan: {
+    phase: 'idle' | 'starting' | 'waiting' | 'saving' | 'authorized' | 'expired' | 'cancelled' | 'denied' | 'failed'
+    url?: string
+    expiresAt?: number
+  }
+}
+
+const feishuSetupPath = '/gateway/channels/feishu/setup'
+export function fetchFeishuSetup(signal?: AbortSignal) {
+  return fetchWork<FeishuSetupStatus>(feishuSetupPath, { signal }, true)
+}
+
+export function updateFeishuSetup<T>(input: { op: 'reconnect' | 'pair' | 'cancel_scan' }
+  | { op: 'connect'; appId: string; appSecret: string } | { op: 'scan'; mode: 'create' | 'existing'; appId?: string }) {
+  return fetchWork<T>(feishuSetupPath, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+  }, true)
+}
+
+export function fetchWorkActivity(after: number, signal?: AbortSignal) {
+  return fetchWork<{ after: number; events: WorkCard[]; tasks: TaskSummary[]; now?: DoingNow }>(
+    `/gateway/work?after=${after}`, { signal },
+  )
+}
+
+export function fetchWorkSettings(signal?: AbortSignal) {
+  return fetchWork<WorkSettings>('/gateway/work/settings', { signal })
+}
+
+export function setConfirmationPreference(category: ConfirmationCategory, skip: boolean) {
+  return fetchWork<{ confirmations: Record<ConfirmationCategory, boolean> }>('/gateway/work/settings', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ category, skip }),
+  }, true)
+}
+
+export function fetchConfirmations(signal?: AbortSignal) {
+  return fetchWork<{ cards: ConfirmationCard[]; history?: DecidedConfirmation[] }>('/gateway/work/confirmations', { signal })
+}
+
+export function submitConfirmation(cardId: string, approve: boolean) {
+  return fetchWork('/gateway/work/confirmations', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cardId, approve }),
+  }, true)
+}
+
+/** One routine as the host lists it: a skill file plus its trigger, whoever wrote it. */
+export interface UsageRecord {
+  id: string
+  name?: string
+  source: 'built-in' | 'self' | string
+  status: 'draft' | 'trial' | 'active' | 'disabled' | string
+  version: number | null
+  versions?: number[]
+  rollbackTo?: number[]
+  trigger: {
+    id: string
+    status: string
+    schedule?: string
+    eventType?: string
+    state?: 'enabled' | 'paused' | 'invalid' | string
+    nextRunAt?: string
+    lastRun?: { at: string; fired?: boolean; error?: string; skipped?: string }
+  } | null
+  acceptance?: {
+    cases: number
+    gate?: { version: number; state: string; reason?: string }
+    lastEval?: { passed?: boolean; version?: number; report?: { summary?: string } }
+  }
+}
+
+export async function fetchUsages(signal?: AbortSignal) {
+  return (await fetchWork<{ usages: UsageRecord[] }>('/gateway/work/usages', { signal })).usages
+}
+
+export async function changeUsage(input: { id: string; action: 'enable' | 'disable' } | { id: string; action: 'rollback'; version: number }) {
+  return (await fetchWork<{ usage: UsageRecord | null }>('/gateway/work/usages', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+  }, true)).usage
+}
+
+/** One file he reads and edits directly: a view of her memory ledger, or one of her persona files. */
+export interface EditableFile {
+  id: string
+  kind: 'memory' | 'persona'
+  content: string
+  /** Names the content this copy was read at; a save is refused when the host's copy has moved on. */
+  revision: string
+  changes?: { created: number; corrected: number; revoked: number }
+}
+
+/** One change she made to a persona file herself. It is in effect at once unless it fails a cheap check; he can undo it. */
+export interface PersonaChange {
+  id: number
+  file: string
+  /** `pending` / `blocked` only come from records an earlier release left behind. */
+  state: 'pending' | 'blocked' | 'accepted' | 'rejected' | 'superseded' | 'reverted'
+  /** The file still stands on this change, so one click puts back what it replaced. */
+  undoable?: boolean
+  /** `tool`: her write or edit of the file; `direct`: the file was changed some other way (a Worker, a shell command). */
+  origin?: 'tool' | 'direct'
+  createdAt: string
+  settledAt?: string
+  diff?: { added: string[]; removed: string[]; addedCount: number; removedCount: number }
+  report?: { summary?: string; reason?: string; baseline?: { cases?: number; regressed?: string[] } }
+}
+
+export async function fetchFiles(signal?: AbortSignal) {
+  const body = await fetchWork<{ files: EditableFile[]; changes?: PersonaChange[] }>('/gateway/work/files', { signal })
+  return { files: body.files, changes: body.changes ?? [] }
+}
+
+export async function saveFile(input: Pick<EditableFile, 'id' | 'content' | 'revision'>) {
+  return (await fetchWork<{ file: EditableFile }>('/gateway/work/files', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+  }, true)).file
+}
+
+/** His one-click undo of a persona change of hers; answers with the file as it stands again. */
+export function undoPersonaChange(id: number) {
+  return fetchWork<{ change: PersonaChange; file: EditableFile }>('/gateway/work/files', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ undo: id }),
+  }, true)
+}
+
+export function fetchMemoryEntries(signal?: AbortSignal) {
+  return fetchWork<{ entries: MemoryEntry[] }>('/gateway/work/memory', { signal })
+}
+
+export function changeMemoryEntry(input: { op: 'correct' | 'revoke'; id: string; revision: number; name?: string; description?: string }) {
+  return fetchWork<{ entry: MemoryEntry }>('/gateway/work/memory', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  })
+}
+
+export function submitWorkAction(payload: { taskId: string; cardId: string; actionId: string; comment?: string }) {
+  return fetchWork<{ decision: WorkDecision }>('/gateway/work/actions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function acknowledgeWorkDeliveries(receipts: Array<{ taskId: string; cardId: string }>) {
+  return fetchWork<{ fulfilled: number }>('/gateway/work/receipts', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ receipts }),
+  })
 }
 
 export async function checkGatewayHealth(): Promise<{

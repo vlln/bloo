@@ -75,13 +75,24 @@ export function normalizeArtifactRefs(input) {
     const key = `${path}@${version}`
     if (seen.has(key)) continue
     seen.add(key)
+    const evidence = normalizeArtifactEvidence(raw?.evidence)
     out.push({
       path,
       ...(version ? { version } : {}),
       ...(label ? { label } : {}),
+      ...(evidence ? { evidence } : {}),
     })
   }
   return out
+}
+
+export function normalizeArtifactEvidence(raw) {
+  if (!raw || typeof raw !== 'object') return
+  const fields = raw.kind === 'patch' ? ['files', 'added', 'removed']
+    : ['test', 'recording'].includes(raw.kind) ? ['passed', 'failed', 'skipped'] : null
+  if (fields?.every((key) => Number.isSafeInteger(raw[key]) && raw[key] >= 0)) {
+    return { kind: raw.kind, ...Object.fromEntries(fields.map((key) => [key, raw[key]])) }
+  }
 }
 
 export const ISSUE_STATUS = Object.freeze({
@@ -139,7 +150,8 @@ export function updateTaskRecord(existing, patch = {}) {
     throw new Error(`Unsupported task status: ${nextStatus}`)
   }
   const nextWorkspace = patch?.workspaceDir !== undefined ? String(patch.workspaceDir || '').trim() : existing.workspaceDir
-  return {
+  const now = new Date().toISOString()
+  const next = {
     ...existing,
     ...(patch?.title !== undefined && String(patch.title).trim() ? { title: String(patch.title).trim() } : {}),
     ...(patch?.goal !== undefined && String(patch.goal).trim() ? { goal: String(patch.goal).trim() } : {}),
@@ -168,8 +180,12 @@ export function updateTaskRecord(existing, patch = {}) {
       ? normalizeFacts([...(existing.runIds || []), ...(Array.isArray(patch.runIds) ? patch.runIds : [patch.runIds])])
       : normalizeFacts(existing.runIds),
     comments: Array.isArray(patch?.comments) ? patch.comments : Array.isArray(existing.comments) ? existing.comments : [],
-    updatedAt: new Date().toISOString(),
+    // When it was finished, kept apart from `updatedAt`: a later comment must not move it to another day.
+    updatedAt: now,
   }
+  delete next.doneAt
+  if (nextStatus === ISSUE_STATUS.DONE) next.doneAt = existing.status === ISSUE_STATUS.DONE && existing.doneAt ? existing.doneAt : now
+  return next
 }
 
 export const isStalled = (item) =>
@@ -212,13 +228,24 @@ export function normalizeWorkerCapabilities(caps = {}) {
     askUser: Boolean(caps?.askUser),
     streamingEvents: Boolean(caps?.streamingEvents),
     artifacts: Boolean(caps?.artifacts),
+    ...(caps?.screen === true ? { screen: true } : {}),
+    ...(caps?.sessions === true ? { sessions: true } : {}),
     supportedTransports: Object.freeze(transports),
   })
 }
 
 const REQUIRED_DRIVER_METHODS = ['spawn', 'send', 'read', 'abort']
 
-/** Validate a WorkerDriver implementation before registering it on ctx.workers. */
+/** Optional pair that lets a driver manage sessions it did not spawn; contract in worker-sessions.mjs. */
+export const SESSION_METHODS = Object.freeze(['listSessions', 'attachSession'])
+export const supportsSessions = (driver) => SESSION_METHODS.every((method) => typeof driver?.[method] === 'function')
+
+/**
+ * Validate a WorkerDriver before registering it on ctx.workers.
+ * Optional captureScreen(handle) returns { mime: image/png|jpeg|webp, data: Buffer } or null.
+ * A screen_frame event { path|data(base64), mime, at } is an optional image artifact hint.
+ * Optional listSessions() + attachSession() let existing sessions be adopted; see worker-sessions.mjs.
+ */
 export function validateWorkerDriver(driver) {
   if (!driver || typeof driver !== 'object') {
     throw new TypeError('WorkerDriver must be an object')
@@ -235,27 +262,45 @@ export function validateWorkerDriver(driver) {
   if (driver.subscribe !== undefined && typeof driver.subscribe !== 'function') {
     throw new TypeError(`WorkerDriver(${kind}).subscribe must be a function when provided`)
   }
+  if (driver.captureScreen !== undefined && typeof driver.captureScreen !== 'function') {
+    throw new TypeError(`WorkerDriver(${kind}).captureScreen must be a function when provided`)
+  }
   if (driver.listTargets !== undefined && typeof driver.listTargets !== 'function') {
     throw new TypeError(`WorkerDriver(${kind}).listTargets must be a function when provided`)
+  }
+  const provided = SESSION_METHODS.filter((method) => driver[method] !== undefined)
+  if (provided.length && !supportsSessions(driver)) {
+    throw new TypeError(`WorkerDriver(${kind}) must implement listSessions() and attachSession() together`)
   }
   return {
     ...driver,
     kind,
-    capabilities: normalizeWorkerCapabilities(driver.capabilities),
+    // Derived, never declared: a driver manages existing sessions exactly when it implements the contract.
+    capabilities: normalizeWorkerCapabilities({ ...driver.capabilities, sessions: provided.length > 0 }),
   }
 }
 
 /** Model-facing summary of active work; shared by bootstrap snapshots and wake notices. */
+export function workReviewFeedback(task) {
+  const card = task?.cards?.find(({ id }) => id === task.currentCardId)
+  if (task?.status !== ISSUE_STATUS.IN_PROGRESS || card?.runId !== task.dispatch?.runId
+    || card?.kind !== 'delivery' || card.decision?.actionId !== 'request_changes') return undefined
+  const { actionId, text, at, replyStatus } = card.decision
+  return { cardId: card.id, endSeq: card.endSeq, actionId, text, at, replyStatus,
+    nextStep: '用户尚未验收。等待退修后的新版完整结果，work_read 后必须重新 deliver 进入宿主质量检查，即使结果内容相同；不要用 work_update 代替重新交付。' }
+}
+
 export function formatWork(items) {
   const shown = items.filter((item) => item.active || (item.pending?.length ?? 0) > 0)
   if (!shown.length) return '（没有正在跟进的 Worker 工作）'
   return shown
     .map((item) =>
       JSON.stringify({
-        work: item.id,
+        work: item.taskId ?? item.id,
         ...(item.ownerAgentId ? { ownerAgentId: item.ownerAgentId } : {}),
         ...(item.sourceChannelId ? { sourceChannelId: item.sourceChannelId } : {}),
         ...(item.driver && item.driver !== 'dsh' ? { driver: item.driver } : {}),
+        ...(item.adopted ? { adopted: true } : {}),
         ...(item.status ? { status: item.status } : {}),
         goal: item.goal,
         target: item.target,
@@ -271,7 +316,7 @@ export function formatWork(items) {
         ...(item.handoffSummary ? { handoffSummary: item.handoffSummary } : {}),
         ...(item.artifacts?.length ? { artifacts: item.artifacts } : {}),
         ...(item.artifactRefs?.length ? { artifactRefs: item.artifactRefs } : {}),
-        interrupted: isStalled(item) ? '当前回合中断且未再运行；不是结果。需要时用worker_send在原Session继续。' : undefined,
+        interrupted: isStalled(item) ? '当前回合中断且未再运行；不是结果。需要时用 work_send 继续。' : undefined,
         pending: (item.pending ?? []).map((turn) => ({
           turn: turn.turn,
           endSeq: turn.endSeq,

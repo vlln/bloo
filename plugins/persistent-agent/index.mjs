@@ -5,8 +5,9 @@ import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { TASK_STATUS, isStalled, needsAttention, formatWork } from '../../protocol/task.mjs'
+import { TASK_STATUS, isStalled, needsAttention, workReviewFeedback } from '../../protocol/task.mjs'
 import { createInboundEnvelope, createOutboundEnvelope, extractInboundText } from '../../protocol/envelope.mjs'
+import { appendJournal, compactJournal, writeRecoveryState } from '../../protocol/durable-log.mjs'
 
 function canonicalPath(path) {
   try {
@@ -62,16 +63,19 @@ export class PersistentInbox {
   }
 
   async writeState(state) {
-    const skipped = (state.skipped ?? []).filter((seq) => seq > state.lastSeq).slice(-500)
+    const lastSeq = Math.max(Number(state.lastSeq) || 0, this.cache?.lastSeq ?? 0)
+    const skipped = [...new Set([...(this.cache?.skipped ?? []), ...(state.skipped ?? [])])].filter((seq) => seq > lastSeq).slice(-500)
     this.cache = {
-      lastSeq: Number(state.lastSeq) || 0,
-      seen: (state.seen ?? []).slice(-200),
+      lastSeq,
+      seen: [...new Set([...(this.cache?.seen ?? []), ...(state.seen ?? [])])].slice(-200),
       skipped,
     }
     if (!this.statePath) return
+    const committed = this.cache
     try {
       await mkdir(this.dataDir, { recursive: true })
-      await writeFile(this.statePath, JSON.stringify(this.cache))
+      await writeRecoveryState(this.statePath, committed)
+      await compactJournal(this.inboxPath, committed.lastSeq, 200)
     } catch {
       // A lost watermark only causes a bounded replay; id hashes still dedupe.
     }
@@ -98,7 +102,7 @@ export class PersistentInbox {
     const entry = { seq, at: new Date().toISOString(), via: String(via || 'event'), raw: text }
     if (this.inboxPath) {
       await mkdir(this.dataDir, { recursive: true })
-      await appendFile(this.inboxPath, `${JSON.stringify(entry)}\n`)
+      await appendJournal(this.inboxPath, entry)
     } else {
       this.memoryEntries.push(entry)
     }
@@ -185,6 +189,8 @@ export class PersistentAgentService {
     this.ensuredSession = false
     this.lastActiveChannelId = options.defaultChannelId || 'desktop:pet'
     this.sections = new Map()
+    this.bootstrapTasks = []
+    this.bootstrapError = false
     this.outboundListeners = new Set()
     this.presenceListeners = new Set()
     this.lastAttentionKey = new Map()
@@ -196,10 +202,7 @@ export class PersistentAgentService {
   #bindServices() {
     if (this.memory?.facts?.onChange) {
       this.disposers.push(
-        this.memory.facts.onChange((scopeId, _facts, delta) => {
-          if (delta?.length) {
-            void this.syncFactsToWorkers(scopeId, delta).catch(() => {})
-          }
+        this.memory.facts.onChange(() => {
           if (this.sections.has(this.roomSessionId)) {
             this.remountBootstrap(this.roomSessionId)
           }
@@ -268,28 +271,46 @@ export class PersistentAgentService {
   }
 
   getBootstrapText({ workItems } = {}) {
-    const memoryText = this.memory?.renderBootstrap ? this.memory.renderBootstrap() : ''
-    let workText = ''
-    if (Array.isArray(workItems)) {
-      workText = formatWork(workItems)
-    } else if (this.workers?.store?.path && this.dataDir) {
-      // Best-effort non-blocking fallback if no cached work items supplied.
-      workText = ''
-    }
-    if (memoryText && workText) {
-      return `${memoryText}\n\n## 当前推进中的 Worker 任务\n${workText}`
-    }
-    return memoryText || workText
+    const items = workItems ?? this.bootstrapTasks
+    const compactTaskSnapshot = items.map((item) => {
+      const feedback = workReviewFeedback(item)
+      return `- ${item.title || item.goal}：${item.status}${feedback ? `；Task ${item.id} 用户退修：${feedback.text}；work_read 后重新 deliver，即使结果相同` : ''}`
+    }).join('\n') || '（没有未完成的事）'
+    const taskSnapshot = this.bootstrapError ? '（当前任务快照读取失败，请用 work_list 核实）' : items.map((item) => {
+      const cards = (item.cards ?? []).filter((card) => !card.decision && ['question', 'delivery', 'permission'].includes(card.kind))
+      const promise = item.promises?.findLast((entry) => entry.status === 'open')
+      return JSON.stringify({
+        task: item.id, title: item.title || item.goal, status: item.status,
+        ...(workReviewFeedback(item) ? { reviewFeedback: workReviewFeedback(item) } : {}),
+        ...(item.handoffSummary || item.note ? { waitingOn: item.handoffSummary || item.note } : {}),
+        ...(promise ? { promiseDue: promise.dueAt, promised: promise.outcome } : {}),
+        ...(cards.length ? { pendingForHim: cards.map((card) => ({ kind: card.kind, text: card.text })) } : {}),
+      })
+    }).join('\n') || '（没有未完成的事）'
+    return this.memory?.renderBootstrap
+      ? this.memory.renderBootstrap({ taskSnapshot, compactTaskSnapshot })
+      : `# 现在开着的事\n${taskSnapshot}`
   }
 
   async buildBootstrapAsync() {
-    const workItems = this.workers?.store ? await this.workers.store.list().catch(() => []) : []
-    const base = this.getBootstrapText({ workItems })
-    const taskSnapshot = this.tasks?.formatSnapshot ? await this.tasks.formatSnapshot({ openOnly: true }).catch(() => '') : ''
-    if (taskSnapshot && taskSnapshot !== '（当前没有进行中的 Task/Issue）') {
-      return base ? `${base}\n\n## 当前进行中的 Task / Issue\n${taskSnapshot}` : taskSnapshot
+    try {
+      this.bootstrapTasks = this.tasks?.list
+        ? await this.tasks.list({ openOnly: true })
+        : this.workers?.store ? (await this.workers.store.list()).filter((item) => item.active) : []
+      this.bootstrapError = false
+    } catch {
+      this.bootstrapError = true
     }
-    return base
+    return this.getBootstrapText()
+  }
+
+  async refreshBootstrapAssembly(assembly, agent) {
+    const text = await this.buildBootstrapAsync()
+    this.mountBootstrap(agent?.ctx, agent?.session?.header?.id || this.roomSessionId)
+    const section = assembly.sections.find((entry) => entry.name === 'whale-girl:workspace')
+    if (section) section.text = text
+    else assembly.sections.push({ name: 'whale-girl:workspace', order: 100, text })
+    return assembly
   }
 
   /** Ensure internal room session exists without exposing sessionId to callers. */
@@ -313,9 +334,11 @@ export class PersistentAgentService {
     return this.roomSessionId
   }
 
-  mountBootstrap(scoped, sessionId = this.roomSessionId) {
+  mountBootstrap(scoped, sessionId = this.roomSessionId, { force = false } = {}) {
     if (!scoped?.systemPrompt?.section) return false
     const existing = this.sections.get(sessionId)
+    const text = this.getBootstrapText()
+    if (!force && existing?.ctx === scoped && existing.text === text) return false
     if (existing) {
       try {
         existing.dispose?.()
@@ -323,7 +346,6 @@ export class PersistentAgentService {
         // Already disposed.
       }
     }
-    const text = this.getBootstrapText()
     const dispose = scoped.systemPrompt.section({
       name: 'whale-girl:workspace',
       order: 100,
@@ -337,7 +359,7 @@ export class PersistentAgentService {
   remountBootstrap(sessionId = this.roomSessionId) {
     const entry = this.sections.get(sessionId)
     if (!entry) return false
-    return this.mountBootstrap(entry.ctx, sessionId)
+    return this.mountBootstrap(entry.ctx, sessionId, { force: true })
   }
 
   async handleCompactionEnd(sessionId = this.roomSessionId) {
@@ -540,30 +562,6 @@ export class PersistentAgentService {
     )
   }
 
-  /** Propagate updated working facts to active Worker tasks cleanly. */
-  async syncFactsToWorkers(scopeId, delta = []) {
-    if (!this.workers?.store || !delta?.length) return []
-    const tasks = await this.workers.store.list().catch(() => [])
-    const targets =
-      scopeId === 'global'
-        ? tasks.filter((t) => t.active && (t.status === TASK_STATUS.RUNNING || t.status === TASK_STATUS.WAITING_INPUT))
-        : tasks.filter((t) => t.id === scopeId && t.active)
-
-    const synced = []
-    for (const task of targets) {
-      const receipt = await this.workers
-        .send({
-          work: task.id,
-          text: `工作事实已更新：${delta.join('；')}`,
-          mode: 'steer',
-          factsDelta: delta,
-        })
-        .catch(() => null)
-      if (receipt && receipt.ok !== false) synced.push(task.id)
-    }
-    return synced
-  }
-
   /** Convert Worker attention events into user-facing OutboundEnvelopes without breaking quiet restraint. */
   async handleWorkerAttention(item, _event) {
     if (!item || !needsAttention(item)) return null
@@ -674,6 +672,7 @@ export function apply(ctx, config = {}) {
     ...config,
     dataDir,
     workers: ctx.workers,
+    ...(!hasInject ? { tasks: ctx.tasks } : {}),
     memory: ctx.memory,
     persona: ctx.persona,
     ...(!hasInject ? { sessionController: ctx.sessionController, sessionProjections: ctx.sessionProjections } : {}),
@@ -704,11 +703,33 @@ export function apply(ctx, config = {}) {
         void service.handleCompactionEnd(session.header.id)
       }
     })
-    ctx.on('agent/created', ({ agent } = {}) => {
+    ctx.on('agent/created', async ({ agent } = {}) => {
       const header = agent?.session?.header ?? {}
       if (header.agentPreset === service.roomPreset && (header.delegationDepth ?? 0) === 0) {
+        await service.buildBootstrapAsync()
         service.mountBootstrap(agent?.ctx, header.id || service.roomSessionId)
       }
+    })
+  }
+
+  if (typeof ctx?.on === 'function') {
+    ctx.on('system-prompt/assemble', async (assembly, context, next) => {
+      const agent = context?.agent
+      const header = agent?.session?.header ?? {}
+      const preset = service.sessionProjections?.stateOf?.(agent?.session, 'agentPreset') ?? header.agentPreset
+      if (agent && (header.delegationDepth ?? 0) === 0 && preset === service.roomPreset) {
+        await service.refreshBootstrapAssembly(assembly, agent)
+      }
+      return next()
+    })
+    ctx.on('agent/pre-step', async ({ agent } = {}, next) => {
+      const header = agent?.session?.header ?? {}
+      const preset = service.sessionProjections?.stateOf?.(agent?.session, 'agentPreset') ?? header.agentPreset
+      if ((header.delegationDepth ?? 0) === 0 && preset === service.roomPreset) {
+        await service.buildBootstrapAsync()
+        service.mountBootstrap(agent?.ctx, header.id || service.roomSessionId)
+      }
+      return next()
     })
   }
 

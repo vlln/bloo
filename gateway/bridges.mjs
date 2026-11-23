@@ -42,8 +42,59 @@ export function createDiscoveryBridge({
     }
   }
 
+  async function requestWork(path, body, budget = timeoutMs) {
+    let res
+    try {
+      const target = resolveTarget()
+      res = await fetch(`${target.origin}${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { ...target.headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(budget),
+        redirect: 'error',
+      })
+    } catch {
+      throw Object.assign(new Error('Task host unavailable'), { statusCode: 502 })
+    }
+    if (!res.ok) {
+      const status = [400, 404, 409, 413].includes(res.status) ? res.status : 502
+      const data = await res.json().catch(() => null)
+      throw Object.assign(new Error(status === 502 ? 'Task host unavailable' : data?.error || 'Work action failed'), {
+        statusCode: status,
+      })
+    }
+    return res.json().catch(() => {
+      throw Object.assign(new Error('Task host unavailable'), { statusCode: 502 })
+    })
+  }
+
   return {
+    work: {
+      read: (after) => requestWork(`/work?after=${encodeURIComponent(after)}`),
+      readSettings: () => requestWork('/work/settings'),
+      changeSettings: (input) => requestWork('/work/settings', input),
+      readConfirmations: () => requestWork('/work/confirmations'),
+      decideConfirmation: (input) => requestWork('/work/confirmations', input),
+      readUsages: () => requestWork('/work/usages'),
+      changeUsage: (input) => requestWork('/work/usages', input),
+      activity: (taskId, runId, after) => requestWork(`/work/activity?${new URLSearchParams({ taskId, runId, after: String(after) })}`),
+      activityArtifact: (taskId, runId, index) => requestWork(`/work/activity/artifact?${new URLSearchParams({ taskId, runId, index })}`),
+      readEvidence: (taskId, cardId, index) => requestWork(
+        `/work/evidence?${new URLSearchParams({ taskId, cardId, index })}`, undefined, Math.min(timeoutMs, 2_000)),
+      act: (body) => requestWork('/work/actions', body),
+      receive: (receipts) => requestWork('/work/receipts', { receipts }),
+      readMemory: () => requestWork('/work/memory'),
+      changeMemory: (input) => requestWork('/work/memory', input),
+      readFiles: () => requestWork('/work/files'),
+      writeFile: (input) => requestWork('/work/files', input),
+      feishu: {
+        dispatch: (input) => requestWork('/work/feishu/dispatch', input),
+        cards: (owner) => requestWork('/work/feishu/cards', owner),
+        act: (input) => requestWork('/work/feishu/actions', input),
+      },
+    },
     hyperAgent: {
+      readReplies: (after) => requestWork(`/outbox?after=${encodeURIComponent(after)}&ack=${encodeURIComponent(after)}`, undefined, Math.min(timeoutMs, 2_000)),
       async submitInput(envelope) {
         const target = resolveTarget()
         return createHttpHyperAgentClient({

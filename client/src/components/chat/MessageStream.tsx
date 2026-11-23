@@ -1,10 +1,13 @@
 import * as React from 'react'
-import { ArrowDown, Check, ChevronRight, Copy, FileText, RefreshCw, X } from 'lucide-react'
-import type { OutboundBlock } from '@/lib/gateway'
+import { ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, RefreshCw, X } from 'lucide-react'
+import type { ConfirmationCard, OutboundBlock } from '@/lib/gateway'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
+import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
+import type { ConfirmationState } from '@/components/work/confirmation-flow'
 import { cn } from '@/lib/utils'
 
 export interface ChatMessage {
@@ -18,15 +21,29 @@ export interface ChatMessage {
   at: string
   pendingCard?: boolean
   resolvedLabel?: string
+  workCard?: 'delivery' | 'question'
+  /** Host confirmation rendered as an in-chat card instead of a text bubble. */
+  confirmation?: ConfirmationState<ConfirmationCard>
+}
+
+function artifactLink(pathOrUrl: string) {
+  try {
+    const parsed = new URL(pathOrUrl)
+    if (['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password) return parsed.href
+  } catch {
+    // Not a web link.
+  }
 }
 
 interface MessageStreamProps {
   messages: ChatMessage[]
   connected: boolean
   busy?: boolean
+  personaName?: string
   highlightedCardId: string | null
   onRetryConnect: () => void
   onCardAction: (msg: ChatMessage, actionId: string, label: string, comment?: string) => void
+  onConfirmationDecide?: (cardId: string, approve: boolean) => void
   onMentionClick?: (mention: MentionRef) => void
   onOpenFile?: (pathOrUrl: string) => void
 }
@@ -35,9 +52,11 @@ export function MessageStream({
   messages,
   connected,
   busy,
+  personaName,
   highlightedCardId,
   onRetryConnect,
   onCardAction,
+  onConfirmationDecide,
   onMentionClick,
   onOpenFile,
 }: MessageStreamProps) {
@@ -126,7 +145,7 @@ export function MessageStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="scroll-hover flex-1 overflow-y-auto px-5 pt-4 pb-28"
+        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-4 pb-28"
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
           {messages.length === 0 ? (
@@ -187,6 +206,22 @@ export function MessageStream({
                 )
               }
 
+              if (msg.confirmation) {
+                const { card } = msg.confirmation
+                return (
+                  <div key={msg.id} id={`msg-${msg.id}`} className={cn('flex flex-col items-start animate-fade-up', spacingClass)}>
+                    <HostConfirmationCard
+                      state={msg.confirmation}
+                      assistant={personaName}
+                      at={formatTime(msg.at)}
+                      disabled={!connected || !onConfirmationDecide}
+                      highlighted={highlightedCardId === msg.id}
+                      onDecide={(approve) => onConfirmationDecide?.(card.cardId, approve)}
+                    />
+                  </div>
+                )
+              }
+
               const actionBlock = msg.blocks?.find((b) => b.type === 'action_group')
               const fileBlocks = msg.blocks?.filter((b) => b.type === 'file') ?? []
               const imageBlocks = msg.blocks?.filter((b) => b.type === 'image') ?? []
@@ -194,8 +229,8 @@ export function MessageStream({
               const textBlocks = msg.blocks?.filter((b) => b.type === 'text') ?? []
               const bodyText =
                 textBlocks.length > 0 ? textBlocks.map((b) => b.text).filter(Boolean).join('\n\n') : msg.text
-              const isAcceptance = Boolean(msg.taskId || msg.form === 'digest')
               const isCommenting = commentCardId === msg.id
+              const commentAction = msg.workCard === 'question' ? 'answer' : 'request_changes'
 
               return (
                 <div
@@ -206,10 +241,28 @@ export function MessageStream({
                   <div
                     className={cn(
                       'max-w-[86%] sm:max-w-[540px] glass-surface rounded-[16px] rounded-bl-[6px] px-4 py-3',
+                      msg.workCard && 'w-full max-w-full',
+                      msg.workCard && !msg.resolvedLabel && 'ring-1 ring-[var(--accent-soft)]',
                       'flex flex-col gap-2.5 transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
                       highlightedCardId === msg.id && 'animate-card-pulse',
                     )}
                   >
+                    {msg.workCard && (
+                      <header className="flex items-center gap-2.5">
+                        <span className={cn(
+                          'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center border border-[var(--border-hairline)]',
+                          msg.resolvedLabel ? 'bg-[var(--bg-pill)] text-[var(--text-secondary)]' : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
+                        )}>
+                          {msg.workCard === 'delivery' ? <PackageCheck className="h-3.5 w-3.5" /> : <CircleHelp className="h-3.5 w-3.5" />}
+                        </span>
+                        <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">
+                          {msg.workCard === 'delivery' ? '交付结果' : '需要你回答'}
+                          {msg.at && <span className="ml-2 font-mono text-[11px] font-normal text-[var(--text-muted)]">{formatTime(msg.at)}</span>}
+                        </h3>
+                        {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? '待验收' : '待回答'}</Badge>}
+                      </header>
+                    )}
+
                     {bodyText && <MarkdownText text={bodyText} />}
 
                     {codeBlocks.map((block, bIdx) => (
@@ -251,7 +304,7 @@ export function MessageStream({
                         key={bIdx}
                         type="button"
                         onClick={() => {
-                          if (onOpenFile && block.pathOrUrl) {
+                          if (!msg.workCard && onOpenFile && block.pathOrUrl) {
                             onOpenFile(block.pathOrUrl)
                           } else {
                             setPreviewFile({
@@ -264,8 +317,10 @@ export function MessageStream({
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-                          <span className="font-medium text-[var(--text-primary)] truncate">
-                            {block.name || block.pathOrUrl}
+                          <span className="min-w-0 text-left">
+                            <span className="block font-medium text-[var(--text-primary)] truncate">{block.name || block.pathOrUrl}</span>
+                            {block.caption && <span className="block text-[11px] text-[var(--text-secondary)]">{block.caption}</span>}
+                            {block.warning && <span className="block text-[11px] font-semibold text-[var(--text-primary)]">{block.warning}</span>}
                           </span>
                         </span>
                         <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
@@ -286,11 +341,11 @@ export function MessageStream({
                                 type="text"
                                 autoFocus
                                 value={commentDraft}
-                                placeholder="补充修改意见..."
+                                placeholder={msg.workCard === 'question' ? '输入答复…' : '补充修改意见…'}
                                 onChange={(e) => setCommentDraft(e.target.value)}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' && commentDraft.trim()) {
-                                    onCardAction(msg, 'request_changes', '提意见', commentDraft.trim())
+                                    onCardAction(msg, commentAction, msg.workCard === 'question' ? '回答' : '打回', commentDraft.trim())
                                     setCommentCardId(null)
                                     setCommentDraft('')
                                   } else if (e.key === 'Escape') {
@@ -301,14 +356,14 @@ export function MessageStream({
                                 className="w-full h-8 px-3 rounded-[9px] text-[12px] outline-none bg-[var(--bg-pill)] border border-[var(--border-hairline)] text-[var(--text-primary)] focus:border-[var(--accent-primary)]"
                               />
                             )}
-                            <div className="flex items-center justify-end gap-2">
+                            <div className={cn('flex flex-wrap items-center gap-2', msg.workCard === 'question' ? 'justify-start' : 'justify-end')}>
                               {actionBlock.actions.map((act) => {
-                                const isFeedbackAction =
-                                  isAcceptance && (act.id === 'request_changes' || act.id === 'revise')
+                                const needsComment = act.id === commentAction
                                 return (
                                   <Button
                                     key={act.id}
-                                    size="sm"
+                                    size={msg.workCard ? 'md' : 'sm'}
+                                    className={msg.workCard === 'delivery' ? 'min-w-[72px]' : undefined}
                                     variant={
                                       act.style === 'primary'
                                         ? 'primary'
@@ -317,17 +372,18 @@ export function MessageStream({
                                           : 'secondary'
                                     }
                                     onClick={() => {
-                                      if (isFeedbackAction && !isCommenting) {
+                                      if (needsComment && !isCommenting) {
                                         setCommentCardId(msg.id)
                                         setCommentDraft('')
                                         return
                                       }
-                                      onCardAction(msg, act.id, act.label, commentDraft.trim() || undefined)
+                                      if (needsComment && !commentDraft.trim()) return
+                                      onCardAction(msg, act.id, act.label, needsComment ? commentDraft.trim() : undefined)
                                       setCommentCardId(null)
                                       setCommentDraft('')
                                     }}
                                   >
-                                    {isFeedbackAction && isCommenting ? '提交' : act.label}
+                                    {needsComment && isCommenting ? '提交' : act.label}
                                   </Button>
                                 )
                               })}
@@ -427,6 +483,9 @@ export function MessageStream({
             <div className="px-3 py-2.5 rounded-[var(--radius-control)] bg-[var(--bg-pill)] border border-[var(--border-hairline)] font-mono text-[12px] text-[var(--text-secondary)] break-all">
               {previewFile.pathOrUrl || previewFile.name}
             </div>
+            {artifactLink(previewFile.pathOrUrl) && (
+              <a className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline" href={artifactLink(previewFile.pathOrUrl)} target="_blank" rel="noopener noreferrer">打开证据链接<ChevronRight className="h-3 w-3" /></a>
+            )}
           </div>
         </div>
       )}

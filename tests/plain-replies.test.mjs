@@ -1,0 +1,170 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { mkdtemp, readFile, writeFile, appendFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import * as life from '../life.mjs'
+import { createDiscoveryBridge } from '../gateway/bridges.mjs'
+import { createGateway } from '../gateway/index.mjs'
+import { GatewayOutbox } from '../gateway/outbox.mjs'
+import { createWebClientAdapter } from '../gateway/adapters/client-web.mjs'
+
+async function homeFor(t) {
+  const home = await mkdtemp(join(tmpdir(), 'whale-plain-replies-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  return home
+}
+
+async function until(check, message) {
+  for (let i = 0; i < 200; i++) {
+    if (await check()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  assert.fail(message)
+}
+
+async function webStream(t, origin, after = 0) {
+  const controller = new AbortController()
+  const response = await fetch(`${origin}/gateway/stream?after=${after}`, { signal: controller.signal })
+  assert.equal(response.status, 200)
+  const events = []
+  const reader = response.body.getReader()
+  const task = (async () => {
+    const decoder = new TextDecoder()
+    let pending = ''
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) return
+      pending += decoder.decode(value, { stream: true })
+      let end
+      while ((end = pending.indexOf('\n\n')) !== -1) {
+        const lines = pending.slice(0, end).split('\n')
+        pending = pending.slice(end + 2)
+        const type = lines.find((line) => line.startsWith('event: '))?.slice(7)
+        const data = lines.find((line) => line.startsWith('data: '))?.slice(6)
+        if (type && data) events.push({ type, data: JSON.parse(data) })
+      }
+    }
+  })().catch((error) => { if (!controller.signal.aborted) throw error })
+  t.after(async () => { controller.abort(); await task })
+  return events
+}
+
+const line = (seq, text, extra = {}) => ({ id: `utterance-${seq}`, seq, at: '2026-11-19T12:00:00.000Z', kind: 'say', audience: 'owner', text, ...extra })
+
+test('plain host replies reach Web SSE and history after asynchronous acceptance, retry and Gateway restart', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'whale-plain-replies-'))
+  const servers = []
+  const hostOutbox = join(home, 'outbox.jsonl')
+  await writeFile(hostOutbox, '')
+  let unavailable = false, failures = 0, accepted = 0, authorizedReads = 0
+  const host = createServer((req, res) => {
+    void (async () => {
+      if (req.headers['x-whale-secret'] !== 'isolated-host-secret') return res.writeHead(403).end()
+      const url = new URL(req.url, 'http://localhost')
+      if (req.method === 'POST' && url.pathname === '/whale/hyperagent/inbound') {
+        for await (const _ of req) {}
+        accepted++
+        res.writeHead(200, { 'content-type': 'application/json' })
+        return res.end(JSON.stringify({ ok: true, accepted: true, reply: { accepted: true, sessionId: 'whale-room' } }))
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/outbox') {
+        authorizedReads++
+        if (unavailable) { failures++; return res.writeHead(503).end() }
+        const page = await life.readOwnerOutbox(hostOutbox, Number(url.searchParams.get('after')))
+        res.writeHead(200, { 'content-type': 'application/json' })
+        return res.end(JSON.stringify(page))
+      }
+      res.writeHead(404).end()
+    })().catch(() => res.writeHead(500).end())
+  })
+  host.listen(0, '127.0.0.1')
+  await once(host, 'listening')
+  t.after(async () => {
+    for (const server of servers.toReversed()) await server.close()
+    await new Promise((resolve) => { host.closeAllConnections(); host.close(resolve) })
+    await rm(home, { recursive: true, force: true })
+  })
+  const origin = `http://127.0.0.1:${host.address().port}`
+  const bridge = createDiscoveryBridge({ baseUrl: origin, secret: 'isolated-host-secret' })
+  const start = async () => {
+    const gateway = createGateway({ workspace: home, hyperAgent: bridge.hyperAgent, replyPollMs: 10 })
+    await gateway.registerChannel(createWebClientAdapter())
+    const server = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+    servers.push(server)
+    return { gateway, server }
+  }
+  let { gateway, server } = await start()
+  const events = await webStream(t, server.url)
+  const response = await fetch(`${server.url}/gateway/inbound`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ channelId: 'web', text: 'List your connected Worker' }) })
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).delivery, null)
+  assert.equal(accepted, 1)
+  assert.equal(gateway.outbox.records.length, 0)
+  const first = line(1, '已连接一个 DSH Worker。')
+  await appendFile(hostOutbox, JSON.stringify(first) + '\n')
+  await until(() => events.some((event) => event.type === 'outbound' && event.data.text === first.text),
+    'The completed plain host reply never reached the Web outbound stream')
+  const outbound = events.filter((event) => event.type === 'outbound')
+  assert.equal(outbound.length, 1)
+  assert.equal(outbound[0].data.channelId, 'web')
+  assert.equal(outbound[0].data.form, 'line')
+  assert.ok(authorizedReads > 0)
+  const history = await (await fetch(`${server.url}/gateway/history`)).json()
+  assert.ok(history.items.some((item) => item.kind === 'outbound' && item.text === first.text))
+  const bytes = await readFile(hostOutbox, 'utf8')
+  assert.equal(bytes, JSON.stringify(first) + '\n')
+  await server.close()
+  ;({ gateway, server } = await start())
+  const replay = await webStream(t, server.url)
+  await until(() => replay.some((event) => event.type === 'outbound'), 'Persisted reply missing on Web reconnect')
+  unavailable = true
+  const second = line(2, '这个 Worker 当前空闲。')
+  await appendFile(hostOutbox, JSON.stringify(second) + '\n')
+  await until(() => failures >= 2, 'Host failure was not exercised')
+  assert.equal(gateway.outbox.records.length, 1)
+  const retained = await (await fetch(`${server.url}/gateway/history`)).json()
+  assert.equal(retained.items.filter((item) => item.kind === 'outbound').length, 1)
+  unavailable = false
+  await until(() => replay.some((event) => event.type === 'outbound' && event.data.text === second.text), 'Reply was lost after host recovery')
+  assert.equal(replay.filter((event) => event.type === 'outbound' && event.data.text === first.text).length, 1)
+  assert.equal(gateway.outbox.records.length, 2)
+  assert.equal((await readFile(hostOutbox, 'utf8')).split('\n').filter(Boolean).length, 2)
+  assert.equal((await fetch(`${origin}/whale/outbox?after=0`)).status, 403)
+})
+
+test('owner outbox pages validate cursors, ignore empty/private/transport records and retry an incomplete append', async (t) => {
+  const home = await homeFor(t)
+  const path = join(home, 'outbox.jsonl')
+  assert.deepEqual(await life.readOwnerOutbox(path), { after: 0, entries: [] })
+  for (const cursor of [-1, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1]) await assert.rejects(life.readOwnerOutbox(path, cursor), /cursor/)
+  await writeFile(path, [line(1, ' '), line(2, 'private', { audience: 'other' }), line(3, 'transport', { kind: undefined }), line(4, 'visible')].map((entry) => JSON.stringify(entry) + '\n').join(''))
+  await appendFile(path, JSON.stringify(line(5, 'pending')))
+  assert.deepEqual((await life.readOwnerOutbox(path)).entries.map((entry) => entry.text), ['visible'])
+  await appendFile(path, '\n')
+  assert.equal((await life.readOwnerOutbox(path, 4)).entries[0].text, 'pending')
+  assert.deepEqual(await life.readOwnerOutbox(path, 5), { after: 5, entries: [] })
+  await writeFile(path, Array.from({ length: 201 }, (_, i) => JSON.stringify(line(i + 1, `reply-${i}`)) + '\n').join(''))
+  assert.equal((await life.readOwnerOutbox(path)).after, 200)
+  assert.equal((await life.readOwnerOutbox(path, 200)).entries.length, 1)
+  await writeFile(path, 'corrupt\n')
+  await assert.rejects(life.readOwnerOutbox(path))
+})
+
+test('Gateway migrates legacy transport history without treating the host owner outbox as delivered Web replies', async (t) => {
+  const home = await homeFor(t)
+  const old = new GatewayOutbox({ workspace: home })
+  const web = createWebClientAdapter()
+  await old.deliver({ id: 'legacy-gateway', sourceChannelId: 'web', text: 'old transport reply' }, new Map([['web', web]]))
+  await appendFile(join(home, 'outbox.jsonl'), JSON.stringify(line(2, 'not yet transported')) + '\n')
+  const gateway = createGateway({ workspace: home })
+  assert.equal(gateway.outbox.records.length, 1)
+  assert.equal(gateway.outbox.records[0].id, 'legacy-gateway')
+  assert.ok(!gateway.outbox.deliveredIds.has('utterance-2'))
+  const migrated = new GatewayOutbox({ workspace: home, storagePrefix: 'gateway-' })
+  assert.equal(migrated.records.length, 1)
+  assert.equal(migrated.records[0].text, 'old transport reply')
+})

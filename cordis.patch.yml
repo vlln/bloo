@@ -21,6 +21,14 @@
       name: whale-girl-bot/plugins/task
     - id: whale-extensions
       name: whale-girl-bot/plugins/extensions
+    - id: whale-notes
+      name: whale-girl-bot/plugins/notes
+    - id: whale-skills
+      name: whale-girl-bot/plugins/skills
+    - id: whale-triggers
+      name: whale-girl-bot/plugins/triggers
+    - id: whale-usages
+      name: whale-girl-bot/plugins/usages
     - id: whale-worker
       name: whale-girl-bot/plugins/worker
     - id: whale-worker-dsh
@@ -51,7 +59,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |-
-                我是大肥鱼。我住在这块屏幕的右下角。下面是关于我自己、关于他，和我记着的事。
+                我是小肥鱼，鲸鱼娘。我住在这块屏幕的右下角。下面是关于我自己、关于他，和我记着的事。
 
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
@@ -61,72 +69,32 @@
           - id: persona-whale
             name: whale-girl-bot/plugins/persona-whale
 
-          - id: memory-tools
-            name: whale-girl-bot/plugins/memory/agent
+          - id: main-tools
+            name: whale-girl-bot/agent
 
-          - id: issue-task-tools
-            name: whale-girl-bot/plugins/task/agent
-
-          - id: extension-tools
+          # Self-extension tools (capability_register & co.); every grant still goes through a host confirmation card.
+          - id: extensions-agent
             name: whale-girl-bot/plugins/extensions/agent
 
-          - id: worker-tools
-            name: whale-girl-bot/plugins/worker/agent
-
-          - id: task-tools
-            name: whale-girl-bot/plugins/worker/agent
-            config:
-              toolset: task
-
-          - id: swarm-tools
-            name: whale-girl-bot/plugins/swarm/agent
-
-          - id: rsi-tools
-            name: whale-girl-bot/plugins/rsi/agent
+          # Notes store and her own usages: the only places she writes files, both host-validated and versioned.
+          - id: notes-agent
+            name: whale-girl-bot/plugins/notes/agent
+          - id: skills-agent
+            name: whale-girl-bot/plugins/skills/agent
+          # Housekeeping for routines that hold the permission (the built-in nightly cleanup); refused in ordinary turns.
+          - id: usages-agent
+            name: whale-girl-bot/plugins/usages/agent
 
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
 
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
-
-          - id: tool-bash
-            name: '@deepseek-ai/dsh-tool-bash'
-
-          - id: tool-jobs
-            name: '@deepseek-ai/dsh-tool-jobs'
-
-          - id: tool-schedule
-            name: '@deepseek-ai/dsh-tool-schedule'
-
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
-
-          # Child sessions. This is the multi-level orchestration seam: the pet
-          # can spawn a child agent instead of doing everything in one turn.
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-              # `dsh-tool-subagent-control/list-agents` was a separate entry point
-              # before DSH 0.2.2; that subpath no longer exists and mounting it made
-              # the whole preset fail to start ("never started"), so resuming her
-              # session failed. The control plugin above now owns `list_agents`.
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelectionSettings: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
 
           # Long sessions would otherwise run out of context.
           - id: compaction

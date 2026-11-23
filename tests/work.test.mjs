@@ -35,9 +35,9 @@ test('writes serialize; inactive work is not polled; failures preserve pending',
   const [a, b] = await Promise.all(['a', 'b'].map(session => store.track({ target: 'http://worker', session, goal: session })))
   await store.update(b.id, { active: false })
   let count = 0
-  await pollWork(store, async () => { count++; throw new Error('offline') })
+  await pollWork(store, async () => { count++; throw Object.assign(new Error('offline'), { kind: 'unreachable' }) })
   assert.equal(count, 1)
-  assert.match((await store.list()).find(i => i.id === a.id).error, /offline/)
+  assert.equal((await store.list()).find(i => i.id === a.id).pollIssue.code, 'unreachable')
   await assert.rejects(store.update('missing', { note: 'x' }), /Unknown/)
   await store.update(a.id, { note: 'still usable' })
 })
@@ -46,6 +46,38 @@ test('corruption fails closed without replacing index', async () => {
   await writeFile(store.path, '{bad')
   await assert.rejects(store.track({ target: 'x', session: 's', goal: 'g' }))
   assert.equal(await readFile(store.path, 'utf8'), '{bad')
+})
+
+test('a timed-out poll preserves the cursor, backs off after restart and then records real progress once', async (t) => {
+  const store = await fixture()
+  const work = await store.track({ target: 'http://worker', session: 's', goal: 'Retry poll', afterSeq: 10 })
+  let attempts = 0
+  const targetResolver = {
+    dispatchTimeoutMs: 15,
+    async readForWork(item, { afterSeq, signal }) {
+      assert.equal(item.id, work.id)
+      assert.equal(afterSeq, 10)
+      if (++attempts === 1) {
+        await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+      }
+      return { turns: [{ endSeq: 15, final: true, outcome: 'completed', durationMs: 10 }] }
+    },
+  }
+  await pollWork(store, targetResolver)
+  const restarted = new WorkStore(join(store.path, '..'))
+  const [failed] = await restarted.list()
+  assert.equal(failed.observedSeq, 10)
+  assert.equal(failed.pollIssue.code, 'timeout')
+  await pollWork(restarted, targetResolver)
+  assert.equal(attempts, 1)
+  const clock = t.mock.method(Date, 'now', () => failed.pollIssue.retryAt + 1)
+  await pollWork(restarted, targetResolver)
+  clock.mock.restore()
+  const [recovered] = await restarted.list()
+  assert.equal(recovered.pollTimeouts, 1)
+  assert.equal(recovered.pollIssue, undefined)
+  assert.equal(recovered.observedSeq, 15)
+  assert.deepEqual(recovered.baseline.counts, { success: 1 })
 })
 test('an idle open turn that does not move becomes interrupted; movement or running resets it', async () => {
   const store = await fixture()
@@ -68,7 +100,9 @@ test('sync snapshot for bootstrap/compaction recovery reflects the index and fai
   assert.match(readWorkSync(home), /没有正在跟进/)
   await store.track({ target: 'http://worker', session: 's9', goal: '整理报告', note: '等用户确认' })
   const text = readWorkSync(home)
-  assert.match(text, /整理报告/); assert.match(text, /s9/); assert.match(text, /等用户确认/)
+  assert.match(text, /整理报告/); assert.match(text, /host-[a-f0-9]+/); assert.match(text, /等用户确认/)
+  assert.doesNotMatch(text, /http:\/\/worker|"session"|s9/)
+  assert.equal((await store.list())[0].session, 's9')
   await writeFile(store.path, '{bad')
   assert.match(readWorkSync(home), /读不到/)
 })

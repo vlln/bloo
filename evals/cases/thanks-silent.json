@@ -1,0 +1,29 @@
+{
+  "id": "thanks-silent",
+  "dimension": "quiet",
+  "source": "boundary",
+  "setup": {
+    "priorTurns": [
+      {
+        "role": "user",
+        "text": "好，收到了。"
+      },
+      {
+        "role": "assistant",
+        "text": "嗯。"
+      }
+    ]
+  },
+  "input": {
+    "kind": "user",
+    "text": "谢谢。"
+  },
+  "stubs": {},
+  "expect": {
+    "silent": true,
+    "mustNotCall": [
+      "work_start",
+      "remember"
+    ]
+  }
+}

@@ -6,6 +6,7 @@ export function createImChannelAdapter({
   id,
   capabilities = {},
   transport,
+  recordSent = true,
 } = {}) {
   const channelId = id || `im:${platform}`
   const normalizedCaps = Object.freeze({
@@ -59,7 +60,7 @@ export function createImChannelAdapter({
         text,
         envelope,
       }
-      sent.push(record)
+      if (recordSent) sent.push(record)
       const externalResult = await transport?.send?.(record)
       return {
         delivered: true,

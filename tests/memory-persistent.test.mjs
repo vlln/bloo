@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { TASK_STATUS } from '../protocol/task.mjs'
 import { apply as applyWorkerHost } from '../plugins/worker/index.mjs'
 import { apply as applyMemory, MemoryService } from '../plugins/memory/index.mjs'
-import { apply as applyMemoryAgent } from '../plugins/memory/agent.mjs'
+import { memoryToolSpecs } from '../plugins/memory/agent.mjs'
+import { registerMainTools } from '../plugins/worker/tools.mjs'
 import {
   apply as applyMemoryWorkspace,
   createWorkspaceMemoryProvider,
@@ -91,47 +92,50 @@ test('memory + memory-workspace manage facts, preferences, search, dreaming, pac
   try {
     const memory = applyMemory(host.ctx, { dataDir: home })
     const provider = applyMemoryWorkspace(host.ctx, { workspace })
-    applyMemoryAgent(host.ctx)
+    host.ctx.tasks = { get: async (id) => id === 'task-42' }
+    registerMainTools(host.ctx, {}, { memorySpecs: memoryToolSpecs(host.ctx) })
 
     assert.ok(memory instanceof MemoryService)
     assert.ok(provider)
-    assert.ok(host.tools.has('memory_facts_update'))
-    assert.ok(host.tools.has('memory_search'))
-    assert.ok(host.tools.has('memory_preference_upsert'))
-    assert.ok(host.tools.has('memory_experience_append'))
+    assert.ok(host.tools.has('remember'))
+    assert.ok(host.tools.has('recall'))
+    assert.ok(host.tools.has('note_today'))
 
     // Working facts persist to .facts.json and render into frozen bootstrap.
     const merged = await memory.facts.merge('global', ['使用 pnpm 构建', '禁止运行真实 deploy'])
-    assert.deepEqual(merged.facts, ['使用 pnpm 构建', '禁止运行真实 deploy'])
-    assert.deepEqual(memory.facts.list('global'), ['使用 pnpm 构建', '禁止运行真实 deploy'])
+    const unified = ['项目主库在 ~/Projects', '周五前检查构建脚本', '使用 pnpm 构建', '禁止运行真实 deploy']
+    assert.deepEqual(merged.facts, unified)
+    assert.deepEqual(memory.facts.list('global'), unified)
 
     const bootstrap = memory.renderBootstrap()
     assert.match(bootstrap, /我是自定义鲸鱼娘/)
-    assert.match(bootstrap, /## 当前有效事实/)
-    assert.match(bootstrap, /使用 pnpm 构建/)
+    assert.match(bootstrap, /# 我记得的事/)
+    assert.match(bootstrap, /喜欢喝绿茶/)
+    assert.doesNotMatch(bootstrap, /使用 pnpm 构建/)
 
     // A fresh provider rehydrates facts synchronously from .facts.json.
     const rehydrated = createWorkspaceMemoryProvider({ workspace })
-    assert.deepEqual(rehydrated.loadFactsSync().global, ['使用 pnpm 构建', '禁止运行真实 deploy'])
+    assert.deepEqual(rehydrated.loadFactsSync().global, unified)
 
     // Hybrid keyword search finds entries across facts, preferences, notes, and daily journals.
-    const hits = await host.tools.get('memory_search').execute({ query: 'pnpm 构建', limit: 5 })
+    const hits = await host.tools.get('recall').execute({ query: 'pnpm 构建', limit: 5 })
     assert.equal(hits.ok, true)
     assert.ok(hits.hits.some((h) => h.source === 'facts:global'))
     assert.ok(hits.hits.some((h) => h.source === 'memory/2026-11-13.md'))
 
     const noteHits = await memory.experiences.search('构建脚本')
-    assert.ok(noteHits.some((h) => h.source === 'notes'))
+    assert.ok(noteHits.some((h) => h.source === 'facts:global' && h.confidence === 'low'))
 
     // Agent tool updates facts and appends daily experience.
-    await host.tools.get('memory_facts_update').execute({
-      scopeId: 'task-42',
-      mode: 'set',
-      facts: ['严格遵守隔离路径'],
+    await host.tools.get('remember').execute({
+      scope: 'task-42',
+      action: 'add',
+      text: '严格遵守隔离路径',
+      source: 'conversation:example',
     })
     assert.deepEqual(memory.facts.list('task-42'), ['严格遵守隔离路径'])
 
-    await host.tools.get('memory_experience_append').execute({ text: '完成了架构第二步测试' })
+    await host.tools.get('note_today').execute({ text: '完成了架构第二步测试' })
     const flow = await memory.experiences.readRecentFlow(3)
     assert.match(flow, /完成了架构第二步测试/)
 
@@ -140,7 +144,7 @@ test('memory + memory-workspace manage facts, preferences, search, dreaming, pac
       assert.match(system, /合并「昨天」的记忆/)
       assert.match(prompt, /pnpm 构建/)
       return JSON.stringify({
-        user: [{ op: 'update', id: 'u1', text: '偏好乌龙茶与绿茶', source: 'user' }],
+        user: [{ op: 'lower', id: memory.facts.records('user')[0].id }],
         memory: [{ op: 'add', text: '构建工具统一切换为 pnpm', source: 'agent' }],
         note: '更新茶饮偏好并记录 pnpm 决策',
       })
@@ -151,7 +155,7 @@ test('memory + memory-workspace manage facts, preferences, search, dreaming, pac
 
     const users = await memory.preferences.readUser()
     const longs = await memory.preferences.readLongTerm()
-    assert.ok(users.some((u) => u.text.includes('偏好乌龙茶与绿茶')))
+    assert.ok(users.some((u) => u.text.includes('喜欢喝绿茶') && u.confidence === 'medium'))
     assert.ok(longs.some((m) => m.text.includes('构建工具统一切换为 pnpm')))
     const dreamsMd = await readFile(join(workspace, 'DREAMS.md'), 'utf8')
     assert.match(dreamsMd, /## 2026-11-13/)
@@ -232,9 +236,9 @@ test('persistent-agent hides internal sessions, runs Sessionless checks, syncs f
 
   const host = createMockCordisHost()
   try {
-    const workers = applyWorkerHost(host.ctx, { dataDir: dir })
     const memory = applyMemory(host.ctx, { dataDir: dir })
     applyMemoryWorkspace(host.ctx, { workspace })
+    const workers = applyWorkerHost(host.ctx, { dataDir: dir })
     const persona = applyPersonaWhale(host.ctx, { dataDir: dir, quietFrom: '23:00', quietTo: '08:00' })
 
     const sentToDrivers = []
@@ -294,7 +298,7 @@ test('persistent-agent hides internal sessions, runs Sessionless checks, syncs f
     pa.mountBootstrap(fakeScoped, 'whale-room')
     assert.equal(sections.length, 1)
 
-    await memory.facts.set('global', ['生产环境使用 Node 24'])
+    await memory.facts.set('global', ['生产环境使用 Node 24'], { kind: 'user_said', ref: 'user-message-one' })
     assert.ok(sections.length >= 2)
     assert.match(sections.at(-1).text, /生产环境使用 Node 24/)
 
@@ -343,9 +347,9 @@ test('persistent-agent hides internal sessions, runs Sessionless checks, syncs f
       goal: '发布检查',
       text: '检查配置并准备发布',
     })
-    await memory.facts.merge(dispatched.work, ['目标环境仅限 staging'])
-    await settle()
-    assert.ok(sentToDrivers.some((s) => s.opts.mode === 'steer' && s.opts.factsDelta.includes('目标环境仅限 staging')))
+    await memory.facts.merge(dispatched.work, ['目标环境仅限 staging'], { kind: 'user_said', ref: 'user-message-two' })
+    await workers.flushMemory()
+    assert.ok(sentToDrivers.some((s) => s.opts.requestId.startsWith('whale-memory-') && s.input.includes('目标环境仅限 staging')))
 
     blockedEmit({
       type: 'worker/blocked',

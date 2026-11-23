@@ -17,6 +17,9 @@
     "./plugins/worker/agent": "./plugins/worker/agent.mjs",
     "./plugins/task/agent": "./plugins/task/agent.mjs",
     "./plugins/extensions/agent": "./plugins/extensions/agent.mjs",
+    "./plugins/notes/agent": "./plugins/notes/agent.mjs",
+    "./plugins/skills/agent": "./plugins/skills/agent.mjs",
+    "./plugins/usages/agent": "./plugins/usages/agent.mjs",
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",
     "./plugins/swarm/agent": "./plugins/swarm/agent.mjs",
     "./plugins/rsi/agent": "./plugins/rsi/agent.mjs",
@@ -35,6 +38,8 @@
     "lib/remote.mjs",
     "lib/pack.mjs",
     "lib/work.mjs",
+    "lib/work-http.mjs",
+    "lib/promise-wake.mjs",
     "lib/worker-tools.mjs",
     "lib/connections-page.mjs",
     "docs",
@@ -68,6 +73,9 @@
     "client": {
       "platform": "web"
     }
+  },
+  "optionalDependencies": {
+    "@larksuiteoapi/node-sdk": "1.76.0"
   },
   "engines": {
     "node": ">=24.9.0",

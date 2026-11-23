@@ -74,7 +74,7 @@ export class RsiEngine {
   }
 
   /** Evaluate a candidate improvement before applying it to long-term memory/facts. */
-  evaluateCandidate(candidateId, { passed = true, notes = '' } = {}) {
+  evaluateCandidate(candidateId, { passed = false, notes = '' } = {}) {
     const candidate = this.candidates.get(candidateId)
     if (!candidate) throw new Error(`Unknown RSI candidate: ${candidateId}`)
     candidate.status = passed ? 'verified' : 'discarded'
@@ -91,14 +91,11 @@ export class RsiEngine {
       throw new Error(`RSI candidate ${candidateId} must be verified before applying (current: ${candidate.status})`)
     }
 
-    await this.memory?.preferences?.upsert?.({
-      target: 'memory',
-      text: candidate.lesson,
-      source: 'agent',
-    })
+    await this.memory?.facts?.change?.({ op: 'create', text: candidate.lesson, scope: 'global', kind: 'rule' },
+      { kind: 'agent_inferred', ref: candidate.id, taskId: candidate.taskId })
 
     if (promoteToFacts && candidate.factRules.length && this.memory?.facts?.merge) {
-      await this.memory.facts.merge('global', candidate.factRules)
+      await this.memory.facts.merge('global', candidate.factRules, { kind: 'agent_inferred', ref: candidate.id, taskId: candidate.taskId })
     }
 
     candidate.status = 'applied'

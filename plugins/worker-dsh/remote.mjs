@@ -9,6 +9,7 @@ import { readFile, writeFile, chmod, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { durationBetween, mergeUsage, tokenSample } from '../../protocol/run-safety.mjs'
 
 const PROBE_TTL_MS = 60_000
 const COOKIE_DAYS = 30
@@ -161,6 +162,7 @@ export class RemoteTarget {
         signal,
       })
     } catch {
+      if (signal.aborted) throw signal.reason
       const failure = new Error(`连不上 ${this.origin}（端口可能变了，或者那个宿主没在跑）`)
       failure.kind = 'unreachable'
       throw failure
@@ -174,6 +176,7 @@ export class RemoteTarget {
     try {
       body = await response.json()
     } catch {
+      if (signal.aborted) throw signal.reason
       const failure = new Error(`返回不是 JSON（HTTP ${response.status}）`)
       failure.kind = 'bad-response'
       throw failure
@@ -186,6 +189,108 @@ export class RemoteTarget {
     throw failure('远程 RPC 调用失败' + (code ? `（${code}）` : ''), 'rpc', code)
   }
 
+  async answerContinuedQuestion(sessionId, callId, answer, { signal } = {}) {
+    return this.post('userQuestions/answer', { agentId: sessionId, callId, answer }, signal)
+  }
+
+  openSessionEvents(sessionId, onFrame, onError = () => {}) {
+    let stopped = false, socket, retry, readyTimer
+    const connect = () => {
+      if (stopped) return
+      const url = new URL('/api/remote.mux', this.origin)
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      const streamId = randomUUID()
+      socket = new WebSocket(url, { headers: { cookie: this.cookie, origin: this.origin } })
+      const current = socket
+      let failed = false
+      const reconnect = () => {
+        if (failed || stopped) return
+        failed = true
+        clearTimeout(readyTimer)
+        onError()
+        current.close()
+        retry = setTimeout(connect, 1_000)
+        retry.unref?.()
+      }
+      readyTimer = setTimeout(reconnect, 10_000)
+      readyTimer.unref?.()
+      current.addEventListener('open', () => {
+        if (!stopped) current.send(JSON.stringify({ type: 'open', streamId, endpoint: 'session/follow',
+          payload: { args: { request: { address: { kind: 'session', sessionId }, assistantStream: true, maxMessages: 200 } } } }))
+      })
+      current.addEventListener('message', ({ data }) => {
+        if (stopped || failed || typeof data !== 'string') return
+        try {
+          const frame = JSON.parse(data)
+          if (frame.streamId !== streamId) return
+          if (frame.type === 'error' || frame.type === 'end') return reconnect()
+          if (frame.type !== 'item') return
+          clearTimeout(readyTimer)
+          onFrame(frame.value)
+        } catch { reconnect() }
+      })
+      current.addEventListener('error', reconnect)
+      current.addEventListener('close', reconnect)
+    }
+    connect()
+    return () => { stopped = true; clearTimeout(retry); clearTimeout(readyTimer); socket?.close() }
+  }
+
+  openQuestionEvents(onQuestion) {
+    const url = new URL('/api/remote.mux', this.origin)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    const socket = new WebSocket(url, { headers: { cookie: this.cookie, origin: this.origin } })
+    const streamId = randomUUID()
+    const ready = Promise.withResolvers()
+    const incoming = new Map()
+    let stopped = false, clientId
+    const timer = setTimeout(() => stop(), 2500)
+    timer.unref?.()
+    function stop() {
+      if (stopped) return
+      stopped = true
+      clearTimeout(timer)
+      ready.resolve(false)
+      for (const controller of incoming.values()) controller.abort()
+      incoming.clear()
+      socket.close()
+    }
+    socket.addEventListener('error', stop)
+    socket.addEventListener('close', stop)
+    socket.addEventListener('open', () => {
+      if (!stopped) socket.send(JSON.stringify({ type: 'open', streamId, endpoint: '$events', payload: { args: {} } }))
+    })
+    socket.addEventListener('message', ({ data }) => {
+      if (stopped || typeof data !== 'string') return
+      let frame
+      try { frame = JSON.parse(data) } catch { return stop() }
+      if (frame?.streamId !== streamId) return
+      if (frame.type === 'error' || frame.type === 'end') return stop()
+      const event = frame?.value
+      if (frame.type !== 'item' || !event) return
+      if (event.type === 'ready' && !clientId && typeof event.clientId === 'string' && event.clientId) {
+        clientId = event.clientId
+        clearTimeout(timer)
+        ready.resolve(true)
+      }
+      if (event.type === 'cancel') incoming.get(event.eventId)?.abort()
+      if (event.type !== 'waterfall' || !clientId || typeof event.eventId !== 'string' || incoming.has(event.eventId)) return
+      const controller = new AbortController()
+      incoming.set(event.eventId, controller)
+      const { signal } = controller
+      const respond = async () => {
+        const answer = event.event === 'user-questions/request'
+          ? await onQuestion(event.agentId, event.request, signal) : undefined
+        if (signal.aborted) return
+        await this.post('$events/result', { clientId, eventId: event.eventId,
+          outcome: answer ? { kind: 'result', value: answer } : { kind: 'next' },
+        }, signal)
+      }
+      void respond().catch(() => { if (!signal.aborted) stop() }).finally(() => incoming.delete(event.eventId))
+    })
+    return { ready: ready.promise, stop, get stopped() { return stopped } }
+  }
+
   async tryArgs(method, candidates, signal) {
     let last
     for (const args of candidates) {
@@ -194,6 +299,7 @@ export class RemoteTarget {
         return { ok: true, shape: Object.keys(args)[0] ?? '(none)', value }
       } catch (err) {
         last = err
+        if (signal?.aborted || err?.name === 'TimeoutError') throw err
         if (err?.kind === 'unauthorized' || err?.kind === 'unreachable') return { ok: false, error: err.message, kind: err.kind }
         if (err?.code === 'gateway/arguments-invalid' || err?.code === 'gateway/input-invalid') continue
         return { ok: false, error: String(err?.message ?? err), code: err?.code }
@@ -397,6 +503,9 @@ export class RemoteTarget {
     const history = await this.fetchHistory(sessionId, { signal })
     const turns = []
     let active
+    let steps
+    const usageOf = () => [...steps.values()].reduce((sum, sample) => mergeUsage(sum,
+      { steps: 1, meteredSteps: sample ? 1 : 0, tokens: sample ?? {} }), undefined)
     let lastSeq = -1
     for (const event of history.events) {
       if (event.type === 'turn/start') {
@@ -406,6 +515,7 @@ export class RemoteTarget {
           if (lastSeq > afterSeq) {
             turns.push({
               ...active,
+              usage: usageOf(),
               endSeq: lastSeq,
               outcome: 'interrupted-unclosed',
               reason: { kind: 'interrupted-unclosed' },
@@ -415,12 +525,21 @@ export class RemoteTarget {
           }
           active = undefined
         }
-        active = { turn: event.data?.turn, startSeq: event.seq, text: '', assistantSeq: null }
+        active = { turn: event.data?.turn, startSeq: event.seq, startedAt: event.time, text: '', assistantSeq: null }
+        steps = new Map()
       } else if (event.type === 'assistant/message' && active) {
         const text = textOf(event.data?.message ?? event.data)
         // The last assistant message owns the final text, even when it contains no text blocks.
         active.text = text
         active.assistantSeq = event.seq
+        const step = event.data?.step
+        if (Number.isSafeInteger(step)) {
+          const sample = tokenSample(event.data?.usage)
+          steps.set(step, sample ?? steps.get(step) ?? null)
+        }
+      } else if (active && (event.type === 'step/start' || event.type === 'step/end')) {
+        const step = event.data?.step
+        if (Number.isSafeInteger(step) && !steps.get(step)) steps.set(step, tokenSample(event.data?.usage))
       } else if (event.type === 'turn/end' || event.type === 'turn/error') {
         if (!active || (event.data?.turn !== undefined && event.data.turn !== active.turn)) {
           throw failure('回合边界不完整', 'incomplete-history')
@@ -429,6 +548,8 @@ export class RemoteTarget {
         if (event.seq > afterSeq) {
           turns.push({
             ...active,
+            usage: usageOf(),
+            durationMs: ['interrupted', 'forked'].includes(reason?.kind) ? null : durationBetween(active.startedAt, event.time),
             endSeq: event.seq,
             outcome: reason?.kind ?? 'unknown',
             reason: { kind: reason?.kind ?? 'unknown' },
@@ -537,7 +658,7 @@ export async function pairUrl(url, { home, signal, timeoutMs = DEFAULT_TIMEOUT_M
 }
 
 /** One instance per origin so the probe result and shape are reused. */
-export async function connectTarget(target, signal, { force = false } = {}) {
+export function remoteForTarget(target) {
   let instance = instances.get(target.origin)
   if (!instance) {
     instance = new RemoteTarget(target)
@@ -546,6 +667,11 @@ export async function connectTarget(target, signal, { force = false } = {}) {
     instance = new RemoteTarget(target)
     instances.set(target.origin, instance)
   }
+  return instance
+}
+
+export async function connectTarget(target, signal, { force = false } = {}) {
+  const instance = remoteForTarget(target)
   await instance.probe(signal, { force })
   return instance
 }
@@ -571,12 +697,18 @@ export async function unpairTarget(origin, home = homeDir()) {
 export const removeTarget = unpairTarget
 
 /** Resolve a paired DSH host by origin or label. */
-export async function resolveDshTarget(wanted, home) {
+export async function pairedDshTarget(wanted, home) {
   const targets = await loadTargets(home)
   if (!targets.length) throw new Error('尚未连接 DSH。请从桌面右键“连接 DSH”完成配对。')
   const target = wanted ? targets.find((t) => t.origin === wanted || t.label === wanted) : targets.length === 1 ? targets[0] : undefined
   if (!target) throw new Error('请明确选择目标 DSH；使用 worker_hosts 查看。')
-  const remote = await connectTarget(target)
-  if (!remote.connected) throw new Error(`目标 DSH 不可用：${remote.status.auth}`)
+  return target
+}
+
+export async function resolveDshTarget(wanted, home, signal) {
+  const target = await pairedDshTarget(wanted, home)
+  const remote = await connectTarget(target, signal)
+  if (!remote.connected) throw failure('目标 DSH 不可用',
+    remote.status.auth === 'expired' ? 'unauthorized' : remote.status.auth)
   return { target, remote }
 }

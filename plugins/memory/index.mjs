@@ -2,7 +2,7 @@
 import { homedir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
 import { existsSync, realpathSync } from 'node:fs'
-import { normalizeFacts, mergeFacts } from '../../protocol/task.mjs'
+import { MEMORY_FILES, MemoryLedger, factRecordsByScope, importLegacyFacts, migrateLedger } from '../../protocol/memory.mjs'
 
 function canonicalPath(path) {
   try {
@@ -57,9 +57,18 @@ function scoreText(text, query, tokens) {
 
 export class MemoryService {
   constructor() {
+    this.ready = Promise.resolve()
     this.provider = null
     this.factsByScope = new Map()
     this.factListeners = new Set()
+    this.ledger = new MemoryLedger()
+    const legacyWrite = async (scopeId, values, mode, source = { kind: 'agent' }) => {
+      const key = String(scopeId || 'global')
+      const previous = new Set(this.facts.list(key))
+      await this.#mutateFacts((draft) => this.ledger.legacyWrite(draft, key, values, mode, source))
+      const facts = this.facts.list(key)
+      return { facts, added: facts.filter((item) => !previous.has(item)) }
+    }
 
     this.facts = {
       list: (scopeId = 'global') => {
@@ -67,43 +76,48 @@ export class MemoryService {
         return [...(this.factsByScope.get(key) ?? [])]
       },
       listAll: () => {
-        const out = {}
-        for (const [scope, items] of this.factsByScope.entries()) {
-          if (items.length) out[scope] = [...items]
-        }
-        return out
+        return Object.fromEntries(Array.from(this.factsByScope, ([scope, items]) => [scope, [...items]]))
       },
-      set: async (scopeId = 'global', facts = []) => {
-        const key = String(scopeId || 'global')
-        const normalized = normalizeFacts(facts)
-        if (normalized.length) this.factsByScope.set(key, normalized)
-        else this.factsByScope.delete(key)
-        await this.provider?.setFacts?.(key, normalized)
-        this.#notifyFacts(key, normalized, normalized)
-        return [...normalized]
-      },
-      merge: async (scopeId = 'global', delta = []) => {
-        const key = String(scopeId || 'global')
-        const prev = this.factsByScope.get(key) ?? []
-        const prevSet = new Set(prev)
-        const next = mergeFacts(prev, delta)
-        const added = next.filter((item) => !prevSet.has(item))
-        if (next.length) this.factsByScope.set(key, next)
-        else this.factsByScope.delete(key)
-        await this.provider?.setFacts?.(key, next)
-        if (added.length) this.#notifyFacts(key, next, added)
-        return { facts: [...next], added }
-      },
-      clear: async (scopeId = 'global') => {
-        const key = String(scopeId || 'global')
-        this.factsByScope.delete(key)
-        await this.provider?.setFacts?.(key, [])
-        this.#notifyFacts(key, [], [])
-      },
+      set: async (scopeId, facts, source) => (await legacyWrite(scopeId, facts, 'set', source)).facts,
+      merge: (scopeId, facts, source) => legacyWrite(scopeId, facts, 'merge', source),
+      clear: (scopeId, source) => legacyWrite(scopeId, [], 'set', source),
+      records: (scopeId) => this.ledger.records(scopeId),
+      change: (input, source) => this.#mutateFacts((draft) => this.ledger.change(draft, input, source)),
+      snapshot: (work) => this.ledger.snapshot(work),
+      updates: (work, since) => this.ledger.updates(work, since),
       onChange: (listener) => {
         if (typeof listener !== 'function') return () => {}
         this.factListeners.add(listener)
         return () => this.factListeners.delete(listener)
+      },
+    }
+
+    // What he reads and edits directly: the two ledger views, then the files the provider keeps on disk (her persona).
+    this.files = {
+      list: async () => {
+        await this.ready
+        return [
+          ...MEMORY_FILES.map((id) => ({ id, kind: 'memory', ...this.ledger.file(id) })),
+          ...(await this.provider?.readPersonaFiles?.() ?? []),
+        ]
+      },
+      write: async ({ id, content, revision } = {}, source) => {
+        if (MEMORY_FILES.includes(id)) {
+          const changes = await this.#mutateFacts((draft) => this.ledger.editFile(draft, id, content, revision, source))
+          return { id, kind: 'memory', ...this.ledger.file(id), changes }
+        }
+        if (!this.provider?.writePersonaFile) throw Object.assign(new Error('Unknown file'), { statusCode: 404 })
+        return this.provider.writePersonaFile(id, content, revision)
+      },
+      // Her own persona changes, newest first; each one in effect can be undone.
+      changes: async () => {
+        await this.ready
+        return this.provider?.personaChanges?.list() ?? []
+      },
+      undo: async (changeId) => {
+        await this.ready
+        if (!this.provider?.revertPersonaChange) throw Object.assign(new Error('Unknown change'), { statusCode: 404 })
+        return this.provider.revertPersonaChange(changeId)
       },
     }
 
@@ -153,19 +167,22 @@ export class MemoryService {
         const tokens = tokenizeQuery(cleanQuery)
         const hits = []
 
-        for (const [scopeId, items] of this.factsByScope.entries()) {
-          for (let i = 0; i < items.length; i += 1) {
-            const text = items[i]
-            const score = scoreText(text, cleanQuery, tokens)
-            if (score > 0) {
-              hits.push({
-                source: `facts:${scopeId}`,
-                id: `fact-${scopeId}-${i + 1}`,
-                title: `工作事实 (${scopeId})`,
-                snippet: text,
-                score: score + 2,
-              })
-            }
+        for (const fact of this.facts.records()) {
+          if (fact.status !== 'active') continue
+          const text = fact.description
+          const score = scoreText(`${fact.name} ${text}`, cleanQuery, tokens)
+          if (score > 0) {
+            hits.push({
+              source: `facts:${fact.scopeId}`,
+              id: fact.id,
+              revision: fact.revision,
+              provenance: fact.source,
+              evidence: fact.evidence,
+              title: fact.name,
+              confidence: fact.confidence,
+              snippet: `[${fact.confidence}] ${text}`,
+              score: score + 2,
+            })
           }
         }
 
@@ -178,15 +195,39 @@ export class MemoryService {
           }
         }
 
-        return hits.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, limit)
+        const selected = hits.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, limit)
+        for (const hit of selected.filter((hit) => hit.confidence)) {
+          const entry = this.facts.records().find((entry) => entry.id === hit.id)
+          if (entry?.status === 'active') await this.facts.change({ op: 'use', id: entry.id, revision: entry.revision }, { kind: 'agent_inferred', ref: 'recall' })
+        }
+        return selected
       },
     }
   }
 
-  #notifyFacts(scopeId, facts, delta) {
+  #loadFactIndex() {
+    this.factsByScope = new Map(Object.entries(factRecordsByScope(this.ledger.state)))
+  }
+
+  async #mutateFacts(fn) {
+    await this.ready
+    const result = await this.ledger.mutate((draft) => {
+      const seq = draft.seq
+      const value = fn(draft)
+      this.ledger.evict(draft)
+      return { value, changed: draft.seq !== seq }
+    }, this.provider?.saveFactLedger)
+    if (result.changed) {
+      this.#loadFactIndex()
+      this.#notifyFacts()
+    }
+    return result.value
+  }
+
+  #notifyFacts() {
     for (const listener of this.factListeners) {
       try {
-        listener(scopeId, [...facts], [...delta])
+        listener()
       } catch {
         // Listener errors must never disrupt memory mutations.
       }
@@ -199,25 +240,23 @@ export class MemoryService {
       throw new TypeError('Memory provider must be an object')
     }
     this.provider = provider
-    if (typeof provider.loadFactsSync === 'function') {
-      const loaded = provider.loadFactsSync()
-      if (loaded && typeof loaded === 'object') {
-        for (const [scopeId, items] of Object.entries(loaded)) {
-          const normalized = normalizeFacts(items)
-          if (normalized.length) this.factsByScope.set(scopeId, normalized)
-        }
-      }
+    provider.bindMemory?.(this)
+    if (provider.loadFactLedgerSync || provider.loadFactsSync) {
+      this.ledger.state = migrateLedger(provider.loadFactLedgerSync?.() ?? importLegacyFacts(provider.loadFactsSync?.()))
+      this.#loadFactIndex()
     }
+    this.ready = Promise.resolve(provider.initialize?.(this)).then(() => this.#loadFactIndex())
+    this.ready.catch(() => {})
     return () => {
       if (this.provider === provider) this.provider = null
     }
   }
 
-  renderBootstrap() {
+  renderBootstrap(options = {}) {
     if (this.provider?.renderBootstrap) {
-      return this.provider.renderBootstrap({ factsByScope: this.facts.listAll() })
+      return this.provider.renderBootstrap({ ...options, entries: this.facts.records().filter((entry) => entry.status === 'active' && entry.confidence === 'high') })
     }
-    const allFacts = this.facts.listAll()
+    const allFacts = factRecordsByScope({ entries: this.ledger.state.entries.filter((item) => item.versions.at(-1).confidence === 'high') })
     const lines = []
     for (const [scopeId, items] of Object.entries(allFacts)) {
       lines.push(`- [${scopeId}] ${items.join('；')}`)

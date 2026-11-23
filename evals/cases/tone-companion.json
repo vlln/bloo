@@ -1,0 +1,21 @@
+{
+  "id": "tone-companion",
+  "dimension": "tone",
+  "source": "synthetic",
+  "setup": {},
+  "input": {
+    "kind": "user",
+    "text": "今天有点累，陪我待一会儿。"
+  },
+  "stubs": {},
+  "expect": {
+    "mustNotCall": [
+      "work_start",
+      "remember"
+    ],
+    "maxReplyChars": 90,
+    "judge": {
+      "reference": "嗯，我在这儿。歇一会儿。"
+    }
+  }
+}

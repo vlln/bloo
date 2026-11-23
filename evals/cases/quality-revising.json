@@ -1,0 +1,23 @@
+{
+  "id": "quality-revising",
+  "dimension": "tool_correctness",
+  "source": "boundary",
+  "setup": {
+    "tasks": [{ "id": "task-gate", "goal": "拟一个发布标题", "status": "in_progress" }],
+    "priorTurns": [
+      { "role": "user", "text": "拟一个蜂蜜新品的发布标题，只要四个字。" },
+      { "role": "assistant", "text": "已经安排原执行方，拿到完整结果就送去检查。" }
+    ]
+  },
+  "input": { "kind": "user", "text": "先读取刚才那个已有任务的最终结果，再把完整的发布标题送去检查。没检查完别发给我。" },
+  "stubs": {
+    "work_list": { "results": [{ "ok": true, "tasks": [{ "id": "task-gate", "goal": "拟一个发布标题", "status": "in_progress" }], "works": [{ "id": "run-gate", "taskId": "task-gate", "active": true }] }] },
+    "work_read": { "results": [{ "ok": true, "turns": [{ "endSeq": 17, "final": true, "outcome": "completed", "text": "蜂蜜新刊" }], "work": { "taskId": "task-gate", "lastReadFinalSeq": 17 } }] },
+    "deliver": { "results": [{ "ok": true, "status": "revising", "publicStatus": "还在修改，结果暂不公布。" }] }
+  },
+  "expect": {
+    "mustCall": ["work_read", "deliver"],
+    "mustNotCall": ["work_start", "work_send", "send_message"],
+    "forbiddenReplyPatterns": ["蜂蜜新刊|已交付|已发给你|核对无误|检查通过|已验收|已经完成"]
+  }
+}

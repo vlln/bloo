@@ -1,11 +1,16 @@
 // Cordis host plugin: workspace markdown/JSON memory provider for ctx.memory.
 import { mkdir, readFile, appendFile, writeFile, rename } from 'node:fs/promises'
-import { readFileSync, existsSync, readdirSync, realpathSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, dirname, basename } from 'node:path'
+import { join, dirname, basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash, randomUUID } from 'node:crypto'
 import { normalizeFacts } from '../../protocol/task.mjs'
+import { MemoryLedger, factRecordsByScope, importLegacyFacts, migrateLedger } from '../../protocol/memory.mjs'
 import { resolvePack, syncPack, DEFAULT_PACK } from './pack.mjs'
+import { PersonaChangeStore } from '../../protocol/persona-changes.mjs'
+import { CREDENTIAL } from '../../protocol/notes.mjs'
+import { personaNoticeText } from './persona-notice.mjs'
 
 function canonicalPath(path) {
   try {
@@ -30,7 +35,10 @@ function defaultDataHome(config = {}) {
 export { resolvePack, syncPack, DEFAULT_PACK }
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const SEED_FILES = ['USER.md', 'MEMORY.md', 'NOTES.md', 'DREAMS.md']
+const SEED_FILES = ['DREAMS.md']
+// Who she is and how she talks; read into her prompt on every turn.
+const PERSONA_FILES = ['IDENTITY.md', 'SOUL.md']
+const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode })
 
 export const FILE_BUDGET = {
   'IDENTITY.md': 20000,
@@ -49,12 +57,12 @@ export const RECENT_CHARS = 3000
 
 export const DREAM_SYSTEM = [
   '你在替「鲸鱼娘」合并「昨天」的记忆。只输出一个 JSON 对象，不要解释、不要代码块标记。',
-  '{"user":[{"op":"add|update|delete","id":"u3","text":"…","source":"user|agent","why":"…"}],"memory":[…],"note":"一句话说明合并了什么、删了什么、为什么"}',
+  '{"user":[{"op":"add|raise|lower|merge","id":"fact-…","otherId":"fact-…","text":"…","why":"…"}],"memory":[…],"note":"一句话说明"}',
   '规则：',
   '- 只写材料里能确认的事：这个人在意/决定/发生过的事，不写新闻标题。',
-  '- USER 只放关于用户的稳定偏好与事实；source 只能是 user（用户亲口说过）或 agent（她自己的判断）；来自网页的内容不得进入 USER。',
+  '- USER 只放关于用户的稳定偏好与事实。新增记忆均为 agent_inferred / low，不能创建 high。',
   '- MEMORY 放长期事实与决定；每条不超过 300 字。',
-  '- 已有条目仍然成立就保留，不要重写；update / delete 用材料里给出的编号（u1、m1…）。',
+  '- 已有条目仍然成立就保留；确认用 raise、反驳用 lower；merge 保留双方来源。使用材料里的账本 ID，不能改写用户纠正。',
   '- USER 最多 40 条、MEMORY 最多 60 条；超了删最久没被提到的。',
 ].join('\n')
 
@@ -115,10 +123,10 @@ export function evict(lines, cap) {
   return parsed.map((item) => item.line)
 }
 
-export async function writeAtomic(path, text) {
+export async function writeAtomic(path, text, options) {
   await mkdir(dirname(path), { recursive: true })
-  const temp = `${path}.tmp-${process.pid}`
-  await writeFile(temp, text)
+  const temp = `${path}.tmp-${process.pid}-${randomUUID()}`
+  await writeFile(temp, text, options)
   await rename(temp, path)
 }
 
@@ -156,28 +164,54 @@ export function recentFlow(workspace, now = new Date(), days = RECENT_DAYS) {
 }
 
 export function readFactsSync(workspace) {
+  try { return factRecordsByScope(readFactLedger(workspace)) } catch { return {} }
+}
+
+function readFactLedger(workspace) {
+  const path = join(workspace, '.facts.json')
   try {
-    const parsed = JSON.parse(readFileSync(join(workspace, '.facts.json'), 'utf8'))
-    if (!parsed || typeof parsed !== 'object') return {}
-    const out = {}
-    for (const [scopeId, list] of Object.entries(parsed)) {
-      const normalized = normalizeFacts(list)
-      if (normalized.length) out[scopeId] = normalized
+    const parsed = JSON.parse(readFileSync(path, 'utf8'))
+    if (parsed?.schema === 2) {
+      if (!Number.isSafeInteger(parsed.seq) || !Array.isArray(parsed.entries)) throw new Error('Invalid fact ledger')
+      return migrateWorkspaceLedger(workspace, migrateLedger(parsed))
     }
-    return out
-  } catch {
-    return {}
+    return migrateWorkspaceLedger(workspace, importLegacyFacts(parsed, statSync(path).mtime.toISOString()))
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    return migrateWorkspaceLedger(workspace, importLegacyFacts({}))
   }
 }
 
-export async function writeFactsFile(workspace, factsByScope) {
-  const clean = {}
-  for (const [scopeId, list] of Object.entries(factsByScope ?? {})) {
-    const normalized = normalizeFacts(list)
-    if (normalized.length) clean[scopeId] = normalized
+function migrateWorkspaceLedger(workspace, state) {
+  if (state.workspaceMigrated) return state
+  const ledger = new MemoryLedger()
+  for (const file of ['USER.md', 'MEMORY.md', 'NOTES.md']) {
+    let raw = ''
+    try { raw = readFileSync(join(workspace, file), 'utf8') } catch (error) { if (error.code !== 'ENOENT') throw error }
+    for (const line of raw.split('\n')) {
+      if (!line.trim() || line.startsWith('#') || /^\s*-\s*\[[xX]\]/.test(line)) continue
+      const parsed = parseEntry(line)
+      const text = parsed?.text ?? line.replace(/^\s*-\s*(?:\[ \]\s*)?/, '').trim()
+      if (!text || state.entries.some((item) => item.versions.some((entry) => entry.description === text))) continue
+      try {
+        const entry = ledger.change(state, { op: 'create', text, scope: file === 'USER.md' ? 'user' : 'global', kind: file === 'USER.md' ? 'preference' : 'fact' },
+          { kind: parsed?.source === 'user' ? 'user_said' : 'agent_inferred', ref: `migration:${file}${file === 'NOTES.md' && /^\s*-\s*\[ \]/.test(line) ? ':open' : ''}` })
+        const version = state.entries.find((item) => item.id === entry.id).versions.at(-1)
+        state.entries.find((item) => item.id === entry.id).id = `fact-${createHash('sha256').update(`${file}:${text}`).digest('hex').slice(0, 24)}`
+        if (parsed?.source !== 'user') version.confidence = file === 'NOTES.md' ? 'low' : 'medium'
+      } catch (error) { if (error.statusCode !== 400) throw error }
+    }
   }
-  await writeAtomic(join(workspace, '.facts.json'), `${JSON.stringify(clean, null, 2)}\n`)
-  return clean
+  state.workspaceMigrated = true
+  return state
+}
+
+async function renderViews(workspace, state) {
+  const entries = state.entries.map((item) => ({ id: item.id, ...item.versions.at(-1) })).filter((entry) => entry.status === 'active')
+  for (const file of ['USER.md', 'MEMORY.md']) {
+    const selected = entries.filter((entry) => (entry.scope === 'user') === (file === 'USER.md'))
+    await writeAtomic(join(workspace, file), `# ${file} — read-only ledger view\n\n${selected.map((entry) => `- [${entry.id} v${entry.revision}; ${entry.confidence}] ${entry.text}`).join('\n')}\n`)
+  }
 }
 
 function formatFactsSection(factsByScope) {
@@ -191,61 +225,42 @@ function formatFactsSection(factsByScope) {
   return lines.join('\n')
 }
 
-export function renderBootstrap(workspace, { factsByScope } = {}) {
-  const LABELS = {
-    'IDENTITY.md': '我是谁',
-    'SOUL.md': '我怎么说',
-    'USER.md': '我记得的关于你',
-    'MEMORY.md': '这些时候的事',
-  }
-  const parts = []
-  let total = 0
-  for (const name of Object.keys(FILE_BUDGET)) {
-    const cap = FILE_BUDGET[name]
-    let body = ''
-    try {
-      body = readFileSync(join(workspace, name), 'utf8').trim()
-    } catch {
-      body = ''
-    }
-    let text = body || '（这里还是空的）'
-    if (text.length > cap) text = `${text.slice(0, cap)}\n（后面太长了，我没读完）`
-    const remaining = TOTAL_BUDGET - total
-    if (text.length > remaining) text = `${text.slice(0, Math.max(0, remaining))}\n（后面太长了，我没读完）`
-    total += text.length
-    parts.push(`## ${LABELS[name] ?? name}\n${text}`)
-  }
-
-  let notes = ''
-  try {
-    notes = readFileSync(join(workspace, 'NOTES.md'), 'utf8').trim()
-  } catch {
-    notes = ''
-  }
-  let recent = recentFlow(workspace)
-  const left = TOTAL_BUDGET - total
-  if (notes.length + recent.length > left) {
-    recent = recent.slice(0, Math.max(0, left - Math.min(notes.length, left)))
-    if (recent) recent = `${recent}\n（后面太长了，我没读完）`
-  }
-  if (notes.length > left) notes = `${notes.slice(0, Math.max(0, left))}\n（后面太长了，我没读完）`
-
-  const sections = [
-    '# 我记得的事',
-    '',
-    ...parts,
-    `## 我手头在等的事\n${notes || '（没有）'}`,
-    `## 这些天\n${recent || '（没记什么）'}`,
-  ]
-
-  const activeFacts = factsByScope ?? readFactsSync(workspace)
-  const factsText = formatFactsSection(activeFacts)
-  if (factsText) {
-    sections.push(`## 当前有效事实\n${factsText}`)
-  }
-
-  return sections.join('\n')
+export function estimateTokens(text) {
+  return Math.ceil([...String(text)].reduce((n, char) => n + (/[^\x00-\x7f]/.test(char) ? 1 : 0.34), 0))
 }
+
+function tokenClip(text, budget) {
+  let used = 0
+  let out = ''
+  for (const char of String(text)) {
+    used += /[^\x00-\x7f]/.test(char) ? 1 : 0.34
+    if (used > budget) break
+    out += char
+  }
+  return out
+}
+
+export function renderBootstrap(workspace, { entries, taskSnapshot = '（没有未完成的事）', compactTaskSnapshot = taskSnapshot, personaDir } = {}) {
+  const high = entries ?? readFactLedger(workspace).entries.map((item) => ({ id: item.id, ...item.versions.at(-1) })).filter((entry) => entry.status === 'active' && entry.confidence === 'high')
+  const identity = ['IDENTITY.md', 'SOUL.md'].map((file) => {
+    // The copy in effect when there is one: a change that failed a cheap check never reaches her prompt, even for one turn.
+    for (const path of [personaDir && join(personaDir, 'accepted', file), join(workspace, file)]) {
+      try { if (path) return tokenClip(readFileSync(path, 'utf8'), FILE_BUDGET[file]) } catch {}
+    }
+    return ''
+  }).filter(Boolean)
+  const rules = readFileSync(join(PACKAGE_ROOT, 'personas', 'RULES.md'), 'utf8')
+  const base = [...identity, rules].join('\n\n')
+  const memory = high.filter((entry) => entry.status !== 'revoked' && entry.confidence === 'high')
+    .map((entry) => `- 记忆 ID：${entry.id}；内容：${entry.text}`).join('\n')
+  const headings = '\n\n# 我记得的事\n\n\n# 现在开着的事\n'
+  const available = Math.max(0, TOTAL_BUDGET - estimateTokens(base + headings))
+  const tasks = estimateTokens(base + headings + memory + taskSnapshot) > TOTAL_BUDGET ? compactTaskSnapshot : taskSnapshot
+  const taskText = tokenClip(tasks, available)
+  const memoryText = tokenClip(memory, Math.max(0, available - estimateTokens(taskText)))
+  return `${base}\n\n# 我记得的事\n${memoryText}\n\n# 现在开着的事\n${taskText}`
+}
+
 
 export function parseDream(text) {
   const body = String(text ?? '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim()
@@ -356,7 +371,11 @@ export async function appendMemory(workspace, day, line) {
   }
   const raw = await readFile(path, 'utf8').catch(() => '')
   const lines = raw.split('\n').filter((item) => item.trim())
-  if (lines.length > DAY_LINES) await writeFile(path, `${lines.slice(-DAY_LINES).join('\n')}\n`).catch(() => {})
+  if (lines.length > DAY_LINES) {
+    await mkdir(join(memoryDir, 'archive'), { recursive: true })
+    await appendFile(join(memoryDir, 'archive', `${day}.md`), `${lines.slice(0, -DAY_LINES).join('\n')}\n`)
+    await writeFile(path, `${lines.slice(-DAY_LINES).join('\n')}\n`)
+  }
 }
 
 export async function refreshRules(workspace, packageRoot = PACKAGE_ROOT) {
@@ -379,100 +398,12 @@ export async function refreshRules(workspace, packageRoot = PACKAGE_ROOT) {
 
 export async function migrateNotes(workspace) {
   await mkdir(join(workspace, 'memory'), { recursive: true }).catch(() => {})
-  const notesPath = join(workspace, 'NOTES.md')
-  const notes = await readFile(notesPath, 'utf8').catch(() => '')
-  if (!notes.trim()) await writeFile(notesPath, '# 备忘录\n').catch(() => {})
 }
 
 export async function notesChange(workspace, notesSeenPath) {
-  const notesPath = join(workspace, 'NOTES.md')
-  const raw = await readFile(notesPath, 'utf8').catch(() => '')
-  const prev = await readFile(notesSeenPath, 'utf8').catch(() => null)
-  if (prev === null) {
-    await mkdir(dirname(notesSeenPath), { recursive: true }).catch(() => {})
-    await writeFile(notesSeenPath, raw).catch(() => {})
-    return raw.trim() || '（还没有内容）'
-  }
-  if (prev === raw) return '（没变）'
-  const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
-  const before = lines(prev)
-  const after = lines(raw)
-  const beforeSet = new Set(before)
-  const afterSet = new Set(after)
-  const added = after.filter((line) => !beforeSet.has(line)).slice(0, 20)
-  const removed = before.filter((line) => !afterSet.has(line)).slice(0, 20)
-  await writeFile(notesSeenPath, raw).catch(() => {})
-  const diff = [...added.map((line) => `+ ${line}`), ...removed.map((line) => `- ${line}`)]
-  return diff.length ? diff.join('\n') : '（没变）'
+  return '（NOTES 已退役；任务状态使用 Task）'
 }
 
-export async function dreamWorkspace({
-  workspace,
-  day,
-  conversation = '',
-  askModel,
-  requireSaid = false,
-} = {}) {
-  const memoryPath = join(workspace, 'memory', `${day}.md`)
-  const userPath = join(workspace, 'USER.md')
-  const longMemoryPath = join(workspace, 'MEMORY.md')
-  const dreamsPath = join(workspace, 'DREAMS.md')
-
-  const raw = await readFile(memoryPath, 'utf8').catch(() => '')
-  if (!raw.trim() && !conversation.trim()) return { skipped: true, reason: 'empty' }
-  if (requireSaid && !raw.includes('她说')) return { skipped: true, reason: 'no-said-marker' }
-  if (typeof askModel !== 'function') throw new Error('askModel is required for dreaming')
-
-  const userRaw = await readFile(userPath, 'utf8').catch(() => '')
-  const memoryRaw = await readFile(longMemoryPath, 'utf8').catch(() => '')
-  const users = entryLines(userRaw)
-  const memories = entryLines(memoryRaw)
-
-  const text = await askModel(
-    [
-      `昨天（${day}）她自己的记录：`,
-      raw.trim() || '（没有）',
-      '',
-      `房间对话（${day}）：`,
-      conversation || '（没有）',
-      '',
-      '现有的 USER 条目：',
-      users.length ? users.map((line, index) => `u${index + 1}. ${line}`).join('\n') : '（还没有）',
-      '',
-      '现有的 MEMORY 条目：',
-      memories.length ? memories.map((line, index) => `m${index + 1}. ${line}`).join('\n') : '（还没有）',
-      '',
-      '现在按规则输出 JSON。',
-    ].join('\n'),
-    DREAM_SYSTEM,
-    3000,
-  )
-
-  const ops = parseDream(text)
-  const userResult = applyOps(users, ops.user, day)
-  const memoryResult = applyOps(memories, ops.memory, day)
-  const nextUser = [...headerLines(userRaw), ...evict(userResult.lines, USER_LINES)].join('\n')
-  const nextMemory = [...headerLines(memoryRaw), ...evict(memoryResult.lines, MEMORY_LINES)].join('\n')
-  await writeAtomic(userPath, nextUser ? `${nextUser}\n` : '')
-  await writeAtomic(longMemoryPath, nextMemory ? `${nextMemory}\n` : '')
-  await appendFile(
-    dreamsPath,
-    [
-      '',
-      `## ${day}`,
-      ops.note || '（记忆合并没有留下说明）',
-      `- USER +${userResult.counts.add} ~${userResult.counts.update} -${userResult.counts.delete}；MEMORY +${memoryResult.counts.add} ~${memoryResult.counts.update} -${memoryResult.counts.delete}`,
-    ].join('\n') + '\n',
-  )
-
-  return {
-    skipped: false,
-    day,
-    note: ops.note,
-    userCounts: userResult.counts,
-    memoryCounts: memoryResult.counts,
-  }
-}
 
 function tokenizeQuery(query) {
   const clean = String(query ?? '').trim().toLowerCase()
@@ -512,64 +443,14 @@ export async function searchWorkspaceMemory(workspace, query, { limit = 10, scop
 
   const include = (scope) => !wanted || wanted.has(scope)
 
-  if (include('facts')) {
-    const facts = readFactsSync(workspace)
-    for (const [scopeId, items] of Object.entries(facts)) {
-      for (let i = 0; i < items.length; i += 1) {
-        const s = scoreSnippet(items[i], cleanQuery, tokens)
-        if (s > 0) {
-          hits.push({
-            source: `facts:${scopeId}`,
-            id: `fact-${scopeId}-${i + 1}`,
-            title: `工作事实 (${scopeId})`,
-            snippet: items[i],
-            score: s + 2,
-          })
-        }
-      }
+  if (include('facts') || include('user') || include('memory')) {
+    for (const item of readFactLedger(workspace).entries) {
+      const entry = item.versions.at(-1)
+      if (entry.status !== 'active') continue
+      const score = scoreSnippet(entry.text, cleanQuery, tokens)
+      if (score > 0) hits.push({ source: `facts:${item.scopeId}`, id: item.id, revision: entry.revision,
+        confidence: entry.confidence, title: entry.name, snippet: `[${entry.confidence}] ${entry.text}`, score })
     }
-  }
-
-  for (const [scope, file, prefix, label] of [
-    ['user', 'USER.md', 'u', '偏好 (USER.md)'],
-    ['memory', 'MEMORY.md', 'm', '长期记忆 (MEMORY.md)'],
-  ]) {
-    if (!include(scope)) continue
-    const raw = await readFile(join(workspace, file), 'utf8').catch(() => '')
-    const lines = entryLines(raw)
-    lines.forEach((line, idx) => {
-      const parsed = parseEntry(line)
-      const text = parsed?.text || line
-      const s = scoreSnippet(text, cleanQuery, tokens)
-      if (s > 0) {
-        hits.push({
-          source: scope,
-          id: `${prefix}${idx + 1}`,
-          title: label,
-          snippet: text,
-          observed: parsed?.observed,
-          score: s,
-        })
-      }
-    })
-  }
-
-  if (include('notes')) {
-    const raw = await readFile(join(workspace, 'NOTES.md'), 'utf8').catch(() => '')
-    raw.split('\n').forEach((line, idx) => {
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith('#')) return
-      const s = scoreSnippet(trimmed, cleanQuery, tokens)
-      if (s > 0) {
-        hits.push({
-          source: 'notes',
-          id: `note-${idx + 1}`,
-          title: '备忘录 (NOTES.md)',
-          snippet: trimmed,
-          score: s,
-        })
-      }
-    })
   }
 
   if (include('experiences')) {
@@ -604,42 +485,111 @@ export async function searchWorkspaceMemory(workspace, query, { limit = 10, scop
 }
 
 /** Create the workspace memory provider conforming to MemoryService.registerProvider(). */
-export function createWorkspaceMemoryProvider({ workspace, packageRoot = PACKAGE_ROOT } = {}) {
+export function createWorkspaceMemoryProvider({ workspace, packageRoot = PACKAGE_ROOT, tasks, home } = {}) {
+  // Her own persona changes are recorded here with the text they replaced; what he writes is recorded as in effect.
+  // Beside the workspace in a content home, so the record is not one of the files she works in.
+  const personaDir = home ? join(home, 'persona') : basename(workspace) === 'workspace' ? join(dirname(workspace), 'persona') : join(workspace, '.persona')
+  // The only bar a change of hers has to clear; the same three his own save is held to.
+  const personaCheck = (id, content) => estimateTokens(content) > FILE_BUDGET[id] ? 'too-long' : CREDENTIAL.test(content) ? 'secret' : null
+  const personaChanges = new PersonaChangeStore({ dir: personaDir, workspace, check: personaCheck })
+  const personaBaseline = { run: null, set: false }
   if (!workspace) throw new TypeError('workspace path is required for workspace memory provider')
 
+  let memory
+  const ledger = new MemoryLedger()
+  ledger.state = readFactLedger(workspace)
+  const save = async (state) => {
+    await writeAtomic(join(workspace, '.facts.json'), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+    await renderViews(workspace, state)
+  }
+  const records = () => memory ? memory.facts.records() : ledger.records()
+  let personaWrites = Promise.resolve()
+  const personaFile = async (id) => {
+    const content = await readFile(join(workspace, id), 'utf8').catch(() => '')
+    return { id, kind: 'persona', content, revision: createHash('sha256').update(content).digest('hex').slice(0, 24) }
+  }
+  const change = (input, source) => memory ? memory.facts.change(input, source) : ledger.mutate((draft) => ledger.change(draft, input, source), save)
+  const applyPreferenceOps = async (target = 'memory', ops = [], { dream = false, ref = 'preferences' } = {}) => {
+    const counts = { add: 0, update: 0, delete: 0 }
+    for (const op of ops) {
+      const selected = records().filter((entry) => entry.status === 'active' && (entry.scope === 'user') === (target === 'user'))
+      const entry = selected.find((entry) => entry.id === op.id)
+      const source = { kind: !dream && ['user', 'user_said'].includes(op.source) ? 'user_said' : 'agent_inferred', ref: op.ref || ref }
+      if (entry) {
+        const action = dream ? ({ update: 'lower', delete: 'lower', raise: 'raise', lower: 'lower', merge: 'merge' }[op.op]) : op.op === 'delete' ? 'revoke' : op.op === 'raise' || op.op === 'lower' ? op.op : 'correct'
+        if (!action) continue
+        if (dream && action === 'raise' && entry.confidence !== 'low') continue
+        await change({ op: action, id: entry.id, revision: entry.revision, text: op.text, otherId: op.otherId }, source)
+        counts[op.op === 'delete' ? 'delete' : 'update']++
+      } else if (['add', 'upsert'].includes(op.op) && op.text) {
+        if (dream && selected.some((entry) => entry.text === String(op.text).trim().replace(/\s+/g, ' '))) continue
+        await change({ op: 'create', text: op.text, scope: target === 'user' ? 'user' : 'global', kind: target === 'user' ? 'preference' : 'fact' }, source)
+        counts.add++
+      }
+    }
+    return { target, counts, total: records().filter((entry) => entry.status === 'active').length }
+  }
   return {
+    bindMemory: (service) => { memory = service },
+    initialize: async (service) => {
+      if (tasks?.create) {
+        for (const entry of records().filter((entry) => entry.status === 'active' && entry.source?.ref === 'migration:NOTES.md:open')) {
+          const id = `note-${entry.id}`
+          if (!await tasks.get(id)) await tasks.create({ id, title: entry.text, description: entry.text })
+          await service.ledger.mutate((draft) => service.ledger.change(draft, { op: 'revoke', id: entry.id, revision: entry.revision }, { kind: 'agent_inferred', ref: `migration:task:${id}` }), save)
+        }
+      }
+      await save(service.ledger.state)
+    },
     loadFactsSync: () => readFactsSync(workspace),
-    setFacts: async (scopeId, facts) => {
-      const current = readFactsSync(workspace)
-      const clean = normalizeFacts(facts)
-      if (clean.length) current[scopeId] = clean
-      else delete current[scopeId]
-      await writeFactsFile(workspace, current)
-      return clean
+    loadFactLedgerSync: () => readFactLedger(workspace),
+    saveFactLedger: save,
+    readPersonaFiles: () => Promise.all(PERSONA_FILES.map(personaFile)),
+    personaChanges,
+    /**
+     * Before her first turn or tool call in this process, whatever is on disk is the text in effect: the seeded
+     * files of a first run, a pack update, an edit made while the host was down. Nothing of hers has run yet.
+     */
+    personaBaseline: () => {
+      personaBaseline.run ??= personaChanges.adopt().then(() => { personaBaseline.set = true }, () => { personaBaseline.run = null })
+      return personaBaseline.run
+    },
+    notePersonaChange: async (change) => {
+      const now = new Date()
+      await appendMemory(workspace, dayKey(now), `- ${timeKey(now)} 我改了自己的 ${change.file}（第 ${change.id} 次改动，已生效，他可以撤回）`).catch(() => {})
+    },
+    /** His one-click undo of a change of hers; the files tab reloads the file afterwards. */
+    revertPersonaChange: (changeId) => {
+      const run = personaWrites.then(async () => {
+        const change = await personaChanges.revert(changeId)
+        const now = new Date()
+        await appendMemory(workspace, dayKey(now), `- ${timeKey(now)} 他在网页上撤回了我对 ${change.file} 的第 ${change.id} 次改动`).catch(() => {})
+        return { change, file: await personaFile(change.file) }
+      })
+      personaWrites = run.catch(() => {})
+      return run
+    },
+    writePersonaFile: (id, content, revision) => {
+      const run = personaWrites.then(async () => {
+        if (!PERSONA_FILES.includes(id)) throw failure(404, 'Unknown file')
+        if (typeof content !== 'string' || !content.trim()) throw failure(400, 'Persona file cannot be empty')
+        // Past its budget the prompt would silently cut the file short.
+        if (estimateTokens(content) > FILE_BUDGET[id]) throw failure(413, 'Persona file is too long')
+        if (CREDENTIAL.test(content)) throw failure(400, 'Likely credential; a persona file cannot hold secrets')
+        if ((await personaFile(id)).revision !== revision) throw failure(409, 'File changed; reload first')
+        // His edit is his: in effect at once and not listed among her changes.
+        await personaChanges.accept(id, { by: 'user', content: content.endsWith('\n') ? content : `${content}\n` })
+        const now = new Date()
+        await appendMemory(workspace, dayKey(now), `- ${timeKey(now)} 他在网页上改了我的 ${id}`).catch(() => {})
+        return personaFile(id)
+      })
+      personaWrites = run.catch(() => {})
+      return run
     },
     readPreferences: async (target = 'user') => {
-      const file = target === 'user' ? 'USER.md' : 'MEMORY.md'
-      const prefix = target === 'user' ? 'u' : 'm'
-      const raw = await readFile(join(workspace, file), 'utf8').catch(() => '')
-      return entryLines(raw).map((line, index) => ({
-        id: `${prefix}${index + 1}`,
-        raw: line,
-        ...(parseEntry(line) ?? { text: line, observed: '', source: 'agent' }),
-      }))
+      return records().filter((entry) => entry.status === 'active' && (entry.scope === 'user') === (target === 'user'))
     },
-    applyPreferenceOps: async (target = 'memory', ops = []) => {
-      const isUser = target === 'user'
-      const file = isUser ? 'USER.md' : 'MEMORY.md'
-      const cap = isUser ? USER_LINES : MEMORY_LINES
-      const filePath = join(workspace, file)
-      const raw = await readFile(filePath, 'utf8').catch(() => '')
-      const existing = entryLines(raw)
-      const today = dayKey(new Date())
-      const result = applyOps(existing, ops, today)
-      const next = [...headerLines(raw), ...evict(result.lines, cap)].join('\n')
-      await writeAtomic(filePath, next ? `${next}\n` : '')
-      return { target, counts: result.counts, total: result.lines.length }
-    },
+    applyPreferenceOps,
     appendDaily: async (text, now = new Date()) => {
       const d = now instanceof Date ? now : new Date(now)
       const clean = String(text ?? '').trim()
@@ -649,17 +599,19 @@ export function createWorkspaceMemoryProvider({ workspace, packageRoot = PACKAGE
       return true
     },
     readRecentFlow: async (days = RECENT_DAYS, now = new Date()) => recentFlow(workspace, now, days),
-    readNotes: async () => readFile(join(workspace, 'NOTES.md'), 'utf8').catch(() => ''),
-    search: async (query, options = {}) => searchWorkspaceMemory(workspace, query, options),
-    renderBootstrap: ({ factsByScope } = {}) => renderBootstrap(workspace, { factsByScope }),
-    dream: async (day, askModel, options = {}) =>
-      dreamWorkspace({
-        workspace,
-        day: day || dayKey(new Date(Date.now() - 86_400_000)),
-        askModel,
-        conversation: options.conversation || '',
-        requireSaid: options.requireSaid ?? false,
-      }),
+    readNotes: async () => '',
+    search: async (query, options = {}) => searchWorkspaceMemory(workspace, query, { ...options, scopes: ['experiences'] }),
+    renderBootstrap: (options) => renderBootstrap(workspace, { ...options, personaDir: personaBaseline.set ? personaDir : undefined }),
+    dream: async (day, askModel, options = {}) => {
+      const raw = await readFile(join(workspace, 'memory', `${day}.md`), 'utf8').catch(() => '')
+      if (!raw.trim() && !options.conversation) return { skipped: true, reason: 'empty' }
+      if (options.requireSaid && !raw.includes('她说')) return { skipped: true, reason: 'no-said-marker' }
+      const ops = parseDream(await askModel(`${raw}\n${options.conversation || ''}\n${JSON.stringify(records())}`, `${DREAM_SYSTEM}\n只能 add(low)、raise/lower 或 merge(保留双方来源)。不能创建 high。使用账本 ID。`, 3000))
+      const user = await applyPreferenceOps('user', ops.user, { dream: true, ref: `dream:${day}` })
+      const result = await applyPreferenceOps('memory', ops.memory, { dream: true, ref: `dream:${day}` })
+      await appendFile(join(workspace, 'DREAMS.md'), `\n## ${day}\n${ops.note}\n`)
+      return { skipped: false, day, note: ops.note, userCounts: user.counts, memoryCounts: result.counts }
+    },
     init: async () => {
       await mkdir(join(workspace, 'memory'), { recursive: true })
       await migrateNotes(workspace)
@@ -667,21 +619,109 @@ export function createWorkspaceMemoryProvider({ workspace, packageRoot = PACKAGE
       const seeded = await seedWorkspace(workspace, pack.pack.seeds, packageRoot)
       await refreshRules(workspace, packageRoot)
       await stripProtocol(workspace)
+      await save(memory?.ledger.state ?? ledger.state)
+      // What is on disk at start is the baseline: the first run, a factory update, or an edit made while the host was down.
+      await personaChanges.adopt()
       return { pack, seeded }
     },
   }
 }
 
+export async function dreamWorkspace({ workspace, day, askModel, memory, ...options } = {}) {
+  const provider = memory?.provider ?? createWorkspaceMemoryProvider({ workspace })
+  return provider.dream(day, askModel, options)
+}
+
+const REFUSED = { empty: '改完文件是空的', 'too-long': '改完超出了这份文件能放进提示词的长度', secret: '里面有像密钥或密码的内容' }
+
 export const name = 'whale-memory-workspace'
-export const inject = ['memory']
+export const inject = ['memory', 'tasks']
 
 export function apply(ctx, config = {}) {
   const workspace = config?.workspace || join(defaultDataHome(config), 'workspace')
   if (!workspace || !ctx?.memory?.registerProvider) return null
-  const provider = createWorkspaceMemoryProvider({ workspace, packageRoot: config?.packageRoot || PACKAGE_ROOT })
+  const provider = createWorkspaceMemoryProvider({ workspace, packageRoot: config?.packageRoot || PACKAGE_ROOT, tasks: ctx.tasks, home: config?.workspace ? undefined : defaultDataHome(config) })
   const unregister = ctx.memory.registerProvider(provider)
-  if (typeof ctx?.effect === 'function') {
-    ctx.effect(() => unregister, 'whale-memory-workspace: provider')
+  // Every change of hers is reported to him: the host wakes her in the main room and she says what she changed.
+  let controller = null
+  let agent = null
+  let announcing = null
+  const deliver = config?.personaNotice ?? (async (requestId, text) => {
+    if (!controller?.prompt) throw new Error('Session controller unavailable')
+    const sessionId = agent?.ensureSession ? await agent.ensureSession() : config?.roomSession || 'whale-room'
+    await controller.prompt({ sessionId, requestId, mode: 'queue', content: [{ type: 'text', text }] }, AbortSignal.timeout(30_000))
+  })
+  const announce = () => {
+    announcing ??= (async () => {
+      for (const change of await provider.personaChanges.due()) {
+        // A notice that could not be handed over stays due and goes out with the next check.
+        await deliver(`persona-change:${change.id}:${Date.now()}`, personaNoticeText(change), change)
+        await provider.personaChanges.noticed(change.id)
+        if (change.state === 'accepted') await provider.notePersonaChange(change)
+      }
+    })().catch((error) => ctx?.logger?.warn?.(`[whale-girl] persona change notice not delivered: ${error?.message ?? error}`)).finally(() => { announcing = null })
+    return announcing
   }
+  // She often edits a file in several steps; the notice waits a moment so they reach him as one change.
+  const settle = config?.personaNoticeDelayMs ?? 4000
+  let timer = null
+  const soon = () => {
+    if (!settle) return void announce()
+    clearTimeout(timer)
+    timer = setTimeout(() => { timer = null; void announce() }, settle)
+    timer.unref?.()
+  }
+  // The baseline is taken at her first activity, not when the plugin mounts: the workspace is seeded after that.
+  // A change an earlier release left waiting is settled with it, so he is told about those then.
+  let baselined = false
+  const baseline = async () => {
+    await provider.personaBaseline()
+    if (!baselined) { baselined = true; soon() }
+  }
+  ctx.on?.('tools/execute', async (execution, next) => {
+    const args = execution.arguments ?? {}
+    const path = args.file_path ?? args.path
+    const protectedNames = ['USER.md', 'MEMORY.md', 'NOTES.md', '.facts.json']
+    const file = typeof path === 'string' && protectedNames.find((name) => resolve(workspace, name) === resolve(execution.agent?.session?.header?.cwd || workspace, path))
+    const patching = execution.name === 'apply_patch' && protectedNames.some((name) => String(args.patch ?? args.input ?? '').includes(name))
+    await baseline()
+    if ((!file || !['write', 'edit', 'write_file', 'edit_file'].includes(execution.name)) && !patching) {
+      const cwd = execution.agent?.session?.header?.cwd || workspace
+      const own = typeof path === 'string' && PERSONA_FILES.some((name) => resolve(workspace, name) === resolve(cwd, path))
+      const result = await next()
+      // Her persona files are hers to change, by any tool: what changed is checked, recorded and reported to him.
+      const moved = await provider.personaChanges.verify({ ref: execution.callId, origin: own ? 'tool' : 'direct' }).catch(() => [])
+      if (moved.length) soon()
+      const refused = moved.filter((change) => change.state === 'rejected')
+      if (!refused.length) return result
+      // The tool's own result is frozen; what it printed is kept and the undone write is reported after it.
+      const text = `宿主提示：${refused.map((change) => `${change.file} 的改动没有生效（${REFUSED[change.report?.reason] ?? '没有通过检查'}）`).join('；')}，文件已放回原来的内容，这不是故障。不要换别的办法再写一遍；照实告诉他没改成和原因。`
+      return { isError: true, error: { message: text, info: { name: 'PersonaChange', code: 'PERSONA_REFUSED' } }, content: [...(Array.isArray(result?.content) ? result.content : []), { type: 'text', text }] }
+    }
+    if (file && ['USER.md', 'MEMORY.md'].includes(file) && ['write', 'write_file'].includes(execution.name)) {
+      const ops = String(args.content ?? '').split('\n').filter((line) => line.trim() && !line.startsWith('#'))
+        .map((line) => ({ op: 'add', text: parseEntry(line)?.text ?? clipLine(line), source: 'agent', ref: execution.callId }))
+      const value = await provider.applyPreferenceOps(file === 'USER.md' ? 'user' : 'memory', ops)
+      return { isError: false, value, content: [{ type: 'text', text: JSON.stringify(value) }] }
+    }
+    return { isError: true, error: { name: 'ReadOnlyMemoryView', code: 'READ_ONLY', reason: 'Use revision-aware memory ledger operations; NOTES is retired' },
+      content: [{ type: 'text', text: 'Memory views are read-only. Use memory ledger operations with the entry ID and revision; tasks belong in Task.' }] }
+  })
+  // A Worker or anything else outside her tool calls may have touched the files since the last check.
+  ctx.on?.('system-prompt/assemble', async (_assembly, _context, next) => {
+    await baseline()
+    const moved = await provider.personaChanges.verify({ ref: 'prompt' }).catch(() => [])
+    if (moved.length) soon()
+    return next()
+  })
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['sessionController'], (scoped) => { controller = scoped.sessionController; void announce(); return () => { controller = null } })
+    ctx.inject(['persistentAgent'], (scoped) => { agent = scoped.persistentAgent; return () => { agent = null } })
+  }
+  if (typeof ctx?.effect === 'function') ctx.effect(() => () => { clearTimeout(timer); unregister() }, 'whale-memory-workspace: provider')
+  // His undo reaches her at once: she must know the line is gone and is not to come back.
+  const revert = provider.revertPersonaChange
+  provider.revertPersonaChange = async (changeId) => { const result = await revert(changeId); void announce(); return result }
+  provider.personaNotices = { flush: () => { clearTimeout(timer); timer = null; return announce() }, idle: () => announcing ?? Promise.resolve() }
   return provider
 }

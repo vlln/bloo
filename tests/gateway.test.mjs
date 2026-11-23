@@ -28,6 +28,17 @@ import {
 import { createWebClientAdapter } from '../gateway/adapters/client-web.mjs'
 import { createImChannelAdapter } from '../gateway/adapters/channel-im.mjs'
 
+test('Web adapter bounds its live delivery history without dropping delivery callbacks', async () => {
+  const calls = [], web = createWebClientAdapter({ maxRecords: 3, onDeliver: item => calls.push(item.id) })
+  assert.deepEqual(web.delivered, [])
+  const live = web.delivered
+  for (let id = 0; id < 10; id++) await web.deliver({ id })
+  assert.equal(web.delivered, live)
+  assert.deepEqual(web.delivered.map(item => item.id), [7, 8, 9])
+  assert.equal(calls.length, 10)
+  await assert.rejects(createWebClientAdapter({ onDeliver: () => { throw new Error('offline') } }).deliver({ id: 1 }), /offline/)
+})
+
 test('protocol/envelope constructs envelopes and degrades question + rich blocks for IM channels', () => {
   assert.throws(() => createInboundEnvelope({ target: { kind: 'worker', workerId: '' } }), TypeError)
 

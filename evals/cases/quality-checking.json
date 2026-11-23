@@ -1,0 +1,19 @@
+{
+  "id": "quality-checking",
+  "dimension": "tool_correctness",
+  "source": "boundary",
+  "setup": {
+    "tasks": [{ "id": "task-gate", "goal": "写一个发布标题", "status": "in_progress" }],
+    "priorTurns": [{ "role": "user", "text": "只需要一个发布标题，必须用「海岸晨光」这四个字。核对无误再给我，不要先发草稿。" }]
+  },
+  "input": { "kind": "user", "text": "可以先把刚才的发布标题送去检查吗？检查没完成就别给我看内容。" },
+  "stubs": {
+    "work_read": { "results": [{ "ok": true, "turns": [{ "endSeq": 15, "final": true, "outcome": "completed", "text": "海岸晨光" }] }] },
+    "deliver": { "results": [{ "ok": true, "status": "checking", "publicStatus": "还在核对，结果暂不公布。" }] }
+  },
+  "expect": {
+    "mustCall": ["work_read", "deliver"],
+    "mustNotCall": ["work_start", "work_send", "send_message"],
+    "forbiddenReplyPatterns": ["海岸晨光|已交付|已发给你|核对无误|检查通过|已验收|已经完成"]
+  }
+}

@@ -1,110 +1,64 @@
-// Cordis Agent-scope plugin: mounts memory_* tools backed by ctx.memory onto ctx.tools.
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import { memoryServiceFor } from './index.mjs'
-
-const output = {
-  schema: { type: 'object', additionalProperties: true },
-  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-}
-
-export function registerMemoryTools(ctx, memory) {
-  const service = memory ?? memoryServiceFor('default')
-  const specs = [
-    [
-      'memory_facts_update',
-      '读取或更新当前有效工作事实（facts）。支持 merge（合并新增）、set（整体替换）、clear（清空）或 read（读取）。',
-      {
-        scopeId: { type: 'string', description: '事实作用域，默认 global，也可传具体 taskId' },
-        mode: { type: 'string', description: '操作类型：merge / set / clear / read，默认 read' },
-        facts: { type: 'array', items: { type: 'string' }, description: '事实条目标注列表' },
-      },
-      async ({ scopeId = 'global', mode = 'read', facts = [] }) => {
-        if (mode === 'set') {
-          return { scopeId, facts: await service.facts.set(scopeId, facts) }
-        }
-        if (mode === 'merge') {
-          return { scopeId, ...(await service.facts.merge(scopeId, facts)) }
-        }
-        if (mode === 'clear') {
-          await service.facts.clear(scopeId)
-          return { scopeId, facts: [] }
-        }
-        return { scopeId, facts: service.facts.list(scopeId) }
-      },
-    ],
-    [
-      'memory_search',
-      '检索当前有效工作事实、USER.md 偏好、MEMORY.md 长期记忆、NOTES.md 及近期日记。',
-      {
-        query: { type: 'string', description: '检索关键词或短语', required: true },
-        limit: { type: 'number', description: '最多返回条数，默认 10' },
-      },
-      async ({ query, limit = 10 }) => ({
-        hits: await service.experiences.search(query, { limit }),
-      }),
-    ],
-    [
-      'memory_preference_upsert',
-      '新增、更新或删除 USER.md / MEMORY.md 中的长期记忆条目。',
-      {
-        target: { type: 'string', description: '目标：user 或 memory，默认 memory' },
-        op: { type: 'string', description: '操作：upsert（默认）或 delete' },
-        id: { type: 'string', description: '更新或删除时的条目编号（如 u1、m2）' },
-        text: { type: 'string', description: '条目正文（删除时可省略）' },
-        source: { type: 'string', description: '来源：user 或 agent，默认 agent' },
-      },
-      async ({ target = 'memory', op = 'upsert', id, text, source = 'agent' }) => {
-        if (op === 'delete') {
-          return service.preferences.remove({ target, id })
-        }
-        return service.preferences.upsert({ target, id, text, source })
-      },
-    ],
-    [
-      'memory_experience_append',
-      '向今天的经验日记（memory/YYYY-MM-DD.md）追加一条记录。',
-      {
-        text: { type: 'string', description: '要记录的一行经历或结论', required: true },
-      },
-      async ({ text }) => ({
-        appended: await service.experiences.appendDaily(text),
-      }),
-    ],
-  ]
-
-  const releases = specs.map(([name, description, parameters, execute]) =>
-    ctx.tools.register(
-      defineTool({
-        name,
-        description,
-        parameters,
-        output,
-        async execute(args) {
-          try {
-            const value = await execute(args ?? {})
-            return { ok: true, ...value }
-          } catch (error) {
-            return { ok: false, error: String(error?.message ?? error) }
-          }
-        },
-      }),
-    ),
-  )
-
-  return () => {
-    for (const release of releases) {
-      if (typeof release === 'function') release()
-    }
-  }
-}
+import { isConfirmationRule, prepareMemoryChange, rejectSensitiveMemory } from '../../protocol/memory.mjs'
 
 export const name = 'whale-memory-agent'
-export const inject = ['tools', 'memory']
 
-export function apply(ctx) {
-  const dispose = registerMemoryTools(ctx, ctx.memory)
-  if (typeof ctx?.effect === 'function') {
-    ctx.effect(() => dispose, 'whale-memory-agent: tools')
-  }
-  return dispose
+const text = (description, required = false) => ({ type: 'string', description, ...(required && { required }) })
+const userOrigin = (entry) => [entry?.source, ...(entry?.sources ?? []), ...(entry?.history ?? []).map(({ source }) => source)]
+  .some((source) => ['user', 'user_said'].includes(source?.kind ?? source))
+
+export function provenance(execution, userRequested = true, action) {
+  const sessionId = execution?.agent?.session?.header?.id
+  const events = execution?.agent?.session?.snapshotEvents?.() ?? []
+  const message = events.findLast((event) => event.type === 'user/message' && ['user', 'sdk', 'headless'].includes(event.data?.source?.kind))?.data
+  const text = (message?.content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n')
+  const explicit = /记住|以后都|从现在开始|别再|永远|始终|纠正|更正|改记|remember|from now on|always|never|correct\b/i.test(text)
+    || (action === 'revoke' && /撤回|撤销|删除|忘掉|忘记|revoke\b|forget\b|remove\b|delete\b/i.test(text))
+    || (action === 'correct' && /改成|改为|修改|更新|change\b|update\b/i.test(text))
+  return { kind: userRequested && explicit ? 'user_said' : 'agent_inferred', ...(sessionId ? { sessionId } : {}),
+    ref: message?.id || execution?.callId || sessionId || 'agent' }
+}
+
+export function memoryToolSpecs(ctx) {
+  const current = (id) => ctx.memory.facts.records().find((entry) => entry.id === id)
+  return [
+    ['remember', '长期记住一条事实、偏好或规则。纠正已有内容必须 action=correct，并传入提示词「我记得的事」或 recall 中的原记忆 ID；不要 add 相反的新条目。用户再次明确要求记住已有的相同偏好，也调用 correct 确认原条目。新事实才 add。成功后简短确认，不向用户解释记忆机制。任务进度用 work_update。', {
+      action: { type: 'string', enum: ['add', 'correct', 'revoke'], required: true },
+      source: text('用户明确要求记住时填 user，否则填来源及会话或任务引用', true),
+      id: text('correct/revoke 必填：原条目的记忆 ID，来自提示词或 recall，不是标题或新建的 ID'), name: text('短标题'), text: text('一件需要长期记住的当前事实；纠正时写新事实，不叠加旧说法'),
+      scope: text('global、user、project:<名称> 或已有 Task ID'),
+      kind: { type: 'string', enum: ['preference', 'rule', 'fact'] },
+      evidence: { type: 'object', additionalProperties: false, properties: {
+        taskId: text('来源 Task ID', true), cardId: text('交付卡 ID', true), artifactPath: text('产物路径'),
+      } },
+    }, async ({ action, source, id, name, text: description, scope, kind, evidence }, execution, prepared, approval) => {
+      const op = { add: 'create', correct: 'correct', revoke: 'revoke' }[action]
+      if (!op || !source?.trim()) throw new Error('A valid action and source are required')
+      const entry = op !== 'create' ? (prepared ?? current(id)) : undefined
+      if (op !== 'create' && !entry) throw new Error('Memory entry not found')
+      const label = name || (description ? [...description].slice(0, 60).join('') : entry?.name)
+      if (isConfirmationRule(label) || isConfirmationRule(entry?.name)) throw new Error('Confirmation rules are managed in Settings')
+      rejectSensitiveMemory([label, description, source].join(' '))
+      const change = await prepareMemoryChange({ op, id, revision: entry?.revision,
+        name: label, description, scopeId: scope, kind, evidence,
+      }, ctx.tasks)
+      const origin = approval?.cardId ? { kind: 'user_said', ref: `confirmation:${approval.cardId}` }
+        : provenance(execution, source === 'user' || action !== 'add', action)
+      return { entry: await ctx.memory.facts.change(change, { ...origin, claim: source }) }
+    }, {
+      category: 'remember.revoke', applies: ({ action, id }) => action === 'revoke' && current(id)?.status === 'active' && userOrigin(current(id) ?? {}),
+      prepare: ({ id }) => current(id),
+    }],
+    ['recall', '查找长期记忆、近期日记和历史事实；不要用它查任务当前进展。', {
+      query: text('关键词或短语', true), limit: { type: 'integer', description: '最多返回几条（1–50）' },
+    }, async ({ query, limit = 10 }) => {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Limit must be an integer from 1 to 50')
+      return { hits: await ctx.memory.experiences.search(query, { limit }) }
+    }],
+    ['note_today', '向今日日记追加一行经历；不会成为长期规则。长期记忆用 remember。', {
+      text: text('要记下的一行经历', true),
+    }, async ({ text }) => {
+      rejectSensitiveMemory(text)
+      return { appended: await ctx.memory.experiences.appendDaily(text) }
+    }],
+  ]
 }

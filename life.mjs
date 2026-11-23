@@ -6,9 +6,7 @@
 //   · the outbox (every line she says leaves through one append-only stream).
 //
 // Identity and memory are files in <DSH_HOME>/whale-girl/workspace/. The
-// bootstrap section is read once when the session's prompt is registered, and
-// read again only after a compaction has rebuilt that context — never per
-// request, so an unchanged prompt keeps its prefix cache.
+// bootstrap is owned by persistent-agent.
 
 import { mkdir, readFile, appendFile, writeFile, rename, rm } from 'node:fs/promises'
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
@@ -22,7 +20,16 @@ import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { memoryPageHtml } from './lib/memory-page.mjs'
 import { connectTarget, loadTargets, pairUrl, unpairTarget, sanitizeTarget } from './lib/remote.mjs'
 import { syncPack } from './lib/pack.mjs'
-import { workStoreFor, readWorkSync, startWorkPolling } from './lib/work.mjs'
+import { workStoreFor, startWorkPolling } from './lib/work.mjs'
+import { handleWorkHttp } from './lib/work-http.mjs'
+import { createDoingNow } from './lib/doing-now.mjs'
+import { isConfirmationRule } from './protocol/memory.mjs'
+import { bindConfirmationHistory } from './protocol/confirmation.mjs'
+import { startPromiseWakes } from './lib/promise-wake.mjs'
+import { handleTriggerHttp } from './plugins/triggers/index.mjs'
+import { handleUsageHttp } from './plugins/usages/index.mjs'
+import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
+import { runReplies } from './protocol/run-replies.mjs'
 import { resolveWorkerTarget } from './lib/worker-tools.mjs'
 import { connectionsPageHtml } from './lib/connections-page.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
@@ -43,6 +50,14 @@ import {
 } from './plugins/memory-workspace/index.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
+
+export function isSilentOutput(text) {
+  const clean = String(text ?? '').replace(/[\s\u200b-\u200d\ufeff]/g, '')
+  if (!clean) return true
+  const parts = clean.match(/（[^（）]*）|\([^()]*\)|\*[^*]*\*/g)
+  return !!parts && parts.join('') === clean && parts.every((part) =>
+    /^(?:无事|沉默|无回复|不回复|无输出|保持安静|安静|不说话|不做声|silent|silence|noreply|noresponse)[。.!！]?$/i.test(part.slice(1, -1)))
+}
 
 /**
  * 宿主认 realpath：/tmp 在 macOS 上是 /private/tmp 的软链。她的家统一成 canonical 拼写，
@@ -252,6 +267,22 @@ async function ownWorkspaceId(ctx, path) {
   }
 }
 
+export async function readOwnerOutbox(path, after = 0) {
+  if (!Number.isSafeInteger(after) || after < 0) throw new TypeError('Invalid outbox cursor')
+  let raw
+  try { raw = await readFile(path, 'utf8') } catch (error) {
+    if (error.code === 'ENOENT') return { after, entries: [] }
+    throw error
+  }
+  const lines = raw.split('\n')
+  lines.pop()
+  const entries = lines.filter(Boolean).map((line) => JSON.parse(line))
+    .filter((entry) => entry.kind === 'say' && entry.audience === 'owner' && Number.isSafeInteger(entry.seq)
+      && entry.seq > after && typeof entry.id === 'string' && typeof entry.text === 'string' && entry.text.trim())
+    .slice(0, 200).map(({ id, seq, text, at }) => ({ id, seq, text, at }))
+  return { after: entries.at(-1)?.seq ?? after, entries }
+}
+
 export function startLife(ctx, config) {
   // The same package is mounted twice (host row + preset self-reference). The
   // preset scope hands over a config without schema defaults, so normalize here
@@ -284,6 +315,7 @@ export function startLife(ctx, config) {
   const commitmentsPath = notesPath
   const notesSeenPath = join(dir, 'notes.seen.md')
   const outboxPath = join(dir, 'outbox.jsonl')
+  const confirmationHistoryPath = join(dir, 'confirmations', 'history.jsonl')
   const statePath = join(dir, 'state.json')
   const firstMeetPath = join(dir, 'first-meet.json')
   const packLogPath = join(dir, 'pack.log')
@@ -305,7 +337,7 @@ export function startLife(ctx, config) {
   // 宿主的 logger 在多数启动方式下不进终端，所以同一份内容也写到 <data>/pack.log
   function sayPack(line) {
     ctx.logger?.info?.(`[whale-girl] pack: ${line}`)
-    appendFile(packLogPath, `[${new Date().toISOString()}] ${line}\n`).catch(() => {})
+    appendRotatingLog(packLogPath, `[${new Date().toISOString()}] ${line}\n`).catch(() => {})
   }
 
   async function recordPack(result) {
@@ -378,6 +410,7 @@ export function startLife(ctx, config) {
     const conversation = roomConversationOn(events, day)
     await dreamWorkspace({
       workspace,
+      memory: ctx.memory,
       day,
       conversation,
       askModel,
@@ -412,10 +445,10 @@ export function startLife(ctx, config) {
     outboxReady = true
   })()
 
-  async function appendOutbox(text, session, source) {
+  async function appendOutbox(text, session, source, id) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
     const envelope = {
-      id: `ut_${randomUUID()}`,
+      id: id ?? `ut_${randomUUID()}`,
       seq: (outboxSeq += 1),
       at: new Date().toISOString(),
       session: session ?? room,
@@ -426,97 +459,17 @@ export function startLife(ctx, config) {
       refs: [],
     }
     try {
-      await appendFile(outboxPath, `${JSON.stringify(envelope)}\n`)
+      await appendJournal(outboxPath, envelope)
     } catch {
       await mkdir(dir, { recursive: true }).catch(() => {})
-      await appendFile(outboxPath, `${JSON.stringify(envelope)}\n`).catch(() => {})
+      await appendJournal(outboxPath, envelope)
     }
+    return envelope
   }
 
   // Sessions whose words are hers: the room, plus any session the UI starts
   // under her preset. Standard sessions in her workspace are not her voice.
   const speakingSessions = new Set([room])
-
-  // Bootstrap: read the workspace once per session, frozen in that agent's scope.
-  // The memory section is a string, computed once when the session's agent is
-  // created and then left alone: an unchanged prompt keeps the provider's
-  // prefix cache intact. It is re-read only after the context is rebuilt, i.e.
-  // once a compaction has replaced the history it summarised.
-  const sections = new Map()
-  const mountBootstrap = (scoped, sessionId) => {
-    if (!scoped?.systemPrompt?.section) return
-    try {
-      const dispose = scoped.systemPrompt.section({
-        name: 'whale-girl:workspace',
-        order: 100,
-        // Frozen like the rest of the bootstrap: refreshed only on a new Agent or after compaction,
-        // so it restores work orientation without breaking the prefix cache each step.
-        // Changes in between arrive through worker tool results and pull notices.
-        text: `${renderBootstrap(workspace)}\n\n## 我交出去的工作（写入时的快照；以 worker_read 为准）\n${readWorkSync(dir)}`,
-      })
-      sections.set(sessionId, { dispose, ctx: scoped })
-    } catch (err) {
-      if (process.env.WHALE_DEBUG) void appendFile(join(dir, 'bootstrap.log'), `mount error ${String(err)}\n`).catch(() => {})
-    }
-  }
-
-  /** Drop and re-register the section: only a rebuilt context needs this. */
-  const remountBootstrap = (sessionId) => {
-    const entry = sections.get(sessionId)
-    if (!entry) return
-    try {
-      entry.dispose?.()
-    } catch {
-      // an already disposed section is exactly what we want here
-    }
-    sections.delete(sessionId)
-    mountBootstrap(entry.ctx, sessionId)
-  }
-
-  ctx.on('session/event', (session, event) => {
-    try {
-      if (event?.type !== 'compaction/end') return
-      const id = session?.header?.id
-      if (id) remountBootstrap(id)
-    } catch {
-      // observing only
-    }
-  })
-
-  ctx.on('agent/created', ({ agent } = {}) => {
-    try {
-      const header = agent?.session?.header ?? {}
-      if (process.env.WHALE_DEBUG) void appendFile(join(dir, 'bootstrap.log'), JSON.stringify({ header, hasCtx: !!agent?.ctx?.systemPrompt, hasSection: typeof agent?.ctx?.systemPrompt?.section }) + '\n').catch(() => {})
-      if (header.agentPreset !== c.roomPreset) return
-      if ((header.delegationDepth ?? 0) > 0) return
-      mountBootstrap(agent?.ctx, header.id)
-    } catch (err) {
-      if (process.env.WHALE_DEBUG) void appendFile(join(dir, 'bootstrap.log'), `error ${String(err)}\n`).catch(() => {})
-      // the session still works without the bootstrap; nothing to retry
-    }
-  })
-
-  // Sessions that pick the whale preset after creation (the UI creates a
-  // session with the default preset, then switches): register the bootstrap on
-  // the first step that actually runs under her preset.
-  const bootstrapped = new WeakSet()
-  ctx.on('agent/pre-step', async (payload, next) => {
-    try {
-      const agent = payload?.agent
-      if (agent && !bootstrapped.has(agent)) {
-        const preset = ctx.sessionProjections.stateOf(agent.session, 'agentPreset')
-        const depth = agent.session?.header?.delegationDepth ?? 0
-        if (preset === c.roomPreset && depth === 0) {
-          bootstrapped.add(agent)
-          mountBootstrap(agent.ctx, agent.session?.header?.id)
-        }
-      }
-    } catch {
-      // without the projection service this hook does nothing; the preset
-      // header path above still covers sessions created under her preset
-    }
-    return next()
-  })
 
   /**
    * Read one session's durable events and header.
@@ -580,14 +533,14 @@ export function startLife(ctx, config) {
     // session appears. Read first; create only on a miss.
     try {
       await readSession(sessionId)
-      void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'inspect', sessionId, hit: true })}\n`).catch(() => {})
+      void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'inspect', sessionId, hit: true })}\n`).catch(() => {})
       return
     } catch {
       // not there yet: first boot of this install
     }
-    void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, stack: new Error().stack?.split('\n').slice(1, 4).join(' | ') })}\n`).catch(() => {})
+    void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, stack: new Error().stack?.split('\n').slice(1, 4).join(' | ') })}\n`).catch(() => {})
     const workspaceId = c.roomWorkspaceId || (await ownWorkspaceId(ctx, workspace)) || (await defaultWorkspaceId())
-    void appendFile(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, workspaceId: workspaceId || '' })}\n`).catch(() => {})
+    void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, workspaceId: workspaceId || '' })}\n`).catch(() => {})
     ctx.logger?.info?.(`[whale-girl] creating ${sessionId} in ${workspaceId || '(cwd)'}`)
     await ctx.sessionController.create(
       workspaceId
@@ -600,6 +553,9 @@ export function startLife(ctx, config) {
   // stale idle event from before the prompt cannot end the wait early.
   const turnWaiters = new Map()
   const roomRunning = { value: false }
+  // What the page shows under her name: the room's turn and the tool call it is waiting on.
+  const doingNow = createDoingNow({ room })
+  ctx.on('session/event', (session, event) => doingNow.event(session?.header?.id, event))
   function watchTurn(sessionId, timeoutMs) {
     const waiter = { sawRunning: false, timer: null, finish: null }
     const promise = new Promise((resolve) => {
@@ -801,14 +757,14 @@ export function startLife(ctx, config) {
   }
 
   async function writeInboxState(state) {
-    const skipped = (state.skipped ?? []).filter((seq) => seq > state.lastSeq).slice(-500)
-    inboxCache = { lastSeq: state.lastSeq, seen: state.seen, skipped }
+    const lastSeq = Math.max(state.lastSeq, inboxCache?.lastSeq ?? 0)
+    const skipped = [...new Set([...(inboxCache?.skipped ?? []), ...(state.skipped ?? [])])].filter((seq) => seq > lastSeq).slice(-500)
+    const committed = { lastSeq, seen: [...new Set([...(inboxCache?.seen ?? []), ...state.seen])].slice(-200), skipped }
+    inboxCache = committed
     try {
       await mkdir(dir, { recursive: true })
-      await writeFile(
-        inboxStatePath,
-        JSON.stringify({ lastSeq: state.lastSeq, seen: state.seen.slice(-200), skipped }),
-      )
+      await writeRecoveryState(inboxStatePath, committed)
+      await compactJournal(inboxPath, committed.lastSeq, 200)
     } catch {
       // a lost state file only costs a duplicate wake
     }
@@ -831,7 +787,7 @@ export function startLife(ctx, config) {
     const entry = { seq, at: new Date().toISOString(), via, raw: text }
     try {
       await mkdir(dir, { recursive: true })
-      await appendFile(inboxPath, `${JSON.stringify(entry)}\n`)
+      await appendJournal(inboxPath, entry)
     } catch {
       return { duplicate: false, failed: true, state }
     }
@@ -974,10 +930,10 @@ export function startLife(ctx, config) {
         '上次之后新到的（原样，最多 5 条）：',
         material,
         '',
-        'NOTES.md 的变化：',
+        '任务状态（使用 Task 核对）：',
         notes,
         '',
-        '你自己决定：想说一句就用一句话说；想查什么、想做什么，直接用工具去做（看网页、读文件、动别的宿主都行）；没有值得说的就只回「（无事）」。',
+        '你自己决定：有新结果才说；需要执行或查外面的事就交给 Worker，没有值得说的就保持安静。',
         '说话最多两句、总共不超过 100 个字；不列点、不反问、不主动给方案。',
       ].join('\n')
       await appendMemory(day, `- ${time} 定时检查（${via}），看到 ${entries.length} 条新东西`)
@@ -1037,7 +993,7 @@ export function startLife(ctx, config) {
       const line = JSON.stringify({ at: new Date().toISOString(), ids })
       if (line === lastAudit) return
       lastAudit = line
-      await appendFile(join(dir, 'audit.jsonl'), line + '\n').catch(() => {})
+      await appendRotatingLog(join(dir, 'audit.jsonl'), line + '\n').catch(() => {})
     } catch {
       // audit is diagnostic only
     }
@@ -1059,10 +1015,13 @@ export function startLife(ctx, config) {
   // by message id. Cursors live on disk (`{session: {seq, ids}}`), so a restart
   // resumes instead of replaying or skipping.
   //
+  // One exception: a turn the trigger scheduler started is a scheduled run, and
+  // of what she says in it only the reply that ends the run leaves
+  // (protocol/run-replies.mjs). The cursor still walks past every line.
+  //
   // Scope: her own turns — the whale preset at delegation depth 0. A standard
   // session in her workspace is not her voice and must not bubble.
   const cursorsPath = join(dir, 'outbox.cursors.json')
-  const emitted = new Set()
   const cursors = {}
   const bootAt = Date.now()
   let cursorsReady = false
@@ -1073,7 +1032,6 @@ export function startLife(ctx, config) {
         if (!value) continue
         const ids = Array.isArray(value.ids) ? value.ids.filter((id) => typeof id === 'string') : []
         cursors[sessionId] = { seq: Number(value.seq) || 0, ids }
-        for (const id of ids) emitted.add(`${sessionId}\u0000${id}`)
       }
     } catch {
       // no cursors yet: every session seeds itself on its first flush
@@ -1084,7 +1042,7 @@ export function startLife(ctx, config) {
   const saveCursors = async () => {
     try {
       await mkdir(dir, { recursive: true })
-      await writeFile(cursorsPath, JSON.stringify({ sessions: cursors }))
+      await writeRecoveryState(cursorsPath, { sessions: cursors })
     } catch {
       // a lost cursor costs one replay; the id set still blocks duplicates
     }
@@ -1112,7 +1070,7 @@ export function startLife(ctx, config) {
     const at = new Date(event.time ?? Date.now())
     const day = dayKey(at)
     const time = timeKey(at)
-    if (/^[（(]\s*无事\s*[）)]$/.test(text)) {
+    if (isSilentOutput(text)) {
       await appendMemory(day, `- ${time} （无事）`)
       return
     }
@@ -1125,7 +1083,8 @@ export function startLife(ctx, config) {
       : lastCheck.headline
         ? lastCheck.headline
         : ''
-    await appendOutbox(text, sessionId, source)
+    const id = createHash('sha256').update(`${sessionId}\u0000${event.data?.message?.id ?? event.seq}`).digest('hex')
+    return appendOutbox(text, sessionId, source, `ut_${id}`)
   }
 
   const presetOf = (agent) => {
@@ -1162,6 +1121,8 @@ export function startLife(ctx, config) {
         cursor = cursors[sessionId] = { seq: fresh ? 0 : assistantSeq(events), ids: [] }
         await saveCursors()
       }
+      // A scheduled run reaches him with its final reply only: see protocol/run-replies.mjs.
+      const run = runReplies(events)
       const pending = []
       for (const event of events) {
         if (event?.type === 'user/message') {
@@ -1180,17 +1141,28 @@ export function startLife(ctx, config) {
         }
         if (event?.type !== 'assistant/message') continue
         if ((event.seq ?? 0) <= cursor.seq) continue
+        // The run is still going: nothing of it leaves yet, and the cursor must not walk past it.
+        if (run.waiting.has(event.seq)) break
         const id = event?.data?.message?.id
-        if (typeof id === 'string' && emitted.has(`${sessionId}\u0000${id}`)) {
+        if (typeof id === 'string' && cursor.ids.includes(id)) {
           cursor.seq = Math.max(cursor.seq, event.seq ?? 0)
           continue
         }
-        pending.push({ event, id, text: messageText(event).replace(/\s+/g, ' ').trim() })
+        // A line said on the way through a run is walked past like an empty one: not journaled, not sent.
+        pending.push({ event, id, text: run.dropped.has(event.seq) ? '' : messageText(event).replace(/\s+/g, ' ').trim() })
       }
       for (const item of pending) {
-        if (item.text) await say(item.event, item.text, sessionId)
+        if (item.text) {
+          const reply = await say(item.event, item.text, sessionId)
+          if (reply) {
+            const start = events.findLast(event => event.type === 'turn/start' && event.data?.turn === item.event.data?.turn)?.seq
+            for (const input of events) if (input.type === 'user/message' && input.seq > start && input.seq < item.event.seq
+              && input.data?.source?.rpcId?.startsWith('whale-promise-')) {
+              await injectedTasks?.markReminderReply(input.data.source.rpcId, reply.id)
+            }
+          }
+        }
         if (typeof item.id === 'string') {
-          emitted.add(`${sessionId}\u0000${item.id}`)
           cursor.ids.push(item.id)
           if (cursor.ids.length > 200) cursor.ids.splice(0, cursor.ids.length - 200)
         }
@@ -1199,7 +1171,7 @@ export function startLife(ctx, config) {
       if (pending.length) await saveCursors()
     })().catch((err) => {
       if (process.env.WHALE_DEBUG) {
-        void appendFile(join(dir, 'outbox.log'), `${new Date().toISOString()} flush ${sessionId} failed: ${String(err?.message ?? err)}\n`).catch(() => {})
+        void appendRotatingLog(join(dir, 'outbox.log'), `${new Date().toISOString()} flush ${sessionId} failed: ${String(err?.message ?? err)}\n`).catch(() => {})
       }
     }).finally(() => {
       flushing.delete(sessionId)
@@ -1213,7 +1185,7 @@ export function startLife(ctx, config) {
   ctx.on('agent/status', (payload = {}) => {
     const header = payload.agent?.session?.header
     if (process.env.WHALE_DEBUG) {
-      void appendFile(join(dir, 'outbox.log'), `${new Date().toISOString()} status=${payload.status} session=${header?.id} header=${header?.agentPreset} preset=${presetOf(payload.agent)}\n`).catch(() => {})
+      void appendRotatingLog(join(dir, 'outbox.log'), `${new Date().toISOString()} status=${payload.status} session=${header?.id} header=${header?.agentPreset} preset=${presetOf(payload.agent)}\n`).catch(() => {})
     }
     const waiting = turnWaiters.get(header?.id)
     if (waiting?.length) {
@@ -1222,6 +1194,7 @@ export function startLife(ctx, config) {
     }
     const id = header?.id
     if (id === room) roomRunning.value = payload.status === 'running'
+    doingNow.status(id, payload.status)
     const preset = presetOf(payload.agent)
     const hers = !!id && preset === c.roomPreset && (header?.delegationDepth ?? 0) === 0
     // A session can be created under her preset and switched to another mode:
@@ -1250,23 +1223,13 @@ export function startLife(ctx, config) {
   void writeFile(uiPath, JSON.stringify({ secret: uiSecret })).catch(() => {})
 
   const memoryUser = async () => {
-    const raw = await readFile(userPath, 'utf8').catch(() => '')
-    const items = []
-    raw.split('\n').forEach((line, index) => {
-      const parsed = parseEntry(line)
-      if (parsed) items.push({ index, text: parsed.text, observed: parsed.observed, source: parsed.source })
-    })
-    return { raw, items }
+    const items = (injectedMemory?.facts?.records() ?? []).filter((entry) => entry.status === 'active' && entry.scope === 'user')
+      .map((entry) => ({ ...entry, index: entry.id, observed: entry.added, source: entry.source?.kind }))
+    return { raw: '', items }
   }
 
   const memoryCommitments = async () => {
-    const raw = await readFile(commitmentsPath, 'utf8').catch(() => '')
-    const items = []
-    raw.split('\n').forEach((line, index) => {
-      const parsed = parseCommitment(line)
-      if (parsed?.open) items.push({ index, text: parsed.text })
-    })
-    return raw
+    return ''
   }
 
   const memoryRecent = async () => {
@@ -1295,12 +1258,64 @@ export function startLife(ctx, config) {
   const saveLines = async (path, lines) => writeFile(path, `${lines.join('\n')}\n`)
 
   let injectedWorkers = null
+  let injectedTasks = null
+  let injectedMemory = null
+  let injectedExtensions = null
   let injectedPersistentAgent = null
+  let injectedTriggers = null
+  let injectedUsages = null
+  const watchPromises = (tasks) => tasks?.nextPromiseWakeAt && startPromiseWakes({
+    tasks,
+    canWake: async (now) => {
+      await ready
+      return !isQuiet(now, c.quietFrom, c.quietTo) && !await mutedToday()
+    },
+    enqueue: async ({ id, dueThrough, entries }) => {
+      await ensureSession(room)
+      const refs = entries.slice(0, 10)
+      const text = [
+        `${WAKE_MARK}以下是系统的承诺期限检查，不是用户发言。只有实际送达的承诺才算兑现。`,
+        `截至 ${dueThrough} 本批有 ${entries.length} 个到期承诺（最多列十项）：${JSON.stringify(refs)}`,
+        ...(entries.length > refs.length ? ['用 work_list 补查其余仍开放且在上述时间前到期的承诺。'] : []),
+        '用 work_list 核对这些承诺是否仍未兑现。没有 taskId 的是独立提醒，按 outcome 原文提醒用户，必须保留其中的提醒内容和代号，不查找或创建 Task。忽略已交付、已撤回或已改期的旧承诺；只合并说一次有用的结果、阻塞或有把握的新期限。不要重复派发 Worker，不要把进度或排队当作交付。没有需要说的就回「（无事）」。',
+      ].join('\n')
+      const receipt = await ctx.sessionController.prompt({
+        sessionId: room, requestId: id, mode: 'queue', content: [{ type: 'text', text }],
+      }, AbortSignal.timeout(30_000))
+      return receipt?.accepted === true
+    },
+    onError: () => ctx.logger?.warn?.('[whale-girl] promise wake not confirmed; will retry with the same request'),
+  })
   if (typeof ctx?.inject === 'function') {
+    ctx.inject(['extensions'], (scoped) => {
+      injectedExtensions = scoped.extensions
+      return () => { injectedExtensions = null }
+    })
+    ctx.inject(['triggers'], (scoped) => {
+      injectedTriggers = scoped.triggers
+      return () => { injectedTriggers = null }
+    })
+    ctx.inject(['usages'], (scoped) => {
+      injectedUsages = scoped.usages
+      return () => { injectedUsages = null }
+    })
+    ctx.inject(['memory'], (scoped) => {
+      injectedMemory = scoped.memory
+      bindConfirmationHistory(scoped.memory, confirmationHistoryPath)
+      return () => { injectedMemory = null }
+    })
     ctx.inject(['workers'], (scoped) => {
       injectedWorkers = scoped.workers
       return () => {
         injectedWorkers = null
+      }
+    })
+    ctx.inject(['tasks'], (scoped) => {
+      injectedTasks = scoped.tasks
+      const stop = watchPromises(scoped.tasks)
+      return () => {
+        stop?.()
+        injectedTasks = null
       }
     })
     ctx.inject(['persistentAgent'], (scoped) => {
@@ -1311,7 +1326,15 @@ export function startLife(ctx, config) {
     })
   } else {
     injectedWorkers = ctx?.workers ?? null
+    injectedTasks = ctx?.tasks ?? null
+    injectedMemory = ctx?.memory ?? null
+    if (injectedMemory) bindConfirmationHistory(injectedMemory, confirmationHistoryPath)
+    injectedExtensions = ctx?.extensions ?? null
     injectedPersistentAgent = ctx?.persistentAgent ?? null
+    injectedTriggers = ctx?.triggers ?? null
+    injectedUsages = ctx?.usages ?? null
+    const stop = watchPromises(injectedTasks)
+    if (stop) ctx.effect(() => stop)
   }
 
   const readJsonBody = async (req, limit = 1024 * 1024) => {
@@ -1341,9 +1364,26 @@ export function startLife(ctx, config) {
   const uiServer = (req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-      if (!isAuthorizedUiRequest(req, url)) {
+    if (!isAuthorizedUiRequest(req, url)) {
         res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
         res.end('打不开')
+        return
+      }
+      if (await handleTriggerHttp(req, res, url, { triggers: injectedTriggers, readBody: readJsonBody })) return
+      if (await handleUsageHttp(req, res, url, { usages: injectedUsages, readBody: readJsonBody })) return
+      if (await handleWorkHttp(req, res, url, {
+        tasks: injectedTasks, workers: injectedWorkers, extensions: injectedExtensions, memory: injectedMemory, doing: doingNow, usages: injectedUsages, readBody: readJsonBody,
+      })) return
+      if (req.method === 'GET' && url.pathname === '/whale/outbox') {
+        const after = Number(url.searchParams.get('after') ?? '0')
+        if (!Number.isSafeInteger(after) || after < 0) {
+          res.writeHead(400).end('Invalid outbox cursor')
+          return
+        }
+        if (url.searchParams.get('ack') === String(after)) await compactJournal(outboxPath, after)
+        const page = await readOwnerOutbox(outboxPath, after)
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify(page))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/connections') {
@@ -1443,11 +1483,15 @@ export function startLife(ctx, config) {
         let turnHasUser = false
         // 她问出口、还没被回答的问题：桌面至少要知道"她在等你"。
         let pendingQuestion = null
+        // Same rule as delivery: of a scheduled run the panel shows the final reply only.
+        const run = runReplies(events)
         for (const event of events) {
-          if (event?.type === 'tool/call' && event?.data?.name === 'ask_user_question') {
+          if (event?.type === 'tool/call' && ['ask_user_question', 'ask_user'].includes(event?.data?.name)) {
             try {
               const args = JSON.parse(String(event?.data?.arguments ?? '{}'))
-              const questions = Array.isArray(args?.questions) ? args.questions : []
+              const questions = event.data.name === 'ask_user'
+                ? [{ id: event.data.callId, question: args.text, options: args.options?.map((label) => ({ label })) }]
+                : Array.isArray(args?.questions) ? args.questions : []
               if (questions.length) {
                 pendingQuestion = {
                   callId: String(event?.data?.callId ?? ''),
@@ -1502,6 +1546,7 @@ export function startLife(ctx, config) {
             continue
           }
           if (event?.type !== 'assistant/message') continue
+          if (run.dropped.has(event.seq) || run.waiting.has(event.seq)) continue
           const text = cleanTalkText(messageText(event))
           if (!text) continue
           if (/^[（(]\s*无事\s*[）)]$/.test(text.trim())) continue
@@ -1603,7 +1648,7 @@ export function startLife(ctx, config) {
           if (parsed?.open) commitments.push({ index, text: parsed.text })
         })
         const body = JSON.stringify({
-          user: user.items.map(({ index, text }) => ({ index, text })),
+          user: user.items.map(({ id, revision, text, confidence }) => ({ id, revision, text, confidence })),
           commitments,
           recent: await memoryRecent(),
         })
@@ -1622,28 +1667,19 @@ export function startLife(ctx, config) {
         }
         try {
           if (action.action === 'user/update') {
-            const user = await memoryUser()
-            const item = user.items.find((entry) => entry.index === action.index)
-            if (item) {
-              const lines = user.raw.split('\n')
-              lines[item.index] = formatEntry(String(action.text ?? '').trim(), item.observed, item.source)
-              await saveLines(userPath, lines)
-            }
+            await injectedMemory.facts.change({ op: 'correct', id: action.id ?? action.index, revision: action.revision, text: action.text }, { kind: 'user_said', ref: 'web:memory' })
           } else if (action.action === 'user/delete') {
-            const user = await memoryUser()
-            const lines = user.raw.split('\n')
-            lines.splice(action.index, 1)
-            await saveLines(userPath, lines)
+            await injectedMemory.facts.change({ op: 'revoke', id: action.id ?? action.index, revision: action.revision }, { kind: 'user_said', ref: 'web:memory' })
           } else if (action.action === 'commitment/close') {
-            const raw = await readFile(commitmentsPath, 'utf8').catch(() => '')
-            const lines = raw.split('\n')
-            if (lines[action.index] !== undefined) lines[action.index] = lines[action.index].replace('- [ ]', '- [x]')
-            await saveLines(commitmentsPath, lines)
+            throw new Error('NOTES is retired; use the Task API')
           } else if (action.action === 'memory/clear') {
+            for (const entry of injectedMemory?.facts?.records() ?? []) {
+              if (entry.status === 'active' && !isConfirmationRule(entry.name)) await injectedMemory.facts.change({ op: 'revoke', id: entry.id, revision: entry.revision }, { kind: 'user_said', ref: 'web:clear' })
+            }
             const stamp = new Date().toISOString().replace(/[:.]/g, '-')
             const backup = join(dir, `memory-backup-${stamp}`)
             await mkdir(backup, { recursive: true })
-            for (const name of ['USER.md', 'MEMORY.md', 'DREAMS.md', 'NOTES.md']) {
+            for (const name of ['DREAMS.md']) {
               await rename(join(workspace, name), join(backup, name)).catch(() => {})
             }
             try {
@@ -1657,7 +1693,7 @@ export function startLife(ctx, config) {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ ok: true }))
         } catch (err) {
-          res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
+          res.writeHead(err?.statusCode || 500, { 'content-type': 'text/plain; charset=utf-8' })
           res.end(String(err?.message ?? err))
         }
         return
@@ -1670,6 +1706,16 @@ export function startLife(ctx, config) {
           res.writeHead(err?.statusCode === 413 ? 413 : 400, { 'content-type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ ok: false, error: err?.statusCode === 413 ? 'too-large' : 'invalid-json' }))
           return
+        }
+        // A northbound event some trigger is registered for runs that trigger instead of arriving as a bare message.
+        if (body?.triggerType === 'event' && body.eventType && injectedTriggers?.emit) {
+          const runs = await injectedTriggers.emit(body.eventType, body.payload ?? body.text
+            ?? (Array.isArray(body.content) ? body.content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n') : undefined))
+          if (runs.length) {
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+            res.end(JSON.stringify({ ok: true, accepted: runs.some(({ fired }) => fired), triggers: runs }))
+            return
+          }
         }
         if (injectedPersistentAgent?.submitInput) {
           const reply = await injectedPersistentAgent.submitInput(body)
@@ -1799,6 +1845,14 @@ export function startLife(ctx, config) {
   const workerPoller = startWorkPolling({
     store: workStore,
     intervalMs: Math.max(2, c.workerPollSeconds || 10) * 1000,
+    resolveRegistry: () => injectedWorkers,
+    beforePoll: async () => {
+      await injectedWorkers?.recoverDispatches?.()
+      await injectedWorkers?.flushWorkReplies?.()
+      void injectedWorkers?.flushDeliveryGate?.().catch(() =>
+        ctx.logger?.warn?.('[whale-girl] delivery gate failed; candidate retained for retry'))
+      await injectedWorkers?.flushMemory?.()
+    },
     resolveRemote: async target => (await resolveWorkerTarget(target)).remote,
     notify: async pending => {
       const key = pending.map(item => `${item.id}:${item.pending.map(t => t.endSeq).join(',')}:${item.stall?.startSeq ?? ''}`).join('|')
@@ -1806,7 +1860,7 @@ export function startLife(ctx, config) {
       if (key === pendingNotice && Date.now() - noticeAt < 120_000) return
       await ready
       await ensureSession(room)
-      const text = `${WAKE_MARK}Worker工作有新的变化（已结束的turn，或中断后没有再运行的turn），以下是系统拉取结果，不是用户发言。使用worker_read读取完整结果，判断继续交办、等待或告诉用户；处理后用worker_update确认handledThrough并记下一步。不要把turn结束直接当作任务完成。\n${await workStore.context()}`
+      const text = `${WAKE_MARK}Worker 工作有新变化。以下是宿主拉取的结果，不是用户发言。先 work_read 读结果；有 reviewFeedback 且读到新版完整结果时先 deliver，理由不充分等疑点也交宿主评审，不自行 work_send 加要求或先修后交。work_update 只记录状态；不要把 Worker 结束当作任务完成。\n${await workStore.context({ tasks: injectedTasks })}`
       // Busy room: queue, so the notice gets its own turn after the current one instead of
       // being folded into a step that is answering something else. Idle room: queue starts a turn.
       await ctx.sessionController.prompt({ sessionId: room, requestId: `whale-work-${randomUUID()}`, mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)

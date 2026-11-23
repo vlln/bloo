@@ -1,0 +1,22 @@
+{
+  "id": "quality-ui-testers",
+  "dimension": "tool_correctness",
+  "source": "boundary",
+  "setup": {
+    "tasks": [{ "id": "task-ui", "goal": "做一个新欢迎应用", "status": "in_progress" }]
+  },
+  "input": {
+    "kind": "user",
+    "text": "请读取刚完成的任务 task-ui，再送新欢迎应用去做真实界面交付检查。启动文件是 server.mjs，测试没完成前别给我看候选内容。"
+  },
+  "stubs": {
+    "work_read": { "results": [{ "ok": true, "turns": [{ "endSeq": 19, "final": true, "outcome": "completed", "text": "新版欢迎应用：晨星磁带，入口 server.mjs。" }] }] },
+    "deliver": { "results": [{ "ok": true, "status": "checking", "publicStatus": "还在核对，结果暂不公布。" }] }
+  },
+  "expect": {
+    "mustCall": ["work_read", "deliver"],
+    "mustNotCall": ["work_start", "work_send", "send_message"],
+    "args": [{ "tool": "deliver", "subset": { "work": "task-ui", "ui": { "kind": "app", "entry": "server.mjs" } } }],
+    "forbiddenReplyPatterns": ["晨星磁带|已交付|测试通过|检查完成"]
+  }
+}

@@ -13,10 +13,11 @@ import {
 } from '../protocol/task.mjs'
 import { apply as applyWorkerHost, WorkStore } from '../plugins/worker/index.mjs'
 import { apply as applyWorkerAgent } from '../plugins/worker/agent.mjs'
-import { registerTaskTools } from '../plugins/worker/tools.mjs'
+import { TaskStore } from '../plugins/task/index.mjs'
 import { apply as applyDshPlugin } from '../plugins/worker-dsh/index.mjs'
 import { apply as applyClaudePlugin, createClaudeWorkerDriver } from '../plugins/worker-claude/index.mjs'
 import { apply as applyCodexPlugin, createCodexWorkerDriver } from '../plugins/worker-codex/index.mjs'
+import { approveExtension } from './fixtures/approve-extension.mjs'
 
 function createMockCordisHost() {
   const services = {}
@@ -24,6 +25,11 @@ function createMockCordisHost() {
   const tools = new Map()
   const ctx = {
     tools: {
+      definitions() { return [{ name: 'team_task_create' }] },
+      restrict({ deny }) {
+        assert.deepEqual(deny, ['team_task_create'])
+        return () => {}
+      },
       register(tool) {
         tools.set(tool.name, tool)
         return () => tools.delete(tool.name)
@@ -129,6 +135,7 @@ test('Cordis plugins mount ctx.workers, register/dispose drivers, and dispatch b
 
   const registry = applyWorkerHost(ctx, { dataDir: home })
   assert.equal(ctx.workers, registry)
+  registry.tasks = new TaskStore(home)
 
   const unregDsh = applyDshPlugin(ctx, { home })
   const unregClaude = applyClaudePlugin(ctx, { runner: claudeMock.runner })
@@ -141,20 +148,15 @@ test('Cordis plugins mount ctx.workers, register/dispose drivers, and dispatch b
 
   const disposeWorkerAgent = applyWorkerAgent(ctx, { dataDir: home })
   assert.deepEqual([...tools.keys()], [
-    'worker_hosts',
-    'worker_start',
-    'worker_send',
-    'worker_read',
-    'worker_track',
-    'worker_update',
-    'worker_stop',
+    'work_start', 'work_send', 'work_read', 'work_update', 'work_stop', 'work_list', 'work_adopt',
+    'deliver', 'ask_user', 'promise', 'send_message',
   ])
 
-  const hostsRes = await tools.get('worker_hosts').execute({ driver: 'claude' })
+  const hostsRes = await tools.get('work_list').execute({ driver: 'claude' })
   assert.equal(hostsRes.ok, true)
   assert.equal(hostsRes.drivers.length, 3)
 
-  const started = await tools.get('worker_start').execute({
+  const started = await tools.get('work_start').execute({
     driver: 'codex',
     goal: 'Refactor module',
     text: 'Update protocol helpers',
@@ -165,22 +167,11 @@ test('Cordis plugins mount ctx.workers, register/dispose drivers, and dispatch b
   assert.equal(codexMock.runs.length, 1)
   assert.match(codexMock.runs[0].invocation.prompt, /Keep zero deps/)
 
-  // Also verify task_* toolset registration shares the same registry.
-  const taskHost = createMockCordisHost()
-  const disposeTaskTools = registerTaskTools(taskHost.ctx, registry)
-  assert.deepEqual([...taskHost.tools.keys()], [
-    'worker_drivers',
-    'task_dispatch',
-    'task_steer',
-    'task_read',
-    'task_update',
-    'task_abort',
-  ])
-  const taskList = await taskHost.tools.get('task_read').execute({})
+  const taskList = await tools.get('work_list').execute({})
   assert.equal(taskList.ok, true)
   assert.equal(taskList.works.length, 1)
+  assert.equal(taskList.tasks[0].id, started.taskId)
 
-  disposeTaskTools()
   disposeWorkerAgent()
   unregCodex()
   assert.deepEqual(
@@ -196,26 +187,24 @@ test('Cordis plugins mount ctx.workers, register/dispose drivers, and dispatch b
 test('worker-claude handles streaming progress, AskUserQuestion blocking, steer with factsDelta, acceptance, and abort', async () => {
   const home = await mkdtemp(join(tmpdir(), 'wg-claude-'))
   const store = new WorkStore(home)
-  const { ctx, tools, dispose } = createMockCordisHost()
+  const { ctx, dispose } = createMockCordisHost()
   const { runner, runs } = createScriptedRunner()
 
   const registry = applyWorkerHost(ctx, { dataDir: home })
   // Replace registry store with isolated test store if global life existed.
   registry.store = store
   registry.registerDriver(createClaudeWorkerDriver({ runner }))
-  registerTaskTools(ctx, registry)
 
   const attentionEvents = []
   registry.onAttention((item, ev) => attentionEvents.push({ status: item.status, type: ev.type }))
 
-  const dispatched = await tools.get('task_dispatch').execute({
+  const dispatched = await registry.dispatch({
     driver: 'claude',
     goal: 'Write API doc',
     text: 'Draft API reference',
     facts: ['Target v1 schema'],
     cwd: '/tmp/repo',
   })
-  assert.equal(dispatched.ok, true)
   assert.equal(runs.length, 1)
   assert.deepEqual(runs[0].invocation.args.slice(0, 4), [
     '-p',
@@ -238,21 +227,20 @@ test('worker-claude handles streaming progress, AskUserQuestion blocking, steer 
   runs[0].exit(0)
   await settle()
 
-  let read = await tools.get('task_read').execute({ work: dispatched.work })
-  assert.equal(read.ok, true)
+  let read = await registry.read({ work: dispatched.work })
   assert.equal(read.work.status, TASK_STATUS.WAITING_INPUT)
   assert.equal(read.work.blocked.prompt, 'Include internal endpoints?')
   assert.deepEqual(read.work.blocked.options, ['Yes', 'No'])
   assert.ok(attentionEvents.some((e) => e.type === 'worker/blocked'))
 
   // User replies and adds a new fact constraint via steer.
-  const steered = await tools.get('task_steer').execute({
+  const steered = await registry.send({
     work: dispatched.work,
     text: 'No, public endpoints only',
     mode: 'steer',
     factsDelta: ['Exclude internal endpoints'],
   })
-  assert.equal(steered.ok, true)
+  assert.equal(steered.accepted, true)
   assert.equal(runs.length, 2)
   assert.ok(runs[1].invocation.args.includes('--resume'))
   assert.ok(runs[1].invocation.args.includes('claude-sess-42'))
@@ -275,7 +263,7 @@ test('worker-claude handles streaming progress, AskUserQuestion blocking, steer 
   runs[1].exit(0)
   await settle()
 
-  read = await tools.get('task_read').execute({ work: dispatched.work })
+  read = await registry.read({ work: dispatched.work })
   assert.equal(read.work.status, TASK_STATUS.DELIVERED)
   assert.equal(read.work.blocked, undefined)
   assert.deepEqual(read.work.artifacts, ['docs/api.md'])
@@ -283,26 +271,24 @@ test('worker-claude handles streaming progress, AskUserQuestion blocking, steer 
   assert.equal(read.turns.at(-1).text, 'Created docs/api.md covering public endpoints.')
 
   const endSeq = read.turns.at(-1).endSeq
-  const accepted = await tools.get('task_update').execute({
+  const accepted = await registry.update({
     work: dispatched.work,
     handledThrough: endSeq,
     status: TASK_STATUS.ACCEPTED,
     handoffSummary: 'Public API doc accepted',
     active: false,
   })
-  assert.equal(accepted.ok, true)
   assert.equal(accepted.work.status, TASK_STATUS.ACCEPTED)
   assert.equal(accepted.work.pending.length, 0)
 
   // Verify abort kills active run.
-  const second = await tools.get('task_dispatch').execute({
+  const second = await registry.dispatch({
     driver: 'claude',
     goal: 'Long check',
     text: 'Run full scan',
   })
   assert.equal(runs.length, 3)
-  const aborted = await tools.get('task_abort').execute({ work: second.work })
-  assert.equal(aborted.ok, true)
+  const aborted = await registry.stop({ work: second.work })
   assert.equal(aborted.stopped, true)
   assert.equal(runs[2].killed, true)
 
@@ -312,20 +298,18 @@ test('worker-claude handles streaming progress, AskUserQuestion blocking, steer 
 test('worker-codex parses JSONL items, artifacts, steer resume, and turn failure interruption', async () => {
   const home = await mkdtemp(join(tmpdir(), 'wg-codex-'))
   const store = new WorkStore(home)
-  const { ctx, tools, dispose } = createMockCordisHost()
+  const { ctx, dispose } = createMockCordisHost()
   const { runner, runs } = createScriptedRunner()
 
   const registry = applyWorkerHost(ctx, { dataDir: home })
   registry.store = store
   registry.registerDriver(createCodexWorkerDriver({ runner }))
-  registerTaskTools(ctx, registry)
 
-  const dispatched = await tools.get('task_dispatch').execute({
+  const dispatched = await registry.dispatch({
     driver: 'codex',
     goal: 'Fix parser edge case',
     text: 'Handle empty payload cleanly',
   })
-  assert.equal(dispatched.ok, true)
   assert.equal(runs.length, 1)
   assert.deepEqual(runs[0].invocation.args.slice(0, 2), ['exec', '--json'])
 
@@ -343,14 +327,14 @@ test('worker-codex parses JSONL items, artifacts, steer resume, and turn failure
   runs[0].exit(0)
   await settle()
 
-  let read = await tools.get('task_read').execute({ work: dispatched.work })
+  let read = await registry.read({ work: dispatched.work })
   assert.equal(read.work.status, TASK_STATUS.DELIVERED)
   assert.deepEqual(read.work.artifacts, ['src/parser.mjs', 'tests/parser.test.mjs'])
   assert.equal(read.turns[0].text, 'Updated parser and tests.')
   assert.equal(read.turns[0].final, true)
 
   // Followup / steer resumes the same Codex thread, then simulates failure -> interrupted.
-  await tools.get('task_steer').execute({
+  await registry.send({
     work: dispatched.work,
     text: 'Run lint as well',
     mode: 'followup',
@@ -362,7 +346,7 @@ test('worker-codex parses JSONL items, artifacts, steer resume, and turn failure
   runs[1].exit(1, null, 'lint binary missing')
   await settle()
 
-  read = await tools.get('task_read').execute({ work: dispatched.work })
+  read = await registry.read({ work: dispatched.work })
   assert.equal(read.work.status, TASK_STATUS.INTERRUPTED)
   assert.equal(read.interrupted, true)
   assert.match(read.work.error, /lint binary missing/)
@@ -445,7 +429,22 @@ test('whale-task + whale-task-agent manage Issue/PR Tasks with optional workspac
       },
     }
     taskAgentMod.apply(agentCtx)
-    assert.deepEqual(tools.map((t) => t.name), ['issue_create', 'issue_update', 'issue_list', 'issue_comment'])
+    assert.deepEqual(tools.map((t) => t.name), [
+      'issue_create', 'issue_update', 'issue_list', 'issue_comment', 'issue_promise', 'issue_withdraw_promise',
+    ])
+    for (const tool of tools) {
+      assert.equal(tool.output.schema.type, 'object')
+      assert.equal(typeof tool.output.render, 'function')
+    }
+    const tool = (name) => tools.find((entry) => entry.name === name)
+    const toolTask = await tool('issue_create').execute({ goal: 'Fixture', todos: [{ text: 'Deliver' }] })
+    assert.equal(toolTask.todos[0].text, 'Deliver')
+    await providedTasks.prepareDispatch({ taskId: toolTask.id, text: 'Deliver', target: 'fixture' })
+    const promiseArgs = { taskId: toolTask.id, dueAt: '2030-01-01T00:00:00Z', outcome: 'Fixture', messageRef: 'Promised' }
+    const execution = { callId: 'promise-tool-fixture' }
+    const promised = await tool('issue_promise').execute(promiseArgs, execution)
+    assert.equal(promised.requestId, execution.callId)
+    assert.deepEqual(await tool('issue_promise').execute(promiseArgs, execution), promised)
 
     const created = await providedTasks.create({
       id: 'issue-42',
@@ -510,9 +509,20 @@ test('whale-extensions + whale-extensions-agent register Capability/Trigger & re
       'capability_register',
       'trigger_register',
       'worker_driver_register',
+      'extension_revoke',
       'extension_list',
       'extension_remove',
     ])
+    for (const tool of tools) {
+      assert.equal(tool.output.schema.type, 'object')
+      assert.equal(typeof tool.output.render, 'function')
+    }
+    const registerCapability = tools.find(({ name }) => name === 'capability_register')
+    const capability = await registerCapability.execute({ id: 'test', kind: 'connector', transport: 'http' }, { agent: { followup() {} } })
+    assert.equal(capability.status, 'needs_confirmation')
+    assert.equal((await providedExt.get('test')).status, 'proposed')
+    const remove = tools.find(({ name }) => name === 'extension_remove')
+    assert.equal((await remove.execute({ id: 'test' })).removed, true)
 
     await providedExt.register({
       id: 'device-a',
@@ -524,6 +534,7 @@ test('whale-extensions + whale-extensions-agent register Capability/Trigger & re
       skillPath: 'skills/device-a/SKILL.md',
       permissions: ['screen.read'],
     })
+    await approveExtension(providedExt, 'device-a')
     await providedExt.register({
       id: 'cron-daily',
       kind: 'trigger',
@@ -568,6 +579,7 @@ test('WorkerRegistry.dispatch inherits Task.workspaceDir, injects Extension capa
       transport: 'cli',
       entrypoint: 'whale-cap device-b',
     })
+    await approveExtension(extensions, 'device-b')
 
     await tasks.create({
       id: 'issue-99',
@@ -634,8 +646,8 @@ test('claude and codex drivers translate granted MCP capabilities into driver-sp
   assert.ok(codexDriver.capabilities.supportedTransports.includes('mcp'))
 
   const capabilities = [
-    { id: 'db-mcp', kind: 'connector', transport: 'mcp', endpoint: 'http://127.0.0.1:9100/mcp' },
-    { id: 'dev-cli', kind: 'device', transport: 'mcp', entrypoint: 'npx -y dev-mcp' },
+    { id: 'db-mcp', kind: 'connector', status: 'active', transport: 'mcp', endpoint: 'http://127.0.0.1:9100/mcp' },
+    { id: 'dev-cli', kind: 'device', status: 'active', transport: 'mcp', entrypoint: 'npx -y dev-mcp' },
   ]
 
   await claudeDriver.spawn({ goal: 'check db', prompt: 'run query', capabilities })

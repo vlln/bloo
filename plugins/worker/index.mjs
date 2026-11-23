@@ -14,6 +14,9 @@ import {
   formatWork,
 } from './store.mjs'
 import { WorkerRegistry, workerRegistryFor, handleForWork } from './registry.mjs'
+import { createDeliveryReviewer } from './quality.mjs'
+import { createBrowserTester } from './verify-ui.mjs'
+import { readReviewContext } from './review-context.mjs'
 
 export {
   WorkStore,
@@ -56,6 +59,7 @@ export function apply(ctx, config = {}) {
   const home = defaultDataHome(config)
   const store = globalThis.__whaleGirlLife?.workStore ?? workStoreFor(home)
   const registry = workerRegistryFor(home, store)
+  registry.configureRuns(config)
   if (typeof ctx?.provide === 'function') {
     ctx.provide('workers', registry)
   }
@@ -68,6 +72,14 @@ export function apply(ctx, config = {}) {
       registry.setExtensions(scoped.extensions)
       return () => registry.setExtensions(null)
     })
+    ctx.inject(['memory'], (scoped) => registry.setMemory(scoped.memory))
+    ctx.inject(['llm', 'agentDefaultModel'], (scoped) => registry.setDeliveryReviewer(createDeliveryReviewer(scoped)))
+    ctx.inject(['llm', 'agentDefaultModel'], (scoped) => registry.setBrowserTester(createBrowserTester(scoped)))
+    ctx.inject(['sessionController'], (scoped) =>
+      registry.setReviewContextLoader((request) => readReviewContext(scoped.sessionController, request)))
+  } else if (ctx?.memory) {
+    const stop = registry.setMemory(ctx.memory)
+    ctx.effect?.(() => stop, 'whale-worker: memory')
   }
   if (typeof ctx?.effect === 'function') {
     ctx.effect(() => () => registry.dispose(), 'whale-worker: registry')

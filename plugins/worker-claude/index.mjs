@@ -1,5 +1,7 @@
 // Cordis WorkerDriver plugin for Claude Code CLI/stream-json Workers.
 import { createCliWorkerDriver } from '../../protocol/cli-driver.mjs'
+import { isActiveExtension } from '../../protocol/extension.mjs'
+import { claudeSessionStore } from './sessions.mjs'
 
 function extractClaudeAssistantActions(parsed) {
   const content = parsed?.message?.content ?? parsed?.content
@@ -55,12 +57,13 @@ function extractClaudeAssistantActions(parsed) {
 }
 
 /** Create a WorkerDriver adapter backed by Claude Code (`claude -p --output-format stream-json`). */
-export function createClaudeWorkerDriver({ command = 'claude', runner, defaultCwd } = {}) {
+export function createClaudeWorkerDriver({ command = 'claude', runner, defaultCwd, sessionStore = claudeSessionStore() } = {}) {
   return createCliWorkerDriver({
     kind: 'claude',
     command,
     runner,
     defaultCwd,
+    sessionStore,
     capabilities: {
       steer: true,
       followup: true,
@@ -74,7 +77,7 @@ export function createClaudeWorkerDriver({ command = 'claude', runner, defaultCw
       if (sessionId) args.push('--resume', sessionId)
       const mcpServers = {}
       for (const cap of Array.isArray(capabilities) ? capabilities : []) {
-        if (cap?.transport !== 'mcp' || !cap?.id) continue
+        if (cap?.transport !== 'mcp' || !cap?.id || !isActiveExtension(cap)) continue
         if (cap.endpoint) {
           mcpServers[cap.id] = { type: 'http', url: cap.endpoint }
         } else if (cap.entrypoint) {
@@ -149,6 +152,8 @@ export function apply(ctx, config = {}) {
     command: config?.command || 'claude',
     runner: config?.runner,
     defaultCwd: config?.defaultCwd,
+    // sessionsDir overrides where the CLI's own transcripts are read from; sessions: false turns adoption off.
+    sessionStore: config?.sessions === false ? null : claudeSessionStore({ root: config?.sessionsDir }),
   })
   const dispose = ctx.workers.registerDriver(driver)
   if (typeof ctx?.effect === 'function') {

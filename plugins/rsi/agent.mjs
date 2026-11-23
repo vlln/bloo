@@ -35,11 +35,11 @@ export function registerRsiTools(ctx, rsi) {
       '评估并应用已验证的自演进改进条目到长期记忆与工作事实。',
       {
         candidateId: { type: 'string', description: '候选条目 id', required: true },
-        passed: { type: 'boolean', description: '是否通过评估，默认 true' },
+        passed: { type: 'boolean', description: '是否通过评估，默认 false' },
         notes: { type: 'string', description: '评估说明' },
         promoteToFacts: { type: 'boolean', description: '是否同步提升为全局工作事实' },
       },
-      async ({ candidateId, passed = true, notes = '', promoteToFacts = false }) => {
+      async ({ candidateId, passed = false, notes = '', promoteToFacts = false }) => {
         const evaluated = engine.evaluateCandidate(candidateId, { passed, notes })
         if (!passed) return { candidate: evaluated, applied: false }
         const applied = await engine.applyCandidate(candidateId, { promoteToFacts })

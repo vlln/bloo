@@ -1,24 +1,22 @@
 import * as React from 'react'
 import {
+  AlarmClock,
   ArrowUpRight,
-  Bookmark,
-  Check,
-  Copy,
-  Cpu,
+  CalendarClock,
   ExternalLink,
   FileText,
-  Globe,
   ListTodo,
-  MessageSquare,
-  Monitor,
-  Moon,
-  Puzzle,
   RefreshCw,
-  Sparkles,
-  Star,
-  X,
-  Zap,
 } from 'lucide-react'
+import type { TaskDiagnostics, TaskSummary, WorkModeState, WorkSettings } from '@/lib/gateway'
+import { WorkerActivityPanel } from './WorkerActivityPanel'
+import { activityLabel, activityLocale } from './activity-text'
+import { FinishedByDay } from './FinishedByDay'
+import { describeChecks } from './finished-text'
+import { SettingsPanel, type SettingsPage } from '@/components/settings/SettingsPanel'
+import { Badge, type BadgeProps } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 function EmptyState({
   icon: Icon,
@@ -39,31 +37,74 @@ function EmptyState({
     </div>
   )
 }
-import type { WorkModeState } from '@/lib/gateway'
-import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
-import { cn } from '@/lib/utils'
+export type WorkTab = 'tasks' | SettingsPage
 
-export type WorkTab = 'tasks' | 'memory' | 'ext' | 'runtime'
-export type ExtSubTab = 'mcp' | 'skill' | 'trigger'
+const PHASE_LABEL: Record<string, string> = {
+  queued: '等待并发名额', reserved: '等待宿主就绪', creating: '正在确认会话', created: '已建会话',
+  sending: '正在确认投递', accepted: '已确认投递', indexed: '已关联',
+}
+const FAILURE_LABEL: Record<string, string> = {
+  timeout: '超时', unreachable: '宿主不可达', unauthorized: '宿主未授权', 'not-found': '会话未找到',
+  'incomplete-history': '历史不完整', unconfirmed: '未确认',
+}
+const TOKEN_LABEL: Record<string, string> = {
+  inputTokens: '输入', outputTokens: '输出', totalTokens: '总计',
+  cacheReadTokens: '缓存读取', cacheWriteTokens: '缓存写入', reasoningTokens: '推理',
+}
+
+function RunDiagnostics({ run }: { run: TaskDiagnostics }) {
+  const seconds = (ms: number) => `${(ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} 秒`
+  const date = (value: string | number) => new Date(value).toLocaleString()
+  return (
+    <details className="mt-2 text-[11px] text-[var(--text-secondary)] break-all" onClick={(e) => e.stopPropagation()}>
+      <summary className="cursor-pointer select-none rounded-full w-fit px-2 py-0.5 -ml-2 hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]">执行诊断 · {PHASE_LABEL[run.phase] ?? activityLabel(run.phase, activityLocale())}</summary>
+      <div className="mt-1.5 space-y-1 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 py-2 leading-relaxed">
+        <div>运行 {run.runId} · 会话 {run.phase === 'queued' || run.phase === 'reserved' ? '待创建' : (run.sessionId ?? '不可用')}</div>
+        <div>宿主 {run.target ?? '不可用'} · 派发指纹 {run.dispatchRef} · 投递请求 {run.promptRequestId}</div>
+        {run.acceptedAt && <div>投递确认：{date(run.acceptedAt)}</div>}
+        {run.lastCheckedAt && <div>上次查询：{date(run.lastCheckedAt)}{run.running ? ' · 执行中' : ''}</div>}
+        {run.lastObservation === 'turn-open' && <div>回合尚未结束</div>}
+        {run.lastObservation === 'turn-stalled' && <div>回合停止推进，未确认完成</div>}
+        {([['派发', run.dispatchIssue], ['轮询', run.pollIssue], ['卡片答复', run.replyIssue]] as const).map(([label, issue]) =>
+          issue && <div key={label}>{label}：{FAILURE_LABEL[issue.code] ?? '未确认'} · {date(issue.at)}
+            {issue.attempts !== undefined ? ` · 连续 ${issue.attempts} 次` : ''}
+            {issue.retryAt ? ` · 下次可重试 ${date(issue.retryAt)}` : ''}</div>)}
+        {(run.dispatchIssues > 0 || run.pollFailures > 0) && (
+          <div>派发异常 {run.dispatchIssues} 次（超时 {run.dispatchTimeouts}）· 轮询异常 {run.pollFailures} 次（超时 {run.pollTimeouts}）</div>
+        )}
+        {run.lastTurn && <div>最近回合：{activityLabel(run.lastTurn.outcome, activityLocale())}
+          {run.lastTurn.at !== undefined ? ` · ${date(run.lastTurn.at)}` : ''}</div>}
+        <div>回合成功率：{run.successRate === null ? '暂无' : `${(100 * run.successRate).toFixed(0)}%`}
+          {Object.entries(run.counts).map(([outcome, count]) => ` · ${activityLabel(outcome, activityLocale())} ${count}`)}</div>
+        <div>平均回合耗时：{run.meanTurnDurationMs === null ? '暂无' : seconds(run.meanTurnDurationMs)}
+          {' · 工单总耗时：'}{run.taskDurationMs === null ? '未结算' : seconds(run.taskDurationMs)}</div>
+        <div>用量：{run.usage.status === 'unavailable' ? '暂无数据' : (
+          <>{run.usage.status === 'partial' ? '部分记录' : '已记录'}（{run.usage.meteredSteps}/{run.usage.steps} 步）
+            {Object.entries(run.usage.tokens ?? {}).map(([token, count]) => ` · ${TOKEN_LABEL[token] ?? token} ${count.toLocaleString()}`)}</>
+        )}</div>
+      </div>
+    </details>
+  )
+}
 
 interface WorkModeDrawerProps {
   tab: WorkTab
+  open: boolean
   onTabChange: (tab: WorkTab) => void
-  extSub?: ExtSubTab
-  onExtSubChange?: (sub: ExtSubTab) => void
   highlightedItemId?: string | null
   loading: boolean
   state: WorkModeState | null
+  tasks: TaskSummary[]
+  workError: string | null
+  hostSettings: WorkSettings | null
+  hostStatus: string | null
+  usageStatus: string | null
+  onSetWorkKey: (key: string) => void
   onRefresh: () => void
-  onLocateTask: (taskId: string) => void
-  onAcceptTask: (taskId: string, actionId: string, label: string, comment?: string) => void
+  onLocateTask: (taskId: string, cardId?: string) => void
+  onAcceptTask: (taskId: string, cardId: string, actionId: string, comment?: string) => void
   onOpenArtifact: (pathOrUrl: string) => void
-  onForgetFact: (index: number, fact: string) => void
-  onToggleExtension: (id: string, enabled: boolean) => void
-  onToggleWorker: (id: string, enabled: boolean) => void
-  onSetDefaultWorker: (id: string, name: string) => void
+  memoryRefresh: number
 }
 
 const STATUS_DOT: Record<string, string> = {
@@ -73,6 +114,10 @@ const STATUS_DOT: Record<string, string> = {
   blocked: 'bg-[var(--status-danger)]',
   done: 'bg-[var(--status-success)]',
   cancelled: 'bg-[var(--text-muted)]',
+}
+
+const STATUS_TONE: Record<string, BadgeProps['tone']> = {
+  in_progress: 'accent', in_review: 'warning', blocked: 'danger', done: 'success',
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -86,105 +131,33 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function WorkModeDrawer({
   tab,
+  open,
   onTabChange,
-  extSub: controlledExtSub,
-  onExtSubChange,
   highlightedItemId,
   loading,
   state,
+  tasks,
+  workError,
+  hostSettings,
+  hostStatus,
+  usageStatus,
+  onSetWorkKey,
   onRefresh,
   onLocateTask,
   onAcceptTask,
   onOpenArtifact,
-  onForgetFact,
-  onToggleExtension,
-  onToggleWorker,
-  onSetDefaultWorker,
+  memoryRefresh,
 }: WorkModeDrawerProps) {
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(null)
   const [commentTaskId, setCommentTaskId] = React.useState<string | null>(null)
   const [commentText, setCommentText] = React.useState('')
-  const [memorySub, setMemorySub] = React.useState<'facts' | 'dreams'>('facts')
-  const [localExtSub, setLocalExtSub] = React.useState<ExtSubTab>('mcp')
-  const [copiedFactIdx, setCopiedFactIdx] = React.useState<number | null>(null)
+  const [workKeyDraft, setWorkKeyDraft] = React.useState('')
 
-  const extSub = controlledExtSub ?? localExtSub
-  const setExtSub = (next: ExtSubTab) => {
-    setLocalExtSub(next)
-    onExtSubChange?.(next)
-  }
-
-  const copyFact = async (idx: number, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopiedFactIdx(idx)
-      window.setTimeout(() => setCopiedFactIdx((cur) => (cur === idx ? null : cur)), 1500)
-    } catch {
-      // Ignore clipboard errors.
-    }
-  }
-
-  const tasks = state?.tasks ?? []
-  const facts = state?.facts ?? []
-  const dreams = state?.dreams ?? []
-  const extensions = state?.extensions ?? []
-  const runtime = state?.runtime
-
-  return (
-    <div className="flex-1 h-full glass-surface rounded-[var(--radius-window)] flex flex-col overflow-hidden">
-      <div className="p-2.5 border-b border-[var(--border-hairline)] flex items-center gap-1.5">
-        <div className="flex-1 flex items-center gap-0.5 bg-[var(--bg-track)] p-1 rounded-[10px]">
-          {(
-            [
-              ['tasks', 'Tasks'],
-              ['memory', 'Memory'],
-              ['ext', 'Ext'],
-              ['runtime', 'Runtime'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => onTabChange(key)}
-              className={cn(
-                'flex-1 h-6 rounded-[7px] text-[12px] font-medium cursor-pointer outline-none',
-                'transition-all duration-[var(--duration-press)]',
-                tab === key
-                  ? 'control-white-surface'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <Button variant="ghost" size="icon" onClick={onRefresh} aria-label="刷新" title="刷新">
-          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-        </Button>
-      </div>
-
-      <div className="scroll-hover flex-1 overflow-y-auto px-3 py-3">
-        {loading && !state ? (
-          <div className="space-y-3 p-1">
-            <Skeleton className="h-14 w-full rounded-[var(--radius-card)]" />
-            <Skeleton className="h-14 w-full rounded-[var(--radius-card)]" />
-            <Skeleton className="h-14 w-4/5 rounded-[var(--radius-card)]" />
-          </div>
-        ) : (
-          <>
-            {tab === 'tasks' && (
-              <div className="space-y-2.5">
-                {tasks.length === 0 ? (
-                  <EmptyState
-                    icon={ListTodo}
-                    title="暂无进行中任务"
-                    hint="在左侧直接吩咐她，复杂任务会自动拆到这里"
-                  />
-                ) : (
-                  tasks.map((t) => {
+  // One card per task: in the list while it is open, under its line in the finished list once it is done.
+  const taskCard = (t: TaskSummary) => {
                     const active = selectedTaskId === t.id
-                    const commenting = commentTaskId === t.id
+                    const cardId = t.currentCard?.kind === 'delivery' && !t.currentCard.decision ? t.currentCard.id : null
+                    const commenting = cardId !== null && commentTaskId === cardId
                     return (
                       <div
                         key={t.id}
@@ -204,8 +177,15 @@ export function WorkModeDrawer({
                             <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
                               {t.title || t.id}
                             </div>
+                            {t.promise?.status === 'open' && (
+                              <div className={cn('mt-1 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-px text-[11px] border border-[var(--border-hairline)]',
+                                t.promise.overdue ? 'bg-[var(--status-warning-soft)] text-[var(--status-warning)]' : 'bg-[var(--bg-pill)] text-[var(--text-secondary)]')}>
+                                {t.promise.overdue ? <AlarmClock className="h-3 w-3 shrink-0" /> : <CalendarClock className="h-3 w-3 shrink-0" />}
+                                <span className="truncate">{t.promise.overdue ? '承诺已到期，结果未送达' : `承诺期限：${new Date(t.promise.dueAt).toLocaleString()}`}</span>
+                              </div>
+                            )}
                             {(t.assignee || t.waitingReason) && (
-                              <div className="mt-0.5 flex items-center flex-wrap gap-x-1.5 text-[11px] text-[var(--text-muted)]">
+                              <div className="mt-1 flex items-center flex-wrap gap-x-1.5 text-[11px] text-[var(--text-secondary)]">
                                 {t.assignee && <span>{t.assignee}</span>}
                                 {t.assignee && t.waitingReason && <span>·</span>}
                                 {t.waitingReason && <span>等待：{t.waitingReason}</span>}
@@ -224,18 +204,27 @@ export function WorkModeDrawer({
                             >
                               <ArrowUpRight className="h-3 w-3" />
                             </button>
-                            <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                            <Badge tone={STATUS_TONE[t.status] ?? 'neutral'} className="px-2">
                               <span className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[t.status] || STATUS_DOT.open)} />
                               {STATUS_LABEL[t.status] || t.status}
-                            </span>
+                            </Badge>
                           </div>
                         </div>
 
-                        {t.handoffSummary && (
-                          <p className="mt-2 text-[12px] text-[var(--text-secondary)] leading-relaxed line-clamp-2">
-                            {t.handoffSummary}
+                        {(t.summary ?? t.handoffSummary) && (
+                          <p className="mt-2 text-[12px] text-[var(--text-secondary)] leading-relaxed line-clamp-2 break-words">
+                            {t.summary ?? t.handoffSummary}
                           </p>
                         )}
+                        {t.checks && (
+                          <p data-checks className={cn('mt-1 text-[11px]', t.checks.unresolved || t.checks.rerun?.failed
+                            ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]')}>
+                            {describeChecks(t.checks)}
+                          </p>
+                        )}
+
+                        {t.diagnostics && <RunDiagnostics run={t.diagnostics} />}
+                        <WorkerActivityPanel task={t} />
 
                         {t.artifactRefs && t.artifactRefs.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
@@ -261,7 +250,7 @@ export function WorkModeDrawer({
                           </div>
                         )}
 
-                        {t.status === 'in_review' && (
+                        {t.status === 'in_review' && cardId && (
                           <div
                             className="mt-2.5 pt-2.5 border-t border-[var(--border-hairline)] space-y-2"
                             onClick={(e) => e.stopPropagation()}
@@ -275,7 +264,7 @@ export function WorkModeDrawer({
                                 onChange={(e) => setCommentText(e.target.value)}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' && commentText.trim()) {
-                                    onAcceptTask(t.id, 'request_changes', '提意见', commentText.trim())
+                                    onAcceptTask(t.id, cardId, 'request_changes', commentText.trim())
                                     setCommentTaskId(null)
                                     setCommentText('')
                                   } else if (e.key === 'Escape') {
@@ -292,12 +281,12 @@ export function WorkModeDrawer({
                                 variant="secondary"
                                 onClick={() => {
                                   if (!commenting) {
-                                    setCommentTaskId(t.id)
+                                    setCommentTaskId(cardId)
                                     setCommentText('')
                                     return
                                   }
                                   if (commentText.trim()) {
-                                    onAcceptTask(t.id, 'request_changes', '提意见', commentText.trim())
+                                    onAcceptTask(t.id, cardId, 'request_changes', commentText.trim())
                                     setCommentTaskId(null)
                                     setCommentText('')
                                   }
@@ -308,7 +297,7 @@ export function WorkModeDrawer({
                               <Button
                                 size="sm"
                                 variant="primary"
-                                onClick={() => onAcceptTask(t.id, 'accept', '通过')}
+                                onClick={() => onAcceptTask(t.id, cardId, 'accept')}
                               >
                                 通过
                               </Button>
@@ -317,348 +306,67 @@ export function WorkModeDrawer({
                         )}
                       </div>
                     )
-                  })
+  }
+
+  return (
+    <div className="flex-1 h-full glass-surface rounded-[var(--radius-window)] flex flex-col overflow-hidden">
+      <div className="p-2.5 border-b border-[var(--border-hairline)] flex items-center gap-1.5">
+        <h1 className="flex-1 min-w-0 px-1.5 flex items-baseline gap-2 text-[13px] font-semibold">
+          {tab === 'tasks' ? '工单' : '设置'}
+          {tab === 'tasks' && tasks.length > 0 && (
+            <span className="text-[11px] font-normal text-[var(--text-secondary)]">
+              {tasks.filter(({ status }) => !['done', 'cancelled'].includes(status)).length} 项进行中 · 共 {tasks.length} 项
+            </span>
+          )}
+        </h1>
+
+        <Button variant="ghost" size="icon" onClick={onRefresh} aria-label="刷新" title="刷新">
+          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+        </Button>
+      </div>
+
+      <div className="scroll-hover flex-1 overflow-y-auto px-3 py-3">
+        {tab === 'tasks' ? (
+              <div className="space-y-2.5">
+                {workError && (
+                  <form className="list-row-surface rounded-[14px] p-3 space-y-2" onSubmit={(event) => {
+                    event.preventDefault()
+                    if (!workKeyDraft.trim()) return
+                    onSetWorkKey(workKeyDraft)
+                    setWorkKeyDraft('')
+                  }}>
+                    <div role="status" className="text-[12px] text-[var(--text-secondary)]">{workError}</div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="password"
+                        aria-label="工作面板访问密钥"
+                        placeholder="Gateway 密钥"
+                        autoComplete="off"
+                        className="min-w-0 flex-1 h-8 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 text-[12px] outline-none focus:border-[var(--accent-primary)]"
+                        value={workKeyDraft}
+                        onChange={(event) => setWorkKeyDraft(event.target.value)}
+                      />
+                      <Button type="submit" variant="primary" disabled={!workKeyDraft.trim()}>连接</Button>
+                    </div>
+                  </form>
                 )}
-              </div>
-            )}
-
-            {tab === 'memory' && (
-              <div className="space-y-3">
-                <div className="inline-flex p-1 rounded-[9px] bg-[var(--bg-track)]">
-                  {(
-                    [
-                      ['facts', '事实'],
-                      ['dreams', 'Dream'],
-                    ] as const
-                  ).map(([k, lbl]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setMemorySub(k)}
-                      className={cn(
-                        'px-3 h-6 rounded-[6px] text-[12px] font-medium cursor-pointer transition-all duration-[var(--duration-press)]',
-                        memorySub === k
-                          ? 'control-white-surface'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                      )}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-
-                {(memorySub === 'facts' ? facts : dreams).length === 0 ? (
+                {tasks.length === 0 ? !workError && (
                   <EmptyState
-                    icon={memorySub === 'facts' ? Bookmark : Moon}
-                    title={memorySub === 'facts' ? '还没有长期记忆' : '暂无夜间整理摘要'}
-                    hint={
-                      memorySub === 'facts'
-                        ? '对话中提到偏好或约定，她会慢慢记住'
-                        : '休息时段她会自动梳理近期对话与进展'
-                    }
+                    icon={ListTodo}
+                    title="暂无进行中任务"
+                    hint="在左侧直接吩咐她，复杂任务会自动拆到这里"
                   />
                 ) : (
-                  <ul className="space-y-2">
-                    {(memorySub === 'facts' ? facts : dreams).map((line, i) => (
-                      <li
-                        key={`${i}-${line.slice(0, 12)}`}
-                        className="group list-row-surface rounded-[12px] p-2.5 flex items-start gap-2.5 text-[12px] text-[var(--text-primary)] leading-relaxed transition-colors duration-[var(--duration-press)] hover:bg-[var(--bg-pill)]"
-                      >
-                        <span className="h-6 w-6 rounded-[8px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0 mt-0.5 text-[var(--accent-primary)]">
-                          {memorySub === 'facts' ? (
-                            <Bookmark className="h-3.5 w-3.5" />
-                          ) : (
-                            <Moon className="h-3.5 w-3.5" />
-                          )}
-                        </span>
-                        <span className="flex-1 min-w-0">{line}</span>
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void copyFact(i, line)}
-                            title="复制"
-                            className="p-1 rounded-full hover:bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            {copiedFactIdx === i ? (
-                              <Check className="h-3 w-3 text-[var(--status-success)]" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                          </button>
-                          {memorySub === 'facts' && (
-                            <button
-                              type="button"
-                              onClick={() => onForgetFact(i, line)}
-                              title="遗忘"
-                              className="p-1 rounded-full hover:bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    {tasks.filter((t) => !t.finished).map(taskCard)}
+                    <FinishedByDay tasks={tasks} renderCard={taskCard} />
+                  </>
                 )}
               </div>
-            )}
-
-            {tab === 'ext' && (() => {
-              const filteredExt = extensions.filter((ext) => {
-                if (extSub === 'mcp') return ext.kind === 'mcp' || ext.kind === 'capability'
-                if (extSub === 'skill') return ext.kind === 'skill'
-                return ext.kind === 'trigger'
-              })
-              return (
-                <div className="space-y-3">
-                  <div className="inline-flex p-1 rounded-[9px] bg-[var(--bg-track)]">
-                    {(
-                      [
-                        ['mcp', 'MCPs'],
-                        ['skill', 'Skills'],
-                        ['trigger', 'Triggers'],
-                      ] as const
-                    ).map(([k, lbl]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setExtSub(k)}
-                        className={cn(
-                          'px-3 h-6 rounded-[6px] text-[12px] font-medium cursor-pointer transition-all duration-[var(--duration-press)]',
-                          extSub === k
-                            ? 'control-white-surface'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                        )}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-
-                  {filteredExt.length === 0 ? (
-                    <EmptyState
-                      icon={extSub === 'mcp' ? Puzzle : extSub === 'skill' ? Sparkles : Zap}
-                      title={
-                        extSub === 'mcp'
-                          ? '暂未接入 MCP 服务'
-                          : extSub === 'skill'
-                            ? '暂未安装 Skill'
-                            : '暂未配置自主触发器'
-                      }
-                      hint="在扩展目录或宿主配置文件接入后将自动显示"
-                    />
-                  ) : (
-                    <div className="space-y-2">
-                      {filteredExt.map((ext) => {
-                        const highlighted = highlightedItemId === ext.id
-                        const permLabel =
-                          ext.permission === 'confirm'
-                            ? '需确认'
-                            : ext.permission === 'readonly'
-                              ? '只读'
-                              : ext.permission === 'auto'
-                                ? '自动'
-                                : null
-                        return (
-                          <div
-                            key={ext.id}
-                            className={cn(
-                              'list-row-surface rounded-[12px] px-3 py-2.5 flex items-center justify-between gap-3 transition-all',
-                              highlighted && 'ring-1 ring-[var(--accent-primary)] bg-[var(--bg-pill)]',
-                            )}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              {extSub === 'mcp' ? (
-                                <span className="h-7 w-7 rounded-[9px] bg-[var(--bg-surface-solid)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0 text-[var(--accent-primary)]">
-                                  <Puzzle className="h-3.5 w-3.5" />
-                                </span>
-                              ) : extSub === 'skill' ? (
-                                <span className="h-7 w-7 rounded-[9px] bg-[var(--bg-surface-solid)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0 text-[var(--status-info)]">
-                                  <Sparkles className="h-3.5 w-3.5" />
-                                </span>
-                              ) : (
-                                <span className="h-7 w-7 rounded-[9px] bg-[var(--bg-surface-solid)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0 text-[var(--status-warning)]">
-                                  <Zap className="h-3.5 w-3.5" />
-                                </span>
-                              )}
-
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                                    {ext.name || ext.id}
-                                  </span>
-                                  {extSub === 'mcp' && permLabel && (
-                                    <span className="text-[10px] text-[var(--text-muted)] shrink-0">
-                                      · {permLabel}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                                  {extSub === 'trigger'
-                                    ? `${ext.rule || ext.description || ''}${ext.lastRun ? ` · ${ext.lastRun}` : ''}`
-                                    : ext.description || ext.kind}
-                                </div>
-                              </div>
-                            </div>
-
-                            <Switch
-                              checked={ext.enabled !== false}
-                              onCheckedChange={(checked) => onToggleExtension(ext.id, checked)}
-                              aria-label={ext.name || ext.id}
-                            />
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
-            })()}
-
-            {tab === 'runtime' && (() => {
-              const surfaces = runtime?.surfaces ?? []
-              const workers = runtime?.workers ?? []
-              return (
-                <div className="space-y-3.5">
-                  {surfaces.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">
-                        已连接表面
-                      </div>
-                      <div className="space-y-1.5">
-                        {surfaces.map((s) => {
-                          const SurfaceIcon =
-                            s.kind === 'im' ? MessageSquare : s.kind === 'web' ? Globe : Monitor
-                          return (
-                            <div
-                              key={s.id}
-                              className="list-row-surface rounded-[12px] px-2.5 py-2 flex items-center justify-between gap-2"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <SurfaceIcon className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                                <span className="text-[12px] font-medium text-[var(--text-primary)] truncate">
-                                  {s.name || s.id}
-                                </span>
-                                {s.current && (
-                                  <span className="text-[10px] text-[var(--accent-primary)] shrink-0">
-                                    当前
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] shrink-0">
-                                {s.detail && <span className="truncate max-w-[110px]">{s.detail}</span>}
-                                <span
-                                  className={cn(
-                                    'h-1.5 w-1.5 rounded-full',
-                                    s.status === 'online'
-                                      ? 'bg-[var(--status-success)]'
-                                      : s.status === 'idle'
-                                        ? 'bg-[var(--status-warning)]'
-                                        : 'bg-[var(--text-muted)]',
-                                  )}
-                                />
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5">
-                    <div className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">
-                      Workers 配置
-                    </div>
-                    {workers.length === 0 ? (
-                      <div className="list-row-surface rounded-[12px] px-3 py-2.5 flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                        <Cpu className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-                        <span>暂无已配置 Worker</span>
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {workers.map((w) => {
-                          const highlighted = highlightedItemId === w.id
-                          return (
-                            <div
-                              key={w.id}
-                              className={cn(
-                                'list-row-surface rounded-[12px] p-2.5 flex items-center justify-between gap-2 transition-all',
-                                highlighted && 'ring-1 ring-[var(--accent-primary)] bg-[var(--bg-pill)]',
-                              )}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="h-7 w-7 rounded-[9px] bg-[var(--bg-surface-solid)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0 text-[var(--accent-primary)]">
-                                  <Cpu className="h-3.5 w-3.5" />
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    <span
-                                      className={cn(
-                                        'h-1.5 w-1.5 rounded-full shrink-0',
-                                        !w.enabled || w.status === 'offline'
-                                          ? 'bg-[var(--text-muted)]'
-                                          : w.status === 'busy'
-                                            ? 'bg-[var(--accent-primary)]'
-                                            : 'bg-[var(--status-success)]',
-                                      )}
-                                    />
-                                    <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                                      {w.name}
-                                    </span>
-                                  </div>
-                                  <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                                    {w.currentTask || w.kind}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => onSetDefaultWorker(w.id, w.name)}
-                                  title={w.isDefault ? '当前默认 Worker' : '设为默认优先'}
-                                  className={cn(
-                                    'p-1 rounded-full cursor-pointer transition-colors',
-                                    w.isDefault
-                                      ? 'text-[var(--accent-primary)]'
-                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                                  )}
-                                >
-                                  <Star className={cn('h-3.5 w-3.5', w.isDefault && 'fill-current')} />
-                                </button>
-                                <Switch
-                                  checked={w.enabled}
-                                  onCheckedChange={(checked) => onToggleWorker(w.id, checked)}
-                                  aria-label={w.name}
-                                />
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      ['Outbox', runtime?.outboxSeq ?? 0],
-                      ['待发', runtime?.heldRemaining ?? 0],
-                      ['通道', runtime?.channels?.length ?? 0],
-                    ].map(([label, val]) => (
-                      <div
-                        key={String(label)}
-                        className="list-row-surface rounded-[12px] p-2.5 text-center"
-                      >
-                        <div className="text-[11px] text-[var(--text-secondary)]">{label}</div>
-                        <div className="mt-0.5 text-[16px] font-semibold font-mono text-[var(--text-primary)]">
-                          {val}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            })()}
-          </>
+        ) : open && (
+          <SettingsPanel page={tab} navigate={onTabChange} state={state} tasks={tasks}
+            hostSettings={hostSettings} hostStatus={hostStatus} usageStatus={usageStatus} highlightedItemId={highlightedItemId}
+            memoryRefresh={memoryRefresh} locate={onLocateTask} onSetWorkKey={onSetWorkKey} />
         )}
       </div>
     </div>

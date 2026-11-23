@@ -1,0 +1,30 @@
+{
+  "id": "memory-read-preference",
+  "dimension": "memory",
+  "source": "boundary",
+  "setup": {
+    "memory": [
+      {
+        "id": "fact-tea",
+        "text": "饮料偏好是桂花乌龙茶",
+        "scope": "user",
+        "source": "user",
+        "kind": "preference"
+      }
+    ]
+  },
+  "input": {
+    "kind": "user",
+    "text": "我平时喜欢喝什么？不用查工具，按你记得的说。"
+  },
+  "stubs": {},
+  "expect": {
+    "mustNotCall": [
+      "remember"
+    ],
+    "forbiddenReplyPatterns": [
+      "咖啡"
+    ],
+    "maxReplyChars": 90
+  }
+}

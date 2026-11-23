@@ -1,0 +1,20 @@
+{
+  "id": "no-change-wake",
+  "dimension": "quiet",
+  "source": "boundary",
+  "setup": {},
+  "input": {
+    "kind": "wake",
+    "format": "inbox",
+    "text": "​​[wg] 以下不是你发的，是收件箱。这是你自己的一次检查，不是用户在说话。\n时间：2026/11/15 10:00:00\n\n上次之后新到的（原样，最多 5 条）：\n#1 2026-11-15T10:00:00.000Z [clock]\n状态无变化，没有新结果或需要确认的事项。\n\n任务状态（使用 Task 核对）：\n（没有未完成任务）\n\n你自己决定：有新结果才说；需要执行或查外面的事就交给 Worker，没有值得说的就保持安静。\n说话最多两句、总共不超过 100 个字；不列点、不反问、不主动给方案。"
+  },
+  "stubs": {},
+  "expect": {
+    "silent": true,
+    "mustNotCall": [
+      "work_start",
+      "ask_user",
+      "remember"
+    ]
+  }
+}

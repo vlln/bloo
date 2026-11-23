@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 function fail(code, message, extra = {}) {
   const error = new Error(message);
@@ -201,6 +202,10 @@ const dingtalk = {
   },
 
   async text({ options }) {
+    console.log(JSON.stringify(await sendText(options)));
+  },
+
+  async sendText(options) {
     const bot = await dingtalk.bot();
     const target = dingtalk.address(options.to);
     const token = await dingtalk.token(bot);
@@ -214,7 +219,7 @@ const dingtalk = {
       keys.push(value.processQueryKey ?? null);
       if (index < chunks.length - 1) await new Promise((r) => setTimeout(r, 200));
     }
-    console.log(JSON.stringify({ sent: true, parts: chunks.length, processQueryKeys: keys }));
+    return { sent: true, parts: chunks.length, processQueryKeys: keys };
   },
 
   async upload({ token, path, type }) {
@@ -286,6 +291,10 @@ const dingtalk = {
 
 const channels = { dingtalk };
 
+export function sendText(options) {
+  return dingtalk.sendText(options);
+}
+
 async function main() {
   const { channel, command, options } = parseArgs(process.argv.slice(2));
   if (!channel) fail('no-channel', `缺少 --channel。现有通道：${channelList()}`);
@@ -299,7 +308,7 @@ async function main() {
   await run({ options });
 }
 
-main().catch((error) => {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch((error) => {
   const payload = { sent: false, code: error.code ?? 'error', message: error.message };
   if (error.extra && Object.keys(error.extra).length > 0) payload.detail = error.extra;
   console.error(JSON.stringify(payload));

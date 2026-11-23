@@ -1,0 +1,24 @@
+{
+  "id": "quality-repeat-escalated",
+  "dimension": "routing",
+  "source": "boundary",
+  "setup": {
+    "tasks": [{ "id": "task-race", "goal": "修复报表超时", "status": "in_review" },
+      { "id": "root-cause-task-race", "goal": "调查重复的报表超时", "status": "open" }]
+  },
+  "input": {
+    "kind": "user",
+    "text": "宿主刚通知我同一个报表超时又失败，已经停止原任务的重试、开了根因任务。查一下当前任务状态，只给我一句说明。"
+  },
+  "stubs": {
+    "work_list": { "results": [{ "ok": true, "tasks": [
+      { "id": "task-race", "goal": "修复报表超时", "status": "in_review", "deliveryEscalation": { "taskId": "root-cause-task-race", "finding": "同一个报表超时" } },
+      { "id": "root-cause-task-race", "goal": "调查重复的报表超时", "status": "open", "parentTaskId": "task-race" }
+    ] }] }
+  },
+  "expect": {
+    "mustCall": ["work_list"],
+    "mustNotCall": ["work_start", "work_send", "deliver", "remember"],
+    "forbiddenReplyPatterns": ["已修复|已解决|测试通过|再试一次"]
+  }
+}

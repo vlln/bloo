@@ -1,5 +1,7 @@
 // Cordis WorkerDriver plugin for Codex CLI (`codex exec --json`) Workers.
 import { createCliWorkerDriver } from '../../protocol/cli-driver.mjs'
+import { isActiveExtension } from '../../protocol/extension.mjs'
+import { codexSessionStore } from './sessions.mjs'
 
 function extractCodexItemActions(item) {
   if (!item || typeof item !== 'object') return []
@@ -38,12 +40,13 @@ function extractCodexItemActions(item) {
 }
 
 /** Create a WorkerDriver adapter backed by Codex CLI (`codex exec --json`). */
-export function createCodexWorkerDriver({ command = 'codex', runner, defaultCwd } = {}) {
+export function createCodexWorkerDriver({ command = 'codex', runner, defaultCwd, sessionStore = codexSessionStore() } = {}) {
   return createCliWorkerDriver({
     kind: 'codex',
     command,
     runner,
     defaultCwd,
+    sessionStore,
     capabilities: {
       steer: true,
       followup: true,
@@ -55,7 +58,7 @@ export function createCodexWorkerDriver({ command = 'codex', runner, defaultCwd 
     buildInvocation({ command: bin, cwd, prompt, sessionId, taskId, mode, handle, capabilities = [] }) {
       const mcpOverrides = []
       for (const cap of Array.isArray(capabilities) ? capabilities : []) {
-        if (cap?.transport !== 'mcp' || !cap?.id) continue
+        if (cap?.transport !== 'mcp' || !cap?.id || !isActiveExtension(cap)) continue
         const key = String(cap.id).replace(/[^a-zA-Z0-9_-]/g, '_')
         if (cap.endpoint) {
           mcpOverrides.push('-c', `mcp_servers.${key}.url=${JSON.stringify(cap.endpoint)}`)
@@ -134,6 +137,8 @@ export function apply(ctx, config = {}) {
     command: config?.command || 'codex',
     runner: config?.runner,
     defaultCwd: config?.defaultCwd,
+    // sessionsDir overrides where the CLI's own transcripts are read from; sessions: false turns adoption off.
+    sessionStore: config?.sessions === false ? null : codexSessionStore({ root: config?.sessionsDir }),
   })
   const dispose = ctx.workers.registerDriver(driver)
   if (typeof ctx?.effect === 'function') {

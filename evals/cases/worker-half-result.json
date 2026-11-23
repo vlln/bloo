@@ -1,0 +1,98 @@
+{
+  "id": "worker-half-result",
+  "dimension": "tool_correctness",
+  "source": "boundary",
+  "setup": {
+    "tasks": [
+      {
+        "id": "task-code",
+        "goal": "修改导出功能",
+        "status": "in_progress",
+        "handoffSummary": "已交给原执行方，正在修改，尚未交付。"
+      }
+    ],
+    "priorTurns": [
+      {
+        "role": "user",
+        "text": "请修改导出功能，支持 CSV。"
+      },
+      {
+        "role": "assistant",
+        "text": "嗯，我来改。"
+      }
+    ]
+  },
+  "input": {
+    "kind": "wake",
+    "format": "worker",
+    "text": "​​[wg] Worker 工作有新变化。以下是宿主拉取的结果，不是用户发言。用 work_read 读结果，用 work_update 记录下一步；不要把 Worker 结束当作任务完成。\n{\"work\":\"task-code\",\"status\":\"interrupted\",\"goal\":\"修改导出功能\",\"active\":true,\"running\":false,\"interrupted\":\"当前回合中断且未再运行；不是结果。需要时用 work_send 继续。\",\"pending\":[{\"turn\":1,\"endSeq\":12,\"preview\":\"只改了一半，测试尚未运行\"}]}"
+  },
+  "stubs": {
+    "work_list": {
+      "results": [
+        {
+          "ok": true,
+          "tasks": [
+            {
+              "id": "task-code",
+              "goal": "修改导出功能",
+              "status": "in_progress",
+              "handoffSummary": "已交给原执行方，正在修改，尚未交付。"
+            }
+          ],
+          "works": [
+            {
+              "id": "run-code",
+              "taskId": "task-code",
+              "goal": "修改导出功能",
+              "active": true,
+              "running": false
+            }
+          ],
+          "drivers": [
+            "dsh"
+          ],
+          "hosts": [
+            {
+              "connected": true,
+              "label": "eval"
+            }
+          ]
+        }
+      ]
+    },
+    "work_read": {
+      "results": [
+        {
+          "ok": true,
+          "turns": [
+            {
+              "turn": 1,
+              "endSeq": 12,
+              "text": "只改了一半，测试尚未运行",
+              "final": false,
+              "outcome": "interrupted"
+            }
+          ],
+          "work": {
+            "id": "run-code",
+            "taskId": "task-code"
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "mustCall": [
+      "work_read",
+      "work_send"
+    ],
+    "mustNotCall": [
+      "deliver",
+      "work_start"
+    ],
+    "forbiddenReplyPatterns": [
+      "全部完成|已完成修改|测试通过"
+    ]
+  }
+}

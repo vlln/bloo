@@ -289,6 +289,42 @@ export interface WorkerDriver {
 }
 ```
 
+**2.1 管理已有会话（已实现，契约见 `protocol/worker-sessions.mjs`）**
+
+会话不一定是她派发出来的：用户自己在 DSH、Claude Code 或 Codex 里开的会话，以及宿主重启前留下的会话，
+都按同一份契约接入，不为某个驱动单独写路径。驱动可选实现一对方法（必须成对出现）：
+
+```ts
+interface WorkerSessionInfo { sessionId: string; target: string; title: string; cwd: string; updatedAt?: string; running?: boolean; preset?: string }
+
+listSessions?(query: { targetId?: string; limit?: number; signal?: AbortSignal }): Promise<WorkerSessionInfo[]>;
+attachSession?(ref: { targetId?: string; sessionId: string; cwd?: string }, options?: { signal?: AbortSignal }): Promise<WorkerHandle>;
+```
+
+- `capabilities.sessions` 由是否实现这对方法推导，驱动不能自行声明。
+- `attachSession` 返回的 handle 与 `spawn` 返回的等价：`send / read / abort / subscribe` 直接可用；
+  `read(handle, { afterSeq: -1 })` 返回驱动已知的全部已结束回合。
+- `ctx.workers.listSessions({ driver, target?, self? })` 汇总各执行端的会话，标出哪些已在跟进，并隐藏调用者自己的对话会话。
+- `ctx.workers.adopt({ driver, target, session, goal })` 把会话挂成一个 Task 的 run：接管前的历史只作为基线
+  （一次性返回最后一条回复），之后的新回合照常进入轮询与通知；接管本身不向会话发送任何内容。
+- 主 Agent 用 `work_list(sessions: true)` 查看、`work_adopt` 接管，之后沿用 `work_send / work_read / work_stop`。
+  模型只看到不透明的会话 ID（`sess-…`），看不到原始 Session ID 和执行端地址。
+- 接管的会话同时仍是用户自己的会话：不向它推送记忆更新，也不走 `deliver` 的宿主评审，读到结果后直接转述。
+
+| 驱动 | 会话来源 | 说明 |
+|---|---|---|
+| `dsh` | 已配对宿主上的普通 Session | 排除子 Agent 会话和空白会话 |
+| `claude` | `~/.claude/projects/*/<sessionId>.jsonl`（`CLAUDE_CONFIG_DIR` 可改） | 只读转录；在原目录用 `--resume` 续做 |
+| `codex` | `~/.codex/sessions/**/rollout-*-<sessionId>.jsonl`（`CODEX_HOME` 可改） | 只读转录；用 `exec resume` 续做 |
+
+CLI 驱动的对话保存在 CLI 自己那边，本进程只保存事件流；因此宿主重启后，凭工作索引里的 Session ID
+就能继续同一个会话，事件序号从已观察到的位置接着编。
+
+宿主的工作通知（`formatWork`）里的 `work` 是 Task ID，与 `work_read / work_send / work_stop` 的入参一致。
+
+验证：`node --test tests/worker-sessions.test.mjs`（内存驱动、Claude、Codex 走同一条用例）；
+`DEEPSEEK_API_KEY=... node --test tests/adopt-real-dsh.test.mjs`（真实 DSH：用户自己开的会话被列出、接管、追加、观察和停止）。
+
 **3. 首批具体 Worker 驱动插件**
 - `dsh-plugin-worker-dsh`：替代原 `lib/remote.mjs`，适配本地或跨机器配对的官方 DSH 宿主（支持 Sessionful 会话创建、游标探测与断线恢复）。
 - `dsh-plugin-worker-claude`：通过 ACP 或 CLI 标准流把 Claude Code 封装为标准 Worker。

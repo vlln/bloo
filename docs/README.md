@@ -15,6 +15,7 @@
 | [HyperAgent 架构设计](hyperagent-architecture.md) | 目标架构提案 | 定义 Gateway 独立进程与基于 Cordis 的 HyperAgent / 多 Worker 插件契约；属演进蓝图，不代表已实现或已验收 |
 | [主 Client 设计与重构规划](client-design.md) | 目标设计与规范 | 定义主 Client（IM 主态 + 工作模式）的功能边界、Design Language、UX/微动效、线框原型与技术选型；属演进蓝图，不代表已实现或已验收 |
 | [Pet 具身表面设计](pet-embodiment.md) | 目标设计与契约 | 定义桌宠作为 `BodySurface` 接入 `gateway/` 的双层动作模型（自主基准态 + 有意 `body_cue`）及与主 Client 的联动边界 |
+| [用法原语](usage-primitives.md) | 实现契约与验证入口 | 笔记库、用法文件、触发器调度、文件断言四个原语，用法记录与内置的夜间清理、找值得自动化的事 |
 | [Worker 闭环记录](worker-loop-plan.md) | 阶段实现与隔离验收记录 | 记录 v0.7.0 轻量 Worker 闭环的实现位置与隔离测试范围 |
 | [项目 README](../README.md) | 产品入口与使用说明 | 能力描述需结合源码和验收证据 |
 | [桌面体验方案](../PRODUCT.md) | 局部交互设计 | 桌面是前台，不是整个系统；不做列表页不等于不做工作状态 |

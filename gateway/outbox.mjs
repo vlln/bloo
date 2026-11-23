@@ -2,6 +2,7 @@
 // source-route priority, fallback chain, and per-channel capability degradation.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DeliveryIndex } from './delivery-index.mjs'
 import {
   createOutboundEnvelope,
   degradeEnvelopeForChannel,
@@ -30,10 +31,12 @@ function resolveAdapter(candidateId, channelsMap) {
 export class GatewayOutbox {
   constructor({
     workspace = '',
+    storagePrefix = '',
     fallbackChain = DEFAULT_FALLBACK_CHAIN,
     quietFrom = 23,
     quietTo = 8,
     nowFn = () => new Date(),
+    maxRecords = 1000,
   } = {}) {
     this.workspace = workspace
     this.fallbackChain = Array.isArray(fallbackChain) && fallbackChain.length ? [...fallbackChain] : [...DEFAULT_FALLBACK_CHAIN]
@@ -41,45 +44,62 @@ export class GatewayOutbox {
     this.quietTo = quietTo
     this.nowFn = typeof nowFn === 'function' ? nowFn : () => new Date()
 
-    this.outboxPath = workspace ? join(workspace, 'outbox.jsonl') : ''
-    this.statePath = workspace ? join(workspace, '.outbox-state.json') : ''
+    this.outboxPath = workspace ? join(workspace, `${storagePrefix}outbox.jsonl`) : ''
+    this.statePath = workspace ? join(workspace, `.${storagePrefix}outbox-state.json`) : ''
+    this.legacyWorkspace = storagePrefix ? workspace : ''
 
     this.seq = 0
     this.deliveredIds = new Set()
     this.heldQueue = []
     this.records = []
+    this.maxRecords = Math.max(1, Math.trunc(maxRecords) || 1000)
+    this.recordLines = 0
+    if (workspace) mkdirSync(workspace, { recursive: true })
+    this.deliveryIndex = workspace ? new DeliveryIndex(join(workspace, `.${storagePrefix}delivery-index.sqlite`)) : null
     this.tail = Promise.resolve()
 
     this.#loadSync()
+    this.seq = Math.max(this.seq, this.deliveryIndex?.sequence() ?? 0)
+    if (this.records.length > this.maxRecords) this.#compactSync()
+    this.#trimIds()
   }
 
   #loadSync() {
     if (!this.workspace) return
-    if (this.outboxPath && existsSync(this.outboxPath)) {
+    const legacyPath = this.legacyWorkspace && !existsSync(this.outboxPath) ? join(this.legacyWorkspace, 'outbox.jsonl') : ''
+    const sourcePath = legacyPath || this.outboxPath
+    if (sourcePath && existsSync(sourcePath)) {
       try {
-        const raw = readFileSync(this.outboxPath, 'utf8')
+        const raw = readFileSync(sourcePath, 'utf8')
         for (const line of raw.split('\n')) {
           if (!line.trim()) continue
           const rec = JSON.parse(line)
+          if (rec.kind === 'say') continue
           this.records.push(rec)
+          this.recordLines++
           if (typeof rec.seq === 'number') this.seq = Math.max(this.seq, rec.seq)
-          if (typeof rec.id === 'string' && rec.id) this.deliveredIds.add(rec.id)
+          if (typeof rec.id === 'string' && rec.id) { this.deliveredIds.add(rec.id); this.deliveryIndex?.add(rec.id, rec.seq ?? 0) }
         }
-      } catch {
+      } catch (error) {
+        if (error.code?.startsWith('ERR_SQLITE')) throw error
         // Retain whatever records parsed cleanly.
       }
     }
-    if (this.statePath && existsSync(this.statePath)) {
+    if (legacyPath && this.records.length) writeFileSync(this.outboxPath, this.records.map((record) => JSON.stringify(record) + '\n').join(''))
+    const statePath = this.legacyWorkspace && !existsSync(this.statePath)
+      ? join(this.legacyWorkspace, '.outbox-state.json') : this.statePath
+    if (statePath && existsSync(statePath)) {
       try {
-        const state = JSON.parse(readFileSync(this.statePath, 'utf8'))
+        const state = JSON.parse(readFileSync(statePath, 'utf8'))
         if (typeof state.seq === 'number') this.seq = Math.max(this.seq, state.seq)
         for (const id of state.deliveredIds ?? []) {
-          if (typeof id === 'string' && id) this.deliveredIds.add(id)
+          if (typeof id === 'string' && id) { this.deliveredIds.add(id); this.deliveryIndex?.add(id) }
         }
         if (Array.isArray(state.heldQueue)) {
-          this.heldQueue = state.heldQueue.filter((e) => e && typeof e.id === 'string' && !this.deliveredIds.has(e.id))
+          this.heldQueue = state.heldQueue.filter((e) => e && typeof e.id === 'string' && !this.#delivered(e.id))
         }
-      } catch {
+      } catch (error) {
+        if (error.code?.startsWith('ERR_SQLITE')) throw error
         // Ignore corrupt outbox state cache.
       }
     }
@@ -100,10 +120,28 @@ export class GatewayOutbox {
 
   #appendRecordSync(record) {
     this.records.push(record)
+    if (this.records.length > this.maxRecords) this.records.shift()
     if (!this.workspace || !this.outboxPath) return
     mkdirSync(this.workspace, { recursive: true })
     appendFileSync(this.outboxPath, `${JSON.stringify(record)}\n`)
+    if (++this.recordLines >= this.maxRecords * 2) this.#compactSync()
   }
+
+  #delivered(id) { return this.deliveredIds.has(id) || this.deliveryIndex?.has(id) }
+
+  #trimIds() {
+    if (this.deliveryIndex) while (this.deliveredIds.size > this.maxRecords) this.deliveredIds.delete(this.deliveredIds.values().next().value)
+  }
+
+  #compactSync() {
+    this.records = this.records.slice(-this.maxRecords)
+    const tmp = `${this.outboxPath}.compact`
+    writeFileSync(tmp, this.records.map(record => `${JSON.stringify(record)}\n`).join(''))
+    renameSync(tmp, this.outboxPath)
+    this.recordLines = this.records.length
+  }
+
+  close() { this.deliveryIndex?.close() }
 
   #enqueue(fn) {
     const run = this.tail.then(fn)
@@ -122,7 +160,7 @@ export class GatewayOutbox {
   async deliver(rawEnvelope, channelsMap, options = {}) {
     const envelope = createOutboundEnvelope(rawEnvelope)
     return this.#enqueue(async () => {
-      if (this.deliveredIds.has(envelope.id)) {
+      if (this.#delivered(envelope.id)) {
         this.heldQueue = this.heldQueue.filter((item) => item.id !== envelope.id)
         return { delivered: false, deduplicated: true, id: envelope.id }
       }
@@ -159,6 +197,8 @@ export class GatewayOutbox {
           this.deliveredIds.add(envelope.id)
           this.heldQueue = this.heldQueue.filter((item) => item.id !== envelope.id)
           this.seq += 1
+          this.deliveryIndex?.add(envelope.id, this.seq)
+          this.#trimIds()
           const record = {
             seq: this.seq,
             id: envelope.id,

@@ -1,12 +1,17 @@
 // Standalone lightweight Gateway process: unified multi-channel/client ingress,
 // dual-path routing (Path A -> HyperAgent, Path B -> Worker bypass), Outbox & HTTP server.
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createDiscoveryBridge } from './bridges.mjs'
+import { createEvidenceProjector } from './evidence.mjs'
 import { registerDesktopChannels } from './adapters/client-desktop.mjs'
 import { createWebClientAdapter } from './adapters/client-web.mjs'
+import { createFeishuChannelAdapter } from './adapters/channel-feishu.mjs'
+import { createFeishuTransport } from './adapters/feishu-transport.mjs'
+import { createFeishuSetup } from './feishu-setup.mjs'
 import {
   createInboundEnvelope,
   createOutboundEnvelope,
@@ -60,10 +65,13 @@ function sendJson(res, status, payload) {
 }
 
 export function createGateway(options = {}) {
+  const workBridge = options.workBridge
+  const projectEvidence = createEvidenceProjector(workBridge)
   const outbox =
     options.outbox ??
     new GatewayOutbox({
       workspace: options.workspace || '',
+      storagePrefix: 'gateway-',
       fallbackChain: options.fallbackChain,
       quietFrom: options.quietFrom ?? 23,
       quietTo: options.quietTo ?? 8,
@@ -77,7 +85,15 @@ export function createGateway(options = {}) {
   const channels = new Map()
   const bodySurfaces = new Map()
   const subscribers = new Set()
-  const timeline = []
+  const desktopConnections = new Map()
+  const desktopPolls = new Map()
+  const now = () => Number(options.nowFn?.() ?? Date.now())
+  const desktopConnected = (id) => (desktopConnections.get(id) ?? 0) > 0
+    || (desktopPolls.has(id) && now() - desktopPolls.get(id) < 30_000)
+  const timeline = outbox.readAfter(0).items.slice(-200).map((record) => ({ kind: 'outbound', ...record }))
+  const replyCursorPath = options.workspace ? join(options.workspace, '.host-reply-cursor.json') : ''
+  let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
+  let replySync = null
   let lastBodyCue = null
   let currentPresence = {
     personaName: '鲸鱼娘',
@@ -134,6 +150,26 @@ export function createGateway(options = {}) {
       }
     }
     return result
+  }
+
+  function syncHostReplies() {
+    if (replySync) return replySync
+    if (!hyperAgent?.readReplies || !channels.has('web')) return Promise.resolve()
+    replySync = (async () => {
+      const page = await hyperAgent.readReplies(hostReplyCursor)
+      for (const entry of page.entries) {
+        if (!Number.isSafeInteger(entry.seq) || entry.seq <= hostReplyCursor || typeof entry.id !== 'string'
+          || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')
+        const result = await deliverAndEmit({ id: `host:${entry.id}`, sourceChannelId: 'web', form: 'line', urgency: 'now', text: entry.text })
+        if (!result.delivered && !result.deduplicated) break
+        hostReplyCursor = entry.seq
+        if (replyCursorPath) {
+          writeFileSync(`${replyCursorPath}.tmp`, JSON.stringify({ seq: hostReplyCursor }))
+          renameSync(`${replyCursorPath}.tmp`, replyCursorPath)
+        }
+      }
+    })().finally(() => { replySync = null })
+    return replySync
   }
 
   const gateway = {
@@ -491,12 +527,12 @@ export function createGateway(options = {}) {
             id,
             name: '桌宠身体',
             kind: 'pet',
-            status: 'online',
+            status: desktopConnected(id) ? 'online' : 'offline',
             detail: hasBody ? 'BodySurface 已挂载' : '桌面陪伴',
           }
         }
         if (id === 'desktop:panel') {
-          return { id, name: '桌面面板', kind: 'desktop', status: 'online', detail: '快速面板' }
+          return { id, name: '桌面面板', kind: 'desktop', status: desktopConnected(id) ? 'online' : 'offline', detail: '快速面板' }
         }
         if (id.startsWith('im:')) {
           return { id, name: id.slice(3).toUpperCase(), kind: 'im', status: 'online', detail: 'IM 通道' }
@@ -683,7 +719,7 @@ export function createGateway(options = {}) {
       return lastBodyCue
     },
 
-    startServer({ port = 0, host = '127.0.0.1', dataDir = '', secret = '', onWhaleImage, onWhaleRecent } = {}) {
+    startServer({ port = 0, host = '127.0.0.1', dataDir = '', secret = '', onWhaleImage, onWhaleRecent, feishuSetup } = {}) {
       const sseClients = new Set()
       const server = createServer((req, res) => {
         void (async () => {
@@ -698,6 +734,10 @@ export function createGateway(options = {}) {
             }
           }
 
+          if (req.method === 'GET' && ['/whale/talk/recent', '/whale/presence'].includes(url.pathname)) {
+            const id = url.searchParams.get('surfaceId') || 'desktop:pet'
+            if (id.startsWith('desktop:') && channels.has(id)) desktopPolls.set(id, now())
+          }
           if (req.method === 'GET' && url.pathname === '/whale/talk/recent' && typeof onWhaleRecent === 'function') {
             const handled = await onWhaleRecent(req, res, url)
             if (handled === true || res.writableEnded) return
@@ -719,6 +759,108 @@ export function createGateway(options = {}) {
             res.writeHead(204, { ...CORS_HEADERS, 'cache-control': 'no-store' })
             res.end()
             return
+          }
+
+          if (url.pathname === '/gateway/channels/feishu/setup') {
+            if (!secret || !feishuSetup) return sendJson(res, 503, { error: '此 Gateway 不支持网页配置飞书' })
+            const supplied = Buffer.from(String(req.headers.authorization || ''))
+            const expected = Buffer.from(`Bearer ${secret}`)
+            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+              return sendJson(res, 403, { error: '工作面板访问密钥无效' })
+            }
+            if (req.method === 'GET') return sendJson(res, 200, feishuSetup.status())
+            if (req.method !== 'POST') return sendJson(res, 405, { error: '无效的请求方法' })
+            const input = await readJsonBody(req, 2048).catch(() => null)
+            try {
+              if (input?.op === 'connect') return sendJson(res, 200, await feishuSetup.configure(input))
+              if (input?.op === 'scan') return sendJson(res, 202, feishuSetup.startScan(input))
+              if (input?.op === 'cancel_scan') return sendJson(res, 200, feishuSetup.cancelScan())
+              if (input?.op === 'reconnect') return sendJson(res, 200, await feishuSetup.reconnect())
+              if (input?.op === 'pair') return sendJson(res, 200, feishuSetup.pair())
+            } catch (error) {
+              return sendJson(res, error.statusCode ?? 502, {
+                error: error.statusCode ? error.message : '飞书操作失败，请重试',
+              })
+            }
+            return sendJson(res, 400, { error: '无效的飞书设置操作' })
+          }
+
+          if (['/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact'].includes(url.pathname)) {
+            if (!workBridge || !secret) return sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
+            const supplied = Buffer.from(String(req.headers.authorization || ''))
+            const expected = Buffer.from(`Bearer ${secret}`)
+            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            if (url.pathname.startsWith('/gateway/work/activity')) {
+              if (req.method !== 'GET') return sendJson(res, 405, { error: 'Invalid activity method' })
+              const taskId = url.searchParams.get('taskId')
+              const runId = url.searchParams.get('runId')
+              const after = Number(url.searchParams.get('after') ?? 0)
+              if (![taskId, runId].every((id) => typeof id === 'string' && /^[\w-]{1,160}$/.test(id)) || !Number.isSafeInteger(after) || after < 0) return sendJson(res, 400, { error: 'Invalid activity reference' })
+              if (!workBridge.activity) return sendJson(res, 503, { error: 'Activity host unavailable' })
+              if (url.pathname.endsWith('/artifact')) {
+                const index = url.searchParams.get('index')
+                if (!/^\d{1,2}$/.test(index ?? '')) return sendJson(res, 400, { error: 'Invalid artifact index' })
+                return sendJson(res, 200, await workBridge.activityArtifact(taskId, runId, index))
+              }
+              return sendJson(res, 200, await workBridge.activity(taskId, runId, after))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/work/settings') {
+              if (!workBridge.readSettings) return sendJson(res, 503, { ok: false, error: 'Work settings unavailable' })
+              return sendJson(res, 200, await workBridge.readSettings())
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/work/settings' && workBridge.changeSettings) {
+              return sendJson(res, 200, await workBridge.changeSettings(await readJsonBody(req, 64 * 1024)))
+            }
+            if (url.pathname === '/gateway/work/confirmations') {
+              if (req.method === 'GET' && workBridge.readConfirmations) return sendJson(res, 200, await workBridge.readConfirmations())
+              if (req.method === 'POST' && workBridge.decideConfirmation) {
+                return sendJson(res, 200, await workBridge.decideConfirmation(await readJsonBody(req, 64 * 1024)))
+              }
+              return sendJson(res, 503, { ok: false, error: 'Confirmations unavailable' })
+            }
+            if (url.pathname === '/gateway/work/usages') {
+              if (req.method === 'GET' && workBridge.readUsages) return sendJson(res, 200, await workBridge.readUsages())
+              if (req.method === 'POST' && workBridge.changeUsage) {
+                return sendJson(res, 200, await workBridge.changeUsage(await readJsonBody(req, 64 * 1024)))
+              }
+              return sendJson(res, 503, { ok: false, error: 'Usages unavailable' })
+            }
+            if (url.pathname === '/gateway/work/files') {
+              if (req.method === 'GET' && workBridge.readFiles) return sendJson(res, 200, await workBridge.readFiles())
+              if (req.method === 'POST' && workBridge.writeFile) {
+                return sendJson(res, 200, await workBridge.writeFile(await readJsonBody(req, 512 * 1024)))
+              }
+              return sendJson(res, 503, { ok: false, error: 'Files unavailable' })
+            }
+            if (url.pathname === '/gateway/work/memory') {
+              if (req.method === 'GET') return sendJson(res, 200, await workBridge.readMemory())
+              if (req.method === 'POST') return sendJson(res, 200, await workBridge.changeMemory(await readJsonBody(req, 64 * 1024)))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/work') {
+              const after = Number(url.searchParams.get('after') ?? 0)
+              if (!Number.isSafeInteger(after) || after < 0) {
+                return sendJson(res, 400, { ok: false, error: 'Invalid work cursor' })
+              }
+              return sendJson(res, 200, await projectEvidence(await workBridge.read(after)))
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/work/actions') {
+              const input = await readJsonBody(req, 64 * 1024)
+              if (!input || typeof input !== 'object' || Array.isArray(input)) {
+                return sendJson(res, 400, { ok: false, error: 'Invalid action body' })
+              }
+              const { taskId, cardId, actionId, comment } = input
+              return sendJson(res, 200, await workBridge.act({ taskId, cardId, actionId, comment }))
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/work/receipts') {
+              const input = await readJsonBody(req, 64 * 1024)
+              if (!Array.isArray(input?.receipts) || !input.receipts.length || input.receipts.length > 100) {
+                return sendJson(res, 400, { ok: false, error: 'Invalid delivery receipts' })
+              }
+              return sendJson(res, 200, await workBridge.receive(input.receipts))
+            }
+            return sendJson(res, 405, { ok: false, error: 'Invalid work method' })
           }
 
           if (req.method === 'GET' && url.pathname === '/gateway/health') {
@@ -820,6 +962,10 @@ export function createGateway(options = {}) {
           }
 
           if (req.method === 'GET' && url.pathname === '/gateway/stream') {
+            const channelId = url.searchParams.get('channelId') || 'web'
+            const desktop = channelId.startsWith('desktop:')
+            if (desktop && !channels.has(channelId) && !bodySurfaces.has(channelId)) return sendJson(res, 400, { error: 'Unknown desktop surface' })
+            if (desktop) desktopConnections.set(channelId, (desktopConnections.get(channelId) ?? 0) + 1)
             res.writeHead(200, {
               ...CORS_HEADERS,
               'content-type': 'text/event-stream; charset=utf-8',
@@ -863,7 +1009,15 @@ export function createGateway(options = {}) {
               if (!res.writableEnded) res.write(': keepalive\n\n')
             }, 15_000)
             keepalive.unref?.()
+            let closed = false
             const closeClient = () => {
+              if (closed) return
+              closed = true
+              if (desktop) {
+                const remaining = (desktopConnections.get(channelId) ?? 1) - 1
+                if (remaining) desktopConnections.set(channelId, remaining)
+                else desktopConnections.delete(channelId)
+              }
               clearInterval(keepalive)
               unsubscribe()
               sseClients.delete(closeClient)
@@ -946,13 +1100,18 @@ export function createGateway(options = {}) {
               // Non-fatal if discovery file cannot be written.
             }
           }
+          const replyTimer = setInterval(() => { void syncHostReplies().catch(() => {}) }, Math.max(10, options.replyPollMs ?? 1_000))
+          replyTimer.unref?.()
+          void syncHostReplies().catch(() => {})
           resolve({
             server,
             host,
             port: resolvedPort,
             url: origin,
-            close: () =>
-              new Promise((done) => {
+            close: async () => {
+              clearInterval(replyTimer)
+              await replySync?.catch(() => {})
+              return new Promise((done) => {
                 if (infoPath) {
                   try {
                     const current = JSON.parse(readFileSync(infoPath, 'utf8'))
@@ -964,9 +1123,10 @@ export function createGateway(options = {}) {
                 for (const closeClient of [...sseClients]) {
                   closeClient()
                 }
-                server.close(() => done())
+                server.close(() => { void outbox.tail.finally(() => { outbox.close?.(); done() }) })
                 server.closeAllConnections?.()
-              }),
+              })
+            },
           })
         })
       })
@@ -993,15 +1153,36 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     : null
   const gw = createGateway({
     workspace: dataDir,
-    ...(bridge ? { hyperAgent: bridge.hyperAgent, workerRouter: bridge.workerRouter } : {}),
+    ...(bridge ? { hyperAgent: bridge.hyperAgent, workerRouter: bridge.workerRouter, workBridge: bridge.work } : {}),
   })
   await registerDesktopChannels(gw)
   await gw.registerChannel(createWebClientAdapter({ id: 'web' }))
+  const appId = process.env.WHALE_FEISHU_APP_ID
+  const appSecret = process.env.WHALE_FEISHU_APP_SECRET
+  const groupIds = (process.env.WHALE_FEISHU_GROUP_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean)
+  const feishuSetup = !appId && !appSecret && dataDir && bridge && secret && ['127.0.0.1', '::1', 'localhost'].includes(host)
+    ? createFeishuSetup({ dataDir: join(dataDir, 'channels'), workBridge: bridge.work, registerChannel: gw.registerChannel, groupIds })
+    : undefined
+  let stopFeishu
+  if (appId || appSecret) {
+    if (!appId || !appSecret || !dataDir || !bridge || !/^cli_[a-f0-9]{16}$/i.test(appId)) {
+      throw new Error('Feishu requires valid WHALE_FEISHU_APP_ID, WHALE_FEISHU_APP_SECRET and --data-dir')
+    }
+    const transport = await createFeishuTransport({ appId, appSecret })
+    stopFeishu = await gw.registerChannel(createFeishuChannelAdapter({
+      appId, dataDir: join(dataDir, 'channels'), transport, workBridge: bridge.work,
+      projectEvidence: createEvidenceProjector(bridge.work),
+      pairCode: process.env.WHALE_FEISHU_PAIR_CODE,
+      groupIds,
+    }))
+  }
+  await feishuSetup?.restore()
   const started = await gw.startServer({
     port,
     host,
     dataDir,
     secret,
+    feishuSetup,
     ...(bridge
       ? {
           onWhaleRecent: async (_req, res, url) => {
@@ -1035,7 +1216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   })
   process.stdout.write(`${JSON.stringify({ ok: true, url: started.url, port: started.port })}\n`)
   const shutdown = () => {
-    void started.close().finally(() => process.exit(0))
+    void Promise.all([started.close(), stopFeishu?.(), feishuSetup?.stop()]).finally(() => process.exit(0))
   }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)

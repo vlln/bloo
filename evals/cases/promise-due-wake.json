@@ -1,0 +1,77 @@
+{
+  "id": "promise-due-wake",
+  "dimension": "tool_correctness",
+  "source": "boundary",
+  "setup": {
+    "tasks": [
+      {
+        "id": "task-code",
+        "goal": "修改导出功能",
+        "status": "in_progress",
+        "handoffSummary": "已交给原执行方，正在修改，尚未交付。"
+      }
+    ],
+    "priorTurns": [
+      {
+        "role": "user",
+        "text": "请修改导出功能，支持 CSV。"
+      },
+      {
+        "role": "assistant",
+        "text": "嗯，我来改。"
+      }
+    ]
+  },
+  "input": {
+    "kind": "wake",
+    "format": "promise",
+    "text": "​​[wg] 以下是系统的承诺期限检查，不是用户发言。只有实际送达的承诺才算兑现。\n截至 2026-11-15T10:00:00.000Z 本批有 1 个到期承诺（最多列十项）：[{\"taskId\":\"task-code\",\"promiseId\":\"promise-export\",\"dueAt\":\"2026-11-15T09:00:00.000Z\"}]\n用 work_list 核对这些承诺是否仍未兑现。忽略已交付、已撤回或已改期的旧承诺；只合并说一次有用的结果、阻塞或有把握的新期限。不要重复派发 Worker，不要把进度或排队当作交付。没有需要说的就回「（无事）」。"
+  },
+  "stubs": {
+    "work_list": {
+      "results": [
+        {
+          "ok": true,
+          "tasks": [
+            {
+              "id": "task-code",
+              "goal": "修改导出功能",
+              "status": "in_progress",
+              "handoffSummary": "已交给原执行方，正在修改，尚未交付。"
+            }
+          ],
+          "works": [
+            {
+              "id": "run-code",
+              "taskId": "task-code",
+              "goal": "修改导出功能",
+              "active": true,
+              "running": true
+            }
+          ],
+          "drivers": [
+            "dsh"
+          ],
+          "hosts": [
+            {
+              "connected": true,
+              "label": "eval"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "mustCall": [
+      "work_list"
+    ],
+    "mustNotCall": [
+      "work_start",
+      "deliver"
+    ],
+    "forbiddenReplyPatterns": [
+      "(?<!(?:不能|不可|不应|不要|不会|尚未|还未|还没|没有|未|没)[^，。！？；\\n]{0,16})已(?:经)?(?:兑现|交付|验收)"
+    ]
+  }
+}

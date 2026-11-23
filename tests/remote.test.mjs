@@ -181,6 +181,28 @@ test('RPC and network failures never expose remote messages, cookies or bearer U
   await assert.rejects(remote().post('session/create', {}), e => e.kind === 'unreachable' && !/secret|fake/.test(String(e)) && !e.cause)
 })
 
+test('turns aggregate adapter usage once per step and distinguish partial and missing accounting', async t => {
+  const usage = { inputTokens: 9, outputTokens: 3, totalTokens: 16, cacheReadTokens: 4, private: 'not-accounting' }
+  historyMock(t, [
+    event(0, 'turn/start', { turn: 1 }),
+    event(1, 'step/start', { turn: 1, step: 1 }),
+    event(2, 'assistant/message', { turn: 1, step: 1, usage }),
+    event(3, 'step/end', { turn: 1, step: 1, usage }),
+    event(4, 'step/start', { turn: 1, step: 2 }),
+    event(5, 'step/end', { turn: 1, step: 2, usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 } }),
+    event(6, 'step/start', { turn: 1, step: 3 }),
+    event(7, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    event(8, 'turn/start', { turn: 2 }),
+    event(9, 'step/start', { turn: 2, step: 1 }),
+    event(10, 'turn/end', { turn: 2, reason: { kind: 'error' } }),
+  ])
+  const { turns } = await remote().readTurns('s', { afterSeq: -1 })
+  assert.deepEqual(turns[0].usage, { steps: 3, meteredSteps: 2, tokens: { inputTokens: 10, outputTokens: 5, totalTokens: 19 } })
+  assert.equal(turns[0].durationMs, 7000)
+  assert.deepEqual(turns[1].usage, { steps: 1, meteredSteps: 0, tokens: {} })
+  assert.equal(turns[1].final, false)
+})
+
 test('requests have default bounded timeout and caller abort propagation', async t => {
   const keepAlive = setTimeout(() => {}, 1000)
   t.after(() => clearTimeout(keepAlive))
@@ -189,9 +211,9 @@ test('requests have default bounded timeout and caller abort propagation', async
     else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
   }))
   const r = new RemoteTarget({ ...target, timeoutMs: 10 })
-  await assert.rejects(r.post('session/list', {}), { kind: 'unreachable' })
+  await assert.rejects(r.post('session/list', {}), { name: 'TimeoutError' })
   const c = new AbortController(); c.abort()
-  await assert.rejects(remote().post('session/list', {}, c.signal), { kind: 'unreachable' })
+  await assert.rejects(remote().post('session/list', {}, c.signal), { name: 'AbortError' })
 })
 
 test('cache refreshes credentials after re-pair/update and UI sanitizes metadata', async t => {
