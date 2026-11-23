@@ -210,7 +210,7 @@ export function MessageStream({
   }
 
   const metaRow = (msg: ChatMessage, copyText?: string) => (
-    <div className="mt-1 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
+    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
       {msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
       {copyText && (
         <button
@@ -326,11 +326,12 @@ export function MessageStream({
         id={`msg-${msg.id}`}
         className="relative flex flex-col gap-2.5 animate-fade-up px-4 py-3"
       >
-        {/* 卡片动作按钮放在卡片外侧右上（贴顶），不进卡片内容流；
-            打回/回答需要意见时输入框仍留在卡片内底部。 */}
-        {actionBlock?.actions && actionBlock.actions.length > 0 && !msg.resolvedLabel && (
+        {/* 卡片外侧右边缘的悬浮轨：上排时间/复制/引用，下面动作按钮，
+            都不进卡片内容流；打回/回答的意见输入框仍留在卡片内底部。 */}
+        {((actionBlock?.actions && actionBlock.actions.length > 0 && !msg.resolvedLabel) || bodyText) && (
           <div className="absolute right-0 top-2 z-10 flex translate-x-[calc(100%+8px)] flex-col items-start gap-1.5">
-            {actionBlock.actions.map((act) => {
+            {bodyText && metaRow(msg, bodyText)}
+            {actionBlock?.actions && !msg.resolvedLabel && actionBlock.actions.map((act) => {
               const needsComment = act.id === commentAction
               return (
                 <Button
@@ -476,8 +477,6 @@ export function MessageStream({
             )}
           </div>
         )}
-        {/* 时间/复制/引用浮在卡片内侧右上角，不占内容流高度。 */}
-        {bodyText && <div className="absolute right-3 top-2">{metaRow(msg, bodyText)}</div>}
       </div>
     )
   }
