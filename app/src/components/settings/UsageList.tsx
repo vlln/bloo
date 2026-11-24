@@ -61,7 +61,7 @@ export function UsageRows({ usages, busy = null, failure = null, onChange, local
   const [choosing, setChoosing] = React.useState<string | null>(null)
   const words = usageMessages[locale]
   return (
-    <ul className="space-y-1.5">
+    <ul className="divide-y divide-[var(--border-hairline)]">
       {usages.map((usage) => {
         const name = usage.name || usage.id
         const state = usageState(usage)
@@ -79,7 +79,7 @@ export function UsageRows({ usages, busy = null, failure = null, onChange, local
         const Source = builtIn ? Package : PencilLine
         const When = usage.trigger?.schedule ? Clock : Zap
         return (
-          <li key={usage.id} data-usage={usage.id} className="list-row-surface rounded-[14px] p-3 text-xs break-words">
+          <li key={usage.id} data-usage={usage.id} className="px-3.5 py-2.5 text-xs break-words">
             <div className="flex items-start gap-2.5">
               <div className="min-w-0 flex-1 space-y-1.5">
                 <strong className="block text-[13px] font-medium leading-snug text-[var(--text-primary)]">{name}</strong>

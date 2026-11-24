@@ -41,6 +41,7 @@ import {
   type ReplyRef,
 } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
+import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
   const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
@@ -103,6 +104,7 @@ export function App() {
     if (saved === 'light') return false
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
   })
+  const [palette, setPalette] = React.useState<ThemePalette>(() => readThemePalette())
   const [dnd, setDnd] = React.useState(false)
   const [workMode, setWorkMode] = React.useState(false)
   const [drawerWidth, setDrawerWidth] = React.useState(380)
@@ -144,6 +146,10 @@ export function App() {
     document.documentElement.classList.toggle('dark', dark)
     window.localStorage.setItem('whale.theme', dark ? 'dark' : 'light')
   }, [dark])
+
+  React.useEffect(() => {
+    applyThemePalette(palette)
+  }, [palette])
 
   const pushToast = React.useCallback((label: string, onUndo?: () => void) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
@@ -763,9 +769,13 @@ export function App() {
             tasks={liveTasks}
             workError={workError}
             hostSettings={workSettings}
-            hostStatus={!connected ? 'Gateway 未连接' : !workKey() ? '请在「通道 → 密钥」设置访问密钥'
+            hostStatus={!connected ? 'Gateway 未连接' : !workKey() ? '请在「内部 → 访问密钥」设置访问密钥'
               : settingsStatus || (!workSettings ? '正在读取宿主设置…' : null)}
             usageStatus={!connected ? 'Gateway 未连接' : workError || (!workLoaded ? '正在读取工单统计…' : null)}
+            dark={dark}
+            onToggleDark={() => setDark((value) => !value)}
+            palette={palette}
+            onSelectPalette={setPalette}
             onSetWorkKey={(key) => {
               saveWorkKey(key)
               setWorkLoaded(false)

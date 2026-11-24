@@ -29,6 +29,7 @@ import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { handleTriggerHttp } from './plugins/triggers/index.mjs'
 import { handleUsageHttp } from './plugins/usages/index.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
+import { parseQuoteReplies } from './protocol/quote-reply.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
 import { resolveWorkerTarget } from './lib/worker-tools.mjs'
 import { connectionsPageHtml } from './lib/connections-page.mjs'
@@ -445,7 +446,7 @@ export function startLife(ctx, config) {
     outboxReady = true
   })()
 
-  async function appendOutbox(text, session, source, id) {
+  async function appendOutbox(text, session, source, id, replyTo) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
     const envelope = {
       id: id ?? `ut_${randomUUID()}`,
@@ -457,6 +458,7 @@ export function startLife(ctx, config) {
       source: source || '',
       audience: 'owner',
       refs: [],
+      ...(replyTo ? { replyTo } : {}),
     }
     try {
       await appendJournal(outboxPath, envelope)
@@ -1074,7 +1076,9 @@ export function startLife(ctx, config) {
       await appendMemory(day, `- ${time} （无事）`)
       return
     }
-    await appendMemory(day, `- ${time} 她说：${text}`)
+    const segments = parseQuoteReplies(text)
+    const cleanText = segments.map((s) => s.text).join('\n') || text
+    await appendMemory(day, `- ${time} 她说：${cleanText}`)
     dayState.said += 1
     void writeState()
     if (await mutedToday()) return
@@ -1084,7 +1088,14 @@ export function startLife(ctx, config) {
         ? lastCheck.headline
         : ''
     const id = createHash('sha256').update(`${sessionId}\u0000${event.data?.message?.id ?? event.seq}`).digest('hex')
-    return appendOutbox(text, sessionId, source, `ut_${id}`)
+    if (segments.length <= 1) {
+      return appendOutbox(segments[0]?.text ?? cleanText, sessionId, source, `ut_${id}`, segments[0]?.replyTo)
+    }
+    let last = null
+    for (let i = 0; i < segments.length; i += 1) {
+      last = await appendOutbox(segments[i].text, sessionId, source, `ut_${id}_${i}`, segments[i].replyTo)
+    }
+    return last
   }
 
   const presetOf = (agent) => {

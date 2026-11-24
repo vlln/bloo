@@ -398,7 +398,9 @@ async function fetchWork<T>(path: string, init: RequestInit = {}, showServerErro
     }
     throw Object.assign(new Error(res.status === 409 ? '卡片已失效或已处理，请查看最新任务'
       : res.status === 403 ? '工作面板访问密钥无效'
-      : res.status === 400 ? '操作无效，请检查修改意见或答复' : '工作服务暂不可用'), { status: res.status })
+      : res.status === 400 ? '操作无效，请检查修改意见或答复'
+      : res.status === 502 ? '后台宿主未连接（dsh 未响应）'
+      : res.status === 503 ? '后台服务正在启动…' : '工作服务暂不可用'), { status: res.status })
   }
   return res.json()
 }

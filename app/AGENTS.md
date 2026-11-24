@@ -26,6 +26,18 @@
 - Tailwind v4（`@import "tailwindcss"`）只做布局与间距；类合并走 `lib/utils.ts` 的
   `cn()`（clsx + tailwind-merge），不手拼字符串。
 
+## 界面规范与未指定约定（macOS HIG）
+
+- 文档未显式规定的 UI 细节（间距、对齐、控件排布、交互反馈）一律遵循 **macOS UI 规范**（Apple HIG / macOS 系统设置）。
+- 设置页（`components/settings/`）统一采用「外置标题 + 分组卡片」排版原语（`SettingsLayout.tsx`）：
+  - `SettingsGroup`：卡片外置不可折叠的静音标题 + 单个 `list-row-surface rounded-[14px] overflow-hidden divide-y divide-[var(--border-hairline)]` 卡片容器；不在组内拆成多张零散小卡片。
+  - `SettingsRow`：标准横向行（左：标题 + 可选简短说明；右：开关、下拉、状态或操作）。
+  - `SettingsDisclosureRow`：只有单项内容较多（多步配置、详细元信息）时，在卡片内部提供可折叠行（如 `> 展开`），不把外层分组标题做成折叠。
+- 用户提示统一收口为 **3 个不重叠的出口**，禁止新增第 4 种临时报错横幅：
+  1. **持久状态条（`components/ui/status-banner.tsx`）**：仅用于连接/环境级持久状态（断连、宿主未响应、启动中、缺密钥）；同一视图/抽屉层级最多顶部出现 **1 条**，禁止在子分组或子卡片内重复渲染。
+  2. **瞬时反馈（`Toast`）**：仅用于单次动作的即时结果（已复制、已保存、发送失败），自动消失、不占布局。
+  3. **表单校验（Inline `role="alert"`）**：仅用于特定表单的输入校验或提交报错，紧贴该表单下方显示。
+
 ## 组件分层
 
 - `components/ui/`：无业务原语（badge / button / skeleton / switch / toast），

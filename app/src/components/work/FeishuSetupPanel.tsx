@@ -1,6 +1,7 @@
 import * as React from 'react'
+import QRCode from 'qrcode'
 import { Button } from '@/components/ui/button'
-import { fetchFeishuSetup, updateFeishuSetup, workKey, type FeishuSetupStatus } from '@/lib/gateway'
+import { fetchFeishuSetup, openExternalTarget, updateFeishuSetup, workKey, type FeishuSetupStatus } from '@/lib/gateway'
 
 const field = 'min-w-0 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2 py-1.5 text-sm'
 const scanLabel: Record<FeishuSetupStatus['scan']['phase'], string> = {
@@ -21,26 +22,46 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
   const [key, setKey] = React.useState(workKey)
   const [code, setCode] = React.useState('')
   const [copied, setCopied] = React.useState(false)
+  const [qrDataUrl, setQrDataUrl] = React.useState('')
+  const [linkCopied, setLinkCopied] = React.useState(false)
+
+  const scanUrl = state?.scan.url ?? ''
+  const scanPhase = state?.scan.phase
+
+  React.useEffect(() => {
+    if (!scanUrl) {
+      setQrDataUrl('')
+      setLinkCopied(false)
+      return
+    }
+    let cancelled = false
+    void QRCode.toDataURL(scanUrl, { width: 168, margin: 1 })
+      .then((url) => { if (!cancelled) setQrDataUrl(url) })
+      .catch(() => { if (!cancelled) setQrDataUrl('') })
+    return () => { cancelled = true }
+  }, [scanUrl])
 
   React.useEffect(() => {
     if (!key) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     async function refresh() {
+      let delay = 2_000
       try {
         const next = await fetchFeishuSetup(controller.signal)
         if (controller.signal.aborted) return
         setState(next)
         setLoadError('')
         if (next.messageReceived) setCode('')
+        if (next.scan.phase === 'starting') delay = 500
       } catch (err) {
         if (!controller.signal.aborted) setLoadError((err as Error).message)
       }
-      if (!controller.signal.aborted) timer = setTimeout(refresh, 2_000)
+      if (!controller.signal.aborted) timer = setTimeout(refresh, delay)
     }
     void refresh()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [key])
+  }, [key, scanPhase === 'starting'])
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -53,7 +74,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
   const startScan = (mode: 'create' | 'existing', appId?: string) =>
     void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'scan', mode, appId })))
   return (
-    <section className="list-row-surface rounded-[12px] p-3 space-y-3 text-[12px] leading-relaxed" aria-label="飞书连接">
+    <section className="px-3.5 py-3 space-y-3 text-[12px] leading-relaxed" aria-label="飞书连接">
       <h3 className="text-[13px] font-medium">飞书连接</h3>
       {(!key || loadError === '工作面板访问密钥无效') ? (
         <form className="flex gap-2" onSubmit={(event) => {
@@ -77,10 +98,39 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
             {state.scan.phase !== 'idle' && <p role="status">{scanLabel[state.scan.phase]}</p>}
             {state.scan.error && <p role="alert" className="text-[var(--status-danger)]">{state.scan.error}</p>}
             {state.scan.url && (
-              <p>
-                <a href={state.scan.url} target="_blank" rel="noopener noreferrer" className="font-medium underline">前往飞书确认授权</a>
-                {state.scan.expiresAt && <> · {new Date(state.scan.expiresAt).toLocaleTimeString()} 过期</>}
-              </p>
+              <div className="mt-2 space-y-2">
+                {qrDataUrl && (
+                  <img
+                    src={qrDataUrl}
+                    alt="飞书授权二维码"
+                    className="h-36 w-36 rounded-lg border border-[var(--border-hairline)] bg-white p-1.5"
+                  />
+                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void openExternalTarget(state.scan.url!)}
+                  >
+                    前往飞书确认授权
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void act(async () => {
+                      await navigator.clipboard.writeText(state.scan.url!)
+                      setLinkCopied(true)
+                    })}
+                  >
+                    {linkCopied ? '已复制链接' : '复制授权链接'}
+                  </Button>
+                </div>
+                {state.scan.expiresAt && (
+                  <p className="text-[var(--text-secondary)]">
+                    用飞书扫码或打开链接确认，{new Date(state.scan.expiresAt).toLocaleTimeString()} 过期
+                  </p>
+                )}
+              </div>
             )}
             {scanActive && state.scan.phase !== 'saving' && (
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(async () =>

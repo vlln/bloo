@@ -43,12 +43,13 @@ test('the three top views are always there, and each view shows its sections', (
     assert.match(html, /通道[\s\S]*能力[\s\S]*内部|Channels[\s\S]*Capabilities[\s\S]*Internal/)
   }
   const channels = render('channels')
-  assert.match(channels, /aria-label="渠道"[\s\S]*aria-label="飞书连接"/)
-  assert.match(channels, /aria-label="密钥"/)
+  assert.match(channels, /aria-label="IM 渠道"[\s\S]*aria-label="飞书连接"/)
+  assert.match(channels, /aria-label="表达表面"/)
+  assert.doesNotMatch(channels, /aria-label="访问密钥"/)
   assert.doesNotMatch(render('capabilities'), /aria-label="飞书连接"/)
   const internal = render('internal')
   assert.match(internal, /aria-label="记忆"[\s\S]*事实[\s\S]*夜间整理/)
-  assert.match(internal, /aria-label="用量限制"[\s\S]*aria-label="统计"/)
+  assert.match(internal, /aria-label="用量限制"[\s\S]*aria-label="统计"[\s\S]*aria-label="访问密钥"/)
 })
 
 test('the dead desktop panel channel and this client itself never show in the surface list', () => {
@@ -72,7 +73,7 @@ test('the dead desktop panel channel and this client itself never show in the su
 test('tools display Worker and extension entries, usages sit on the same view, and limits are not guessed', () => {
   const capabilities = render('capabilities')
   assert.match(capabilities, /Paired demos[\s\S]*Demo Worker[\s\S]*Demo skill[\s\S]*Docs MCP/)
-  assert.match(capabilities, /aria-label="DSH 配对"[\s\S]*已配对宿主[\s\S]*Paired demos/)
+  assert.match(capabilities, /aria-label="Worker 与宿主"[\s\S]*已配对宿主[\s\S]*Paired demos/)
   assert.doesNotMatch(capabilities, /private-bearer|example\.test/)
   // Triggers wait for the usage list before they may appear, even though the host knows them.
   assert.doesNotMatch(capabilities, /ci\.failed|nightly/)
@@ -99,7 +100,7 @@ test('saved work keys remain masked and clearing the key removes the stored entr
   try {
     gateway.saveWorkKey(' stored-test-secret ')
     assert.equal(gateway.workKey(), 'stored-test-secret')
-    const html = render('channels')
+    const html = render('internal')
     assert.match(html, /本标签页已保存，不回显[\s\S]*type="password"/)
     assert.doesNotMatch(html, /stored-test-secret|authorization|href=/)
     gateway.saveWorkKey('')

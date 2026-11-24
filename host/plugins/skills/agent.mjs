@@ -17,7 +17,7 @@ function origin(execution) {
 function told(skill) {
   const live = ['trial', 'active'].includes(skill.status) && !skill.draft
   return { skill, inEffect: live, next: live
-    ? `第 ${skill.version} 版已经生效。在这次回复里告诉他：你写了什么用法、什么时候会用；他可以在「设置 → 定时任务」里一键撤回或停用。`
+    ? `第 ${skill.version} 版已经生效。在这次回复里告诉他：你写了什么用法、什么时候会用；他可以在「设置 → 能力 → 用法」里一键撤回或停用。`
     : skill.status === 'disabled' ? '这份用法是停用状态，新版本已存好但不会运行；要用得他重新打开。'
       : '只存了草案，还没生效；要生效就 activate。' }
 }
@@ -34,7 +34,7 @@ export function registerSkillTool(ctx, skills) {
   }
   return ctx.tools.register(defineTool({
     name: 'skill',
-    description: '管理你自己的用法（一份带版本的做法文件）。他交代“以后遇到某类情况都怎么做”时用 write 落成用法。write 每次产生新版本，写完马上生效（试用），不用等任何验证；宿主只检查字段齐全、没有密钥。生效后必须在这次回复里告诉他：你写了或改了哪份用法、什么时候会用、怎么做，以及他可以在「设置 → 定时任务」里一键撤回或停用。rollback 退回以前生效过的版本，disable 停用。',
+    description: '管理你自己的用法（一份带版本的办事流程文件）。只在他交代“以后遇到某类事情按什么流程处理/写到哪里/什么时候自动执行”时用 write 落成用法；语气风格、称呼、表达习惯等对话偏好属于人设或记忆，不要用 skill write。write 每次产生新版本，写完马上生效（试用），不用等任何验证；宿主只检查字段齐全、没有密钥。生效后必须在这次回复里告诉他：你写了或改了哪份用法、什么时候会用、怎么做，以及他可以在「设置 → 能力 → 用法」里一键撤回或停用。rollback 退回以前生效过的版本，disable 停用。',
     parameters: {
       action: { type: 'string', enum: Object.keys(actions), required: true },
       id: str('用法 id：小写字母、数字、连字符，例如 idea-filing；list 之外都要填'),

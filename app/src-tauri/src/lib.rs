@@ -1587,9 +1587,15 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(|handle, event| match event {
+        RunEvent::Exit => {
             terminate_children(handle.state::<ManagedGateway>().inner());
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            // 桌宠窗口常驻可见，不能只看 has_visible_windows；点 Dock 图标一律唤醒主聊天窗口。
+            let _ = focus_main_window(handle.clone());
+        }
+        _ => {}
     });
 }

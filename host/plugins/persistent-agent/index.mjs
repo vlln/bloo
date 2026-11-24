@@ -7,6 +7,7 @@ import { join, dirname, basename } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { TASK_STATUS, isStalled, needsAttention, workReviewFeedback } from '../../protocol/task.mjs'
 import { createInboundEnvelope, createOutboundEnvelope, extractInboundText } from '../../protocol/envelope.mjs'
+import { QUOTE_REPLY_HINT, withInboundQuoteContext } from '../../protocol/quote-reply.mjs'
 import { appendJournal, compactJournal, writeRecoveryState } from '../../protocol/durable-log.mjs'
 
 function canonicalPath(path) {
@@ -287,9 +288,10 @@ export class PersistentAgentService {
         ...(cards.length ? { pendingForHim: cards.map((card) => ({ kind: card.kind, text: card.text })) } : {}),
       })
     }).join('\n') || '（没有未完成的事）'
-    return this.memory?.renderBootstrap
+    const base = this.memory?.renderBootstrap
       ? this.memory.renderBootstrap({ taskSnapshot, compactTaskSnapshot })
       : `# 现在开着的事\n${taskSnapshot}`
+    return `${base}\n\n${QUOTE_REPLY_HINT}`
   }
 
   async buildBootstrapAsync() {
@@ -433,7 +435,7 @@ export class PersistentAgentService {
             sessionId: this.roomSessionId,
             requestId: envelope.id,
             mode,
-            content: envelope.content,
+            content: withInboundQuoteContext(envelope.content, envelope),
           },
           new AbortController().signal,
         )

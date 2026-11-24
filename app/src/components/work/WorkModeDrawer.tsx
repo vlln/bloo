@@ -16,7 +16,9 @@ import { describeChecks } from './finished-text'
 import { SettingsPanel, type SettingsPage } from '@/components/settings/SettingsPanel'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { StatusBanner } from '@/components/ui/status-banner'
 import { useImeGuard } from '@/lib/ime'
+import { type ThemePalette } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 function EmptyState({
@@ -106,6 +108,10 @@ interface WorkModeDrawerProps {
   onAcceptTask: (taskId: string, cardId: string, actionId: string, comment?: string) => void
   onOpenArtifact: (pathOrUrl: string) => void
   memoryRefresh: number
+  dark?: boolean
+  onToggleDark?: () => void
+  palette?: ThemePalette
+  onSelectPalette?: (palette: ThemePalette) => void
 }
 
 const STATUS_DOT: Record<string, string> = {
@@ -148,6 +154,10 @@ export function WorkModeDrawer({
   onAcceptTask,
   onOpenArtifact,
   memoryRefresh,
+  dark,
+  onToggleDark,
+  palette,
+  onSelectPalette,
 }: WorkModeDrawerProps) {
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(null)
   const [commentTaskId, setCommentTaskId] = React.useState<string | null>(null)
@@ -334,26 +344,33 @@ export function WorkModeDrawer({
         {tab === 'tasks' ? (
               <div className="space-y-2.5">
                 {workError && (
-                  <form className="list-row-surface rounded-[14px] p-3 space-y-2" onSubmit={(event) => {
-                    event.preventDefault()
-                    if (!workKeyDraft.trim()) return
-                    onSetWorkKey(workKeyDraft)
-                    setWorkKeyDraft('')
-                  }}>
-                    <div role="status" className="text-[12px] text-[var(--text-secondary)]">{workError}</div>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="password"
-                        aria-label="工作面板访问密钥"
-                        placeholder="Gateway 密钥"
-                        autoComplete="off"
-                        className="min-w-0 flex-1 h-8 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 text-[12px] outline-none focus:border-[var(--accent-primary)]"
-                        value={workKeyDraft}
-                        onChange={(event) => setWorkKeyDraft(event.target.value)}
-                      />
-                      <Button type="submit" variant="primary" disabled={!workKeyDraft.trim()}>连接</Button>
-                    </div>
-                  </form>
+                  workError.includes('密钥') ? (
+                    <form className="list-row-surface rounded-[14px] p-3 space-y-2" onSubmit={(event) => {
+                      event.preventDefault()
+                      if (!workKeyDraft.trim()) return
+                      onSetWorkKey(workKeyDraft)
+                      setWorkKeyDraft('')
+                    }}>
+                      <div role="status" className="text-[12px] text-[var(--text-secondary)]">{workError}</div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="password"
+                          aria-label="工作面板访问密钥"
+                          placeholder="Gateway 密钥"
+                          autoComplete="off"
+                          className="min-w-0 flex-1 h-8 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 text-[12px] outline-none focus:border-[var(--accent-primary)]"
+                          value={workKeyDraft}
+                          onChange={(event) => setWorkKeyDraft(event.target.value)}
+                        />
+                        <Button type="submit" variant="primary" disabled={!workKeyDraft.trim()}>连接</Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <StatusBanner
+                      message={workError}
+                      action={<Button size="sm" variant="ghost" onClick={onRefresh}>重试</Button>}
+                    />
+                  )
                 )}
                 {tasks.length === 0 ? !workError && (
                   <EmptyState
@@ -371,7 +388,8 @@ export function WorkModeDrawer({
         ) : open && (
           <SettingsPanel page={tab} navigate={onTabChange} state={state} tasks={tasks}
             hostSettings={hostSettings} hostStatus={hostStatus} usageStatus={usageStatus} highlightedItemId={highlightedItemId}
-            memoryRefresh={memoryRefresh} locate={onLocateTask} onSetWorkKey={onSetWorkKey} />
+            memoryRefresh={memoryRefresh} locate={onLocateTask} onSetWorkKey={onSetWorkKey}
+            dark={dark} onToggleDark={onToggleDark} palette={palette} onSelectPalette={onSelectPalette} />
         )}
       </div>
     </div>

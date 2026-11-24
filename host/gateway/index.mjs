@@ -18,6 +18,7 @@ import {
   extractInboundText,
   normalizeChannelCapabilities,
 } from '../protocol/envelope.mjs'
+import { parseQuoteReplies } from '../protocol/quote-reply.mjs'
 import { GatewayOutbox } from './outbox.mjs'
 
 function readJsonBody(req, limitBytes = 2 * 1024 * 1024) {
@@ -164,7 +165,14 @@ export function createGateway(options = {}) {
       for (const entry of page.entries) {
         if (!Number.isSafeInteger(entry.seq) || entry.seq <= hostReplyCursor || typeof entry.id !== 'string'
           || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')
-        const result = await deliverAndEmit({ id: `host:${entry.id}`, sourceChannelId: 'web', form: 'line', urgency: 'now', text: entry.text })
+        const result = await deliverAndEmit({
+          id: `host:${entry.id}`,
+          sourceChannelId: 'web',
+          form: 'line',
+          urgency: 'now',
+          text: entry.text,
+          ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
+        })
         if (!result.delivered && !result.deduplicated) break
         hostReplyCursor = entry.seq
         if (replyCursorPath) {
@@ -302,17 +310,29 @@ export function createGateway(options = {}) {
       }
 
       const inboundText = extractInboundText(envelope)
-      if (inboundText && envelope.triggerType === 'message' && !envelope.replyTo) {
+      const isCardActionReply = Boolean(envelope.replyTo?.actionId || envelope.replyTo?.taskId)
+      let forwardEnvelope = envelope
+      if (envelope.replyTo?.envelopeId && !envelope.replyTo.excerpt) {
+        const quoted = timeline.find(
+          (item) => item.id === envelope.replyTo.envelopeId || item.id === `host:${envelope.replyTo.envelopeId}`,
+        )
+        const excerpt = typeof quoted?.text === 'string' ? quoted.text.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+        if (excerpt) {
+          forwardEnvelope = { ...envelope, replyTo: { ...envelope.replyTo, excerpt } }
+        }
+      }
+      if (inboundText && envelope.triggerType === 'message' && !isCardActionReply) {
         timeline.push({
           kind: 'inbound',
           id: envelope.id,
           text: inboundText,
           at: envelope.receivedAt,
+          ...(envelope.replyTo ? { replyTo: envelope.replyTo } : {}),
         })
         if (timeline.length > 200) timeline.shift()
       }
 
-      const reply = await hyperAgent.submitInput(envelope)
+      const reply = await hyperAgent.submitInput(forwardEnvelope)
       let delivery = null
       const hasReplyContent =
         typeof reply === 'string'
@@ -321,24 +341,42 @@ export function createGateway(options = {}) {
       if (hasReplyContent) {
         // A direct reply to a user inbound always carries the inbound envelope id so the
         // client can bind the answer to its locally tracked message.
-        const replyTo = { envelopeId: envelope.id }
-        const outbound =
-          typeof reply === 'string'
-            ? createOutboundEnvelope({
-                sourceChannelId: envelope.channelId,
-                form: 'line',
-                urgency: 'now',
-                text: reply,
-                replyTo,
-              })
-            : createOutboundEnvelope({
-                sourceChannelId: envelope.channelId,
-                form: reply.form || 'line',
-                urgency: reply.urgency || 'now',
-                ...reply,
-                replyTo: reply.replyTo || replyTo,
-              })
-        delivery = await deliverAndEmit(outbound)
+        const defaultReplyTo = { envelopeId: envelope.id }
+        const rawText = typeof reply === 'string' ? reply : reply.text
+        const segments = typeof rawText === 'string' && !reply?.replyTo && !Array.isArray(reply?.blocks)
+          ? parseQuoteReplies(rawText)
+          : null
+        if (segments && segments.length > 0) {
+          for (const seg of segments) {
+            const outbound = createOutboundEnvelope({
+              sourceChannelId: envelope.channelId,
+              form: (typeof reply === 'object' && reply?.form) || 'line',
+              urgency: (typeof reply === 'object' && reply?.urgency) || 'now',
+              ...(typeof reply === 'object' && reply ? reply : {}),
+              text: seg.text,
+              replyTo: seg.replyTo || defaultReplyTo,
+            })
+            delivery = await deliverAndEmit(outbound)
+          }
+        } else {
+          const outbound =
+            typeof reply === 'string'
+              ? createOutboundEnvelope({
+                  sourceChannelId: envelope.channelId,
+                  form: 'line',
+                  urgency: 'now',
+                  text: reply,
+                  replyTo: defaultReplyTo,
+                })
+              : createOutboundEnvelope({
+                  sourceChannelId: envelope.channelId,
+                  form: reply.form || 'line',
+                  urgency: reply.urgency || 'now',
+                  ...reply,
+                  replyTo: reply.replyTo || defaultReplyTo,
+                })
+          delivery = await deliverAndEmit(outbound)
+        }
       }
 
       return {

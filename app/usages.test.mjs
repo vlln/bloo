@@ -177,10 +177,10 @@ test('the usage section waits for the host list, and a host problem still shows 
     }))
   }
   const loading = page('zh-CN', null)
-  assert.match(loading, /aria-label="用法"[\s\S]*她的用法都在这里[\s\S]*正在读取用法…/)
+  assert.match(loading, /aria-label="自动化与触发器"[\s\S]*正在读取用法…/)
   // A trigger is listed once: not before the usage list has said which ones it already shows.
   assert.doesNotMatch(loading, /ci\.failed/)
-  assert.match(page('en-US', null), /aria-label="Routines"[\s\S]*All of her routines[\s\S]*Loading routines…/)
+  assert.match(page('en-US', null), /aria-label="Automations &amp; triggers"[\s\S]*Loading routines…/)
   const offline = page('zh-CN', 'Gateway 未连接')
   assert.match(offline, /Gateway 未连接[\s\S]*其他触发器[\s\S]*ci\.failed/)
   assert.doesNotMatch(offline, /正在读取用法/)

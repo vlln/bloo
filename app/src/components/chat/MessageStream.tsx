@@ -221,36 +221,44 @@ export function MessageStream({
     if (nearBottom) setHasNewBelow(false)
   }
 
-  const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => (
-    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]">
-      {showTime && msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
-      {copyText && (
-        <button
-          type="button"
-          onClick={() => void copyMessageText(msg.id, copyText)}
-          aria-label={words.copy}
-          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
-        >
-          {copiedMsgId === msg.id ? (
-            <Check className="h-3 w-3 text-[var(--status-success)]" />
-          ) : (
-            <Copy className="h-3 w-3" />
-          )}
-        </button>
-      )}
-      {onQuoteMessage && !msg.confirmation && (
-        <button
-          type="button"
-          onClick={() => onQuoteMessage(msg)}
-          aria-label={words.quote}
-          title={words.quote}
-          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
-        >
-          <Quote className="h-3 w-3" />
-        </button>
-      )}
-    </div>
-  )
+  const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => {
+    const visible = hoveredMsgId === msg.id
+    return (
+      <div
+        className={cn(
+          'flex items-center gap-2 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]',
+          visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
+        )}
+      >
+        {showTime && msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
+        {copyText && (
+          <button
+            type="button"
+            onClick={() => void copyMessageText(msg.id, copyText)}
+            aria-label={words.copy}
+            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+          >
+            {copiedMsgId === msg.id ? (
+              <Check className="h-3 w-3 text-[var(--status-success)]" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
+          </button>
+        )}
+        {onQuoteMessage && !msg.confirmation && (
+          <button
+            type="button"
+            onClick={() => onQuoteMessage(msg)}
+            aria-label={words.quote}
+            title={words.quote}
+            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+          >
+            <Quote className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+    )
+  }
 
   const userBubble = (msg: ChatMessage, group: MessageGroup) => {
     const pos = group.messages.indexOf(msg)
@@ -308,7 +316,7 @@ export function MessageStream({
       <div className="group relative" onMouseLeave={() => setHoveredMsgId(null)}>
         {/* 组时间戳：整批气泡外侧左上角，hover 到哪条显示哪条的时间。 */}
         {stamped?.at && (
-          <span className="absolute left-0 top-0 -translate-y-3 font-mono text-[10px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
           </span>
         )}
@@ -522,7 +530,7 @@ export function MessageStream({
       <div className="group relative flex flex-col items-start pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
         {/* 组时间戳：整组卡片外侧左上角，hover 到哪条就显示哪条的时间。 */}
         {stamped?.at && (
-          <span className="absolute left-0 top-0 -translate-y-3 font-mono text-[10px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
           </span>
         )}
@@ -570,7 +578,7 @@ export function MessageStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-4 pb-28"
+        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-5 pb-28"
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
           {messages.length === 0 ? (

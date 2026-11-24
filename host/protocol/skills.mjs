@@ -300,9 +300,9 @@ export class SkillStore {
 }
 
 const HEADER = `# 用法
-用法是你自己长出来的固定做法，由宿主保管、带版本。
-- 他交代“以后遇到某类情况都这样做”时，用 skill write 落成一份用法（何时用、怎么做、写到哪、怎么算对），做法只用已有工具：笔记用 note，到点或外部事件才启动的再加 trigger_register。
-- 新写的一版写完就生效，不用等验证；是否生效以 skill 返回的 status 为准（trial 和 active 才会被加载），照实转述，并在当次回复里告诉他你写了什么，他可以在「设置 → 定时任务」里撤回或停用。他纠正做法就再 write 一版并写 reason，改坏了用 rollback。
+用法是你自己长出来的固定办事流程，由宿主保管、带版本。
+- 他交代“以后遇到某类事情按什么流程做”时，用 skill write 落成一份用法（何时用、怎么做、写到哪、怎么算对），做法只用已有工具：笔记用 note，到点或外部事件才启动的再加 trigger_register。语气风格、称呼、表达习惯等偏好属于人设或记忆，不要用 skill write。
+- 新写的一版写完就生效，不用等验证；是否生效以 skill 返回的 status 为准（trial 和 active 才会被加载），照实转述，并在当次回复里告诉他你写了什么，他可以在「设置 → 能力 → 用法」里撤回或停用。他纠正做法就再 write 一版并写 reason，改坏了用 rollback。
 - 输入符合某份用法的“何时用”时直接照做，不再问他，也不重写用法；其余情况照常按你的规则处理。`
 
 export function renderSkillsSection(skills) {

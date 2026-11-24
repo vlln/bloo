@@ -4,21 +4,23 @@ export type SettingsLocale = UsageLocale
 export const settingsLocale = usageLocale
 
 interface SectionWords {
-  channels: string
-  secrets: string
-  connections: string
-  pairing: string
-  usage: string
+  imChannels: string
+  surfaces: string
+  workersAndHosts: string
+  automations: string
+  skillsAndExtensions: string
   confirmations: string
   memory: string
+  appearance: string
   limits: string
   statistics: string
+  secrets: string
 }
 
 export interface SettingsMessages {
   view: Record<'channels' | 'capabilities' | 'internal', string>
   section: SectionWords
-  surface: { current: string; online: string; idle: string; offline: string }
+  surface: { current: string; online: string; idle: string; offline: string; empty: string }
   worker: { default: string; busy: string; idle: string; offline: string; disabled: string }
   connections: {
     readOnly: string
@@ -67,6 +69,7 @@ export interface SettingsMessages {
     ms: (n: number) => string
   }
   memory: { facts: string; dreams: string; noDreams: string }
+  appearance: { darkMode: string; palette: string }
   switcher: string
 }
 
@@ -78,21 +81,24 @@ export const settingsMessages: Record<SettingsLocale, SettingsMessages> = {
       internal: '内部',
     } as Record<'channels' | 'capabilities' | 'internal', string>,
     section: {
-      channels: '渠道',
-      secrets: '密钥',
-      connections: '连接',
-      pairing: 'DSH 配对',
-      usage: '用法',
+      imChannels: 'IM 渠道',
+      surfaces: '表达表面',
+      workersAndHosts: 'Worker 与宿主',
+      automations: '自动化与触发器',
+      skillsAndExtensions: '技能与扩展',
       confirmations: '操作确认',
       memory: '记忆',
+      appearance: '外观',
       limits: '用量限制',
       statistics: '统计',
+      secrets: '访问密钥',
     },
     surface: {
       current: '当前',
       online: '在线',
       idle: '空闲',
       offline: '离线',
+      empty: '暂无其他表达表面',
     },
     worker: {
       default: '默认',
@@ -171,6 +177,10 @@ export const settingsMessages: Record<SettingsLocale, SettingsMessages> = {
       dreams: '夜间整理',
       noDreams: '暂无夜间整理摘要',
     },
+    appearance: {
+      darkMode: '深色外观',
+      palette: '主题配色',
+    },
     switcher: '设置视图',
   },
   en: {
@@ -180,21 +190,24 @@ export const settingsMessages: Record<SettingsLocale, SettingsMessages> = {
       internal: 'Internal',
     } as Record<'channels' | 'capabilities' | 'internal', string>,
     section: {
-      channels: 'Channels',
-      secrets: 'Access key',
-      connections: 'Connections',
-      pairing: 'DSH pairing',
-      usage: 'Routines',
+      imChannels: 'IM channels',
+      surfaces: 'Surfaces',
+      workersAndHosts: 'Workers & hosts',
+      automations: 'Automations & triggers',
+      skillsAndExtensions: 'Skills & extensions',
       confirmations: 'Confirmations',
       memory: 'Memory',
+      appearance: 'Appearance',
       limits: 'Limits',
       statistics: 'Statistics',
+      secrets: 'Access key',
     },
     surface: {
       current: 'Current',
       online: 'Online',
       idle: 'Idle',
       offline: 'Offline',
+      empty: 'No other surfaces',
     },
     worker: {
       default: 'Default',
@@ -272,6 +285,10 @@ export const settingsMessages: Record<SettingsLocale, SettingsMessages> = {
       facts: 'Facts',
       dreams: 'Nightly tidy-up',
       noDreams: 'No nightly tidy-up summary yet',
+    },
+    appearance: {
+      darkMode: 'Dark appearance',
+      palette: 'Color theme',
     },
     switcher: 'Settings views',
   },

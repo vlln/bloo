@@ -114,3 +114,102 @@
   --status-danger: #e56b8c;
   --status-danger-soft: rgba(229, 107, 140, 0.16);
 }
+
+/* Theme Palette: Sage (鼠尾草绿) */
+:root[data-theme="sage"] {
+  --bg-canvas: #9fb4aa;
+  --bg-canvas-ambient:
+    radial-gradient(62% 54% at 12% 14%, rgba(222, 240, 232, 0.56) 0%, transparent 68%),
+    radial-gradient(52% 48% at 86% 18%, rgba(148, 194, 178, 0.34) 0%, transparent 66%),
+    radial-gradient(55% 58% at 24% 68%, rgba(162, 206, 186, 0.28) 0%, transparent 68%),
+    radial-gradient(64% 58% at 82% 88%, rgba(110, 148, 134, 0.40) 0%, transparent 68%);
+  --bg-btn-primary: linear-gradient(180deg, #3fb88c 0%, #248a66 100%);
+  --bg-user-bubble: rgba(238, 248, 244, 0.78);
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 16px -4px rgba(36, 138, 102, 0.38);
+  --accent-primary: #248a66;
+  --accent-soft: rgba(36, 138, 102, 0.12);
+}
+
+.dark[data-theme="sage"] {
+  --bg-canvas: #070d0b;
+  --bg-canvas-ambient:
+    radial-gradient(58% 52% at 14% 12%, rgba(36, 110, 86, 0.28) 0%, transparent 64%),
+    radial-gradient(48% 44% at 84% 20%, rgba(44, 114, 108, 0.20) 0%, transparent 62%),
+    radial-gradient(55% 55% at 22% 78%, rgba(32, 108, 82, 0.16) 0%, transparent 64%),
+    radial-gradient(56% 52% at 84% 86%, rgba(28, 66, 56, 0.26) 0%, transparent 65%);
+  --bg-btn-primary: linear-gradient(180deg, #43c496 0%, #28946e 100%);
+  --bg-user-bubble: rgba(30, 56, 48, 0.76);
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 18px -4px rgba(40, 148, 110, 0.46);
+  --accent-primary: #43c496;
+  --accent-soft: rgba(67, 196, 150, 0.16);
+}
+
+/* Theme Palette: Lavender (暮光紫) */
+:root[data-theme="lavender"] {
+  --bg-canvas: #a9a8c4;
+  --bg-canvas-ambient:
+    radial-gradient(62% 54% at 12% 14%, rgba(232, 230, 248, 0.56) 0%, transparent 68%),
+    radial-gradient(52% 48% at 86% 18%, rgba(168, 158, 218, 0.34) 0%, transparent 66%),
+    radial-gradient(55% 58% at 24% 68%, rgba(180, 168, 224, 0.28) 0%, transparent 68%),
+    radial-gradient(64% 58% at 82% 88%, rgba(128, 122, 178, 0.40) 0%, transparent 68%);
+  --bg-btn-primary: linear-gradient(180deg, #8b7bf5 0%, #6352d8 100%);
+  --bg-user-bubble: rgba(244, 242, 253, 0.78);
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 16px -4px rgba(99, 82, 216, 0.38);
+  --accent-primary: #6352d8;
+  --accent-soft: rgba(99, 82, 216, 0.12);
+}
+
+.dark[data-theme="lavender"] {
+  --bg-canvas: #09080f;
+  --bg-canvas-ambient:
+    radial-gradient(58% 52% at 14% 12%, rgba(84, 68, 158, 0.28) 0%, transparent 64%),
+    radial-gradient(48% 44% at 84% 20%, rgba(108, 72, 148, 0.20) 0%, transparent 62%),
+    radial-gradient(55% 55% at 22% 78%, rgba(68, 76, 148, 0.16) 0%, transparent 64%),
+    radial-gradient(56% 52% at 84% 86%, rgba(48, 42, 92, 0.26) 0%, transparent 65%);
+  --bg-btn-primary: linear-gradient(180deg, #9788ff 0%, #6e5de0 100%);
+  --bg-user-bubble: rgba(44, 38, 72, 0.76);
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 18px -4px rgba(110, 93, 224, 0.46);
+  --accent-primary: #9788ff;
+  --accent-soft: rgba(151, 136, 255, 0.16);
+}
+
+/* Theme Palette: Amber (暖琥珀) */
+:root[data-theme="amber"] {
+  --bg-canvas: #bfb2a0;
+  --bg-canvas-ambient:
+    radial-gradient(62% 54% at 12% 14%, rgba(248, 238, 224, 0.56) 0%, transparent 68%),
+    radial-gradient(52% 48% at 86% 18%, rgba(218, 184, 144, 0.34) 0%, transparent 66%),
+    radial-gradient(55% 58% at 24% 68%, rgba(224, 196, 158, 0.28) 0%, transparent 68%),
+    radial-gradient(64% 58% at 82% 88%, rgba(168, 138, 108, 0.40) 0%, transparent 68%);
+  --bg-btn-primary: linear-gradient(180deg, #e08d3c 0%, #bd6b1f 100%);
+  --bg-user-bubble: rgba(252, 247, 240, 0.78);
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 16px -4px rgba(189, 107, 31, 0.38);
+  --accent-primary: #bd6b1f;
+  --accent-soft: rgba(189, 107, 31, 0.12);
+}
+
+.dark[data-theme="amber"] {
+  --bg-canvas: #0f0b07;
+  --bg-canvas-ambient:
+    radial-gradient(58% 52% at 14% 12%, rgba(148, 92, 42, 0.28) 0%, transparent 64%),
+    radial-gradient(48% 44% at 84% 20%, rgba(132, 74, 52, 0.20) 0%, transparent 62%),
+    radial-gradient(55% 55% at 22% 78%, rgba(128, 96, 46, 0.16) 0%, transparent 64%),
+    radial-gradient(56% 52% at 84% 86%, rgba(76, 54, 34, 0.26) 0%, transparent 65%);
+  --bg-btn-primary: linear-gradient(180deg, #eb9c4d 0%, #c87424 100%);
+  --bg-user-bubble: rgba(66, 48, 32, 0.76);
+  --shadow-btn-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 18px -4px rgba(200, 116, 36, 0.46);
+  --accent-primary: #eb9c4d;
+  --accent-soft: rgba(235, 156, 77, 0.16);
+}
