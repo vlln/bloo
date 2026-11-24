@@ -5,10 +5,10 @@
 > 本文档定义 `whale-girl-bot` 向 HyperAgent 规范架构演进的目标分层、进程拓扑、核心抽象接口（SPI）与插件拆解方案。
 > **本文只表达目标设计与接口契约，不构成已实现或已验收的功能声明。**
 >
-> - 产品方向与原则见 [产品基准](product-baseline.md)
-> - 分层差异参照见 [架构对照表](architecture-comparison.md)
-> - 当前代码现状见 [工程职责地图](project-layout.md)；Worker 机制契约见 [worker-contract](worker-contract.md)
-> - 通道基础模型沿用并扩展 [通道设计](history/DESIGN-CHANNELS.md)
+> - 产品方向与原则见 [产品基准](../product-baseline.md)
+> - 分层差异参照见 [架构对照表](../../docs.bak/architecture-comparison.md)
+> - 当前代码现状见 [工程职责地图](../project-layout.md)；Worker 机制契约见 [worker-contract](worker-architecture.md)
+> - 通道基础模型沿用并扩展 [通道设计](../../docs.bak/history/DESIGN-CHANNELS.md)
 
 ---
 
@@ -149,7 +149,7 @@ export interface InboundEnvelope {
 
 #### 出站信封 `OutboundEnvelope` 与通道能力协商
 
-沿用并细化 [通道设计](history/DESIGN-CHANNELS.md) 的模型，主助手与 Worker 的对外输出统一通过 `OutboundEnvelope` 交给 Gateway 投递：
+沿用并细化 [通道设计](../../docs.bak/history/DESIGN-CHANNELS.md) 的模型，主助手与 Worker 的对外输出统一通过 `OutboundEnvelope` 交给 Gateway 投递：
 
 ```ts
 export type MessageForm = 'line' | 'card' | 'question' | 'digest';
@@ -201,7 +201,7 @@ export interface ChannelAdapter {
   2. **主动消息降级链**：后台主动冒泡或 Worker 汇报时，Gateway 检查全局安静时段（Quiet Hours）和通道在线状态，按配置链（如 `desktop:pet → im → web`）自动降级（例如 `question` 在不支持交互的通道自动降级为 `line` + 选项文本或详情链接），并记录同一个 `envelope.id` 防止重复投递。
   3. **旁路流转发**：当客户端订阅某个 `workerId` 的实时进展时，Gateway 直接转发对应 `Worker` 的状态流，不经过 HyperAgent。
 - **第一批 Gateway 插件**：
-  - `client-desktop`：向 `desktop/` 客户端提供 WebSocket 长连接与 HTTP 端点（替代原 [life.mjs](../host/life.mjs) 中的 `/whale/*` 路由）。
+  - `client-desktop`：向 `desktop/` 客户端提供 WebSocket 长连接与 HTTP 端点（替代原 [life.mjs](../../host/life.mjs) 中的 `/whale/*` 路由）。
   - `client-web`：提供 Web 控制台接口与会话/任务状态投影。
   - `channel-im`：对接 `dsh-im`（Telegram、飞书等渠道），完成外部消息与 `InboundEnvelope / OutboundEnvelope` 的双向映射。
 
@@ -336,7 +336,7 @@ CLI 驱动的对话保存在 CLI 自己那边，本进程只保存事件流；�
 #### 组 B：记忆引擎插件组
 
 **1. 抽象层插件 `dsh-plugin-memory`**
-- **职责**：暴露 `ctx.memory` 服务，按 [产品基准](product-baseline.md) 将信息清晰拆分为三类并向模型暴露受控工具（检索与读写）：
+- **职责**：暴露 `ctx.memory` 服务，按 [产品基准](../product-baseline.md) 将信息清晰拆分为三类并向模型暴露受控工具（检索与读写）：
   1. `facts`（**当前有效事实**）：当前正在推进的任务要求、已作决定、变更约束（支持随任务实时更新与同步给 Worker，不等压缩才刷新）。
   2. `preferences`（**长期偏好与稳定记忆**）：关于用户与长期背景的可追溯记忆（`USER.md` / `MEMORY.md`）。
   3. `experiences`（**原始历史与任务经验**）：可检索的日记、轨迹与交接证据引用，支持压缩后回溯原始依据。
@@ -372,7 +372,7 @@ CLI 驱动的对话保存在 CLI 自己那边，本进程只保存事件流；�
 
 ### 4.3 桌面客户端（`app/`）
 
-在目标架构中，[`app/`](../app/) 的 Tauri 桌面壳（含 `pet` surface 的 WebGL 桌宠窗）定位为**纯 UI 宿主（一个具体的客户端表面）**——PyObjC `desktop/pet/` 已退役为档案：
+在目标架构中，[`app/`](../../app/) 的 Tauri 桌面壳（含 `pet` surface 的 WebGL 桌宠窗）定位为**纯 UI 宿主（一个具体的客户端表面）**——PyObjC `desktop/pet/` 已退役为档案：
 - 通过 `client-desktop` 插件暴露的 WebSocket / HTTP 接口连接 **Gateway 进程**，不再直接耦合 DSH 宿主进程或读写工作区文件。
 - 负责接收两类来自 Gateway 的消息：
   1. `OutboundEnvelope`：渲染气泡短句（`line`）、交互问答卡（`question`）或对话面板富文本（`card` / `digest`）；
@@ -424,8 +424,8 @@ whale-girl-bot/                   # 仓库根（dev 聚合，非发布物）
 └── reference/  dist/  node_modules/   # 不入库
 ```
 
-`protocol/`、`plugins/`、`gateway/` 各自的内部契约见 [host 包契约](../host/AGENTS.md)；
-仓库根共享层（docs/tests/scripts）见 [工程职责地图](project-layout.md)。
+`protocol/`、`plugins/`、`gateway/` 各自的内部契约见 [host 包契约](../../host/AGENTS.md)；
+仓库根共享层（docs/tests/scripts）见 [工程职责地图](../project-layout.md)。
 
 ### 5.3 `package.json` 子路径导出与 `cordis.patch.yml` 装配示例
 
@@ -446,7 +446,7 @@ whale-girl-bot/                   # 仓库根（dev 聚合，非发布物）
 }
 ```
 
-在 [cordis.patch.yml](../host/cordis.patch.yml) 中，可以像装配原生 `@deepseek-ai/dsh-tool-*` 一样按需启用、替换或裁剪单个插件；其中调度抽象与默认全局能力留在宿主作用域，而 `task_*` 等编排工具仅挂载在 `whale` preset 的 Agent 作用域内，避免泄露给普通 Worker Session：
+在 [cordis.patch.yml](../../host/cordis.patch.yml) 中，可以像装配原生 `@deepseek-ai/dsh-tool-*` 一样按需启用、替换或裁剪单个插件；其中调度抽象与默认全局能力留在宿主作用域，而 `task_*` 等编排工具仅挂载在 `whale` preset 的 Agent 作用域内，避免泄露给普通 Worker Session：
 
 ```yaml
 - insert:
@@ -479,48 +479,14 @@ whale-girl-bot/                   # 仓库根（dev 聚合，非发布物）
           # 其余复用 @deepseek-ai/dsh-persona / dsh-tool-* / dsh-compaction-* 等官方插件
 ```
 
-> 注：以上 `whale-girl-bot/plugins/worker/agent` 为演进时的 Agent 作用域子入口示意（可由 `plugins/worker/agent.mjs` 导出并在 `exports` 中显式声明 `"./plugins/worker/agent": "./plugins/worker/agent.mjs"`），用于延续“宿主单例服务 + Agent 作用域注册工具”的隔离边界。
+> 注：以上 `whale-girl-bot/plugins/worker/agent` 为 Agent 作用域子入口，延续“宿主单例服务 + Agent 作用域注册工具”的隔离边界。
 
 ---
 
-## 6. 从现有实现（v0.7.0）向目标架构的演进路线
+## 6. 通道知识化与双向引用协议
 
-演进按 **“先立插件内核契约 → 再拆解单文件生命周期 → 最后剥离独立 Gateway”** 三步推进，每一步都可以独立完成隔离测试，避免一次性推倒重来失控：
-
-### Step 1：抽出 `dsh-plugin-worker` 抽象层与多 Worker 驱动插件
-- **替换对象**（已抽取为 `plugins/worker*`，原文件仍作过渡宿主）：原 `lib/work.mjs`、`lib/remote.mjs`、`lib/worker-tools.mjs` 与 `agent.mjs` 中的相应逻辑。
-- **目标交付**：
-  1. 建立 `protocol/task.mjs` 与 `plugins/worker/`（提供 `ctx.workers` 服务、Task 状态机与 `task_*` 统一工具）。
-  2. 将 `lib/remote.mjs` 重构为第一个驱动插件 `plugins/worker-dsh/`（保留双游标与崩溃恢复语义）。
-  3. 新增 `plugins/worker-claude/` 与 `plugins/worker-codex/` 驱动，验证异构 Worker 可通过纯插件方式扩展，无需修改 `plugins/worker/` 与上层提示词。
-
-### Step 2：将 `life.mjs` 拆解为 `memory`、`persistent-agent` 与 `persona-whale` 插件
-- **替换对象**（记忆/人设已抽出，`life.mjs` 仍保留 orchestration）：原 `life.mjs` 中的记忆读写、人设/动作映射 与 `lib/pack.mjs` 的快照逻辑。
-- **目标交付**：
-  1. 记忆文件读写、快照生成与夜间合并迁入 `plugins/memory/` + `plugins/memory-workspace/`。
-  2. 内部主会话托管、压缩恢复重建、定时唤醒与 Worker 事件通知路由迁入 `plugins/persistent-agent/`，并将后台检查迁入 Sessionless 通道。
-  3. 鲸鱼娘人设、语言与桌面动作映射收拢为薄薄的 `plugins/persona-whale/`。
-
-### Step 3：抽出独立的轻量级 `gateway` 进程与多 Channel / Client 接入
-- **替换对象**（`gateway/` 已独立，`life.mjs` 仍持有 `/whale/*` 部分路由作宿主侧桥）：原 `life.mjs` 中的 `/whale/*` HTTP 路由、`outbox.jsonl` 消费逻辑、以及 `lib/client.js` 的 web 半包。
-- **目标交付**：
-  1. 建立 `protocol/envelope.mjs`、独立的轻量 `gateway/` 服务进程与 `InboundEnvelope / OutboundEnvelope` 协议。
-  2. 实现 `client-desktop`、`client-web` 与 `channel-im`（对接 `dsh-im`）适配器，验证“桌面说话回桌面、IM 说话回 IM、主动通知按降级链投递”。
-  3. 改造桌面客户端（现 `app/` 的 pet 窗，`client-desktop` 适配器）连接 Gateway，打通 **Gateway → HyperAgent** 与 **Gateway → Worker 旁路直连** 两条链路。
-
-### 6.4 落地状态
-
-> 按 [仓库规则](../AGENTS.md)，下表只记阶段级结论；模块级明细以 [host 包契约](../host/AGENTS.md) 与 `tests/` 为准，本表不随实现进度同步更新。
-
-| 阶段 | 状态 |
-|---|---|
-| **Step 1–3（Worker 驱动 / memory·persistent-agent 拆分 / 独立 gateway）** | 已落地并通过隔离单测；模块清单见 `host/` 目录 |
-| **Task / 自扩展（extensions、swarm、rsi）** | 已落地并通过隔离单测；rsi 按用户要求保持接口搁置 |
-| **尚欠** | 真实 DSH 宿主 + 真实模型长程联调、`dsh-im` 真实群聊/私聊、Trigger 自动调度 Runner |
-
----
-
-## 7. 非本阶段覆盖与验证边界
-
-- 本文档记录目标分层、插件契约与当前仓库模块化落地状态；尚未触碰任何真实用户内容家或运行 `./verify.sh`、`scripts/deploy.sh`、`scripts/release.sh`。
-- 后续端到端实施与验证时，须继续严格遵守 [仓库规则](../AGENTS.md)：使用隔离的 `DSH_HOME`、`WHALE_HOME`、`WHALE_DATA`、`WHALE_LOG` 与随机端口，不触碰真实用户内容家与在线服务。
+- **外部通道（知识 + 工具模式）**：外部渠道的能力与格式约束以技能文档（`skills/`）如实描述给助手，配合可执行工具直接投递；不以封闭中间枚举强迫所有平台适配。来自外部渠道的会话默认沿原渠道回流，一条消息默认只走最合适的单个出口。
+- **双向引用协议**：
+  - **入站**：Gateway 从历史时间线补全 `replyTo.envelopeId` 对应的消息摘录，随当前消息 ID（`[msg:ID]`）一并注入主助手上下文。
+  - **出站**：主助手输出中的 `[[reply:ID]]` 标记在落盘 Outbox 前被解析并剥离，拆分为带精确 `replyTo: { envelopeId }` 的出站信封。
+- **技能与偏好边界**：`Skill` / `Usage` 只承载可复用办事流程与自动任务；语气风格、称呼等表达偏好归属人格（`SOUL.md`）与记忆账本。

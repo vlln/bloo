@@ -33,7 +33,7 @@ rescoredAt 与相对旧分数的 comparison。promise 的交付声明正则排�
 
 `scripts/eval/stubs.mjs` 只在 eval overlay 中替换 preset 的 main-tools 插件：调用真实注册器以保留
 14 个工具的名称、schema、description，然后换 execute。`note`、`skill` 与扩展工具不在这个插件里，回放时是真实实现，
-只写隔离内容家；文件断言、追加轮次和 growth 维度见 [用法原语](usage-primitives.md) 第 4 节。SDK `read` 保持真实，case 只引用隔离工作区文件；
+只写隔离内容家；文件断言、追加轮次和 growth 维度见 [用法原语](../3-architecture/memory-and-automation.md) 第 4 节。SDK `read` 保持真实，case 只引用隔离工作区文件；
 这不是文件系统沙箱，不要运行未经人工审核的输入。
 默认返回 `{ok:true,status:"accepted",work:{...}}`；work_list 返回 seeded tasks；work_stop/send_message
 返回 needs_confirmation，不发生外部副作用。remember add/correct 在隔离 ledger 上调用真实 memory spec，
