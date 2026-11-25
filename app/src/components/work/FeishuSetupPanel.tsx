@@ -92,10 +92,9 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
       ) : !state ? (
         <p role="status">{loadError || '读取连接状态…'}</p>
       ) : (
-        <ol className="space-y-3">
-          <li>
-            <p><strong>1. 用飞书授权</strong></p>
-            {state.scan.phase !== 'idle' && <p role="status">{scanLabel[state.scan.phase]}</p>}
+        <div className="space-y-3">
+          <div className="space-y-2">
+            {state.scan.phase !== 'idle' && <p role="status" className="text-[var(--text-secondary)]">{scanLabel[state.scan.phase]}</p>}
             {state.scan.error && <p role="alert" className="text-[var(--status-danger)]">{state.scan.error}</p>}
             {state.scan.url && (
               <div className="mt-2 space-y-2">
@@ -139,11 +138,10 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                 setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'cancel_scan' })))}>取消授权</Button>
             )}
             {!scanActive && !state.configured && (
-              <div className="space-y-2 mt-1">
-                <p>确认后自动取得应用凭证，并申请任务所需的消息和卡片权限。</p>
+              <div className="space-y-2">
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={busy} tooltip="授权新建一个飞书机器人应用" onClick={() => startScan('create')}>新建授权</Button>
-                  <Button size="sm" variant="ghost" disabled={busy} tooltip="绑定已有的飞书应用 App ID" onClick={() => setExisting(!existing)}>已有应用</Button>
+                  <Button size="sm" variant="primary" disabled={busy} tooltip="自动创建并授权飞书机器人应用" onClick={() => startScan('create')}>新建授权</Button>
+                  <Button size="sm" variant="secondary" disabled={busy} tooltip="绑定已有的飞书应用 App ID" onClick={() => setExisting(!existing)}>已有应用</Button>
                 </div>
                 {existing && <form className="flex items-center gap-2" onSubmit={(event) => {
                   event.preventDefault()
@@ -187,52 +185,54 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                 </CollapsibleSectionRow>
               </div>
             )}
-          </li>
-          {state.configured && <li>
-            <p><strong>2. 接通飞书</strong> · {live ? '长连接在线' : state.connection === 'failed' ? '连接失败' : '等待长连接'}</p>
-            {!live && <Button size="sm" variant="secondary" disabled={busy || state.connecting || scanActive}
-              onClick={() => void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'reconnect' })))}>重连</Button>}
-            {!state.callbackReceived && (
-              <div className="mt-3 -mx-4 border-t border-[var(--border-hairline)]/60">
-                <CollapsibleSectionRow title="排查指引">
-                  <p className="leading-relaxed text-[var(--text-secondary)]">
-                    长连接在线后，在<a href={state.consoleUrl} target="_blank" rel="noreferrer" className="underline">飞书开发者后台</a>确认应用已有
-                    <code> im:message:send_as_bot</code> 和 <code>im:message.p2p_msg:readonly</code>。
-                    将自己加入应用的可用范围。「事件配置」选长连接，添加 <code>im.message.receive_v1</code>；
-                    「回调配置」同样选长连接，添加新版 <code>card.action.trigger</code>，然后发布版本。
-                  </p>
-                </CollapsibleSectionRow>
+          </div>
+          {state.configured && (
+            <div className="space-y-2 border-t border-[var(--border-hairline)]/60 pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">连接状态 · {live ? '在线' : state.connection === 'failed' ? '连接失败' : '连接中'}</span>
+                {!live && (
+                  <Button size="sm" variant="secondary" disabled={busy || state.connecting || scanActive}
+                    onClick={() => void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'reconnect' })))}>重连</Button>
+                )}
               </div>
-            )}
-          </li>}
-          {(live || state.messageReceived) && <li>
-            <p><strong>3. 验证私聊</strong> · {state.messageReceived ? '消息已收到，身份已绑定' : '等待飞书消息'}</p>
-            <a href={state.botUrl} target="_blank" rel="noreferrer" className="underline">打开飞书机器人</a>
-            {!state.messageReceived && state.identityAuthorized && <p>授权已确认身份，不用配对。打开飞书私聊机器人，直接发 /task 加任务内容。</p>}
-            {!state.messageReceived && !state.identityAuthorized && <>
-              <Button size="sm" variant="secondary" disabled={busy || !live} onClick={() => void act(async () => {
-                const result = await updateFeishuSetup<{ code: string; expiresAt: number }>({ op: 'pair' })
-                setState((current) => current && { ...current, pairExpiresAt: result.expiresAt })
-                setCode(result.code)
-                setCopied(false)
-              })}>{code || state.pairExpiresAt ? '生成新配对码' : '生成配对码'}</Button>
-              {code && state.pairExpiresAt && <div className="mt-1 space-y-1">
-                <p>私聊应用机器人，发送下面的命令。配对码十分钟有效，用过即失效。</p>
-                <code className="break-all select-all">/bind {code}</code>
-                <Button size="sm" variant="ghost" onClick={() => void act(async () => {
-                  await navigator.clipboard.writeText(`/bind ${code}`)
-                  setCopied(true)
-                })}>{copied ? '已复制' : '复制命令'}</Button>
-              </div>}
-            </>}
-          </li>}
-          {state.messageReceived && <li>
-            <p><strong>4. 验证卡片</strong> · {state.callbackReceived ? '回调已收到' : '等待卡片回调'}</p>
-            <p>{state.callbackReceived ? '现在可在飞书私聊用 /task 加任务内容交办。'
-              : state.identityAuthorized ? '答复首张任务卡片时会确认回调，也可以先在私聊发 /verify 测试。'
-                : '点击飞书卡片里的「确认连接」。找不到卡片时，在原私聊发送 /verify 重新获取。'}</p>
-          </li>}
-        </ol>
+              {live && (
+                <div className="flex flex-wrap items-center gap-2 text-[var(--text-secondary)]">
+                  <a href={state.botUrl} target="_blank" rel="noreferrer" className="underline text-[var(--text-primary)]">打开飞书机器人</a>
+                  <span>{state.messageReceived ? '可直接私聊对话' : state.identityAuthorized ? '授权完成，可直接私聊发消息' : '需先配对绑定'}</span>
+                </div>
+              )}
+              {live && !state.messageReceived && !state.identityAuthorized && (
+                <div className="space-y-1.5">
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(async () => {
+                    const result = await updateFeishuSetup<{ code: string; expiresAt: number }>({ op: 'pair' })
+                    setState((current) => current && { ...current, pairExpiresAt: result.expiresAt })
+                    setCode(result.code)
+                    setCopied(false)
+                  })}>{code || state.pairExpiresAt ? '重新生成' : '生成配对码'}</Button>
+                  {code && state.pairExpiresAt && (
+                    <div className="flex items-center gap-2">
+                      <code className="break-all select-all">/bind {code}</code>
+                      <Button size="sm" variant="ghost" onClick={() => void act(async () => {
+                        await navigator.clipboard.writeText(`/bind ${code}`)
+                        setCopied(true)
+                      })}>{copied ? '已复制' : '复制'}</Button>
+                    </div>
+                  )}
+                </div>
+              )}
+              {!state.callbackReceived && (
+                <div className="-mx-4 border-t border-[var(--border-hairline)]/60">
+                  <CollapsibleSectionRow title="排查指引">
+                    <p className="leading-relaxed text-[var(--text-secondary)]">
+                      在<a href={state.consoleUrl} target="_blank" rel="noreferrer" className="underline">飞书后台</a>确认权限
+                      <code> im:message:send_as_bot</code>、<code>im:message.p2p_msg:readonly</code>，事件与回调均选长连接后发布版本。
+                    </p>
+                  </CollapsibleSectionRow>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
       {(error || (state && loadError)) && <p role="alert" className="text-[var(--status-danger)]">{error || loadError}</p>}
     </section>

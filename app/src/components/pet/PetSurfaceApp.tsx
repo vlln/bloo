@@ -56,6 +56,17 @@ export function PetSurfaceApp() {
   })
   const gazeRef = useRef(gazeEnabled)
   gazeRef.current = gazeEnabled
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === 'whale.pet.gaze') {
+        const next = ev.newValue !== 'off'
+        setGazeEnabled(next)
+        if (!next) setPointerOffset({ x: 0, y: 0 })
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
   const [reflexPulse, setReflexPulse] = useState(0)
   const [cursorHit, setCursorHit] = useState(false)
   const [quickText, setQuickText] = useState('')
@@ -461,20 +472,6 @@ export function PetSurfaceApp() {
       onDrop={handleDropFiles}
       className="relative flex h-screen w-screen flex-col items-center justify-end overflow-hidden bg-transparent pb-2 select-none"
     >
-      {/* Porcelain Glass Whisper Bubble：absolute 挂头顶，脱离文档流，
-          窗口加高到 320 后气泡不再把角色顶出可视区。 */}
-      {whisper && (
-        <button
-          ref={bubbleRef}
-          type="button"
-          onClick={handleBubbleClick}
-          className="absolute top-1.5 left-1/2 z-20 w-[208px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/82 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
-          title="点击回到主窗口"
-        >
-          <p className="line-clamp-2">{whisper.text}</p>
-        </button>
-      )}
-
       {/* Drag-drop indicator halo */}
       {dragOver && (
         <div className="pointer-events-none absolute inset-4 rounded-3xl border-2 border-dashed border-[#4e8fd9]/70 bg-[#e8f2fc]/35 backdrop-blur-xs" />
@@ -482,10 +479,26 @@ export function PetSurfaceApp() {
 
       {/* Body Renderer：拖拽改成 JS 手动（zone down 超 4px 位移后 startDragging），
           右键弹原生菜单；点击穿透由全局 hit-test 驱动，窗口整体不设 drag-region。 */}
-      <div ref={charRef} onContextMenu={(e) => {
-        e.preventDefault()
-        void openPetContextMenu(Boolean(presence.dnd), gazeEnabled)
-      }}>
+      <div
+        ref={charRef}
+        className="relative"
+        onContextMenu={(e) => {
+          e.preventDefault()
+          void openPetContextMenu(Boolean(presence.dnd), gazeEnabled)
+        }}
+      >
+        {/* Porcelain Glass Whisper Bubble：紧贴角色头顶，不再悬空在窗口顶部。 */}
+        {whisper && (
+          <button
+            ref={bubbleRef}
+            type="button"
+            onClick={handleBubbleClick}
+            className="absolute bottom-[90%] left-1/2 z-20 w-[204px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
+            title="点击回到主窗口"
+          >
+            <p className="line-clamp-2">{whisper.text}</p>
+          </button>
+        )}
         <PetBodyCanvas
           presence={presence}
           activeCue={activeCue}

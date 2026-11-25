@@ -12,11 +12,10 @@ import { useOptimisticMap } from '@/lib/use-optimistic'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { MemoryEntries } from '@/components/work/MemoryEntries'
 import {
-  pairDshHost, setConfirmationPreference, workKey,
+  pairDshHost, setConfirmationPreference, togglePetWindow, workKey,
   type ConfirmationCategory, type TaskSummary, type WorkModeState, type WorkSettings,
 } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
-import { UsageStats } from './UsageStats'
 import { extensionDetails } from './extension-text'
 import { UsageRows, useUsages } from './UsageList'
 import { usageLocale, usageMessages } from './usage-list-text'
@@ -52,9 +51,13 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
-  page, navigate, state, tasks, hostSettings, hostStatus, usageStatus, highlightedItemId, memoryRefresh, locate, onSetWorkKey,
+  page, navigate, state, hostSettings, hostStatus, highlightedItemId, memoryRefresh, locate, onSetWorkKey,
   dark = false, onToggleDark, palette = 'arctic', onSelectPalette,
 }: SettingsPanelProps) {
+  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+  const [gazeEnabled, setGazeEnabled] = React.useState(() => {
+    try { return typeof window !== 'undefined' ? window.localStorage.getItem('whale.pet.gaze') !== 'off' : true } catch { return true }
+  })
   const locale = settingsLocale()
   const words = settingsMessages[locale]
   const usageWords = usageMessages[usageLocale()]
@@ -105,21 +108,92 @@ export function SettingsPanel({
           <SettingsGroup title={words.section.surfaces}>
             {surfaces.length > 0 ? surfaces.map((surface) => {
               const Icon = surface.kind === 'im' ? Globe : surface.kind === 'web' ? Globe : Monitor
+              const badge = (
+                <Badge tone={surface.current ? 'accent' : surface.status === 'online' ? 'success' : 'neutral'}>
+                  {surface.current ? words.surface.current
+                    : surface.status === 'online' ? words.surface.online
+                    : surface.status === 'idle' ? words.surface.idle : words.surface.offline}
+                </Badge>
+              )
+              if (surface.id === 'desktop:pet') {
+                return (
+                  <SettingsDisclosureRow
+                    key={surface.id}
+                    icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                    title={surface.name || (locale === 'zh' ? '桌宠身体' : 'Desktop pet')}
+                    trailing={badge}
+                  >
+                    <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
+                      {isTauri && (
+                        <SettingsRow
+                          title={locale === 'zh' ? '桌宠窗口' : 'Pet window'}
+                          subtitle={locale === 'zh' ? '切换桌面形象显示或隐藏' : 'Show or hide the desktop pet'}
+                          control={
+                            <Button size="sm" variant="secondary" onClick={() => void togglePetWindow()}>
+                              {locale === 'zh' ? '切换显示' : 'Toggle'}
+                            </Button>
+                          }
+                        />
+                      )}
+                      <SettingsRow
+                        title={locale === 'zh' ? '眼神跟随' : 'Eye tracking'}
+                        subtitle={locale === 'zh' ? '桌宠注视并轻柔跟随鼠标方向' : 'Follow cursor movement gently'}
+                        control={
+                          <Switch
+                            checked={gazeEnabled}
+                            aria-label={locale === 'zh' ? '眼神跟随' : 'Eye tracking'}
+                            onCheckedChange={(checked) => {
+                              setGazeEnabled(checked)
+                              try { window.localStorage.setItem('whale.pet.gaze', checked ? 'on' : 'off') } catch {}
+                            }}
+                          />
+                        }
+                      />
+                    </div>
+                  </SettingsDisclosureRow>
+                )
+              }
               return (
                 <SettingsRow
                   key={surface.id}
                   icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                   title={surface.name || surface.id}
-                  control={
-                    <Badge tone={surface.current ? 'accent' : surface.status === 'online' ? 'success' : 'neutral'}>
-                      {surface.current ? words.surface.current
-                        : surface.status === 'online' ? words.surface.online
-                        : surface.status === 'idle' ? words.surface.idle : words.surface.offline}
-                    </Badge>
-                  }
+                  control={badge}
                 />
               )
-            }) : <SettingsNote>{words.surface.empty}</SettingsNote>}
+            }) : isTauri ? (
+              <SettingsDisclosureRow
+                icon={<span className={tile}><Monitor aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                title={locale === 'zh' ? '桌宠身体' : 'Desktop pet'}
+                trailing={<Badge tone="neutral">{words.surface.offline}</Badge>}
+              >
+                <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
+                  <SettingsRow
+                    title={locale === 'zh' ? '桌宠窗口' : 'Pet window'}
+                    subtitle={locale === 'zh' ? '切换桌面形象显示或隐藏' : 'Show or hide the desktop pet'}
+                    control={
+                      <Button size="sm" variant="secondary" onClick={() => void togglePetWindow()}>
+                        {locale === 'zh' ? '切换显示' : 'Toggle'}
+                      </Button>
+                    }
+                  />
+                  <SettingsRow
+                    title={locale === 'zh' ? '眼神跟随' : 'Eye tracking'}
+                    subtitle={locale === 'zh' ? '桌宠注视并轻柔跟随鼠标方向' : 'Follow cursor movement gently'}
+                    control={
+                      <Switch
+                        checked={gazeEnabled}
+                        aria-label={locale === 'zh' ? '眼神跟随' : 'Eye tracking'}
+                        onCheckedChange={(checked) => {
+                          setGazeEnabled(checked)
+                          try { window.localStorage.setItem('whale.pet.gaze', checked ? 'on' : 'off') } catch {}
+                        }}
+                      />
+                    }
+                  />
+                </div>
+              </SettingsDisclosureRow>
+            ) : <SettingsNote>{words.surface.empty}</SettingsNote>}
           </SettingsGroup>
         </>
       )}
@@ -270,13 +344,11 @@ export function SettingsPanel({
             )}
           </SettingsGroup>
 
-          <SettingsGroup title={words.section.statistics}>
-            {usageStatus && usageStatus !== hostStatus ? <SettingsNote>{usageStatus}</SettingsNote> : <UsageStats tasks={tasks} />}
-          </SettingsGroup>
-
-          <SettingsGroup title={words.section.secrets}>
-            <AccessKey onSetWorkKey={onSetWorkKey} words={words.accessKey} />
-          </SettingsGroup>
+          {!isTauri && (
+            <SettingsGroup title={words.section.secrets}>
+              <AccessKey onSetWorkKey={onSetWorkKey} words={words.accessKey} />
+            </SettingsGroup>
+          )}
         </>
       )}
     </div>

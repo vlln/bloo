@@ -133,8 +133,9 @@ export function createFeishuChannelAdapter({
       }
       if (db.current.owner.openId !== authorizedOpenId) return
     }
-    const task = /^\/task\s+([\s\S]+)$/.exec(text)?.[1].trim()
-    if (task && task.length <= 8_000) db.change((next) => { next.messages[key] = { route, task } })
+    const slashTask = /^\/task\s+([\s\S]+)$/.exec(text)?.[1].trim()
+    const body = slashTask ?? (!text.startsWith('/') ? text.trim() : '')
+    if (body && body.length <= 8_000) db.change((next) => { next.messages[key] = { route, task: body } })
   }
 
   function auditCallback(callbackId, stage, cardId, record, action, outcome, response) {

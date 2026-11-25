@@ -49,7 +49,8 @@ test('the three top views are always there, and each view shows its sections', (
   assert.doesNotMatch(render('capabilities'), /aria-label="飞书连接"/)
   const internal = render('internal')
   assert.match(internal, /aria-label="记忆"[\s\S]*事实[\s\S]*夜间整理/)
-  assert.match(internal, /aria-label="用量限制"[\s\S]*aria-label="统计"[\s\S]*aria-label="访问密钥"/)
+  assert.match(internal, /aria-label="用量限制"[\s\S]*aria-label="访问密钥"/)
+  assert.doesNotMatch(internal, /aria-label="统计"|aria-label="桌宠"/)
 })
 
 test('the dead desktop panel channel and this client itself never show in the surface list', () => {
@@ -136,22 +137,3 @@ test('extension grants show localized lifecycle, risk, scope and expiry with saf
   assert.match(render('capabilities', { state: null, hostSettings: { ...hostSettings, extensions: [] } }), /暂无已配置的连接|已注册 Worker/)
 })
 
-test('statistics show measured token fields, partial coverage and per-task timing and outcomes', () => {
-  const makeTask = (id, counts, usage) => ({
-    id, title: id, diagnostics: {
-      counts, turns: Object.values(counts).reduce((a, b) => a + b, 0), successRate: 0.5,
-      meanTurnDurationMs: 500, taskDurationMs: 1500, usage,
-    },
-  })
-  const tasks = [
-    makeTask('Measured task', { success: 1, error: 1, unknown: 2 }, { status: 'available', tokens: { inputTokens: 11, outputTokens: 4 } }),
-    makeTask('Unmetered task', { success: 2 }, { status: 'unavailable' }),
-  ]
-  const html = render('internal', { tasks })
-  assert.match(html, /75%/)
-  assert.match(html, /1\/2 个工单有记录/)
-  assert.match(html, /输入 token<\/dt>[^>]*[^<]*>11<\/dd>/)
-  assert.doesNotMatch(html, /总 token/)
-  assert.match(html, /按工单查看[\s\S]*Measured task[\s\S]*失败 1[\s\S]*平均回合耗时：0\.5 秒[\s\S]*工单总耗时：1\.5 秒/)
-  assert.match(render('internal', { tasks: [tasks[1]] }), /暂无 token 数据/)
-})
