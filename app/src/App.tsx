@@ -206,6 +206,34 @@ export function App() {
           onPresence: (next) => {
             setPresence(next)
           },
+          onInbound: (record) => {
+            if (!record?.id || seenIdsRef.current.has(record.id)) return
+            seenIdsRef.current.add(record.id)
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === record.id)) return prev
+              const nowMs = Date.now()
+              const pendingIdx = prev.findIndex((m) => {
+                if (m.role !== 'user' || !m.id.startsWith('local-')) return false
+                const age = nowMs - Date.parse(m.at)
+                if (!Number.isFinite(age) || age > 15_000) return false
+                const mentionPrefix = m.mentions?.length ? `${m.mentions.map((item) => `@${item.label}`).join(' ')} ` : ''
+                return `${mentionPrefix}${m.text}`.trim() === record.text.trim()
+              })
+              if (pendingIdx >= 0) {
+                return prev.map((m, idx) => (idx === pendingIdx ? { ...m, id: record.id } : m))
+              }
+              return [
+                ...prev,
+                {
+                  id: record.id,
+                  role: 'user',
+                  text: record.text,
+                  at: record.at,
+                  replyTo: record.replyTo,
+                },
+              ]
+            })
+          },
           onOutbound: (record) => {
             if (typeof record.seq === 'number') {
               lastSeqRef.current = Math.max(lastSeqRef.current, record.seq)

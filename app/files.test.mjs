@@ -107,8 +107,8 @@ test('the memory page offers the files next to the facts list', (t) => {
       usageStatus: null, memoryRefresh: 0, locate() {}, onSetWorkKey() {},
     }))
   }
-  assert.match(page('zh-CN'), /aria-pressed="true"[^>]*>事实<\/button><button[^>]*aria-pressed="false"[^>]*>文件<\/button><button[^>]*>夜间整理<\/button>/)
-  assert.match(page('en-US'), />Files<\/button>/)
+  assert.match(page('zh-CN'), /<details open=""[^>]*>[\s\S]*?>事实<[\s\S]*?<details[^>]*>[\s\S]*?>文件<[\s\S]*?<details[^>]*>[\s\S]*?>夜间整理</)
+  assert.match(page('en-US'), />Files</)
 })
 
 // The shape `GET /whale/work/files` returns in `changes` (protocol/persona-changes.mjs:list), newest first.

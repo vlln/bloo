@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Select } from '@/components/ui/select'
 import { resolveGatewayBaseUrl, workKey } from '@/lib/gateway'
 import type { TaskSummary } from '@/lib/gateway'
 import { mergeActivity, selectActivity, selectActivityTail } from './activity-state'
@@ -90,9 +91,15 @@ export function WorkerActivityPanel({ task }: { task: TaskSummary }) {
   return <div className="mt-2" onClick={(event) => event.stopPropagation()}>
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-[11px] text-[var(--accent-primary)]">{open ? words.close : words.open}</button>
     {open && <>
-      {runs.length > 1 && <select aria-label={words.run} value={runId} onChange={(event) => setSelected(event.target.value)} className="ml-2 max-w-full bg-[var(--bg-surface-solid)] text-xs">
-        {runs.map((run) => <option key={run.runId} value={run.runId}>{words.run} {run.runId}</option>)}
-      </select>}
+      {runs.length > 1 && (
+        <Select
+          aria-label={words.run}
+          value={runId}
+          onValueChange={setSelected}
+          options={runs.map((run) => ({ value: run.runId, label: `${words.run} ${run.runId}` }))}
+          className="ml-2"
+        />
+      )}
       <RunActivity key={runId} taskId={task.id} runId={runId} words={words} />
     </>}
   </div>

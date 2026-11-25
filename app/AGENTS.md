@@ -67,6 +67,12 @@
   不要在组件里猜地址。
 - `verify.sh` 里的桌宠检查项是 PyObjC 档案的，不归本 app 管；本 app 的验收见下节。
 
+## UI 防复发护栏
+
+- **六类标准原语**：业务界面（`settings/`、`chat/`、`work/`、`setup/`）统一复用 `src/components/ui/` 下的 `Button`（支持 `tooltip`，文案 1~2 词）、`Input`/`Textarea`、`Switch`、`Select`、`SegmentedControl`、`SectionPanel`/`PanelRow`/`CollapsibleSectionRow`，禁止手写裸开关与原生 `<select>`。
+- **乐观更新协议**：所有开关类异步写操作必须走 `src/lib/use-optimistic.ts`（或同类乐观更新模式），点击瞬间切换状态，禁止全组 disabled 灰化闪烁或卡片高度抖动，仅失败时回滚并提示。
+- **静态守卫与 Dev Showcase**：`npm run lint:ui`（`scripts/check-ui-guardrails.mjs`，已接入 `npm run build`）自动拦截硬编码颜色、非 4px 网格间距与违规原生控件；开发态访问 `?surface=showcase` 可在常规/窄宽与 4 套主题下核对全部原语。
+
 ## 验收口径（本域「做完」= ）
 
 - 静态：`npm run build`（`tsc -b` + `vite build`）零错误；

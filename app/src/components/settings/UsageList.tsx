@@ -34,17 +34,36 @@ export function useUsages(enabled: boolean) {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void load() }, 15_000)
     return () => { controller.abort(); clearInterval(timer) }
   }, [enabled, tick])
+  const usagesRef = React.useRef(usages)
+  usagesRef.current = usages
   const change = React.useCallback(async (input: UsageChange) => {
-    setBusy(input.id)
+    const isToggle = input.action === 'enable' || input.action === 'disable'
+    const snapshot = usagesRef.current
+    if (!isToggle) setBusy(input.id)
     setFailure(null)
+    if (isToggle) {
+      const optimisticState = input.action === 'enable' ? 'active' : 'disabled'
+      setUsages((list) =>
+        list?.map((usage) =>
+          usage.id === input.id
+            ? {
+                ...usage,
+                state: optimisticState,
+                trigger: usage.trigger ? { ...usage.trigger, enabled: input.action === 'enable' } : usage.trigger,
+              }
+            : usage,
+        ) ?? list,
+      )
+    }
     try {
       const next = await changeUsage(input)
       if (next) setUsages((list) => list?.map((usage) => usage.id === next.id ? next : usage) ?? list)
-      setTick((value) => value + 1)
+      if (!isToggle) setTick((value) => value + 1)
     } catch (error) {
+      if (isToggle && snapshot) setUsages(snapshot)
       setFailure({ id: input.id, message: error instanceof Error ? error.message : String(error) })
     } finally {
-      setBusy(null)
+      if (!isToggle) setBusy(null)
     }
   }, [])
   return { usages, status, busy, failure, change }
@@ -88,7 +107,7 @@ export function UsageRows({ usages, busy = null, failure = null, onChange, local
                   <Badge tone={TONE[state]}>{words[state]}</Badge>
                 </div>
               </div>
-              <Switch className="mt-0.5" checked={toggle === 'disable'} disabled={!toggle || working || !!busy}
+              <Switch className="mt-0.5" checked={toggle === 'disable'} disabled={!toggle || working}
                 aria-label={toggle === 'enable' ? words.enable(name) : toggle === 'disable' ? words.disable(name) : words.cannotSwitch}
                 onCheckedChange={() => toggle && onChange({ id: usage.id, action: toggle })} />
             </div>

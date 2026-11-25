@@ -2,8 +2,8 @@
 // dual-path routing (Path A -> HyperAgent, Path B -> Worker bypass), Outbox & HTTP server.
 import { createServer } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createDiscoveryBridge } from './bridges.mjs'
 import { createEvidenceProjector } from './evidence.mjs'
@@ -91,7 +91,64 @@ export function createGateway(options = {}) {
   const now = () => Number(options.nowFn?.() ?? Date.now())
   const desktopConnected = (id) => (desktopConnections.get(id) ?? 0) > 0
     || (desktopPolls.has(id) && now() - desktopPolls.get(id) < 30_000)
-  const timeline = outbox.readAfter(0).items.slice(-200).map((record) => ({ kind: 'outbound', ...record }))
+  const timelinePath = options.workspace
+    ? join(options.workspace, '.gateway-timeline.jsonl')
+    : options.outboxPath
+      ? join(dirname(options.outboxPath), '.gateway-timeline.jsonl')
+      : ''
+  let timelineFileLines = 0
+  const timeline = (() => {
+    const loaded = []
+    const seen = new Set()
+    if (timelinePath && existsSync(timelinePath)) {
+      try {
+        const lines = readFileSync(timelinePath, 'utf8').split('\n').filter(Boolean)
+        timelineFileLines = lines.length
+        for (const line of lines.slice(-200)) {
+          try {
+            const item = JSON.parse(line)
+            if (item?.kind === 'inbound' && typeof item.text === 'string' && item.text.startsWith('[BodyInteraction]')) continue
+            if (item && typeof item.id === 'string' && !seen.has(item.id)) {
+              seen.add(item.id)
+              loaded.push(item)
+            }
+          } catch {
+            // Skip malformed timeline line.
+          }
+        }
+      } catch {
+        // Fallback to outbox-only hydration.
+      }
+    }
+    for (const record of outbox.readAfter(0).items.slice(-200)) {
+      if (record?.id && !seen.has(record.id)) {
+        seen.add(record.id)
+        loaded.push({ kind: 'outbound', ...record })
+      }
+    }
+    return loaded.slice(-200)
+  })()
+
+  function recordTimeline(item) {
+    if (!item || typeof item.id !== 'string') return
+    timeline.push(item)
+    if (timeline.length > 200) timeline.shift()
+    if (!timelinePath) return
+    try {
+      mkdirSync(dirname(timelinePath), { recursive: true })
+      timelineFileLines += 1
+      if (timelineFileLines > 400) {
+        const tmp = `${timelinePath}.tmp`
+        writeFileSync(tmp, `${timeline.map((entry) => JSON.stringify(entry)).join('\n')}\n`, 'utf8')
+        renameSync(tmp, timelinePath)
+        timelineFileLines = timeline.length
+      } else {
+        appendFileSync(timelinePath, `${JSON.stringify(item)}\n`, 'utf8')
+      }
+    } catch {
+      // Non-fatal: keep in-memory timeline working even if disk write fails.
+    }
+  }
   const replyCursorPath = options.workspace ? join(options.workspace, '.host-reply-cursor.json') : ''
   let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
   let replySync = null
@@ -149,8 +206,7 @@ export function createGateway(options = {}) {
     if (result?.delivered && typeof result.seq === 'number') {
       const record = outbox.records.find((r) => r.seq === result.seq)
       if (record) {
-        timeline.push({ kind: 'outbound', ...record })
-        if (timeline.length > 200) timeline.shift()
+        recordTimeline({ kind: 'outbound', ...record })
         emitEvent('outbound', { item: record })
       }
     }
@@ -322,14 +378,15 @@ export function createGateway(options = {}) {
         }
       }
       if (inboundText && envelope.triggerType === 'message' && !isCardActionReply) {
-        timeline.push({
+        const inboundRecord = {
           kind: 'inbound',
           id: envelope.id,
           text: inboundText,
           at: envelope.receivedAt,
           ...(envelope.replyTo ? { replyTo: envelope.replyTo } : {}),
-        })
-        if (timeline.length > 200) timeline.shift()
+        }
+        recordTimeline(inboundRecord)
+        emitEvent('inbound', { item: inboundRecord })
       }
 
       const reply = await hyperAgent.submitInput(forwardEnvelope)
@@ -785,6 +842,7 @@ export function createGateway(options = {}) {
           : `[BodyInteraction] 用户连戳了你的${interaction.zone || 'body'}（${interaction.count || 3} 次）`
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',
+          triggerType: 'event',
           content: [{ type: 'text', text: summary }],
         })
         return { ok: true, handled: 'agent_inbound', interaction, inbound: inboundResult }
@@ -1079,6 +1137,8 @@ export function createGateway(options = {}) {
             const unsubscribe = gateway.subscribe((ev) => {
               if (ev.type === 'outbound' && ev.item) {
                 writeEvent('outbound', ev.item, ev.item.seq)
+              } else if (ev.type === 'inbound' && ev.item) {
+                writeEvent('inbound', ev.item)
               } else if (ev.type === 'presence') {
                 writeEvent('presence', ev.presence)
               } else if (ev.type === 'card_action') {

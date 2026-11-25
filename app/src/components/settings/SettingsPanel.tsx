@@ -4,9 +4,11 @@ import {
 } from 'lucide-react'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { THEME_PALETTES, type ThemePalette } from '@/lib/theme'
+import { useOptimisticMap } from '@/lib/use-optimistic'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { MemoryEntries } from '@/components/work/MemoryEntries'
 import {
@@ -74,15 +76,14 @@ export function SettingsPanel({
   const surfaces = (state?.runtime.surfaces ?? []).filter(({ id }) => !['im:feishu', 'desktop:panel', 'web'].includes(id))
 
   return (
-    <div className="space-y-5">
-      <div className="inline-flex p-1 rounded-[9px] bg-[var(--bg-track)]" role="tablist" aria-label={words.switcher}>
-        {views.map((view) => (
-          <button key={view} type="button" role="tab" aria-selected={page === view} onClick={() => navigate(view)}
-            className={cn('px-3 h-6 rounded-[6px] text-xs cursor-pointer', page === view ? 'control-white-surface' : subtle)}>
-            {words.view[view]}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-4">
+      <SegmentedControl
+        role="tablist"
+        aria-label={words.switcher}
+        value={page}
+        options={views.map((view) => ({ value: view, label: words.view[view] }))}
+        onValueChange={navigate}
+      />
 
       {hostStatus && page !== 'channels' && (
         <StatusBanner message={hostStatus} />
@@ -91,7 +92,14 @@ export function SettingsPanel({
       {page === 'channels' && (
         <>
           <SettingsGroup title={words.section.imChannels}>
-            <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
+            <SettingsDisclosureRow
+              icon={<span className={tile}><Globe aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+              title="飞书"
+              subtitle="收发消息、确认卡片与长连接"
+              defaultOpen={false}
+            >
+              <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
+            </SettingsDisclosureRow>
           </SettingsGroup>
 
           <SettingsGroup title={words.section.surfaces}>
@@ -119,24 +127,18 @@ export function SettingsPanel({
       {page === 'capabilities' && (
         <>
           <SettingsGroup title={words.section.workersAndHosts}>
-            {!!(availableSettings?.drivers.length || availableSettings?.pairedHosts.length) && (
-              <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs">
-                <span className={tile}><Server aria-hidden="true" className="h-3.5 w-3.5" /></span>
-                <dl className="min-w-0 flex-1 space-y-1">
-                  {!!availableSettings.drivers.length && (
-                    <div className="flex gap-2">
-                      <dt className={cn('shrink-0', subtle)}>{words.connections.drivers}</dt>
-                      <dd className="min-w-0 break-words font-medium">{availableSettings.drivers.join('、')}</dd>
-                    </div>
-                  )}
-                  {!!availableSettings.pairedHosts.length && (
-                    <div className="flex gap-2">
-                      <dt className={cn('shrink-0', subtle)}>{words.pairing.hosts}</dt>
-                      <dd className="min-w-0 break-words font-medium">{availableSettings.pairedHosts.join('、')}</dd>
-                    </div>
-                  )}
-                </dl>
-              </div>
+            {!!availableSettings?.drivers.length && (
+              <SettingsRow
+                icon={<span className={tile}><Server aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                title={words.connections.drivers}
+                control={<span className="text-[12px] font-medium text-[var(--text-secondary)]">{availableSettings.drivers.join(' · ')}</span>}
+              />
+            )}
+            {!!availableSettings?.pairedHosts.length && (
+              <SettingsRow
+                title={words.pairing.hosts}
+                control={<span className="text-[12px] font-medium tabular-nums text-[var(--text-secondary)]">{availableSettings.pairedHosts.join(', ')}</span>}
+              />
             )}
             {(state?.runtime.workers ?? []).map((worker) => (
               <SettingsRow
@@ -196,27 +198,31 @@ export function SettingsPanel({
       {page === 'internal' && (
         <>
           <SettingsGroup title={words.section.memory}>
-            <div className="p-3.5">
-              <MemorySettings dreams={state?.dreams} refresh={memoryRefresh} locate={locate} words={words.memory} />
-            </div>
+            <MemorySettings dreams={state?.dreams} refresh={memoryRefresh} locate={locate} words={words.memory} />
           </SettingsGroup>
 
           <SettingsGroup title={words.section.appearance}>
             <SettingsRow
               title={words.appearance.darkMode}
               control={
-                <Switch
-                  checked={dark}
-                  disabled={!onToggleDark}
+                <SegmentedControl
                   aria-label={words.appearance.darkMode}
-                  onCheckedChange={() => onToggleDark?.()}
+                  value={dark ? 'dark' : 'light'}
+                  disabled={!onToggleDark}
+                  options={[
+                    { value: 'light', label: locale === 'zh' ? '浅色' : 'Light' },
+                    { value: 'dark', label: locale === 'zh' ? '深色' : 'Dark' },
+                  ]}
+                  onValueChange={(next) => {
+                    if ((next === 'dark') !== dark) onToggleDark?.()
+                  }}
                 />
               }
             />
             <SettingsRow
               title={words.appearance.palette}
               control={
-                <div className="flex flex-wrap items-center justify-end gap-1.5" role="radiogroup" aria-label={words.appearance.palette}>
+                <div className="flex items-center gap-2" role="radiogroup" aria-label={words.appearance.palette}>
                   {THEME_PALETTES.map((item) => {
                     const selected = palette === item.id
                     return (
@@ -225,21 +231,22 @@ export function SettingsPanel({
                         type="button"
                         role="radio"
                         aria-checked={selected}
+                        aria-label={item.label[locale]}
+                        title={item.label[locale]}
                         disabled={!onSelectPalette}
                         onClick={() => onSelectPalette?.(item.id)}
                         className={cn(
-                          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50',
+                          'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer disabled:opacity-50',
                           selected
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]'
-                            : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                            ? 'ring-2 ring-[var(--accent-primary)] scale-105'
+                            : 'opacity-80 hover:opacity-100 hover:scale-105',
                         )}
                       >
                         <span
                           aria-hidden="true"
-                          className="h-2.5 w-2.5 rounded-full border border-black/10"
+                          className="block h-full w-full rounded-full border border-black/15"
                           style={{ backgroundColor: item.swatch }}
                         />
-                        {item.label[locale]}
                       </button>
                     )
                   })}
@@ -264,9 +271,7 @@ export function SettingsPanel({
           </SettingsGroup>
 
           <SettingsGroup title={words.section.statistics}>
-            <div className="p-3.5">
-              {usageStatus && usageStatus !== hostStatus ? <SettingsNote>{usageStatus}</SettingsNote> : <UsageStats tasks={tasks} />}
-            </div>
+            {usageStatus && usageStatus !== hostStatus ? <SettingsNote>{usageStatus}</SettingsNote> : <UsageStats tasks={tasks} />}
           </SettingsGroup>
 
           <SettingsGroup title={words.section.secrets}>
@@ -281,35 +286,29 @@ export function SettingsPanel({
 type ConfirmationWords = SettingsMessages['confirmation']
 
 function ConfirmationPreferences({ settings, words }: { settings: Record<ConfirmationCategory, boolean>; words: ConfirmationWords }) {
-  const [values, setValues] = React.useState(settings)
-  const [saving, setSaving] = React.useState(false)
-  const [error, setError] = React.useState('')
+  const { values, error, commit } = useOptimisticMap(settings)
   return (
     <>
       {(Object.keys(words.labels) as ConfirmationCategory[]).map((category) => (
-        <label key={category} className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer">
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-medium text-[var(--text-primary)]">{words.labels[category]}</span>
-            <span className={cn('block text-[11px] leading-snug', subtle)}>{words.hints[category]} · {values[category] ? words.skip : words.always}</span>
-          </span>
-          <input type="checkbox" role="switch" aria-label={words.switchLabel(words.labels[category])} className="peer sr-only"
-            checked={values[category]} disabled={saving} onChange={(event) => {
-              setSaving(true)
-              setError('')
-              void setConfirmationPreference(category, event.target.checked)
-                .then(({ confirmations }) => setValues(confirmations))
-                .catch((error) => setError(error.message))
-                .finally(() => setSaving(false))
-            }} />
-          <span aria-hidden="true" className={cn(
-            'relative h-5 w-9 shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-track)] transition-colors duration-150',
-            'after:absolute after:left-0.5 after:top-1/2 after:h-4 after:w-4 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-[var(--shadow-control)] after:transition-transform after:duration-150',
-            'peer-checked:bg-[var(--accent-primary)] peer-checked:after:translate-x-[15px] peer-disabled:opacity-50',
-            'peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent-soft)]',
-          )} />
-        </label>
+        <SettingsRow
+          key={category}
+          title={words.labels[category]}
+          subtitle={`${words.hints[category]} · ${values[category] ? words.skip : words.always}`}
+          control={
+            <Switch
+              checked={values[category]}
+              aria-label={words.switchLabel(words.labels[category])}
+              onCheckedChange={(checked) => {
+                void commit(category, checked, async (next) => {
+                  const res = await setConfirmationPreference(category, next)
+                  return res.confirmations
+                })
+              }}
+            />
+          }
+        />
       ))}
-      {error && <p role="alert" className="px-3.5 py-2 text-xs text-[var(--status-danger)]">{error}</p>}
+      {error && <p role="alert" className="px-4 py-2 text-xs text-[var(--status-danger)]">{error}</p>}
     </>
   )
 }
@@ -465,25 +464,29 @@ type MemoryWords = SettingsMessages['memory']
 function MemorySettings({ dreams, refresh, locate, words }: {
   dreams?: string[]; refresh: number; locate: SettingsPanelProps['locate']; words: MemoryWords
 }) {
-  const [view, setView] = React.useState<'facts' | 'files' | 'dreams'>('facts')
-  // A file edit changes the facts list, so that list is read again when he goes back to it.
+  // A file edit changes the facts list, so that list is read again when he expands it.
   const [edits, setEdits] = React.useState(0)
   const fileWords = filesMessages[filesLocale()]
   return (
-    <div className="space-y-3">
-      <div className="inline-flex p-1 rounded-[9px] bg-[var(--bg-track)]">
-        {([[words.facts, 'facts'], [fileWords.tab, 'files'], [words.dreams, 'dreams']] as const).map(([label, selected]) => (
-          <button key={selected} type="button" aria-pressed={view === selected} onClick={() => setView(selected)}
-            className={cn('px-3 h-6 rounded-[6px] text-xs cursor-pointer', view === selected ? 'control-white-surface' : subtle)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {view === 'facts' ? <MemoryEntries refresh={refresh + edits} locate={locate} />
-        : view === 'files' ? <MemoryFiles refresh={refresh} onSaved={() => setEdits((value) => value + 1)} />
-        : dreams?.length
-          ? <ul className="divide-y divide-[var(--border-hairline)]">{dreams.map((line, index) => <li key={index} className="py-2 text-xs">{line}</li>)}</ul>
-          : <SettingsNote>{words.noDreams}</SettingsNote>}
-    </div>
+    <>
+      <SettingsDisclosureRow title={words.facts} defaultOpen>
+        <MemoryEntries refresh={refresh + edits} locate={locate} />
+      </SettingsDisclosureRow>
+      <SettingsDisclosureRow title={fileWords.tab}>
+        <MemoryFiles refresh={refresh} onSaved={() => setEdits((value) => value + 1)} />
+      </SettingsDisclosureRow>
+      <SettingsDisclosureRow
+        title={words.dreams}
+        trailing={dreams?.length ? <Badge tone="neutral">{dreams.length}</Badge> : undefined}
+      >
+        {dreams?.length ? (
+          <ul className="divide-y divide-[var(--border-hairline)]">
+            {dreams.map((line, index) => <li key={index} className="py-2 text-xs">{line}</li>)}
+          </ul>
+        ) : (
+          <SettingsNote>{words.noDreams}</SettingsNote>
+        )}
+      </SettingsDisclosureRow>
+    </>
   )
 }

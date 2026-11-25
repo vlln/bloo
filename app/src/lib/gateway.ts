@@ -753,6 +753,7 @@ export function connectGatewayStream(handlers: {
    *  服务端用它计数在线状态，缺省 'web' 会让桌面表面显示离线。 */
   channelId?: string
   onReady?: (data: { presence?: PresenceState; outboxSeq?: number }) => void
+  onInbound?: (record: InboundRecord) => void
   onOutbound?: (record: OutboundRecord) => void
   onPresence?: (presence: PresenceState) => void
   onCardAction?: (action: CardActionEvent) => void
@@ -772,6 +773,14 @@ export function connectGatewayStream(handlers: {
       handlers.onReady?.(JSON.parse((ev as MessageEvent).data))
     } catch {
       // Ignore malformed ready frame.
+    }
+  })
+
+  es.addEventListener('inbound', (ev) => {
+    try {
+      handlers.onInbound?.(JSON.parse((ev as MessageEvent).data))
+    } catch {
+      // Ignore malformed inbound frame.
     }
   })
 

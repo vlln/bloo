@@ -1,9 +1,10 @@
 import * as React from 'react'
 import QRCode from 'qrcode'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { CollapsibleSectionRow } from '@/components/ui/section-panel'
 import { fetchFeishuSetup, openExternalTarget, updateFeishuSetup, workKey, type FeishuSetupStatus } from '@/lib/gateway'
 
-const field = 'min-w-0 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2 py-1.5 text-sm'
 const scanLabel: Record<FeishuSetupStatus['scan']['phase'], string> = {
   idle: '', starting: '正在向飞书申请授权链接…', waiting: '等待在飞书确认授权',
   saving: '授权已确认，正在连接机器人…', authorized: '飞书授权已完成',
@@ -74,10 +75,9 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
   const startScan = (mode: 'create' | 'existing', appId?: string) =>
     void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'scan', mode, appId })))
   return (
-    <section className="px-3.5 py-3 space-y-3 text-[12px] leading-relaxed" aria-label="飞书连接">
-      <h3 className="text-[13px] font-medium">飞书连接</h3>
+    <section className="space-y-3 text-[12px] leading-relaxed" aria-label="飞书连接">
       {(!key || loadError === '工作面板访问密钥无效') ? (
-        <form className="flex gap-2" onSubmit={(event) => {
+        <form className="flex items-center gap-2" onSubmit={(event) => {
           event.preventDefault()
           if (!keyDraft.trim()) return
           onSetWorkKey(keyDraft)
@@ -85,7 +85,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
           setKeyDraft('')
           setLoadError('')
         }}>
-          <input className={field} type="password" aria-label="工作面板访问密钥" placeholder="工作面板访问密钥"
+          <Input type="password" aria-label="工作面板访问密钥" placeholder="工作面板访问密钥"
             autoComplete="off" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} required />
           <Button size="sm" type="submit">解锁</Button>
         </form>
@@ -106,23 +106,25 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                     className="h-36 w-36 rounded-lg border border-[var(--border-hairline)] bg-white p-1.5"
                   />
                 )}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
                     variant="secondary"
+                    tooltip="在默认浏览器中打开飞书确认授权"
                     onClick={() => void openExternalTarget(state.scan.url!)}
                   >
-                    前往飞书确认授权
+                    打开授权
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
+                    tooltip="复制授权链接到剪贴板"
                     onClick={() => void act(async () => {
                       await navigator.clipboard.writeText(state.scan.url!)
                       setLinkCopied(true)
                     })}
                   >
-                    {linkCopied ? '已复制链接' : '复制授权链接'}
+                    {linkCopied ? '已复制' : '复制链接'}
                   </Button>
                 </div>
                 {state.scan.expiresAt && (
@@ -137,61 +139,71 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                 setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'cancel_scan' })))}>取消授权</Button>
             )}
             {!scanActive && !state.configured && (
-              <div className="space-y-1 mt-1">
+              <div className="space-y-2 mt-1">
                 <p>确认后自动取得应用凭证，并申请任务所需的消息和卡片权限。</p>
-                <div className="flex flex-wrap gap-1">
-                  <Button size="sm" disabled={busy} onClick={() => startScan('create')}>授权新建机器人</Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setExisting(!existing)}>使用已有应用</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={busy} tooltip="授权新建一个飞书机器人应用" onClick={() => startScan('create')}>新建授权</Button>
+                  <Button size="sm" variant="ghost" disabled={busy} tooltip="绑定已有的飞书应用 App ID" onClick={() => setExisting(!existing)}>已有应用</Button>
                 </div>
-                {existing && <form className="flex gap-1" onSubmit={(event) => {
+                {existing && <form className="flex items-center gap-2" onSubmit={(event) => {
                   event.preventDefault()
                   startScan('existing', String(new FormData(event.currentTarget).get('existingAppId')))
                 }}>
-                  <input className={field} name="existingAppId" aria-label="已有应用的 App ID" placeholder="App ID" autoComplete="off" required />
-                  <Button size="sm" type="submit" disabled={busy}>生成授权链接</Button>
+                  <Input name="existingAppId" aria-label="已有应用的 App ID" placeholder="App ID" autoComplete="off" required />
+                  <Button size="sm" type="submit" disabled={busy} tooltip="为该应用生成飞书授权链接">生成链接</Button>
                 </form>}
               </div>
             )}
             {!scanActive && state.configured && !state.callbackReceived && (
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => startScan('existing')}>为当前应用重新授权</Button>
+              <Button size="sm" variant="secondary" disabled={busy} tooltip="为当前已绑定的飞书应用重新授权" onClick={() => startScan('existing')}>重新授权</Button>
             )}
-            {!scanActive && <details>
-              <summary className="cursor-pointer">{state.configured ? '查看手动配置选项' : '无法用飞书授权？手动接入'}</summary>
-              {state.configured && !editing && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>更新凭证</Button>}
-              {(!state.configured || editing) && (
-              <form className="space-y-2 mt-1" onSubmit={(event) => {
-                event.preventDefault()
-                const form = event.currentTarget
-                const values = new FormData(form)
-                void act(async () => {
-                  setState(await updateFeishuSetup<FeishuSetupStatus>({
-                    op: 'connect', appId: String(values.get('appId')), appSecret: String(values.get('appSecret')),
-                  }))
-                  setEditing(false)
-                  setCode('')
-                })
-                form.reset()
-              }}>
-                <p>在<a href="https://open.feishu.cn/app" target="_blank" rel="noreferrer" className="underline">飞书开发者后台</a>选择自建应用，启用机器人并发布，再填入「凭证与基础信息」里的凭证。凭证保存在本机 Gateway，不会回显。</p>
-                <label className="block">App ID <input className={field} name="appId" spellCheck={false} autoComplete="off" required /></label>
-                <label className="block">App Secret <input className={field} name="appSecret" type="password" autoComplete="off" required /></label>
-                <Button size="sm" type="submit" disabled={busy}>校验并连接</Button>
-                {editing && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>取消</Button>}
-              </form>
-              )}
-            </details>}
+            {!scanActive && (
+              <div className="mt-3 -mx-4 border-t border-[var(--border-hairline)]/60">
+                <CollapsibleSectionRow title={state.configured ? '手动配置' : '手动接入'}>
+                  {state.configured && !editing && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>更新凭证</Button>}
+                  {(!state.configured || editing) && (
+                    <form className="space-y-2.5" onSubmit={(event) => {
+                      event.preventDefault()
+                      const form = event.currentTarget
+                      const values = new FormData(form)
+                      void act(async () => {
+                        setState(await updateFeishuSetup<FeishuSetupStatus>({
+                          op: 'connect', appId: String(values.get('appId')), appSecret: String(values.get('appSecret')),
+                        }))
+                        setEditing(false)
+                        setCode('')
+                      })
+                      form.reset()
+                    }}>
+                      <p className="text-[var(--text-secondary)]">在<a href="https://open.feishu.cn/app" target="_blank" rel="noreferrer" className="underline">飞书开发者后台</a>选择自建应用，启用机器人并发布，再填入「凭证与基础信息」里的凭证。凭证保存在本机 Gateway，不会回显。</p>
+                      <label className="block space-y-1"><span className="text-[11px] text-[var(--text-secondary)]">App ID</span><Input name="appId" spellCheck={false} autoComplete="off" required /></label>
+                      <label className="block space-y-1"><span className="text-[11px] text-[var(--text-secondary)]">App Secret</span><Input name="appSecret" type="password" autoComplete="off" required /></label>
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" type="submit" disabled={busy} tooltip="校验凭证并建立连接">连接</Button>
+                        {editing && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>取消</Button>}
+                      </div>
+                    </form>
+                  )}
+                </CollapsibleSectionRow>
+              </div>
+            )}
           </li>
           {state.configured && <li>
             <p><strong>2. 接通飞书</strong> · {live ? '长连接在线' : state.connection === 'failed' ? '连接失败' : '等待长连接'}</p>
             {!live && <Button size="sm" variant="secondary" disabled={busy || state.connecting || scanActive}
-              onClick={() => void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'reconnect' })))}>重新连接</Button>}
-            {!state.callbackReceived && <details>
-              <summary className="cursor-pointer">收不到消息或卡片？检查飞书后台</summary>
-              长连接在线后，在<a href={state.consoleUrl} target="_blank" rel="noreferrer" className="underline">飞书开发者后台</a>确认应用已有
-              <code> im:message:send_as_bot</code> 和 <code>im:message.p2p_msg:readonly</code>。
-              将自己加入应用的可用范围。「事件配置」选长连接，添加 <code>im.message.receive_v1</code>；
-              「回调配置」同样选长连接，添加新版 <code>card.action.trigger</code>，然后发布版本。
-            </details>}
+              onClick={() => void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'reconnect' })))}>重连</Button>}
+            {!state.callbackReceived && (
+              <div className="mt-3 -mx-4 border-t border-[var(--border-hairline)]/60">
+                <CollapsibleSectionRow title="排查指引">
+                  <p className="leading-relaxed text-[var(--text-secondary)]">
+                    长连接在线后，在<a href={state.consoleUrl} target="_blank" rel="noreferrer" className="underline">飞书开发者后台</a>确认应用已有
+                    <code> im:message:send_as_bot</code> 和 <code>im:message.p2p_msg:readonly</code>。
+                    将自己加入应用的可用范围。「事件配置」选长连接，添加 <code>im.message.receive_v1</code>；
+                    「回调配置」同样选长连接，添加新版 <code>card.action.trigger</code>，然后发布版本。
+                  </p>
+                </CollapsibleSectionRow>
+              </div>
+            )}
           </li>}
           {(live || state.messageReceived) && <li>
             <p><strong>3. 验证私聊</strong> · {state.messageReceived ? '消息已收到，身份已绑定' : '等待飞书消息'}</p>

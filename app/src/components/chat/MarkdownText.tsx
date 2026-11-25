@@ -18,7 +18,7 @@ function renderInline(text: string): React.ReactNode[] {
       parts.push(
         <code
           key={key++}
-          className="px-1.5 py-[1px] mx-0.5 rounded-[5px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] font-mono text-[12px] leading-none"
+          className="px-1.5 py-0.5 mx-0.5 rounded-[5px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] font-mono text-[12px] leading-none"
         >
           {token.slice(1, -1)}
         </code>,

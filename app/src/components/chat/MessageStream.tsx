@@ -272,7 +272,7 @@ export function MessageStream({
         className={cn('flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
         onMouseEnter={() => setHoveredMsgId(msg.id)}
       >
-        <div className="relative flex flex-col items-end">
+        <div className="relative flex w-full flex-col items-end">
         <div
           className={cn(
             'relative max-w-[76%] px-3.5 py-2',

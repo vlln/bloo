@@ -274,9 +274,6 @@ export function PetSurfaceApp() {
         },
         onPresence: (next) => {
           setPresence(next)
-          if (next.coreState === 'waiting_user' && !next.dnd) {
-            showWhisper('有需要你确认的进展哦', undefined, 5000)
-          }
         },
         onBodyCue: (cue) => {
           triggerCue(cue)
@@ -296,7 +293,6 @@ export function PetSurfaceApp() {
         const files = event.payload || []
         if (files.length === 0) return
         setReflexPulse((n) => n + 1)
-        showWhisper(`收到 ${files.length} 个文件，我来看看`, undefined, 3200)
         void sendBodyInteraction({
           kind: 'file_drop',
           tier: 'agent',
@@ -353,7 +349,6 @@ export function PetSurfaceApp() {
     tapTimesRef.current = recent
     if (recent.length >= 3) {
       tapTimesRef.current = []
-      showWhisper('唔，怎么啦？', undefined, 2800)
       void sendBodyInteraction({
         kind: 'poke',
         tier: 'agent',
@@ -393,7 +388,6 @@ export function PetSurfaceApp() {
       st.startAt = 0
       st.distance = 0
       setReflexPulse((n) => n + 1)
-      showWhisper('呼呼~ 谢谢摸头', undefined, 2600)
       void sendBodyInteraction({
         kind: 'pet',
         tier: 'agent',
@@ -432,7 +426,6 @@ export function PetSurfaceApp() {
     const files = Array.from(e.dataTransfer.files || []).map((f) => f.name).filter(Boolean)
     if (files.length === 0) return
     setReflexPulse((n) => n + 1)
-    showWhisper(`收到 ${files.length} 个文件，我来看看`, undefined, 3200)
     void sendBodyInteraction({
       kind: 'file_drop',
       tier: 'agent',
@@ -449,7 +442,6 @@ export function PetSurfaceApp() {
     if (!text) return
     setQuickText('')
     setReflexPulse((n) => n + 1)
-    showWhisper('收到，这就去处理', undefined, 2600)
     await sendBodyInteraction({
       kind: 'utterance',
       tier: 'agent',

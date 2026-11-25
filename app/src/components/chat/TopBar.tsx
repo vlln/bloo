@@ -23,9 +23,35 @@ interface TopBarProps {
   onToggleTheme: () => void
 }
 
-// On a phone the buttons leave her name about 100px, too little to say what she is doing, so there the
-// line takes the whole width of a second row; from `sm` up it sits in her name's column.
-const doingClass = 'col-start-2 col-end-4 row-start-2 min-w-0 justify-self-start max-w-full truncate pb-1.5 text-[11.5px] leading-[1.3] text-[var(--text-muted)] transition-colors duration-200 sm:col-end-3 sm:self-start sm:pb-0'
+// 两级状态：将后端活动/核心态提炼为 2~4 字简短动作短语，不暴露底层工具名或原始日志。
+function formatActivityPhrase(
+  connected: boolean,
+  coreState: CoreAgentState,
+  activity?: string,
+  doingText?: string,
+): { label: string; dotClass: string; active: boolean } {
+  if (!connected) return { label: '已离线', dotClass: 'bg-[var(--status-danger)]', active: true }
+  if (coreState === 'dnd') return { label: '勿扰中', dotClass: 'bg-[var(--text-muted)]', active: true }
+  if (coreState === 'waiting_user') {
+    return { label: '等你确认', dotClass: 'bg-[var(--status-warning)] animate-breathe', active: true }
+  }
+  if (coreState === 'working' || (activity && activity !== 'idle')) {
+    const act = (activity || '').toLowerCase()
+    const phrase = act.includes('search') || act.includes('brows')
+      ? '搜索中'
+      : act.includes('memory') || act.includes('note')
+        ? '查记忆'
+        : act.includes('tool') || act.includes('cod') || act.includes('exec')
+          ? '调用工具'
+          : act.includes('think') || act.includes('reason')
+            ? '思考中'
+            : doingText
+              ? '处理中'
+              : '思考中'
+    return { label: phrase, dotClass: 'bg-[var(--accent-primary)] animate-breathe', active: true }
+  }
+  return { label: '', dotClass: 'bg-[var(--accent-primary)] opacity-60', active: false }
+}
 
 export function TopBar({
   personaName,
@@ -45,59 +71,50 @@ export function TopBar({
   onToggleTheme,
 }: TopBarProps) {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+  const status = formatActivityPhrase(connected, coreState, activity, doing?.text)
+  const statusTooltip = doing?.text || (activity ? `${coreState} · ${activity}` : coreState)
 
   return (
     <header
       data-tauri-drag-region="deep"
       className={cn(
-        'min-h-12 shrink-0 pr-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 select-none',
-        doing && 'content-center',
+        'h-12 shrink-0 pr-4 flex items-center justify-between gap-3 select-none border-b border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/75 backdrop-blur-md z-10',
         isTauri ? 'pl-20' : 'pl-4',
       )}
     >
-      <span
-        aria-hidden="true"
-        title={activity ? `${coreState} · ${activity}` : coreState}
-        className={cn(
-          'col-start-1 row-start-1 h-2 w-2 shrink-0 rounded-full transition-colors duration-200',
-          doing && 'sm:row-end-3',
-          !connected && 'bg-[var(--status-danger)]',
-          connected && coreState === 'dnd' && 'bg-[var(--text-muted)]',
-          connected &&
-            coreState === 'waiting_user' &&
-            'bg-[var(--status-warning)] animate-breathe shadow-[0_0_8px_var(--status-warning)]',
-          connected &&
-            coreState === 'working' &&
-            'bg-[var(--accent-primary)] animate-breathe shadow-[0_0_8px_var(--accent-primary)]',
-          connected && coreState === 'idle' && 'bg-[var(--accent-primary)] opacity-85',
-        )}
-      />
-      <span
-        className={cn(
-          'col-start-2 row-start-1 min-w-0 truncate text-[14px] font-medium leading-tight tracking-tight text-[var(--text-primary)]',
-          doing && 'sm:self-end',
-        )}
-      >
-        {personaName}
-      </span>
-      {doing && (doing.opensTasks && !workMode ? (
-        <button
-          type="button"
-          data-doing={doing.tone}
-          role="status"
-          title={doing.text}
-          onClick={onToggleWorkMode}
-          className={cn(doingClass, 'cursor-pointer text-left hover:text-[var(--text-primary)]')}
-        >
-          {doing.text}
-        </button>
-      ) : (
-        <span data-doing={doing.tone} role="status" title={doing.text} className={doingClass}>
-          {doing.text}
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="truncate text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
+          {personaName}
         </span>
-      ))}
 
-      <div className={cn('col-start-3 row-start-1 flex shrink-0 items-center gap-1.5', doing && 'sm:row-end-3')}>
+        {status.active && (
+          doing?.opensTasks && !workMode ? (
+            <button
+              type="button"
+              data-doing={doing.tone}
+              role="status"
+              title={statusTooltip}
+              onClick={onToggleWorkMode}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', status.dotClass)} />
+              <span>{status.label}</span>
+            </button>
+          ) : (
+            <span
+              data-doing={doing?.tone}
+              role="status"
+              title={statusTooltip}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', status.dotClass)} />
+              <span>{status.label}</span>
+            </span>
+          )
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
         {pendingCount > 0 && (
           <button
             type="button"

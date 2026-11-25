@@ -33,7 +33,12 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
   embedded?: boolean
   onDecide: (approve: boolean) => void
 }) {
-  const locale = typeof navigator !== 'undefined' && navigator.language.startsWith('en') ? 'en' : 'zh'
+  const lang = typeof document !== 'undefined' && document.documentElement.lang
+    ? document.documentElement.lang
+    : typeof navigator !== 'undefined'
+      ? navigator.language
+      : 'zh'
+  const locale = lang.toLowerCase().startsWith('en') ? 'en' : 'zh'
   const messages = confirmationMessages[locale]
   const { card, status, error } = state
   const info = describeConfirmation(card, locale, assistant)

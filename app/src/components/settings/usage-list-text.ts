@@ -43,7 +43,13 @@ export const usageMessages = {
   },
 }
 
-export function usageLocale(language = typeof navigator === 'undefined' ? 'zh' : navigator.language): UsageLocale {
+export function usageLocale(
+  language = typeof document !== 'undefined' && document.documentElement.lang
+    ? document.documentElement.lang
+    : typeof navigator === 'undefined'
+      ? 'zh'
+      : navigator.language,
+): UsageLocale {
   return language.toLowerCase().startsWith('en') ? 'en' : 'zh'
 }
 

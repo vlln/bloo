@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "tsc -b && vite build",
+    "lint:ui": "node scripts/check-ui-guardrails.mjs",
+    "build": "node scripts/check-ui-guardrails.mjs && tsc -b && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },
