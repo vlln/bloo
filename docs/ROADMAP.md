@@ -38,9 +38,9 @@
   - 当主助手在定时巡检或后续对话中遇到相关信息时，主动给出克制的关联提示（如“这条和你之前关心的 xx 有点像”）。
 - **核心能力升级（按演进顺序）**
   1. **状态提示收口**：让标题栏状态严格绑定真实活跃态，消除历史残留导致的“后台在做”误报。
-  2. **上下文唤醒与静默协议**：区分 `user` 与 `developer/event` 双层注入（用户聊天流永不出现机器日志），落地 `nothing_to_do` / `skip_reply` 静默原语，详见 [上下文协议、通道隔离与原子工具架构](3-architecture/context-and-channels.md)。
-  3. **通道透明隔离（Jarvis 原则）**：前台保持零 Session 概念，底层按通道透明隔离上下文、共享记忆与跨端历史互查，彻底根治多表面复读。
-  4. **原子工具收敛与权限复用**：废弃 `promise` 与碎片 `work_*` 工具，收敛至 `chat / subagent / memory / notes / cron & hooks / skills` 6 组正交原子工具，并评估复用 `dsh` 原生权限确认机制。
+  2. **上下文唤醒与静默协议**：区分 `user` 与 `developer/event` 双层注入（用户聊天流永不出现机器日志），落地 `nothing_to_do` / `skip_reply` 静默原语，详见 [上下文协议与通道隔离](3-architecture/context-and-channels.md)。
+  3. **通道透明隔离（Jarvis 原则）**：前台保持零 Session 概念，底层按通道透明隔离上下文、共享记忆与跨端历史互查，跨通道对 `Worker` 保持只读归属边界，彻底根治多表面复读。
+  4. **原子工具收敛与权限复用**：废弃 `promise` 与碎片 `work_*` 工具，收敛至 `chat / worker / memory / notes / trigger / skills` 6 组正交原子工具（保持 `Worker` 统一抽象，状态归一化为 `running / done / interrupted / failed` + `seen_status` + `owner`），并评估复用 `dsh` 原生权限确认机制。
   5. **记忆、人设与视觉资产**：吸收 Anthropic《Components of Agent Memory》思路优化记忆；参考 Devin Poke 精炼人格提示词并内化“防意图偏离三习惯”；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
 
 ---

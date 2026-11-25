@@ -41,7 +41,7 @@
 | 文档 | 覆盖范围 |
 |---|---|
 | [HyperAgent 技术架构](3-architecture/hyperagent-architecture.md) | Gateway、Path A/B 双路由、PersistentAgent、Cordis 装配、通道知识化与双向引用 |
-| [上下文协议、通道隔离与原子工具](3-architecture/context-and-channels.md) | Jarvis 无 Session 解耦、双层上下文唤醒、静默原语、6 组正交原子工具与运行态投影 |
+| [上下文协议与通道隔离](3-architecture/context-and-channels.md) | Jarvis 无 Session 解耦、通道隔离与跨端 Worker 只读边界、双层上下文注入与静默协议 |
 | [Worker 调度与交付门禁](3-architecture/worker-architecture.md) | 多驱动抽象、作用域隔离、双游标与 `queue` 唤醒、交付前轻量评审 |
 | [记忆、人格与自动化机制](3-architecture/memory-and-automation.md) | `.facts.json` 账本、双层工作区与 `pack.lock.json` 合并、受控笔记、版本化 `Skill` 与触发器调度 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | 前端分层与唯一数据入口、Tauri 进程托管与生命周期、`BodySurface` 协议与 SSR 验证 |
