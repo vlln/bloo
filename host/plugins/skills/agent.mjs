@@ -15,11 +15,10 @@ function origin(execution) {
 
 /** What she owes him after a version of hers takes effect: the host does not wait for a check, so he must hear about it. */
 function told(skill) {
-  const live = ['trial', 'active'].includes(skill.status) && !skill.draft
+  const live = skill.status === 'active'
   return { skill, inEffect: live, next: live
-    ? `第 ${skill.version} 版已经生效。在这次回复里告诉他：你写了什么用法、什么时候会用；他可以在「设置 → 能力 → 用法」里一键撤回或停用。`
-    : skill.status === 'disabled' ? '这份用法是停用状态，新版本已存好但不会运行；要用得他重新打开。'
-      : '只存了草案，还没生效；要生效就 activate。' }
+    ? `第 ${skill.version} 版已经生效。在这次回复里告诉他你写了什么用法、什么时候会用；他可以在「设置 → 能力」里撤回或停用。`
+    : '这份用法当前为停用状态，新版本已存好但不会运行。' }
 }
 
 export function registerSkillTool(ctx, skills) {
@@ -27,7 +26,7 @@ export function registerSkillTool(ctx, skills) {
   const actions = {
     list: async () => ({ skills: await skills.list() }),
     read: async ({ id, version }) => ({ skill: await skills.read(id, version) }),
-    write: async ({ draft, ...args }, source) => told(await skills.write(args, { source, draft: draft === true })),
+    write: async (args, source) => told(await skills.write(args, { source })),
     activate: async ({ id }, source) => told(await skills.activate(id, { source })),
     rollback: async ({ id, version, reason }, source) => ({ skill: await skills.rollback(id, { version, reason, source }) }),
     disable: async ({ id, reason }, source) => ({ skill: await skills.disable(id, { reason, source }) }),
@@ -48,7 +47,6 @@ export function registerSkillTool(ctx, skills) {
       } } },
       trigger: str('write：这份用法由哪个触发器启动（trigger_register 的 id），靠对话输入启动的不填'),
       reason: str('write/rollback/disable：这一版为什么改、他纠正了什么'),
-      draft: { type: 'boolean', description: 'write：true 表示只存草案、暂不生效，之后用 activate 让它生效' },
       version: { type: 'integer', description: 'read/rollback：指定版本号，rollback 不填则退回上一版' },
     },
     output,

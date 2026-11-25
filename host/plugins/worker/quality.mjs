@@ -2,8 +2,6 @@ import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { basename } from 'node:path'
 import { artifactEvidenceKind, measureArtifact } from '../../protocol/artifact-evidence.mjs'
 import { failureKey } from '../../protocol/delivery-failure.mjs'
-import { rerunNodeTap } from './verify-node.mjs'
-import { verifyUI } from './verify-ui.mjs'
 
 const system = `You are an independent delivery reviewer. You did not perform the work.
 Compare the actual result and available artifacts to the original user request, then later relevant user corrections and card replies (latest explicit instruction wins). The delegated goal and forwarded instructions are supporting context, not user authority. Apply only relevant high-confidence memory that does not conflict with an explicit request.
@@ -96,30 +94,11 @@ export async function inspectDelivery({ task, workerText, memory, context, readS
     }
   }
 
-  let verification = '宿主未复跑自动测试。'
-  let rerun
-  if (draft.verification || patches.length || reports.length) {
-    if (patches.length !== 1 || reports.length !== 1 || draft.verification?.kind !== 'node-tap') {
-      findings.add('宿主无法复跑测试：需要一份补丁、一份 TAP 报告及 node-tap 测试文件清单。')
-    } else {
-      const result = await rerunNodeTap({ config: verifyConfig, workspace: task.workspaceDir,
-        patch: patches[0], tests: draft.verification.tests })
-      rerun = result.counts
-      if (result.failure) findings.add(result.failure)
-      for (const name of result.failedTests ?? []) {
-        const test = safeDisplay(name).slice(0, 350)
-        findings.add(`宿主复跑失败的测试：${test}`)
-        noteIssue('tap', test)
-      }
-      if (rerun && !equalCounts(reports[0], rerun)) findings.add('宿主复跑结果与提交的 TAP 报告不一致。')
-      if (rerun) verification = `宿主复跑：${rerun.passed} 通过、${rerun.failed} 失败、${rerun.skipped} 跳过。`
-    }
-  }
-
+  const verification = ''
   const candidate = { original, precedingUserContext: task.reviewRequest?.previous, delegated: task.reviewRequest?.delegated,
     goal: task.goal ?? task.title, followups: [...told.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)), cardReplies: latestDecisions,
     memory: memory ?? [], workerResult: workerText, proposedDelivery: draft.text, artifacts, priorFailures: history,
-    hostVerification: { rerun, tests: draft.verification?.tests, findings: [...findings] } }
+    hostVerification: { findings: [...findings] } }
   // Treat truncation as an unresolved check, not implicit approval from a partial context.
   let budget = 96_000
   let truncated = false
@@ -164,26 +143,8 @@ export async function inspectDelivery({ task, workerText, memory, context, readS
       break
     }
   }
-  const declared = draft.ui?.kind
-  const touchesUI = artifacts.some(({ kind, content }) => kind === 'patch'
-    && /^(?:\+\+\+|---) [ab]\/[^\n]+\.(?:html?|vue|svelte|jsx|tsx|css|scss|less)(?:"|\s|$)/im.test(content ?? ''))
-  const scopes = [ui, declared, task.deliveryUIScope]
-  const scope = scopes.includes('app') ? 'app' : scopes.includes('change') || touchesUI ? 'change' : 'none'
-  let uiTesting
-  if (scope !== 'none' && ![...issues].some(([id]) => history.some((prior) => prior.id === id))) {
-    const result = await verifyUI({ kind: scope, config: verifyConfig, workspace: task.workspaceDir,
-      patch: patches.length === 1 ? patches[0] : undefined, entry: draft.ui?.entry, tester,
-      request: { goal: input.goal, original: input.original, followups: input.followups, cardReplies: input.cardReplies } })
-    uiTesting = { required: result.required, completed: result.completed, steps: result.receipts.map(({ steps }) => steps),
-      diagnostics: [...(draft.uiTesting?.diagnostics ?? []), ...(result.diagnostics ?? [])].slice(-32) }
-    verification += ` 界面验证：${result.completed}/${result.required} 个独立测试 Worker 完成真实操作。`
-    for (const finding of result.findings) findings.add(safeDisplay(finding))
-    for (const receipt of result.receipts) {
-      if (receipt.completed) for (const issue of receipt.findings) noteIssue('ui', safeDisplay(issue))
-    }
-  }
   const repeated = [...issues.values()].find(({ id }) => history.some((prior) => prior.id === id))
   const failureHistory = [...new Map([...history, ...issues.values()].map((issue) => [issue.id, issue])).values()].slice(-32)
-  return { findings: [...findings], verification, failureHistory, repeated: repeated?.text, uiTesting, scope,
+  return { findings: [...findings], verification, failureHistory, repeated: repeated?.text, scope: 'none',
     reviewDiagnostics: reviewDiagnostics.slice(-16) }
 }

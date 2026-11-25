@@ -109,12 +109,9 @@ judge 接收本轮 user/wake 文本、seeded priorTurns、初始记忆、任务�
 5. 人工复核通过后，仅复制脱敏且标注好的 JSON 到 evals/cases；先跑无模型 schema/unit tests，
    再跑 `--case` 三遍，检查 artifacts；真实原文、导出/导入目录、认证文件、日志永不入库/patch。
 
-## 交付门禁的真实宿主测试
+## 交付评审的真实宿主测试
 
-交付门禁另有真实 DSH 脚本测试：已有 DSH/SDK、`DEEPSEEK_API_KEY`，并在本机 Docker 预装带
-Git 的 Node 24 镜像后，把其 `仓库@sha256:摘要` 作为 `WGB_DELIVERY_TEST_IMAGE`，再运行
-`node --test tests/delivery-real-dsh.test.mjs`。测试启动隔离宿主，使用真实 Worker、独立模型和容器复跑；
-不配置密钥或镜像时普通 Node 套件跳过此项。
+交付评审另有真实 DSH 脚本测试：配置好 DSH/SDK 与 `DEEPSEEK_API_KEY` 后，可运行 `node --test tests/delivery-real-dsh.test.mjs` 启动隔离宿主与真实 Worker 进行端到端交付评审测试；未配置密钥时普通 Node 套件跳过此项。
 
 ## 在线产品指标
 

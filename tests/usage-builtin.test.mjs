@@ -136,14 +136,12 @@ test('disable, enable and rollback work on a built-in like on any usage, and a r
   assert.deepEqual((await installBuiltinUsages({ home, usages: [next], skills, extensions })).map(({ installed, version }) => [installed, version]), [[true, 2]])
   assert.deepEqual((await usages.list())[0].rollbackTo, [1])
   const rolled = await usages.rollback('nightly-cleanup', undefined, '新版关得太狠')
-  assert.deepEqual([rolled.version, rolled.status, rolled.source], [1, 'trial', 'built-in'])
+  assert.deepEqual([rolled.version, rolled.status, rolled.source], [1, 'active', 'built-in'])
   assert.doesNotMatch(await readFile(join(home, 'skills/nightly-cleanup/SKILL.md'), 'utf8'), /新增的一步/)
   assert.deepEqual((await installBuiltinUsages({ home, usages: [next], skills, extensions })).map(({ installed }) => installed), [false])
   assert.equal((await skills.get('nightly-cleanup')).version, 1)
 
   // A release shipped while the usage is disabled does not switch it back on.
-  const trialSince = (await skills.get('nightly-cleanup')).trialSince
-  time += 3_600_000
   await usages.disable('nightly-cleanup')
   const third = { ...next, release: 3, skill: { ...next.skill, how: `${next.skill.how}\n7. 再一步。` } }
   await installBuiltinUsages({ home, usages: [third], skills, extensions })
@@ -153,14 +151,11 @@ test('disable, enable and rollback work on a built-in like on any usage, and a r
   await extensions.revoke('nightly-cleanup', { actor: 'user' })
   await installBuiltinUsages({ home, usages: [{ ...third, release: 4, trigger: { ...third.trigger, prompt: '换了说明' } }], skills, extensions })
   assert.equal((await extensions.get('nightly-cleanup')).status, 'revoked')
-  // It was on trial after the rollback when it was switched off, so that is what comes back, on the same clock.
   const restored = await usages.enable('nightly-cleanup')
-  assert.deepEqual([restored.status, restored.trigger.status, restored.trigger.source], ['trial', 'active', 'built-in'])
-  assert.equal((await skills.get('nightly-cleanup')).trialSince, trialSince)
-  assert.equal('disabledFrom' in await skills.get('nightly-cleanup'), false)
+  assert.deepEqual([restored.status, restored.trigger.status, restored.trigger.source], ['active', 'active', 'built-in'])
   await usages.disable('nightly-cleanup')
   await usages.disable('nightly-cleanup')
-  assert.equal((await usages.enable('nightly-cleanup')).status, 'trial')
+  assert.equal((await usages.enable('nightly-cleanup')).status, 'active')
 })
 
 test('a built-in switched off by an older release comes back active', async (t) => {
@@ -185,36 +180,33 @@ test('a trigger runs its usage only while a version is in effect: a draft does n
   const emit = async () => { time += 10 * 60_000; return (await triggers.emit('idea.captured', { text: '做个周报' }))[0] }
   const record = async () => (await usages.list()).find(({ id }) => id === 'idea-inbox')
 
-  // She only kept a draft and Sam approved its trigger card: nothing is in effect, so the trigger does not run it.
-  await skills.write(draft('追加到 ideas 笔记'), { draft: true })
+  // A disabled usage is skipped without counting against the daily limit; enabling it lets the trigger run it.
+  await skills.write(draft('追加到 ideas 笔记'))
+  await skills.disable('idea-inbox')
   await extensions.register({ id: 'idea-inbox', kind: 'trigger', name: '点子收件箱', eventType: 'idea.captured', skill: 'idea-inbox' })
   await approveExtension(extensions, 'idea-inbox')
-  assert.deepEqual([(await record()).status, (await record()).trigger.status, (await record()).acceptance.gate], ['draft', 'active', undefined])
+  assert.deepEqual([(await record()).status, (await record()).trigger.status, (await record()).acceptance.gate], ['disabled', 'active', undefined])
   const waiting = await emit()
-  assert.deepEqual([waiting.fired, waiting.skipped], [false, 'usage-not-accepted'])
-  // Not counted as a trigger failure or against the daily limit.
+  assert.deepEqual([waiting.fired, waiting.skipped], [false, 'usage-disabled'])
   const held = (await triggers.states()).find(({ id }) => id === 'idea-inbox')
-  assert.deepEqual([held.state, held.failures, held.runsLastDay, held.lastRun.skipped], ['enabled', 0, 0, 'usage-not-accepted'])
+  assert.deepEqual([held.state, held.failures, held.runsLastDay, held.lastRun.skipped], ['enabled', 0, 0, 'usage-disabled'])
   assert.equal(wakes.length, 0)
 
-  // Put into effect, the same trigger runs it on the next event: no replay stands in between.
   await skills.activate('idea-inbox')
   assert.equal((await emit()).fired, true)
   assert.match(wakes[0].text, /按用法「idea-inbox」处理/)
 
-  // A version she writes is the one the trigger runs from then on; rolling back returns to the one before.
   await skills.write(draft('追加到 ideas 笔记，写明日期'))
-  assert.deepEqual([(await record()).status, (await record()).version, (await record()).rollbackTo], ['trial', 2, [1]])
+  assert.deepEqual([(await record()).status, (await record()).version, (await record()).rollbackTo], ['active', 2, [1]])
   assert.equal((await emit()).fired, true)
   assert.match((await skills.effectiveText('idea-inbox')).text, /写明日期/)
   await usages.rollback('idea-inbox')
-  assert.deepEqual([(await record()).status, (await record()).version], ['trial', 1])
+  assert.deepEqual([(await record()).status, (await record()).version], ['active', 1])
   assert.equal((await emit()).fired, true)
   assert.doesNotMatch((await skills.effectiveText('idea-inbox')).text, /写明日期/)
   await usages.disable('idea-inbox')
   assert.equal((await emit()).skipped, 'usage-disabled')
-  // A self-written usage starts its trial again when switched back on.
-  assert.equal((await usages.enable('idea-inbox')).status, 'trial')
+  assert.equal((await usages.enable('idea-inbox')).status, 'active')
   assert.equal((await emit()).fired, true)
   assert.equal(wakes.length, 4)
 })
@@ -331,12 +323,12 @@ test('the Web gateway passes the usage list and its switches through to the host
   assert.equal((await call({ action: 'disable', id: 'nightly-cleanup' }, 'someone-else')).status, 403)
   const listed = await call()
   assert.deepEqual(listed.usages.map(({ id, source, status, version, rollbackTo }) => [id, source, status, version, rollbackTo]),
-    [['nightly-cleanup', 'built-in', 'active', 1, []], ['idea-inbox', 'self', 'trial', 2, [1]]])
+    [['nightly-cleanup', 'built-in', 'active', 1, []], ['idea-inbox', 'self', 'active', 2, [1]]])
   assert.deepEqual(listed.usages.map(({ trigger }) => [trigger.status, trigger.schedule ?? trigger.eventType]), [['active', '30 3 * * *'], ['active', 'idea.captured']])
 
   assert.equal((await call({ action: 'disable', id: 'idea-inbox' })).usage.status, 'disabled')
   assert.equal((await skills.get('idea-inbox')).status, 'disabled')
-  assert.equal((await call({ action: 'enable', id: 'idea-inbox' })).usage.status, 'trial')
+  assert.equal((await call({ action: 'enable', id: 'idea-inbox' })).usage.status, 'active')
   const rolled = await call({ action: 'rollback', id: 'idea-inbox', version: 1 })
   assert.deepEqual([rolled.usage.version, rolled.usage.rollbackTo], [1, [2]])
   assert.equal((await call({ action: 'disable', id: 'nightly-cleanup' })).usage.status, 'disabled')

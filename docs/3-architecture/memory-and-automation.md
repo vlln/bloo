@@ -19,8 +19,8 @@
 ## 3. 受控笔记与版本化 Skill 用法
 
 - **受控笔记库（`note`）**：路径按 `notesDir` → `WHALE_NOTES_DIR` → `<内容家>/notes.json` → `<内容家>/notes` 解析；仅接受根目录内相对 `.md` 路径，拒绝符号链接逃逸、隐藏目录与疑似凭据写入，不提供删除；每次写入快照存放在 `<内容家>/notes-history/`。
-- **版本化 Skill 用法（`skill`）**：存储于 `<内容家>/skills/`（`index.json` + `<id>/SKILL.md` + `versions/v<n>.md`）。`skill write` 只接收可复用办事流程与自动任务字段；生命周期为 `draft → trial → active / disabled`（常规写入即进入试用，7 天无回滚自动转正；`rollback` 仅移动版本指针至历史生效版）。
-- **提示词注入**：仅将 `trial` / `active` 用法注入主助手上下文（不注入 Worker），超预算时后续条目仅列触发条件并按需 `skill read`。
+- **版本化 Skill 用法（`skill`）**：存储于 `<内容家>/skills/`（`index.json` + `<id>/SKILL.md` + `versions/v<n>.md`）。`skill write` 只接收可复用办事流程与自动任务字段；生命周期为 **`active`（生效，写入即生效）/ `disabled`（停用）** 两态，支持 `rollback` 移动版本指针至历史生效版。
+- **提示词注入**：仅将 `active` 用法注入主助手上下文（不注入 Worker），超预算时后续条目仅列触发条件并按需 `skill read`。
 
 ## 4. 触发器调度与统一 Usage 投影
 

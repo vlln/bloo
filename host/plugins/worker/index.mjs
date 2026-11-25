@@ -15,7 +15,6 @@ import {
 } from './store.mjs'
 import { WorkerRegistry, workerRegistryFor, handleForWork } from './registry.mjs'
 import { createDeliveryReviewer } from './quality.mjs'
-import { createBrowserTester } from './verify-ui.mjs'
 import { readReviewContext } from './review-context.mjs'
 
 export {
@@ -74,7 +73,6 @@ export function apply(ctx, config = {}) {
     })
     ctx.inject(['memory'], (scoped) => registry.setMemory(scoped.memory))
     ctx.inject(['llm', 'agentDefaultModel'], (scoped) => registry.setDeliveryReviewer(createDeliveryReviewer(scoped)))
-    ctx.inject(['llm', 'agentDefaultModel'], (scoped) => registry.setBrowserTester(createBrowserTester(scoped)))
     ctx.inject(['sessionController'], (scoped) =>
       registry.setReviewContextLoader((request) => readReviewContext(scoped.sessionController, request)))
   } else if (ctx?.memory) {

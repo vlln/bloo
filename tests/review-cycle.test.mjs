@@ -83,21 +83,6 @@ test('exhausted review retries persist the reason before entering one repair rou
   assert.equal(task.deliveryGate.reviewDiagnostics[1].reason, 'invalid_json')
 })
 
-test('browser failure diagnostics survive reopening a private repair gate', async t => {
-  const h = await fixture(t)
-  h.registry.setDeliveryReviewer(async () => ({ findings: [], ui: 'app' }))
-  const work = await h.start('browser-diagnostics')
-  h.result(work, 10)
-  await h.read(work)
-  await h.deliver(work)
-  await h.registry.flushDeliveryGate()
-  const task = await new TaskStore(h.tasks.home).get(work.taskId)
-  assert.equal(task.deliveryGate.phase, 'repair')
-  assert.equal(task.deliveryGate.round, 1)
-  assert.equal(task.deliveryGate.uiTesting.diagnostics.length, 5)
-  assert.ok(task.deliveryGate.uiTesting.diagnostics.every(({ stage }) => stage === 'validation'))
-})
-
 test('reject -> revised result exposes the decision and publishes a fresh independently checked delivery', async (t) => {
   const h = await fixture(t)
   const work = await h.start('first')

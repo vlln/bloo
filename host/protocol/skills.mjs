@@ -9,11 +9,11 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { CREDENTIAL } from './notes.mjs'
 
-export const SKILL_STATUSES = Object.freeze(['draft', 'trial', 'active', 'disabled'])
-export const SKILL_LIMITS = Object.freeze({ fieldChars: 4000, minCases: 0, maxCases: 10, promptBytes: 12 * 1024, trialMs: 7 * 24 * 60 * 60_000 })
+export const SKILL_STATUSES = Object.freeze(['active', 'disabled'])
+export const SKILL_LIMITS = Object.freeze({ fieldChars: 4000, minCases: 0, maxCases: 10, promptBytes: 12 * 1024 })
 export const SKILL_SOURCES = Object.freeze(['self', 'built-in'])
 /** Statuses in which a version is in effect: loaded into her prompt, and run by its trigger. */
-export const SKILL_IN_EFFECT = Object.freeze(['trial', 'active'])
+export const SKILL_IN_EFFECT = Object.freeze(['active'])
 const LOADED = new Set(SKILL_IN_EFFECT)
 const fail = (message) => Object.assign(new Error(message), { statusCode: 400 })
 const clean = (value) => String(value ?? '').trim()
@@ -102,9 +102,9 @@ export class SkillStore {
   #change(fn) {
     const run = this.tail.then(async () => {
       const state = await this.#read()
-      const promoted = this.#promote(state)
+      const normalized = this.#normalizeLegacy(state)
       const result = await fn(state)
-      if (result !== undefined || promoted) await this.#put(this.index, `${JSON.stringify(state, null, 2)}\n`)
+      if (result !== undefined || normalized) await this.#put(this.index, `${JSON.stringify(state, null, 2)}\n`)
       if (result !== undefined) for (const listener of this.listeners) { try { listener(result) } catch { /* never break a write */ } }
       return result
     })
@@ -112,13 +112,15 @@ export class SkillStore {
     return run
   }
 
-  /** A trial version nobody rolled back for the trial period becomes active without asking. */
-  #promote(state) {
+  /** Normalize legacy `trial` / `draft` statuses from older ledgers into `active`. */
+  #normalizeLegacy(state) {
     let changed = false
     for (const item of state.items) {
-      if (item.status === 'trial' && this.now().getTime() - Date.parse(item.trialSince) >= SKILL_LIMITS.trialMs) {
+      if (item.status === 'trial' || (item.status === 'draft' && item.version)) {
         item.status = 'active'
-        item.history.push({ version: item.version, at: this.now().toISOString(), action: 'activated', actor: 'host' })
+        delete item.trialSince
+        delete item.draft
+        delete item.gate
         changed = true
       }
     }
@@ -126,14 +128,14 @@ export class SkillStore {
   }
 
   #public(item) {
-    const { history, disabledFrom, ...record } = item
+    const { history, disabledFrom, trialSince, ...record } = item
     return { ...record, source: item.source ?? 'self', versions: [...new Set(history.filter(({ action }) => action === 'written').map(({ version }) => version))] }
   }
 
   async list() {
     await this.tail
     const state = await this.#read()
-    if (this.#promote(state)) await this.#change(() => undefined)
+    if (this.#normalizeLegacy(state)) await this.#change(() => undefined)
     return state.items.map((item) => this.#public(item))
   }
 
@@ -150,13 +152,12 @@ export class SkillStore {
   }
 
   /**
-   * Write a new version. It takes effect as `trial` (or stays a `draft` when asked); older versions are kept.
-   * `origin: 'built-in'` is the host-only path for usages shipped with the product: same record, same
-   * files and versions, marked `source: 'built-in'`; a built-in never overwrites a usage she wrote herself.
+   * Write a new version. It takes effect immediately as `active` (unless currently disabled); older versions are kept.
    */
-  async write(raw, { source, draft = false, gate, origin = 'self', status = 'trial' } = {}) {
+  async write(raw, { source, gate, origin = 'self', status = 'active' } = {}) {
     const skill = validateSkillDraft(raw)
-    if (!SKILL_SOURCES.includes(origin) || !['trial', 'active'].includes(status)) throw fail('Invalid skill origin or status')
+    const normalizedStatus = status === 'trial' ? 'active' : status
+    if (!SKILL_SOURCES.includes(origin) || !['active'].includes(normalizedStatus)) throw fail('Invalid skill origin or status')
     if (origin === 'built-in' && gate !== 'skip') throw fail('Built-in skills are installed by the host')
     return this.#change(async (state) => {
       const at = this.now().toISOString()
@@ -174,17 +175,13 @@ export class SkillStore {
       await this.#put(join(this.dir, skill.id, 'versions', `v${version}.cases.json`), `${JSON.stringify(skill.cases, null, 2)}\n`)
       item.history.push({ version, at, action: 'written', ...(skill.reason && { reason: skill.reason }), ...(source && { source }),
         ...(origin === 'built-in' && { origin }),
-        // A rewrite of a trigger-loaded usage stays trigger-loaded unless it drops the trigger.
         fields: { name: skill.name, domain: skill.domain, when: skill.when, trigger: skill.trigger ?? null,
           load: skill.load ?? (skill.trigger && item.load === 'trigger' ? 'trigger' : 'always'), cases: skill.cases.length } })
       item.latest = version
       item.updatedAt = at
       if (!item.version) Object.assign(item, item.history.at(-1).fields)
-      // What she writes takes effect at once: the fixed fields and the secret check above are the only bar.
-      // A replay is a developer's regression tool (scripts/skill-gate.mjs), not a condition. He can roll it back.
-      if (draft && item.version) item.draft = version
       // A new version never switches a disabled usage back on; that stays the user's call.
-      else await this.#effect(item, version, draft ? 'draft' : item.status === 'disabled' ? 'disabled' : status, at)
+      await this.#effect(item, version, item.status === 'disabled' ? 'disabled' : normalizedStatus, at)
       delete item.gate
       return this.#public(item)
     })
@@ -197,10 +194,9 @@ export class SkillStore {
     Object.assign(item, item.history.find((entry) => entry.action === 'written' && entry.version === version)?.fields)
     item.version = version
     item.status = status
-    // Versions that have been in effect; rollback may only return to one of these.
-    if (status !== 'draft') item.effective = [...new Set([...(item.effective ?? []), version])]
-    if (status === 'trial') item.trialSince = at
-    if (status !== 'disabled') delete item.disabledFrom
+    item.effective = [...new Set([...(item.effective ?? []), version])]
+    delete item.trialSince
+    delete item.disabledFrom
     delete item.draft
   }
 
@@ -222,48 +218,21 @@ export class SkillStore {
       const allowed = (item.effective ?? []).filter((v) => v !== item.version)
       const target = version === undefined ? allowed.filter((v) => v < item.version).at(-1) : Number(version)
       if (!allowed.includes(target)) throw fail('No earlier version that was in effect to roll back to')
-      await this.#effect(item, target, 'trial', at)
+      await this.#effect(item, target, 'active', at)
     }, { source, reason })
   }
 
-  /** Put a draft into effect, or re-enable a disabled skill. */
+  /** Re-enable a disabled skill. */
   activate(id, { source } = {}) {
     return this.#transition(id, 'activated', async (item, at) => {
       delete item.gate
-      if (item.draft) return this.#effect(item, item.draft, item.status === 'disabled' ? 'disabled' : 'trial', at)
-      if (item.status === 'draft' && item.version) return this.#effect(item, item.version, 'trial', at)
       if (item.status !== 'disabled' || !item.version) throw fail('Skill is already in effect')
-      const before = item.disabledFrom
-      if ((item.source ?? 'self') !== 'built-in') return this.#effect(item, item.version, 'trial', at)
-      // A built-in ships with the release and has no trial of its own to restart: it comes back as it was switched off.
-      const status = LOADED.has(before?.status) ? before.status : 'active'
-      await this.#effect(item, item.version, status, at)
-      if (status === 'trial' && before.trialSince) item.trialSince = before.trialSince
+      await this.#effect(item, item.version, 'active', at)
     }, { source })
-  }
-
-  /**
-   * Versions an earlier release left waiting for a replay (it used to be a condition for taking effect)
-   * go into effect now; one that could not be replayed is treated the same way.
-   */
-  async releaseHeld() {
-    const held = (await this.list()).filter((item) => ['pending', 'blocked'].includes(item.gate?.state))
-    const released = []
-    for (const { id, gate } of held) {
-      released.push(await this.#transition(id, 'released', async (item, at) => {
-        delete item.gate
-        if (item.draft === gate.version || (item.status === 'draft' && item.version === gate.version)) {
-          await this.#effect(item, gate.version, item.status === 'disabled' ? 'disabled' : 'trial', at)
-        }
-      }))
-    }
-    return released
   }
 
   disable(id, { source, reason } = {}) {
     return this.#transition(id, 'disabled', (item) => {
-      // Kept so switching it back on can return a built-in to the state it was in.
-      if (LOADED.has(item.status)) item.disabledFrom = { status: item.status, ...(item.status === 'trial' && { trialSince: item.trialSince }) }
       item.status = 'disabled'
     }, { source, reason })
   }
@@ -302,7 +271,7 @@ export class SkillStore {
 const HEADER = `# 用法
 用法是你自己长出来的固定办事流程，由宿主保管、带版本。
 - 他交代“以后遇到某类事情按什么流程做”时，用 skill write 落成一份用法（何时用、怎么做、写到哪、怎么算对），做法只用已有工具：笔记用 note，到点或外部事件才启动的再加 trigger_register。语气风格、称呼、表达习惯等偏好属于人设或记忆，不要用 skill write。
-- 新写的一版写完就生效，不用等验证；是否生效以 skill 返回的 status 为准（trial 和 active 才会被加载），照实转述，并在当次回复里告诉他你写了什么，他可以在「设置 → 能力 → 用法」里撤回或停用。他纠正做法就再 write 一版并写 reason，改坏了用 rollback。
+- 新写的一版写完就生效，不用等验证；是否生效以 skill 返回的 status 为准（active 才会被加载），并在当次回复里告诉他你写了什么，他可以在「设置 → 能力」里撤回或停用。他纠正做法就再 write 一版并写 reason，改坏了用 rollback。
 - 输入符合某份用法的“何时用”时直接照做，不再问他，也不重写用法；其余情况照常按你的规则处理。`
 
 export function renderSkillsSection(skills) {

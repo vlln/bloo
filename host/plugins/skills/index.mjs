@@ -28,10 +28,6 @@ export function apply(ctx, config = {}) {
     })
   }
   if (typeof ctx?.provide === 'function') ctx.provide('whaleSkills', store)
-  // A version an earlier release left waiting for a replay goes into effect: nothing waits for one any more.
-  void store.releaseHeld().then((released) => {
-    for (const item of released) ctx?.logger?.info?.(`[whale-girl] usage ${item.id} v${item.version} released from the old replay wait`)
-  }, (error) => ctx?.logger?.warn?.(`[whale-girl] could not release held usages: ${error?.message ?? error}`))
   ctx?.on?.('system-prompt/assemble', async (assembly, context, next) => {
     const agent = context?.agent
     const header = agent?.session?.header ?? {}

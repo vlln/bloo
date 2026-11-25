@@ -6,7 +6,6 @@
 
 - **平台与环境**：Linux（采集 `/proc` RSS/fd）、Node 24.9+、DSH CLI 及根 `AGENTS.md` 所述的 SDK 开发链接（先装根依赖，再建 `node_modules/@deepseek-ai` 链接）。
 - **模型密钥**：压测会发起付费真实模型调用，密钥通过环境变量（如 `DEEPSEEK_API__KEY`）注入，严禁写入文件或命令行参数。
-- **可选验证镜像**：如需在压测中开启代码复跑或浏览器核验，配置本地 digest-pinned 镜像环境变量 `WGB_DELIVERY_TEST_IMAGE` 与 `WGB_DELIVERY_BROWSER_IMAGE`（建议配合 `--fault-every 5m`）。
 
 ## 2. 运行命令
 
