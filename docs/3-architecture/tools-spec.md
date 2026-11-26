@@ -11,15 +11,13 @@
 
 | 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
-| **1. 直接复用 `dsh` 原生** | 文件 / 终端 / 网页 / 会话检索 / 待办 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo` | 零重复造轮子 |
+| **1. 直接复用 `dsh` 原生** | 文件 / 笔记读写 / 终端 / 网页 / 会话检索 / 待办 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo` | 零重复造轮子；笔记库直接通过 `dsh-tool-fs` 在约定笔记目录读写，不再单造 `notes_*` 工具 |
 | | 定时调度 | `dsh-schedule` + `dsh-tool-schedule`（`schedule_create / list / view / edit`） | 取代旧 `promise` 与自建 `triggers`；触发时按 `event` 层注入上下文唤醒 `HyperAgent` |
 | | MCP 连接器 | `dsh-mcp-client` + `dsh-mcp-manager` | 取代自建 `capability_register` |
 | | 技能加载 | `dsh-skill-filesystem` + `dsh-tool-skill` | 系统只读技能与用户自定义技能均以 `SKILL.md` 存储，支持 `active / disabled` 与回滚 |
 | | 权限审批底座 | `dsh-user-approval`（`ctx.approval` seam）+ `dsh-permission-presets` | 桌面主窗口与飞书卡片注册为 `approval/request` answerer，取代自建 `ConfirmationGate` |
-| | 内部子代理 | `dsh-subagent` + `dsh-tool-subagent` + `dsh-tool-subagent-control` | 纯 `dsh` 内部子任务直接复用原生能力 |
-| **2. 统一抽象薄适配** | 外部 `Worker` | `worker` 工具组（5 动作） | 仅当委派给外部执行器（如 `claude`、`codex` 或其他兼容驱动）时走统一抽象，不区分“特殊内置”与“外部”模型 |
-| **3. `whale-girl-bot` 独有核心** | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
-| | 笔记库 | `notes` 工具组 | 用户随手交代整理的文章、资料与主题笔记 |
+| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具） |
+| **3. `whale-girl-bot` 独有核心（仅 3 组）** | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
 | | 跨通道发送 | `channel` 工具组 | 仅用于显式跨通道发送；常规对话回复不调用 |
 | | 静默收口 | `nothing_to_do`、`skip_reply` | 零参数静默结束当前回合 |
 
@@ -38,23 +36,14 @@
 | `memory_write` | `action`: `'add' \| 'correct' \| 'revoke'`（必填）<br>`id`: `string`（`correct`/`revoke` 必填）<br>`kind`: `'preference' \| 'rule' \| 'fact'`（`add` 必填）<br>`content`: `string`（`add`/`correct` 必填）<br>`reason`: `string`（可选） | `{ id: string, revision: number, status: 'active' \| 'revoked' }` | 纠正已有记忆必须用 `correct` 而非新增冲突条目；`revoke` 为软撤销，支持恢复；不存放任务进度。 |
 | `memory_explain` | `target`: `string`（必填，claim id 或 `ref`） | `{ id, kind, content, source, createdAt, updatedAt, supersedes?, supersededBy? }` | 只读；解释某条记忆的来源、强化时间与取代链。 |
 
-### 2.2 `notes`（受控笔记库）
-
-| 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
-|---|---|---|---|
-| `notes_read` | `path`: `string`（必填，相对笔记库根路径） | `{ path: string, content: string, updatedAt: string }` | 严格限制在受控笔记库根目录内，拒绝路径穿越。 |
-| `notes_write` | `path`: `string`（必填）<br>`content`: `string`（必填）<br>`mode`: `'overwrite' \| 'append'`（可选，默认 `'overwrite'`） | `{ path: string, bytes: number, updatedAt: string }` | 用于整理用户转发的文章、资料摘录与主题知识，与 `memory`（偏好/规则）分离。 |
-| `notes_list` | `dir`: `string`（可选，默认根目录） | `{ entries: Array<{ path: string, kind: 'file'\|'dir', updatedAt?: string }> }` | 列出目录结构。 |
-| `notes_search` | `query`: `string`（必填）<br>`limit`: `number`（可选，默认 `10`） | `{ hits: Array<{ path: string, line: number, excerpt: string }> }` | 全文检索笔记库，便于主动关联提醒。 |
-
-### 2.3 `channel`（显式跨通道发送）
+### 2.2 `channel`（显式跨通道发送）
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
 | `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'desktop'\|'im', status: 'online'\|'idle'\|'offline', active: boolean }> }` | 列出已接入通道及其当前在线/活跃态。 |
 | `channel_send` | `channel_id`: `string`（必填）<br>`text`: `string`（必填） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。外部通道发送默认走 `ctx.approval` 权限策略。 |
 
-### 2.4 `silence`（静默收口原语）
+### 2.3 `silence`（静默收口原语）
 
 | 工具名 | 参数 | 返回结构 | 行为边界 |
 |---|---|---|---|
@@ -63,9 +52,9 @@
 
 ---
 
-## 3. 薄适配层：`worker` 精确规格
+## 3. 统一抽象执行层：`worker` 精确规格
 
-当任务需要委派给统一抽象的外部 `Worker`（非纯 `dsh-subagent`）时，收敛为 **5 个动作**（暂时移除 `work_adopt` 外部会话接管）：
+所有后台执行体（无论底层由 `dsh-subagent`、`claude`、`codex` 或其他驱动实现）均通过**唯一一套** `worker_*` 5 动作接口暴露给 `HyperAgent`，不同时暴露 `dsh-tool-subagent` 避免概念与调用重叠（暂时移除 `work_adopt` 外部会话接管）：
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
@@ -97,8 +86,9 @@
 
 | 旧工具 | 处置 | 替代去向 |
 |---|---|---|
-| `work_start / work_send / work_read / work_update / work_stop / work_list` | **废弃** | 收敛为 `dsh-subagent` 或 5 动作 `worker_*` |
+| `work_start / work_send / work_read / work_update / work_stop / work_list` | **废弃** | 收敛为唯一一套 5 动作 `worker_*` |
 | `work_adopt` | **暂时移除** | 待后续明确需要时再评估 |
+| `note` | **废弃** | 笔记库直接复用 `dsh-tool-fs` 在约定目录读写 |
 | `deliver` | **废弃** | 移除重型交付卡与复跑评审，结果由 `HyperAgent` 直接向用户说明 |
 | `promise` | **废弃** | 一次性提醒与周期检查统一走 `dsh-tool-schedule` |
 | `housekeeping` | **废弃** | 改为 `dsh-tool-schedule` + `SKILL.md` 组合实现 |
