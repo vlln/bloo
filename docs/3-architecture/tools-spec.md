@@ -16,8 +16,9 @@
 | | MCP 连接器 | `dsh-mcp-client` + `dsh-mcp-manager` | 取代自建 `capability_register` |
 | | 技能加载 | `dsh-skill-filesystem` + `dsh-tool-skill` | 系统只读技能与用户自定义技能均以 `SKILL.md` 存储，支持 `active / disabled` 与回滚 |
 | | 权限审批底座 | `dsh-user-approval`（`ctx.approval` seam）+ `dsh-permission-presets` | 桌面主窗口与飞书卡片注册为 `approval/request` answerer，取代自建 `ConfirmationGate` |
-| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具） |
-| **3. `whale-girl-bot` 独有核心（仅 3 组）** | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
+| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具），与 `Task` 零 API 耦合 |
+| **3. `whale-girl-bot` 独有核心（4 组）** | 长期事项 | `task` 工具组（4 动作） | 跨对话持久跟进的“事 / 项目”（2 态 + 固定工作目录 + 追加时间线），防止 Agent 自行散落创建临时计划文件 |
+| | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
 | | 跨通道发送 | `channel` 工具组 | 仅用于显式跨通道发送；常规对话回复不调用 |
 | | 静默收口 | `nothing_to_do`、`skip_reply` | 零参数静默结束当前回合 |
 
@@ -50,19 +51,35 @@
 | `nothing_to_do` | **无参数** | `{ ok: true, ended: true }` | 后台事件唤醒（定时、钩子、`Worker` 完成）经判断无需打扰用户时调用；立即结束整轮，前台零动静。 |
 | `skip_reply` | **无参数** | `{ ok: true, ended: true }` | 用户发来无需回应的礼貌结束语（如“好的”“晚安”）时调用；若用户提问、接受提议或交代做事，禁止调用。 |
 
+### 2.4 `task`（跨对话长期事项，与 `Worker` 零 API 耦合）
+
+- 单轨制（不拆分 `Goal` 与 `tracking`），仅 `active / done` 2 态。
+- 创建时自动建立轻量工作目录 `workspace/tasks/<slug>/`（含 `TASK.md` 与 `files/` 存放交付物）。
+- 仅在文件系统路径和上下文摘要上与 `Worker` 交汇，不绑定 `worker_id`；`Task` 处于 `active` 绝不触发标题栏“后台处理中”。
+
+| 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
+|---|---|---|---|
+| `task_create` | `title`: `string`（必填）<br>`goal`: `string`（必填，一句话目标）<br>`workspace_dir`: `string`（可选，默认 `workspace/tasks/<slug>/`） | `{ task_id: string, slug: string, workspace_dir: string, status: 'active' }` | 仅用于需要跨对话长期跟进的事或项目；一次性短活直接用 `worker_spawn` 或 `dsh-tool-todo`。 |
+| `task_update` | `task_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`status`: `'active' \| 'done'`（可选） | `{ task_id: string, status: 'active' \| 'done', current_state: string }` | 进展永远走追加 `entry` 时间线，不反复覆写大段描述。 |
+| `task_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ tasks: Array<{ task_id, slug, title, status, current_state, workspace_dir, updated_at }> }` | 压缩或恢复上下文后一眼盘点当前扛着的事。 |
+| `task_get` | `task_id`: `string`（必填） | `{ task_id, slug, title, goal, status, current_state, workspace_dir, entries: Array<{ at, text }> }` | 读取完整时间线与工作区路径。 |
+
 ---
 
 ## 3. 统一抽象执行层：`worker` 精确规格
 
 所有后台执行体（无论底层由 `dsh-subagent`、`claude`、`codex` 或其他驱动实现）均通过**唯一一套** `worker_*` 5 动作接口暴露给 `HyperAgent`，不同时暴露 `dsh-tool-subagent` 避免概念与调用重叠（暂时移除 `work_adopt` 外部会话接管）：
 
+- **运行时自动回传**：`Worker` 跑完后，运行时自动把带时间戳的结果摘要作为 `event` 层（`developer`）消息注入主助手上下文（超长产出落盘并附路径，用 `dsh-tool-fs` 读取），不需要子执行体调回传工具，也不需要专门的 `worker_read`。
+- **降权执行身位**：`Worker` 看不到主助手专属的 `worker_*`、`task_*`、`memory_write`、`channel_*` 与前台/身份层工具。
+
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `worker_spawn` | `prompt`: `string`（必填，须包含用户意图 Why、期望结果与反例约束）<br>`driver`: `string`（可选，省略走默认驱动）<br>`workspace`: `string`（可选，工作目录） | `{ worker_id: string, status: 'running', owner: OwnerRef }` | 异步派发，不阻塞对话；完成后结果通过 `event` 层自动送回上下文，禁止轮询。 |
+| `worker_spawn` | `prompt`: `string`（必填，自包含自然语言任务书：目标 + 输入/输出路径 + Why 与反例）<br>`driver`: `string`（可选，省略走默认驱动）<br>`workspace`: `string`（可选，工作目录） | `{ worker_id: string, status: 'running', owner: OwnerRef }` | 异步派发，不阻塞对话；完成后结果通过 `event` 层自动送回，进程与资源由运行时自动释放，禁止轮询。 |
 | `worker_send` | `worker_id`: `string`（必填）<br>`message`: `string`（必填）<br>`interrupt`: `boolean`（可选，默认 `false`） | `{ accepted: boolean, worker_id: string }` | 异步追加指示；`interrupt: true` 时先打断当前步骤再执行新指示，取代旧 `steer / followup / queue` 枚举。 |
-| `worker_list` | `limit`: `number`（可选，默认 `20`） | `{ active: WorkerSummary[], recent: WorkerSummary[] }` | 返回归一化 4 态；仅按需查询一次，禁止循环轮询。 |
-| `worker_resume` | `worker_id`: `string`（必填） | `{ worker_id: string, status: 'running' }` | 仅可恢复 `interrupted` 状态的 `Worker`；已完成或已关闭不可恢复。 |
-| `worker_close` | `worker_id`: `string`（必填） | `{ worker_id: string, status: 'interrupted' }` | 终止不再需要或卡死的 `Worker`；改方向用 `worker_send(interrupt=true)`。走 `ctx.approval` 权限策略。 |
+| `worker_list` | `limit`: `number`（可选，默认 `20`） | `{ active: WorkerSummary[], recent: WorkerSummary[] }` | 返回归一化 4 态（只读查看，不是通信手段）；仅按需查一次，禁止循环轮询。 |
+| `worker_resume` | `worker_id`: `string`（必填） | `{ worker_id: string, status: 'running' }` | 从断点恢复 `interrupted` 状态的 `Worker`；已完成或已停止的不可恢复。 |
+| `worker_stop` | `worker_id`: `string`（必填） | `{ worker_id: string, status: 'interrupted' }` | 仅用于强制中止仍在 `running` 的 `Worker`（急刹车）；已完成任务由运行时自动释放，无需手动调用。改方向用 `worker_send(interrupt=true)`。走 `ctx.approval` 权限策略。 |
 
 ### `WorkerSummary` 归一化结构
 
@@ -103,6 +120,6 @@
 ## 5. System Prompt 行为铁律（以提示词替代重型代码防御）
 
 1. **委派纪律**：委派前对模糊或高自由度任务用 1~2 句对齐意图；委派时必须传入 `Why + 反例`；派发后简短确认并结束回合，绝不循环轮询 `worker_list` 或编造进度。
-2. **改方向 vs 终止**：不因执行慢就 `worker_close`；改需求用 `worker_send(interrupt=true)`；不可逆操作在结果未知时绝不重复执行。
+2. **改方向 vs 终止**：不因执行慢就 `worker_stop`；改需求用 `worker_send(interrupt=true)`；不可逆操作在结果未知时绝不重复执行。
 3. **定时授权边界**：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。修改定时任务前先 `view`，完整修改后更新同一个 ID。
 4. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式请求的巡检，仅当存在实质新变化且值得打断时开口，否则调用 `nothing_to_do()` 静默结束。
