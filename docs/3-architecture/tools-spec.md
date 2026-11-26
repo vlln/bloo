@@ -12,12 +12,12 @@
 | 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
 | **1. 直接复用 `dsh` 原生** | 文件 / 笔记读写 / 终端 / 网页 / 会话检索 / 待办 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo` | 零重复造轮子；笔记库直接通过 `dsh-tool-fs` 在约定笔记目录读写，不再单造 `notes_*` 工具 |
-| | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 底层时区、持久化、防并发与投递确认完全复用原生引擎；上层统一由 `goal_schedule` 挂载在 `Goal` 生命周期下，不暴露无归属裸定时工具 |
+| | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 底层时区、持久化、防并发与投递确认完全复用原生引擎；上层由 `plugins/goal` 提供 `schedule_*` 6 个平铺动词并强制 `goal_id` 归属，不暴露无归属裸定时工具 |
 | | MCP 连接器 | `dsh-mcp-client` + `dsh-mcp-manager` | 取代自建 `capability_register` |
 | | 技能加载 | `dsh-skill-filesystem` + `dsh-tool-skill` | 系统只读技能与用户自定义技能均以 `SKILL.md` 存储，支持 `active / disabled` 与回滚 |
 | | 权限审批底座 | `dsh-user-approval`（`ctx.approval` seam）+ `dsh-permission-presets` | 桌面主窗口与飞书卡片注册为 `approval/request` answerer，取代自建 `ConfirmationGate` |
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具），与 `Goal` 零 API 耦合 |
-| **3. `whale-girl-bot` 独有核心（4 组）** | 长期目标与定时 | `goal` 工具组（5 动作） | 唯一的跨对话持久化管理原子（2 态 + 固定工作目录 + 追加时间线 + 挂载 `ctx.schedule` 定时） |
+| **3. `whale-girl-bot` 独有核心（4 组）** | 长期目标与定时 | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 唯一的跨对话持久化管理原子（2 态 + 1 层嵌套 + 本机路径解耦 + 强制归属定时） |
 | | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
 | | 跨通道发送 | `channel` 工具组 | 仅用于显式跨通道发送；常规对话回复不调用 |
 | | 静默收口 | `nothing_to_do`、`skip_reply` | 零参数静默结束当前回合 |
@@ -65,8 +65,18 @@
 | `goal_update` | `goal_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`paths`: `string[]`（可选，更新关联路径）<br>`status`: `'active' \| 'done'`（可选） | `{ goal_id: string, status: 'active' \| 'done', current_state: string }` | 进展走追加 `entry`；状态切换由协调器自动记录变更条目，置为 `done` 时联动清理名下所有 `schedule_ids`。 |
 | `goal_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ goals: Array<{ goal_id, parent_id?, slug, title, status, current_state, schedule_count, paths, updated_at }> }` | 压缩或恢复上下文后一眼盘点全部进行中目标。 |
 | `goal_get` | `goal_id`: `string`（必填） | `{ goal_id, parent_id?, slug, title, description, status, current_state, paths, schedules: ScheduleSummary[], children?: GoalSummary[], entries: Array<{ id, at, author, text }> }` | 读取完整时间线、关联路径、子目标与名下定时（`Worker` 可只读调用）。 |
-| `goal_schedule` | `goal_id`: `string`（必填）<br>`action`: `'add' \| 'update' \| 'pause' \| 'resume' \| 'remove'`（必填）<br>`schedule_id`: `string`（非 `add` 必填）<br>`rrule`: `string`（`add` 必填，支持 `rrule` 或标准 `cron`）<br>`instruction`: `string`（`add` 必填，到点注入 `event` 层的指令） | `{ goal_id: string, schedule_id: string, status: 'active' \| 'paused' \| 'removed', next_run_at?: string }` | 进程内调用 `ctx.schedule`，所有定时必须归属某个 `Goal`，绝不产生无主孤儿定时（仅 `HyperAgent` 可调用）。 |
 | `goal_log` | `goal_id`: `string`（必填）<br>`entry`: `string`（必填）<br>`current_state`: `string`（可选） | `{ goal_id: string, entry_id: string }` | 专供受控 `Worker` 串行追加进展条目，标记 `author: 'worker'`，无权结案或改定时。 |
+
+#### 归属定时工具（`schedule_*`，由 `plugins/goal` 基于 `ctx.schedule` 提供，仅 `HyperAgent` 可调用）
+
+| 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
+|---|---|---|---|
+| `schedule_create` | `goal_id`: `string`（必填）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，支持 `rrule` 或标准 `cron`）<br>`instruction`: `string`（必填） | `{ schedule_id, goal_id, status: 'active', next_run_at }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，自动附 `[Event:schedule goal=<slug>]` 前缀投递主会话。 |
+| `schedule_list` | `goal_id`: `string`（可选，不传列全部）<br>`status`: `'active' \| 'paused' \| 'all'`（可选，默认 `'active'`） | `{ schedules: Array<{ schedule_id, goal_id, title, rrule, status, next_run_at, last_delivery? }> }` | 全局或按 Goal 列出定时摘要。 |
+| `schedule_view` | `schedule_id`: `string`（必填） | `{ schedule_id, goal_id, title, rrule, status, instruction, next_run_at, deliveries: DeliveryRecord[] }` | 读取完整指令与最近 10 条执行/投递历史（修改前先读）。 |
+| `schedule_update` | `schedule_id`: `string`（必填）<br>`title`: `string`（可选）<br>`rrule`: `string`（可选）<br>`instruction`: `string`（可选）<br>`paused`: `boolean`（可选） | `{ schedule_id, status: 'active' \| 'paused', next_run_at? }` | 修改排程规则、指令内容或暂停/恢复，同步 `ctx.schedule`。 |
+| `schedule_delete` | `schedule_id`: `string`（必填） | `{ schedule_id, deleted: true }` | 彻底删除定时并从归属 `Goal` 移除引用。 |
+| `schedule_run` | `schedule_id`: `string`（必填） | `{ schedule_id, triggered: true }` | 立即手动执行一次（复用 `ctx.schedule.run`）。 |
 
 ---
 
