@@ -12,12 +12,12 @@
 | 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
 | **1. 直接复用 `dsh` 原生** | 文件 / 笔记读写 / 终端 / 网页 / 会话检索 / 待办 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo` | 零重复造轮子；笔记库直接通过 `dsh-tool-fs` 在约定笔记目录读写，不再单造 `notes_*` 工具 |
-| | 定时调度 | `dsh-schedule` + `dsh-tool-schedule`（`schedule_create / list / view / edit`） | 取代旧 `promise` 与自建 `triggers`；触发时按 `event` 层注入上下文唤醒 `HyperAgent` |
+| | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 底层时区、持久化、防并发与投递确认完全复用原生引擎；上层统一由 `goal_schedule` 挂载在 `Goal` 生命周期下，不暴露无归属裸定时工具 |
 | | MCP 连接器 | `dsh-mcp-client` + `dsh-mcp-manager` | 取代自建 `capability_register` |
 | | 技能加载 | `dsh-skill-filesystem` + `dsh-tool-skill` | 系统只读技能与用户自定义技能均以 `SKILL.md` 存储，支持 `active / disabled` 与回滚 |
 | | 权限审批底座 | `dsh-user-approval`（`ctx.approval` seam）+ `dsh-permission-presets` | 桌面主窗口与飞书卡片注册为 `approval/request` answerer，取代自建 `ConfirmationGate` |
-| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具），与 `Task` 零 API 耦合 |
-| **3. `whale-girl-bot` 独有核心（4 组）** | 长期事项 | `task` 工具组（4 动作） | 跨对话持久跟进的“事 / 项目”（2 态 + 固定工作目录 + 追加时间线），防止 Agent 自行散落创建临时计划文件 |
+| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具），与 `Goal` 零 API 耦合 |
+| **3. `whale-girl-bot` 独有核心（4 组）** | 长期目标与定时 | `goal` 工具组（5 动作） | 唯一的跨对话持久化管理原子（2 态 + 固定工作目录 + 追加时间线 + 挂载 `ctx.schedule` 定时） |
 | | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
 | | 跨通道发送 | `channel` 工具组 | 仅用于显式跨通道发送；常规对话回复不调用 |
 | | 静默收口 | `nothing_to_do`、`skip_reply` | 零参数静默结束当前回合 |
@@ -51,18 +51,20 @@
 | `nothing_to_do` | **无参数** | `{ ok: true, ended: true }` | 后台事件唤醒（定时、钩子、`Worker` 完成）经判断无需打扰用户时调用；立即结束整轮，前台零动静。 |
 | `skip_reply` | **无参数** | `{ ok: true, ended: true }` | 用户发来无需回应的礼貌结束语（如“好的”“晚安”）时调用；若用户提问、接受提议或交代做事，禁止调用。 |
 
-### 2.4 `task`（跨对话长期事项，与 `Worker` 零 API 耦合）
+### 2.4 `goal`（唯一的持久化管理原子，内置挂载定时，与 `Worker` 零 API 耦合）
 
-- 单轨制（不拆分 `Goal` 与 `tracking`），仅 `active / done` 2 态。
-- 创建时自动建立轻量工作目录 `workspace/tasks/<slug>/`（含 `TASK.md` 与 `files/` 存放交付物）。
-- 仅在文件系统路径和上下文摘要上与 `Worker` 交汇，不绑定 `worker_id`；`Task` 处于 `active` 绝不触发标题栏“后台处理中”。
+- 单轨制（不拆分 `tracking` 与 `user_goal`），仅 `active / done` 2 态。
+- 创建时自动建立轻量工作目录 `workspace/goals/<slug>/`（含 `GOAL.md` 与 `files/` 存放交付物）。
+- **所有定时触发统一挂载在 `Goal` 下**：`Goal` 持有 `schedule_ids: string[]`，底层直接调用 `dsh-schedule`（`ctx.schedule`）执行持久化排程并带 `[Event:schedule goal=<slug>]` 前缀投递到主会话；当 `Goal` 标为 `done` 或删除时，自动联动清理名下全部定时，杜绝孤儿定时。
+- 仅在文件系统路径和上下文摘要上与 `Worker` 交汇，不绑定 `worker_id`；`Goal` 处于 `active` 绝不触发标题栏“后台处理中”。
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `task_create` | `title`: `string`（必填）<br>`goal`: `string`（必填，一句话目标）<br>`workspace_dir`: `string`（可选，默认 `workspace/tasks/<slug>/`） | `{ task_id: string, slug: string, workspace_dir: string, status: 'active' }` | 仅用于需要跨对话长期跟进的事或项目；一次性短活直接用 `worker_spawn` 或 `dsh-tool-todo`。 |
-| `task_update` | `task_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`status`: `'active' \| 'done'`（可选） | `{ task_id: string, status: 'active' \| 'done', current_state: string }` | 进展永远走追加 `entry` 时间线，不反复覆写大段描述。 |
-| `task_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ tasks: Array<{ task_id, slug, title, status, current_state, workspace_dir, updated_at }> }` | 压缩或恢复上下文后一眼盘点当前扛着的事。 |
-| `task_get` | `task_id`: `string`（必填） | `{ task_id, slug, title, goal, status, current_state, workspace_dir, entries: Array<{ at, text }> }` | 读取完整时间线与工作区路径。 |
+| `goal_create` | `title`: `string`（必填）<br>`description`: `string`（必填，一句话目标）<br>`workspace_dir`: `string`（可选，默认 `workspace/goals/<slug>/`） | `{ goal_id: string, slug: string, workspace_dir: string, status: 'active' }` | 建立长期目标或待跟进/定时提醒的归属原子；临时单轮步骤用 `dsh-tool-todo`。 |
+| `goal_update` | `goal_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`status`: `'active' \| 'done'`（可选） | `{ goal_id: string, status: 'active' \| 'done', current_state: string }` | 进展永远走追加 `entry` 时间线；状态置为 `done` 时自动清理名下所有 `schedule_ids`。 |
+| `goal_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ goals: Array<{ goal_id, slug, title, status, current_state, schedule_count, workspace_dir, updated_at }> }` | 压缩或恢复上下文后一眼盘点全部进行中目标。 |
+| `goal_get` | `goal_id`: `string`（必填） | `{ goal_id, slug, title, description, status, current_state, workspace_dir, schedules: ScheduleSummary[], entries: Array<{ at, text }> }` | 读取完整时间线、目录路径与名下定时列表。 |
+| `goal_schedule` | `goal_id`: `string`（必填）<br>`action`: `'add' \| 'update' \| 'pause' \| 'resume' \| 'remove'`（必填）<br>`schedule_id`: `string`（非 `add` 必填）<br>`rrule`: `string`（`add` 必填，一次性或周期排程）<br>`instruction`: `string`（`add` 必填，到点注入 `event` 层的指令） | `{ goal_id: string, schedule_id: string, status: 'active' \| 'paused' \| 'removed', next_run_at?: string }` | 薄封装 `ctx.schedule`，所有定时必须归属某个 `Goal`，绝不产生无主孤儿定时。 |
 
 ---
 
@@ -71,7 +73,7 @@
 所有后台执行体（无论底层由 `dsh-subagent`、`claude`、`codex` 或其他驱动实现）均通过**唯一一套** `worker_*` 5 动作接口暴露给 `HyperAgent`，不同时暴露 `dsh-tool-subagent` 避免概念与调用重叠（暂时移除 `work_adopt` 外部会话接管）：
 
 - **运行时自动回传**：`Worker` 跑完后，运行时自动把带时间戳的结果摘要作为 `event` 层（`developer`）消息注入主助手上下文（超长产出落盘并附路径，用 `dsh-tool-fs` 读取），不需要子执行体调回传工具，也不需要专门的 `worker_read`。
-- **降权执行身位**：`Worker` 看不到主助手专属的 `worker_*`、`task_*`、`memory_write`、`channel_*` 与前台/身份层工具。
+- **降权执行身位**：`Worker` 看不到主助手专属的 `worker_*`、`goal_*`、`memory_write`、`channel_*` 与前台/身份层工具。
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
