@@ -36,12 +36,13 @@
 | [UI 组件与交互设计系统](2-design/ui-design-system.md) | 六类标准基础组件、4px 间距标尺、按钮极简文案、可折叠分区面板与两级状态表达 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、透明穿透热区与右键快捷交互 |
 
-## 3. 技术架构（`3-architecture/` · 5 篇正交技术架构）
+## 3. 技术架构（`3-architecture/` · 6 篇正交技术架构）
 
 | 文档 | 覆盖范围 |
 |---|---|
 | [HyperAgent 技术架构](3-architecture/hyperagent-architecture.md) | Gateway、Path A/B 双路由、PersistentAgent、Cordis 装配、通道知识化与双向引用 |
-| [上下文协议与通道路由](3-architecture/context-and-channels.md) | Jarvis 单一主大脑、两条极简单出口路由、双层上下文注入与静默协议 |
+| [上下文协议与通道路由](3-architecture/context-and-channels.md) | Jarvis 单一主大脑、双层上下文注入、单出口路由真值表、SSE 过滤与端到端时序 |
+| [工具底座与能力边界规格](3-architecture/tools-spec.md) | `dsh` 原生复用三层边界、4 组独有工具与 `worker` 精确入参/出参规格、旧工具废弃清单 |
 | [Worker 调度与交付门禁](3-architecture/worker-architecture.md) | 多驱动抽象、作用域隔离、双游标与 `queue` 唤醒、交付前轻量评审 |
 | [记忆、人格与自动化机制](3-architecture/memory-and-automation.md) | `.facts.json` 账本、双层工作区与 `pack.lock.json` 合并、受控笔记、版本化 `Skill` 与触发器调度 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | 前端分层与唯一数据入口、Tauri 进程托管与生命周期、`BodySurface` 协议与 SSR 验证 |
