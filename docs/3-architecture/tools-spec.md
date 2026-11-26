@@ -51,20 +51,22 @@
 | `nothing_to_do` | **无参数** | `{ ok: true, ended: true }` | 后台事件唤醒（定时、钩子、`Worker` 完成）经判断无需打扰用户时调用；立即结束整轮，前台零动静。 |
 | `skip_reply` | **无参数** | `{ ok: true, ended: true }` | 用户发来无需回应的礼貌结束语（如“好的”“晚安”）时调用；若用户提问、接受提议或交代做事，禁止调用。 |
 
-### 2.4 `goal`（唯一的持久化管理原子，内置挂载定时，与 `Worker` 零 API 耦合）
+### 2.4 `goal`（独立 Cordis 插件服务，唯一的持久化管理原子）
 
-- 单轨制（不拆分 `tracking` 与 `user_goal`），仅 `active / done` 2 态。
-- 创建时自动建立轻量工作目录 `workspace/goals/<slug>/`（含 `GOAL.md` 与 `files/` 存放交付物）。
-- **所有定时触发统一挂载在 `Goal` 下**：`Goal` 持有 `schedule_ids: string[]`，底层直接调用 `dsh-schedule`（`ctx.schedule`）执行持久化排程并带 `[Event:schedule goal=<slug>]` 前缀投递到主会话；当 `Goal` 标为 `done` 或删除时，自动联动清理名下全部定时，杜绝孤儿定时。
-- 仅在文件系统路径和上下文摘要上与 `Worker` 交汇，不绑定 `worker_id`；`Goal` 处于 `active` 绝不触发标题栏“后台处理中”。
+- **插件独占状态机（严禁 Agent 裸写文件）**：由独立插件 `plugins/goal/` 内的协调器管理状态与并发写入，底层落盘结构化数据（可导出只读人类视图），关闭或重开时自动追加一条时间线条目。
+- **单轨 2 态 + 1 层嵌套**：不拆分 `tracking` 与 `user_goal`，仅 `active / done` 2 态；支持可选 `parent_id`（最多 1 层子目标，父项必须为顶层 `Goal`；查询父目标时聚合子目标进展，父目标结案时联动清理子目标与定时）。
+- **本机路径解耦**：`Goal` 支持显式关联本机任意已有路径（`paths: string[]`，如 `~/Projects/foo`），不强制把用户本机文件搬入插件目录。
+- **内置挂载 `dsh-schedule`**：`plugins/goal` 直接声明 `inject = ['schedule']` 进程内调用 `ctx.schedule`（不向模型暴露无归属裸定时工具），所有定时带 `[Event:schedule goal=<slug>]` 前缀投递到唯一 `HyperAgent` 主会话；插件启动时与 `ctx.schedule.catalog()` 对账清理孤儿引用，结案时自动删除名下全部定时。
+- **与 `Worker` 权限分层**：`Goal` 处于 `active` 绝不触发标题栏“后台处理中”；`HyperAgent` 拥有全部动作，`Worker` 按需仅开放只读 `goal_get` 与受限追加 `goal_log`（禁止结案与改定时）。
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `goal_create` | `title`: `string`（必填）<br>`description`: `string`（必填，一句话目标）<br>`workspace_dir`: `string`（可选，默认 `workspace/goals/<slug>/`） | `{ goal_id: string, slug: string, workspace_dir: string, status: 'active' }` | 建立长期目标或待跟进/定时提醒的归属原子；临时单轮步骤用 `dsh-tool-todo`。 |
-| `goal_update` | `goal_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`status`: `'active' \| 'done'`（可选） | `{ goal_id: string, status: 'active' \| 'done', current_state: string }` | 进展永远走追加 `entry` 时间线；状态置为 `done` 时自动清理名下所有 `schedule_ids`。 |
-| `goal_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ goals: Array<{ goal_id, slug, title, status, current_state, schedule_count, workspace_dir, updated_at }> }` | 压缩或恢复上下文后一眼盘点全部进行中目标。 |
-| `goal_get` | `goal_id`: `string`（必填） | `{ goal_id, slug, title, description, status, current_state, workspace_dir, schedules: ScheduleSummary[], entries: Array<{ at, text }> }` | 读取完整时间线、目录路径与名下定时列表。 |
-| `goal_schedule` | `goal_id`: `string`（必填）<br>`action`: `'add' \| 'update' \| 'pause' \| 'resume' \| 'remove'`（必填）<br>`schedule_id`: `string`（非 `add` 必填）<br>`rrule`: `string`（`add` 必填，一次性或周期排程）<br>`instruction`: `string`（`add` 必填，到点注入 `event` 层的指令） | `{ goal_id: string, schedule_id: string, status: 'active' \| 'paused' \| 'removed', next_run_at?: string }` | 薄封装 `ctx.schedule`，所有定时必须归属某个 `Goal`，绝不产生无主孤儿定时。 |
+| `goal_create` | `title`: `string`（必填）<br>`description`: `string`（必填，一句话目标）<br>`parent_id`: `string`（可选，仅限顶层 Goal ID）<br>`paths`: `string[]`（可选，关联的本机路径列表） | `{ goal_id: string, slug: string, paths: string[], status: 'active' }` | 建立长期目标或定时归属原子；临时单轮步骤用 `dsh-tool-todo`。 |
+| `goal_update` | `goal_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`paths`: `string[]`（可选，更新关联路径）<br>`status`: `'active' \| 'done'`（可选） | `{ goal_id: string, status: 'active' \| 'done', current_state: string }` | 进展走追加 `entry`；状态切换由协调器自动记录变更条目，置为 `done` 时联动清理名下所有 `schedule_ids`。 |
+| `goal_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ goals: Array<{ goal_id, parent_id?, slug, title, status, current_state, schedule_count, paths, updated_at }> }` | 压缩或恢复上下文后一眼盘点全部进行中目标。 |
+| `goal_get` | `goal_id`: `string`（必填） | `{ goal_id, parent_id?, slug, title, description, status, current_state, paths, schedules: ScheduleSummary[], children?: GoalSummary[], entries: Array<{ id, at, author, text }> }` | 读取完整时间线、关联路径、子目标与名下定时（`Worker` 可只读调用）。 |
+| `goal_schedule` | `goal_id`: `string`（必填）<br>`action`: `'add' \| 'update' \| 'pause' \| 'resume' \| 'remove'`（必填）<br>`schedule_id`: `string`（非 `add` 必填）<br>`rrule`: `string`（`add` 必填，支持 `rrule` 或标准 `cron`）<br>`instruction`: `string`（`add` 必填，到点注入 `event` 层的指令） | `{ goal_id: string, schedule_id: string, status: 'active' \| 'paused' \| 'removed', next_run_at?: string }` | 进程内调用 `ctx.schedule`，所有定时必须归属某个 `Goal`，绝不产生无主孤儿定时（仅 `HyperAgent` 可调用）。 |
+| `goal_log` | `goal_id`: `string`（必填）<br>`entry`: `string`（必填）<br>`current_state`: `string`（可选） | `{ goal_id: string, entry_id: string }` | 专供受控 `Worker` 串行追加进展条目，标记 `author: 'worker'`，无权结案或改定时。 |
 
 ---
 
