@@ -247,6 +247,7 @@ export interface OutboundRecord {
   seq: number
   id: string
   channelId: string
+  targetChannel?: string
   taskId?: string
   form: 'line' | 'card' | 'question' | 'digest'
   urgency: 'now' | 'when-free' | 'daily'

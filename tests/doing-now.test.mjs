@@ -110,9 +110,10 @@ test('between her turns the line falls back to Workers in flight, then to what w
   assert.deepEqual(doing.snapshot({ tasks: tasks.slice(3), works: [] }), { state: 'idle', activeTasks: 0, waitingTasks: 0 })
   // Sent back for another round: the Worker's turn is running again though the task still reads in review.
   assert.equal(doing.snapshot({ tasks, works: [{ ...works[2], running: true }] }).state, 'working')
-  // Her check of a finished turn is still her work; a run with no task counts until its turn ends.
-  assert.equal(doing.snapshot({ tasks, works: [{ ...works[0], running: false }] }).state, 'working')
-  assert.equal(doing.snapshot({ tasks, works: [{ ...works[0], running: false, status: 'delivered' }] }).state, 'working')
+  // A finished Worker (`running: false`) must NOT keep the topbar stuck in `working` even if its task is still open/in_progress.
+  assert.equal(doing.snapshot({ tasks, works: [{ ...works[0], running: false }] }).state, 'waiting')
+  assert.equal(doing.snapshot({ tasks, works: [{ ...works[0], running: false, status: 'delivered' }] }).state, 'waiting')
+  assert.equal(doing.snapshot({ tasks: [tasks[0]], works: [{ ...works[0], running: false }] }).state, 'idle')
   assert.equal(doing.snapshot({ tasks, works: [{ ...works[0], running: false, status: 'interrupted' }] }).state, 'waiting')
   assert.equal(doing.snapshot({ works: [{ id: 'w9', goal: '查资料', active: true, status: 'dispatched' }] }).task.title, '查资料')
   assert.equal(doing.snapshot({ works: [{ id: 'w9', goal: '查资料', active: true, status: 'dispatched', running: false }] }).state, 'idle')

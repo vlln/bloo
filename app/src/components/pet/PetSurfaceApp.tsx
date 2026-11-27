@@ -290,6 +290,8 @@ export function PetSurfaceApp() {
           triggerCue(cue)
         },
         onOutbound: (record) => {
+          const target = record.targetChannel || record.channelId
+          if (target && target !== 'desktop:pet' && target !== 'pet') return
           if (record.text) {
             showWhisper(record.text, record.taskId, 4800)
           }

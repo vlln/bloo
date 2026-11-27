@@ -105,17 +105,17 @@ export function createDoingNow({ room, now = Date.now } = {}) {
       const open = tasks.filter((task) => ![ISSUE_STATUS.DONE, ISSUE_STATUS.CANCELLED].includes(task.status))
       const waiting = open.filter((task) => [ISSUE_STATUS.BLOCKED, ISSUE_STATUS.IN_REVIEW].includes(task.status))
         .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
-      // A Worker record stays `dispatched` after its turn ends, so the record alone does not say it is
-      // in flight: its turn is running, or its task is still hers to finish (the result is in and she
-      // has yet to check it). A task she has handed to him is his, however the record reads.
+      // "Background working" strictly tracks Workers that are actually running right now.
+      // An active/open Task or Goal with a finished Worker (`running === false`) must never
+      // keep the topbar stuck in `working`.
       const sent = [TASK_STATUS.DISPATCHED, TASK_STATUS.RUNNING]
-      const hers = (work) => {
-        const task = tasks.find((item) => item.id === work.taskId)
-        return task
-          ? [ISSUE_STATUS.OPEN, ISSUE_STATUS.IN_PROGRESS].includes(task.status) && [...sent, TASK_STATUS.DELIVERED].includes(work.status)
-          : sent.includes(work.status) && work.running !== false
+      const isRunningWork = (work) => {
+        if (!work?.active) return false
+        if (work.running === true) return true
+        if (work.running === false) return false
+        return sent.includes(work.status)
       }
-      const flying = works.filter((work) => work?.active && (work.running === true || hers(work)))
+      const flying = works.filter(isRunningWork)
         .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
       const counts = { activeTasks: flying.length, waitingTasks: waiting.length }
       const titled = (id, fallback) => {

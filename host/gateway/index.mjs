@@ -1106,8 +1106,18 @@ export function createGateway(options = {}) {
           }
 
           if (req.method === 'GET' && url.pathname === '/gateway/stream') {
-            const channelId = url.searchParams.get('channelId') || 'web'
+            const channelId = url.searchParams.get('channelId') || url.searchParams.get('channel') || 'web'
             const desktop = channelId.startsWith('desktop:')
+            const isPetStream = channelId === 'desktop:pet' || channelId === 'pet'
+            const shouldSendOutbound = (item) => {
+              if (!isPetStream) return true
+              const target = item?.targetChannel || item?.channelId || ''
+              return target === 'desktop:pet' || target === 'pet'
+            }
+            const withTargetChannel = (item) => ({
+              ...item,
+              targetChannel: item?.targetChannel || item?.channelId || 'web',
+            })
             if (desktop && !channels.has(channelId) && !bodySurfaces.has(channelId)) return sendJson(res, 400, { error: 'Unknown desktop surface' })
             if (desktop) desktopConnections.set(channelId, (desktopConnections.get(channelId) ?? 0) + 1)
             res.writeHead(200, {
@@ -1131,14 +1141,18 @@ export function createGateway(options = {}) {
             if (url.searchParams.has('after')) {
               const after = Number(url.searchParams.get('after') ?? '0') || 0
               for (const item of outbox.readAfter(after).items) {
-                writeEvent('outbound', item, item.seq)
+                if (shouldSendOutbound(item)) {
+                  writeEvent('outbound', withTargetChannel(item), item.seq)
+                }
               }
             }
             const unsubscribe = gateway.subscribe((ev) => {
               if (ev.type === 'outbound' && ev.item) {
-                writeEvent('outbound', ev.item, ev.item.seq)
+                if (shouldSendOutbound(ev.item)) {
+                  writeEvent('outbound', withTargetChannel(ev.item), ev.item.seq)
+                }
               } else if (ev.type === 'inbound' && ev.item) {
-                writeEvent('inbound', ev.item)
+                if (!isPetStream) writeEvent('inbound', ev.item)
               } else if (ev.type === 'presence') {
                 writeEvent('presence', ev.presence)
               } else if (ev.type === 'card_action') {
