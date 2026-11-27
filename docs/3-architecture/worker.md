@@ -9,7 +9,7 @@
 
 - **唯一统一执行面**：所有后台执行体（无论底层由 `dsh-subagent`、`claude`、`codex` 或其他驱动实现）均通过**唯一一套** `worker_*` 5 动作接口暴露给 `HyperAgent`。在 preset 中禁用 `dsh-tool-subagent`，不同时向模型暴露两套重叠工具（`work_adopt` 外部会话接管暂不纳入）。
 - **与 `Goal` 零 API 耦合**：`Worker` 负责“把一件具体事异步做完”，不绑定 `Goal` 状态机；若任务需要记录进展，由 `HyperAgent` 在 prompt 中告知 `goal_id`，`Worker` 仅可按需调用只读 `goal_get` 与受限追加 `goal_log`。
-- **运行时自动回传与释放**：`Worker` 跑完后，运行时自动把带时间戳的结果摘要作为 `event` 层（`developer`）消息注入主大脑当前 `HEAD` 会话（超长产出落盘并附路径，用 `dsh-tool-fs` 读取），同时自动释放进程与资源；不需要专门的 `worker_read` 或手动回收。
+- **运行时自动回传与释放（事件解耦）**：`Worker` 跑完后，插件发射标准 Cordis 事件 `ctx.emit('worker/completed', ...)` 并自动释放进程与资源；编排层订阅该事件后，把带时间戳的结果摘要通过 `dsh` 标准 context 注入此刻最新的 `HEAD` 会话（超长产出落盘并附路径，用 `dsh-tool-fs` 读取），不需要专门的 `worker_read` 或手动回收，也避免 `plugins/worker` 反向耦合 `HEAD`。
 - **降权执行身位**：`Worker` 看不到主助手专属的 `worker_*`、`goal_create / goal_update`、`schedule_*`、`channel_*` 与前台/身份层工具。
 - **前台状态绑定**：标题栏“后台在做”严格且仅绑定存在 `status === 'running'` 的 `Worker`（绝不因 `Goal` 处于 `active` 或后台静默 `Background Routine` 而亮起）。
 

@@ -15,7 +15,9 @@
 
 常驻个人 Agent 的连续性来自 **`Persona（身份）+ Memory（记忆）+ Goal（进行中的事）`**，而不是一条靠黑盒 compaction 强行续命到无限长的 Session：
 
-- **对外 Sessionless，对内 `HEAD -> current_session_id`**：宿主维护持久化的 `HEAD` 指针（及 `prev_session_id` 链）指向当前唯一活跃的底层 `dsh` session。所有通道入站、定时触发与 `Worker` 回调一律投递到逻辑入口 **`HEAD`**，不感知具体 `session_id`。
+- **对外 Sessionless，对内 `ctx.head` 服务（`HEAD -> current_session_id`）**：宿主通过极薄的 Cordis 服务 `ctx.head` 维护持久化的 `HEAD` 指针（及 `prev_session_id` 链）指向当前唯一活跃的底层 `dsh` session。换窗原子切换时发射 `ctx.emit('head/rotated', { prevSessionId, nextSessionId })`，各独立插件无需硬编码依赖 `HEAD`：
+  - `plugins/worker` 完成后仅发射 `ctx.emit('worker/completed', ...)`，由编排层订阅并经 `dsh` 标准 context 注入此刻最新的 `HEAD`；
+  - `plugins/goal` 监听 `head/rotated`，自动将名下活跃定时的 `dsh-schedule` `target.sessionId` 批量重绑到新 `HEAD`。
 - **可随时切换的短期工作窗（ephemeral）**：当当前 `HEAD` 达到长度阈值、长时间闲置（如隔夜）或需要切入干净工作上下文时，宿主执行**静默换窗**：
   1. 触发 `ctx.memory.flush()`（投递至 `memory:consolidate` 单飞作业），将旧工作窗内值得长期保留的信息精炼写入 `<DSH_HOME>/memory/`（未完事项已在 `Goal` 中）；
   2. 创建干净的新底层 `dsh` session，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**；

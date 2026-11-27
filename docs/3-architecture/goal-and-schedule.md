@@ -11,7 +11,7 @@
 - **单轨 2 态 + 最多 1 层嵌套**：不拆分 `tracking` 与 `user_goal`，仅 `active / done` 2 态；支持可选 `parent_id`（父项必须为顶层 `Goal`，严禁递归多层树；查询父目标时聚合子目标进展，父目标结案时联动清理子目标与全部定时）。
 - **本机路径解耦**：`Goal` 支持显式关联本机任意已有路径（`paths: string[]`，如 `~/Projects/foo`），不强制把用户本机文件搬入插件目录。
 - **内置挂载 `dsh-schedule`（禁止裸定时）**：`plugins/goal` 直接声明 `inject = ['schedule']`，进程内调用 `ctx.schedule`（不向模型暴露无归属的裸 `dsh-tool-schedule`）。
-  - 所有定时创建时强制绑定 `goal_id`，自动附 `[Event:schedule goal=<slug>]` 前缀投递到唯一 `HyperAgent` 的当前 `HEAD` 会话；
+  - 所有定时创建时强制绑定 `goal_id`，`target.sessionId` 默认指向当前会话（接入 `ctx.head` 时取 `currentSessionId`），并监听 Cordis `head/rotated` 事件在换窗时自动将活跃定时批量重绑至新 `HEAD`；
   - 插件启动时与 `ctx.schedule.catalog()` 对账，自动清理孤儿引用；
   - `Goal` 结案（`status: 'done'`）时自动删除其名下及子目标名下的全部定时。
 - **与 `Worker` 权限分层**：`Goal` 处于 `active` 绝不触发标题栏“后台在做”；`HyperAgent` 拥有全部动作，`Worker` 按需仅开放只读 `goal_get` 与受限追加 `goal_log`（禁止结案与改定时）。
