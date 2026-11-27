@@ -18,7 +18,7 @@
 | | 权限审批底座 | `dsh-user-approval`（`ctx.approval` seam）+ `dsh-permission-presets` | 桌面主窗口与飞书卡片注册为 `approval/request` answerer，取代自建 `ConfirmationGate` |
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具），与 `Goal` 零 API 耦合 |
 | **3. `whale-girl-bot` 独有核心（4 组）** | 长期目标与定时 | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 唯一的跨对话持久化管理原子（2 态 + 1 层嵌套 + 本机路径解耦 + 强制归属定时） |
-| | 记忆 | `memory` 工具组 | 长期偏好、规则与事实的检索、写入与溯源 |
+| | 记忆 | `memory_*`（5 动作，独立插件 `plugins/memory`） | 封装个人记忆存储与权限边界；L1 `MEMORY.md`（<300 行热缓存全量注入）+ L2 归档目录 + 极薄 CRUD 工具，底层可无痛演进 |
 | | 跨通道发送 | `channel` 工具组 | 仅用于显式跨通道发送；常规对话回复不调用 |
 | | 静默收口 | `nothing_to_do`、`skip_reply` | 零参数静默结束当前回合 |
 
@@ -28,14 +28,22 @@
 
 ## 2. `whale-girl-bot` 独有工具精确规格
 
-### 2.1 `memory`（个人记忆与溯源）
+### 2.1 `memory`（独立 Cordis 插件，三级存储 + 极薄 CRUD）
+
+- **插件独占存储与权限封装**：由独立插件 `plugins/memory/` 管理固定存储根目录（位于 `WHALE_HOME/memory/`），屏蔽底层绝对路径与文件权限边界；所有记忆操作统一通过薄工具完成，未来从纯 Markdown 演进为 SQLite/向量索引时，外部与 Prompt 契约保持兼容。
+- **三级存储结构**：
+  - **L1（Hot Cache）**：`MEMORY.md` —— 高频、核心的长期偏好、规则、稳定事实与 L2 索引指针；**每轮全量注入上下文（不做静默截断）**，通过写入反馈与整理规则约束体量保持在 **`< 300` 行**。
+  - **L2（Cold Archive）**：`memory/*.md`（按主题或日期下沉的专题/归档文件）—— 不自动注入上下文；当 `MEMORY.md` 接近 300 行时，将低频细节下沉到 L2，在 `MEMORY.md` 中只留一行摘要或路径指针；需要时通过工具检索/读取。
+  - **L3（Ground Truth）**：底层工作窗的原始对话记录（Transcript），由 `dsh` 留存，需要追溯原话时直接复用 `dsh-tool-session-query`。
+- **与工作窗换新联动**：插件对外提供 `ctx.memory.flush()` 服务接口；当宿主准备丢弃旧工作窗、开启干净新工作窗前触发静默落盘，将本窗口值得长期保留的信息精炼写入 L1/L2（不存放任务进度，任务进度归 `Goal`）。
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `memory_search` | `queries`: `string[]`（必填，1–3 项相近表述，`queries[0]` 最贴近原话）<br>`maxResults`: `number`（可选，默认 `8`）<br>`minScore`: `number`（可选，`0..1`） | `{ hits: Array<{ ref: string, snippet: string, score: number, kind: 'preference'\|'rule'\|'fact' }> }` | 检索 `MEMORY.md` 与日期记忆文件；`ref` 格式为 `MEMORY.md#L7` 或 `memory/YYYY-MM-DD.md#L12`。 |
-| `memory_get` | `path`: `string`（必填，支持直接传 `ref`）<br>`from`: `number`（可选，1 起始行号）<br>`lines`: `number`（可选，读取行数） | `{ path: string, from: number, content: string }` | 按引用窗口精确读取原文，避免整文件灌入上下文。 |
-| `memory_write` | `action`: `'add' \| 'correct' \| 'revoke'`（必填）<br>`id`: `string`（`correct`/`revoke` 必填）<br>`kind`: `'preference' \| 'rule' \| 'fact'`（`add` 必填）<br>`content`: `string`（`add`/`correct` 必填）<br>`reason`: `string`（可选） | `{ id: string, revision: number, status: 'active' \| 'revoked' }` | 纠正已有记忆必须用 `correct` 而非新增冲突条目；`revoke` 为软撤销，支持恢复；不存放任务进度。 |
-| `memory_explain` | `target`: `string`（必填，claim id 或 `ref`） | `{ id, kind, content, source, createdAt, updatedAt, supersedes?, supersededBy? }` | 只读；解释某条记忆的来源、强化时间与取代链。 |
+| `memory_list` | 无参数 | `{ hot: { path: 'MEMORY.md', lines: number }, archive: Array<{ path: string, lines: number, updated_at: string }> }` | 列出 L1 行数与全部 L2 归档文件清单，避免重复创建碎片文件。 |
+| `memory_read` | `path`: `string`（必填，相对插件根目录，如 `'MEMORY.md'` 或 `'topics/work.md'`）<br>`from`: `number`（可选，1 起始行号）<br>`lines`: `number`（可选，读取行数） | `{ path: string, total_lines: number, from: number, content: string }` | 按路径或行窗口读取记忆原文（插件层校验路径沙箱，拒绝越界路径）。 |
+| `memory_write` | `path`: `string`（必填，相对插件根目录）<br>`content`: `string`（必填）<br>`mode`: `'replace' \| 'append'`（可选，默认 `'replace'`） | `{ path: string, line_count: number, warning?: string }` | 原子写入/追加 L1 或 L2；写入 `MEMORY.md` 后若 `line_count >= 300`，返回 `warning` 提示将低频细节下沉至 L2（不静默截断）。 |
+| `memory_search` | `queries`: `string[]`（必填，1–3 项关键词或短语）<br>`limit`: `number`（可选，默认 `10`） | `{ hits: Array<{ path: string, line: number, snippet: string }> }` | 跨 L1 与 L2 检索；v1 为纯文本/关键词检索，后续可在插件内部无痛升级为混合索引。 |
+| `memory_delete` | `path`: `string`（必填，相对路径） | `{ path: string, deleted: true }` | 删除已过时或已合并的 L2 归档文件；**禁止删除 `MEMORY.md`**。 |
 
 ### 2.2 `channel`（显式跨通道发送）
 
@@ -127,7 +135,7 @@
 | `send_message` | **替换** | 统一为 `channel_send` |
 | `issue_create / issue_update / issue_list / issue_comment / issue_promise / issue_withdraw_promise` | **废弃** | 不再维护重型工单表 |
 | `capability_register / trigger_register / worker_driver_register / extension_*` | **废弃** | 分别回归 `dsh-mcp-*`、`dsh-tool-schedule` 与配置/Skill |
-| `remember / recall / note_today` | **收敛** | 统一为 `memory_search / memory_get / memory_write / memory_explain` |
+| `remember / recall / note_today` | **收敛** | 统一为独立插件 `plugins/memory` 的 5 个极薄工具（`memory_list / memory_read / memory_write / memory_search / memory_delete`） |
 
 ---
 
