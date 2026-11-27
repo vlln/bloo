@@ -15,7 +15,7 @@
 - **同工作时段 vs 跨时段分工（零自建 Handoff 插件）**：
   - **同一工作时段内（连续对话撞容量）**：直接复用 **`dsh` 原生 compaction**（不换 Session，`dsh-tool-jobs` 后台 bash 零中断，零自建跨 Session Handoff 插件）；在 compaction 触发前同步通知 `plugins/memory` 异步快整理当前可见上下文。
   - **长闲置 / 隔夜（懒触发换窗，Lazy Rotation）**：不设后台空转定时器；当下一条消息/事件准备进入 `HEAD` 时，若 `now - lastActiveAt > 闲置阈值`（如 6 小时）且当前 session 在 `ctx.jobs` 中无存活后台进程，瞬间执行**懒换窗**：
-    1. 创建干净的新底层 `dsh` session，注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + `prev_session_id` 引用**（无需携带旧对话过程）；
+    1. 创建干净的新底层 `dsh` session，通过上下文注入 **`Persona`（静态 System Prompt）+ `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要**（无需携带旧对话过程或 `prev_session_id`，需要追溯旧 session 时模型直接调用 `dsh-tool-session-query` 按时间/关键词检索）；
     2. 原子切换 `HEAD -> new_session_id`，锁内完成 `head/rotated` 重绑；
     3. 异步触发 `plugins/memory` 快整理旧 session 的可见上下文（不阻塞新消息进入）。
   - **跨 Session 追溯与历史投影（单一数据源，无 `timeline.jsonl`）**：
@@ -42,10 +42,14 @@
 
 ---
 
-## 3. 纯粹 `user` 消息与 `dsh` 标准上下文注入
+## 3. KV Cache 友好的上下文分层与纯粹 `user` 消息
 
-- **`user` 消息保持 100% 纯粹**：进入 `HEAD` 的 `user` role 消息只包含用户原话文本与附件，**不拼接 `[from: ...]` 等机器前缀**，使 `dsh` session 原文天然就是干净的用户聊天记录。
-- **元信息与事件统一走 `dsh` 标准 context 注入机制**：本轮来源通道、通道支持的 `capabilities`、时间、引用上下文（`replyTo`）、通道轻互动事件与宿主内部唤醒事件，全部通过 `dsh` 标准上下文注入点传入模型，绝不污染用户发言记录。
+为最大化前缀 KV Cache 命中率、降低延迟与成本，进入 `HEAD` 的内容严格按“静态 vs 动态”分层：
+
+- **静态前缀（System Prompt，跨轮 100% 稳定）**：仅包含 `Persona`、跨工具顶层原则与静态工具定义。**严禁将动态变化的 `MEMORY.md`、活跃 `Goal` 列表、当前时间或通道状态拼接到 System Prompt 头部**（工具级使用细则下沉至各工具的 `description`，不在 System Prompt 中重复）。
+- **准静态上下文（`dsh` 标准上下文注入，开窗注入 + 变更追加）**：`MEMORY.md`（L1 Hot Cache）与活跃顶层 `Goal` 摘要（严格 1 行/条，最多 15 条）在开窗时注入，后续仅在内容发生变更时通过 `dsh` 标准注入机制追加更新块，不破坏前序 KV Cache。
+- **逐轮动态尾部（`dsh` 标准上下文注入）**：当前时间、本轮来源通道（`from`）、可选引用（`replyTo`）与各类事件，全部随当轮追加在尾部。
+- **`user` 消息保持 100% 纯粹**：`user` role 消息只包含用户原话文本与附件，**不拼接 `[from: ...]` 等机器前缀**，使 `dsh` session 原文天然就是干净的用户聊天记录。
 
 | 唤醒源归属 | 路径 | 注入内容 | 预期行为 |
 |---|---|---|---|

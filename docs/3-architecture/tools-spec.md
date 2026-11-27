@@ -17,32 +17,32 @@
 
 | 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
-| **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 / 会话检索 / 待办 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 命令超时自动转 `ctx.jobs` 后台 |
-| | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 由 `plugins/goal` 进程内调用并封装为强制归属 `Goal` 的 `schedule_*`，不暴露无归属裸定时工具 |
+| **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 / 会话检索 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web`、`dsh-tool-session-query` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 超时自动转 `ctx.jobs` 后台；`dsh-tool-todo` 仅留给 `Worker`，不挂给 `HyperAgent` |
+| | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 由 `plugins/goal` 进程内调用并封装为强制归属 `Goal` 的 `schedule_*`（4 动作），不暴露无归属裸定时工具 |
 | | MCP 连接器（`Connector`） | `dsh-mcp-manager` + `dsh-mcp-client` + `credentials` | 托管 `stdio` / `streamable-http` MCP Server，支持热增删改、启停、`probe` 与 `${credential:REF}` 脱敏托管；新增/启用外部 MCP 须用户确认 |
 | | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 两层热加载目录：`bundledSkillDir`（内置只读）+ `<DSH_HOME>/skills/`（用户/未来持续学习沉淀，同名覆盖内置，`includeDefaultRoots: false`）；只存办事流程，不存偏好事实或目标进展 |
 | | 沙箱与权限审批底座 | `dsh-sandbox-policy` + `dsh-user-approval`（`ctx.approval`）+ `dsh-permission-presets` | 默认工作目录 `workspaceRoot = <WHALE_HOME>/workspace/`，默认预设 `workspace-write`（可动态 `registerWritableRoot` 放行 `Goal.paths`）；`Gateway` 注册为 `approval/request` answerer 透传至活跃通道 |
-| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（5 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
-| **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
+| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（4 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
+| **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
 | | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
 | | 静默收口原语（`HyperAgent`） | `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 
-> **明确不接入**：`dsh-tool-ask-user`（缺少关键信息时直接用自然文字提问，不强绑结构化问答卡片）。
+> **明确不对 `HyperAgent` 接入**：`dsh-tool-ask-user`（自然文字提问即可）、`dsh-tool-todo`（仅留给 `Worker`，避免与 `Goal` 混淆）、`dsh-tool-subagent`（由 `worker_*` 统一抽象）、`dsh-tool-schedule`（由 `plugins/goal` 归属封装）。
 
 ---
 
-## 2. `HyperAgent` 完整工具速查总表
+## 2. `HyperAgent` 完整工具速查总表（自建仅 16 动作）
 
 | 域 | 暴露给模型的工具 | 权威规格入口 |
 |---|---|---|
-| **`dsh` 原生工具** | `dsh-tool-fs`（读写/搜索/目录）、`dsh-tool-bash`、`dsh-tool-jobs`（`job_list / job_output / job_kill`）、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo`、`dsh-tool-skill` + 动态挂载的 MCP 工具 | 复用 `dsh` 官方包 |
-| **统一执行层（5）** | `worker_spawn`、`worker_send`、`worker_list`、`worker_resume`、`worker_stop` | [worker.md](worker.md#2-worker_-工具精确规格5-动作) |
-| **长期目标（5）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`、`goal_log`（`Worker` 仅可见 `goal_get / goal_log`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
-| **归属定时（6）** | `schedule_create`、`schedule_list`、`schedule_view`、`schedule_update`、`schedule_delete`、`schedule_run` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_6-动作仅-hyperagent-可调用) |
+| **`dsh` 原生工具** | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-jobs`（`job_list / job_output / job_kill`）、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-skill` + 动态挂载的 MCP 工具 | 复用 `dsh` 官方包 |
+| **统一执行层（4）** | `worker_spawn`、`worker_send`、`worker_list`、`worker_stop` | [worker.md](worker.md#2-worker_-工具精确规格4-动作) |
+| **长期目标（4）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`（`goal_log` 仅给 `Worker`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
+| **归属定时（4）** | `schedule_create`、`schedule_list`、`schedule_update`、`schedule_delete` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_4-动作仅-hyperagent-可调用) |
 | **外部通道（3）** | `channel_list`、`channel_send`、`channel_action` | [gateway-and-channels.md](gateway-and-channels.md#4-channel_-工具精确规格3-动作) |
 | **静默收口（1）** | `no_reply` | [hyperagent-runtime.md](hyperagent-runtime.md#4-静默收口原语no_reply) |
-| **个人记忆（0）** | 无专用工具（每轮自动全量注入 `MEMORY.md`，L2 只读复用 `dsh-tool-fs`，写/改/删由后台单心流作业完成） | [memory.md](memory.md) |
+| **个人记忆（0）** | 无专用工具（L1 `MEMORY.md` 经 `dsh` 标准上下文注入，L2 只读复用 `dsh-tool-fs`，写/改/删由后台单心流作业完成） | [memory.md](memory.md) |
 
 ---
 
@@ -64,10 +64,10 @@
 
 ---
 
-## 4. System Prompt 全局行为铁律（以提示词替代重型代码防御）
+## 4. System Prompt 顶层原则（保持前缀静态以命中 KV Cache）
 
-1. **委派纪律**：委派前对模糊或高自由度任务用 1~2 句对齐意图；委派时必须传入 `Why + 反例`；派发后简短确认并结束回合，绝不循环轮询 `worker_list` 或编造进度。
-2. **改方向 vs 终止**：不因执行慢就 `worker_stop`；改需求用 `worker_send(interrupt=true)`；不可逆操作在结果未知时绝不重复执行。
-3. **定时授权边界**：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。修改定时任务前先 `schedule_view`，完整修改后更新同一个 ID。
-4. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式请求的巡检，仅当存在实质新变化且值得打断时开口，否则调用 `no_reply()` 静默结束。
-5. **通道路由纪律**：普通对话回复直接输出文字，绝不调用 `channel_send`；仅在显式跨通道送达时调用。
+> 单个工具的使用细节（如不轮询、修改前先查、普通回复不调 `channel_send`）直接写在对应工具的 `description` 中，不在此重复。
+
+1. **委派纪律**：对模糊或高自由度任务先用 1~2 句对齐意图；委派 `Worker` 时必须传入 `Why + 反例`；不因执行慢就强停，改方向优先打断重引；不可逆操作在结果未知时不重复执行。
+2. **定时授权边界**：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。
+3. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式巡检仅在有实质新变化且值得打断时开口，否则调 `no_reply()` 静默结束。

@@ -1,6 +1,6 @@
 # 目标与归属定时规格（`plugins/goal`）
 
-> 本文件定义独立 Cordis 插件 `plugins/goal/` 的状态机、数据边界、`goal_*`（5 动作）与归属 `schedule_*`（6 动作）工具契约。
+> 本文件定义独立 Cordis 插件 `plugins/goal/` 的状态机、数据边界、`goal_*`（5 动作）与归属 `schedule_*`（4 动作）工具契约。
 > 术语口径见 [术语表](../GLOSSARY.md)；全局工具总览见 [工具底座与能力边界规格](tools-spec.md)。
 
 ---
@@ -30,15 +30,13 @@
 
 ---
 
-## 3. 归属定时工具规格（`schedule_*`，6 动作，仅 `HyperAgent` 可调用）
+## 3. 归属定时工具规格（`schedule_*`，4 动作，仅 `HyperAgent` 可调用）
 
-由 `plugins/goal` 基于 `ctx.schedule` 薄封装提供：
+由 `plugins/goal` 基于 `ctx.schedule` 薄封装提供（不挂载无归属的裸 `dsh-tool-schedule`）：
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `schedule_create` | `goal_id`: `string`（必填）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，支持 `rrule` 或标准 `cron`）<br>`instruction`: `string`（必填） | `{ schedule_id, goal_id, status: 'active', next_run_at }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，自动附 `[Event:schedule goal=<slug>]` 前缀投递当前 `HEAD` 会话。 |
-| `schedule_list` | `goal_id`: `string`（可选，不传列全部）<br>`status`: `'active' \| 'paused' \| 'all'`（可选，默认 `'active'`） | `{ schedules: Array<{ schedule_id, goal_id, title, rrule, status, next_run_at, last_delivery? }> }` | 全局或按 `Goal` 列出定时摘要。 |
-| `schedule_view` | `schedule_id`: `string`（必填） | `{ schedule_id, goal_id, title, rrule, status, instruction, next_run_at, deliveries: DeliveryRecord[] }` | 读取完整指令与最近 10 条执行/投递历史（修改前先读）。 |
+| `schedule_create` | `goal_id`: `string`（必填）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，支持 `rrule` 或标准 `cron`）<br>`instruction`: `string`（必填） | `{ schedule_id, goal_id, status: 'active', next_run_at }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，投递当前 `HEAD` 会话。 |
+| `schedule_list` | `goal_id`: `string`（可选，不传列全部）<br>`status`: `'active' \| 'paused' \| 'all'`（可选，默认 `'active'`） | `{ schedules: Array<{ schedule_id, goal_id, title, rrule, instruction, status, next_run_at, last_delivery? }> }` | 全局或按 `Goal` 列出定时完整信息（含 `instruction` 与最近投递状态，修改前先查）。 |
 | `schedule_update` | `schedule_id`: `string`（必填）<br>`title`: `string`（可选）<br>`rrule`: `string`（可选）<br>`instruction`: `string`（可选）<br>`paused`: `boolean`（可选） | `{ schedule_id, status: 'active' \| 'paused', next_run_at? }` | 修改排程规则、指令内容或暂停/恢复，同步 `ctx.schedule`。 |
 | `schedule_delete` | `schedule_id`: `string`（必填） | `{ schedule_id, deleted: true }` | 彻底删除定时并从归属 `Goal` 移除引用。 |
-| `schedule_run` | `schedule_id`: `string`（必填） | `{ schedule_id, triggered: true }` | 立即手动执行一次（复用 `ctx.schedule.run`）。 |
