@@ -16,6 +16,7 @@
     "./plugins/*": "./plugins/*/index.mjs",
     "./plugins/head/silence": "./plugins/head/silence.mjs",
     "./plugins/worker/agent": "./plugins/worker/agent.mjs",
+    "./plugins/worker/v2-tools": "./plugins/worker/v2-tools.mjs",
     "./plugins/task/agent": "./plugins/task/agent.mjs",
     "./plugins/extensions/agent": "./plugins/extensions/agent.mjs",
     "./plugins/notes/agent": "./plugins/notes/agent.mjs",
