@@ -1,0 +1,571 @@
+// Standalone Cordis plugin: plugins/goal (ctx.goals)
+// Single-track 2-state (active|done) Goal state machine with max 1-level nesting,
+// decoupled local paths, append-only timeline, and goal-owned schedule_* wrappers
+// aligned with official dsh-tool-schedule naming (create/list/view/edit).
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { randomBytes, randomUUID } from 'node:crypto'
+
+export const name = 'whale-goal'
+export const inject = { optional: ['schedule', 'head'] }
+
+function defaultGoalsPath(config = {}) {
+  if (config.storePath) return config.storePath
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
+  return join(dshHome, 'goals', 'goals.json')
+}
+
+function makeGoalId() {
+  return `goal_${randomBytes(6).toString('hex')}`
+}
+
+function makeEntryId() {
+  return `upd_${randomBytes(4).toString('hex')}`
+}
+
+function slugify(title, fallbackId) {
+  const base = String(title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  return base || fallbackId
+}
+
+function normalizePaths(paths) {
+  if (!Array.isArray(paths)) return []
+  return [...new Set(paths.map((p) => String(p || '').trim()).filter(Boolean))]
+}
+
+function readStore(filePath) {
+  if (!filePath || !existsSync(filePath)) return { goals: [] }
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+    if (Array.isArray(parsed?.goals)) return { goals: parsed.goals }
+  } catch {
+    // Fallback to empty store if corrupted.
+  }
+  return { goals: [] }
+}
+
+function writeStore(filePath, data) {
+  if (!filePath) return
+  mkdirSync(dirname(filePath), { recursive: true })
+  const tmp = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
+  renameSync(tmp, filePath)
+}
+
+export function createGoalService(options = {}) {
+  const storePath = options.storePath ?? defaultGoalsPath(options)
+  const schedule = options.schedule || null
+  const getTargetSessionId = options.getTargetSessionId || (() => options.head?.currentSessionId || null)
+  const now = () => Number(options.now?.() ?? Date.now())
+  const iso = (ms = now()) => new Date(ms).toISOString()
+
+  const store = readStore(storePath)
+  const goals = new Map(store.goals.map((g) => [g.goal_id, g]))
+
+  // Serialize mutations inside coordinator to guarantee consistent state transitions.
+  let opTail = Promise.resolve()
+  function serialized(fn) {
+    const run = opTail.then(() => fn())
+    opTail = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  function persist() {
+    writeStore(storePath, { goals: [...goals.values()] })
+  }
+
+  function summarize(g) {
+    return {
+      goal_id: g.goal_id,
+      ...(g.parent_id ? { parent_id: g.parent_id } : {}),
+      slug: g.slug,
+      title: g.title,
+      status: g.status,
+      current_state: g.current_state,
+      schedule_count: Array.isArray(g.schedule_ids) ? g.schedule_ids.length : 0,
+      paths: g.paths || [],
+      updated_at: g.updated_at,
+    }
+  }
+
+  function findGoalByScheduleId(scheduleId) {
+    for (const g of goals.values()) {
+      if (Array.isArray(g.schedule_ids) && g.schedule_ids.includes(scheduleId)) return g
+    }
+    return null
+  }
+
+  async function deleteSchedulesOf(g) {
+    if (!Array.isArray(g.schedule_ids) || g.schedule_ids.length === 0) return []
+    const removed = []
+    for (const sid of [...g.schedule_ids]) {
+      if (schedule?.edit) {
+        try {
+          await schedule.edit({ id: sid, action: 'delete' })
+        } catch {
+          // Best-effort cleanup if schedule was already removed upstream.
+        }
+      }
+      removed.push(sid)
+    }
+    g.schedule_ids = []
+    return removed
+  }
+
+  const service = {
+    async create({ title, description, parent_id, paths } = {}) {
+      return serialized(async () => {
+        const cleanTitle = String(title || '').trim()
+        const cleanDesc = String(description || '').trim()
+        if (!cleanTitle) throw new Error('goal_create requires a non-empty title')
+        if (!cleanDesc) throw new Error('goal_create requires a non-empty description')
+
+        let parentId = null
+        if (parent_id) {
+          const parent = goals.get(parent_id)
+          if (!parent) throw new Error(`Parent goal not found: ${parent_id}`)
+          if (parent.parent_id) throw new Error('Goal nesting is limited to 1 level: parent_id must reference a top-level Goal')
+          parentId = parent.goal_id
+        }
+
+        const goalId = makeGoalId()
+        const at = iso()
+        const goal = {
+          goal_id: goalId,
+          ...(parentId ? { parent_id: parentId } : {}),
+          slug: slugify(cleanTitle, goalId),
+          title: cleanTitle,
+          description: cleanDesc,
+          status: 'active',
+          current_state: cleanDesc,
+          paths: normalizePaths(paths),
+          schedule_ids: [],
+          entries: [{ id: makeEntryId(), at, author: 'system', text: `Goal created: ${cleanTitle}` }],
+          created_at: at,
+          updated_at: at,
+        }
+        goals.set(goalId, goal)
+        persist()
+        return { goal_id: goal.goal_id, slug: goal.slug, paths: goal.paths, status: goal.status }
+      })
+    },
+
+    async update({ goal_id, entry, current_state, paths, status } = {}) {
+      return serialized(async () => {
+        const goal = goals.get(goal_id)
+        if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+        const at = iso()
+
+        if (typeof entry === 'string' && entry.trim()) {
+          goal.entries.push({ id: makeEntryId(), at, author: 'agent', text: entry.trim() })
+        }
+        if (typeof current_state === 'string' && current_state.trim()) {
+          goal.current_state = current_state.trim()
+        }
+        if (paths !== undefined) {
+          goal.paths = normalizePaths(paths)
+        }
+        if (status && status !== goal.status) {
+          if (status !== 'active' && status !== 'done') {
+            throw new Error(`Invalid goal status: ${status}`)
+          }
+          const prev = goal.status
+          goal.status = status
+          goal.entries.push({ id: makeEntryId(), at, author: 'system', text: `Status changed: ${prev} -> ${status}` })
+          if (status === 'done') {
+            await deleteSchedulesOf(goal)
+            // Cascade close child goals and clean up their schedules.
+            for (const child of goals.values()) {
+              if (child.parent_id === goal.goal_id) {
+                if (child.status !== 'done') {
+                  child.status = 'done'
+                  child.entries.push({ id: makeEntryId(), at, author: 'system', text: `Closed with parent goal ${goal.goal_id}` })
+                  child.updated_at = at
+                }
+                await deleteSchedulesOf(child)
+              }
+            }
+          }
+        }
+        goal.updated_at = at
+        persist()
+        return { goal_id: goal.goal_id, status: goal.status, current_state: goal.current_state }
+      })
+    },
+
+    async log({ goal_id, entry, current_state } = {}) {
+      return serialized(async () => {
+        const goal = goals.get(goal_id)
+        if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+        const cleanEntry = String(entry || '').trim()
+        if (!cleanEntry) throw new Error('goal_log requires a non-empty entry')
+        const at = iso()
+        const entryId = makeEntryId()
+        goal.entries.push({ id: entryId, at, author: 'worker', text: cleanEntry })
+        if (typeof current_state === 'string' && current_state.trim()) {
+          goal.current_state = current_state.trim()
+        }
+        goal.updated_at = at
+        persist()
+        return { goal_id: goal.goal_id, entry_id: entryId }
+      })
+    },
+
+    list({ status = 'active' } = {}) {
+      const items = [...goals.values()]
+        .filter((g) => status === 'all' || g.status === status)
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+        .map(summarize)
+      return { goals: items }
+    },
+
+    async get({ goal_id } = {}) {
+      const goal = goals.get(goal_id)
+      if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+      const children = [...goals.values()]
+        .filter((c) => c.parent_id === goal.goal_id)
+        .map(summarize)
+      const schedules = (await service.scheduleList({ goal_id: goal.goal_id })).schedules
+      return {
+        goal_id: goal.goal_id,
+        ...(goal.parent_id ? { parent_id: goal.parent_id } : {}),
+        slug: goal.slug,
+        title: goal.title,
+        description: goal.description,
+        status: goal.status,
+        current_state: goal.current_state,
+        paths: goal.paths || [],
+        schedules,
+        ...(children.length ? { children } : {}),
+        entries: goal.entries.map((e) => ({ ...e })),
+      }
+    },
+
+    /** Compact active top-level Goal lines for dynamic context injection (<= 15 lines). */
+    activeSummaryLines(limit = 15) {
+      return [...goals.values()]
+        .filter((g) => g.status === 'active' && !g.parent_id)
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+        .slice(0, limit)
+        .map((g) => `- [${g.goal_id}] ${g.title} — ${g.current_state} (schedules: ${g.schedule_ids?.length || 0})`)
+    },
+
+    // --- Goal-owned schedule_* wrappers aligned with official dsh-tool-schedule ---
+
+    async scheduleCreate({ goal_id, title, rrule, prompt } = {}) {
+      return serialized(async () => {
+        if (!schedule?.create) throw new Error('dsh-schedule service is unavailable')
+        const goal = goals.get(goal_id)
+        if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+        if (goal.status !== 'active') throw new Error(`Cannot attach schedule to closed goal: ${goal_id}`)
+        const sessionId = getTargetSessionId()
+        const target = sessionId ? { kind: 'session', sessionId } : { kind: 'new_once' }
+        const created = await schedule.create({
+          title: String(title || '').trim(),
+          rrule: String(rrule || '').trim(),
+          prompt: String(prompt || '').trim(),
+          target,
+        })
+        const sid = created.id
+        if (!goal.schedule_ids.includes(sid)) goal.schedule_ids.push(sid)
+        goal.updated_at = iso()
+        persist()
+        return {
+          id: sid,
+          goal_id: goal.goal_id,
+          active: created.active ?? true,
+          next_run_at: created.nextRunAt ?? created.next_run_at ?? null,
+          updatedAt: created.updatedAt ?? iso(),
+        }
+      })
+    },
+
+    async scheduleList({ goal_id, active } = {}) {
+      if (!schedule) return { schedules: [] }
+      const catalog = typeof schedule.catalog === 'function'
+        ? await schedule.catalog()
+        : typeof schedule.list === 'function'
+          ? await schedule.list()
+          : []
+      const items = Array.isArray(catalog) ? catalog : (catalog?.tasks || catalog?.schedules || [])
+      const targetIds = goal_id ? new Set(goals.get(goal_id)?.schedule_ids || []) : null
+      const out = []
+      for (const item of items) {
+        const sid = item.id
+        const owner = findGoalByScheduleId(sid)
+        if (!owner) continue
+        if (targetIds && !targetIds.has(sid)) continue
+        const isActive = item.active ?? item.status !== 'paused'
+        if (typeof active === 'boolean' && isActive !== active) continue
+        out.push({
+          id: sid,
+          goal_id: owner.goal_id,
+          title: item.title,
+          rrule: item.rrule,
+          active: isActive,
+          next_run_at: item.nextRunAt ?? item.next_run_at ?? null,
+          ...(item.lastDelivery ? { last_delivery: item.lastDelivery } : {}),
+          updatedAt: item.updatedAt,
+        })
+      }
+      return { schedules: out }
+    },
+
+    async scheduleView({ id } = {}) {
+      if (!schedule?.view) throw new Error('dsh-schedule service is unavailable')
+      const owner = findGoalByScheduleId(id)
+      if (!owner) throw new Error(`Schedule not owned by any goal: ${id}`)
+      const detail = await schedule.view({ id })
+      return {
+        id: detail.id ?? id,
+        goal_id: owner.goal_id,
+        title: detail.title,
+        rrule: detail.rrule,
+        prompt: detail.prompt,
+        active: detail.active ?? true,
+        next_run_at: detail.nextRunAt ?? detail.next_run_at ?? null,
+        deliveries: detail.deliveries ?? detail.deliveryHistory?.records ?? [],
+        updatedAt: detail.updatedAt,
+      }
+    },
+
+    async scheduleEdit({ id, action, title, prompt, rrule, active, expectedUpdatedAt } = {}) {
+      return serialized(async () => {
+        if (!schedule?.edit) throw new Error('dsh-schedule service is unavailable')
+        const owner = findGoalByScheduleId(id)
+        if (!owner) throw new Error(`Schedule not owned by any goal: ${id}`)
+        if (action !== 'update' && action !== 'delete') {
+          throw new Error(`Invalid schedule_edit action: ${action}`)
+        }
+        const req = action === 'delete'
+          ? { id, action: 'delete', ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }
+          : {
+              id,
+              action: 'update',
+              ...(title !== undefined ? { title } : {}),
+              ...(prompt !== undefined ? { prompt } : {}),
+              ...(rrule !== undefined ? { rrule } : {}),
+              ...(active !== undefined ? { active } : {}),
+              ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+            }
+        const res = await schedule.edit(req)
+        if (action === 'delete') {
+          owner.schedule_ids = owner.schedule_ids.filter((sid) => sid !== id)
+          owner.updated_at = iso()
+          persist()
+          return { id, action: 'delete', deleted: true }
+        }
+        return {
+          id,
+          action: 'update',
+          active: res?.active ?? active,
+          updatedAt: res?.updatedAt ?? iso(),
+        }
+      })
+    },
+
+    /** Reconcile goal.schedule_ids against live dsh-schedule catalog on startup. */
+    async reconcileSchedules() {
+      return serialized(async () => {
+        if (!schedule) return { cleaned: 0 }
+        const catalog = typeof schedule.catalog === 'function' ? await schedule.catalog() : []
+        const liveIds = new Set((Array.isArray(catalog) ? catalog : catalog?.tasks || []).map((t) => t.id))
+        let cleaned = 0
+        for (const g of goals.values()) {
+          if (!Array.isArray(g.schedule_ids)) continue
+          const before = g.schedule_ids.length
+          g.schedule_ids = g.schedule_ids.filter((sid) => liveIds.has(sid))
+          cleaned += before - g.schedule_ids.length
+        }
+        if (cleaned > 0) persist()
+        return { cleaned }
+      })
+    },
+
+    /** Rebind all active goal-owned schedules to the rotated HEAD session. */
+    async rebindSession(nextSessionId) {
+      if (!schedule?.edit || !nextSessionId) return { rebound: 0 }
+      let rebound = 0
+      for (const g of goals.values()) {
+        if (g.status !== 'active' || !Array.isArray(g.schedule_ids)) continue
+        for (const sid of g.schedule_ids) {
+          try {
+            await schedule.edit({
+              id: sid,
+              action: 'update',
+              target: { kind: 'session', sessionId: nextSessionId },
+            })
+            rebound += 1
+          } catch {
+            // Skip schedules that cannot be updated (e.g. already expired).
+          }
+        }
+      }
+      return { rebound }
+    },
+  }
+
+  return service
+}
+
+export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
+  const goalGet = {
+    name: 'goal_get',
+    description: 'Read a Goal with full timeline entries, linked local paths, child goals, and owned schedules.',
+    parameters: {
+      type: 'object',
+      properties: { goal_id: { type: 'string' } },
+      required: ['goal_id'],
+      additionalProperties: false,
+    },
+    execute: (args) => service.get(args),
+  }
+
+  if (role === 'worker') {
+    return [
+      goalGet,
+      {
+        name: 'goal_log',
+        description: 'Append a worker progress entry to an existing Goal without changing its status or schedules.',
+        parameters: {
+          type: 'object',
+          properties: {
+            goal_id: { type: 'string' },
+            entry: { type: 'string' },
+            current_state: { type: 'string' },
+          },
+          required: ['goal_id', 'entry'],
+          additionalProperties: false,
+        },
+        execute: (args) => service.log(args),
+      },
+    ]
+  }
+
+  return [
+    {
+      name: 'goal_create',
+      description: 'Create a persistent Goal (active/done, max 1-level parent_id nesting, optional local paths).',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          description: { type: 'string' },
+          parent_id: { type: 'string' },
+          paths: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['title', 'description'],
+        additionalProperties: false,
+      },
+      execute: (args) => service.create(args),
+    },
+    {
+      name: 'goal_update',
+      description: 'Update a Goal: append timeline entry, refresh current_state, update paths, or close (status="done" auto-cleans owned schedules).',
+      parameters: {
+        type: 'object',
+        properties: {
+          goal_id: { type: 'string' },
+          entry: { type: 'string' },
+          current_state: { type: 'string' },
+          paths: { type: 'array', items: { type: 'string' } },
+          status: { type: 'string', enum: ['active', 'done'] },
+        },
+        required: ['goal_id'],
+        additionalProperties: false,
+      },
+      execute: (args) => service.update(args),
+    },
+    {
+      name: 'goal_list',
+      description: 'List persistent Goals (default: active).',
+      parameters: {
+        type: 'object',
+        properties: { status: { type: 'string', enum: ['active', 'done', 'all'] } },
+        additionalProperties: false,
+      },
+      execute: (args) => service.list(args),
+    },
+    goalGet,
+    {
+      name: 'schedule_create',
+      description: 'Create a schedule owned by an active Goal. Always attach a valid goal_id.',
+      parameters: {
+        type: 'object',
+        properties: {
+          goal_id: { type: 'string' },
+          title: { type: 'string' },
+          rrule: { type: 'string' },
+          prompt: { type: 'string' },
+        },
+        required: ['goal_id', 'title', 'rrule', 'prompt'],
+        additionalProperties: false,
+      },
+      execute: (args) => service.scheduleCreate(args),
+    },
+    {
+      name: 'schedule_list',
+      description: 'List Goal-owned schedules globally or filtered by goal_id.',
+      parameters: {
+        type: 'object',
+        properties: {
+          goal_id: { type: 'string' },
+          active: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+      execute: (args) => service.scheduleList(args),
+    },
+    {
+      name: 'schedule_view',
+      description: 'Inspect a schedule full prompt, delivery history, and updatedAt before editing.',
+      parameters: {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id'],
+        additionalProperties: false,
+      },
+      execute: (args) => service.scheduleView(args),
+    },
+    {
+      name: 'schedule_edit',
+      description: 'Update, pause/resume (active=false/true), or delete (action="delete") a Goal-owned schedule.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          action: { type: 'string', enum: ['update', 'delete'] },
+          title: { type: 'string' },
+          prompt: { type: 'string' },
+          rrule: { type: 'string' },
+          active: { type: 'boolean' },
+          expectedUpdatedAt: { type: 'string' },
+        },
+        required: ['id', 'action'],
+        additionalProperties: false,
+      },
+      execute: (args) => service.scheduleEdit(args),
+    },
+  ]
+}
+
+export function apply(ctx, config = {}) {
+  const service = createGoalService({
+    ...config,
+    schedule: ctx.schedule,
+    head: ctx.head,
+  })
+  if (typeof ctx.provide === 'function') ctx.provide('goals', service)
+  else ctx.goals = service
+
+  ctx.on?.('head/rotated', async ({ nextSessionId } = {}) => {
+    if (nextSessionId) await service.rebindSession(nextSessionId)
+  })
+  void service.reconcileSchedules().catch(() => {})
+  return service
+}
