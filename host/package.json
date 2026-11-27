@@ -22,6 +22,7 @@
     "./plugins/skills/agent": "./plugins/skills/agent.mjs",
     "./plugins/usages/agent": "./plugins/usages/agent.mjs",
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",
+    "./plugins/memory/cqrs": "./plugins/memory/cqrs.mjs",
     "./plugins/swarm/agent": "./plugins/swarm/agent.mjs",
     "./plugins/rsi/agent": "./plugins/rsi/agent.mjs",
     "./locale/*.json": "./locale/*.json",
