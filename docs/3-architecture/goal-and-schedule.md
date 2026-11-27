@@ -30,13 +30,13 @@
 
 ---
 
-## 3. 归属定时工具规格（`schedule_*`，4 动作，仅 `HyperAgent` 可调用）
+## 3. 归属定时工具规格（`schedule_*`，4 动作，对齐 `dsh-tool-schedule` 官方命名）
 
-由 `plugins/goal` 基于 `ctx.schedule` 薄封装提供（不挂载无归属的裸 `dsh-tool-schedule`）：
+由 `plugins/goal` 基于 `ctx.schedule` 薄封装提供（不挂载无归属的裸 `dsh-tool-schedule`），工具名与核心参数严格对齐官方 `dsh-tool-schedule`，仅强制绑定 `goal_id` 并由系统自动托管 `target`（绑定当前 `HEAD`）：
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `schedule_create` | `goal_id`: `string`（必填）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，支持 `rrule` 或标准 `cron`）<br>`instruction`: `string`（必填） | `{ schedule_id, goal_id, status: 'active', next_run_at }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，投递当前 `HEAD` 会话。 |
-| `schedule_list` | `goal_id`: `string`（可选，不传列全部）<br>`status`: `'active' \| 'paused' \| 'all'`（可选，默认 `'active'`） | `{ schedules: Array<{ schedule_id, goal_id, title, rrule, instruction, status, next_run_at, last_delivery? }> }` | 全局或按 `Goal` 列出定时完整信息（含 `instruction` 与最近投递状态，修改前先查）。 |
-| `schedule_update` | `schedule_id`: `string`（必填）<br>`title`: `string`（可选）<br>`rrule`: `string`（可选）<br>`instruction`: `string`（可选）<br>`paused`: `boolean`（可选） | `{ schedule_id, status: 'active' \| 'paused', next_run_at? }` | 修改排程规则、指令内容或暂停/恢复，同步 `ctx.schedule`。 |
-| `schedule_delete` | `schedule_id`: `string`（必填） | `{ schedule_id, deleted: true }` | 彻底删除定时并从归属 `Goal` 移除引用。 |
+| `schedule_create` | `goal_id`: `string`（必填）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，标准 `rrule` 格式）<br>`prompt`: `string`（必填，触发时投递的指令） | `{ id, goal_id, active: true, next_run_at, updatedAt }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，`target` 自动绑定当前 `HEAD`。 |
+| `schedule_list` | `goal_id`: `string`（可选，不传列全部）<br>`active`: `boolean`（可选） | `{ schedules: Array<{ id, goal_id, title, rrule, active, next_run_at, last_delivery?, updatedAt }> }` | 全局或按 `Goal` 列出定时摘要。 |
+| `schedule_view` | `id`: `string`（必填） | `{ id, goal_id, title, rrule, prompt, active, next_run_at, deliveries: DeliveryRecord[], updatedAt }` | 读取完整指令、投递历史与 `updatedAt`（修改前先查）。 |
+| `schedule_edit` | `id`: `string`（必填）<br>`action`: `'update' \| 'delete'`（必填）<br>`title` / `prompt` / `rrule` / `active`: 可选（仅 `update`）<br>`expectedUpdatedAt`: `string`（可选，乐观锁） | `{ id, action, active?, deleted?, updatedAt? }` | 统一处理修改、暂停/恢复（`active: false/true`）与彻底删除（`action: 'delete'`，并从归属 `Goal` 移除引用）。 |
