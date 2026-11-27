@@ -24,7 +24,7 @@
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口（禁用 `dsh-tool-subagent`） | 见 [worker.md](worker.md) |
 | **3. `whale-girl-bot` 独有插件与原语** | 长期目标与定时（`plugins/goal`） | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离：`MEMORY.md` 全量注入 + 独立整理 Session） | 见 [memory.md](memory.md) |
-| | 跨通道发送（`channel`） | `channel_list`、`channel_send`（2 动作） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
+| | 跨通道发送与轻动作（`channel`） | `channel_list`、`channel_send`、`channel_action`（3 动作） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
 | | 静默收口（`silence`） | `nothing_to_do`、`skip_reply`（2 动作，零参数） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
 
 > **明确不接入**：`dsh-tool-ask-user`（缺少关键信息时直接用自然文字提问，不强绑结构化问答卡片）。
@@ -33,12 +33,13 @@
 
 ## 2. 轻量独有原语规格（`channel` & `silence`）
 
-### 2.1 `channel`（显式跨通道发送）
+### 2.1 `channel`（显式跨通道发送与轻交互动作）
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）及其当前在线/活跃态。 |
-| `channel_send` | `channel_id`: `string`（必填，如 `'feishu'`）<br>`text`: `string`（必填）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
+| `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean, capabilities?: string[] }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）、当前在线/活跃态与支持的轻动作能力。 |
+| `channel_send` | `channel_id`: `string`（必填，如 `'feishu'`）<br>`text`: `string`（必填）<br>`reply_to`: `string`（可选，引用回复的消息 ID）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
+| `channel_action` | `channel_id`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ message_id, emoji }` 或 `{ mood }`） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时可紧接调用 `skip_reply()`；不支持的通道优雅降级返回 `unsupported`。 |
 
 ### 2.2 `silence`（静默收口原语）
 

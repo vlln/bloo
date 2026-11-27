@@ -74,6 +74,7 @@
 interface ChannelAdapter {
   readonly id: string                    // "desktop" | "pet" | "feishu"
   readonly kind: 'local' | 'im'
+  readonly capabilities?: string[]       // 如 ['react', 'reply_to', 'attachments'] | ['cue']
 
   // 1. 状态与聚焦态（供主动路由择一 & channel_list）
   getState(): {
@@ -89,10 +90,13 @@ interface ChannelAdapter {
   }): Promise<void>
   stop(): Promise<void>
 
-  // 3. 投递出站消息（仅当 targetChannel === this.id 时由 Gateway 调用）
+  // 3. 投递出站消息（仅当 targetChannel === this.id 时由 Gateway 调用；支持可选 replyTo / attachments）
   deliver(msg: OutboundMessage): Promise<{ messageId?: string }>
 
-  // 4. 可选：透传 dsh ctx.approval 审批卡片（桌面弹确认 / 飞书发交互卡片）
+  // 4. 可选：执行通道轻交互动作（如飞书点赞 react、桌宠表情动作 cue）
+  performAction?(action: string, params: Record<string, unknown>): Promise<{ ok: boolean; reason?: string }>
+
+  // 5. 可选：透传 dsh ctx.approval 审批卡片（桌面弹确认 / 飞书发交互卡片）
   presentApproval?(req: ApprovalRequest): Promise<void>
 }
 ```
