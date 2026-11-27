@@ -10,7 +10,7 @@
 - **路径与宿主解耦**：`plugins/memory/` 是独立的 `dsh` 插件，存储根默认位于隔离的 `<DSH_HOME>/memory/`（支持通过插件配置覆盖，零耦合 `WHALE_HOME`）。
 - **彻底读写分离（单一职责心流）**：
   - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻原始对话记录直接复用 `dsh-tool-session-query`。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
-  - **独立整理 Session（`memory:consolidate`，无 Persona 身份）**：唯一拥有记忆库写/改/删权限的后台单心流作业，不挂载 `worker_* / goal_* / channel_* / bash / web`。以增量游标（watermark）读取新增对话，专职负责压缩、归档与索引维护，边界清晰且可独立迭代评测。
+  - **独立整理 Session（无 Persona、无增量游标）**：唯一拥有记忆库写/改/删权限的后台单心流作业，不挂载 `worker_* / goal_* / channel_* / bash / web`。**不维护跨 session 增量游标**（避免越权耦合底层历史），仅被动接收触发并处理传入的那段模型可见上下文，边界清晰且可独立迭代评测。
 - **不存任务进度**：长期目标与进展由 [目标与归属定时规格](goal-and-schedule.md) 管理，`Memory` 纯粹存放关于用户与外部世界的稳定偏好、规则与事实。
 
 ---
@@ -66,15 +66,16 @@
 
 ---
 
-## 3. 整理流水线与触发时机（挂载至 `ctx.routines`）
+## 3. 快/慢双周期整理流水线（挂载至 `ctx.routines`）
 
-`plugins/memory` 向宿主的 [后台单心流底座](context-and-channels.md#12-三元执行模型与后台单心流底座background-routines) 注册 `memory:consolidate` 作业（自带单飞互斥锁、低优先级并发控制与运行台账，插件不自管定时器与并发锁）：
+`plugins/memory` 向宿主的 [后台单心流底座](context-and-channels.md#12-三元执行模型与后台单心流底座background-routines) 注册两个独立单心流作业（自带单飞互斥锁、低优先级并发控制与运行台账）：
 
-- **触发时机**：
-  1. **闲置触发**：主对话停止 N 分钟（如 15–20 分钟）且游标之后存在未整理增量；
-  2. **换窗前触发**：主大脑 `HEAD` 准备切换至新工作窗前，宿主调用 `ctx.memory.flush()`（投递至同一单飞作业）。
-- **两步整理流程**：
-  1. **压缩落天账**：读取游标之后的增量对话，提取值得长期保留的新信息，按结构化格式追加至当天 `notes/<YYYY-MM-DD>.md`（无新价值则推进游标并直接结束）；
-  2. **刷新 Hot Cache（`MEMORY.md`）**：
-     - **换入（Promote）**：将新出现的高频偏好/稳定事实提炼进 `MEMORY.md`，更新底部近期日志索引；
-     - **换出（Evict）**：当 `MEMORY.md` 逼近 300 行时，将低频细节下沉至 `topics/<slug>.md` 并仅留一行索引；合并或删除冲突/过时条目；将超过 5 天的日志索引移出 `MEMORY.md`（原文件仍保留在 `notes/` 目录中）。
+### 3.1 快整理（Episodic：`memory:capture`，被动无游标）
+- **触发时机（两个“上下文即将清空”的时刻）**：
+  1. `dsh` 即将执行原生 compaction 前；
+  2. `HEAD` 发生长闲置/隔夜懒换窗（`head/rotated`）时。
+- **输入与职责**：只接收该 session 当前模型可见的上下文（不管历史），无推测地提炼事实与偏好，**仅更新 `notes/<YYYY-MM-DD>.md` 与 `MEMORY.md`**；后台静默完成不发通知（若改了 `MEMORY.md`，`dsh` 注入机制会自动将最新内容/diff 带给新 `HEAD`）。
+
+### 3.2 慢整理（Semantic：`memory:semantic`，每日一次定时）
+- **触发时机**：每日固定时段定时触发（挂载在 `ctx.routines`）。
+- **输入与职责**：读取近期 `notes/<YYYY-MM-DD>.md` + 现有 `topics/` + `MEMORY.md`，做**Semantic（语义）记忆整理**——将跨天沉淀的细节归类合并进 `topics/<slug>.md`、合并冲突与淘汰过时条目、确保 `MEMORY.md` 稳定保持在 `< 300` 行高密度热缓存。

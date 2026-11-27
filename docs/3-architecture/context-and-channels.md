@@ -11,18 +11,22 @@
 - **通道命名统一（无类型前缀）**：通道 ID 直接采用清晰的语义名 `desktop`、`pet`、`feishu`；通道类型（`kind: 'local' | 'im'`）与能力作为结构化元数据挂在 `ChannelAdapter` 上，不塞进 ID 字符串。
 - **外部多人 / 群聊边界**：仅当未来接入多人或群聊场景时，按群隔离独立会话，避免公共对话污染主人私有主大脑；跨会话对 `Worker` 保持只读可见，不跨归属（`owner`）执行操作。
 
-### 1.1 连续性来源与 `HEAD` 指针换窗模型（替代黑盒 Compaction）
+### 1.1 连续性来源与 `HEAD` 懒换窗模型（与原生 Compaction 分工）
 
-常驻个人 Agent 的连续性来自 **`Persona（身份）+ Memory（记忆）+ Goal（进行中的事）`**，而不是一条靠黑盒 compaction 强行续命到无限长的 Session：
+常驻个人 Agent 的连续性来自 **`Persona（身份）+ Memory（记忆）+ Goal（进行中的事）`**，而不是一条无限膨胀的巨型 Session：
 
-- **对外 Sessionless，对内 `ctx.head` 服务（`HEAD -> current_session_id`）**：宿主通过极薄的 Cordis 服务 `ctx.head` 维护持久化的 `HEAD` 指针（及 `prev_session_id` 链）指向当前唯一活跃的底层 `dsh` session。换窗原子切换时发射 `ctx.emit('head/rotated', { prevSessionId, nextSessionId })`，各独立插件无需硬编码依赖 `HEAD`：
+- **对外 Sessionless，对内 `ctx.head` 服务（`HEAD -> current_session_id`）**：宿主通过极薄的 Cordis 服务 `ctx.head` 维护 `<DSH_HOME>/head.json`（记录 `currentSessionId`、`lastActiveAt` 与 `chain` 历史链）。换窗切换时锁内 `await ctx.parallel('head/rotated', { prevSessionId, nextSessionId })`，各独立插件无需硬编码依赖 `HEAD`：
   - `plugins/worker` 完成后仅发射 `ctx.emit('worker/completed', ...)`，由编排层订阅并经 `dsh` 标准 context 注入此刻最新的 `HEAD`；
   - `plugins/goal` 监听 `head/rotated`，自动将名下活跃定时的 `dsh-schedule` `target.sessionId` 批量重绑到新 `HEAD`。
-- **可随时切换的短期工作窗（ephemeral）**：当当前 `HEAD` 达到长度阈值、长时间闲置（如隔夜）或需要切入干净工作上下文时，宿主执行**静默换窗**：
-  1. 触发 `ctx.memory.flush()`（投递至 `memory:consolidate` 单飞作业），将旧工作窗内值得长期保留的信息精炼写入 `<DSH_HOME>/memory/`（未完事项已在 `Goal` 中）；
-  2. 创建干净的新底层 `dsh` session，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**；
-  3. 原子切换 **`HEAD -> new_session_id`**（记录 `prev_session_id`），确保切换期间所有新入站与后台回调均精准落入新大脑；
-  4. **单一数据源（无冗余 `timeline.jsonl`）**：桌面主窗口拉取连续历史时，沿 `HEAD -> prev_session_id` 链直接读取最近 `dsh` session 日志并投影用户消息与最终回复，避免双写不一致。
+- **同工作时段 vs 跨时段分工（零自建 Handoff 插件）**：
+  - **同一工作时段内（连续对话撞容量）**：直接复用 **`dsh` 原生 compaction**（不换 Session，`dsh-tool-jobs` 后台 bash 零中断，零自建跨 Session Handoff 插件）；在 compaction 触发前同步通知 `plugins/memory` 异步快整理当前可见上下文。
+  - **长闲置 / 隔夜（懒触发换窗，Lazy Rotation）**：不设后台空转定时器；当下一条消息/事件准备进入 `HEAD` 时，若 `now - lastActiveAt > 闲置阈值`（如 6 小时）且当前 session 在 `ctx.jobs` 中无存活后台进程，瞬间执行**懒换窗**：
+    1. 创建干净的新底层 `dsh` session，注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + `prev_session_id` 引用**（无需携带旧对话过程）；
+    2. 原子切换 `HEAD -> new_session_id`，锁内完成 `head/rotated` 重绑；
+    3. 异步触发 `plugins/memory` 快整理旧 session 的可见上下文（不阻塞新消息进入）。
+  - **跨 Session 追溯与历史投影（单一数据源，无 `timeline.jsonl`）**：
+    - 用户在新 `HEAD` 中追问旧 session 细节时，模型直接调用原生 `dsh-tool-session-query`（内置 SQLite 全文索引，支持跨 session 或按 `prev_session_id` 精准检索原话）；
+    - 桌面主窗口拉取连续历史时，沿 `head.json` 的 `chain` 倒序读取最近 `dsh` session 并投影纯粹 `user` 消息与最终回复。
 
 ### 1.2 三元执行模型与后台单心流底座（`Background Routines`）
 
