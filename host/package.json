@@ -9,6 +9,7 @@
   "exports": {
     ".": "./index.mjs",
     "./agent": "./agent.mjs",
+    "./hyperagent": "./lib/hyperagent-runtime.mjs",
     "./client": "./lib/client.js",
     "./gateway": "./gateway/index.mjs",
     "./gateway/*": "./gateway/*.mjs",

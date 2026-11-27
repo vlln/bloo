@@ -299,8 +299,15 @@ export function createGateway(options = {}) {
       const id = adapter.id.trim()
       const wrapped = {
         id,
+        kind: adapter.kind || (id === 'web' || id === 'desktop' || id.startsWith('desktop:') || id === 'pet' ? 'local' : 'im'),
         capabilities: normalizeChannelCapabilities(adapter.capabilities),
+        actionCapabilities: Array.isArray(adapter.actionCapabilities)
+          ? adapter.actionCapabilities
+          : (Array.isArray(adapter.capabilities) ? adapter.capabilities : undefined),
+        getState: typeof adapter.getState === 'function' ? () => adapter.getState() : undefined,
         deliver: (envelope) => adapter.deliver(envelope),
+        performAction: typeof adapter.performAction === 'function' ? (action, params) => adapter.performAction(action, params) : undefined,
+        presentApproval: typeof adapter.presentApproval === 'function' ? (req) => adapter.presentApproval(req) : undefined,
         stop: typeof adapter.stop === 'function' ? () => adapter.stop() : undefined,
         syncPresence: typeof adapter.syncPresence === 'function' ? (state) => adapter.syncPresence(state) : undefined,
         handleHttpRequest:
@@ -331,6 +338,66 @@ export function createGateway(options = {}) {
         id: c.id,
         capabilities: c.capabilities,
       }))
+    },
+
+    listChannelStates() {
+      return [...channels.values()].map((c) => {
+        const state = c.getState ? c.getState() : { status: desktopConnected(c.id) || !c.id.startsWith('desktop:') ? 'online' : 'offline' }
+        return {
+          id: c.id === 'web' ? 'desktop' : c.id === 'desktop:pet' ? 'pet' : c.id === 'im:feishu' ? 'feishu' : c.id,
+          rawId: c.id,
+          kind: c.kind === 'web' || c.kind === 'desktop' ? 'local' : c.kind,
+          status: state.status || 'online',
+          ...(typeof state.focused === 'boolean' ? { focused: state.focused } : {}),
+          ...(c.actionCapabilities ? { capabilities: c.actionCapabilities } : {}),
+        }
+      })
+    },
+
+    async sendToChannel({ channelId, text, replyTo, attachments } = {}) {
+      const candidates = [
+        channelId,
+        channelId === 'desktop' ? 'web' : null,
+        channelId === 'pet' ? 'desktop:pet' : null,
+        channelId === 'feishu' ? 'im:feishu' : null,
+      ].filter(Boolean)
+      const resolvedId = candidates.find((id) => channels.has(id))
+      if (!resolvedId) {
+        return { delivered: false, channel_id: channelId, error: `Channel not connected: ${channelId}` }
+      }
+      const blocks = [{ type: 'text', text }]
+      for (const p of Array.isArray(attachments) ? attachments : []) {
+        if (typeof p === 'string' && p.trim()) {
+          blocks.push({ type: 'file', pathOrUrl: p.trim(), name: p.trim().split('/').pop() || 'file' })
+        }
+      }
+      const res = await deliverAndEmit(createOutboundEnvelope({
+        targetChannelId: resolvedId,
+        form: blocks.length > 1 ? 'card' : 'line',
+        urgency: 'now',
+        text,
+        ...(blocks.length > 1 ? { blocks } : {}),
+        ...(replyTo ? { replyTo: typeof replyTo === 'string' ? { envelopeId: replyTo } : replyTo } : {}),
+      }))
+      return {
+        delivered: Boolean(res?.delivered),
+        channel_id: channelId,
+        ...(res?.messageId ? { message_id: res.messageId } : {}),
+      }
+    },
+
+    async performChannelAction({ channelId, action, params = {} } = {}) {
+      const candidates = [
+        channelId,
+        channelId === 'desktop' ? 'web' : null,
+        channelId === 'pet' ? 'desktop:pet' : null,
+        channelId === 'feishu' ? 'im:feishu' : null,
+      ].filter(Boolean)
+      const resolvedId = candidates.find((id) => channels.has(id))
+      const adapter = resolvedId ? channels.get(resolvedId) : null
+      if (!adapter) return { ok: false, reason: 'channel_not_found' }
+      if (typeof adapter.performAction !== 'function') return { ok: false, reason: 'unsupported' }
+      return adapter.performAction(action, params)
     },
 
     /**
@@ -391,10 +458,12 @@ export function createGateway(options = {}) {
 
       const reply = await hyperAgent.submitInput(forwardEnvelope)
       let delivery = null
-      const hasReplyContent =
+      const isSilent = Boolean(reply && typeof reply === 'object' && reply.silent === true)
+      const hasReplyContent = !isSilent && (
         typeof reply === 'string'
           ? reply.trim().length > 0
           : Boolean(reply && (reply.text || (Array.isArray(reply.blocks) && reply.blocks.length > 0)))
+      )
       if (hasReplyContent) {
         // A direct reply to a user inbound always carries the inbound envelope id so the
         // client can bind the answer to its locally tracked message.

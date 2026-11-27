@@ -11,6 +11,14 @@
 
 - insert:
     # 1. Host-scope infrastructure, orthogonal Cordis services & Worker drivers
+    - id: whale-head
+      name: whale-girl-bot/plugins/head
+    - id: whale-routines
+      name: whale-girl-bot/plugins/routines
+    - id: whale-goal
+      name: whale-girl-bot/plugins/goal
+    - id: whale-memory-cqrs
+      name: whale-girl-bot/plugins/memory/cqrs
     - id: whale-memory
       name: whale-girl-bot/plugins/memory
     - id: whale-memory-workspace
