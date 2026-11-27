@@ -11,7 +11,7 @@
 
 ---
 
-## Milestone 1：可用性基线（当前阶段）
+## Milestone 1：可用性基线（已完成）
 
 **目标**：消除阻塞日常打开与使用的硬伤，建立防 UI 漂移的硬护栏。
 
@@ -27,29 +27,31 @@
 
 ---
 
-## Milestone 2：核心场景闭环与模型能力深化
+## Milestone 2：核心场景闭环与架构收敛（当前阶段）
 
-**目标**：围绕两个高频真实个人场景跑通端到端体验，进入长期自用打磨。
+**目标**：落地定稿的极简架构与独立插件底座，围绕核心个人场景跑通端到端体验并进入长期自用打磨。
 
-- **核心场景 A · 触发源唤醒主助手（Trigger → HyperAgent）**
-  - 定时或外部条件触发统一作为唤醒源递交上下文给同一个主助手，由她结合个人记忆自主决定直接处理或委派 Worker（不另建独立定时 Agent 编排引擎）。
-- **核心场景 B · 随手“记一下”与主动关联提醒**
-  - 用户随时转发文章或随口交代“记一下”，主助手理解并整理入 `Notes` / `Memory`。
-  - 当主助手在定时巡检或后续对话中遇到相关信息时，主动给出克制的关联提示（如“这条和你之前关心的 xx 有点像”）。
-- **核心能力升级（按演进顺序）**
-  1. **状态提示收口**：让标题栏状态严格绑定真实活跃态，消除历史残留导致的“后台在做”误报。
-  2. **上下文唤醒与静默协议**：区分 `user` 与 `developer/event` 双层注入（用户聊天流永不出现机器日志），落地 `nothing_to_do` / `skip_reply` 静默原语，详见 [上下文协议与通道路由](3-architecture/context-and-channels.md)。
-  3. **极简单出口通道路由（Jarvis 原则）**：保持主人私聊单一主大脑与前台零 Session 概念，按“从哪来回哪去 + 主动提醒选唯一活跃出口 + SSE 按目标过滤”彻底根治多表面复读并简化旧路由代码（仅未来多人/群聊才隔离独立会话）。
-  4. **原子工具收敛与 `dsh` 原生复用**：按 [工具底座与能力边界规格](3-architecture/tools-spec.md) 复用 `dsh-tool-fs`（含笔记读写）/ `dsh-tool-schedule` / `dsh-mcp-*` / `dsh-skill-filesystem` / `dsh-user-approval`，废弃 `promise`、`note` 与碎片 `work_*` / `issue_*` 工具，聚焦精做 `memory / channel / silence` 与唯一一套 5 动作 `worker_*` 统一抽象。
-  5. **记忆、人设与视觉资产**：吸收 Anthropic《Components of Agent Memory》思路优化记忆；参考 Devin Poke 精炼人格提示词并内化“防意图偏离三习惯”；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
+- **核心场景 A · 归属目标与定时唤醒（`Goal` + `schedule_*` → `HEAD`）**
+  - 定时与事件触发统一唤醒主大脑当前 `HEAD`，由她结合个人记忆自主决定直接处理、委派 `Worker` 或静默收口。
+- **核心场景 B · 随手“记一下”与长期记忆闭环（`plugins/memory`）**
+  - 用户随口交代或转发信息，由独立无身份的 `memory:consolidate` 整理进无推测的 `notes/<DATE>.md` 与 `< 300` 行 `MEMORY.md`（Hot Cache + Index），`HyperAgent` 零写负担、0 跳/1 跳直达。
+- **核心能力落地（按演进顺序）**
+  1. **状态提示收口**：让标题栏“后台在做”严格且仅绑定 `status === 'running'` 的 `Worker`，消除历史误报。
+  2. **极简单出口路由与 SSE 过滤**：统一通道命名（`desktop` / `pet` / `feishu`），落地单出口真值表与 SSE 按目标过滤，彻底根治 `desktop` / `pet` 复读；代码层通过 `AgentBridge` 解耦 `Gateway`。
+  3. **`HEAD` 指针换窗与纯粹上下文注入**：落地 `ctx.head` 服务（`HEAD -> current_session_id` + `head/rotated` 事件）、`user` 消息保持纯粹、元信息与事件走 `dsh` 标准 context 注入、落地 `nothing_to_do` / `skip_reply` 静默原语，详见 [上下文协议、通道路由与 Gateway 架构](3-architecture/context-and-channels.md)。
+  4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*`）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 5 动作 `worker_*`（`worker/completed` 事件解耦），废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
+  5. **人格提示词与视觉资产**：精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
 
 ---
 
-## Milestone 3 / Later：明确暂不做（防发散边界）
+## Milestone 3+ / 远期演进方向（架构已预留槽位，M2 完成前不立项）
 
-以下方向有长期价值，但在 M1/M2 完成前**不立项、不预埋复杂抽象**：
+以下方向具有明确长期价值，当前架构已预留干净的插件/接口槽位，但在 M2 稳定自用前**不提前开工、不预埋重型代码**：
 
-- 移动端 / 手机支持
-- Agent 专属私有电脑 / 独立云端环境
-- 多语言完整国际化
-- 自研重型多 Worker 编排平台或容器化验收沙盒（重型工程任务优先薄委派给外部现成 Harness）
+- **持续学习（经验与技能沉淀）**：在 `ctx.routines` 挂载独立学习作业，从已结案 `Goal` 与 `notes/` 中提炼高频流程为 `SKILL.md` 草稿（复用 `dsh-skill-filesystem` 与回滚机制）。
+- **做梦反思（Dreaming · 有推测的跨事实判断）**：与无推测的 `memory:consolidate` 物理隔离；夜间或深度闲置时跨 `notes/`、`topics/`、`Goal` 做有推测的联想与判断，写入独立反思区或轻声向 `HEAD` 提议，绝不污染无推测事实底座。
+- **元思维与元学习（系统级自我反思与改进）**：在 `ctx.routines` 挂载元认知作业，消费运行台账、`Worker` 成败记录与 `Goal` 卡点，提出 Prompt、Skill 或策略改进提案（经草稿与确认闭环生效）。
+- **独立设备（HyperAgent 专属计算机）**：`<DSH_HOME>` 主大脑与插件部署在独立设备，日常电脑的 `desktop` / `pet` 通过解耦的 `AgentBridge` / `Gateway` 远程直连同一个 `HEAD`。
+- **手机端**：作为 `Gateway` 的标准 `ChannelAdapter`（`mobile`）平等接入同一个 `HEAD`，共享单出口路由与 `ctx.approval` 审批透传。
+
+> **持续护栏**：不做自研重型多 Worker 编排平台或容器化验收沙盒（重型工程任务优先薄委派给外部现成 Harness）；M2 阶段暂不做多语言完整国际化。
