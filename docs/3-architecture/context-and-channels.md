@@ -21,6 +21,21 @@
   2. 丢弃旧工作窗并创建干净的新工作窗，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**（保持当下聊天的语感连贯）；
   3. 旧工作窗的原始记录作为 L3 Transcript 留存，必要时通过 `dsh-tool-session-query` 检索，避免黑盒摘要反复压缩失真。
 
+### 1.2 三元执行模型与后台单心流底座（`Background Routines`）
+
+为避免模型在同一上下文内频繁切换思维模式（对话/执行 vs 记忆整理 vs 元反思）导致注意力互相污染，运行时将所有 Session 明确分为三类单心流执行体：
+
+| 类别 | 触发方 | 运行形态 | 前台可见性 | 典型职责 |
+|---|---|---|---|---|
+| **主大脑（`HyperAgent`）** | 用户发言 / 归属 `Goal` 的 `schedule` | 当前唯一活跃工作窗（有 Persona） | 可见（对话流） | 交互沟通、目标推进、委派决策 |
+| **委派执行（`Worker`）** | `HyperAgent` 调 `worker_spawn` | 独立子会话（`dsh-subagent` / `codex` / `claude`） | 可见（标题栏“后台在做”+ 完成回传主大脑） | 编码、深度调研等具体任务 |
+| **后台单心流作业（`Background Routine`）** | 内部事件（Cordis `ctx.on`）或定时（`dsh-schedule`） | 独立、一次性、无 Persona、极窄工具白名单的无头 `dsh` Session | **完全静默**（不进聊天流、不亮“后台在做”、对模型零工具暴露） | 记忆整理（`memory:consolidate`）、未来元思维复盘（`meta:reflect`）等 |
+
+宿主提供极薄的内部服务 `ctx.routines` 统一承载所有 `Background Routine`：
+- **声明式注册**：插件仅声明 `key`（唯一标识）、`triggers`（事件或定时）、`preset`（无 Persona + 窄工具白名单）与 `deliver`（默认 `silent`，必要时才以 `event` 层轻声通知主大脑）。
+- **四项公共底座能力**：① 按 `key` 自动单飞互斥锁（防止同一作业并发写脏）；② 低优先级并发上限与失败退避（不抢主对话额度）；③ 静默隔离标记与优雅退出清理；④ 统一运行台账（触发源、耗时、token、状态）。
+- **演进原则**：v1 仅挂载 `memory:consolidate` 跑通闭环；后续元思维/自我迭代等认知任务作为独立插件即插即用，不改动底座与主大脑。
+
 ---
 
 ## 2. 上下文双层注入协议
