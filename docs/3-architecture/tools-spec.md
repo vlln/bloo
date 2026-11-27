@@ -2,7 +2,8 @@
 
 > 本文件是 `HyperAgent` 能力边界与全部工具的**纯全局索引**（不重复维护局部工具的详细参数表）。
 > 各独立子系统的架构、状态机与工具精确入参/出参规格分域维护在唯一权威专文：
-> - **上下文、通道路由与 Gateway（`channel_*` + `no_reply`）**：[context-and-channels.md](context-and-channels.md)
+> - **HyperAgent 内部运行时（`HEAD`、`Background Routines`、`no_reply`）**：[hyperagent-runtime.md](hyperagent-runtime.md)
+> - **Gateway 与外部通道（`ChannelAdapter`、`channel_*`）**：[gateway-and-channels.md](gateway-and-channels.md)
 > - **目标与归属定时（`plugins/goal`：`goal_*` + `schedule_*`）**：[goal-and-schedule.md](goal-and-schedule.md)
 > - **个人记忆（`plugins/memory`：CQRS，0 专用工具）**：[memory.md](memory.md)
 > - **统一后台执行层（`plugins/worker`：`worker_*`）**：[worker.md](worker.md)
@@ -24,7 +25,8 @@
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（5 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
 | **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
-| | 跨通道与静默原语（`plugins/gateway`） | `channel_*`（3 动作）+ `no_reply`（1 动作） | 详规见 [context-and-channels.md](context-and-channels.md) |
+| | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
+| | 静默收口原语（`HyperAgent`） | `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 
 > **明确不接入**：`dsh-tool-ask-user`（缺少关键信息时直接用自然文字提问，不强绑结构化问答卡片）。
 
@@ -38,7 +40,8 @@
 | **统一执行层（5）** | `worker_spawn`、`worker_send`、`worker_list`、`worker_resume`、`worker_stop` | [worker.md](worker.md#2-worker_-工具精确规格5-动作) |
 | **长期目标（5）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`、`goal_log`（`Worker` 仅可见 `goal_get / goal_log`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
 | **归属定时（6）** | `schedule_create`、`schedule_list`、`schedule_view`、`schedule_update`、`schedule_delete`、`schedule_run` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_6-动作仅-hyperagent-可调用) |
-| **通道与静默（4）** | `channel_list`、`channel_send`、`channel_action`、`no_reply` | [context-and-channels.md](context-and-channels.md#5-channel_-与-no_reply-工具精确规格) |
+| **外部通道（3）** | `channel_list`、`channel_send`、`channel_action` | [gateway-and-channels.md](gateway-and-channels.md#4-channel_-工具精确规格3-动作) |
+| **静默收口（1）** | `no_reply` | [hyperagent-runtime.md](hyperagent-runtime.md#4-静默收口原语no_reply) |
 | **个人记忆（0）** | 无专用工具（每轮自动全量注入 `MEMORY.md`，L2 只读复用 `dsh-tool-fs`，写/改/删由后台单心流作业完成） | [memory.md](memory.md) |
 
 ---
@@ -54,7 +57,7 @@
 | `promise` | **废弃** | 一次性提醒与周期检查统一走归属 `Goal` 的 `schedule_*`（[goal-and-schedule.md](goal-and-schedule.md)） |
 | `housekeeping` | **废弃** | 改为 `Background Routines` 底座或 `schedule_*` + `SKILL.md` |
 | `ask_user` | **废弃** | 直接用自然语言提问 |
-| `send_message` | **替换** | 统一为 `channel_send`（[context-and-channels.md](context-and-channels.md)） |
+| `send_message` | **替换** | 统一为 `channel_send`（[gateway-and-channels.md](gateway-and-channels.md)） |
 | `issue_create / issue_update / issue_list / issue_comment / issue_promise / issue_withdraw_promise` | **废弃** | 不再维护重型工单表 |
 | `capability_register / trigger_register / worker_driver_register / extension_*` | **废弃** | 分别回归 `dsh-mcp-manager`、`schedule_*` 与配置/Skill |
 | `remember / recall / note_today` | **废弃** | 改为独立插件 `plugins/memory`（CQRS 读写分离，见 [memory.md](memory.md)） |

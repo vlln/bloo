@@ -1,7 +1,7 @@
 # 个人记忆架构规格（`plugins/memory`）
 
 > 本文件定义独立 Cordis 插件 `plugins/memory/` 的存储布局、CQRS 读写分离模型、Hot Cache 换入换出策略与整理流水线。
-> 术语口径见 [术语表](../GLOSSARY.md)；后台单心流底座见 [上下文协议与通道路由](context-and-channels.md)。
+> 术语口径见 [术语表](../GLOSSARY.md)；后台单心流底座见 [HyperAgent 内部运行时架构](hyperagent-runtime.md)。
 
 ---
 
@@ -68,7 +68,7 @@
 
 ## 3. 快/慢双周期整理流水线（挂载至 `ctx.routines`）
 
-`plugins/memory` 向宿主的 [后台单心流底座](context-and-channels.md#12-三元执行模型与后台单心流底座background-routines) 注册两个独立单心流作业（自带单飞互斥锁、低优先级并发控制与运行台账）：
+`plugins/memory` 向宿主的 [后台单心流底座](hyperagent-runtime.md#2-三元执行模型与后台单心流底座background-routines) 注册两个独立单心流作业（自带单飞互斥锁、低优先级并发控制与运行台账）：
 
 ### 3.1 快整理（Episodic：`memory:capture`，被动无游标）
 - **触发时机（两个“上下文即将清空”的时刻）**：

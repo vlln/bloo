@@ -1,0 +1,61 @@
+# HyperAgent 内部运行时架构
+
+> 本文件定义 `HyperAgent` 主大脑的内部运行机制：`ctx.head` 懒换窗模型、三元执行模型（`Background Routines`）、纯粹 `user` 消息与 `dsh` 标准上下文注入、以及 `no_reply()` 静默原语。
+> 外部通道与路由见 [Gateway 与通道架构](gateway-and-channels.md)；全局工具索引见 [tools-spec.md](tools-spec.md)。
+
+---
+
+## 1. 单一主大脑与 `HEAD` 懒换窗模型
+
+常驻个人 Agent 的连续性来自 **`Persona（身份）+ Memory（记忆）+ Goal（进行中的事）`**，而不是一条无限膨胀的巨型 Session：
+
+- **对外 Sessionless，对内 `ctx.head` 服务（`HEAD -> current_session_id`）**：宿主通过极薄的 Cordis 服务 `ctx.head` 维护 `<DSH_HOME>/head.json`（记录 `currentSessionId`、`lastActiveAt` 与 `chain` 历史链）。换窗切换时锁内 `await ctx.parallel('head/rotated', { prevSessionId, nextSessionId })`，各独立插件无需硬编码依赖 `HEAD`：
+  - `plugins/worker` 完成后仅发射 `ctx.emit('worker/completed', ...)`，由编排层订阅并经 `dsh` 标准 context 注入此刻最新的 `HEAD`；
+  - `plugins/goal` 监听 `head/rotated`，自动将名下活跃定时的 `dsh-schedule` `target.sessionId` 批量重绑到新 `HEAD`。
+- **同工作时段 vs 跨时段分工（零自建 Handoff 插件）**：
+  - **同一工作时段内（连续对话撞容量）**：直接复用 **`dsh` 原生 compaction**（不换 Session，`dsh-tool-jobs` 后台 bash 零中断，零自建跨 Session Handoff 插件）；在 compaction 触发前同步通知 `plugins/memory` 异步快整理当前可见上下文。
+  - **长闲置 / 隔夜（懒触发换窗，Lazy Rotation）**：不设后台空转定时器；当下一条消息/事件准备进入 `HEAD` 时，若 `now - lastActiveAt > 闲置阈值`（如 6 小时）且当前 session 在 `ctx.jobs` 中无存活后台进程，瞬间执行**懒换窗**：
+    1. 创建干净的新底层 `dsh` session，注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + `prev_session_id` 引用**（无需携带旧对话过程）；
+    2. 原子切换 `HEAD -> new_session_id`，锁内完成 `head/rotated` 重绑；
+    3. 异步触发 `plugins/memory` 快整理旧 session 的可见上下文（不阻塞新消息进入）。
+  - **跨 Session 追溯与历史投影（单一数据源，无 `timeline.jsonl`）**：
+    - 用户在新 `HEAD` 中追问旧 session 细节时，模型直接调用原生 `dsh-tool-session-query`（内置 SQLite 全文索引，支持跨 session 或按 `prev_session_id` 精准检索原话）；
+    - 前端拉取连续历史时，沿 `head.json` 的 `chain` 倒序读取最近 `dsh` session 并投影纯粹 `user` 消息与最终回复。
+- **外部多人 / 群聊边界**：仅当未来接入多人或群聊场景时，按群隔离独立会话，避免公共对话污染主人私有 `HEAD`；跨会话对 `Worker` 保持只读可见，不跨归属（`owner`）执行操作。
+
+---
+
+## 2. 三元执行模型与后台单心流底座（`Background Routines`）
+
+为避免模型在同一上下文内频繁切换思维模式（对话/执行 vs 记忆整理 vs 元反思）导致注意力互相污染，运行时将所有 Session 明确分为三类单心流执行体：
+
+| 类别 | 触发方 | 运行形态 | 前台可见性 | 典型职责 |
+|---|---|---|---|---|
+| **主大脑（`HyperAgent`）** | 用户发言 / 通道互动 / 归属 `Goal` 的 `schedule` | 当前唯一活跃 `HEAD` 工作窗（有 Persona） | 可见（对话流） | 交互沟通、目标推进、委派决策 |
+| **委派执行（`Worker`）** | `HyperAgent` 调 `worker_spawn` | 独立子会话（`dsh-subagent` / `codex` / `claude`） | 可见（标题栏“后台在做”+ 完成回传 `HEAD`） | 编码、深度调研等具体任务 |
+| **后台单心流作业（`Background Routine`）** | 内部事件（Cordis `ctx.on`）或定时（`dsh-schedule`） | 独立、一次性、无 Persona、极窄工具白名单的无头 `dsh` Session | **完全静默**（不进聊天流、不亮“后台在做”、对模型零工具暴露） | 记忆整理（`memory:capture` / `memory:semantic`）、未来元思维复盘等 |
+
+宿主提供极薄的内部服务 `ctx.routines` 统一承载所有 `Background Routine`：
+- **声明式注册**：插件仅声明 `key`（唯一标识）、`triggers`（事件或定时）、`preset`（无 Persona + 窄工具白名单）与 `deliver`（默认 `silent`，必要时才以内部事件通知 `HEAD`）。
+- **四项公共底座能力**：① 按 `key` 自动单飞互斥锁；② 低优先级并发上限与失败退避；③ 静默隔离标记与优雅退出清理；④ 统一运行台账（触发源、耗时、token、状态）。
+- **演进原则**：v1 仅挂载 `plugins/memory` 作业跑通闭环；后续持续学习、做梦反思、元思维复盘与主动心跳作为独立插件即插即用，不改动底座与主大脑。
+
+---
+
+## 3. 纯粹 `user` 消息与 `dsh` 标准上下文注入
+
+- **`user` 消息保持 100% 纯粹**：进入 `HEAD` 的 `user` role 消息只包含用户原话文本与附件，**不拼接 `[from: ...]` 等机器前缀**，使 `dsh` session 原文天然就是干净的用户聊天记录。
+- **元信息与事件统一走 `dsh` 标准 context 注入机制**：本轮来源通道、通道支持的 `capabilities`、时间、引用上下文（`replyTo`）、通道轻互动事件与宿主内部唤醒事件，全部通过 `dsh` 标准上下文注入点传入模型，绝不污染用户发言记录。
+
+| 唤醒源归属 | 路径 | 注入内容 | 预期行为 |
+|---|---|---|---|
+| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`user`）**：纯粹用户原话 + 标准 context（来源通道、`capabilities`、时间、可选 `replyTo` 与附件）<br>2. **通道轻互动（`channel_event`）**：如 `pet` 摸头/戳、`feishu` 点赞，仅走标准 context 注入 | 正常回复，或调用 `no_reply()` 静默收口 |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 经标准 context 注入唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
+
+---
+
+## 4. 静默收口原语（`no_reply`）
+
+| 工具名 | 参数 | 返回结构 | 行为边界 |
+|---|---|---|---|
+| `no_reply` | **无参数** | `{ ok: true, ended: true }` | 本轮不向用户发送文字回复，静默结束回合（适用于无需打扰的定时/事件唤醒、用户礼貌收尾，或已通过 `channel_action` 完成点赞/动作回应时）；不生成出站文本，前台零动静。用户提问、接受提议或交代任务时禁止调用。 |

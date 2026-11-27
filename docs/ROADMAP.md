@@ -38,7 +38,7 @@
 - **核心能力落地（按演进顺序）**
   1. **状态提示收口**：让标题栏“后台在做”严格且仅绑定 `status === 'running'` 的 `Worker`，消除历史误报。
   2. **极简单出口路由与 SSE 过滤**：统一通道命名（`desktop` / `pet` / `feishu`），落地单出口真值表与 SSE 按目标过滤，彻底根治 `desktop` / `pet` 复读；代码层通过 `AgentBridge` 解耦 `Gateway`。
-  3. **`HEAD` 指针换窗与纯粹上下文注入**：落地 `ctx.head` 服务（`HEAD -> current_session_id` + `head/rotated` 事件）、`user` 消息保持纯粹、元信息与事件走 `dsh` 标准 context 注入、落地 `no_reply()` 静默原语，详见 [上下文协议、通道路由与 Gateway 架构](3-architecture/context-and-channels.md)。
+  3. **`HEAD` 指针换窗与纯粹上下文注入**：落地 `ctx.head` 服务（`HEAD -> current_session_id` + `head/rotated` 事件）、`user` 消息保持纯粹、元信息与事件走 `dsh` 标准 context 注入、落地 `no_reply()` 静默原语，详见 [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) 与 [Gateway 与通道架构](3-architecture/gateway-and-channels.md)。
   4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*`）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 5 动作 `worker_*`（`worker/completed` 事件解耦），废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
   5. **人格提示词与视觉资产**：精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
 
