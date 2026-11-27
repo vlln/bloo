@@ -18,7 +18,7 @@
 | | 权限审批底座 | `dsh-user-approval`（`ctx.approval` seam）+ `dsh-permission-presets` | 桌面主窗口与飞书卡片注册为 `approval/request` answerer，取代自建 `ConfirmationGate` |
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口 | 统一抽象所有后台执行体（`dsh-subagent`、`claude`、`codex` 等均为平等驱动，不同时向模型暴露 `dsh-tool-subagent` 与 `worker_*` 两套重叠工具），与 `Goal` 零 API 耦合 |
 | **3. `whale-girl-bot` 独有核心（4 组）** | 长期目标与定时 | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 唯一的跨对话持久化管理原子（2 态 + 1 层嵌套 + 本机路径解耦 + 强制归属定时） |
-| | 记忆 | `memory_*`（5 动作，独立插件 `plugins/memory`） | 封装个人记忆存储与权限边界；L1 `MEMORY.md`（<300 行热缓存全量注入）+ L2 归档目录 + 极薄 CRUD 工具，底层可无痛演进 |
+| | 记忆 | 独立插件 `plugins/memory`（对 `HyperAgent` **0 专用工具**） | 读写分离（CQRS）：`HyperAgent` 仅消费全量注入的 `MEMORY.md` 并只读公开目录；写/改/删全部由独立无身份整理 Session 完成 |
 | | 跨通道发送 | `channel` 工具组 | 仅用于显式跨通道发送；常规对话回复不调用 |
 | | 静默收口 | `nothing_to_do`、`skip_reply` | 零参数静默结束当前回合 |
 
@@ -28,22 +28,20 @@
 
 ## 2. `whale-girl-bot` 独有工具精确规格
 
-### 2.1 `memory`（独立 Cordis 插件，三级存储 + 极薄 CRUD）
+### 2.1 `memory`（独立 Cordis 插件，CQRS 读写分离 + 多级存储）
 
-- **插件独占存储与权限封装**：由独立插件 `plugins/memory/` 管理固定存储根目录（位于 `WHALE_HOME/memory/`），屏蔽底层绝对路径与文件权限边界；所有记忆操作统一通过薄工具完成，未来从纯 Markdown 演进为 SQLite/向量索引时，外部与 Prompt 契约保持兼容。
-- **三级存储结构**：
-  - **L1（Hot Cache）**：`MEMORY.md` —— 高频、核心的长期偏好、规则、稳定事实与 L2 索引指针；**每轮全量注入上下文（不做静默截断）**，通过写入反馈与整理规则约束体量保持在 **`< 300` 行**。
-  - **L2（Cold Archive）**：`memory/*.md`（按主题或日期下沉的专题/归档文件）—— 不自动注入上下文；当 `MEMORY.md` 接近 300 行时，将低频细节下沉到 L2，在 `MEMORY.md` 中只留一行摘要或路径指针；需要时通过工具检索/读取。
-  - **L3（Ground Truth）**：底层工作窗的原始对话记录（Transcript），由 `dsh` 留存，需要追溯原话时直接复用 `dsh-tool-session-query`。
-- **与工作窗换新联动**：插件对外提供 `ctx.memory.flush()` 服务接口；当宿主准备丢弃旧工作窗、开启干净新工作窗前触发静默落盘，将本窗口值得长期保留的信息精炼写入 L1/L2（不存放任务进度，任务进度归 `Goal`）。
-
-| 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
-|---|---|---|---|
-| `memory_list` | 无参数 | `{ hot: { path: 'MEMORY.md', lines: number }, archive: Array<{ path: string, lines: number, updated_at: string }> }` | 列出 L1 行数与全部 L2 归档文件清单，避免重复创建碎片文件。 |
-| `memory_read` | `path`: `string`（必填，相对插件根目录，如 `'MEMORY.md'` 或 `'topics/work.md'`）<br>`from`: `number`（可选，1 起始行号）<br>`lines`: `number`（可选，读取行数） | `{ path: string, total_lines: number, from: number, content: string }` | 按路径或行窗口读取记忆原文（插件层校验路径沙箱，拒绝越界路径）。 |
-| `memory_write` | `path`: `string`（必填，相对插件根目录）<br>`content`: `string`（必填）<br>`mode`: `'replace' \| 'append'`（可选，默认 `'replace'`） | `{ path: string, line_count: number, warning?: string }` | 原子写入/追加 L1 或 L2；写入 `MEMORY.md` 后若 `line_count >= 300`，返回 `warning` 提示将低频细节下沉至 L2（不静默截断）。 |
-| `memory_search` | `queries`: `string[]`（必填，1–3 项关键词或短语）<br>`limit`: `number`（可选，默认 `10`） | `{ hits: Array<{ path: string, line: number, snippet: string }> }` | 跨 L1 与 L2 检索；v1 为纯文本/关键词检索，后续可在插件内部无痛升级为混合索引。 |
-| `memory_delete` | `path`: `string`（必填，相对路径） | `{ path: string, deleted: true }` | 删除已过时或已合并的 L2 归档文件；**禁止删除 `MEMORY.md`**。 |
+- **独立插件与路径解耦**：由独立插件 `plugins/memory/` 管理，存储根默认位于隔离的 `<DSH_HOME>/memory/`（支持通过插件配置覆盖，零耦合 `WHALE_HOME`）。
+- **彻底读写分离（CQRS）**：
+  - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻原始对话历史直接复用 `dsh-tool-session-query`。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
+  - **独立整理 Session（Memory Consolidator，无 Persona 身份）**：唯一拥有记忆库写/改/删权限的后台任务，不挂载 `worker_* / goal_* / channel_* / bash / web`。以增量游标（watermark）读取新增对话，专职负责记忆压缩、归档与索引维护，任务边界清晰、可独立演进与评测。
+- **三级存储布局（`<DSH_HOME>/memory/`）**：
+  - **L1（Hot Cache + Index）**：`MEMORY.md` —— 高频核心偏好/稳定事实 + `topics/` 专题索引 + 最近 3–5 天 `notes/` 索引合二为一；每轮全量注入，由整理任务维持 **`< 300` 行**（0 跳直达热信息，1 跳直达 L2 精确路径）。
+  - **L2a（按天压缩底座）**：`notes/<YYYY-MM-DD>.md` —— 按天追加的结构化压缩记录（每条含时间、类型、来源 `session/channel` 与压缩事实），只增不删。
+  - **L2b（按需专题详情）**：`topics/<slug>.md` —— 初期可为空；当 `MEMORY.md` 逼近 300 行或某主题成体系时，将低频细节下沉至此，`MEMORY.md` 中仅留一行索引。
+  - **L3（Ground Truth）**：底层工作窗的原始对话 Transcript，由 `dsh` 留存。
+- **触发时机与两步流水线**：
+  - 触发点：**对话闲置 N 分钟（如 15–20 分钟）且有未整理增量**，以及**工作窗换新前（`ctx.memory.flush()`）**。
+  - 两步整理：① 从游标后增量对话提取有价值信息追加到当天 `notes/<YYYY-MM-DD>.md`（无新价值则跳过）；② 按需更新 `topics/*.md` 并刷新 `MEMORY.md`（换入新热项、合并冲突、超 300 行时换出细节到 `topics/`、移出超期日志索引）。
 
 ### 2.2 `channel`（显式跨通道发送）
 
@@ -135,7 +133,7 @@
 | `send_message` | **替换** | 统一为 `channel_send` |
 | `issue_create / issue_update / issue_list / issue_comment / issue_promise / issue_withdraw_promise` | **废弃** | 不再维护重型工单表 |
 | `capability_register / trigger_register / worker_driver_register / extension_*` | **废弃** | 分别回归 `dsh-mcp-*`、`dsh-tool-schedule` 与配置/Skill |
-| `remember / recall / note_today` | **收敛** | 统一为独立插件 `plugins/memory` 的 5 个极薄工具（`memory_list / memory_read / memory_write / memory_search / memory_delete`） |
+| `remember / recall / note_today` | **废弃** | 改为独立插件 `plugins/memory`（CQRS 读写分离：`MEMORY.md` 自动注入 + 公开只读目录 + 独立整理 Session） |
 
 ---
 
