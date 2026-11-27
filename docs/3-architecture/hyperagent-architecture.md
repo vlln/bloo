@@ -7,7 +7,7 @@
 >
 > - 产品方向与原则见 [产品基准](../product-baseline.md)
 > - 分层差异参照见 [架构对照表](../../docs.bak/architecture-comparison.md)
-> - 当前代码现状见 [工程职责地图](../project-layout.md)；Worker 机制契约见 [worker-contract](worker-architecture.md)
+> - 当前代码现状见 [工程职责地图](../project-layout.md)；Worker 机制契约见 [统一执行层规格](worker.md)
 > - 通道基础模型沿用并扩展 [通道设计](../../docs.bak/history/DESIGN-CHANNELS.md)
 
 ---

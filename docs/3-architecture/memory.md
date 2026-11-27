@@ -1,0 +1,80 @@
+# 个人记忆架构规格（`plugins/memory`）
+
+> 本文件定义独立 Cordis 插件 `plugins/memory/` 的存储布局、CQRS 读写分离模型、Hot Cache 换入换出策略与整理流水线。
+> 术语口径见 [术语表](../GLOSSARY.md)；后台单心流底座见 [上下文协议与通道路由](context-and-channels.md)。
+
+---
+
+## 1. 核心原则：独立插件 + CQRS 读写分离
+
+- **路径与宿主解耦**：`plugins/memory/` 是独立的 `dsh` 插件，存储根默认位于隔离的 `<DSH_HOME>/memory/`（支持通过插件配置覆盖，零耦合 `WHALE_HOME`）。
+- **彻底读写分离（单一职责心流）**：
+  - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻原始对话记录直接复用 `dsh-tool-session-query`。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
+  - **独立整理 Session（`memory:consolidate`，无 Persona 身份）**：唯一拥有记忆库写/改/删权限的后台单心流作业，不挂载 `worker_* / goal_* / channel_* / bash / web`。以增量游标（watermark）读取新增对话，专职负责压缩、归档与索引维护，边界清晰且可独立迭代评测。
+- **不存任务进度**：长期目标与进展由 [目标与归属定时规格](goal-and-schedule.md) 管理，`Memory` 纯粹存放关于用户与外部世界的稳定偏好、规则与事实。
+
+---
+
+## 2. 三级存储布局（`<DSH_HOME>/memory/`）
+
+```text
+<DSH_HOME>/memory/                 # plugins/memory 存储根（对 HyperAgent 只读公开）
+├── MEMORY.md                      # L1：Hot Cache + Index（< 300 行，每轮全量注入）
+├── notes/                         # L2a：按天压缩的结构化记忆底座（只增不删）
+│   ├── 2026-11-26.md
+│   └── 2026-11-27.md
+└── topics/                        # L2b：按需生长的专题详情页（初期可为空，溢出时下沉）
+    └── <slug>.md
+```
+
+*(L3 为底层工作窗的原始对话 Transcript，由 `dsh` 原生留存，通过 `dsh-tool-session-query` 按需检索。)*
+
+### 2.1 L1：`MEMORY.md`（Hot Cache + Index，严格 `< 300` 行）
+
+将高频热事实与 L2 索引合二为一，实现高频信息 **0 跳直达**、专题/近期详情 **1 跳直达**：
+
+```markdown
+# MEMORY
+> 记忆库根目录：`<DSH_HOME>/memory`（只读；需要细节时用文件工具按下方路径直接读取）
+
+## 核心偏好与稳定事实（Hot，0 跳直达）
+- [pref] 回复保持简洁，先给结论再展开 (src: notes/2026-11-25.md)
+- [fact] 主力开发机为 macOS，当前重点项目是 whale-girl-bot (src: notes/2026-11-26.md)
+
+## 专题索引（L2 Topics，1 跳直达）
+- `topics/whale-girl-bot.md` — 架构决策、目录边界与工具规格
+- `topics/people.md` — 协作成员与沟通偏好
+
+## 近期日志索引（最近 3–5 天，1 跳直达）
+- `notes/2026-11-27.md` — 敲定独立 memory 插件与读写分离方案
+```
+
+### 2.2 L2a：`notes/<YYYY-MM-DD>.md`（按天结构化压缩底座）
+
+每条记录包含时间、类型、来源与压缩后的事实，既方便人工审阅又保留溯源能力：
+
+```markdown
+# 2026-11-27
+
+- [14:20] [decision] [src: session:s_019 / channel:web] 确定 Memory 拆为独立 Cordis 插件，读写分离，HyperAgent 不持写工具。
+- [15:05] [pref] [src: session:s_019 / channel:im:feishu] 不喜欢长篇铺垫，直接列要点。
+```
+
+### 2.3 L2b：`topics/<slug>.md`（按需溢出专题）
+
+初期可为空目录；当 `MEMORY.md` 逼近 300 行，或同一主题在多日 `notes/` 中反复沉淀出细节时，由整理任务自动创建或合并，在 `MEMORY.md` 中仅保留一行索引。
+
+---
+
+## 3. 整理流水线与触发时机（挂载至 `ctx.routines`）
+
+`plugins/memory` 向宿主的 [后台单心流底座](context-and-channels.md#12-三元执行模型与后台单心流底座background-routines) 注册 `memory:consolidate` 作业（自带单飞互斥锁、低优先级并发控制与运行台账，插件不自管定时器与并发锁）：
+
+- **触发时机**：
+  1. **闲置触发**：主对话停止 N 分钟（如 15–20 分钟）且游标之后存在未整理增量；
+  2. **换窗前触发**：主大脑 `HEAD` 准备切换至新工作窗前，宿主调用 `ctx.memory.flush()`（投递至同一单飞作业）。
+- **两步整理流程**：
+  1. **压缩落天账**：读取游标之后的增量对话，提取值得长期保留的新信息，按结构化格式追加至当天 `notes/<YYYY-MM-DD>.md`（无新价值则推进游标并直接结束）；
+  2. **刷新 Hot Cache（`MEMORY.md`）**：
+     - **换入（Promote）**：将新出现的高频偏好/稳定事实提炼进 `MEMORY.md`，更新底部近期日志索引；
+     - **换出（Evict）**：当 `MEMORY.md` 逼近 300 行时，将低频细节下沉至 `topics/<slug>.md` 并仅留一行索引；合并或删除冲突/过时条目；将超过 5 天的日志索引移出 `MEMORY.md`（原文件仍保留在 `notes/` 目录中）。

@@ -11,15 +11,16 @@
 - **主人私聊共享单一主大脑**：所有主人私聊入口汇聚到同一个主上下文，不为每个通道造独立发送工具。
 - **外部多人 / 群聊边界**：仅当未来接入多人或群聊场景时，按群隔离独立会话，避免公共对话污染私人主上下文；跨会话对 `Worker` 保持只读可见，不跨归属（`owner`）执行操作。
 
-### 1.1 连续性来源与可换新工作窗（替代黑盒 Compaction）
+### 1.1 连续性来源与 `HEAD` 指针换窗模型（替代黑盒 Compaction）
 
 常驻个人 Agent 的连续性来自 **`Persona（身份）+ Memory（记忆）+ Goal（进行中的事）`**，而不是一条靠黑盒 compaction 强行续命到无限长的 Session：
 
-- 底层 `dsh` session 只是**可丢弃的短期工作窗（ephemeral）**；任何时刻仍有唯一一个活跃工作窗承载主大脑，对外完全无感。
-- 当工作窗达到长度阈值或长时间闲置（如隔夜）时，宿主执行**静默换窗**：
-  1. 调用 `ctx.memory.flush()` 触发一次静默落盘，将本窗口内值得长期保留的信息精炼写入 `MEMORY.md` / L2 归档（未完事项本来已在 `Goal` 中）；
-  2. 丢弃旧工作窗并创建干净的新工作窗，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**（保持当下聊天的语感连贯）；
-  3. 旧工作窗的原始记录作为 L3 Transcript 留存，必要时通过 `dsh-tool-session-query` 检索，避免黑盒摘要反复压缩失真。
+- **对外 Sessionless，对内 `HEAD -> current_session_id`**：宿主维护一个持久化的 `HEAD` 指针指向当前唯一活跃的底层 `dsh` session。用户发言、Gateway、`dsh-schedule` 定时触发、`Worker` 完成回调一律只向逻辑入口 **`HEAD`** 投递，不感知具体底层 `session_id`。
+- **可随时切换的短期工作窗（ephemeral）**：当当前 `HEAD` 指向的工作窗达到长度阈值、长时间闲置（如隔夜）或需要切入干净工作上下文时，宿主执行**静默换窗**：
+  1. 触发 `ctx.memory.flush()`（投递至 `memory:consolidate` 单飞作业），将旧工作窗内值得长期保留的信息精炼写入 `MEMORY.md` / `notes/` / `topics/`（未完事项本来已在 `Goal` 中）；
+  2. 创建干净的新底层 `dsh` session，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**（保持当下聊天的语感连贯）；
+  3. 原子切换 **`HEAD -> new_session_id`**，确保切换期间所有新入站与后台回调均精准落入新大脑；
+  4. 旧工作窗的原始记录作为 L3 Transcript 留存，必要时通过 `dsh-tool-session-query` 检索，避免黑盒摘要反复压缩失真。
 
 ### 1.2 三元执行模型与后台单心流底座（`Background Routines`）
 
