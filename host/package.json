@@ -14,6 +14,7 @@
     "./gateway/*": "./gateway/*.mjs",
     "./protocol/*": "./protocol/*.mjs",
     "./plugins/*": "./plugins/*/index.mjs",
+    "./plugins/head/silence": "./plugins/head/silence.mjs",
     "./plugins/worker/agent": "./plugins/worker/agent.mjs",
     "./plugins/task/agent": "./plugins/task/agent.mjs",
     "./plugins/extensions/agent": "./plugins/extensions/agent.mjs",

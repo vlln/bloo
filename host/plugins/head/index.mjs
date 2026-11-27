@@ -1,0 +1,158 @@
+// Standalone Cordis plugin: ctx.head
+// Manages the single logical HyperAgent HEAD pointer over ephemeral dsh sessions
+// with atomic head.json persistence, turn mutex, lazy idle rotation, and head/rotated events.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+
+export const name = 'whale-head'
+export const DEFAULT_IDLE_ROTATE_MS = 6 * 60 * 60 * 1000 // 6 hours
+const MAX_CHAIN = 100
+
+function defaultHeadPath(config = {}) {
+  if (config.headPath) return config.headPath
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
+  return join(dshHome, 'head.json')
+}
+
+function readHeadFile(filePath) {
+  if (!filePath || !existsSync(filePath)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+    if (!parsed || typeof parsed !== 'object') return null
+    const currentSessionId = typeof parsed.currentSessionId === 'string' && parsed.currentSessionId ? parsed.currentSessionId : null
+    const lastActiveAt = typeof parsed.lastActiveAt === 'string' ? parsed.lastActiveAt : null
+    const chain = Array.isArray(parsed.chain)
+      ? parsed.chain.filter((item) => item && typeof item.sessionId === 'string').slice(0, MAX_CHAIN)
+      : []
+    return { currentSessionId, lastActiveAt, chain }
+  } catch {
+    return null
+  }
+}
+
+function writeHeadFile(filePath, state) {
+  if (!filePath) return
+  mkdirSync(dirname(filePath), { recursive: true })
+  const tmp = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+  renameSync(tmp, filePath)
+}
+
+export function createHeadService(options = {}) {
+  const headPath = options.headPath ?? defaultHeadPath(options)
+  const idleRotateMs = Number.isFinite(options.idleRotateMs) ? options.idleRotateMs : DEFAULT_IDLE_ROTATE_MS
+  const now = () => Number(options.now?.() ?? Date.now())
+  const iso = (ms = now()) => new Date(ms).toISOString()
+  const emitRotated = options.onRotated ?? (async () => {})
+
+  let state = readHeadFile(headPath) ?? {
+    currentSessionId: null,
+    lastActiveAt: null,
+    chain: [],
+  }
+
+  let lockTail = Promise.resolve()
+
+  /** Serialize all turns and rotations against HEAD to prevent in-flight races. */
+  function withTurnLock(fn) {
+    const run = lockTail.then(() => fn())
+    lockTail = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  function persist() {
+    writeHeadFile(headPath, state)
+  }
+
+  function snapshot() {
+    return {
+      currentSessionId: state.currentSessionId,
+      lastActiveAt: state.lastActiveAt,
+      chain: state.chain.map((entry) => ({ ...entry })),
+    }
+  }
+
+  function isIdleExpired(atMs = now()) {
+    if (!state.currentSessionId || !state.lastActiveAt) return false
+    const lastMs = Date.parse(state.lastActiveAt)
+    if (!Number.isFinite(lastMs)) return false
+    return atMs - lastMs > idleRotateMs
+  }
+
+  async function doRotate({ createSession, reason = 'idle' }) {
+    if (typeof createSession !== 'function') {
+      throw new Error('head.rotate requires a createSession() callback')
+    }
+    const prevSessionId = state.currentSessionId
+    const nextSessionId = await createSession({ prevSessionId, reason })
+    if (typeof nextSessionId !== 'string' || !nextSessionId) {
+      throw new Error('createSession() must return a non-empty sessionId')
+    }
+    const at = iso()
+    state = {
+      currentSessionId: nextSessionId,
+      lastActiveAt: at,
+      chain: [{ sessionId: nextSessionId, createdAt: at, reason }, ...state.chain].slice(0, MAX_CHAIN),
+    }
+    persist()
+    if (prevSessionId) {
+      await emitRotated({ prevSessionId, nextSessionId, reason, rotatedAt: at })
+    }
+    return { prevSessionId, nextSessionId, rotated: Boolean(prevSessionId), reason }
+  }
+
+  return {
+    get currentSessionId() {
+      return state.currentSessionId
+    },
+    snapshot,
+    withTurnLock,
+    /**
+     * Lazy rotation check before a new turn enters HEAD:
+     * - Creates the initial session if none exists.
+     * - Rotates only when idle threshold elapsed AND no background jobs are alive on the current session.
+     */
+    async ensureReady({ createSession, hasActiveJobs } = {}) {
+      return withTurnLock(async () => {
+        if (!state.currentSessionId) {
+          return doRotate({ createSession, reason: 'init' })
+        }
+        if (isIdleExpired()) {
+          const busyJobs = typeof hasActiveJobs === 'function' ? await hasActiveJobs(state.currentSessionId) : false
+          if (!busyJobs) {
+            return doRotate({ createSession, reason: 'idle' })
+          }
+        }
+        state.lastActiveAt = iso()
+        persist()
+        return { prevSessionId: null, nextSessionId: state.currentSessionId, rotated: false, reason: 'reuse' }
+      })
+    },
+    async rotate({ createSession, reason = 'manual' } = {}) {
+      return withTurnLock(() => doRotate({ createSession, reason }))
+    },
+    touch() {
+      if (!state.currentSessionId) return
+      state.lastActiveAt = iso()
+      persist()
+    },
+  }
+}
+
+export function apply(ctx, config = {}) {
+  const service = createHeadService({
+    ...config,
+    onRotated: async (payload) => {
+      if (typeof ctx.parallel === 'function') {
+        await ctx.parallel('head/rotated', payload)
+      } else if (typeof ctx.emit === 'function') {
+        ctx.emit('head/rotated', payload)
+      }
+    },
+  })
+  if (typeof ctx.provide === 'function') ctx.provide('head', service)
+  else ctx.head = service
+  return service
+}
