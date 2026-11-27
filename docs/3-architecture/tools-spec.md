@@ -37,8 +37,8 @@
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'desktop'\|'im', status: 'online'\|'idle'\|'offline', active: boolean }> }` | 列出已接入通道及其当前在线/活跃态。 |
-| `channel_send` | `channel_id`: `string`（必填）<br>`text`: `string`（必填） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。 |
+| `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）及其当前在线/活跃态。 |
+| `channel_send` | `channel_id`: `string`（必填，如 `'feishu'`）<br>`text`: `string`（必填）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
 
 ### 2.2 `silence`（静默收口原语）
 

@@ -1,26 +1,26 @@
-# 上下文协议与通道路由
+# 上下文协议、通道路由与 Gateway 架构
 
-> 本文件定义单大脑多通道路由、双层上下文注入格式、单出口路由真值表、SSE 过滤契约与静默协议。
-> 术语口径见 [术语表](../GLOSSARY.md)；工具契约见 [工具底座与能力边界规格](tools-spec.md)。
+> 本文件定义单大脑 `HEAD` 换窗模型、三元执行模型（`Background Routines`）、`dsh` 标准上下文注入、`ChannelAdapter` 与 `Gateway` 解耦边界、单出口路由真值表与静默协议。
+> 术语口径见 [术语表](../GLOSSARY.md)；全局工具总览见 [工具底座与能力边界规格](tools-spec.md)。
 
 ---
 
-## 1. 单一主大脑与极简通道路由（Jarvis 原则）
+## 1. 单一主大脑与三元执行模型
 
-- **用户层零 Session 概念**：前台不暴露“多会话列表”“新建对话”或“旁聊”概念；用户在主窗口（`Workspace`）、桌宠（`Pet`）或外部私聊通道（如飞书私聊）开口，面对的始终是同一个 `HyperAgent`。
-- **主人私聊共享单一主大脑**：所有主人私聊入口汇聚到同一个主上下文，不为每个通道造独立发送工具。
-- **外部多人 / 群聊边界**：仅当未来接入多人或群聊场景时，按群隔离独立会话，避免公共对话污染私人主上下文；跨会话对 `Worker` 保持只读可见，不跨归属（`owner`）执行操作。
+- **用户层零 Session 概念**：前台不暴露“多会话列表”“新建对话”或“旁聊”概念；用户在桌面主窗口（`desktop`）、桌宠（`pet`）或飞书私聊（`feishu`）开口，面对的始终是同一个 `HyperAgent`。
+- **通道命名统一（无类型前缀）**：通道 ID 直接采用清晰的语义名 `desktop`、`pet`、`feishu`；通道类型（`kind: 'local' | 'im'`）与能力作为结构化元数据挂在 `ChannelAdapter` 上，不塞进 ID 字符串。
+- **外部多人 / 群聊边界**：仅当未来接入多人或群聊场景时，按群隔离独立会话，避免公共对话污染主人私有主大脑；跨会话对 `Worker` 保持只读可见，不跨归属（`owner`）执行操作。
 
 ### 1.1 连续性来源与 `HEAD` 指针换窗模型（替代黑盒 Compaction）
 
 常驻个人 Agent 的连续性来自 **`Persona（身份）+ Memory（记忆）+ Goal（进行中的事）`**，而不是一条靠黑盒 compaction 强行续命到无限长的 Session：
 
-- **对外 Sessionless，对内 `HEAD -> current_session_id`**：宿主维护一个持久化的 `HEAD` 指针指向当前唯一活跃的底层 `dsh` session。用户发言、Gateway、`dsh-schedule` 定时触发、`Worker` 完成回调一律只向逻辑入口 **`HEAD`** 投递，不感知具体底层 `session_id`。
-- **可随时切换的短期工作窗（ephemeral）**：当当前 `HEAD` 指向的工作窗达到长度阈值、长时间闲置（如隔夜）或需要切入干净工作上下文时，宿主执行**静默换窗**：
-  1. 触发 `ctx.memory.flush()`（投递至 `memory:consolidate` 单飞作业），将旧工作窗内值得长期保留的信息精炼写入 `MEMORY.md` / `notes/` / `topics/`（未完事项本来已在 `Goal` 中）；
-  2. 创建干净的新底层 `dsh` session，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**（保持当下聊天的语感连贯）；
-  3. 原子切换 **`HEAD -> new_session_id`**，确保切换期间所有新入站与后台回调均精准落入新大脑；
-  4. 旧工作窗的原始记录作为 L3 Transcript 留存，必要时通过 `dsh-tool-session-query` 检索，避免黑盒摘要反复压缩失真。
+- **对外 Sessionless，对内 `HEAD -> current_session_id`**：宿主维护持久化的 `HEAD` 指针（及 `prev_session_id` 链）指向当前唯一活跃的底层 `dsh` session。所有通道入站、定时触发与 `Worker` 回调一律投递到逻辑入口 **`HEAD`**，不感知具体 `session_id`。
+- **可随时切换的短期工作窗（ephemeral）**：当当前 `HEAD` 达到长度阈值、长时间闲置（如隔夜）或需要切入干净工作上下文时，宿主执行**静默换窗**：
+  1. 触发 `ctx.memory.flush()`（投递至 `memory:consolidate` 单飞作业），将旧工作窗内值得长期保留的信息精炼写入 `<DSH_HOME>/memory/`（未完事项已在 `Goal` 中）；
+  2. 创建干净的新底层 `dsh` session，自动注入 **`Persona` + `MEMORY.md`（L1 Hot Cache 全量）+ 活跃 `Goal` 摘要 + 最近 N 轮原始对话**；
+  3. 原子切换 **`HEAD -> new_session_id`**（记录 `prev_session_id`），确保切换期间所有新入站与后台回调均精准落入新大脑；
+  4. **单一数据源（无冗余 `timeline.jsonl`）**：桌面主窗口拉取连续历史时，沿 `HEAD -> prev_session_id` 链直接读取最近 `dsh` session 日志并投影用户消息与最终回复，避免双写不一致。
 
 ### 1.2 三元执行模型与后台单心流底座（`Background Routines`）
 
@@ -28,107 +28,135 @@
 
 | 类别 | 触发方 | 运行形态 | 前台可见性 | 典型职责 |
 |---|---|---|---|---|
-| **主大脑（`HyperAgent`）** | 用户发言 / 归属 `Goal` 的 `schedule` | 当前唯一活跃工作窗（有 Persona） | 可见（对话流） | 交互沟通、目标推进、委派决策 |
-| **委派执行（`Worker`）** | `HyperAgent` 调 `worker_spawn` | 独立子会话（`dsh-subagent` / `codex` / `claude`） | 可见（标题栏“后台在做”+ 完成回传主大脑） | 编码、深度调研等具体任务 |
+| **主大脑（`HyperAgent`）** | 用户发言 / 通道互动 / 归属 `Goal` 的 `schedule` | 当前唯一活跃 `HEAD` 工作窗（有 Persona） | 可见（对话流） | 交互沟通、目标推进、委派决策 |
+| **委派执行（`Worker`）** | `HyperAgent` 调 `worker_spawn` | 独立子会话（`dsh-subagent` / `codex` / `claude`） | 可见（标题栏“后台在做”+ 完成回传 `HEAD`） | 编码、深度调研等具体任务 |
 | **后台单心流作业（`Background Routine`）** | 内部事件（Cordis `ctx.on`）或定时（`dsh-schedule`） | 独立、一次性、无 Persona、极窄工具白名单的无头 `dsh` Session | **完全静默**（不进聊天流、不亮“后台在做”、对模型零工具暴露） | 记忆整理（`memory:consolidate`）、未来元思维复盘（`meta:reflect`）等 |
 
 宿主提供极薄的内部服务 `ctx.routines` 统一承载所有 `Background Routine`：
-- **声明式注册**：插件仅声明 `key`（唯一标识）、`triggers`（事件或定时）、`preset`（无 Persona + 窄工具白名单）与 `deliver`（默认 `silent`，必要时才以 `event` 层轻声通知主大脑）。
-- **四项公共底座能力**：① 按 `key` 自动单飞互斥锁（防止同一作业并发写脏）；② 低优先级并发上限与失败退避（不抢主对话额度）；③ 静默隔离标记与优雅退出清理；④ 统一运行台账（触发源、耗时、token、状态）。
+- **声明式注册**：插件仅声明 `key`（唯一标识）、`triggers`（事件或定时）、`preset`（无 Persona + 窄工具白名单）与 `deliver`（默认 `silent`，必要时才以内部事件通知 `HEAD`）。
+- **四项公共底座能力**：① 按 `key` 自动单飞互斥锁；② 低优先级并发上限与失败退避；③ 静默隔离标记与优雅退出清理；④ 统一运行台账（触发源、耗时、token、状态）。
 - **演进原则**：v1 仅挂载 `memory:consolidate` 跑通闭环；后续元思维/自我迭代等认知任务作为独立插件即插即用，不改动底座与主大脑。
 
 ---
 
-## 2. 上下文双层注入协议
+## 2. 纯粹 `user` 消息与 `dsh` 标准上下文注入
 
-进入模型的上下文严格区分为 `user` 层与 `event` 层，防止内部事件污染用户聊天记录：
+- **`user` 消息保持 100% 纯粹**：进入 `HEAD` 的 `user` role 消息只包含用户原话文本与附件，**不拼接 `[from: ...]` 等机器前缀**，使 `dsh` session 原文天然就是干净的用户聊天记录。
+- **元信息与事件统一走 `dsh` 标准 context 注入机制**：本轮来源通道、时间、引用上下文（如飞书引用回复 `replyTo`）、通道轻互动事件与宿主内部唤醒事件，全部通过 `dsh` 标准上下文注入点传入模型，绝不污染用户发言记录。
 
-### 2.1 入站用户消息（`user` 层，进入聊天记录）
+### 2.1 两类唤醒源的清晰边界
 
-```json
-{
-  "id": "env_01...",
-  "layer": "user",
-  "sourceChannel": "web | desktop:pet | im:feishu",
-  "text": "帮我记一下明天上午十点开会",
-  "replyTo": { "envelopeId": "env_00...", "excerpt": "可选引用摘要" },
-  "receivedAt": "2026-11-26T06:00:00Z"
+| 来源归属 | 路径 | 形态与示例 | 预期行为 |
+|---|---|---|---|
+| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`user`）**：纯粹用户原话 + 标准 context 注入（`channel: feishu`、时间、可选 `replyTo` 引用原文与附件）<br>2. **通道轻互动（`channel_event`）**：如 `pet` 摸头/戳（`body_interaction`）、`feishu` 点赞/表情回应（`reaction`），仅走标准 context 注入 | 正常回复，或调用 `skip_reply()` / `nothing_to_do()` 静默收口 |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 经标准 context 注入唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `nothing_to_do()` |
+
+---
+
+## 3. `Gateway` 解耦架构与 `ChannelAdapter` 接口
+
+### 3.1 运行形态与代码解耦（为未来独立 Relay Server 留口）
+
+- **单机默认部署（2 进程）**：Tauri 桌面壳进程（`desktop` + `pet`）+ `dsh` 宿主进程（内置挂载 `plugins/gateway`、飞书 Adapter 及各领域插件，零额外 IPC 进程）。
+- **代码层严格解耦**：`Gateway` 模块只通过极薄的 **`AgentBridge`** 接口与 `HyperAgent` 交互（`sendInbound`、`onOutbound`、`resolveApproval`、`listHistory`），**不直接 import `plugins/goal`、`plugins/memory`、`plugins/worker` 或 `dsh` 内部状态**。未来如需将 `Gateway` 独立部署为远端 Relay Server，仅需将 `AgentBridge` 从进程内直连替换为 WebSocket/HTTP 传输实现即可。
+
+### 3.2 `ChannelAdapter` 标准接口
+
+内置表面（`desktop`、`pet`）与外部通道插件（`feishu` 及未来的 Telegram 等）统一实现同一接口向 `Gateway` 注册：
+
+```ts
+interface ChannelAdapter {
+  readonly id: string                    // "desktop" | "pet" | "feishu"
+  readonly kind: 'local' | 'im'
+
+  // 1. 状态与聚焦态（供主动路由择一 & channel_list）
+  getState(): {
+    status: 'online' | 'idle' | 'offline'
+    focused?: boolean
+    lastActiveAt?: string
+  }
+
+  // 2. 生命周期：收到通道消息/轻互动时上报 Gateway
+  start(ctx: {
+    emitInbound: (msg: ChannelInbound) => Promise<void>
+    resolveApproval: (approvalId: string, decision: ApprovalDecision) => void
+  }): Promise<void>
+  stop(): Promise<void>
+
+  // 3. 投递出站消息（仅当 targetChannel === this.id 时由 Gateway 调用）
+  deliver(msg: OutboundMessage): Promise<{ messageId?: string }>
+
+  // 4. 可选：透传 dsh ctx.approval 审批卡片（桌面弹确认 / 飞书发交互卡片）
+  presentApproval?(req: ApprovalRequest): Promise<void>
 }
 ```
 
-### 2.2 后台事件唤醒（`event` 层，仅注入模型上下文，永不进聊天记录）
+### 3.3 审批边界（透传 `dsh` `ctx.approval`）
 
-所有非用户自然发言统一走 `developer / event` 层注入，不写入聊天 `timeline`，也不通过 SSE `inbound` 推给前台：
-
-| 事件源 | 注入结构示例 | 预期行为 |
-|---|---|---|
-| **定时触发（`schedule`）** | `[Event:schedule id=cron_morning] 定时任务「每日早报」已触发。指令：...` | 执行检查；有值得通知的新内容才回复，否则调 `nothing_to_do()` |
-| **`Worker` 完成回调** | `[Event:worker_done id=wrk_01 owner=chat:desktop status=done] 摘要：...` | 审阅结果；必要时向用户汇报，否则调 `nothing_to_do()` |
-| **桌宠身体互动** | `[Event:body_interaction surface=desktop:pet kind=pet\|poke zone=head]` | 可轻声回应或调用 `nothing_to_do()`，绝不在聊天流露出原始事件文本 |
+- 审批机制复用 `dsh` 原生 `dsh-user-approval`（`ctx.approval`），用于拦截高危本机操作（如 `bash` 破坏性命令）或未来对外不可逆动作（如给第三方/群聊发消息）。
+- **主人私聊免审批**：发往主人自己绑定的通道（`desktop` / `pet` / 本人 `feishu` 私聊）默认直接放行。
+- **审批出口跟随活跃通道**：`Gateway` 注册为 `ctx.approval` answerer，将审批卡片透传到当前活跃且实现了 `presentApproval` 的通道，任一端确认即生效。
 
 ---
 
-## 3. 单出口路由真值表（零复读铁律）
+## 4. 单出口路由真值表与 SSE 过滤（零复读铁律）
 
-Gateway 对每一条出站回复计算**唯一**的 `targetChannel`，不再向所有在线表面广播弹窗：
+Gateway 对每一条出站回复计算**唯一**的 `targetChannel`：
 
 | 触发场景 | `sourceChannel` | 计算出的唯一 `targetChannel` | 其余表面的处理 |
 |---|---|---|---|
-| 用户在主窗口发言 | `web` | `web` | `desktop:pet` **不弹气泡**；飞书不推送 |
-| 用户在桌宠快捷输入 / 摸头回应 | `desktop:pet` | `desktop:pet` | 主窗口静默追加到历史记录（不抢焦点）；飞书不推送 |
-| 用户在飞书私聊发言 | `im:feishu` | `im:feishu` | 主窗口静默留档历史；`desktop:pet` **不弹气泡** |
-| 定时 / 后台主动提醒（无来源） | `null` | 按当前活跃态择一：<br>1. 主窗口在线且聚焦 → `web`<br>2. 否则桌宠在线 → `desktop:pet`<br>3. 否则外部通道在线 → `im:feishu` | 仅选中的唯一出口提醒；主窗口历史同步留档 |
+| 用户在主窗口发言 | `desktop` | `desktop` | `pet` **不弹气泡**；`feishu` 不推送 |
+| 用户在桌宠快捷输入 / 摸头回应 | `pet` | `pet` | `desktop` 静默同步历史（不抢焦点）；`feishu` 不推送 |
+| 用户在飞书私聊发言 / 点赞回应 | `feishu` | `feishu` | `desktop` 静默同步历史；`pet` **不弹气泡** |
+| 定时 / `Worker` 主动提醒（无来源） | `null` | 按当前活跃态择一：<br>1. `desktop` 在线且聚焦 → `desktop`<br>2. 否则 `pet` 在线 → `pet`<br>3. 否则 `feishu` 在线 → `feishu` | 仅选中的唯一出口提醒；`desktop` 静默同步历史 |
 | 主助手显式调用 `channel_send` | 任意 | 工具指定的 `channel_id` | 仅发往指定通道 |
 
-### SSE 实时推送过滤契约
+### 本地 HTTP / SSE 协议（面向 `desktop` 与 `pet`）
 
-- 每个前端连接 `/gateway/stream?channelId=<id>` 时显式声明自己的表面身份（主窗口 `web`，桌宠 `desktop:pet`）。
-- 服务端推送 `outbound` 事件时携带 `targetChannel` 字段：
-  - **`desktop:pet` 客户端**：仅当 `record.targetChannel === 'desktop:pet'` 时弹出气泡，彻底根治与主窗口同步复读。
-  - **`web` 主窗口客户端**：始终接收对话记录以保持时间线完整，但仅在 `targetChannel === 'web'` 时触发前台提醒音或焦点提示。
-
----
-
-## 4. 静默协议（防打扰收口）
-
-- **`nothing_to_do()`**（零参数）：`event` 层唤醒后判断无需打扰用户时调用；Gateway 不生成任何出站记录，前台零动静。
-- **`skip_reply()`**（零参数）：`user` 层消息仅为礼貌收尾（如“好的”“谢谢”“晚安”）时调用；不生成出站回复。
+- `GET /gateway/stream?channel=desktop|pet`：SSE 实时流，服务端按 `channel` 过滤——`pet` 仅接收 `targetChannel === 'pet'` 的出站气泡与 `body_cue`，彻底根治复读；`desktop` 接收全部对话记录保持时间线完整，但仅在 `targetChannel === 'desktop'` 时触发前台提醒。
+- `POST /gateway/inbound`：提交用户消息（含可选引用/附件）或 `channel_event`。
+- `GET /gateway/history?limit=50&before=<id>`：沿 `HEAD -> prev_session_id` 从 `dsh` session 投影连续聊天历史。
+- `POST /gateway/presence`：上报 `desktop` / `pet` 在线与聚焦态（`focused`）。
+- `POST /gateway/approval/:id`：提交审批决定。
+- `GET /gateway/status`：返回通道在线态与运行中 `Worker` 列表（标题栏“后台在做”唯一真相源）。
 
 ---
 
-## 5. 端到端交互时序
+## 5. 静默协议与端到端时序
+
+- **`nothing_to_do()`**（零参数）：`channel_event` 或宿主内部事件唤醒后判断无需打扰用户时调用；不生成出站记录，前台零动静。
+- **`skip_reply()`**（零参数）：用户发来礼貌收尾（如“好的”“晚安”）时调用；不生成出站回复。
 
 ```mermaid
 sequenceDiagram
     participant U as 用户
-    participant GW as Gateway
-    participant HA as HyperAgent (单一主大脑)
-    participant PET as 桌宠 (desktop:pet)
-    participant WEB as 主窗口 (web)
-    participant IM as 飞书 (im:feishu)
+    participant GW as Gateway (via AgentBridge)
+    participant HA as HyperAgent (HEAD)
+    participant PET as 桌宠 (pet)
+    participant DESK as 主窗口 (desktop)
+    participant IM as 飞书 (feishu)
 
     Note over U,IM: 场景 A：主窗口被动回复（零复读）
-    U->>WEB: 发送消息
-    WEB->>GW: POST /gateway/inbound (source=web)
-    GW->>HA: 注入 user 层消息
+    U->>DESK: 发送消息
+    DESK->>GW: POST /gateway/inbound (channel=desktop)
+    GW->>HA: 纯粹 user 消息 + dsh context(channel=desktop)
     HA-->>GW: 返回普通文字回复
-    GW-->>WEB: SSE outbound (target=web)
-    Note right of PET: target != desktop:pet，桌宠静默不弹气泡
+    GW-->>DESK: SSE outbound (target=desktop)
+    Note right of PET: target != pet，桌宠静默不弹气泡
 
-    Note over U,IM: 场景 B：定时触发 -> 无新变化 -> 静默
-    GW->>HA: 注入 event 层 [Event:schedule]（不进聊天历史）
+    Note over U,IM: 场景 B：宿主内部定时触发（不经 Gateway 入站）-> 无新变化 -> 静默
+    Note over HA: plugins/goal 直接经 dsh context 注入 schedule 事件到 HEAD
     HA->>HA: 检查目标，无实质变化
-    HA-->>GW: 调用 nothing_to_do()
-    Note over WEB,IM: 前台与外部通道零动静
+    HA-->>HA: 调用 nothing_to_do()
+    Note over DESK,IM: Gateway 与前台零动静
 
-    Note over U,IM: 场景 C：定时触发 -> 有重要提醒 -> 选唯一活跃出口
-    GW->>HA: 注入 event 层 [Event:schedule]
-    HA-->>GW: 返回提醒文字
-    alt 桌面主窗口未聚焦且桌宠在线
-        GW-->>PET: SSE outbound (target=desktop:pet) 弹气泡
-        GW-->>WEB: 静默写入历史
+    Note over U,IM: 场景 C：宿主内部定时触发 -> 有重要提醒 -> 经 Gateway 选唯一出口
+    HA-->>GW: 产出提醒文字 (sourceChannel=null)
+    alt 主窗口未聚焦且桌宠在线
+        GW-->>PET: SSE outbound (target=pet) 弹气泡
+        GW-->>DESK: 静默同步历史
     else 用户不在电脑前
         GW-->>IM: 推送飞书私聊消息
-        GW-->>WEB: 静默写入历史
+        GW-->>DESK: 静默同步历史
     end
 ```
