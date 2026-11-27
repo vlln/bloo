@@ -38,7 +38,7 @@
 - **核心能力落地（按演进顺序）**
   1. **状态提示收口**：让标题栏“后台在做”严格且仅绑定 `status === 'running'` 的 `Worker`，消除历史误报。
   2. **极简单出口路由与 SSE 过滤**：统一通道命名（`desktop` / `pet` / `feishu`），落地单出口真值表与 SSE 按目标过滤，彻底根治 `desktop` / `pet` 复读；代码层通过 `AgentBridge` 解耦 `Gateway`。
-  3. **`HEAD` 指针换窗与纯粹上下文注入**：落地 `ctx.head` 服务（`HEAD -> current_session_id` + `head/rotated` 事件）、`user` 消息保持纯粹、元信息与事件走 `dsh` 标准 context 注入、落地 `nothing_to_do` / `skip_reply` 静默原语，详见 [上下文协议、通道路由与 Gateway 架构](3-architecture/context-and-channels.md)。
+  3. **`HEAD` 指针换窗与纯粹上下文注入**：落地 `ctx.head` 服务（`HEAD -> current_session_id` + `head/rotated` 事件）、`user` 消息保持纯粹、元信息与事件走 `dsh` 标准 context 注入、落地 `no_reply()` 静默原语，详见 [上下文协议、通道路由与 Gateway 架构](3-architecture/context-and-channels.md)。
   4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*`）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 5 动作 `worker_*`（`worker/completed` 事件解耦），废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
   5. **人格提示词与视觉资产**：精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
 
@@ -51,7 +51,7 @@
 - **持续学习（经验与技能沉淀）**：在 `ctx.routines` 挂载独立学习作业，从已结案 `Goal` 与 `notes/` 中提炼高频流程为 `SKILL.md` 草稿（复用 `dsh-skill-filesystem` 与回滚机制）。
 - **做梦反思（Dreaming · 有推测的跨事实判断）**：与无推测的 `memory:consolidate` 物理隔离；夜间或深度闲置时跨 `notes/`、`topics/`、`Goal` 做有推测的联想与判断，写入独立反思区或轻声向 `HEAD` 提议，绝不污染无推测事实底座。
 - **元思维与元学习（系统级自我反思与改进）**：在 `ctx.routines` 挂载元认知作业，消费运行台账、`Worker` 成败记录与 `Goal` 卡点，提出 Prompt、Skill 或策略改进提案（经草稿与确认闭环生效）。
-- **主动性（Proactivity / 心跳巡检与克制推送）**：基于 `ctx.routines` 定时心跳 + 安静时段/冷却时间约束，周期性全局巡检活跃 `Goal`、`MEMORY.md` 与外部关注源；无实质变化时调用 `nothing_to_do()` 零打扰收口，仅在有高价值变化或合适时机经 `Gateway` 单出口主动轻声推送。
+- **主动性（Proactivity / 心跳巡检与克制推送）**：基于 `ctx.routines` 定时心跳 + 安静时段/冷却时间约束，周期性全局巡检活跃 `Goal`、`MEMORY.md` 与外部关注源；无实质变化时调用 `no_reply()` 零打扰收口，仅在有高价值变化或合适时机经 `Gateway` 单出口主动轻声推送。
 - **独立设备（HyperAgent 专属计算机）**：`<DSH_HOME>` 主大脑与插件部署在独立设备，日常电脑的 `desktop` / `pet` 通过解耦的 `AgentBridge` / `Gateway` 远程直连同一个 `HEAD`。
 - **手机端**：作为 `Gateway` 的标准 `ChannelAdapter`（`mobile`）平等接入同一个 `HEAD`，共享单出口路由与 `ctx.approval` 审批透传。
 

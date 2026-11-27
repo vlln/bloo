@@ -25,7 +25,7 @@
 | **3. `whale-girl-bot` 独有插件与原语** | 长期目标与定时（`plugins/goal`） | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离：`MEMORY.md` 全量注入 + 独立整理 Session） | 见 [memory.md](memory.md) |
 | | 跨通道发送与轻动作（`channel`） | `channel_list`、`channel_send`、`channel_action`（3 动作） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
-| | 静默收口（`silence`） | `nothing_to_do`、`skip_reply`（2 动作，零参数） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
+| | 静默收口（`silence`） | `no_reply`（1 动作，零参数） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
 
 > **明确不接入**：`dsh-tool-ask-user`（缺少关键信息时直接用自然文字提问，不强绑结构化问答卡片）。
 
@@ -39,14 +39,13 @@
 |---|---|---|---|
 | `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean, capabilities?: string[] }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）、当前在线/活跃态与支持的轻动作能力。 |
 | `channel_send` | `channel_id`: `string`（必填，如 `'feishu'`）<br>`text`: `string`（必填）<br>`reply_to`: `string`（可选，引用回复的消息 ID）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
-| `channel_action` | `channel_id`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ message_id, emoji }` 或 `{ mood }`） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时可紧接调用 `skip_reply()`；不支持的通道优雅降级返回 `unsupported`。 |
+| `channel_action` | `channel_id`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ message_id, emoji }` 或 `{ mood }`） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时可紧接调用 `no_reply()`；不支持的通道优雅降级返回 `unsupported`。 |
 
 ### 2.2 `silence`（静默收口原语）
 
 | 工具名 | 参数 | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `nothing_to_do` | **无参数** | `{ ok: true, ended: true }` | 后台事件唤醒（定时、钩子、`Worker` 完成）经判断无需打扰用户时调用；立即结束整轮，前台零动静。 |
-| `skip_reply` | **无参数** | `{ ok: true, ended: true }` | 用户发来无需回应的礼貌结束语（如“好的”“晚安”）时调用；若用户提问、接受提议或交代做事，禁止调用。 |
+| `no_reply` | **无参数** | `{ ok: true, ended: true }` | 本轮不向用户发送文字回复，静默结束回合。适用于：① 定时/`Worker`/通道轻互动唤醒且无需打扰时；② 用户仅发礼貌收尾（如“好的”“晚安”）或已通过 `channel_action` 回应完毕时。用户提问、接受提议或交代任务时禁止调用。 |
 
 ---
 
@@ -73,4 +72,4 @@
 1. **委派纪律**：委派前对模糊或高自由度任务用 1~2 句对齐意图；委派时必须传入 `Why + 反例`；派发后简短确认并结束回合，绝不循环轮询 `worker_list` 或编造进度。
 2. **改方向 vs 终止**：不因执行慢就 `worker_stop`；改需求用 `worker_send(interrupt=true)`；不可逆操作在结果未知时绝不重复执行。
 3. **定时授权边界**：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。修改定时任务前先 `schedule_view`，完整修改后更新同一个 ID。
-4. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式请求的巡检，仅当存在实质新变化且值得打断时开口，否则调用 `nothing_to_do()` 静默结束。
+4. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式请求的巡检，仅当存在实质新变化且值得打断时开口，否则调用 `no_reply()` 静默结束。

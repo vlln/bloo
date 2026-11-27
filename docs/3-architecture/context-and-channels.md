@@ -54,8 +54,8 @@
 
 | 来源归属 | 路径 | 形态与示例 | 预期行为 |
 |---|---|---|---|
-| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`user`）**：纯粹用户原话 + 标准 context 注入（`channel: feishu`、时间、可选 `replyTo` 引用原文与附件）<br>2. **通道轻互动（`channel_event`）**：如 `pet` 摸头/戳（`body_interaction`）、`feishu` 点赞/表情回应（`reaction`），仅走标准 context 注入 | 正常回复，或调用 `skip_reply()` / `nothing_to_do()` 静默收口 |
-| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 经标准 context 注入唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `nothing_to_do()` |
+| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`user`）**：纯粹用户原话 + 标准 context 注入（`channel: feishu`、时间、可选 `replyTo` 引用原文与附件）<br>2. **通道轻互动（`channel_event`）**：如 `pet` 摸头/戳（`body_interaction`）、`feishu` 点赞/表情回应（`reaction`），仅走标准 context 注入 | 正常回复，或调用 `no_reply()` 静默收口 |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 经标准 context 注入唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
 
 ---
 
@@ -134,8 +134,7 @@ Gateway 对每一条出站回复计算**唯一**的 `targetChannel`：
 
 ## 5. 静默协议与端到端时序
 
-- **`nothing_to_do()`**（零参数）：`channel_event` 或宿主内部事件唤醒后判断无需打扰用户时调用；不生成出站记录，前台零动静。
-- **`skip_reply()`**（零参数）：用户发来礼貌收尾（如“好的”“晚安”）时调用；不生成出站回复。
+- **`no_reply()`**（零参数）：本轮不向用户发送文字回复，静默结束回合（适用于无需打扰的定时/事件唤醒、用户礼貌收尾，或已通过 `channel_action` 完成点赞/动作回应时）；Gateway 不生成出站文本，前台零动静。
 
 ```mermaid
 sequenceDiagram
@@ -157,7 +156,7 @@ sequenceDiagram
     Note over U,IM: 场景 B：宿主内部定时触发（不经 Gateway 入站）-> 无新变化 -> 静默
     Note over HA: plugins/goal 直接经 dsh context 注入 schedule 事件到 HEAD
     HA->>HA: 检查目标，无实质变化
-    HA-->>HA: 调用 nothing_to_do()
+    HA-->>HA: 调用 no_reply()
     Note over DESK,IM: Gateway 与前台零动静
 
     Note over U,IM: 场景 C：宿主内部定时触发 -> 有重要提醒 -> 经 Gateway 选唯一出口
