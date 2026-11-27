@@ -36,17 +36,16 @@
 | [UI 组件与交互设计系统](2-design/ui-design-system.md) | 六类标准基础组件、4px 间距标尺、按钮极简文案、可折叠分区面板与两级状态表达 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、透明穿透热区与右键快捷交互 |
 
-## 3. 技术架构（`3-architecture/` · 按功能分域的正交技术架构）
+## 3. 技术架构（`3-architecture/` · 6 篇正交技术架构，一文一域）
 
 | 文档 | 覆盖范围 |
 |---|---|
-| [上下文协议与通道路由](3-architecture/context-and-channels.md) | Jarvis 单大脑、`HEAD` 指针换窗、三元执行模型（`Background Routines`）、双层注入、单出口路由与 SSE 过滤 |
-| [工具底座与能力边界规格](3-architecture/tools-spec.md) | `dsh` 原生复用三层边界、全局工具总览、`channel` / `silence` 原语、旧工具废弃清单与行为铁律 |
+| [工具底座与能力边界总览](3-architecture/tools-spec.md) | 纯全局索引：三层能力边界、`HyperAgent` 全部工具速查总表、旧工具废弃清单与行为铁律 |
+| [上下文协议、通道路由与 Gateway](3-architecture/context-and-channels.md) | 单大脑 `HEAD` 懒换窗、`Background Routines`、`Gateway / AgentBridge`、`ChannelAdapter` 与 `channel_*` / `no_reply` 规格 |
 | [目标与归属定时规格](3-architecture/goal-and-schedule.md) | 独立插件 `plugins/goal`：2 态 1 层嵌套状态机、本机路径解耦、`goal_*`（5 动作）+ `schedule_*`（6 动作） |
-| [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` |
-| [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（5 动作）、`WorkerSummary`、自动回传与降权身位 |
+| [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
+| [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（5 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | 前端分层与唯一数据入口、Tauri 进程托管与生命周期、`BodySurface` 协议与 SSR 验证 |
-| [HyperAgent 技术架构（历史总纲）](3-architecture/hyperagent-architecture.md) | 早期 Gateway、Path A/B、PersistentAgent 与 Cordis 装配参考 |
 
 ## 4. 运维与验证手册（`4-operations/`）
 

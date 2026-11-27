@@ -1,11 +1,11 @@
-# 工具底座与能力边界规格（Tools Spec）
+# 工具底座与能力边界总览（Tools Spec）
 
-> 本文件是 `HyperAgent` 能力边界与工具全景的总览索引：定义三层能力分工、最终暴露给模型的工具清单、旧工具废弃映射与 System Prompt 行为铁律。
-> 各独立子系统的详细架构、状态机与入参/出参契约分域维护在对应专文：
-> - **目标与归属定时（`plugins/goal`）**：[goal-and-schedule.md](goal-and-schedule.md)
-> - **个人记忆（`plugins/memory`）**：[memory.md](memory.md)
-> - **统一后台执行层（`Worker`）**：[worker.md](worker.md)
-> - **单大脑 `HEAD` 换窗、三元执行模型与通道路由**：[context-and-channels.md](context-and-channels.md)
+> 本文件是 `HyperAgent` 能力边界与全部工具的**纯全局索引**（不重复维护局部工具的详细参数表）。
+> 各独立子系统的架构、状态机与工具精确入参/出参规格分域维护在唯一权威专文：
+> - **上下文、通道路由与 Gateway（`channel_*` + `no_reply`）**：[context-and-channels.md](context-and-channels.md)
+> - **目标与归属定时（`plugins/goal`：`goal_*` + `schedule_*`）**：[goal-and-schedule.md](goal-and-schedule.md)
+> - **个人记忆（`plugins/memory`：CQRS，0 专用工具）**：[memory.md](memory.md)
+> - **统一后台执行层（`plugins/worker`：`worker_*`）**：[worker.md](worker.md)
 > - **统一术语口径**：[GLOSSARY.md](../GLOSSARY.md)
 
 ---
@@ -14,38 +14,32 @@
 
 能力扩展严格遵循 **`Tool`（固定底座）→ `Skill`（`SKILL.md` 做法说明书）→ `Connector`（MCP / 外部服务接入）** 分层；`HyperAgent` 通过编写 `Skill` 与配置 `Connector` 扩展能力，不动态造新 `Tool`。
 
-| 层级 | 能力域 | 归属与实现方式 | 详细规格 |
+| 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
 | **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 / 会话检索 / 待办 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 命令超时自动转 `ctx.jobs` 后台 |
 | | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 由 `plugins/goal` 进程内调用并封装为强制归属 `Goal` 的 `schedule_*`，不暴露无归属裸定时工具 |
-| | MCP 连接器（`Connector`） | `dsh-mcp-manager` + `dsh-mcp-client` + `credentials` | 托管 `stdio` / `streamable-http` MCP Server，支持热增删改、启停、`probe` 与 `${credential:REF}` 脱敏托管；新增/启用外部 MCP 须用户确认，取代自建 `capability_register` / `extensions` |
+| | MCP 连接器（`Connector`） | `dsh-mcp-manager` + `dsh-mcp-client` + `credentials` | 托管 `stdio` / `streamable-http` MCP Server，支持热增删改、启停、`probe` 与 `${credential:REF}` 脱敏托管；新增/启用外部 MCP 须用户确认 |
 | | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 两层热加载目录：`bundledSkillDir`（内置只读）+ `<DSH_HOME>/skills/`（用户/未来持续学习沉淀，同名覆盖内置，`includeDefaultRoots: false`）；只存办事流程，不存偏好事实或目标进展 |
-| | 沙箱与权限审批底座 | `dsh-sandbox-policy` + `dsh-user-approval`（`ctx.approval`）+ `dsh-permission-presets` | 默认工作目录 `workspaceRoot = <WHALE_HOME>/workspace/`，默认预设 `workspace-write`（可动态 `registerWritableRoot` 放行 `Goal.paths`）；`Gateway` 注册为 `approval/request` answerer 透传至活跃通道，取代自建 `ConfirmationGate` |
-| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*` 5 动作接口（禁用 `dsh-tool-subagent`） | 见 [worker.md](worker.md) |
-| **3. `whale-girl-bot` 独有插件与原语** | 长期目标与定时（`plugins/goal`） | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 见 [goal-and-schedule.md](goal-and-schedule.md) |
-| | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离：`MEMORY.md` 全量注入 + 独立整理 Session） | 见 [memory.md](memory.md) |
-| | 跨通道发送与轻动作（`channel`） | `channel_list`、`channel_send`、`channel_action`（3 动作） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
-| | 静默收口（`silence`） | `no_reply`（1 动作，零参数） | 见下方第 2 节与 [context-and-channels.md](context-and-channels.md) |
+| | 沙箱与权限审批底座 | `dsh-sandbox-policy` + `dsh-user-approval`（`ctx.approval`）+ `dsh-permission-presets` | 默认工作目录 `workspaceRoot = <WHALE_HOME>/workspace/`，默认预设 `workspace-write`（可动态 `registerWritableRoot` 放行 `Goal.paths`）；`Gateway` 注册为 `approval/request` answerer 透传至活跃通道 |
+| **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（5 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
+| **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（5 动作）+ `schedule_*`（6 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
+| | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
+| | 跨通道与静默原语（`plugins/gateway`） | `channel_*`（3 动作）+ `no_reply`（1 动作） | 详规见 [context-and-channels.md](context-and-channels.md) |
 
 > **明确不接入**：`dsh-tool-ask-user`（缺少关键信息时直接用自然文字提问，不强绑结构化问答卡片）。
 
 ---
 
-## 2. 轻量独有原语规格（`channel` & `silence`）
+## 2. `HyperAgent` 完整工具速查总表
 
-### 2.1 `channel`（显式跨通道发送与轻交互动作）
-
-| 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
-|---|---|---|---|
-| `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean, capabilities?: string[] }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）、当前在线/活跃态与支持的轻动作能力。 |
-| `channel_send` | `channel_id`: `string`（必填，如 `'feishu'`）<br>`text`: `string`（必填）<br>`reply_to`: `string`（可选，引用回复的消息 ID）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string }` | **仅用于显式跨通道发送**（如在桌面被要求发一份到飞书）；普通回复直接输出文字，绝不调用此工具。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
-| `channel_action` | `channel_id`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ message_id, emoji }` 或 `{ mood }`） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时可紧接调用 `no_reply()`；不支持的通道优雅降级返回 `unsupported`。 |
-
-### 2.2 `silence`（静默收口原语）
-
-| 工具名 | 参数 | 返回结构 | 行为边界 |
-|---|---|---|---|
-| `no_reply` | **无参数** | `{ ok: true, ended: true }` | 本轮不向用户发送文字回复，静默结束回合。适用于：① 定时/`Worker`/通道轻互动唤醒且无需打扰时；② 用户仅发礼貌收尾（如“好的”“晚安”）或已通过 `channel_action` 回应完毕时。用户提问、接受提议或交代任务时禁止调用。 |
+| 域 | 暴露给模型的工具 | 权威规格入口 |
+|---|---|---|
+| **`dsh` 原生工具** | `dsh-tool-fs`（读写/搜索/目录）、`dsh-tool-bash`、`dsh-tool-jobs`（`job_list / job_output / job_kill`）、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-todo`、`dsh-tool-skill` + 动态挂载的 MCP 工具 | 复用 `dsh` 官方包 |
+| **统一执行层（5）** | `worker_spawn`、`worker_send`、`worker_list`、`worker_resume`、`worker_stop` | [worker.md](worker.md#2-worker_-工具精确规格5-动作) |
+| **长期目标（5）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`、`goal_log`（`Worker` 仅可见 `goal_get / goal_log`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
+| **归属定时（6）** | `schedule_create`、`schedule_list`、`schedule_view`、`schedule_update`、`schedule_delete`、`schedule_run` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_6-动作仅-hyperagent-可调用) |
+| **通道与静默（4）** | `channel_list`、`channel_send`、`channel_action`、`no_reply` | [context-and-channels.md](context-and-channels.md#5-channel_-与-no_reply-工具精确规格) |
+| **个人记忆（0）** | 无专用工具（每轮自动全量注入 `MEMORY.md`，L2 只读复用 `dsh-tool-fs`，写/改/删由后台单心流作业完成） | [memory.md](memory.md) |
 
 ---
 
@@ -60,16 +54,17 @@
 | `promise` | **废弃** | 一次性提醒与周期检查统一走归属 `Goal` 的 `schedule_*`（[goal-and-schedule.md](goal-and-schedule.md)） |
 | `housekeeping` | **废弃** | 改为 `Background Routines` 底座或 `schedule_*` + `SKILL.md` |
 | `ask_user` | **废弃** | 直接用自然语言提问 |
-| `send_message` | **替换** | 统一为 `channel_send` |
+| `send_message` | **替换** | 统一为 `channel_send`（[context-and-channels.md](context-and-channels.md)） |
 | `issue_create / issue_update / issue_list / issue_comment / issue_promise / issue_withdraw_promise` | **废弃** | 不再维护重型工单表 |
-| `capability_register / trigger_register / worker_driver_register / extension_*` | **废弃** | 分别回归 `dsh-mcp-*`、`schedule_*` 与配置/Skill |
+| `capability_register / trigger_register / worker_driver_register / extension_*` | **废弃** | 分别回归 `dsh-mcp-manager`、`schedule_*` 与配置/Skill |
 | `remember / recall / note_today` | **废弃** | 改为独立插件 `plugins/memory`（CQRS 读写分离，见 [memory.md](memory.md)） |
 
 ---
 
-## 4. System Prompt 行为铁律（以提示词替代重型代码防御）
+## 4. System Prompt 全局行为铁律（以提示词替代重型代码防御）
 
 1. **委派纪律**：委派前对模糊或高自由度任务用 1~2 句对齐意图；委派时必须传入 `Why + 反例`；派发后简短确认并结束回合，绝不循环轮询 `worker_list` 或编造进度。
 2. **改方向 vs 终止**：不因执行慢就 `worker_stop`；改需求用 `worker_send(interrupt=true)`；不可逆操作在结果未知时绝不重复执行。
 3. **定时授权边界**：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。修改定时任务前先 `schedule_view`，完整修改后更新同一个 ID。
 4. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式请求的巡检，仅当存在实质新变化且值得打断时开口，否则调用 `no_reply()` 静默结束。
+5. **通道路由纪律**：普通对话回复直接输出文字，绝不调用 `channel_send`；仅在显式跨通道送达时调用。
