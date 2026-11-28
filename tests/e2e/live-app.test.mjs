@@ -189,8 +189,42 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.doesNotMatch(petText, /SINGLE-EXIT-DESKTOP-ONLY/, 'pet SSE must NOT echo web-targeted outbound')
   assert.match(webText, /event: approval_request[\s\S]*e2e-appr-99/, 'desktop SSE must receive approval_request card')
 
-  // 6. host.log has zero errors and zero pending/inactive plugin warnings.
-  const hostLog = existsSync(join(root, 'host.log')) ? readFileSync(join(root, 'host.log'), 'utf8') : ''
-  const badLines = hostLog.split('\n').filter((l) => /error|exception|did not activate|cannot access|must declare output|has been registered/i.test(l))
-  assert.equal(badLines.length, 0, `host.log has errors/warnings:\n${badLines.join('\n')}`)
+  // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
+  // Must reuse the exact same whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
+  const firstHeadId = headJson.currentSessionId
+  try { process.kill(-child.pid, 'SIGTERM') } catch {}
+  await new Promise((r) => setTimeout(r, 1500))
+  rmSync(join(root, 'home', 'ui.json'), { force: true })
+  rmSync(join(root, 'home', 'gateway.json'), { force: true })
+
+  const child2 = spawn(APP_BIN, [], {
+    env: { ...process.env, WHALE_ROOT: root },
+    stdio: 'ignore',
+    detached: true,
+  })
+  t.after(async () => {
+    try { process.kill(-child2.pid, 'SIGTERM') } catch {}
+    await new Promise((r) => setTimeout(r, 1000))
+  })
+
+  const ui2 = await waitForFile(join(root, 'home', 'ui.json'))
+  const gw2 = await waitForFile(join(root, 'home', 'gateway.json'))
+  const gHeaders2 = { authorization: `Bearer ${gw2.secret}` }
+  await expect200('restarted gw /gateway/status', `${gw2.origin}/gateway/status`, gHeaders2)
+
+  const headJson2 = await waitForFile(join(root, 'dsh', 'head.json'), 10_000)
+  assert.equal(headJson2.currentSessionId, firstHeadId, 'cold restart must reuse existing whale-head-* session without duplicating')
+  const wsJson2 = JSON.parse(readFileSync(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
+  assert.ok(wsJson2.global.pinnedSessionIds.includes(firstHeadId), 'restarted HEAD session must remain pinned')
+  const hist2 = await expect200('restarted gw /gateway/history', `${gw2.origin}/gateway/history`, gHeaders2)
+  assert.equal(hist2.source, 'dsh_head', 'restarted /gateway/history must still project from dsh_head')
+  assert.ok(ui2.origin, 'restarted host origin must be ready')
+
+  // 7. Both host.log and gateway.log have zero errors and zero pending/inactive plugin warnings.
+  for (const logName of ['host.log', 'gateway.log']) {
+    const logPath = join(root, logName)
+    const logText = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
+    const badLines = logText.split('\n').filter((l) => /error|exception|did not activate|cannot access|must declare output|has been registered/i.test(l))
+    assert.equal(badLines.length, 0, `${logName} has errors/warnings:\n${badLines.join('\n')}`)
+  }
 })

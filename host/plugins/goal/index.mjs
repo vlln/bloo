@@ -4,7 +4,7 @@
 // aligned with official dsh-tool-schedule naming (create/list/view/edit).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 
 export const name = 'whale-goal'
@@ -573,15 +573,39 @@ export function apply(ctx, config = {}) {
   let scheduleSvc = typeof ctx.get === 'function' ? ctx.get('schedule') : ctx.schedule
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
   let sandboxPolicySvc = typeof ctx.get === 'function' ? ctx.get('sandboxPolicy') : ctx.sandboxPolicy
-  const grantPaths = (paths) => {
+  let sessionsSvc = typeof ctx.get === 'function' ? ctx.get('sessions') : ctx.sessions
+  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
+  const grantedBySession = new WeakMap()
+
+  const resolveHeadSession = (sessionId = headSvc?.currentSessionId) => {
+    if (!sessionId) return null
+    return sessionsSvc?.get?.(sessionId) ?? agentsSvc?.get?.(sessionId)?.session ?? null
+  }
+
+  const grantPaths = (paths, sessionId) => {
     if (!sandboxPolicySvc?.registerWritableRoot) return
+    const liveSession = resolveHeadSession(sessionId)
+    if (!liveSession) return
+    let granted = grantedBySession.get(liveSession)
+    if (!granted) {
+      granted = new Set()
+      grantedBySession.set(liveSession, granted)
+    }
     for (const p of Array.isArray(paths) ? paths : []) {
+      const clean = String(p || '').trim()
+      if (!clean) continue
+      const abs = resolve(clean)
+      if (granted.has(abs)) continue
       try {
-        sandboxPolicySvc.registerWritableRoot(p)
+        sandboxPolicySvc.registerWritableRoot(liveSession, abs)
+        granted.add(abs)
       } catch {
         // Best-effort writable root grant.
       }
     }
+  }
+  const grantAllActiveGoalPaths = (sessionId) => {
+    for (const g of service.list({ status: 'active' }).goals) grantPaths(g.paths, sessionId)
   }
   const scheduleProxy = {
     create: (...args) => scheduleSvc?.create(...args),
@@ -594,7 +618,7 @@ export function apply(ctx, config = {}) {
     ...config,
     schedule: scheduleProxy,
     getTargetSessionId: () => headSvc?.currentSessionId || null,
-    onPathsChange: grantPaths,
+    onPathsChange: (paths) => grantPaths(paths),
   })
   if (typeof ctx.provide === 'function') ctx.provide('whaleGoals', service)
   else ctx.whaleGoals = service
@@ -607,16 +631,30 @@ export function apply(ctx, config = {}) {
     })
     ctx.inject(['head'], (scoped) => {
       headSvc = scoped.head
+      grantAllActiveGoalPaths()
       return () => { headSvc = null }
+    })
+    ctx.inject(['sessions'], (scoped) => {
+      sessionsSvc = scoped.sessions
+      grantAllActiveGoalPaths()
+      return () => { sessionsSvc = null }
+    })
+    ctx.inject(['agents'], (scoped) => {
+      agentsSvc = scoped.agents
+      grantAllActiveGoalPaths()
+      return () => { agentsSvc = null }
     })
     ctx.inject(['sandboxPolicy'], (scoped) => {
       sandboxPolicySvc = scoped.sandboxPolicy
-      for (const g of service.list({ status: 'active' }).goals) grantPaths(g.paths)
+      grantAllActiveGoalPaths()
       return () => { sandboxPolicySvc = null }
     })
   }
   ctx.on?.('head/rotated', async ({ nextSessionId } = {}) => {
-    if (nextSessionId) await service.rebindSession(nextSessionId)
+    if (nextSessionId) {
+      await service.rebindSession(nextSessionId)
+      grantAllActiveGoalPaths(nextSessionId)
+    }
   })
   return service
 }

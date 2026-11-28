@@ -9,12 +9,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import * as dshSystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as dshTools from '@deepseek-ai/dsh-tools'
 import * as dshToolExecutorNative from '@deepseek-ai/dsh-tool-executor-native'
+import * as dshUserApproval from '@deepseek-ai/dsh-user-approval'
 
 import * as headPlugin from 'whale-girl-bot/plugins/head'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
@@ -25,6 +26,7 @@ import * as goalAgentPlugin from 'whale-girl-bot/plugins/goal/agent'
 import * as personaAgentPlugin from 'whale-girl-bot/plugins/persona-whale/agent'
 import * as mainAgentPlugin from 'whale-girl-bot/agent'
 import { createLocalDshWorkerRuntime } from 'whale-girl-bot/plugins/worker/local-runtime'
+import { createGateway } from 'whale-girl-bot/gateway'
 
 test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture/semantic via dsh-llm stream, built-in worker_spawn, and dsh-schedule contract', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-int-cordis-'))
@@ -75,22 +77,38 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
     },
   })
 
-  // Live session events store (so memory:capture reads prevSessionId without pre-supplied visibleContext).
+  // Live session events store (so memory:capture reads prevSessionId and sandboxPolicy receives live Session).
   const liveSessions = new Map()
-  liveSessions.set('whale-head-1', {
-    session: {
-      events: [
-        { type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '以后汇报直接先给结论再展开' }] } } },
-        { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到，先给结论。' }] } } },
-      ],
-    },
-  })
+  const session1 = {
+    id: 'whale-head-1',
+    events: [
+      { type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '以后汇报直接先给结论再展开' }] } } },
+      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到，先给结论。' }] } } },
+    ],
+  }
+  const session2 = { id: 'whale-head-2', events: [] }
+  liveSessions.set('whale-head-1', { session: session1 })
+  liveSessions.set('whale-head-2', { session: session2 })
   root.provide('agents', {
     get: (sid) => liveSessions.get(sid) ?? null,
   })
 
+  // Real dsh-sandbox-policy contract: registerWritableRoot(liveSession, absoluteDir) — throws if directory is missing/relative.
+  const grantedRoots = []
+  root.provide('sandboxPolicy', {
+    registerWritableRoot(session, directory) {
+      assert.ok(session && typeof session === 'object', 'registerWritableRoot must receive live Session object as 1st arg')
+      assert.equal(typeof directory, 'string', 'registerWritableRoot must receive absolute directory string as 2nd arg')
+      assert.ok(directory.startsWith('/'), `registerWritableRoot directory must be absolute, got: ${directory}`)
+      grantedRoots.push({ sessionId: session.id, directory })
+      return () => {}
+    },
+  })
+
   // Built-in local worker runtime wired to Cordis root.
   const workerSessions = []
+  const workerPrompts = []
+  const workerCancels = []
   const localWorkers = createLocalDshWorkerRuntime({
     defaultCwd: dir,
     ctx: {
@@ -98,8 +116,8 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
       sessionController: {
         create: async (req) => { workerSessions.push(req) },
         rename: async () => {},
-        prompt: async () => {},
-        cancel: async () => {},
+        prompt: async (req) => { workerPrompts.push(req) },
+        cancel: async (req) => { workerCancels.push(req) },
       },
     },
   })
@@ -203,10 +221,20 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.match(assembledBefore, /WHALE-SOUL-88/)
   assert.match(assembledBefore, /WHALE-MEM-77/)
 
-  // 2. Real dsh-schedule contract: paginated list, paused status mapping, head/rotated rebind, goal done cascade.
+  // 2. Real dsh-schedule contract + Goal.paths -> sandboxPolicy.registerWritableRoot(liveSession, absDir).
   let idx = 0
   await root.head.ensureReady({ createSession: async () => `whale-head-${++idx}` })
-  const createdGoal = await root.whaleGoals.create({ title: 'Integration Goal', description: 'Verify schedule & memory' })
+  const goalWorkDir = join(dir, 'goal-workspace')
+  mkdirSync(goalWorkDir, { recursive: true })
+  const createdGoal = await root.whaleGoals.create({
+    title: 'Integration Goal',
+    description: 'Verify schedule, sandboxPolicy & memory',
+    paths: [goalWorkDir],
+  })
+  assert.ok(
+    grantedRoots.some((r) => r.sessionId === 'whale-head-1' && r.directory === resolve(goalWorkDir)),
+    'creating a Goal with paths must call sandboxPolicy.registerWritableRoot(liveSession, absDir)',
+  )
   const createdSch = await root.whaleGoals.scheduleCreate({
     goal_id: createdGoal.goal_id,
     title: 'Check progress',
@@ -223,6 +251,10 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   // 3. Blind spot 1: head/rotated triggers memory:capture (via real prepareCall/stream + readVisibleContext) -> updates MEMORY.md & notes/.
   await root.head.rotate({ createSession: async () => `whale-head-${++idx}`, reason: 'idle' })
   assert.equal(schedules.get(createdSch.id).target.sessionId, 'whale-head-2')
+  assert.ok(
+    grantedRoots.some((r) => r.sessionId === 'whale-head-2' && r.directory === resolve(goalWorkDir)),
+    'head/rotated must re-grant active Goal.paths to the new live HEAD Session',
+  )
   // Wait briefly for the async memory:capture routine triggered by head/rotated to finish.
   await new Promise((r) => setTimeout(r, 80))
   assert.ok(llmCalls >= 1, 'head/rotated must invoke memory:capture via real dsh-llm prepareCall/stream')
@@ -239,17 +271,29 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'done' })
   assert.equal(schedules.size, 0)
 
-  // 4. Blind spot 2: worker_spawn via real dsh-tools -> built-in standard session -> turn/end -> worker/completed event.
+  // 4. Built-in Worker full lifecycle via real dsh-tools: spawn -> send (normal + interrupt) -> turn/end -> stop.
   const completedEvents = []
   root.on('worker/completed', (ev) => completedEvents.push(ev))
   const spawnTool = scopedTools.get('worker_spawn', scopeKey)
+  const sendTool = scopedTools.get('worker_send', scopeKey)
+  const stopTool = scopedTools.get('worker_stop', scopeKey)
   const listTool = scopedTools.get('worker_list', scopeKey)
+  const noReplyTool = scopedTools.get('no_reply', scopeKey)
+
   const spawned = await spawnTool.execute({ prompt: 'Run integration audit' })
   assert.equal(spawned.status, 'running')
   assert.equal(workerSessions.length, 1)
   assert.equal(workerSessions[0].agentPreset, 'standard')
 
+  // worker_send normal followup (mode: 'queue') + interrupt: true (mode: 'steer').
   const workerSid = workerSessions[0].sessionId
+  const sentNormal = await sendTool.execute({ worker_id: spawned.worker_id, message: 'Also check edge cases' })
+  assert.equal(sentNormal.accepted, true)
+  assert.ok(workerPrompts.some((p) => p.sessionId === workerSid && p.mode === 'queue' && JSON.stringify(p.content).includes('Also check edge cases')))
+  const sentInterrupt = await sendTool.execute({ worker_id: spawned.worker_id, message: 'Switch to quick mode', interrupt: true })
+  assert.equal(sentInterrupt.accepted, true)
+  assert.ok(workerPrompts.some((p) => p.sessionId === workerSid && p.mode === 'steer' && JSON.stringify(p.content).includes('Switch to quick mode')))
+
   localWorkers.onSessionEvent({ header: { id: workerSid } }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Audit finished cleanly.' }] } } })
   localWorkers.onSessionEvent({ header: { id: workerSid } }, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
 
@@ -260,4 +304,126 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.equal(listedWorkers.active.length, 0)
   assert.equal(listedWorkers.recent.length, 1)
   assert.equal(listedWorkers.recent[0].status, 'done')
+
+  // Spawn a second worker -> worker_stop cancels & marks interrupted -> worker_send('') resumes from checkpoint.
+  const spawned2 = await spawnTool.execute({ prompt: 'Long running task to stop' })
+  const cancelsBeforeStop = workerCancels.length
+  const stopped2 = await stopTool.execute({ worker_id: spawned2.worker_id })
+  assert.equal(stopped2.status, 'interrupted')
+  assert.equal(workerCancels.length, cancelsBeforeStop + 1, 'worker_stop must call sessionController.cancel')
+  const listedAfterStop = await listTool.execute({})
+  assert.equal(listedAfterStop.active.length, 0)
+  assert.ok(listedAfterStop.recent.some((w) => w.worker_id === spawned2.worker_id && w.status === 'interrupted'))
+  const resumed2 = await sendTool.execute({ worker_id: spawned2.worker_id })
+  assert.equal(resumed2.accepted, true)
+  assert.equal(resumed2.status, 'running')
+  const listedAfterResume = await listTool.execute({})
+  assert.ok(listedAfterResume.active.some((w) => w.worker_id === spawned2.worker_id && w.status === 'running'))
+
+  // 5. no_reply() silence primitive via real dsh-tools is one-shot and suppresses outbound speech.
+  const noReplyRes = await noReplyTool.execute({})
+  assert.equal(noReplyRes.ok, true)
+  assert.equal(noReplyRes.ended, true)
+  assert.equal(root.head.silenceTracker.consume('default'), true, 'no_reply() must mark current turn silent')
+  assert.equal(root.head.silenceTracker.consume('default'), false, 'silence flag must be one-shot')
+})
+
+test('real dsh-user-approval waterfall <-> live Gateway SSE bidirectional approval roundtrip', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-int-approval-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const pendingApprovals = new Map()
+  const secret = 'int-appr-secret'
+  const gw = createGateway({
+    dataDir: dir,
+    workBridge: {
+      resolveApproval: async (approvalId, body = {}) => {
+        const resolve = pendingApprovals.get(approvalId)
+        if (resolve) {
+          pendingApprovals.delete(approvalId)
+          resolve(body.decision ?? 'allowed-once')
+        }
+        return { ok: true, approvalId, resolved: Boolean(resolve) }
+      },
+    },
+  })
+  const started = await gw.startServer({ host: '127.0.0.1', port: 0, secret, dataDir: dir })
+  t.after(async () => { await started.close() })
+  const headers = { authorization: `Bearer ${secret}`, 'content-type': 'application/json' }
+
+  const root = new Context()
+  t.after(() => root.scope?.dispose?.())
+  root.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({ policy: 'ask' }) }),
+  })
+  root.plugin(dshUserApproval.default ?? dshUserApproval)
+  await new Promise((r) => setTimeout(r, 40))
+
+  // Wire the exact host/life.mjs approval/request waterfall -> /gateway/approval/present -> pendingApprovals contract.
+  root.on('approval/request', async (req) => {
+    const id = req.id
+    const res = await fetch(`${started.url}/gateway/approval/present`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ id, tool: req.toolName || 'bash', summary: req.summary || 'Run command' }),
+    })
+    assert.equal(res.status, 200)
+    return await new Promise((resolve) => {
+      pendingApprovals.set(id, resolve)
+    })
+  })
+
+  // Connect live SSE client on web channel.
+  const ac = new AbortController()
+  const frames = []
+  const pump = (async () => {
+    try {
+      const r = await fetch(`${started.url}/gateway/stream?channelId=web`, { headers, signal: ac.signal })
+      const reader = r.body.getReader()
+      const dec = new TextDecoder()
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        frames.push(dec.decode(value))
+      }
+    } catch {}
+  })()
+  await new Promise((r) => setTimeout(r, 100))
+
+  const approvalSvc = root.get('approval')
+  assert.ok(approvalSvc && typeof approvalSvc.decide === 'function', 'real dsh-user-approval service must be mounted')
+  const { ctx: approvalAgentCtx } = createScope(root, 'approval-agent-1')
+  const approvalAgent = { ctx: approvalAgentCtx }
+
+  // Case 1: allowed-once roundtrip.
+  const decisionPromise1 = approvalSvc.decide({ id: 'appr-int-1', toolName: 'bash', summary: 'List files', agent: approvalAgent }, {})
+  await new Promise((r) => setTimeout(r, 120))
+  assert.match(frames.join(''), /event: approval_request[\s\S]*appr-int-1/, 'SSE must push approval_request')
+
+  const resolveRes1 = await fetch(`${started.url}/gateway/approval/appr-int-1`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ decision: 'allowed-once' }),
+  })
+  assert.equal(resolveRes1.status, 200)
+  assert.equal(await decisionPromise1, 'allowed-once')
+
+  // Case 2: rejected roundtrip.
+  const decisionPromise2 = approvalSvc.decide({ id: 'appr-int-2', toolName: 'bash', summary: 'Delete temp', agent: approvalAgent }, {})
+  await new Promise((r) => setTimeout(r, 120))
+  const resolveRes2 = await fetch(`${started.url}/gateway/approval/appr-int-2`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ decision: 'rejected' }),
+  })
+  assert.equal(resolveRes2.status, 200)
+  assert.equal(await decisionPromise2, 'rejected')
+
+  await new Promise((r) => setTimeout(r, 100))
+  ac.abort()
+  await pump
+
+  const sseText = frames.join('')
+  assert.match(sseText, /event: approval_resolved[\s\S]*appr-int-1/, 'SSE must broadcast approval_resolved for allowed-once')
+  assert.match(sseText, /event: approval_resolved[\s\S]*appr-int-2/, 'SSE must broadcast approval_resolved for rejected')
 })

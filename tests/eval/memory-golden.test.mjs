@@ -44,7 +44,7 @@ test('Golden Fixture: memory:capture extracts stable user preference and filters
   const parsed = JSON.parse(json.choices[0].message.content)
 
   for (const n of parsed.notes || []) {
-    mem.appendDailyNote({ day: '2026-11-28', category: n.category || 'pref', text: n.text, source: 'eval:golden' })
+    mem.appendDailyNote({ date: '2026-11-28', kind: n.category || n.kind || 'pref', src: 'eval:golden', text: n.text })
   }
   if (Array.isArray(parsed.hotFacts) && parsed.hotFacts.length) {
     mem.writeHotCache(`# MEMORY\n\n## 核心偏好与稳定事实\n${parsed.hotFacts.map((f) => `- [pref] ${f}`).join('\n')}\n`)
