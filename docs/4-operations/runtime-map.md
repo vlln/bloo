@@ -7,23 +7,27 @@
 
 - 默认 `~/Library/Application Support/whale-girl/`（非 macOS 回退 `~/.whale-girl`），
   `WHALE_ROOT` 环境变量整目录覆盖。
-- **与 launchd 部署隔离**：产品部署是 `DSH_HOME=~/.whale-girl` + `~/WhaleGirl/home` + 54379；
-  .app 用自己的 root + 两个随机端口，互不相碰。调试 .app 用 `WHALE_ROOT=/tmp/…` 起第二份也行。
+- **与官方 `~/.dsh` 及独立部署隔离**：`dsh` 插件统一只认标准 `DSH_HOME` 环境变量；`whale-girl-bot` 独立运行时将 `DSH_HOME` 指向 `<WHALE_HOME>`（默认 `~/.whale-girl/`）实现与官方 `~/.dsh` 隔离；`.app` 用自己的 `<root>` + 两个随机端口，互不相碰。调试 `.app` 用 `WHALE_ROOT=/tmp/…` 起第二份也行。
 
 ```
 <root>/
 ├── secrets.json          # workKey（见下节）
 ├── host.log              # dsh 宿主 stdout/stderr 的 tee
 ├── gateway.log           # gateway stdout/stderr 的 tee
-├── dsh/                  # 隔离 DSH_HOME
+├── dsh/                  # 隔离 DSH_HOME（所有 dsh 引擎数据与标准 dsh 插件数据）
+│   ├── head.json         # ctx.head 当前会话指针与历史链
+│   ├── persona/          # 可选用户覆盖：IDENTITY.md / SOUL.md
+│   ├── memory/           # CQRS 记忆库：MEMORY.md / notes/ / topics/
+│   ├── goals/            # 长期目标状态机：goals.json
+│   ├── skills/           # 用户技能目录（与工作区及内置 skills 一起由 dsh-skill-filesystem 加载）
 │   └── profiles/whale-day/
 │       ├── package.json              # dsh.profile.bundles 必须含 web base + whale-girl-bot
 │       └── node_modules/whale-girl-bot/   # 装好的插件包（版本判据，不以退出码为准）
-└── home/                 # 隔离 WHALE_HOME（鲸鱼娘的家）
+└── home/                 # 隔离 WHALE_HOME（工作区与网关运行时文件）
     ├── ui.json           # 宿主 web 端点 {origin, url(带 token)}；spawn_host 的就绪信号
     ├── gateway.json      # gateway 写的 {origin, url, port, secret(=workKey), pid}
-    ├── workspace/        # 种好的 AGENTS/IDENTITY/MEMORY/SOUL/USER/DREAMS
-    └── pack.log, state.json, skills/, triggers/, usages/, extensions/…
+    ├── workspace/        # 默认工作目录（含可选 AGENTS.md）
+    └── outbox.jsonl, state.json, .gateway-delivery-index.sqlite
 ```
 
 ## 启动顺序（boot 阶段）
