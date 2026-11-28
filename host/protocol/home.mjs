@@ -12,8 +12,8 @@ function canonical(path) {
 export function whaleHome(config = {}) {
   if (config?.dataDir) return canonical(config.dataDir)
   if (process.env.WHALE_HOME) return canonical(process.env.WHALE_HOME)
-  const legacy = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'whale-girl')
-  return canonical(existsSync(legacy) ? legacy : join(homedir(), 'WhaleGirl', 'home'))
+  const legacy = join(process.env.DSH_HOME || join(homedir(), '.whale-girl'), 'whale-girl')
+  return canonical(existsSync(legacy) ? legacy : join(homedir(), '.whale-girl'))
 }
 
 /**

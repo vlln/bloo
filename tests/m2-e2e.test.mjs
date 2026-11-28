@@ -295,18 +295,26 @@ test('M2 E2E: real preset-whale agent plugins mount the exact 16-tool M2 surface
   const dir = mkdtempSync(join(tmpdir(), 'whale-preset-mount-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
 
-  const [mainAgent, goalAgent, headAgent] = await Promise.all([
+  const [mainAgent, goalAgent, headAgent, personaAgent] = await Promise.all([
     import('whale-girl-bot/agent'),
     import('whale-girl-bot/plugins/goal/agent'),
     import('whale-girl-bot/plugins/head/agent'),
+    import('whale-girl-bot/plugins/persona-whale/agent'),
   ])
 
   const registered = []
+  const sections = []
+  const contexts = []
   const goals = createGoalService({ storePath: join(dir, 'goals.json'), schedule: createMockScheduleService() })
   const head = createHeadService({ headPath: join(dir, 'head.json') })
   const mockCtx = {
     whaleGoals: goals,
     head,
+    systemPrompt: {
+      getSectionOrder: () => 10,
+      section: (s) => { sections.push(s); return () => {} },
+      context: (c) => { contexts.push(c); return () => {} },
+    },
     workers: {
       store: { list: async () => [] },
       dispatch: async () => ({ id: 'wrk_1' }),
@@ -324,6 +332,21 @@ test('M2 E2E: real preset-whale agent plugins mount the exact 16-tool M2 surface
   mainAgent.apply(mockCtx, { dataDir: dir })
   goalAgent.apply(mockCtx)
   headAgent.apply(mockCtx)
+  personaAgent.apply(mockCtx, { whaleHome: dir })
+
+  assert.equal(sections.length, 1)
+  assert.match(sections[0].text, /## IDENTITY/)
+  assert.match(sections[0].text, /## SOUL/)
+  assert.match(sections[0].text, /## 顶层原则/)
+  assert.deepEqual(contexts.map((c) => c.name).sort(), ['whale:goals', 'whale:memory'])
+
+  const fs = await import('node:fs')
+  fs.mkdirSync(join(dir, 'persona'), { recursive: true })
+  fs.writeFileSync(join(dir, 'persona', 'IDENTITY.md'), 'Custom Identity Override', 'utf8')
+  fs.writeFileSync(join(dir, 'persona', 'SOUL.md'), 'Custom Soul Override', 'utf8')
+  const overridden = personaAgent.loadPersonaText({ whaleHome: dir })
+  assert.match(overridden, /Custom Identity Override/)
+  assert.match(overridden, /Custom Soul Override/)
 
   assert.deepEqual(registered.sort(), [
     'channel_action',

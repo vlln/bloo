@@ -68,7 +68,7 @@ export function isSilentOutput(text) {
  */
 function legacyOrNewHome(dshHome) {
   const legacy = join(dshHome, 'whale-girl')
-  return existsSync(legacy) ? legacy : join(homedir(), 'WhaleGirl', 'home')
+  return existsSync(legacy) ? legacy : join(homedir(), '.whale-girl')
 }
 
 /** Her content home; host lifecycle and Agent-scope tools must agree on it. */
@@ -359,15 +359,8 @@ export function startLife(ctx, config) {
   }
 
   const ready = (async () => {
+    await mkdir(workspace, { recursive: true })
     await mkdir(memoryDir, { recursive: true })
-    await migrateNotes()
-    const pack = await syncPack({ packageRoot: PACKAGE_ROOT, workspace, log: (line) => ctx.logger?.info?.(line) })
-    await recordPack(pack)
-    const seeded = await seedWorkspace(workspace, pack.pack.seeds)
-    for (const name of seeded) {
-      sayPack(`补上缺的 ${name}`)
-      await appendMemory(dayKey(new Date()), `- 补上了缺的 ${name}`)
-    }
     await refreshRules()
     await stripProtocol()
   })()

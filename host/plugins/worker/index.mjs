@@ -49,7 +49,7 @@ export function defaultDataHome(config = {}) {
   if (process.env.WHALE_HOME) return canonicalPath(process.env.WHALE_HOME)
   const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
   const legacy = join(dshHome, 'whale-girl')
-  return canonicalPath(existsSync(legacy) ? legacy : join(homedir(), 'WhaleGirl', 'home'))
+  return canonicalPath(existsSync(legacy) ? legacy : join(homedir(), '.whale-girl'))
 }
 
 export const name = 'whale-worker'

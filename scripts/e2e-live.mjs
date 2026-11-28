@@ -139,7 +139,17 @@ async function main() {
     assert.equal(apprRes.status, 200)
     console.log('  ✔ /gateway/status, pet cue action & /gateway/approval/:id -> 200 OK')
 
-    // 5. Inspect host.log for zero errors and zero pending/inactive plugin warnings.
+    // 5. Verify installed preset-whale bundle includes persona-whale/agent, tool-web(fetch: true), skill-filesystem(includeDefaultRoots: true).
+    const patchPath = join(root, 'dsh', 'profiles', 'whale-day', 'node_modules', 'whale-girl-bot', 'cordis.patch.yml')
+    if (existsSync(patchPath)) {
+      const patchRaw = readFileSync(patchPath, 'utf8')
+      assert.match(patchRaw, /whale-girl-bot\/plugins\/persona-whale\/agent/, 'preset-whale must mount persona-whale/agent')
+      assert.match(patchRaw, /fetch:\s*true/, 'preset-whale tool-web must enable fetch: true')
+      assert.match(patchRaw, /includeDefaultRoots:\s*true/, 'preset-whale skill-filesystem must use includeDefaultRoots: true')
+      console.log('  ✔ installed cordis.patch.yml -> persona-whale/agent + tool-web(fetch) + skill-filesystem(defaultRoots)')
+    }
+
+    // 6. Inspect host.log for zero errors and zero pending/inactive plugin warnings.
     const hostLog = existsSync(join(root, 'host.log')) ? readFileSync(join(root, 'host.log'), 'utf8') : ''
     const badLines = hostLog.split('\n').filter((l) => /error|exception|did not activate|cannot access|must declare output|has been registered/i.test(l))
     assert.equal(badLines.length, 0, `host.log has errors/warnings:\n${badLines.join('\n')}`)
