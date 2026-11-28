@@ -296,7 +296,7 @@ export function createGoalService(options = {}) {
         : typeof schedule.list === 'function'
           ? await schedule.list()
           : []
-      const items = Array.isArray(catalog) ? catalog : (catalog?.tasks || catalog?.schedules || [])
+      const items = Array.isArray(catalog) ? catalog : (catalog?.items || catalog?.tasks || catalog?.schedules || [])
       const targetIds = goal_id ? new Set(goals.get(goal_id)?.schedule_ids || []) : null
       const out = []
       for (const item of items) {
@@ -331,7 +331,7 @@ export function createGoalService(options = {}) {
         title: detail.title,
         rrule: detail.rrule,
         prompt: detail.prompt,
-        active: detail.active ?? true,
+        active: detail.active ?? (detail.status ? detail.status === 'active' : true),
         next_run_at: detail.nextRunAt ?? detail.next_run_at ?? null,
         deliveries: detail.deliveries ?? detail.deliveryHistory?.records ?? [],
         updatedAt: detail.updatedAt,

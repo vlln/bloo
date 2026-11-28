@@ -145,6 +145,50 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   })
   assert.equal(apprRes.status, 200)
 
+  // 5.5 Verify single-exit zero-echo SSE routing & approval_request SSE broadcast.
+  const webAc = new AbortController()
+  const petAc = new AbortController()
+  const webFrames = []
+  const petFrames = []
+  const pump = async (url, ac, out) => {
+    try {
+      const r = await fetch(url, { signal: ac.signal, headers: gHeaders })
+      const reader = r.body.getReader()
+      const dec = new TextDecoder()
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        out.push(dec.decode(value))
+      }
+    } catch {}
+  }
+  const pWeb = pump(`${gw.origin}/gateway/stream?channelId=web`, webAc, webFrames)
+  const pPet = pump(`${gw.origin}/gateway/stream?channelId=desktop%3Apet`, petAc, petFrames)
+  await new Promise((r) => setTimeout(r, 250))
+
+  // Publish an outbound message targeted exclusively to 'web' (desktop) -> pet SSE must NEVER receive it.
+  await fetch(`${gw.origin}/gateway/outbound`, {
+    method: 'POST',
+    headers: { ...gHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ targetChannelId: 'web', text: 'SINGLE-EXIT-DESKTOP-ONLY' }),
+  })
+  // Broadcast an approval_request -> desktop SSE must receive it.
+  await fetch(`${gw.origin}/gateway/approval/present`, {
+    method: 'POST',
+    headers: { ...gHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'e2e-appr-99', tool: 'bash', summary: 'Run rm check' }),
+  })
+  await new Promise((r) => setTimeout(r, 300))
+  webAc.abort()
+  petAc.abort()
+  await Promise.all([pWeb, pPet])
+
+  const webText = webFrames.join('')
+  const petText = petFrames.join('')
+  assert.match(webText, /SINGLE-EXIT-DESKTOP-ONLY/, 'desktop SSE must receive web-targeted outbound')
+  assert.doesNotMatch(petText, /SINGLE-EXIT-DESKTOP-ONLY/, 'pet SSE must NOT echo web-targeted outbound')
+  assert.match(webText, /event: approval_request[\s\S]*e2e-appr-99/, 'desktop SSE must receive approval_request card')
+
   // 6. host.log has zero errors and zero pending/inactive plugin warnings.
   const hostLog = existsSync(join(root, 'host.log')) ? readFileSync(join(root, 'host.log'), 'utf8') : ''
   const badLines = hostLog.split('\n').filter((l) => /error|exception|did not activate|cannot access|must declare output|has been registered/i.test(l))

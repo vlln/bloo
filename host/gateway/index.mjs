@@ -1279,6 +1279,10 @@ export function createGateway(options = {}) {
                 writeEvent('body_interaction', ev.interaction)
               } else if (ev.type === 'surface_focus') {
                 writeEvent('surface_focus', { target: ev.target, taskId: ev.taskId, source: ev.source })
+              } else if (ev.type === 'approval_request') {
+                writeEvent('approval_request', { id: ev.id, tool: ev.tool, summary: ev.summary, reason: ev.reason, createdAt: ev.createdAt })
+              } else if (ev.type === 'approval_resolved') {
+                writeEvent('approval_resolved', { id: ev.id, decision: ev.decision })
               }
             })
             const keepalive = setInterval(() => {
