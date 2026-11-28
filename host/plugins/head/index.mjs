@@ -12,7 +12,7 @@ const MAX_CHAIN = 100
 
 function defaultHeadPath(config = {}) {
   if (config.headPath) return config.headPath
-  const dshHome = config.dshHome || process.env.DSH_HOME || process.env.WHALE_HOME || join(homedir(), '.whale-girl')
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
   return join(dshHome, 'head.json')
 }
 

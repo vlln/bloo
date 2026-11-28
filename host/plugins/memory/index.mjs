@@ -13,7 +13,7 @@ export const HOT_CACHE_LINE_LIMIT = 300
 
 function defaultMemoryRoot(config = {}) {
   if (config.rootDir) return resolve(config.rootDir)
-  const dshHome = config.dshHome || process.env.DSH_HOME || process.env.WHALE_HOME || join(homedir(), '.whale-girl')
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
   return resolve(join(dshHome, 'memory'))
 }
 

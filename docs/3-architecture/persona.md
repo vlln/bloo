@@ -28,11 +28,10 @@
 > - **`AGENTS.md`**：继续由 `dsh-agent-instructions` 原生读取工作区目录，仅留作用户自己的工作区随记。
 > - **`USER.md`**：不再单独维护，关于用户的稳定偏好与事实统一归口至 [memory.md](memory.md) 的 `MEMORY.md`（`## 核心偏好与稳定事实`）。
 
-### 2.2 存储路径约定（与官方 `~/.dsh` 隔离）
+### 2.2 存储路径约定（插件只认标准 `DSH_HOME`，启动层隔离官方 `~/.dsh`）
 
-- **`<WHALE_HOME>`**（默认 `~/.whale-girl/`）：与 `dsh` 引擎无关的用户内容家，统一存放用户可见数据（`persona/`、`memory/`、`goals/`、`workspace/`）及运行期发现文件。
-- **`<DSH_HOME>`**：隔离于官方 `~/.dsh` 的 `dsh` 运行目录，存放 profile、模型凭证与底层 session。
-- **插件默认与覆盖规则**：`plugins/persona`（以及 `plugins/memory`、`plugins/goal`）作为通用 Cordis 插件，默认可按配置传入目录；在 `whale-girl-bot` 的默认部署中，统一指向 `<WHALE_HOME>/`（例如 `<WHALE_HOME>/persona/IDENTITY.md` 与 `SOUL.md`），实现与官方 `~/.dsh` 彻底隔离。
+- **插件层零耦合**：`plugins/persona` 与 `plugins/head`、`plugins/goal`、`plugins/memory` 一样，只读取标准 `DSH_HOME` 环境变量（目录为 `<DSH_HOME>/persona/IDENTITY.md` 与 `SOUL.md`，不关心 `WHALE_HOME` 或 `~/.dsh` 的具体位置）。
+- **启动层隔离**：`whale-girl-bot` 运行时将 `DSH_HOME` 设为 `<WHALE_HOME>`（默认 `~/.whale-girl/`），从而让所有 `dsh` 插件与 profile、session 天然隔离于官方 `~/.dsh`。
 
 ---
 

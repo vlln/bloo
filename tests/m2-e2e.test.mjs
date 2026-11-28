@@ -332,7 +332,7 @@ test('M2 E2E: real preset-whale agent plugins mount the exact 16-tool M2 surface
   mainAgent.apply(mockCtx, { dataDir: dir })
   goalAgent.apply(mockCtx)
   headAgent.apply(mockCtx)
-  personaAgent.apply(mockCtx, { whaleHome: dir })
+  personaAgent.apply(mockCtx, { dshHome: dir })
 
   assert.equal(sections.length, 1)
   assert.match(sections[0].text, /## IDENTITY/)
@@ -344,7 +344,7 @@ test('M2 E2E: real preset-whale agent plugins mount the exact 16-tool M2 surface
   fs.mkdirSync(join(dir, 'persona'), { recursive: true })
   fs.writeFileSync(join(dir, 'persona', 'IDENTITY.md'), 'Custom Identity Override', 'utf8')
   fs.writeFileSync(join(dir, 'persona', 'SOUL.md'), 'Custom Soul Override', 'utf8')
-  const overridden = personaAgent.loadPersonaText({ whaleHome: dir })
+  const overridden = personaAgent.loadPersonaText({ dshHome: dir })
   assert.match(overridden, /Custom Identity Override/)
   assert.match(overridden, /Custom Soul Override/)
 

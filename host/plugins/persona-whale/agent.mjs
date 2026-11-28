@@ -34,19 +34,16 @@ function readFirstExisting(paths) {
 }
 
 export function loadPersonaText(config = {}) {
-  const whaleHome = config.whaleHome || process.env.WHALE_HOME || join(homedir(), '.whale-girl')
-  const personaDir = config.personaDir || join(whaleHome, 'persona')
-  const workspaceDir = join(whaleHome, 'workspace')
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
+  const personaDir = config.personaDir || join(dshHome, 'persona')
 
   const identity = readFirstExisting([
     join(personaDir, 'IDENTITY.md'),
-    join(workspaceDir, 'IDENTITY.md'),
     join(PACKAGE_ROOT, 'personas', 'characters', 'whale-girl', 'CHARACTER.md'),
   ])
 
   const soul = readFirstExisting([
     join(personaDir, 'SOUL.md'),
-    join(workspaceDir, 'SOUL.md'),
     join(PACKAGE_ROOT, 'personas', 'voices', 'childlike', 'VOICE.md'),
   ])
 

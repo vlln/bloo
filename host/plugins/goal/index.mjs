@@ -11,7 +11,7 @@ export const name = 'whale-goal'
 
 function defaultGoalsPath(config = {}) {
   if (config.storePath) return config.storePath
-  const dshHome = config.dshHome || process.env.DSH_HOME || process.env.WHALE_HOME || join(homedir(), '.whale-girl')
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
   return join(dshHome, 'goals', 'goals.json')
 }
 
