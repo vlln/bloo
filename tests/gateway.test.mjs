@@ -492,7 +492,7 @@ test('gateway/* and plugins/* maintain strict architectural boundaries and subpa
     import('whale-girl-bot/gateway/adapters/client-web'),
     import('whale-girl-bot/gateway/adapters/channel-im'),
     import('whale-girl-bot/plugins/memory'),
-    import('whale-girl-bot/plugins/memory/agent'),
+    import('whale-girl-bot/plugins/memory/cqrs'),
     import('whale-girl-bot/plugins/memory-workspace'),
     import('whale-girl-bot/plugins/persona-whale'),
     import('whale-girl-bot/plugins/persistent-agent'),
@@ -504,7 +504,7 @@ test('gateway/* and plugins/* maintain strict architectural boundaries and subpa
   assert.equal(typeof mods[4].createWebClientAdapter, 'function')
   assert.equal(typeof mods[5].createImChannelAdapter, 'function')
   assert.equal(mods[6].name, 'whale-memory')
-  assert.equal(mods[7].name, 'whale-memory-agent')
+  assert.equal(mods[7].name, 'whale-memory-cqrs')
   assert.equal(mods[8].name, 'whale-memory-workspace')
   assert.equal(mods[9].name, 'whale-persona-whale')
   assert.equal(mods[10].name, 'whale-persistent-agent')

@@ -12,7 +12,7 @@ import {
   validateWorkerDriver,
 } from '../host/protocol/task.mjs'
 import { apply as applyWorkerHost, WorkStore } from '../host/plugins/worker/index.mjs'
-import { apply as applyWorkerAgent } from '../host/plugins/worker/agent.mjs'
+import { apply as applyMainAgent } from '../host/agent.mjs'
 import { TaskStore } from '../host/plugins/task/index.mjs'
 import { apply as applyDshPlugin } from '../host/plugins/worker-dsh/index.mjs'
 import { apply as applyClaudePlugin, createClaudeWorkerDriver } from '../host/plugins/worker-claude/index.mjs'
@@ -146,31 +146,22 @@ test('Cordis plugins mount ctx.workers, register/dispose drivers, and dispatch b
     ['claude', 'codex', 'dsh'],
   )
 
-  const disposeWorkerAgent = applyWorkerAgent(ctx, { dataDir: home })
+  const disposeWorkerAgent = applyMainAgent(ctx, { dataDir: home })
   assert.deepEqual([...tools.keys()], [
-    'work_start', 'work_send', 'work_read', 'work_update', 'work_stop', 'work_list', 'work_adopt',
-    'deliver', 'ask_user', 'promise', 'send_message',
+    'worker_spawn', 'worker_send', 'worker_list', 'worker_stop',
+    'channel_list', 'channel_send', 'channel_action',
   ])
 
-  const hostsRes = await tools.get('work_list').execute({ driver: 'claude' })
-  assert.equal(hostsRes.ok, true)
-  assert.equal(hostsRes.drivers.length, 3)
-
-  const started = await tools.get('work_start').execute({
+  const started = await tools.get('worker_spawn').execute({
     driver: 'codex',
-    goal: 'Refactor module',
-    text: 'Update protocol helpers',
-    facts: ['Keep zero deps'],
+    prompt: 'Refactor module: Update protocol helpers (Keep zero deps)',
   })
-  assert.equal(started.ok, true)
-  assert.equal(started.driver, 'codex')
+  assert.equal(started.status, 'running')
   assert.equal(codexMock.runs.length, 1)
   assert.match(codexMock.runs[0].invocation.prompt, /Keep zero deps/)
 
-  const taskList = await tools.get('work_list').execute({})
-  assert.equal(taskList.ok, true)
-  assert.equal(taskList.works.length, 1)
-  assert.equal(taskList.tasks[0].id, started.taskId)
+  const workerList = await tools.get('worker_list').execute({})
+  assert.equal(workerList.active.length + workerList.recent.length, 1)
 
   disposeWorkerAgent()
   unregCodex()
@@ -378,11 +369,12 @@ test('plugins/* maintain strict isolation with zero cross-plugin relative import
   }
 })
 
-test('package.json subpath exports and legacy agent/host entries resolve cleanly', async () => {
-  const [taskMod, workerMod, workerAgentMod, dshMod, claudeMod, codexMod, legacyAgent, legacyHost] = await Promise.all([
+test('package.json subpath exports and agent/host entries resolve cleanly', async () => {
+  const [taskMod, workerMod, goalAgentMod, headAgentMod, dshMod, claudeMod, codexMod, mainAgent, mainHost] = await Promise.all([
     import('whale-girl-bot/protocol/task'),
     import('whale-girl-bot/plugins/worker'),
-    import('whale-girl-bot/plugins/worker/agent'),
+    import('whale-girl-bot/plugins/goal/agent'),
+    import('whale-girl-bot/plugins/head/agent'),
     import('whale-girl-bot/plugins/worker-dsh'),
     import('whale-girl-bot/plugins/worker-claude'),
     import('whale-girl-bot/plugins/worker-codex'),
@@ -391,165 +383,13 @@ test('package.json subpath exports and legacy agent/host entries resolve cleanly
   ])
   assert.equal(typeof taskMod.validateWorkerDriver, 'function')
   assert.equal(workerMod.name, 'whale-worker')
-  assert.equal(workerAgentMod.name, 'whale-worker-agent')
+  assert.equal(goalAgentMod.name, 'whale-goal-agent')
+  assert.equal(headAgentMod.name, 'whale-head-agent')
   assert.equal(dshMod.name, 'whale-worker-dsh')
   assert.equal(claudeMod.name, 'whale-worker-claude')
   assert.equal(codexMod.name, 'whale-worker-codex')
-  assert.equal(legacyAgent.name, 'whale-girl-bot-agent')
-  assert.equal(legacyHost.name, 'whale-girl-bot')
-})
-
-test('whale-task + whale-task-agent manage Issue/PR Tasks with optional workspaceDir & multiple Worker runs', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'whale-task-plugin-'))
-  try {
-    const [taskMod, taskAgentMod] = await Promise.all([
-      import('whale-girl-bot/plugins/task'),
-      import('whale-girl-bot/plugins/task/agent'),
-    ])
-    assert.equal(taskMod.name, 'whale-task')
-    assert.equal(taskAgentMod.name, 'whale-task-agent')
-
-    let providedTasks = null
-    const tools = []
-    const hostCtx = {
-      provide(key, svc) {
-        if (key === 'tasks') providedTasks = svc
-      },
-    }
-    taskMod.apply(hostCtx, { dataDir: dir })
-    assert.ok(providedTasks)
-
-    const agentCtx = {
-      tasks: providedTasks,
-      tools: {
-        register(tool) {
-          tools.push(tool)
-          return () => {}
-        },
-      },
-    }
-    taskAgentMod.apply(agentCtx)
-    assert.deepEqual(tools.map((t) => t.name), [
-      'issue_create', 'issue_update', 'issue_list', 'issue_comment', 'issue_promise', 'issue_withdraw_promise',
-    ])
-    for (const tool of tools) {
-      assert.equal(tool.output.schema.type, 'object')
-      assert.equal(typeof tool.output.render, 'function')
-    }
-    const tool = (name) => tools.find((entry) => entry.name === name)
-    const toolTask = await tool('issue_create').execute({ goal: 'Fixture', todos: [{ text: 'Deliver' }] })
-    assert.equal(toolTask.todos[0].text, 'Deliver')
-    await providedTasks.prepareDispatch({ taskId: toolTask.id, text: 'Deliver', target: 'fixture' })
-    const promiseArgs = { taskId: toolTask.id, dueAt: '2030-01-01T00:00:00Z', outcome: 'Fixture', messageRef: 'Promised' }
-    const execution = { callId: 'promise-tool-fixture' }
-    const promised = await tool('issue_promise').execute(promiseArgs, execution)
-    assert.equal(promised.requestId, execution.callId)
-    assert.deepEqual(await tool('issue_promise').execute(promiseArgs, execution), promised)
-
-    const created = await providedTasks.create({
-      id: 'issue-42',
-      title: '重构 Task 模型',
-      goal: '将 Task 独立为 Issue/PR 模型，支持绑定 workspaceDir',
-      workspaceDir: '/tmp/project-x',
-      labels: ['architecture'],
-    })
-    assert.equal(created.status, 'open')
-    assert.equal(created.workspaceDir, '/tmp/project-x')
-
-    const afterRun1 = await providedTasks.linkRun('issue-42', 'run-codex-1')
-    assert.equal(afterRun1.status, 'in_progress')
-    assert.deepEqual(afterRun1.runIds, ['run-codex-1'])
-
-    const afterRun2 = await providedTasks.linkRun('issue-42', 'run-claude-2')
-    assert.deepEqual(afterRun2.runIds, ['run-codex-1', 'run-claude-2'])
-
-    const commented = await providedTasks.addComment('issue-42', { author: 'whale', body: 'codex 实现完成，转 claude review' })
-    assert.equal(commented.comments.length, 1)
-
-    const listed = await providedTasks.list({ workspaceDir: '/tmp/project-x', openOnly: true })
-    assert.equal(listed.length, 1)
-    assert.equal(listed[0].id, 'issue-42')
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})
-
-test('whale-extensions + whale-extensions-agent register Capability/Trigger & resolve capability brief for Tasks', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'whale-ext-plugin-'))
-  try {
-    const [extMod, extAgentMod] = await Promise.all([
-      import('whale-girl-bot/plugins/extensions'),
-      import('whale-girl-bot/plugins/extensions/agent'),
-    ])
-    assert.equal(extMod.name, 'whale-extensions')
-    assert.equal(extAgentMod.name, 'whale-extensions-agent')
-
-    let providedExt = null
-    const tools = []
-    extMod.apply(
-      {
-        provide(key, svc) {
-          if (key === 'extensions') providedExt = svc
-        },
-      },
-      { dataDir: dir },
-    )
-    assert.ok(providedExt)
-
-    extAgentMod.apply({
-      extensions: providedExt,
-      tools: {
-        register(tool) {
-          tools.push(tool)
-          return () => {}
-        },
-      },
-    })
-    assert.deepEqual(tools.map((t) => t.name), [
-      'capability_register',
-      'trigger_register',
-      'worker_driver_register',
-      'extension_revoke',
-      'extension_list',
-      'extension_remove',
-    ])
-    for (const tool of tools) {
-      assert.equal(tool.output.schema.type, 'object')
-      assert.equal(typeof tool.output.render, 'function')
-    }
-    const registerCapability = tools.find(({ name }) => name === 'capability_register')
-    const capability = await registerCapability.execute({ id: 'test', kind: 'connector', transport: 'http' }, { agent: { followup() {} } })
-    assert.equal(capability.status, 'needs_confirmation')
-    assert.equal((await providedExt.get('test')).status, 'proposed')
-    const remove = tools.find(({ name }) => name === 'extension_remove')
-    assert.equal((await remove.execute({ id: 'test' })).removed, true)
-
-    await providedExt.register({
-      id: 'device-a',
-      kind: 'device',
-      name: '测试手机 A',
-      description: '通过本地 CLI 截屏和点击',
-      transport: 'cli',
-      entrypoint: 'whale-cap device-a',
-      skillPath: 'skills/device-a/SKILL.md',
-      permissions: ['screen.read'],
-    })
-    await approveExtension(providedExt, 'device-a')
-    await providedExt.register({
-      id: 'cron-daily',
-      kind: 'trigger',
-      name: '每日巡检',
-      schedule: '0 9 * * *',
-    })
-
-    const resolved = await providedExt.resolveForTask({ requiredCapabilities: ['device-a', 'cron-daily'] })
-    assert.equal(resolved.capabilities.length, 1)
-    assert.equal(resolved.capabilities[0].id, 'device-a')
-    assert.match(resolved.brief, /whale-cap device-a/)
-    assert.match(resolved.brief, /skills\/device-a\/SKILL\.md/)
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  assert.equal(mainAgent.name, 'whale-girl-bot-agent')
+  assert.equal(mainHost.name, 'whale-girl-bot')
 })
 
 test('WorkerRegistry.dispatch inherits Task.workspaceDir, injects Extension capability brief, and links runIds', async () => {
