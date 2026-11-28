@@ -305,7 +305,7 @@ test('M2 E2E: real preset-whale agent plugins mount the exact 16-tool M2 surface
   const goals = createGoalService({ storePath: join(dir, 'goals.json'), schedule: createMockScheduleService() })
   const head = createHeadService({ headPath: join(dir, 'head.json') })
   const mockCtx = {
-    goals,
+    whaleGoals: goals,
     head,
     workers: {
       store: { list: async () => [] },

@@ -3,11 +3,11 @@
 import { goalToolSpecs } from './index.mjs'
 
 export const name = 'whale-goal-agent'
-export const inject = ['tools', 'goals']
+export const inject = ['tools', 'whaleGoals']
 
 export function apply(ctx, config = {}) {
   const role = config?.role === 'worker' ? 'worker' : 'hyperagent'
-  const specs = goalToolSpecs(ctx.goals, { role })
+  const specs = goalToolSpecs(ctx.whaleGoals, { role })
   const disposers = specs.map((spec) => ctx.tools.register(spec))
   const dispose = () => {
     for (const fn of disposers) {

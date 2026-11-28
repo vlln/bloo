@@ -8,7 +8,7 @@ import { convergedWorkerToolSpecs } from './plugins/worker/v2-tools.mjs'
 import { channelToolSpecs } from './gateway/channel-tools.mjs'
 
 export const name = 'whale-girl-bot-agent'
-export const inject = { required: ['tools'], optional: ['workers', 'gateway'] }
+export const inject = ['tools']
 
 function createWorkerRuntimeAdapter(registry) {
   return {
@@ -43,7 +43,7 @@ function createWorkerRuntimeAdapter(registry) {
 }
 
 function createGatewayFallbackAdapter(ctx) {
-  const gw = ctx.gateway ?? globalThis.__whaleGirlGateway ?? null
+  const gw = (typeof ctx.get === 'function' ? ctx.get('gateway') : ctx.gateway) ?? globalThis.__whaleGirlGateway ?? null
   return {
     async listChannelStates() {
       if (typeof gw?.listChannelStates === 'function') return gw.listChannelStates()
@@ -63,7 +63,8 @@ function createGatewayFallbackAdapter(ctx) {
 export function apply(ctx, config = {}) {
   const home = defaultDataHome(config)
   const store = globalThis.__whaleGirlLife?.workStore ?? workStoreFor(home)
-  const registry = ctx.workers ?? workerRegistryFor(home, store)
+  const workersSvc = typeof ctx.get === 'function' ? ctx.get('workers') : ctx.workers
+  const registry = workersSvc ?? workerRegistryFor(home, store)
 
   const specs = [
     ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(registry)),

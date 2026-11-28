@@ -8,7 +8,6 @@ import { dirname, join } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 
 export const name = 'whale-goal'
-export const inject = { optional: ['schedule', 'head'] }
 
 function defaultGoalsPath(config = {}) {
   if (config.storePath) return config.storePath
@@ -555,17 +554,36 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
 }
 
 export function apply(ctx, config = {}) {
+  let scheduleSvc = typeof ctx.get === 'function' ? ctx.get('schedule') : ctx.schedule
+  let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  const scheduleProxy = {
+    create: (...args) => scheduleSvc?.create(...args),
+    catalog: (...args) => (scheduleSvc?.catalog ? scheduleSvc.catalog(...args) : []),
+    list: (...args) => (scheduleSvc?.list ? scheduleSvc.list(...args) : []),
+    view: (...args) => scheduleSvc?.view(...args),
+    edit: (...args) => scheduleSvc?.edit(...args),
+  }
   const service = createGoalService({
     ...config,
-    schedule: ctx.schedule,
-    head: ctx.head,
+    schedule: scheduleProxy,
+    getTargetSessionId: () => headSvc?.currentSessionId || null,
   })
-  if (typeof ctx.provide === 'function') ctx.provide('goals', service)
-  else ctx.goals = service
+  if (typeof ctx.provide === 'function') ctx.provide('whaleGoals', service)
+  else ctx.whaleGoals = service
 
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['schedule'], (scoped) => {
+      scheduleSvc = scoped.schedule
+      void service.reconcileSchedules().catch(() => {})
+      return () => { scheduleSvc = null }
+    })
+    ctx.inject(['head'], (scoped) => {
+      headSvc = scoped.head
+      return () => { headSvc = null }
+    })
+  }
   ctx.on?.('head/rotated', async ({ nextSessionId } = {}) => {
     if (nextSessionId) await service.rebindSession(nextSessionId)
   })
-  void service.reconcileSchedules().catch(() => {})
   return service
 }

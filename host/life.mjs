@@ -1269,6 +1269,8 @@ export function startLife(ctx, config) {
   let injectedWorkers = null
   let injectedTasks = null
   let injectedMemory = null
+  let injectedMemoryCqrs = null
+  let injectedGoals = null
   let injectedExtensions = null
   let injectedPersistentAgent = null
   let injectedTriggers = null
@@ -1312,6 +1314,14 @@ export function startLife(ctx, config) {
       injectedMemory = scoped.memory
       bindConfirmationHistory(scoped.memory, confirmationHistoryPath)
       return () => { injectedMemory = null }
+    })
+    ctx.inject(['memoryCqrs'], (scoped) => {
+      injectedMemoryCqrs = scoped.memoryCqrs
+      return () => { injectedMemoryCqrs = null }
+    })
+    ctx.inject(['whaleGoals'], (scoped) => {
+      injectedGoals = scoped.whaleGoals
+      return () => { injectedGoals = null }
     })
     ctx.inject(['workers'], (scoped) => {
       injectedWorkers = scoped.workers
@@ -1389,7 +1399,7 @@ export function startLife(ctx, config) {
         return
       }
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, extensions: null, memory: injectedMemory, memoryCqrs: ctx.memoryCqrs, goals: ctx.goals, doing: doingNow, usages: null, readBody: readJsonBody,
+        tasks: injectedTasks, workers: injectedWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, doing: doingNow, usages: null, readBody: readJsonBody,
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.

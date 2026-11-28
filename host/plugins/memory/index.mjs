@@ -216,12 +216,19 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.provide === 'function') ctx.provide('memoryCqrs', service)
   else ctx.memoryCqrs = service
 
-  if (ctx.routines) {
-    const dispose = registerMemoryRoutines(ctx.routines, service, config)
+  const bindRoutines = (routines) => {
+    if (!routines) return
+    const dispose = registerMemoryRoutines(routines, service, config)
     ctx.on?.('dispose', dispose)
     ctx.on?.('head/rotated', ({ prevSessionId } = {}) => {
-      if (prevSessionId) void ctx.routines.trigger('memory:capture', { sessionId: prevSessionId }, 'head/rotated')
+      if (prevSessionId) void routines.trigger('memory:capture', { sessionId: prevSessionId }, 'head/rotated')
     })
+    return dispose
+  }
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['routines'], (scoped) => bindRoutines(scoped.routines))
+  } else if (ctx.routines) {
+    bindRoutines(ctx.routines)
   }
   return service
 }

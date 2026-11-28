@@ -38,25 +38,25 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
     res.end(JSON.stringify(body))
     return true
   }
-  if (memoryCqrsPath) {
-    if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
-    return reply(200, {
-      ok: true,
-      hot: memoryCqrs.readHotCache(),
-      notes: memoryCqrs.listNotes(14),
-      topics: memoryCqrs.listTopics(),
-    })
-  }
-  if (goalsPath) {
-    if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
-    const status = url.searchParams.get('status') || 'all'
-    return reply(200, { ok: true, ...goals.list({ status }) })
-  }
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !goalsPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
+    if (memoryCqrsPath) {
+      if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
+      return reply(200, {
+        ok: true,
+        hot: memoryCqrs.readHotCache(),
+        notes: memoryCqrs.listNotes(14),
+        topics: memoryCqrs.listTopics(),
+      })
+    }
+    if (goalsPath) {
+      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
+      const status = url.searchParams.get('status') || 'all'
+      return reply(200, { ok: true, ...goals.list({ status }) })
+    }
     if (activity) {
       const taskId = url.searchParams.get('taskId')
       const runId = url.searchParams.get('runId')
