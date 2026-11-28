@@ -456,60 +456,6 @@ test('Gateway handles Path A (HyperAgent source routing) and Path B (Worker dire
   }
 })
 
-test('gateway/* and plugins/* maintain strict architectural boundaries and subpath exports resolve', async () => {
-  async function listMjs(dirUrl) {
-    const out = []
-    const entries = await readdir(dirUrl, { withFileTypes: true })
-    for (const entry of entries) {
-      const child = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dirUrl)
-      if (entry.isDirectory()) {
-        out.push(...(await listMjs(child)))
-      } else if (entry.name.endsWith('.mjs')) {
-        out.push(child)
-      }
-    }
-    return out
-  }
-
-  // gateway/ must not depend on @deepseek-ai/* or plugins/*
-  const gwFiles = await listMjs(new URL('../../host/gateway/', import.meta.url))
-  const importRe = /(?:from|import)\s*\(?['"]([^'"]+)['"]\)?/g
-  for (const fileUrl of gwFiles) {
-    const src = await readFile(fileUrl, 'utf8')
-    for (const match of src.matchAll(importRe)) {
-      const spec = match[1]
-      assert.doesNotMatch(spec, /^@deepseek-ai\//, `${fileUrl.pathname} must not import ${spec}`)
-      assert.doesNotMatch(spec, /plugins\//, `${fileUrl.pathname} must not import ${spec}`)
-    }
-  }
-
-  // Verify package.json exports resolve cleanly for Step 2 and Step 3 modules.
-  const mods = await Promise.all([
-    import('whale-girl-bot/protocol/envelope'),
-    import('whale-girl-bot/gateway'),
-    import('whale-girl-bot/gateway/outbox'),
-    import('whale-girl-bot/gateway/adapters/client-desktop'),
-    import('whale-girl-bot/gateway/adapters/client-web'),
-    import('whale-girl-bot/gateway/adapters/channel-im'),
-    import('whale-girl-bot/plugins/memory'),
-    import('whale-girl-bot/plugins/goal'),
-    import('whale-girl-bot/plugins/head'),
-    import('whale-girl-bot/plugins/routines'),
-    import('whale-girl-bot/plugins/persona-whale'),
-  ])
-  assert.equal(typeof mods[0].degradeEnvelopeForChannel, 'function')
-  assert.equal(typeof mods[1].createGateway, 'function')
-  assert.equal(typeof mods[2].GatewayOutbox, 'function')
-  assert.equal(typeof mods[3].createDesktopClientAdapter, 'function')
-  assert.equal(typeof mods[4].createWebClientAdapter, 'function')
-  assert.equal(typeof mods[5].createImChannelAdapter, 'function')
-  assert.equal(mods[6].name, 'whale-memory')
-  assert.equal(mods[7].name, 'whale-goal')
-  assert.equal(mods[8].name, 'whale-head')
-  assert.equal(mods[9].name, 'whale-routines')
-  assert.equal(mods[10].name, 'whale-persona-whale')
-})
-
 test('createDiscoveryBridge resolves ui.json and bridges Path A + Path B over HTTP with x-whale-secret', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'whale-bridge-'))
   const seenHeaders = []

@@ -31,10 +31,6 @@
       name: whale-girl-bot/plugins/worker
     - id: whale-worker-dsh
       name: whale-girl-bot/plugins/worker-dsh
-    - id: whale-worker-claude
-      name: whale-girl-bot/plugins/worker-claude
-    - id: whale-worker-codex
-      name: whale-girl-bot/plugins/worker-codex
     - id: whale-girl-bot
       name: whale-girl-bot
 
