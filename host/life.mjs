@@ -1827,15 +1827,21 @@ export function startLife(ctx, config) {
           await ensureSession(room)
         }
         const steering = roomRunning.value === true
-        await ctx.sessionController.prompt(
-          {
-            sessionId: activeSessionId,
-            requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
-            mode: steering ? 'steer' : 'queue',
-            content: talkContent(text, images.parts),
-          },
-          new AbortController().signal,
-        )
+        try {
+          await ctx.sessionController.prompt(
+            {
+              sessionId: activeSessionId,
+              requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
+              mode: steering ? 'steer' : 'queue',
+              content: talkContent(text, images.parts),
+            },
+            new AbortController().signal,
+          )
+        } catch (err) {
+          res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err) }))
+          return
+        }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({ ok: true, accepted: true, steered: steering }))
         return

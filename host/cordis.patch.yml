@@ -19,8 +19,6 @@
       name: whale-girl-bot/plugins/goal
     - id: whale-memory
       name: whale-girl-bot/plugins/memory
-    - id: whale-memory-workspace
-      name: whale-girl-bot/plugins/memory-workspace
     - id: whale-persona-whale
       name: whale-girl-bot/plugins/persona-whale
     - id: whale-task

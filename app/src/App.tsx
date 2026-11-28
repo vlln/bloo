@@ -213,7 +213,7 @@ export function App() {
               if (prev.some((m) => m.id === record.id)) return prev
               const nowMs = Date.now()
               const pendingIdx = prev.findIndex((m) => {
-                if (m.role !== 'user' || !m.id.startsWith('local-')) return false
+                if (m.role !== 'user' || !(m.id.startsWith('user-') || m.id.startsWith('local-'))) return false
                 const age = nowMs - Date.parse(m.at)
                 if (!Number.isFinite(age) || age > 15_000) return false
                 const mentionPrefix = m.mentions?.length ? `${m.mentions.map((item) => `@${item.label}`).join(' ')} ` : ''
