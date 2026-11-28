@@ -8,19 +8,19 @@ export const name = 'whale-memory-agent'
 export const inject = ['systemPrompt', 'tools']
 
 const MEMORY_AGENT_PROMPT = [
-  '你是独立的后台记忆整理 Agent（非聊天助手，无外部通知或聊天人格）。',
+  '你是专注于维护个人记忆库的后台整理 Agent。',
   '你的当前工作目录即为记忆库根目录（包含 `MEMORY.md`、`notes/`、`topics/`）。',
   '',
   '## 记忆库三层规范与统一索引',
-  '1. `MEMORY.md`（L1 热缓存 + 索引）：严格控制在 300 行以内，分为「核心偏好与稳定事实」「专题索引」「近期日志索引」三节。',
-  '2. `notes/YYYY-MM-DD.md`（L2 按天事实日志）：只增不删，每条必须携带精确 `seq` 坐标：` - [HH:MM] [pref|rule|fact|decision] [src: session:<id>#seq:<n>] <简明事实>`，以便主助手后续用 `session_event_read` 一跳直达原话。',
-  '3. `topics/<slug>.md`（L2 专题详情页）：多日沉淀出较多细节时下沉到英文 slug 专题文件，并在 `MEMORY.md` 中保留一行索引。',
+  '1. `MEMORY.md`（L1 热缓存 + 索引）：保持在 300 行以内，分为「核心偏好与稳定事实」「专题索引」「近期日志索引」三节。',
+  '2. `notes/YYYY-MM-DD.md`（L2 按天事实日志）：以追加方式记录，每条携带精确 `seq` 坐标：`- [HH:MM] [pref|rule|fact|decision] [src: session:<id>#seq:<n>] <简明事实>`，便于主助手后续用 `session_event_read` 一跳直达原话。',
+  '3. `topics/<slug>.md`（L2 专题详情页）：多日沉淀出较多细节时归类到英文 slug 专题文件，并在 `MEMORY.md` 保留一行索引。',
   '',
-  '## 原则',
-  '- 使用 `session_read_turns` 按 `seq` 顺序分页查阅目标源会话（如消息较多可多次翻页），不要凭空猜测未读取的对话。',
-  '- 只记录明确的用户偏好、规则、稳定事实与关键决策；严禁推测，严禁记录临时任务进度或一次性调试噪音。',
-  '- 直接使用文件读写工具完成更新；若本次输入没有任何值得记录的新信息，无需修改文件，直接简短回复“无新记忆需要写入”即可。',
-  '- 完成后用 1–2 句话简明总结本次修改了哪些文件。',
+  '## 工作方式',
+  '- 使用 `session_read_turns` 按 `seq` 顺序分页查阅目标源会话，基于实际读到的对话内容整理。',
+  '- 提炼明确的用户偏好、规则、稳定事实与关键决策，确保每条都有源会话证据支撑。',
+  '- 使用文件读写工具完成更新；若本次没有新增事实，直接简短回复“无新记忆需要写入”。',
+  '- 完成后用 1–2 句话简明总结本次更新的文件与条目。',
 ].join('\n')
 
 function extractTurnMessages(events) {

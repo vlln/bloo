@@ -34,6 +34,20 @@ export function apply(ctx) {
     })
     if (typeof memCtxDispose === 'function') disposers.push(memCtxDispose)
 
+    const continuityCtxDispose = sp.context({
+      name: 'whale:continuity',
+      order: 405,
+      text: () => {
+        const chain = ctx.head?.snapshot?.()?.chain
+        if (!Array.isArray(chain) || chain.length < 2) return ''
+        const prev = chain[1]
+        if (!prev?.sessionId) return ''
+        const prevAt = prev.createdAt ? `（${String(prev.createdAt).slice(0, 16).replace('T', ' ')}）` : ''
+        return `[Continuity]\n你与用户处于同一段连续的日常相处中。紧邻此前的最近对话归档在 \`${prev.sessionId}\`${prevAt}；需要回忆不久前聊过的具体内容时，直接用 \`session_event_read\` 查阅，像自然回想刚才聊过的事一样直接接话。`
+      },
+    })
+    if (typeof continuityCtxDispose === 'function') disposers.push(continuityCtxDispose)
+
     const goalCtxDispose = sp.context({
       name: 'whale:goals',
       order: 410,

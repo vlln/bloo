@@ -300,6 +300,7 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.sessionId === captureSess.sessionId), 'routines.ledger() must record capture sessionId')
   const assembledAfterCapture = JSON.stringify(await scopedSp.assemble({ scope: scopeKey }))
   assert.match(assembledAfterCapture, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in assembled context')
+  assert.match(assembledAfterCapture, /\[Continuity\][\s\S]*whale-head-1/, 'rotated HEAD must receive positive Continuity pointer to previous HEAD session')
 
   // Trigger memory:semantic -> creates independent whale-memory-semantic-* session under whale-memory preset.
   const semRes = await root.routines.trigger('memory:semantic', {}, 'test')
