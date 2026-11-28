@@ -47,6 +47,11 @@ export function emitWorkerCompleted(ctx, record) {
  * Builds the 4-action HyperAgent worker_* tool specs over a backend worker runtime.
  * - worker_send with empty/omitted message resumes an interrupted worker.
  */
+const DEFAULT_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+}
+
 export function convergedWorkerToolSpecs(runtime) {
   return [
     {
@@ -62,6 +67,7 @@ export function convergedWorkerToolSpecs(runtime) {
         required: ['prompt'],
         additionalProperties: false,
       },
+      output: DEFAULT_OUTPUT,
       async execute({ prompt, driver, workspace }) {
         const cleanPrompt = String(prompt || '').trim()
         if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
@@ -86,6 +92,7 @@ export function convergedWorkerToolSpecs(runtime) {
         required: ['worker_id'],
         additionalProperties: false,
       },
+      output: DEFAULT_OUTPUT,
       async execute({ worker_id, message = '', interrupt = false }) {
         const cleanMsg = String(message || '').trim()
         if (!cleanMsg && typeof runtime.resume === 'function') {
@@ -104,6 +111,7 @@ export function convergedWorkerToolSpecs(runtime) {
         properties: { limit: { type: 'integer', minimum: 1, maximum: 200 } },
         additionalProperties: false,
       },
+      output: DEFAULT_OUTPUT,
       async execute({ limit = 20 } = {}) {
         const all = (await runtime.list({ limit })).map(toWorkerSummary)
         return {
@@ -121,6 +129,7 @@ export function convergedWorkerToolSpecs(runtime) {
         required: ['worker_id'],
         additionalProperties: false,
       },
+      output: DEFAULT_OUTPUT,
       async execute({ worker_id }) {
         await runtime.stop({ worker_id })
         return { worker_id, status: 'interrupted' }

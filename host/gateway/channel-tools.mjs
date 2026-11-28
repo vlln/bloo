@@ -47,12 +47,18 @@ export function createInProcessAgentBridge({ sendInbound, onOutbound, resolveApp
   }
 }
 
+const DEFAULT_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+}
+
 export function channelToolSpecs(gateway) {
   return [
     {
       name: 'channel_list',
       description: 'List connected channels (e.g. desktop, pet, feishu), their online/focused state, and supported capabilities.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
+      output: DEFAULT_OUTPUT,
       async execute() {
         const items = await gateway.listChannelStates()
         return { channels: items }
@@ -72,6 +78,7 @@ export function channelToolSpecs(gateway) {
         required: ['channel_id', 'text'],
         additionalProperties: false,
       },
+      output: DEFAULT_OUTPUT,
       async execute({ channel_id, text, reply_to, attachments }) {
         const cleanText = String(text || '').trim()
         if (!cleanText) throw new Error('channel_send requires non-empty text')
@@ -96,6 +103,7 @@ export function channelToolSpecs(gateway) {
         required: ['channel_id', 'action'],
         additionalProperties: false,
       },
+      output: DEFAULT_OUTPUT,
       async execute({ channel_id, action, params = {} }) {
         return gateway.performChannelAction({
           channelId: normalizeChannelId(channel_id),

@@ -3,6 +3,11 @@
 
 export const NO_REPLY_TOOL_NAME = 'no_reply'
 
+const DEFAULT_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+}
+
 export function createSilenceTracker() {
   const silentTurns = new Set()
   return {
@@ -36,6 +41,7 @@ export function noReplyToolSpec(tracker) {
       properties: {},
       additionalProperties: false,
     },
+    output: DEFAULT_OUTPUT,
     async execute(_args, exec) {
       const turnId = exec?.turnId || exec?.agent?.session?.header?.id || exec?.agent?.id || 'default'
       tracker?.markSilent(turnId)

@@ -2,7 +2,7 @@
 import { createSilenceTracker, noReplyToolSpec } from './silence.mjs'
 
 export const name = 'whale-head-agent'
-export const inject = ['tools']
+export const inject = ['tools', 'head']
 
 export function apply(ctx) {
   const tracker = ctx.head?.silenceTracker ?? createSilenceTracker()

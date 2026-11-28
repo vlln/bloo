@@ -412,8 +412,14 @@ export function createGoalService(options = {}) {
   return service
 }
 
+const DEFAULT_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+}
+
 export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
-  const goalGet = {
+  const withOutput = (spec) => ({ ...spec, output: DEFAULT_OUTPUT })
+  const goalGet = withOutput({
     name: 'goal_get',
     description: 'Read a Goal with full timeline entries, linked local paths, child goals, and owned schedules.',
     parameters: {
@@ -423,12 +429,12 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
       additionalProperties: false,
     },
     execute: (args) => service.get(args),
-  }
+  })
 
   if (role === 'worker') {
     return [
       goalGet,
-      {
+      withOutput({
         name: 'goal_log',
         description: 'Append a worker progress entry to an existing Goal without changing its status or schedules.',
         parameters: {
@@ -442,7 +448,7 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
           additionalProperties: false,
         },
         execute: (args) => service.log(args),
-      },
+      }),
     ]
   }
 
@@ -550,7 +556,7 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
       },
       execute: (args) => service.scheduleEdit(args),
     },
-  ]
+  ].map(withOutput)
 }
 
 export function apply(ctx, config = {}) {
