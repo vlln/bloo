@@ -155,6 +155,7 @@ async function main() {
     const patchPath = join(root, 'dsh', 'profiles', 'whale-day', 'node_modules', 'whale-girl-bot', 'cordis.patch.yml')
     if (existsSync(patchPath)) {
       const patchRaw = readFileSync(patchPath, 'utf8')
+      assert.match(patchRaw, /default:\s*whale/, 'agent-preset-registry default must be whale')
       assert.match(patchRaw, /whale-girl-bot\/plugins\/persona-whale\/agent/, 'preset-whale must mount persona-whale/agent')
       assert.match(patchRaw, /fetch:\s*true/, 'preset-whale tool-web must enable fetch: true')
       assert.match(patchRaw, /includeDefaultRoots:\s*true/, 'preset-whale skill-filesystem must use includeDefaultRoots: true')

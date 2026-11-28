@@ -9,6 +9,10 @@
 # Identity lives in the preset, not in the host plugin: a host-level
 # systemPrompt.context would leak into every other mode in the same profile.
 
+- id: agent-preset-registry
+  config:
+    default: whale
+
 - insert:
     # 1. Host-scope infrastructure, orthogonal Cordis services & Worker drivers
     - id: whale-head
