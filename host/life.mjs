@@ -1383,7 +1383,7 @@ export function startLife(ctx, config) {
       if (await handleTriggerHttp(req, res, url, { triggers: injectedTriggers, readBody: readJsonBody })) return
       if (await handleUsageHttp(req, res, url, { usages: injectedUsages, readBody: readJsonBody })) return
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, extensions: injectedExtensions, memory: injectedMemory, doing: doingNow, usages: injectedUsages, readBody: readJsonBody,
+        tasks: injectedTasks, workers: injectedWorkers, extensions: injectedExtensions, memory: injectedMemory, memoryCqrs: ctx.memoryCqrs, goals: ctx.goals, doing: doingNow, usages: injectedUsages, readBody: readJsonBody,
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.

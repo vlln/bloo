@@ -17,7 +17,7 @@ function feishuChannel(input, scope) {
     ...(scope === 'origin' ? { messageId, rootId, group } : {}) }
 }
 
-export async function handleWorkHttp(req, res, url, { tasks, workers, extensions, memory, doing, usages, readBody }) {
+export async function handleWorkHttp(req, res, url, { tasks, workers, extensions, memory, memoryCqrs, goals, doing, usages, readBody }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && ['GET', 'POST'].includes(req.method)
   const confirmations = url.pathname === '/whale/work/confirmations' && ['GET', 'POST'].includes(req.method)
@@ -26,15 +26,31 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
   const evidence = req.method === 'GET' && url.pathname === '/whale/work/evidence'
   const activity = req.method === 'GET' && ['/whale/work/activity', '/whale/work/activity/artifact'].includes(url.pathname)
   const memoryPath = url.pathname === '/whale/work/memory'
+  const memoryCqrsPath = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
+  const goalsPath = req.method === 'GET' && url.pathname === '/whale/goals'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !goalsPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
     res.end(JSON.stringify(body))
     return true
+  }
+  if (memoryCqrsPath) {
+    if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
+    return reply(200, {
+      ok: true,
+      hot: memoryCqrs.readHotCache(),
+      notes: memoryCqrs.listNotes(14),
+      topics: memoryCqrs.listTopics(),
+    })
+  }
+  if (goalsPath) {
+    if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
+    const status = url.searchParams.get('status') || 'all'
+    return reply(200, { ok: true, ...goals.list({ status }) })
   }
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })

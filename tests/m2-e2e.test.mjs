@@ -290,3 +290,58 @@ test('M2 E2E: full HyperAgent + Head + Routines + Goal/Schedule + CQRS Memory + 
   assert.equal(memory.listTopics().length, 1)
   assert.equal(memory.listTopics()[0].slug, 'daily-brief')
 })
+
+test('M2 E2E: real preset-whale agent plugins mount the exact 16-tool M2 surface with zero legacy memory/work tools', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-preset-mount-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  const [mainAgent, goalAgent, headAgent] = await Promise.all([
+    import('whale-girl-bot/agent'),
+    import('whale-girl-bot/plugins/goal/agent'),
+    import('whale-girl-bot/plugins/head/agent'),
+  ])
+
+  const registered = []
+  const goals = createGoalService({ storePath: join(dir, 'goals.json'), schedule: createMockScheduleService() })
+  const head = createHeadService({ headPath: join(dir, 'head.json') })
+  const mockCtx = {
+    goals,
+    head,
+    workers: {
+      store: { list: async () => [] },
+      dispatch: async () => ({ id: 'wrk_1' }),
+      send: async () => ({ ok: true }),
+      stop: async () => ({ ok: true }),
+    },
+    tools: {
+      register(spec) {
+        registered.push(spec.name)
+        return () => {}
+      },
+    },
+  }
+
+  mainAgent.apply(mockCtx, { dataDir: dir })
+  goalAgent.apply(mockCtx)
+  headAgent.apply(mockCtx)
+
+  assert.deepEqual(registered.sort(), [
+    'channel_action',
+    'channel_list',
+    'channel_send',
+    'goal_create',
+    'goal_get',
+    'goal_list',
+    'goal_update',
+    'no_reply',
+    'schedule_create',
+    'schedule_edit',
+    'schedule_list',
+    'schedule_view',
+    'worker_list',
+    'worker_send',
+    'worker_spawn',
+    'worker_stop',
+  ])
+  assert.equal(registered.length, 16)
+})
