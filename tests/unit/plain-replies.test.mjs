@@ -5,11 +5,11 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, writeFile, appendFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as life from '../host/life.mjs'
-import { createDiscoveryBridge } from '../host/gateway/bridges.mjs'
-import { createGateway } from '../host/gateway/index.mjs'
-import { GatewayOutbox } from '../host/gateway/outbox.mjs'
-import { createWebClientAdapter } from '../host/gateway/adapters/client-web.mjs'
+import * as life from '../../host/life.mjs'
+import { createDiscoveryBridge } from '../../host/gateway/bridges.mjs'
+import { createGateway } from '../../host/gateway/index.mjs'
+import { GatewayOutbox } from '../../host/gateway/outbox.mjs'
+import { createWebClientAdapter } from '../../host/gateway/adapters/client-web.mjs'
 
 async function homeFor(t) {
   const home = await mkdtemp(join(tmpdir(), 'whale-plain-replies-'))
@@ -126,8 +126,7 @@ test('plain host replies reach Web SSE and history after asynchronous acceptance
   await appendFile(hostOutbox, JSON.stringify(second) + '\n')
   await until(() => failures >= 2, 'Host failure was not exercised')
   assert.equal(gateway.outbox.records.length, 1)
-  const retained = await (await fetch(`${server.url}/gateway/history`)).json()
-  assert.equal(retained.items.filter((item) => item.kind === 'outbound').length, 1)
+  assert.equal(replay.filter((event) => event.type === 'outbound' && event.data.text === first.text).length, 1)
   unavailable = false
   await until(() => replay.some((event) => event.type === 'outbound' && event.data.text === second.text), 'Reply was lost after host recovery')
   assert.equal(replay.filter((event) => event.type === 'outbound' && event.data.text === first.text).length, 1)

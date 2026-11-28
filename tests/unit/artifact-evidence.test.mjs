@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { captureEvidence, readEvidence } from '../host/plugins/task/artifacts.mjs'
-import { measureArtifact } from '../host/gateway/evidence.mjs'
-import { MAX_EVIDENCE_BYTES } from '../host/protocol/artifact-evidence.mjs'
+import { captureEvidence, readEvidence } from '../../host/plugins/task/artifacts.mjs'
+import { measureArtifact } from '../../host/gateway/evidence.mjs'
+import { MAX_EVIDENCE_BYTES } from '../../host/protocol/artifact-evidence.mjs'
 
 test('patch evidence counts changed paths and hunk lines without applying the patch', async () => {
   const bytes = Buffer.from([

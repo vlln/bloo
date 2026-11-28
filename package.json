@@ -6,7 +6,11 @@
   "description": "Whale Girl repo: host plugin under host/, Tauri product app under app/.",
   "scripts": {
     "pretest": "node scripts/dev-link.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test:unit": "node scripts/dev-link.mjs && node --test tests/unit/*.test.mjs",
+    "test:integration": "node scripts/dev-link.mjs && node --test tests/integration/*.test.mjs",
+    "test:e2e": "node scripts/dev-link.mjs && node --test tests/e2e/*.test.mjs",
+    "test:eval": "node scripts/dev-link.mjs && node --test tests/eval/*.test.mjs",
+    "test": "npm run test:unit && npm run test:integration"
   },
   "engines": {
     "node": ">=24.9.0"

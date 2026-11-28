@@ -53,6 +53,7 @@
 
 | 文档 | 覆盖范围 |
 |---|---|
+| [测试体系规范](4-operations/testing.md) | 单元测试、真宿主集成测试、真全栈 E2E 与 LLM 评测四层边界与反模式清单 |
 | [运行时地图](4-operations/runtime-map.md) | `.app` 数据根、boot 顺序、进程形态、凭据生命周期与排障索引 |
 | [主助手回放评测](4-operations/evals.md) | 隔离实例回放评测操作手册 |
 | [Real DSH 长程压测](4-operations/soak.md) | 长程压测运行条件、参数与判定手册 |

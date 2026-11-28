@@ -124,7 +124,13 @@ test('the task panel keeps open work as cards and moves finished work into the b
     hostStatus: null, usageStatus: null, onSetWorkKey: noop, onRefresh: noop, onLocateTask: noop, onAcceptTask: noop,
     onOpenArtifact: noop, memoryRefresh: 0,
   }))
-  const html = panel(tasks)
+  const todayIso = new Date().toISOString()
+  const recentTasks = tasks.map((item) => (
+    item.finished
+      ? { ...item, finished: { ...item.finished, at: todayIso } }
+      : item
+  ))
+  const html = panel(recentTasks)
   const [cards, finished] = html.split('<section data-finished="true"')
   assert.match(cards, /2 项进行中 · 共 7 项/)
   assert.match(cards, /还在做的事.*等他验收的事/s)

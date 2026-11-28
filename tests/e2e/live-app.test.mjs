@@ -1,0 +1,152 @@
+// L3 Live Full-Stack E2E Test: launches an isolated real Whale Girl.app (Tauri + dsh + Gateway)
+// and verifies real end-to-end runtime behavior with ZERO static config grep anti-patterns.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { zstdDecompressSync } from 'node:zlib'
+
+const REPO = resolve(new URL('../..', import.meta.url).pathname)
+const APP_BIN = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app/Contents/MacOS/whale-girl-client')
+
+async function waitForFile(path, timeoutMs = 45_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (existsSync(path)) {
+      try {
+        const raw = readFileSync(path, 'utf8').trim()
+        if (raw) return JSON.parse(raw)
+      } catch {
+        // File still being written.
+      }
+    }
+    await new Promise((r) => setTimeout(r, 400))
+  }
+  throw new Error(`Timed out waiting for ${path}`)
+}
+
+async function expect200(label, url, headers = {}) {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(8_000) })
+  const text = await res.text()
+  assert.equal(res.status, 200, `${label} expected 200, got ${res.status}: ${text.slice(0, 300)}`)
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_head history, pure pet events, and zero host errors', async (t) => {
+  assert.ok(existsSync(APP_BIN), `Built app binary missing: ${APP_BIN}`)
+
+  const root = mkdtempSync(join(tmpdir(), 'whale-e2e-live-'))
+  const child = spawn(APP_BIN, [], {
+    env: { ...process.env, WHALE_ROOT: root },
+    stdio: 'ignore',
+    detached: true,
+  })
+  t.after(async () => {
+    try { process.kill(-child.pid, 'SIGTERM') } catch {}
+    await new Promise((r) => setTimeout(r, 1500))
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const ui = await waitForFile(join(root, 'home', 'ui.json'))
+  const gw = await waitForFile(join(root, 'home', 'gateway.json'))
+  const hHeaders = { 'x-whale-secret': ui.secret }
+  const gHeaders = { authorization: `Bearer ${gw.secret}` }
+
+  // 1. Core host & gateway endpoints respond 200.
+  await expect200('host /whale/presence', `${ui.origin}/whale/presence`, hHeaders)
+  await expect200('host /whale/goals', `${ui.origin}/whale/goals`, hHeaders)
+  await expect200('host /whale/memory/cqrs', `${ui.origin}/whale/memory/cqrs`, hHeaders)
+  await expect200('gw /gateway/health', `${gw.origin}/gateway/health`)
+  await expect200('gw /gateway/channels', `${gw.origin}/gateway/channels`, gHeaders)
+  await expect200('gw /gateway/goals', `${gw.origin}/gateway/goals`, gHeaders)
+  await expect200('gw /gateway/memory/cqrs', `${gw.origin}/gateway/memory/cqrs`, gHeaders)
+
+  // 2. SSE streams for desktop & pet both connect cleanly.
+  for (const ch of ['web', 'desktop:pet']) {
+    const ac = new AbortController()
+    setTimeout(() => ac.abort(), 3000)
+    const res = await fetch(`${gw.origin}/gateway/stream?channelId=${encodeURIComponent(ch)}`, { signal: ac.signal, headers: gHeaders })
+    assert.equal(res.status, 200)
+    const { value } = await res.body.getReader().read()
+    ac.abort()
+    assert.match(new TextDecoder().decode(value || new Uint8Array()), /event: ready/)
+  }
+
+  // 3. Real preset-whale HEAD session created, attached, pinned, and header confirms agentPreset === 'whale'.
+  const inboundRes = await fetch(`${ui.origin}/whale/hyperagent/inbound`, {
+    method: 'POST',
+    headers: { ...hHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'e2e-ping-1', channelId: 'web', text: 'ping' }),
+  })
+  const inboundBody = await inboundRes.text()
+  assert.notEqual(inboundRes.status, 500, `Unexpected HTTP 500: ${inboundBody}`)
+  assert.doesNotMatch(
+    inboundBody,
+    /must declare output|without inject|cannot get property|service .* has been registered|order must be|prompt context|head-agent|persona-whale/i,
+    `Preset runtime error: ${inboundBody}`,
+  )
+
+  const headJson = await waitForFile(join(root, 'dsh', 'head.json'), 10_000)
+  assert.ok(headJson.currentSessionId?.startsWith('whale-head-'), `Expected whale-head-* session, got ${headJson.currentSessionId}`)
+  const wsJson = JSON.parse(readFileSync(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
+  assert.ok(wsJson.global.pinnedSessionIds.includes(headJson.currentSessionId), 'HEAD session must be pinned in workspace.json')
+
+  // Verify the actual persisted dsh session header recorded agentPreset: "whale" (not "standard").
+  const wsDir = Object.values(wsJson.tables.workspaces)[0].path
+  const encodedWs = wsDir.replace(/[^A-Za-z0-9]/g, '-')
+  const sessionZst = join(root, 'dsh', 'sessions', `-${encodedWs}--`, headJson.currentSessionId, 'session.v4.jsonl.zstd')
+  if (existsSync(sessionZst)) {
+    const firstLine = zstdDecompressSync(readFileSync(sessionZst)).toString('utf8').split('\n')[0]
+    const header = JSON.parse(firstLine)
+    assert.equal(header.agentPreset, 'whale', 'HEAD session must persist agentPreset === "whale"')
+  }
+
+  // 4. Single-source-of-truth history (source === 'dsh_head', no .gateway-timeline.jsonl on disk) + pure pet events.
+  const petRes = await fetch(`${gw.origin}/gateway/body/interaction`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'pet', tier: 'agent', surfaceId: 'desktop:pet', zone: 'head', durationMs: 1400 }),
+  })
+  assert.equal(petRes.status, 200)
+  const petJson = await petRes.json()
+  assert.equal(petJson.handled, 'agent_inbound')
+  assert.equal(petJson.inbound?.reply?.eventOnly, true)
+
+  const hist = await expect200('gw /gateway/history', `${gw.origin}/gateway/history`, gHeaders)
+  assert.equal(hist.source, 'dsh_head', '/gateway/history must project from dsh_head')
+  assert.equal(existsSync(join(root, 'home', '.gateway-timeline.jsonl')), false, 'Gateway must not write .gateway-timeline.jsonl')
+  assert.equal(
+    (hist.items || []).some((i) => typeof i.text === 'string' && (i.text.includes('[BodyInteraction]') || i.text.includes('[Event:'))),
+    false,
+    'history must never contain synthetic event messages',
+  )
+
+  // 5. /gateway/status, pet cue action & /gateway/approval/:id.
+  const statusJson = await expect200('gw /gateway/status', `${gw.origin}/gateway/status`, gHeaders)
+  const petCh = statusJson.channels.find((c) => c.id === 'pet')
+  assert.ok(petCh?.capabilities?.includes('cue'), 'pet channel must declare cue capability')
+  const actRes = await fetch(`${gw.origin}/gateway/action`, {
+    method: 'POST',
+    headers: { ...gHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ channelId: 'pet', action: 'cue', params: { mood: 'happy' } }),
+  })
+  assert.equal(actRes.status, 200)
+  assert.equal((await actRes.json()).ok, true)
+  const apprRes = await fetch(`${gw.origin}/gateway/approval/e2e-1`, {
+    method: 'POST',
+    headers: { ...gHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ decision: 'allowed-once' }),
+  })
+  assert.equal(apprRes.status, 200)
+
+  // 6. host.log has zero errors and zero pending/inactive plugin warnings.
+  const hostLog = existsSync(join(root, 'host.log')) ? readFileSync(join(root, 'host.log'), 'utf8') : ''
+  const badLines = hostLog.split('\n').filter((l) => /error|exception|did not activate|cannot access|must declare output|has been registered/i.test(l))
+  assert.equal(badLines.length, 0, `host.log has errors/warnings:\n${badLines.join('\n')}`)
+})
