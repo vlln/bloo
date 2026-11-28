@@ -575,6 +575,23 @@ export function pairDshHost(url: string) {
   }, true)
 }
 
+export async function fetchWorkerActivity<T>(
+  query: URLSearchParams,
+  signal: AbortSignal,
+  artifact = false,
+  errors?: { httpsRequired: string; keyRequired: string; unavailable: string },
+): Promise<T> {
+  const url = new URL(`${resolveGatewayBaseUrl()}/gateway/work/activity${artifact ? '/artifact' : ''}?${query}`, window.location.origin)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) {
+    throw new Error(errors?.httpsRequired || 'HTTPS required')
+  }
+  const key = workKey()
+  if (!key) throw new Error(errors?.keyRequired || 'Work key required')
+  const response = await fetch(url, { signal, redirect: 'error', cache: 'no-store', headers: { authorization: `Bearer ${key}` } })
+  if (!response.ok) throw new Error(`${errors?.unavailable || 'Unavailable'} (${response.status})`)
+  return response.json()
+}
+
 export async function checkGatewayHealth(): Promise<{
   ok: boolean
   presence?: PresenceState

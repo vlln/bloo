@@ -586,6 +586,68 @@ export function startLife(ctx, config) {
     return false
   }
 
+  // Bridge dsh ctx.approval (approval/request waterfall) to Gateway active channels.
+  const pendingApprovals = new Map()
+  const normalizeApprovalOutcome = (raw) => {
+    const v = String(raw || '').trim().toLowerCase()
+    if (v === 'allowed-once' || v === 'approved' || v === 'allow' || v === 'yes') return 'allowed-once'
+    if (v === 'rejected' || v === 'denied' || v === 'deny' || v === 'no') return 'rejected'
+    if (v === 'cancelled' || v === 'cancel') return 'cancelled'
+    return 'unavailable'
+  }
+  ctx.on?.('approval/request', async (req, next) => {
+    const gwFile = join(dir, 'gateway.json')
+    let gw = null
+    try {
+      if (existsSync(gwFile)) gw = JSON.parse(await readFile(gwFile, 'utf8'))
+    } catch {
+      gw = null
+    }
+    if (!gw?.origin || !gw?.secret) {
+      return typeof next === 'function' ? next() : 'unavailable'
+    }
+    const id = req?.id || `appr_${randomUUID().slice(0, 8)}`
+    try {
+      const presentRes = await fetch(`${gw.origin}/gateway/approval/present`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${gw.secret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          tool: req?.toolName || req?.tool || '',
+          summary: req?.summary || req?.title || req?.description || '',
+          reason: req?.reason || '',
+        }),
+        signal: AbortSignal.timeout(3_000),
+      })
+      if (!presentRes.ok) return typeof next === 'function' ? next() : 'unavailable'
+    } catch {
+      return typeof next === 'function' ? next() : 'unavailable'
+    }
+    return new Promise((resolve) => {
+      const cleanup = () => {
+        const entry = pendingApprovals.get(id)
+        if (entry?.timer) clearTimeout(entry.timer)
+        pendingApprovals.delete(id)
+      }
+      const timer = setTimeout(() => {
+        cleanup()
+        resolve(typeof next === 'function' ? next() : 'unavailable')
+      }, 5 * 60 * 1000)
+      timer.unref?.()
+      req?.signal?.addEventListener?.('abort', () => {
+        cleanup()
+        resolve('cancelled')
+      }, { once: true })
+      pendingApprovals.set(id, {
+        timer,
+        resolve: (decision) => {
+          cleanup()
+          resolve(normalizeApprovalOutcome(decision))
+        },
+      })
+    })
+  })
+
   ctx.on('worker/completed', async ({ workerId, status, summary } = {}) => {
     const targetSession = injectedHead?.currentSessionId || room
     if (!targetSession || !summary) return
@@ -1836,6 +1898,18 @@ export function startLife(ctx, config) {
           res.writeHead(err?.statusCode || 500, { 'content-type': 'text/plain; charset=utf-8' })
           res.end(String(err?.message ?? err))
         }
+        return
+      }
+      if (req.method === 'POST' && url.pathname.startsWith('/whale/approval/')) {
+        const approvalId = decodeURIComponent(url.pathname.slice('/whale/approval/'.length))
+        let body = {}
+        try { body = await readJsonBody(req, 64 * 1024) } catch { body = {} }
+        const entry = pendingApprovals.get(approvalId)
+        if (entry) {
+          entry.resolve(body?.decision ?? 'allowed-once')
+        }
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, approvalId, resolved: Boolean(entry) }))
         return
       }
       if (req.method === 'POST' && url.pathname === '/whale/hyperagent/inbound') {

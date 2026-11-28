@@ -1,19 +1,13 @@
 import * as React from 'react'
 import { Select } from '@/components/ui/select'
-import { resolveGatewayBaseUrl, workKey } from '@/lib/gateway'
+import { fetchWorkerActivity } from '@/lib/gateway'
 import type { TaskSummary } from '@/lib/gateway'
 import { mergeActivity, selectActivity, selectActivityTail } from './activity-state'
 import type { ActivityPage } from './activity-state'
 import { activityMessages as messages, activityLocale, activityLabel, activityEventText } from './activity-text'
 
-async function request<T>(query: URLSearchParams, signal: AbortSignal, artifact = false): Promise<T> {
-  const url = new URL(`${resolveGatewayBaseUrl()}/gateway/work/activity${artifact ? '/artifact' : ''}?${query}`, window.location.origin)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) throw new Error(messages[activityLocale()].httpsRequired)
-  const key = workKey()
-  if (!key) throw new Error(messages[activityLocale()].keyRequired)
-  const response = await fetch(url, { signal, redirect: 'error', cache: 'no-store', headers: { authorization: `Bearer ${key}` } })
-  if (!response.ok) throw new Error(`${messages[activityLocale()].unavailable} (${response.status})`)
-  return response.json()
+function request<T>(query: URLSearchParams, signal: AbortSignal, artifact = false): Promise<T> {
+  return fetchWorkerActivity<T>(query, signal, artifact, messages[activityLocale()])
 }
 
 function ReportedImage({ taskId, runId, index, path, unavailable }: { taskId: string; runId: string; index: number; path: string; unavailable: string }) {

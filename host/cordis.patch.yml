@@ -103,6 +103,11 @@
 
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              dshHome: !!js dshHomePath()
+              customSkillDirs:
+                - !!js dshHomePath('skills')
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'

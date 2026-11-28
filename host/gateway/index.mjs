@@ -1155,15 +1155,31 @@ export function createGateway(options = {}) {
             return
           }
 
+          if (req.method === 'POST' && url.pathname === '/gateway/approval/present') {
+            const body = await readJsonBody(req)
+            const payload = {
+              id: String(body?.id || ''),
+              tool: body?.tool || '',
+              summary: body?.summary || '',
+              reason: body?.reason || '',
+              createdAt: new Date().toISOString(),
+            }
+            emitEvent('approval_request', payload)
+            sendJson(res, 200, { ok: true, presented: true, approval: payload })
+            return
+          }
+
           if (req.method === 'POST' && url.pathname.startsWith('/gateway/approval/')) {
             const approvalId = decodeURIComponent(url.pathname.slice('/gateway/approval/'.length))
             const body = await readJsonBody(req)
-            if (workBridge?.handleConfirmation) {
-              const forwarded = await workBridge.handleConfirmation({ id: approvalId, ...body })
-              sendJson(res, 200, { ok: true, approvalId, result: forwarded })
-              return
+            let forwarded = null
+            if (workBridge?.resolveApproval) {
+              forwarded = await workBridge.resolveApproval(approvalId, body).catch(() => null)
+            } else if (workBridge?.handleConfirmation) {
+              forwarded = await workBridge.handleConfirmation({ id: approvalId, ...body }).catch(() => null)
             }
-            sendJson(res, 200, { ok: true, approvalId, decision: body?.decision || 'approved' })
+            emitEvent('approval_resolved', { id: approvalId, decision: body?.decision || 'allowed-once' })
+            sendJson(res, 200, { ok: true, approvalId, decision: body?.decision || 'allowed-once', ...(forwarded ? { result: forwarded } : {}) })
             return
           }
 
