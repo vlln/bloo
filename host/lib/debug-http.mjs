@@ -4,12 +4,50 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDebugMutationAllowed, isLoopbackAddress } from './debug-bus.mjs'
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, extraHeaders = {}) {
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
+    ...extraHeaders,
   })
   res.end(JSON.stringify(payload))
+}
+
+/**
+ * Prune accumulated stale `dsh-auth-*` cookies under 127.0.0.1 to prevent HTTP 431.
+ * Keeps the newest cookie for `currentHost` (or newest overall if none match) and expires the rest.
+ */
+export function staleDshAuthCookieHeaders(cookieHeader, currentHost = '') {
+  if (typeof cookieHeader !== 'string' || !cookieHeader.includes('dsh-auth-')) return []
+  const items = []
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx <= 0) continue
+    const name = part.slice(0, idx).trim()
+    if (!name.startsWith('dsh-auth-')) continue
+    const value = part.slice(idx + 1).trim()
+    let issuedAt = 0
+    let authority = ''
+    const segs = value.split('.')
+    if (segs.length >= 2) {
+      try {
+        const parsed = JSON.parse(Buffer.from(segs[1], 'base64url').toString('utf8'))
+        issuedAt = Number(parsed?.issuedAt) || 0
+        authority = String(parsed?.authority || '')
+      } catch {
+        // Ignore malformed token payload.
+      }
+    }
+    items.push({ name, issuedAt, authority })
+  }
+  if (items.length <= 1) return []
+  const matching = currentHost ? items.filter((i) => i.authority === currentHost) : []
+  const pool = matching.length > 0 ? matching : items
+  pool.sort((a, b) => b.issuedAt - a.issuedAt)
+  const keepName = pool[0]?.name
+  return items
+    .filter((i) => i.name !== keepName)
+    .map((i) => `${i.name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict`)
 }
 
 async function readJsonBody(req, maxBytes = 128 * 1024) {
@@ -144,37 +182,43 @@ export function createWhaleDebugHandler({
       ])
       const pendingApprovals = getPendingApprovals ? getPendingApprovals() : []
 
-      sendJson(res, 200, {
-        ok: true,
-        at: new Date().toISOString(),
-        memory: {
-          hot,
-          notes,
-          topics,
-          runs: routineRuns.filter((r) => String(r.key || '').startsWith('memory:')),
-        },
-        head: {
-          snapshot: headSnap,
-          policy: {
-            idleLimitMs: 4 * 60 * 60 * 1000,
-            tokenLimit: 50_000,
-            dayBoundaryHour: 4,
+      const staleCookies = staleDshAuthCookieHeaders(req?.headers?.cookie, String(req?.headers?.host || ''))
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          at: new Date().toISOString(),
+          memory: {
+            hot,
+            notes,
+            topics,
+            runs: routineRuns.filter((r) => String(r.key || '').startsWith('memory:')),
           },
-          routineKeys,
-          routineRuns,
+          head: {
+            snapshot: headSnap,
+            policy: {
+              idleLimitMs: 4 * 60 * 60 * 1000,
+              tokenLimit: 50_000,
+              dayBoundaryHour: 4,
+            },
+            routineKeys,
+            routineRuns,
+          },
+          goals: {
+            active: activeGoals,
+            done: doneGoals.slice(0, 20),
+            grantedPaths,
+          },
+          gateway: {
+            connected: gwStatus.ok,
+            status: gwStatus.data ?? null,
+            presence: gwPresence.data ?? null,
+            pendingApprovals,
+          },
         },
-        goals: {
-          active: activeGoals,
-          done: doneGoals.slice(0, 20),
-          grantedPaths,
-        },
-        gateway: {
-          connected: gwStatus.ok,
-          status: gwStatus.data ?? null,
-          presence: gwPresence.data ?? null,
-          pendingApprovals,
-        },
-      })
+        staleCookies.length ? { 'set-cookie': staleCookies } : {},
+      )
       return
     }
 

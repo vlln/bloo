@@ -987,6 +987,13 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "0".to_string());
+    let node_options = match std::env::var("NODE_OPTIONS") {
+        Ok(existing) if existing.contains("--max-http-header-size") => existing,
+        Ok(existing) if !existing.trim().is_empty() => {
+            format!("{existing} --max-http-header-size=65536")
+        }
+        _ => "--max-http-header-size=65536".to_string(),
+    };
     let mut cmd = Command::new(dsh);
     cmd.arg("--profile")
         .arg(PROFILE_NAME)
@@ -997,6 +1004,7 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         .env("WHALE_HOME", &home)
         .env("WHALE_DATA", root)
         .env("DSH_PERMISSION_MODE", "danger-full-access")
+        .env("NODE_OPTIONS", &node_options)
         .env("PATH", augmented_path())
         .current_dir(&workspace)
         .stdin(Stdio::null())
