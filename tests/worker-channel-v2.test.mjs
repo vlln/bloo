@@ -100,3 +100,43 @@ test('resolveTargetChannel enforces single-exit routing priority and channel_* t
   const reacted = await tools.channel_action.execute({ channel_id: 'feishu', action: 'react', params: { message_id: 'm_0', emoji: '👍' } })
   assert.equal(reacted.ok, true)
 })
+
+test('createLocalDshWorkerRuntime spawns in-process standard session, handles steer/cancel, and emits worker/completed', async () => {
+  const { createLocalDshWorkerRuntime } = await import('whale-girl-bot/plugins/worker/local-runtime')
+  const created = []
+  const prompts = []
+  const cancelled = []
+  const completed = []
+
+  const rt = createLocalDshWorkerRuntime({
+    defaultCwd: '/tmp',
+    ctx: {
+      emit: (ev, data) => { if (ev === 'worker/completed') completed.push(data) },
+      sessionController: {
+        create: async (req) => { created.push(req) },
+        rename: async () => {},
+        prompt: async (req) => { prompts.push(req) },
+        cancel: async (req) => { cancelled.push(req) },
+      },
+    },
+  })
+
+  const spawned = await rt.spawn({ prompt: 'Run full test suite and report summary' })
+  assert.equal(spawned.status, 'running')
+  assert.equal(created.length, 1)
+  assert.equal(created[0].agentPreset, 'standard')
+  assert.equal(prompts.length, 1)
+
+  const sid = created[0].sessionId
+  rt.onSessionEvent({ header: { id: sid } }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'All 42 tests passed.' }] } } })
+  rt.onSessionEvent({ header: { id: sid } }, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+
+  assert.equal(completed.length, 1)
+  assert.equal(completed[0].workerId, spawned.worker_id)
+  assert.equal(completed[0].status, 'done')
+  assert.match(completed[0].summary, /All 42 tests passed/)
+
+  const stopped = await rt.stop({ worker_id: spawned.worker_id })
+  assert.equal(stopped.status, 'interrupted')
+  assert.equal(cancelled.length, 1)
+})

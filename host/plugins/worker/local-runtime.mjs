@@ -1,0 +1,164 @@
+// Built-in in-process DSH Worker runtime (zero-config default driver for worker_* tools).
+// Runs asynchronous background Workers directly inside the current dsh host using the
+// demoted `standard` preset (fs/bash/web/todo, zero HyperAgent persona/goal/worker/channel tools),
+// visible in DSH's back-office session list and automatically emitting `worker/completed` on finish.
+import { randomBytes } from 'node:crypto'
+import { emitWorkerCompleted } from './v2-tools.mjs'
+
+function extractText(content) {
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter((p) => p?.type === 'text' && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('\n')
+    .trim()
+}
+
+export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), getWorkspaceId = async () => '' } = {}) {
+  const byWorkerId = new Map()
+  const bySessionId = new Map()
+
+  const runtime = {
+    has(workerId) {
+      return byWorkerId.has(workerId)
+    },
+
+    async spawn({ prompt, workspace, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
+      const cleanPrompt = String(prompt || '').trim()
+      if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
+      if (!ctx?.sessionController?.create || !ctx?.sessionController?.prompt) {
+        throw new Error('Local DSH sessionController is unavailable')
+      }
+
+      const suffix = randomBytes(5).toString('hex')
+      const workerId = `wrk_${suffix}`
+      const sessionId = `whale-worker-${suffix}`
+      const workspaceId = workspace ? '' : await getWorkspaceId().catch(() => '')
+
+      await ctx.sessionController.create(
+        workspaceId
+          ? { sessionId, workspaceId, agentPreset: 'standard' }
+          : { sessionId, cwd: workspace || defaultCwd, agentPreset: 'standard' },
+      )
+      try {
+        const titlePreview = cleanPrompt.replace(/\s+/g, ' ').slice(0, 32)
+        await ctx.sessionController.rename?.({ sessionId, title: `🔧 ${titlePreview}` })
+      } catch {
+        // Cosmetic title rename is best-effort.
+      }
+
+      const record = {
+        worker_id: workerId,
+        id: workerId,
+        sessionId,
+        driver: 'local',
+        owner,
+        status: 'running',
+        running: true,
+        seen_status: 'unseen',
+        created_at: new Date().toISOString(),
+        completed_at: null,
+        prompt_preview: cleanPrompt.replace(/\s+/g, ' ').slice(0, 120),
+        result_preview: null,
+      }
+      byWorkerId.set(workerId, record)
+      bySessionId.set(sessionId, record)
+
+      // Fire asynchronously so worker_spawn never blocks the HyperAgent turn.
+      void ctx.sessionController
+        .prompt(
+          {
+            sessionId,
+            requestId: `${sessionId}-start-${Date.now()}`,
+            mode: 'queue',
+            content: [{ type: 'text', text: cleanPrompt }],
+          },
+          new AbortController().signal,
+        )
+        .catch((err) => {
+          record.status = 'failed'
+          record.running = false
+          record.completed_at = new Date().toISOString()
+          record.result_preview = String(err?.message ?? err).slice(0, 300)
+          emitWorkerCompleted(ctx, record)
+        })
+
+      return { id: workerId, worker_id: workerId, status: 'running', owner }
+    },
+
+    async send({ worker_id, message = '', interrupt = false } = {}) {
+      const record = byWorkerId.get(worker_id)
+      if (!record) throw new Error(`Local worker not found: ${worker_id}`)
+      const text = String(message || '').trim() || '请从上次中断处继续完成剩余工作。'
+      record.status = 'running'
+      record.running = true
+      record.completed_at = null
+      void ctx.sessionController
+        .prompt(
+          {
+            sessionId: record.sessionId,
+            requestId: `${record.sessionId}-msg-${Date.now()}`,
+            mode: interrupt ? 'steer' : 'queue',
+            content: [{ type: 'text', text }],
+          },
+          new AbortController().signal,
+        )
+        .catch((err) => {
+          record.status = 'failed'
+          record.running = false
+          record.completed_at = new Date().toISOString()
+          record.result_preview = String(err?.message ?? err).slice(0, 300)
+          emitWorkerCompleted(ctx, record)
+        })
+      return { accepted: true, worker_id, status: 'running' }
+    },
+
+    async resume({ worker_id } = {}) {
+      return runtime.send({ worker_id, message: '', interrupt: false })
+    },
+
+    async stop({ worker_id } = {}) {
+      const record = byWorkerId.get(worker_id)
+      if (!record) throw new Error(`Local worker not found: ${worker_id}`)
+      try {
+        await ctx.sessionController?.cancel?.({ sessionId: record.sessionId })
+      } catch {
+        // Best-effort cancellation.
+      }
+      record.status = 'interrupted'
+      record.running = false
+      record.completed_at = new Date().toISOString()
+      return { worker_id, status: 'interrupted' }
+    },
+
+    list({ limit = 20 } = {}) {
+      return [...byWorkerId.values()]
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, Math.max(1, Number(limit) || 20))
+    },
+
+    onSessionEvent(session, event) {
+      const sid = session?.header?.id
+      if (!sid) return
+      const record = bySessionId.get(sid)
+      if (!record) return
+      if (event?.type === 'assistant/message') {
+        const text = extractText(event?.data?.message?.content)
+        if (text) record.result_preview = text.slice(0, 500)
+      }
+      if (event?.type === 'turn/end' || event?.type === 'turn/error') {
+        if (record.status === 'interrupted') return
+        const failed = event.type === 'turn/error' || (event?.data?.reason?.kind && event.data.reason.kind !== 'completed')
+        record.status = failed ? 'failed' : 'done'
+        record.running = false
+        record.completed_at = new Date().toISOString()
+        if (!record.result_preview) {
+          record.result_preview = failed ? `Worker ended with ${event?.data?.reason?.kind || 'error'}` : 'Worker completed.'
+        }
+        emitWorkerCompleted(ctx, record)
+      }
+    },
+  }
+
+  return runtime
+}

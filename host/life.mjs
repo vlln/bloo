@@ -20,6 +20,7 @@ import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { memoryPageHtml } from './lib/memory-page.mjs'
 import { connectTarget, loadTargets, pairUrl, unpairTarget, sanitizeTarget } from './lib/remote.mjs'
 import { workStoreFor, startWorkPolling } from './lib/work.mjs'
+import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
@@ -599,6 +600,14 @@ export function startLife(ctx, config) {
     if (nextSessionId) void markHeadSession(nextSessionId, prevSessionId || null)
   })
 
+  // Built-in in-process DSH Worker runtime (default zero-config driver for worker_* tools).
+  const localWorkers = createLocalDshWorkerRuntime({
+    ctx,
+    defaultCwd: workspace,
+    getWorkspaceId: () => ownWorkspaceId(ctx, workspace),
+  })
+  life.localWorkers = localWorkers
+
   // A turn is over when its agent goes idle. Waiters arm on `running` so a
   // stale idle event from before the prompt cannot end the wait early.
   const turnWaiters = new Map()
@@ -608,6 +617,7 @@ export function startLife(ctx, config) {
   ctx.on('session/event', (session, event) => {
     const sid = session?.header?.id
     doingNow.event(sid, event)
+    localWorkers.onSessionEvent(session, event)
     if (sid && typeof event?.type === 'string' && event.type.includes('compaction')) {
       void injectedRoutines?.trigger('memory:capture', { sessionId: sid }, 'compaction/before')
     }

@@ -7,7 +7,8 @@
 
 ## 1. 核心架构原则
 
-- **唯一统一执行面**：所有后台执行体（无论底层由 `dsh-subagent`、`claude`、`codex` 或其他驱动实现）均通过**唯一一套** `worker_*` 4 动作接口暴露给 `HyperAgent`。在 preset 中禁用 `dsh-tool-subagent`，不同时向模型暴露两套重叠工具（`work_adopt` 外部会话接管暂不纳入）。
+- **唯一统一执行面**：所有后台执行体（无论底层由内置同进程 `dsh`、`claude`、`codex` 或远端配对 `dsh` 实现）均通过**唯一一套** `worker_*` 4 动作接口暴露给 `HyperAgent`。在 preset 中禁用 `dsh-tool-subagent`，不同时向模型暴露两套重叠工具（`work_adopt` 外部会话接管暂不纳入）。
+- **内置默认同进程 Worker（零配置开箱即用）**：不指定 `driver`（或 `driver: 'local'`）时，直接在本宿主 `dsh` 进程内通过 `ctx.sessionController` 创建 `standard` 预设异步子会话执行，零外部配对依赖、且执行轨迹可直接在 DSH 后台查看；`claude`、`codex` 与已配对远端 `dsh` 保留为可选 `driver`。
 - **与 `Goal` 零 API 耦合**：`Worker` 负责“把一件具体事异步做完”，不绑定 `Goal` 状态机；若任务需要记录进展，由 `HyperAgent` 在 prompt 中告知 `goal_id`，`Worker` 仅可按需调用只读 `goal_get` 与受限追加 `goal_log`。
 - **运行时自动回传与释放（事件解耦）**：`Worker` 跑完后，插件发射标准 Cordis 事件 `ctx.emit('worker/completed', ...)` 并自动释放进程与资源；编排层订阅该事件后，把带时间戳的结果摘要通过 `dsh` 标准 context 注入此刻最新的 `HEAD` 会话（超长产出落盘并附路径，用 `dsh-tool-fs` 读取），不需要专门的 `worker_read` 或手动回收，也避免 `plugins/worker` 反向耦合 `HEAD`。
 - **降权执行身位**：`Worker` 看不到主助手专属的 `worker_*`、`goal_create / goal_update`、`schedule_*`、`channel_*` 与前台/身份层工具。

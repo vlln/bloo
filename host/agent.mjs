@@ -12,9 +12,16 @@ import { channelToolSpecs } from './gateway/channel-tools.mjs'
 export const name = 'whale-girl-bot-agent'
 export const inject = ['tools']
 
-function createWorkerRuntimeAdapter(registry) {
+function createWorkerRuntimeAdapter(registry, localWorkers = null) {
+  const useLocalByDefault = (driver) => {
+    const d = String(driver || '').trim().toLowerCase()
+    return !d || d === 'local' || d === 'dsh'
+  }
   return {
     async spawn({ prompt, driver, workspace }) {
+      if (localWorkers && useLocalByDefault(driver)) {
+        return localWorkers.spawn({ prompt, workspace })
+      }
       const res = await registry.dispatch({
         goal: prompt.slice(0, 80),
         text: prompt,
@@ -29,16 +36,26 @@ function createWorkerRuntimeAdapter(registry) {
       }
     },
     async send({ worker_id, message, interrupt }) {
+      if (localWorkers?.has?.(worker_id)) {
+        return localWorkers.send({ worker_id, message, interrupt })
+      }
       return registry.send(worker_id, message, { mode: interrupt ? 'steer' : 'followup' })
     },
     async resume({ worker_id }) {
+      if (localWorkers?.has?.(worker_id)) {
+        return localWorkers.resume({ worker_id })
+      }
       return registry.send(worker_id, '', { mode: 'followup' })
     },
     async list({ limit = 20 } = {}) {
-      const items = await registry.store.list()
-      return items.slice(0, limit)
+      const localItems = localWorkers?.list ? localWorkers.list({ limit }) : []
+      const remoteItems = registry?.store?.list ? await registry.store.list().catch(() => []) : []
+      return [...localItems, ...remoteItems].slice(0, limit)
     },
     async stop({ worker_id }) {
+      if (localWorkers?.has?.(worker_id)) {
+        return localWorkers.stop({ worker_id })
+      }
       return registry.stop(worker_id)
     },
   }
@@ -98,8 +115,9 @@ export function apply(ctx, config = {}) {
   const workersSvc = typeof ctx.get === 'function' ? ctx.get('workers') : ctx.workers
   const registry = workersSvc ?? workerRegistryFor(home, store)
 
+  const localWorkers = globalThis.__whaleGirlLife?.localWorkers ?? null
   const specs = [
-    ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(registry)),
+    ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(registry, localWorkers)),
     ...channelToolSpecs(createGatewayFallbackAdapter(ctx, home)),
   ]
   const disposers = specs.map((spec) => ctx.tools.register(spec))
