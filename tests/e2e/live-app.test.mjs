@@ -209,7 +209,8 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const dbgDenied = await fetch(`${dshOrigin}/whale-debug/events/clear`, { method: 'POST' })
   assert.equal(dbgDenied.status, 403, '/whale-debug POST without x-whale-debug header must be rejected')
 
-  // Workflow A: append a daily note & trigger memory:capture -> verify real persistence + routine ledger entry.
+  // Workflow A: save MEMORY.md + append a daily note & trigger memory:capture -> verify real persistence + routine ledger entry.
+  await dbgAction('memory.saveHot', { content: '# MEMORY\n\n- [fact] E2E-HOT-SAVE-88\n' })
   await dbgAction('memory.appendNote', { kind: 'fact', text: 'E2E-NOTE-CHECK-77' })
   await dbgAction('routine.run', { key: 'memory:capture' })
 
@@ -227,6 +228,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   await new Promise((r) => setTimeout(r, 250))
 
   const dbgMid = await expect200('dsh /whale-debug/state (mid)', `${dshOrigin}/whale-debug/state`)
+  assert.match(String(dbgMid.memory.hot?.content || ''), /E2E-HOT-SAVE-88/, 'memory.saveHot must persist to MEMORY.md')
   assert.ok(dbgMid.memory.notes.some((n) => String(n.content || '').includes('E2E-NOTE-CHECK-77')), 'memory.appendNote must persist to daily notes')
   assert.ok(dbgMid.memory.runs.some((r) => r.key === 'memory:capture' && typeof r.durationMs === 'number'), 'routine.run must appear in memory.runs ledger')
   assert.ok(dbgMid.goals.grantedPaths.some((p) => p.endsWith('e2e-goal-dir')), 'goal.create must grant path to HEAD sandboxPolicy')
@@ -252,12 +254,18 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.match(dbgSseText, /"source":"gateway"[\s\S]*gateway:approval_request/, 'Gateway POST bridge must forward real gateway:approval_request events into /whale-debug/events')
   assert.match(dbgSseText, /"source":"gateway"[\s\S]*gateway:approval_resolved/, 'Gateway POST bridge must forward real gateway:approval_resolved events into /whale-debug/events')
 
-  // Workflow D: rotate HEAD -> creates a new whale-head-* session, pins the new HEAD, unpins the old one.
+  // Workflow D: pet.cue + pet.interact + head.rotate -> verify pinning swap (new pinned, old unpinned).
+  await dbgAction('pet.cue', { mood: 'happy', text: 'E2E cue test' })
+  await dbgAction('pet.interact', { kind: 'pet', zone: 'head' })
+  const prevHeadId = headJson.currentSessionId
   const rotRes = await dbgAction('head.rotate', { reason: 'e2e_test' })
   const rotatedHeadId = rotRes.result?.nextSessionId
   assert.match(String(rotatedHeadId || ''), /^whale-head-/, 'head.rotate must create a new whale-head-* session')
-  assert.notEqual(rotatedHeadId, headJson.currentSessionId, 'head.rotate must advance to a new sessionId')
-  await new Promise((r) => setTimeout(r, 300))
+  assert.notEqual(rotatedHeadId, prevHeadId, 'head.rotate must advance to a new sessionId')
+  await new Promise((r) => setTimeout(r, 400))
+  const wsAfterRotate = JSON.parse(readFileSync(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
+  assert.ok(wsAfterRotate.global.pinnedSessionIds.includes(rotatedHeadId), 'rotated HEAD must be pinned in workspace.json')
+  assert.ok(!wsAfterRotate.global.pinnedSessionIds.includes(prevHeadId), 'previous HEAD must be unpinned after rotation')
 
   // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
   // Must reuse the exact latest rotated whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
