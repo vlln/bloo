@@ -1301,6 +1301,7 @@ export function startLife(ctx, config) {
   let injectedGoals = null
   let injectedHead = null
   let injectedRoutines = null
+  let injectedAgents = null
   let injectedExtensions = null
   let injectedPersistentAgent = null
   let injectedTriggers = null
@@ -1360,6 +1361,10 @@ export function startLife(ctx, config) {
     ctx.inject(['routines'], (scoped) => {
       injectedRoutines = scoped.routines
       return () => { injectedRoutines = null }
+    })
+    ctx.inject(['agents'], (scoped) => {
+      injectedAgents = scoped.agents
+      return () => { injectedAgents = null }
     })
     ctx.inject(['workers'], (scoped) => {
       injectedWorkers = scoped.workers
@@ -1690,8 +1695,31 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ accepted: false, error: 'bad-images' }))
           return
         }
-        // Keep user messages 100% pure: non-user channel events never forge a dsh user/message prompt.
+        // Keep user messages 100% pure: non-user channel events wake the agent via
+        // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
         if (body?.triggerType === 'event' || body?.layer === 'event') {
+          const eventText = String(
+            body?.text ?? (Array.isArray(body?.content) ? body.content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n') : ''),
+          ).trim()
+          if (eventText) {
+            const targetSession = injectedHead?.currentSessionId || room
+            try {
+              await ensureSession(targetSession)
+              let agent = injectedAgents?.get?.(targetSession)
+              if (!agent && typeof ctx.sessionController?.resume === 'function') {
+                await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
+                agent = injectedAgents?.get?.(targetSession)
+              }
+              if (agent && typeof agent.followup === 'function') {
+                agent.followup(createUserMessage({
+                  content: [{ type: 'text', text: eventText }],
+                  source: { kind: 'body_interaction' },
+                }))
+              }
+            } catch {
+              // Non-fatal: reflex cue already played on pet surface.
+            }
+          }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ ok: true, accepted: true, eventOnly: true }))
           return
@@ -1805,8 +1833,31 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ ok: true, accepted: true, reply }))
           return
         }
-        // Keep user messages 100% pure: non-user channel events never forge a dsh user/message prompt.
+        // Keep user messages 100% pure: non-user channel events wake the agent via
+        // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
         if (body?.triggerType === 'event' || body?.layer === 'event') {
+          const eventText = String(
+            body?.text ?? (Array.isArray(body?.content) ? body.content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n') : ''),
+          ).trim()
+          if (eventText) {
+            const targetSession = injectedHead?.currentSessionId || room
+            try {
+              await ensureSession(targetSession)
+              let agent = injectedAgents?.get?.(targetSession)
+              if (!agent && typeof ctx.sessionController?.resume === 'function') {
+                await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
+                agent = injectedAgents?.get?.(targetSession)
+              }
+              if (agent && typeof agent.followup === 'function') {
+                agent.followup(createUserMessage({
+                  content: [{ type: 'text', text: eventText }],
+                  source: { kind: 'body_interaction' },
+                }))
+              }
+            } catch {
+              // Non-fatal: reflex cue already played on pet surface.
+            }
+          }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ ok: true, accepted: true, eventOnly: true }))
           return
