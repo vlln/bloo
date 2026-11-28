@@ -585,7 +585,7 @@ export function apply(ctx, config = {}) {
   }
   const scheduleProxy = {
     create: (...args) => scheduleSvc?.create(...args),
-    catalog: (...args) => (scheduleSvc?.catalog ? scheduleSvc.catalog(...args) : []),
+    catalog: (...args) => (scheduleSvc?.catalog ? scheduleSvc.catalog(...args) : scheduleSvc?.list ? scheduleSvc.list(...args) : []),
     list: (...args) => (scheduleSvc?.list ? scheduleSvc.list(...args) : []),
     view: (...args) => scheduleSvc?.view(...args),
     edit: (...args) => scheduleSvc?.edit(...args),

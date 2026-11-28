@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 
 export const name = 'whale-memory'
 export const HOT_CACHE_LINE_LIMIT = 300
@@ -225,31 +226,75 @@ function extractJsonObject(raw) {
   }
 }
 
-async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt) {
-  if (!llm || typeof llm.complete !== 'function') return null
-  const model = typeof defaultModel?.get === 'function' ? await defaultModel.get().catch(() => undefined) : undefined
-  const res = await llm.complete({
-    ...(model ? { model } : {}),
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-  })
-  const text = typeof res === 'string'
-    ? res
-    : (res?.text ?? res?.content?.map?.((c) => c?.text || '').join('') ?? '')
-  return extractJsonObject(text)
+async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt, { purpose = 'whale-memory' } = {}) {
+  if (!llm) return null
+  if (typeof llm.prepareCall === 'function') {
+    const selection = typeof defaultModel?.currentSelection === 'function' ? defaultModel.currentSelection() : null
+    if (!selection?.provider || !selection?.model) return null
+    const signal = AbortSignal.timeout(90_000)
+    const call = await llm.prepareCall({ provider: selection.provider, model: selection.model, maxTokens: 2048 }, signal)
+    const assembler = new BlockAssembler()
+    const messages = [createUserMessage({ content: [{ type: 'text', text: userPrompt }], source: { kind: purpose } })]
+    for await (const chunk of call.stream({
+      ...call.config,
+      messages,
+      system: systemPrompt,
+      purpose,
+      signal,
+    })) {
+      assembler.push(chunk)
+    }
+    const text = assembler.blocks()
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text)
+      .join('')
+      .trim()
+    return extractJsonObject(text)
+  }
+  if (typeof llm.complete === 'function') {
+    const model = typeof defaultModel?.get === 'function' ? await defaultModel.get().catch(() => undefined) : undefined
+    const res = await llm.complete({
+      ...(model ? { model } : {}),
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    })
+    const text = typeof res === 'string'
+      ? res
+      : (res?.text ?? res?.content?.map?.((c) => c?.text || '').join('') ?? '')
+    return extractJsonObject(text)
+  }
+  return null
+}
+
+function extractVisibleMessages(events) {
+  const out = []
+  for (const ev of Array.isArray(events) ? events : []) {
+    if (ev?.type !== 'user/message' && ev?.type !== 'assistant/message') continue
+    if (ev.type === 'user/message' && ev?.data?.source?.kind && ev.data.source.kind !== 'user') continue
+    const content = ev?.data?.message?.content ?? ev?.data?.content ?? []
+    const text = Array.isArray(content)
+      ? content.filter((p) => p?.type === 'text' && typeof p.text === 'string').map((p) => p.text).join(' ').trim()
+      : ''
+    if (!text) continue
+    out.push({ role: ev.type === 'user/message' ? 'user' : 'assistant', text })
+  }
+  return out
 }
 
 /**
  * Default headless LLM runners for memory:capture (fast, cursorless, factual)
  * and memory:semantic (daily semantic consolidation into topics/ + MEMORY.md < 300 lines).
  */
-export function createDefaultMemoryRunners({ getLlm, getDefaultModel } = {}) {
+export function createDefaultMemoryRunners({ getLlm, getDefaultModel, readVisibleContext } = {}) {
   return {
     async runCapture({ memory, payload }) {
       const llm = typeof getLlm === 'function' ? getLlm() : null
-      const visible = Array.isArray(payload?.visibleContext) ? payload.visibleContext : []
+      let visible = Array.isArray(payload?.visibleContext) ? payload.visibleContext : []
+      if (visible.length === 0 && payload?.sessionId && typeof readVisibleContext === 'function') {
+        visible = await readVisibleContext(payload.sessionId).catch(() => [])
+      }
       if (!llm || visible.length === 0) return { skipped: true, reason: !llm ? 'no_llm' : 'empty_context' }
       const hot = memory.readHotCache()
       const transcript = visible.map((m) => `${m.role}: ${m.text}`).join('\n').slice(-12000)
@@ -258,6 +303,7 @@ export function createDefaultMemoryRunners({ getLlm, getDefaultModel } = {}) {
         typeof getDefaultModel === 'function' ? getDefaultModel() : null,
         '你是无推测的事实记忆整理器。仅从给定对话中提取明确的用户偏好、规则与稳定事实，严禁推测，严禁记录临时任务进度。返回 JSON：{"notes":[{"kind":"pref|rule|fact|decision","text":"..."}],"hotCache":"可选更新后的完整MEMORY.md（必须<300行）"}。无新信息时返回 {"notes":[]}。',
         `当前 MEMORY.md：\n${hot.content}\n\n本段可见对话（session=${payload?.sessionId || 'unknown'}）：\n${transcript}`,
+        { purpose: 'whale-memory-capture' },
       )
       if (!parsed) return { skipped: true, reason: 'invalid_json' }
       let added = 0
@@ -289,6 +335,7 @@ export function createDefaultMemoryRunners({ getLlm, getDefaultModel } = {}) {
         typeof getDefaultModel === 'function' ? getDefaultModel() : null,
         '你是每日语义记忆整理器。将近期按天记录归类沉淀到专题 topics/<slug>.md，合并冲突与过时条目，并保持 MEMORY.md 严格小于 300 行（高频核心事实 + topics/ 与近期 notes/ 索引）。返回 JSON：{"topics":[{"slug":"...","content":"..."}],"hotCache":"更新后的完整MEMORY.md"}。',
         `当前 MEMORY.md：\n${hot.content}\n\n已有专题：${topicsList || '无'}\n\n近期按天记录：\n${notesBody}`,
+        { purpose: 'whale-memory-semantic' },
       )
       if (!parsed) return { skipped: true, reason: 'invalid_json' }
       let topicsUpdated = 0
@@ -313,14 +360,47 @@ export function apply(ctx, config = {}) {
 
   let llmSvc = typeof ctx.get === 'function' ? ctx.get('llm') : ctx.llm
   let modelSvc = typeof ctx.get === 'function' ? ctx.get('agentDefaultModel') : ctx.agentDefaultModel
+  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
+  let sessionsSvc = typeof ctx.get === 'function' ? ctx.get('sessions') : ctx.sessions
+  let persistenceSvc = typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   if (typeof ctx.inject === 'function') {
     ctx.inject(['llm'], (scoped) => { llmSvc = scoped.llm; return () => { llmSvc = null } })
     ctx.inject(['agentDefaultModel'], (scoped) => { modelSvc = scoped.agentDefaultModel; return () => { modelSvc = null } })
+    ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
+    ctx.inject(['sessions'], (scoped) => { sessionsSvc = scoped.sessions; return () => { sessionsSvc = null } })
+    ctx.inject(['sessionPersistence'], (scoped) => { persistenceSvc = scoped.sessionPersistence; return () => { persistenceSvc = null } })
+    ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
+  }
+
+  const readVisibleContext = async (sessionId) => {
+    const liveEvents = agentsSvc?.get?.(sessionId)?.session?.events ?? sessionsSvc?.get?.(sessionId)?.events
+    if (Array.isArray(liveEvents) && liveEvents.length) return extractVisibleMessages(liveEvents)
+    if (typeof persistenceSvc?.open === 'function') {
+      const handle = await persistenceSvc.open(sessionId).catch(() => null)
+      if (handle) {
+        try {
+          const loaded = await handle.read?.().catch(() => null)
+          if (Array.isArray(loaded?.events) && loaded.events.length) return extractVisibleMessages(loaded.events)
+        } finally {
+          await handle.close?.().catch(() => {})
+        }
+      }
+    }
+    if (typeof controllerSvc?.events === 'function') {
+      const page = await controllerSvc.events(
+        { address: { kind: 'session', sessionId }, maxMessages: 200 },
+        new AbortController().signal,
+      ).catch(() => null)
+      if (Array.isArray(page?.events) && page.events.length) return extractVisibleMessages(page.events)
+    }
+    return []
   }
 
   const defaultRunners = createDefaultMemoryRunners({
     getLlm: () => llmSvc,
     getDefaultModel: () => modelSvc,
+    readVisibleContext,
   })
   const effectiveHandlers = {
     runCapture: config.runCapture ?? defaultRunners.runCapture,
