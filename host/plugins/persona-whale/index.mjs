@@ -136,12 +136,5 @@ export function apply(ctx, config = {}) {
   if (typeof ctx?.provide === 'function') {
     ctx.provide('persona', service)
   }
-  if (typeof ctx?.inject === 'function') {
-    ctx.inject(['persistentAgent'], (scoped) => {
-      scoped.persistentAgent?.registerPersona?.(service)
-    })
-  } else if (typeof ctx?.persistentAgent?.registerPersona === 'function') {
-    ctx.persistentAgent.registerPersona(service)
-  }
   return service
 }

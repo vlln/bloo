@@ -341,15 +341,32 @@ export function createGateway(options = {}) {
     },
 
     listChannelStates() {
+      const p = gateway.getPresence()
       return [...channels.values()].map((c) => {
+        const normId = c.id === 'web' ? 'desktop' : c.id === 'desktop:pet' ? 'pet' : c.id === 'im:feishu' ? 'feishu' : c.id
         const state = c.getState ? c.getState() : { status: desktopConnected(c.id) || !c.id.startsWith('desktop:') ? 'online' : 'offline' }
+        const focused = typeof state.focused === 'boolean'
+          ? state.focused
+          : (normId === 'desktop' ? Boolean(p?.focused || p?.activeSurface === 'desktop' || p?.activeSurface === 'web') : undefined)
+        const defaultCaps = normId === 'pet'
+          ? ['cue']
+          : normId === 'feishu'
+            ? ['react', 'reply_to', 'attachments']
+            : normId === 'desktop'
+              ? ['reply_to', 'attachments']
+              : undefined
+        const caps = Array.isArray(c.actionCapabilities)
+          ? c.actionCapabilities
+          : Array.isArray(c.capabilities)
+            ? c.capabilities
+            : defaultCaps
         return {
-          id: c.id === 'web' ? 'desktop' : c.id === 'desktop:pet' ? 'pet' : c.id === 'im:feishu' ? 'feishu' : c.id,
+          id: normId,
           rawId: c.id,
           kind: c.kind === 'web' || c.kind === 'desktop' ? 'local' : c.kind,
           status: state.status || 'online',
-          ...(typeof state.focused === 'boolean' ? { focused: state.focused } : {}),
-          ...(c.actionCapabilities ? { capabilities: c.actionCapabilities } : {}),
+          ...(typeof focused === 'boolean' ? { focused } : {}),
+          ...(Array.isArray(caps) && caps.length ? { capabilities: caps } : {}),
         }
       })
     },
@@ -387,17 +404,30 @@ export function createGateway(options = {}) {
     },
 
     async performChannelAction({ channelId, action, params = {} } = {}) {
+      const normId = channelId === 'web' ? 'desktop' : channelId === 'desktop:pet' ? 'pet' : channelId === 'im:feishu' ? 'feishu' : channelId
       const candidates = [
         channelId,
-        channelId === 'desktop' ? 'web' : null,
-        channelId === 'pet' ? 'desktop:pet' : null,
-        channelId === 'feishu' ? 'im:feishu' : null,
+        normId === 'desktop' ? 'web' : null,
+        normId === 'pet' ? 'desktop:pet' : null,
+        normId === 'feishu' ? 'im:feishu' : null,
       ].filter(Boolean)
       const resolvedId = candidates.find((id) => channels.has(id))
       const adapter = resolvedId ? channels.get(resolvedId) : null
       if (!adapter) return { ok: false, reason: 'channel_not_found' }
-      if (typeof adapter.performAction !== 'function') return { ok: false, reason: 'unsupported' }
-      return adapter.performAction(action, params)
+      if (typeof adapter.performAction === 'function') {
+        return adapter.performAction(action, params)
+      }
+      if (normId === 'pet' && action === 'cue') {
+        const cue = await gateway.dispatchBodyCue({
+          surfaceId: 'desktop:pet',
+          mood: params?.mood || params?.cue || 'happy',
+          motionSlot: params?.motionSlot || 'nudge',
+          ...(params?.text ? { text: params.text } : {}),
+          ...(params?.durationMs ? { durationMs: params.durationMs } : {}),
+        })
+        return { ok: true, cue }
+      }
+      return { ok: false, reason: 'unsupported' }
     },
 
     /**
@@ -1103,6 +1133,37 @@ export function createGateway(options = {}) {
               presence: gateway.getPresence(),
               outboxSeq: outbox.seq,
             })
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/status') {
+            let workers = []
+            if (workBridge?.getSnapshot) {
+              try {
+                const snap = await workBridge.getSnapshot()
+                const all = Array.isArray(snap?.tasks) ? snap.tasks : Array.isArray(snap?.workers) ? snap.workers : []
+                workers = all.filter((w) => w?.running === true || w?.status === 'running')
+              } catch {
+                // Best-effort worker snapshot.
+              }
+            }
+            sendJson(res, 200, {
+              ok: true,
+              channels: gateway.listChannelStates(),
+              workers,
+            })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname.startsWith('/gateway/approval/')) {
+            const approvalId = decodeURIComponent(url.pathname.slice('/gateway/approval/'.length))
+            const body = await readJsonBody(req)
+            if (workBridge?.handleConfirmation) {
+              const forwarded = await workBridge.handleConfirmation({ id: approvalId, ...body })
+              sendJson(res, 200, { ok: true, approvalId, result: forwarded })
+              return
+            }
+            sendJson(res, 200, { ok: true, approvalId, decision: body?.decision || 'approved' })
             return
           }
 

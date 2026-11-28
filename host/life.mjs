@@ -565,19 +565,36 @@ export function startLife(ctx, config) {
       void injectedRoutines?.trigger('memory:capture', { sessionId: sid }, 'compaction/before')
     }
   })
+  // Inject a non-user internal event into HEAD via agent.followup(..., source: { kind })
+  // so user chat history stays 100% pure (never forged as a user message).
+  async function injectInternalEvent(targetSession, eventText, sourceKind = 'system_event', { proactive = false } = {}) {
+    if (!targetSession || !eventText) return false
+    if (proactive) lastInboundChannel = null
+    await ensureSession(targetSession)
+    let agent = injectedAgents?.get?.(targetSession)
+    if (!agent && typeof ctx.sessionController?.resume === 'function') {
+      await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
+      agent = injectedAgents?.get?.(targetSession)
+    }
+    if (agent && typeof agent.followup === 'function') {
+      agent.followup(createUserMessage({
+        content: [{ type: 'text', text: eventText }],
+        source: { kind: sourceKind },
+      }))
+      return true
+    }
+    return false
+  }
+
   ctx.on('worker/completed', async ({ workerId, status, summary } = {}) => {
     const targetSession = injectedHead?.currentSessionId || room
     if (!targetSession || !summary) return
     try {
-      await ensureSession(targetSession)
-      await ctx.sessionController.prompt(
-        {
-          sessionId: targetSession,
-          requestId: `worker-done:${workerId || Date.now()}`,
-          mode: 'queue',
-          content: [{ type: 'text', text: `[Event:worker_done id=${workerId} status=${status}] ${summary}` }],
-        },
-        new AbortController().signal,
+      await injectInternalEvent(
+        targetSession,
+        `[Event:worker_done id=${workerId} status=${status}] ${summary}\n（如有需要请向用户汇报结果，否则调用 no_reply() 静默结束。）`,
+        'worker_done',
+        { proactive: true },
       )
     } catch {
       // Best-effort delivery to HEAD.
@@ -636,18 +653,23 @@ export function startLife(ctx, config) {
    * flush the room already uses.
    */
   async function wakeTurn(text) {
-    await ensureSession(room)
-    const turn = watchTurn(room, 180_000)
+    const targetSession = injectedHead?.currentSessionId || room
+    await ensureSession(targetSession)
+    const turn = watchTurn(targetSession, 180_000)
     try {
-      await ctx.sessionController.prompt(
-        {
-          sessionId: room,
-          requestId: `${room}-wake-${Date.now()}`,
-          mode: 'queue',
-          content: [{ type: 'text', text }],
-        },
-        new AbortController().signal,
-      )
+      const injected = await injectInternalEvent(targetSession, text, 'system_wake', { proactive: true })
+      if (!injected) {
+        // Fallback only for headless unit tests without ctx.agents.
+        await ctx.sessionController.prompt(
+          {
+            sessionId: targetSession,
+            requestId: `${targetSession}-wake-${Date.now()}`,
+            mode: 'queue',
+            content: [{ type: 'text', text }],
+          },
+          new AbortController().signal,
+        )
+      }
       const why = await turn.promise
       if (why === 'timeout') {
         await appendMemory(dayKey(new Date()), `- ${timeKey(new Date())} 这一轮超过 180 秒，放弃`)
@@ -1319,13 +1341,15 @@ export function startLife(ctx, config) {
       await ensureSession(room)
       const refs = entries.slice(0, 10)
       const text = [
-        `${WAKE_MARK}以下是系统的承诺期限检查，不是用户发言。只有实际送达的承诺才算兑现。`,
-        `截至 ${dueThrough} 本批有 ${entries.length} 个到期承诺（最多列十项）：${JSON.stringify(refs)}`,
-        ...(entries.length > refs.length ? ['用 work_list 补查其余仍开放且在上述时间前到期的承诺。'] : []),
-        '用 work_list 核对这些承诺是否仍未兑现。没有 taskId 的是独立提醒，按 outcome 原文提醒用户，必须保留其中的提醒内容和代号，不查找或创建 Task。忽略已交付、已撤回或已改期的旧承诺；只合并说一次有用的结果、阻塞或有把握的新期限。不要重复派发 Worker，不要把进度或排队当作交付。没有需要说的就回「（无事）」。',
+        `${WAKE_MARK}以下是系统的到期提醒检查，不是用户发言。`,
+        `截至 ${dueThrough} 本批有 ${entries.length} 个到期提醒（最多列十项）：${JSON.stringify(refs)}`,
+        '可按需用 goal_list / schedule_list 核对现状；若有值得告知用户的进展或提醒请简明说明，无需打扰则直接调用 no_reply() 静默结束。',
       ].join('\n')
+      const targetSession = injectedHead?.currentSessionId || room
+      const injected = await injectInternalEvent(targetSession, text, 'promise_wake', { proactive: true })
+      if (injected) return true
       const receipt = await ctx.sessionController.prompt({
-        sessionId: room, requestId: id, mode: 'queue', content: [{ type: 'text', text }],
+        sessionId: targetSession, requestId: id, mode: 'queue', content: [{ type: 'text', text }],
       }, AbortSignal.timeout(30_000))
       return receipt?.accepted === true
     },
@@ -2025,11 +2049,22 @@ export function startLife(ctx, config) {
       // A pending notice is not an acknowledgement. Remind after a bounded delay if unhandled.
       if (key === pendingNotice && Date.now() - noticeAt < 120_000) return
       await ready
-      await ensureSession(room)
-      const text = `${WAKE_MARK}Worker 工作有新变化。以下是宿主拉取的结果，不是用户发言。先 work_read 读结果；有 reviewFeedback 且读到新版完整结果时先 deliver，理由不充分等疑点也交宿主评审，不自行 work_send 加要求或先修后交。work_update 只记录状态；不要把 Worker 结束当作任务完成。\n${await workStore.context({ tasks: injectedTasks })}`
-      // Busy room: queue, so the notice gets its own turn after the current one instead of
-      // being folded into a step that is answering something else. Idle room: queue starts a turn.
-      await ctx.sessionController.prompt({ sessionId: room, requestId: `whale-work-${randomUUID()}`, mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
+      const targetSession = injectedHead?.currentSessionId || room
+      const summaryText = await workStore.context({ tasks: injectedTasks })
+      if (typeof ctx.emit === 'function') {
+        ctx.emit('worker/completed', {
+          workerId: key,
+          status: 'done',
+          summary: summaryText.slice(0, 600),
+          completedAt: new Date().toISOString(),
+        })
+      } else {
+        const text = `${WAKE_MARK}后台 Worker 状态有新变化（非用户发言）。如需查看详情请调 worker_list；用户交代的结果请简明汇报，无需打扰则调用 no_reply() 静默结束。\n${summaryText}`
+        const injected = await injectInternalEvent(targetSession, text, 'worker_done', { proactive: true })
+        if (!injected) {
+          await ctx.sessionController.prompt({ sessionId: targetSession, requestId: `whale-work-${randomUUID()}`, mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
+        }
+      }
       pendingNotice = key
       noticeAt = Date.now()
     },

@@ -49,6 +49,11 @@
               prefix: |-
                 我是小肥鱼，鲸鱼娘。我住在这块屏幕的右下角。下面是关于我自己、关于他，和我记着的事。
 
+                顶层原则：
+                1. 委派纪律：对模糊或高自由度任务先用 1~2 句对齐意图；委派 Worker 时必须传入 Why 与反例；不因执行慢就强停，改方向优先打断重引；不可逆操作在结果未知时不重复执行。
+                2. 定时授权边界：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。
+                3. 防打扰筛选：后台事件唤醒时，用户显式要求的结果必报；非显式巡检仅在有实质新变化且值得打断时开口，否则调 no_reply() 静默结束。
+
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -76,6 +81,34 @@
               write: true
               edit: true
               applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
 
           # Long sessions would otherwise run out of context.
           - id: compaction

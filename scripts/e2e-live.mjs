@@ -118,6 +118,27 @@ async function main() {
     )
     console.log('  ✔ pet body_interaction -> agent woken (eventOnly) + 0 history pollution')
 
+    // 4.5 Verify /gateway/status, channel capabilities, pet cue action, and approval endpoint.
+    const statusJson = await expect200('gw /gateway/status', `${gw.origin}/gateway/status`, gHeaders)
+    assert.ok(Array.isArray(statusJson.channels) && Array.isArray(statusJson.workers), '/gateway/status must return channels & workers')
+    const petCh = statusJson.channels.find((c) => c.id === 'pet')
+    assert.ok(petCh && Array.isArray(petCh.capabilities) && petCh.capabilities.includes('cue'), 'pet channel must declare cue capability')
+    const actRes = await fetch(`${gw.origin}/gateway/action`, {
+      method: 'POST',
+      headers: { ...gHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify({ channelId: 'pet', action: 'cue', params: { mood: 'happy' } }),
+    })
+    assert.equal(actRes.status, 200)
+    const actJson = await actRes.json()
+    assert.equal(actJson.ok, true, 'pet cue action must succeed')
+    const apprRes = await fetch(`${gw.origin}/gateway/approval/e2e-1`, {
+      method: 'POST',
+      headers: { ...gHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify({ decision: 'approved' }),
+    })
+    assert.equal(apprRes.status, 200)
+    console.log('  ✔ /gateway/status, pet cue action & /gateway/approval/:id -> 200 OK')
+
     // 5. Inspect host.log for zero errors and zero pending/inactive plugin warnings.
     const hostLog = existsSync(join(root, 'host.log')) ? readFileSync(join(root, 'host.log'), 'utf8') : ''
     const badLines = hostLog.split('\n').filter((l) => /error|exception|did not activate|cannot access|must declare output|has been registered/i.test(l))

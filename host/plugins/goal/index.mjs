@@ -60,6 +60,7 @@ export function createGoalService(options = {}) {
   const storePath = options.storePath ?? defaultGoalsPath(options)
   const schedule = options.schedule || null
   const getTargetSessionId = options.getTargetSessionId || (() => options.head?.currentSessionId || null)
+  const onPathsChange = typeof options.onPathsChange === 'function' ? options.onPathsChange : () => {}
   const now = () => Number(options.now?.() ?? Date.now())
   const iso = (ms = now()) => new Date(ms).toISOString()
 
@@ -150,6 +151,7 @@ export function createGoalService(options = {}) {
         }
         goals.set(goalId, goal)
         persist()
+        if (goal.paths.length) onPathsChange(goal.paths)
         return { goal_id: goal.goal_id, slug: goal.slug, paths: goal.paths, status: goal.status }
       })
     },
@@ -168,6 +170,7 @@ export function createGoalService(options = {}) {
         }
         if (paths !== undefined) {
           goal.paths = normalizePaths(paths)
+          if (goal.paths.length && goal.status === 'active') onPathsChange(goal.paths)
         }
         if (status && status !== goal.status) {
           if (status !== 'active' && status !== 'done') {
@@ -569,6 +572,17 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
 export function apply(ctx, config = {}) {
   let scheduleSvc = typeof ctx.get === 'function' ? ctx.get('schedule') : ctx.schedule
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  let sandboxPolicySvc = typeof ctx.get === 'function' ? ctx.get('sandboxPolicy') : ctx.sandboxPolicy
+  const grantPaths = (paths) => {
+    if (!sandboxPolicySvc?.registerWritableRoot) return
+    for (const p of Array.isArray(paths) ? paths : []) {
+      try {
+        sandboxPolicySvc.registerWritableRoot(p)
+      } catch {
+        // Best-effort writable root grant.
+      }
+    }
+  }
   const scheduleProxy = {
     create: (...args) => scheduleSvc?.create(...args),
     catalog: (...args) => (scheduleSvc?.catalog ? scheduleSvc.catalog(...args) : []),
@@ -580,6 +594,7 @@ export function apply(ctx, config = {}) {
     ...config,
     schedule: scheduleProxy,
     getTargetSessionId: () => headSvc?.currentSessionId || null,
+    onPathsChange: grantPaths,
   })
   if (typeof ctx.provide === 'function') ctx.provide('whaleGoals', service)
   else ctx.whaleGoals = service
@@ -593,6 +608,11 @@ export function apply(ctx, config = {}) {
     ctx.inject(['head'], (scoped) => {
       headSvc = scoped.head
       return () => { headSvc = null }
+    })
+    ctx.inject(['sandboxPolicy'], (scoped) => {
+      sandboxPolicySvc = scoped.sandboxPolicy
+      for (const g of service.list({ status: 'active' }).goals) grantPaths(g.paths)
+      return () => { sandboxPolicySvc = null }
     })
   }
   ctx.on?.('head/rotated', async ({ nextSessionId } = {}) => {
