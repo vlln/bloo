@@ -172,7 +172,7 @@ window.__ModuleLoader__.load({
 			ctx.effect(() => () => clearInterval(timer), "whale-girl: open room");
 			open();
 
-			// --- Native DSH Debug Console: Right Sidebar (Event Stream) + Left Nav (Whale Runtime) ---
+			// --- Native DSH Debug Console: Right Sidebar (Events) + Left Nav (Whale Runtime) ---
 			let React;
 			try {
 				React = require("react");
@@ -183,24 +183,174 @@ window.__ModuleLoader__.load({
 				const h = React.createElement;
 				const { useEffect, useMemo, useRef, useState } = React;
 
-				const UI = {
-					border: "1px solid var(--dsw-border-primary, rgba(148,163,184,0.22))",
-					cardBg: "var(--dsw-bg-secondary, rgba(148,163,184,0.08))",
-					muted: "var(--dsw-text-secondary, rgba(148,163,184,0.85))",
-					mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-				};
-
-				const SOURCE_COLORS = {
-					host: "#38bdf8",
-					gateway: "#a78bfa",
-					client: "#34d399",
-				};
-
-				const LEVEL_COLORS = {
-					info: "#94a3b8",
-					warn: "#f59e0b",
-					error: "#ef4444",
-				};
+				const STYLE_ID = "whale-debug-native-css";
+				if (typeof document !== "undefined" && !document.getElementById(STYLE_ID)) {
+					const style = document.createElement("style");
+					style.id = STYLE_ID;
+					style.textContent = `
+.wd-page {
+  display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  overflow: auto; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family, inherit); font-size: 13px; line-height: 1.5;
+  scrollbar-gutter: stable;
+}
+.wd-container {
+  width: 100%; max-width: 960px; margin: 0 auto; box-sizing: border-box;
+  padding: 28px clamp(24px, 4vw, 48px) 48px; display: flex; flex-direction: column; gap: 20px;
+}
+.wd-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.wd-title-group { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.wd-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.wd-subtitle { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.wd-tabs {
+  display: flex; align-items: center; gap: 20px; border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  margin-top: -8px;
+}
+.wd-tab {
+  position: relative; background: transparent; border: 0; padding: 8px 2px 10px;
+  font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-secondary); cursor: pointer;
+  transition: color 120ms ease;
+}
+.wd-tab:hover { color: var(--dsw-alias-label-primary); }
+.wd-tab[data-active="true"] { color: var(--dsw-alias-label-primary); }
+.wd-tab[data-active="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -0.5px; height: 2px;
+  background: var(--dsw-alias-label-primary); border-radius: 1px;
+}
+.wd-section {
+  border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg, 10px);
+  background: var(--dsw-alias-bg-layer-1); overflow: hidden;
+}
+.wd-section-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+.wd-section-title { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); display: flex; align-items: center; gap: 8px; }
+.wd-section-meta { font-size: 12px; color: var(--dsw-alias-label-tertiary); font-weight: 400; }
+.wd-section-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.wd-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 28px; padding: 0 11px; border-radius: var(--dsw-radius-md, 6px);
+  border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease; white-space: nowrap;
+}
+.wd-btn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); border-color: var(--dsw-alias-border-l3); }
+.wd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.wd-btn-primary {
+  background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground);
+  border-color: transparent;
+}
+.wd-btn-primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
+.wd-btn-ghost {
+  background: transparent; border-color: transparent; color: var(--dsw-alias-label-secondary);
+}
+.wd-btn-ghost:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); border-color: transparent; }
+.wd-btn-danger {
+  background: transparent; color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-border-l2);
+}
+.wd-btn-danger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); border-color: var(--dsw-alias-state-error-primary); }
+.wd-btn-sm { height: 24px; padding: 0 8px; font-size: 11px; }
+.wd-input, .wd-select, .wd-textarea {
+  box-sizing: border-box; border-radius: var(--dsw-radius-md, 6px);
+  border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary); font-size: 12px; outline: none;
+}
+.wd-input, .wd-select { height: 28px; padding: 0 9px; }
+.wd-textarea {
+  width: 100%; padding: 10px 12px; font-family: var(--dsw-font-markdown-code-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px; line-height: 1.55; resize: vertical;
+}
+.wd-input:focus, .wd-select:focus, .wd-textarea:focus {
+  border-color: var(--dsw-alias-border-l3);
+  box-shadow: 0 0 0 1px var(--dsw-focus-ring-color, var(--dsw-alias-border-l3));
+}
+.wd-kv-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+}
+.wd-kv {
+  padding: 10px 12px; border-radius: var(--dsw-radius-md, 6px);
+  background: var(--dsw-alias-bg-base); border: 0.5px solid var(--dsw-alias-border-l2);
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.wd-kv-label { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.wd-kv-value {
+  font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wd-mono { font-family: var(--dsw-font-markdown-code-font-family, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.wd-list { display: flex; flex-direction: column; }
+.wd-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+.wd-row:last-child { border-bottom: 0; }
+.wd-row-hover:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.wd-badge {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px;
+  border-radius: var(--dsw-radius-sm, 4px); font-size: 11px; font-weight: 500;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
+}
+.wd-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex: none; }
+.wd-dot-ok { background: var(--dsw-alias-state-success-primary, #22c55e); }
+.wd-dot-warn { background: var(--dsw-alias-state-warn-primary, #f59e0b); }
+.wd-dot-err { background: var(--dsw-alias-state-error-primary, #ef4444); }
+.wd-dot-muted { background: var(--dsw-alias-label-tertiary); }
+.wd-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 12px; border-radius: var(--dsw-radius-md, 6px); font-size: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1);
+}
+.wd-banner[data-ok="false"] { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.wd-empty { padding: 20px 12px; text-align: center; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.wd-split { display: grid; grid-template-columns: 200px 1fr; gap: 12px; min-height: 180px; }
+.wd-note-item {
+  text-align: left; width: 100%; border: 0; background: transparent; padding: 6px 8px;
+  border-radius: var(--dsw-radius-sm, 4px); font-size: 12px; color: var(--dsw-alias-label-secondary);
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wd-note-item:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.wd-note-item[data-active="true"] { background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover)); color: var(--dsw-alias-label-primary); font-weight: 500; }
+.wd-pre {
+  margin: 0; padding: 10px 12px; border-radius: var(--dsw-radius-md, 6px);
+  background: var(--dsw-alias-bg-base); border: 0.5px solid var(--dsw-alias-border-l2);
+  font-family: var(--dsw-font-markdown-code-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px; line-height: 1.5; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  color: var(--dsw-alias-label-secondary);
+}
+/* Right sidebar Events panel */
+.wd-ev-root {
+  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px;
+}
+.wd-ev-toolbar {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1);
+}
+.wd-ev-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wd-ev-list { flex: 1; min-height: 0; overflow-y: auto; }
+.wd-ev-row {
+  padding: 6px 10px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); cursor: pointer;
+  transition: background 90ms ease;
+}
+.wd-ev-row:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.wd-ev-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wd-ev-time { font-size: 10px; color: var(--dsw-alias-label-tertiary); flex: none; }
+.wd-ev-src {
+  font-size: 10px; padding: 0 5px; height: 16px; line-height: 16px; border-radius: 3px;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); flex: none;
+}
+.wd-ev-name { font-size: 11px; font-weight: 500; color: var(--dsw-alias-label-primary); flex: none; }
+.wd-ev-summary {
+  margin-top: 2px; font-size: 11px; color: var(--dsw-alias-label-secondary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wd-ev-row[data-open="true"] .wd-ev-summary { white-space: normal; word-break: break-word; }
+`;
+					document.head.appendChild(style);
+				}
 
 				async function debugFetch(path, body) {
 					const res = await fetch(path, {
@@ -218,54 +368,20 @@ window.__ModuleLoader__.load({
 					}
 				}
 
-				function WhaleGlyph({ size = 16 }) {
+				function RuntimeIcon({ size = 16 }) {
 					return h(
-						"span",
-						{ style: { fontSize: `${size}px`, lineHeight: 1, display: "inline-flex", alignItems: "center", justifyContent: "center" } },
-						"🐋",
+						"svg",
+						{ width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" },
+						h("rect", { x: 2, y: 2.5, width: 12, height: 11, rx: 2 }),
+						h("path", { d: "M5 6.5h6M5 9.5h3.5" }),
 					);
 				}
 
-				function Pill({ label, active, color, onClick }) {
+				function PulseIcon({ size = 15 }) {
 					return h(
-						"button",
-						{
-							type: "button",
-							onClick,
-							style: {
-								padding: "2px 8px",
-								borderRadius: "999px",
-								fontSize: "11px",
-								cursor: "pointer",
-								border: active ? `1px solid ${color || "#38bdf8"}` : UI.border,
-								background: active ? "rgba(56,189,248,0.16)" : "transparent",
-								color: active ? (color || "inherit") : UI.muted,
-							},
-						},
-						label,
-					);
-				}
-
-				function ActionButton({ label, busy, danger, onClick }) {
-					return h(
-						"button",
-						{
-							type: "button",
-							disabled: busy,
-							onClick,
-							style: {
-								padding: "6px 11px",
-								borderRadius: "7px",
-								fontSize: "12px",
-								fontWeight: 500,
-								cursor: busy ? "wait" : "pointer",
-								border: danger ? "1px solid rgba(239,68,68,0.45)" : UI.border,
-								background: danger ? "rgba(239,68,68,0.12)" : "var(--dsw-bg-tertiary, rgba(148,163,184,0.14))",
-								color: danger ? "#f87171" : "inherit",
-								opacity: busy ? 0.6 : 1,
-							},
-						},
-						busy ? `${label}…` : label,
+						"svg",
+						{ width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" },
+						h("path", { d: "M1.5 8h2.8l1.6-4.2 2.4 8.4 1.8-4.2h4.4" }),
 					);
 				}
 
@@ -318,64 +434,71 @@ window.__ModuleLoader__.load({
 						setEvents([]);
 					};
 
+					const dotClass = (level) => level === "error" ? "wd-dot wd-dot-err" : level === "warn" ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok";
+
 					return h(
 						"div",
-						{ style: { display: "flex", flexDirection: "column", height: "100%", fontSize: "12px", overflow: "hidden" } },
+						{ className: "wd-ev-root" },
 						h(
 							"div",
-							{ style: { padding: "10px 12px", borderBottom: UI.border, display: "flex", flexDirection: "column", gap: "8px" } },
+							{ className: "wd-ev-toolbar" },
 							h(
 								"div",
-								{ style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" } },
+								{ className: "wd-ev-bar-row" },
 								h(
 									"div",
-									{ style: { display: "flex", alignItems: "center", gap: "6px", fontWeight: 600 } },
-									h("span", { style: { width: "7px", height: "7px", borderRadius: "50%", background: connected ? "#22c55e" : "#ef4444" } }),
-									`Event Stream (${filtered.length}/${events.length})`,
+									{ style: { display: "flex", alignItems: "center", gap: "6px", fontWeight: 500 } },
+									h("span", { className: connected ? "wd-dot wd-dot-ok" : "wd-dot wd-dot-err" }),
+									h("span", null, `Events`),
+									h("span", { className: "wd-subtitle wd-mono" }, `${filtered.length}/${events.length}`),
 								),
 								h(
 									"div",
-									{ style: { display: "flex", gap: "6px" } },
-									h(Pill, { label: paused ? "Resume" : "Pause", active: paused, color: "#f59e0b", onClick: () => setPaused((v) => !v) }),
-									h(Pill, { label: "Clear", active: false, onClick: clearAll }),
-								),
-							),
-							h("input", {
-								type: "text",
-								value: query,
-								onChange: (e) => setQuery(e.target.value),
-								placeholder: "Filter by event, summary, sessionId, payload…",
-								style: {
-									width: "100%",
-									boxSizing: "border-box",
-									padding: "5px 8px",
-									borderRadius: "6px",
-									border: UI.border,
-									background: "transparent",
-									color: "inherit",
-									fontSize: "11px",
-								},
-							}),
-							h(
-								"div",
-								{ style: { display: "flex", flexWrap: "wrap", gap: "4px" } },
-								["all", "host", "gateway", "client"].map((s) =>
-									h(Pill, { key: s, label: s, active: sourceFilter === s, color: SOURCE_COLORS[s], onClick: () => setSourceFilter(s) }),
+									{ style: { display: "flex", gap: "4px" } },
+									h("button", { type: "button", className: "wd-btn wd-btn-ghost wd-btn-sm", onClick: () => setPaused((v) => !v) }, paused ? "Resume" : "Pause"),
+									h("button", { type: "button", className: "wd-btn wd-btn-ghost wd-btn-sm", onClick: clearAll }, "Clear"),
 								),
 							),
 							h(
 								"div",
-								{ style: { display: "flex", flexWrap: "wrap", gap: "4px" } },
-								["all", "head", "memory", "routine", "worker", "goal", "approval", "gateway", "pet"].map((d) =>
-									h(Pill, { key: d, label: d, active: domainFilter === d, onClick: () => setDomainFilter(d) }),
+								{ className: "wd-ev-bar-row" },
+								h("input", {
+									type: "text",
+									className: "wd-input",
+									value: query,
+									onChange: (e) => setQuery(e.target.value),
+									placeholder: "Filter events…",
+									style: { flex: 1, minWidth: 0, height: "24px", fontSize: "11px" },
+								}),
+								h(
+									"select",
+									{
+										className: "wd-select",
+										value: sourceFilter,
+										onChange: (e) => setSourceFilter(e.target.value),
+										style: { height: "24px", fontSize: "11px", padding: "0 6px" },
+									},
+									["all", "host", "gateway", "client"].map((s) => h("option", { key: s, value: s }, s === "all" ? "All sources" : s)),
+								),
+								h(
+									"select",
+									{
+										className: "wd-select",
+										value: domainFilter,
+										onChange: (e) => setDomainFilter(e.target.value),
+										style: { height: "24px", fontSize: "11px", padding: "0 6px" },
+									},
+									["all", "head", "memory", "routine", "worker", "goal", "approval", "gateway", "pet", "system"].map((d) =>
+										h("option", { key: d, value: d }, d === "all" ? "All domains" : d),
+									),
 								),
 							),
 						),
 						h(
 							"div",
-							{ style: { flex: 1, overflowY: "auto", padding: "8px 10px", display: "flex", flexDirection: "column", gap: "6px" } },
+							{ className: "wd-ev-list" },
 							filtered.length === 0
-								? h("div", { style: { color: UI.muted, padding: "24px 8px", textAlign: "center" } }, "No events matching filter yet.")
+								? h("div", { className: "wd-empty" }, "No matching events yet.")
 								: filtered.map((ev) => {
 										const isOpen = expandedSeq === ev.seq;
 										const time = String(ev.at || "").slice(11, 23);
@@ -383,58 +506,21 @@ window.__ModuleLoader__.load({
 											"div",
 											{
 												key: ev.seq,
+												className: "wd-ev-row",
+												"data-open": isOpen ? "true" : "false",
 												onClick: () => setExpandedSeq(isOpen ? null : ev.seq),
-												style: {
-													padding: "7px 9px",
-													borderRadius: "7px",
-													border: UI.border,
-													background: UI.cardBg,
-													cursor: "pointer",
-												},
 											},
 											h(
 												"div",
-												{ style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "3px" } },
-												h("span", { style: { fontFamily: UI.mono, fontSize: "10px", color: UI.muted } }, time),
-												h(
-													"span",
-													{
-														style: {
-															fontSize: "10px",
-															fontWeight: 600,
-															padding: "1px 5px",
-															borderRadius: "4px",
-															color: SOURCE_COLORS[ev.source] || "#cbd5e1",
-															background: "rgba(148,163,184,0.12)",
-														},
-													},
-													ev.source,
-												),
-												h(
-													"span",
-													{ style: { fontFamily: UI.mono, fontSize: "11px", fontWeight: 600, color: LEVEL_COLORS[ev.level] || "inherit" } },
-													`${ev.domain}:${ev.event}`,
-												),
+												{ className: "wd-ev-line" },
+												h("span", { className: dotClass(ev.level) }),
+												h("span", { className: "wd-ev-time wd-mono" }, time),
+												h("span", { className: "wd-ev-src" }, ev.source),
+												h("span", { className: "wd-ev-name wd-mono" }, String(ev.event || "").startsWith(`${ev.domain}:`) ? ev.event : `${ev.domain}:${ev.event}`),
 											),
-											h("div", { style: { fontSize: "11px", lineHeight: 1.4, wordBreak: "break-word" } }, ev.summary || "(no summary)"),
+											h("div", { className: "wd-ev-summary" }, ev.summary || "(no summary)"),
 											isOpen && ev.data !== undefined
-												? h(
-														"pre",
-														{
-															style: {
-																marginTop: "6px",
-																padding: "6px 8px",
-																borderRadius: "6px",
-																background: "rgba(0,0,0,0.28)",
-																fontFamily: UI.mono,
-																fontSize: "10px",
-																overflowX: "auto",
-																whiteSpace: "pre-wrap",
-																wordBreak: "break-all",
-															},
-														},
-														JSON.stringify(ev.data, null, 2),
-													)
+												? h("pre", { className: "wd-pre", style: { marginTop: "6px", maxHeight: "220px" } }, JSON.stringify(ev.data, null, 2))
 												: null,
 										);
 									}),
@@ -447,15 +533,35 @@ window.__ModuleLoader__.load({
 					const [state, setState] = useState(null);
 					const [loading, setLoading] = useState(true);
 					const [busyAction, setBusyAction] = useState("");
-					const [lastResult, setLastResult] = useState(null);
+					const [banner, setBanner] = useState(null);
+
+					// Memory editor state
+					const [hotDraft, setHotDraft] = useState("");
+					const [hotDirty, setHotDirty] = useState(false);
 					const [selectedNote, setSelectedNote] = useState(0);
-					const [goalTitle, setGoalTitle] = useState("Debug Sandbox Goal");
+					const [noteKind, setNoteKind] = useState("fact");
+					const [noteText, setNoteText] = useState("");
+
+					// Goals editor state
+					const [goalTitle, setGoalTitle] = useState("");
 					const [goalPath, setGoalPath] = useState("/tmp");
+
+					// Pet controls state
+					const [petMood, setPetMood] = useState("happy");
+					const [petText, setPetText] = useState("");
+
+					const hotDirtyRef = useRef(false);
+					hotDirtyRef.current = hotDirty;
 
 					const refresh = async () => {
 						setLoading(true);
 						const res = await debugFetch("/whale-debug/state");
-						if (res.ok && res.data?.ok) setState(res.data);
+						if (res.ok && res.data?.ok) {
+							setState(res.data);
+							if (!hotDirtyRef.current) {
+								setHotDraft(res.data?.memory?.hot?.content || "");
+							}
+						}
 						setLoading(false);
 					};
 
@@ -465,11 +571,20 @@ window.__ModuleLoader__.load({
 						return () => clearInterval(id);
 					}, []);
 
-					const runAction = async (action, params = {}) => {
+					const runAction = async (action, params = {}, label = action) => {
 						setBusyAction(action);
 						const res = await debugFetch("/whale-debug/action", { action, params });
-						setLastResult({ action, at: new Date().toISOString(), ...res });
 						setBusyAction("");
+						const ok = Boolean(res.ok && res.data?.ok !== false);
+						const detail = res.data?.error
+							|| (res.data?.result?.skipped ? `Skipped: ${res.data.result.reason}` : null)
+							|| (res.data?.result?.goal_id ? `Goal ${res.data.result.goal_id}` : null)
+							|| (res.data?.result?.id ? `ID ${res.data.result.id}` : null)
+							|| (ok ? "Done" : `HTTP ${res.status}`);
+						setBanner({ ok, text: `${label}: ${detail}`, at: new Date().toISOString().slice(11, 19) });
+						if (ok && action === "memory.saveHot") setHotDirty(false);
+						if (ok && action === "memory.appendNote") setNoteText("");
+						if (ok && action === "goal.create") setGoalTitle("");
 						await refresh();
 					};
 
@@ -480,65 +595,159 @@ window.__ModuleLoader__.load({
 						{ id: "gateway", label: "Gateway & Surfaces" },
 					];
 
-					const sectionCard = (title, children, controlBar = null) =>
-						h(
-							"div",
-							{ style: { border: UI.border, borderRadius: "10px", background: UI.cardBg, padding: "14px 16px", display: "flex", flexDirection: "column", gap: "10px" } },
-							h(
-								"div",
-								{ style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" } },
-								h("div", { style: { fontWeight: 600, fontSize: "13px" } }, title),
-								controlBar,
-							),
-							children,
-						);
-
 					const renderMemory = () => {
 						const m = state?.memory || {};
 						const hot = m.hot || {};
 						const notes = Array.isArray(m.notes) ? m.notes : [];
 						const topics = Array.isArray(m.topics) ? m.topics : [];
 						const runs = Array.isArray(m.runs) ? m.runs : [];
+						const items = [
+							...notes.map((n) => ({ key: `note:${n.name}`, label: n.name, content: n.content })),
+							...topics.map((t) => ({ key: `topic:${t.slug}`, label: `topics/${t.name}`, content: t.content })),
+						];
+						const activeItem = items[selectedNote] || items[0] || null;
+
 						return h(
 							"div",
-							{ style: { display: "flex", flexDirection: "column", gap: "14px" } },
-							sectionCard(
-								`MEMORY.md Hot Cache (${hot.lines ?? 0} / 300 lines)`,
-								h("pre", { style: { margin: 0, maxHeight: "260px", overflow: "auto", fontFamily: UI.mono, fontSize: "11px", whiteSpace: "pre-wrap" } }, hot.content || "(empty)"),
+							{ style: { display: "flex", flexDirection: "column", gap: "16px" } },
+							h(
+								"div",
+								{ className: "wd-section" },
 								h(
 									"div",
-									{ style: { display: "flex", gap: "8px" } },
-									h(ActionButton, { label: "Run memory:capture", busy: busyAction === "routine.run", onClick: () => runAction("routine.run", { key: "memory:capture" }) }),
-									h(ActionButton, { label: "Run memory:semantic", busy: busyAction === "routine.run", onClick: () => runAction("routine.run", { key: "memory:semantic" }) }),
-								),
-							),
-							sectionCard(
-								`Daily Notes (${notes.length}) & Topics (${topics.length})`,
-								h(
-									"div",
-									{ style: { display: "grid", gridTemplateColumns: "220px 1fr", gap: "12px" } },
+									{ className: "wd-section-head" },
 									h(
 										"div",
-										{ style: { display: "flex", flexDirection: "column", gap: "4px" } },
-										notes.length === 0
-											? h("div", { style: { color: UI.muted, fontSize: "12px" } }, "No daily notes yet.")
-											: notes.map((n, idx) =>
-													h(Pill, { key: n.name, label: n.name, active: selectedNote === idx, onClick: () => setSelectedNote(idx) }),
-												),
-										topics.length > 0 ? h("div", { style: { marginTop: "8px", fontSize: "11px", color: UI.muted } }, `Topics: ${topics.map((t) => t.slug).join(", ")}`) : null,
+										{ className: "wd-section-title" },
+										"MEMORY.md",
+										h("span", { className: "wd-badge wd-mono" }, `${hot.lines ?? 0} / 300 lines`),
+										hotDirty ? h("span", { className: "wd-badge" }, "Unsaved") : null,
 									),
 									h(
-										"pre",
-										{ style: { margin: 0, maxHeight: "220px", overflow: "auto", fontFamily: UI.mono, fontSize: "11px", whiteSpace: "pre-wrap" } },
-										notes[selectedNote]?.content || "(select a note)",
+										"div",
+										{ style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
+										h("button", { type: "button", className: "wd-btn", disabled: Boolean(busyAction), onClick: () => runAction("routine.run", { key: "memory:capture" }, "memory:capture") }, "Run capture"),
+										h("button", { type: "button", className: "wd-btn", disabled: Boolean(busyAction), onClick: () => runAction("routine.run", { key: "memory:semantic" }, "memory:semantic") }, "Run semantic"),
+										h(
+											"button",
+											{
+												type: "button",
+												className: hotDirty ? "wd-btn wd-btn-primary" : "wd-btn",
+												disabled: !hotDirty || Boolean(busyAction),
+												onClick: () => runAction("memory.saveHot", { content: hotDraft }, "Save MEMORY.md"),
+											},
+											"Save",
+										),
 									),
 								),
+								h(
+									"div",
+									{ className: "wd-section-body" },
+									h("textarea", {
+										className: "wd-textarea",
+										rows: 9,
+										value: hotDraft,
+										onChange: (e) => {
+											setHotDraft(e.target.value);
+											setHotDirty(true);
+										},
+									}),
+								),
 							),
-							sectionCard(
-								`Memory Routine Ledger (${runs.length})`,
+							h(
+								"div",
+								{ className: "wd-section" },
+								h(
+									"div",
+									{ className: "wd-section-head" },
+									h("div", { className: "wd-section-title" }, "Notes & Topics", h("span", { className: "wd-section-meta" }, `${notes.length} notes · ${topics.length} topics`)),
+									h(
+										"div",
+										{ style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } },
+										h(
+											"select",
+											{ className: "wd-select", value: noteKind, onChange: (e) => setNoteKind(e.target.value) },
+											["fact", "pref", "event", "todo"].map((k) => h("option", { key: k, value: k }, k)),
+										),
+										h("input", {
+											className: "wd-input",
+											value: noteText,
+											onChange: (e) => setNoteText(e.target.value),
+											placeholder: "Append a daily note…",
+											style: { width: "220px" },
+											onKeyDown: (e) => {
+												if (e.key === "Enter" && noteText.trim()) void runAction("memory.appendNote", { kind: noteKind, text: noteText }, "Append note");
+											},
+										}),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "wd-btn",
+												disabled: !noteText.trim() || Boolean(busyAction),
+												onClick: () => runAction("memory.appendNote", { kind: noteKind, text: noteText }, "Append note"),
+											},
+											"Append",
+										),
+									),
+								),
+								h(
+									"div",
+									{ className: "wd-section-body" },
+									items.length === 0
+										? h("div", { className: "wd-empty" }, "No daily notes or topics yet. Append one above or run memory:capture.")
+										: h(
+												"div",
+												{ className: "wd-split" },
+												h(
+													"div",
+													{ style: { display: "flex", flexDirection: "column", gap: "2px", borderRight: "0.5px solid var(--dsw-alias-border-l2)", paddingRight: "8px" } },
+													items.map((it, idx) =>
+														h(
+															"button",
+															{
+																key: it.key,
+																type: "button",
+																className: "wd-note-item wd-mono",
+																"data-active": (selectedNote === idx || (!items[selectedNote] && idx === 0)) ? "true" : "false",
+																onClick: () => setSelectedNote(idx),
+															},
+															it.label,
+														),
+													),
+												),
+												h("pre", { className: "wd-pre", style: { maxHeight: "220px" } }, activeItem?.content || "(empty)"),
+											),
+								),
+							),
+							h(
+								"div",
+								{ className: "wd-section" },
+								h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, "Memory Routine Runs", h("span", { className: "wd-section-meta" }, `${runs.length}`))),
 								runs.length === 0
-									? h("div", { style: { color: UI.muted, fontSize: "12px" } }, "No memory routine runs recorded in this process yet.")
-									: h("pre", { style: { margin: 0, maxHeight: "180px", overflow: "auto", fontFamily: UI.mono, fontSize: "11px" } }, JSON.stringify(runs.slice(0, 10), null, 2)),
+									? h("div", { className: "wd-empty" }, "No memory routine runs recorded yet.")
+									: h(
+											"div",
+											{ className: "wd-list" },
+											runs.slice(0, 8).map((r, i) =>
+												h(
+													"div",
+													{ key: `${r.key}-${r.startedAt || i}`, className: "wd-row" },
+													h(
+														"div",
+														{ style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
+														h("span", { className: r.error ? "wd-dot wd-dot-err" : r.result?.skipped ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok" }),
+														h("span", { className: "wd-mono", style: { fontWeight: 500 } }, r.key),
+														h("span", { className: "wd-subtitle" }, r.trigger || ""),
+													),
+													h(
+														"div",
+														{ className: "wd-subtitle wd-mono" },
+														r.error ? String(r.error) : r.result?.skipped ? `skipped: ${r.result.reason}` : "ok",
+													),
+												),
+											),
+										),
 							),
 						);
 					};
@@ -548,24 +757,81 @@ window.__ModuleLoader__.load({
 						const snap = hd.snapshot || {};
 						const policy = hd.policy || {};
 						const keys = Array.isArray(hd.routineKeys) ? hd.routineKeys : [];
+						const runs = Array.isArray(hd.routineRuns) ? hd.routineRuns : [];
+						const chain = Array.isArray(snap.chain) ? snap.chain : [];
+						const currentSid = snap.currentSessionId || "";
+
 						return h(
 							"div",
-							{ style: { display: "flex", flexDirection: "column", gap: "14px" } },
-							sectionCard(
-								"HEAD Session & Rotation Parameters",
-								h("pre", { style: { margin: 0, fontFamily: UI.mono, fontSize: "11px", whiteSpace: "pre-wrap" } }, JSON.stringify({ currentSessionId: snap.currentSessionId, policy, chain: snap.chain || [] }, null, 2)),
-								h(ActionButton, { label: "Rotate HEAD Now", busy: busyAction === "head.rotate", onClick: () => runAction("head.rotate", { reason: "debug_manual" }) }),
-							),
-							sectionCard(
-								`Registered Background Routines (${keys.length})`,
-								h("pre", { style: { margin: 0, maxHeight: "220px", overflow: "auto", fontFamily: UI.mono, fontSize: "11px" } }, JSON.stringify(hd.routineRuns || [], null, 2)),
+							{ style: { display: "flex", flexDirection: "column", gap: "16px" } },
+							h(
+								"div",
+								{ className: "wd-section" },
 								h(
 									"div",
-									{ style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-									keys.map((k) =>
-										h(ActionButton, { key: k, label: `Trigger ${k}`, busy: busyAction === "routine.run", onClick: () => runAction("routine.run", { key: k }) }),
+									{ className: "wd-section-head" },
+									h("div", { className: "wd-section-title" }, "HEAD Session & Rotation Policy"),
+									h(
+										"div",
+										{ style: { display: "flex", gap: "6px" } },
+										currentSid
+											? h("button", { type: "button", className: "wd-btn", onClick: () => ctx.uiWorkspace?.openSession?.(currentSid) }, "Open Session")
+											: null,
+										h("button", { type: "button", className: "wd-btn", disabled: Boolean(busyAction), onClick: () => runAction("head.rotate", { reason: "debug_manual" }, "Rotate HEAD") }, "Rotate HEAD"),
 									),
 								),
+								h(
+									"div",
+									{ className: "wd-section-body" },
+									h(
+										"div",
+										{ className: "wd-kv-grid" },
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Current Session"), h("div", { className: "wd-kv-value wd-mono" }, currentSid || "(none)")),
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Idle Limit"), h("div", { className: "wd-kv-value wd-mono" }, `${Math.round((policy.idleLimitMs || 0) / 3600000)}h`)),
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Token Limit"), h("div", { className: "wd-kv-value wd-mono" }, String(policy.tokenLimit ?? 50000))),
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Day Boundary"), h("div", { className: "wd-kv-value wd-mono" }, `0${policy.dayBoundaryHour ?? 4}:00`)),
+									),
+									chain.length > 0
+										? h(
+												"div",
+												{ className: "wd-list", style: { borderTop: "0.5px solid var(--dsw-alias-border-l2)", marginTop: "4px" } },
+												chain.slice(-5).reverse().map((item, idx) =>
+													h(
+														"div",
+														{ key: item.sessionId || idx, className: "wd-row" },
+														h("span", { className: "wd-mono" }, item.sessionId || String(item)),
+														h("span", { className: "wd-subtitle" }, item.reason || item.startedAt || ""),
+													),
+												),
+											)
+										: null,
+								),
+							),
+							h(
+								"div",
+								{ className: "wd-section" },
+								h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, "Registered Routines", h("span", { className: "wd-section-meta" }, `${keys.length}`))),
+								keys.length === 0
+									? h("div", { className: "wd-empty" }, "No routines registered.")
+									: h(
+											"div",
+											{ className: "wd-list" },
+											keys.map((k) => {
+												const last = runs.find((r) => r.key === k);
+												return h(
+													"div",
+													{ key: k, className: "wd-row wd-row-hover" },
+													h(
+														"div",
+														{ style: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 } },
+														h("span", { className: !last ? "wd-dot wd-dot-muted" : last.error ? "wd-dot wd-dot-err" : last.result?.skipped ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok" }),
+														h("span", { className: "wd-mono", style: { fontWeight: 500 } }, k),
+														last ? h("span", { className: "wd-subtitle" }, `${last.trigger || "run"} · ${last.result?.skipped ? `skipped (${last.result.reason})` : last.error || "ok"}`) : h("span", { className: "wd-subtitle" }, "Never run in this process"),
+													),
+													h("button", { type: "button", className: "wd-btn wd-btn-sm", disabled: Boolean(busyAction), onClick: () => runAction("routine.run", { key: k }, k) }, "Run now"),
+												);
+											}),
+										),
 							),
 						);
 					};
@@ -574,48 +840,74 @@ window.__ModuleLoader__.load({
 						const g = state?.goals || {};
 						const active = Array.isArray(g.active) ? g.active : [];
 						const granted = Array.isArray(g.grantedPaths) ? g.grantedPaths : [];
+
 						return h(
 							"div",
-							{ style: { display: "flex", flexDirection: "column", gap: "14px" } },
-							sectionCard(
-								`Sandbox Writable Roots Granted to Current HEAD (${granted.length})`,
-								h("pre", { style: { margin: 0, fontFamily: UI.mono, fontSize: "11px" } }, granted.length ? granted.join("\n") : "(no Goal.paths granted yet)"),
+							{ style: { display: "flex", flexDirection: "column", gap: "16px" } },
+							h(
+								"div",
+								{ className: "wd-section" },
 								h(
 									"div",
-									{ style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } },
-									h("input", {
-										value: goalTitle,
-										onChange: (e) => setGoalTitle(e.target.value),
-										placeholder: "Goal title",
-										style: { padding: "5px 8px", borderRadius: "6px", border: UI.border, background: "transparent", color: "inherit", fontSize: "12px", width: "160px" },
-									}),
-									h("input", {
-										value: goalPath,
-										onChange: (e) => setGoalPath(e.target.value),
-										placeholder: "Absolute path",
-										style: { padding: "5px 8px", borderRadius: "6px", border: UI.border, background: "transparent", color: "inherit", fontSize: "12px", width: "180px" },
-									}),
-									h(ActionButton, { label: "Create Goal + Grant Path", busy: busyAction === "goal.create", onClick: () => runAction("goal.create", { title: goalTitle, paths: goalPath ? [goalPath] : [] }) }),
+									{ className: "wd-section-head" },
+									h("div", { className: "wd-section-title" }, "Sandbox Writable Roots", h("span", { className: "wd-section-meta" }, `${granted.length} granted`)),
+									h(
+										"div",
+										{ style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" } },
+										h("input", { className: "wd-input", value: goalTitle, onChange: (e) => setGoalTitle(e.target.value), placeholder: "Goal title", style: { width: "160px" } }),
+										h("input", { className: "wd-input wd-mono", value: goalPath, onChange: (e) => setGoalPath(e.target.value), placeholder: "/abs/path", style: { width: "180px" } }),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "wd-btn wd-btn-primary",
+												disabled: Boolean(busyAction),
+												onClick: () => runAction("goal.create", { title: goalTitle.trim() || "Debug Sandbox Goal", paths: goalPath.trim() ? [goalPath.trim()] : [] }, "Create Goal"),
+											},
+											"Create & Grant",
+										),
+									),
 								),
-							),
-							sectionCard(
-								`Active Goals (${active.length})`,
-								active.length === 0
-									? h("div", { style: { color: UI.muted, fontSize: "12px" } }, "No active goals.")
+								granted.length === 0
+									? h("div", { className: "wd-empty" }, "No Goal.paths granted to current HEAD session yet.")
 									: h(
 											"div",
-											{ style: { display: "flex", flexDirection: "column", gap: "8px" } },
+											{ className: "wd-list" },
+											granted.map((p) =>
+												h(
+													"div",
+													{ key: p, className: "wd-row" },
+													h("span", { className: "wd-mono" }, p),
+													h("span", { className: "wd-badge" }, "writable"),
+												),
+											),
+										),
+							),
+							h(
+								"div",
+								{ className: "wd-section" },
+								h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, "Active Goals", h("span", { className: "wd-section-meta" }, `${active.length}`))),
+								active.length === 0
+									? h("div", { className: "wd-empty" }, "No active goals.")
+									: h(
+											"div",
+											{ className: "wd-list" },
 											active.map((goal) =>
 												h(
 													"div",
-													{ key: goal.goal_id, style: { padding: "8px 10px", borderRadius: "7px", border: UI.border, display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" } },
+													{ key: goal.goal_id, className: "wd-row wd-row-hover" },
 													h(
 														"div",
-														null,
-														h("div", { style: { fontWeight: 600, fontSize: "12px" } }, `${goal.title} (${goal.goal_id})`),
-														h("div", { style: { fontSize: "11px", color: UI.muted, fontFamily: UI.mono } }, `paths=${JSON.stringify(goal.paths || [])} schedules=${JSON.stringify(goal.scheduleIds || [])}`),
+														{ style: { display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 } },
+														h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, h("span", { style: { fontWeight: 500 } }, goal.title), h("span", { className: "wd-subtitle wd-mono" }, goal.goal_id)),
+														h(
+															"div",
+															{ style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
+															...(goal.paths || []).map((p) => h("span", { key: p, className: "wd-badge wd-mono" }, p)),
+															(goal.scheduleIds || []).length > 0 ? h("span", { className: "wd-badge" }, `${goal.scheduleIds.length} schedules`) : null,
+														),
 													),
-													h(ActionButton, { label: "Mark Done", danger: true, busy: busyAction === "goal.done", onClick: () => runAction("goal.done", { goal_id: goal.goal_id }) }),
+													h("button", { type: "button", className: "wd-btn wd-btn-danger wd-btn-sm", disabled: Boolean(busyAction), onClick: () => runAction("goal.done", { goal_id: goal.goal_id }, `Close ${goal.goal_id}`) }, "Mark Done"),
 												),
 											),
 										),
@@ -625,19 +917,102 @@ window.__ModuleLoader__.load({
 
 					const renderGateway = () => {
 						const gw = state?.gateway || {};
+						const status = gw.status || {};
+						const presence = gw.presence || {};
+						const pending = Array.isArray(gw.pendingApprovals) ? gw.pendingApprovals : [];
+						const rawChannels = Array.isArray(status.channels) ? status.channels : Object.entries(status.channels || {}).map(([k, v]) => (typeof v === "object" && v ? { id: k, ...v } : { id: k }));
+						const channels = rawChannels.map((c) => (typeof c === "string" ? c : c?.id || c?.channelId || c?.name || "channel"));
+
 						return h(
 							"div",
-							{ style: { display: "flex", flexDirection: "column", gap: "14px" } },
-							sectionCard(
-								`Gateway & Surfaces (${gw.connected ? "Connected" : "Offline"})`,
-								h("pre", { style: { margin: 0, maxHeight: "260px", overflow: "auto", fontFamily: UI.mono, fontSize: "11px" } }, JSON.stringify({ status: gw.status, presence: gw.presence, pendingApprovals: gw.pendingApprovals }, null, 2)),
+							{ style: { display: "flex", flexDirection: "column", gap: "16px" } },
+							h(
+								"div",
+								{ className: "wd-section" },
 								h(
 									"div",
-									{ style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-									h(ActionButton, { label: "Send Test Approval Card", busy: busyAction === "approval.test", onClick: () => runAction("approval.test", {}) }),
-									h(ActionButton, { label: "Pet Cue: happy", busy: busyAction === "pet.cue", onClick: () => runAction("pet.cue", { mood: "happy" }) }),
-									h(ActionButton, { label: "Pet Cue: peek", busy: busyAction === "pet.cue", onClick: () => runAction("pet.cue", { mood: "peek" }) }),
-									h(ActionButton, { label: "Simulate Pet Poke", busy: busyAction === "pet.interact", onClick: () => runAction("pet.interact", { kind: "pet", zone: "head" }) }),
+									{ className: "wd-section-head" },
+									h(
+										"div",
+										{ className: "wd-section-title" },
+										h("span", { className: gw.connected ? "wd-dot wd-dot-ok" : "wd-dot wd-dot-err" }),
+										"Gateway & Surfaces",
+										h("span", { className: "wd-section-meta" }, gw.connected ? "Connected" : "Offline"),
+									),
+								),
+								h(
+									"div",
+									{ className: "wd-section-body" },
+									h(
+										"div",
+										{ className: "wd-kv-grid" },
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Status"), h("div", { className: "wd-kv-value" }, gw.connected ? "Online" : "Offline")),
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Channels"), h("div", { className: "wd-kv-value wd-mono" }, channels.length ? channels.join(", ") : "(none)")),
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Presence"), h("div", { className: "wd-kv-value" }, presence.state || presence.status || (presence.active ? "active" : "idle"))),
+										h("div", { className: "wd-kv" }, h("div", { className: "wd-kv-label" }, "Pending Approvals"), h("div", { className: "wd-kv-value wd-mono" }, String(pending.length))),
+									),
+								),
+							),
+							h(
+								"div",
+								{ className: "wd-section" },
+								h(
+									"div",
+									{ className: "wd-section-head" },
+									h("div", { className: "wd-section-title" }, "Approval Bridge", h("span", { className: "wd-section-meta" }, `${pending.length} pending`)),
+									h("button", { type: "button", className: "wd-btn", disabled: Boolean(busyAction), onClick: () => runAction("approval.test", {}, "Send Test Approval") }, "Send Test Approval"),
+								),
+								pending.length === 0
+									? h("div", { className: "wd-empty" }, "No pending approvals. Click \"Send Test Approval\" to verify bidirectional callbacks.")
+									: h(
+											"div",
+											{ className: "wd-list" },
+											pending.map((item) =>
+												h(
+													"div",
+													{ key: item.id, className: "wd-row" },
+													h(
+														"div",
+														{ style: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 } },
+														h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } }, h("span", { className: "wd-badge wd-mono" }, item.tool || "tool"), h("span", { className: "wd-mono", style: { fontWeight: 500 } }, item.id)),
+														h("div", { className: "wd-subtitle" }, item.summary || ""),
+													),
+													h(
+														"div",
+														{ style: { display: "flex", gap: "6px" } },
+														h("button", { type: "button", className: "wd-btn wd-btn-primary wd-btn-sm", disabled: Boolean(busyAction), onClick: () => runAction("approval.resolve", { id: item.id, decision: "allowed-once" }, "Allow") }, "Allow"),
+														h("button", { type: "button", className: "wd-btn wd-btn-danger wd-btn-sm", disabled: Boolean(busyAction), onClick: () => runAction("approval.resolve", { id: item.id, decision: "rejected" }, "Reject") }, "Reject"),
+													),
+												),
+											),
+										),
+							),
+							h(
+								"div",
+								{ className: "wd-section" },
+								h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, "Pet & Surface Controls")),
+								h(
+									"div",
+									{ className: "wd-section-body" },
+									h(
+										"div",
+										{ style: { display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" } },
+										h(
+											"select",
+											{ className: "wd-select", value: petMood, onChange: (e) => setPetMood(e.target.value) },
+											["happy", "peek", "thinking", "curious", "sleepy"].map((m) => h("option", { key: m, value: m }, `mood: ${m}`)),
+										),
+										h("input", {
+											className: "wd-input",
+											value: petText,
+											onChange: (e) => setPetText(e.target.value),
+											placeholder: "Optional bubble text…",
+											style: { flex: 1, minWidth: "180px" },
+										}),
+										h("button", { type: "button", className: "wd-btn wd-btn-primary", disabled: Boolean(busyAction), onClick: () => runAction("pet.cue", { mood: petMood, text: petText.trim() || undefined }, `Pet cue (${petMood})`) }, "Send Cue"),
+										h("button", { type: "button", className: "wd-btn", disabled: Boolean(busyAction), onClick: () => runAction("pet.interact", { kind: "pet", zone: "head" }, "Pet Head") }, "Simulate Pet"),
+										h("button", { type: "button", className: "wd-btn", disabled: Boolean(busyAction), onClick: () => runAction("pet.interact", { kind: "poke", zone: "body" }, "Poke") }, "Simulate Poke"),
+									),
 								),
 							),
 						);
@@ -645,33 +1020,48 @@ window.__ModuleLoader__.load({
 
 					return h(
 						"div",
-						{ style: { height: "100%", overflowY: "auto", padding: "20px 24px", display: "flex", flexDirection: "column", gap: "16px", boxSizing: "border-box" } },
+						{ className: "wd-page" },
 						h(
 							"div",
-							{ style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" } },
+							{ className: "wd-container" },
 							h(
 								"div",
-								{ style: { display: "flex", alignItems: "center", gap: "8px" } },
-								h(WhaleGlyph, { size: 20 }),
-								h("span", { style: { fontSize: "17px", fontWeight: 700 } }, "Whale Runtime"),
-								h("span", { style: { fontSize: "12px", color: UI.muted } }, loading ? "Refreshing…" : `Updated ${String(state?.at || "").slice(11, 19)}`),
+								{ className: "wd-header" },
+								h(
+									"div",
+									{ className: "wd-title-group" },
+									h("h1", { className: "wd-title" }, "Whale Runtime"),
+									h("span", { className: "wd-subtitle" }, loading ? "Refreshing…" : `Updated ${String(state?.at || "").slice(11, 19)}`),
+								),
+								h("button", { type: "button", className: "wd-btn", disabled: loading, onClick: refresh }, "Refresh"),
 							),
-							h(ActionButton, { label: "Refresh", busy: loading, onClick: refresh }),
-						),
-						h(
-							"div",
-							{ style: { display: "flex", gap: "8px", flexWrap: "wrap", borderBottom: UI.border, paddingBottom: "10px" } },
-							tabs.map((t) =>
-								h(Pill, { key: t.id, label: t.label, active: tab === t.id, onClick: () => setTab(t.id) }),
+							h(
+								"div",
+								{ className: "wd-tabs" },
+								tabs.map((t) =>
+									h(
+										"button",
+										{
+											key: t.id,
+											type: "button",
+											className: "wd-tab",
+											"data-active": tab === t.id ? "true" : "false",
+											onClick: () => setTab(t.id),
+										},
+										t.label,
+									),
+								),
 							),
+							banner
+								? h(
+										"div",
+										{ className: "wd-banner", "data-ok": banner.ok ? "true" : "false" },
+										h("span", null, `[${banner.at}] ${banner.text}`),
+										h("button", { type: "button", className: "wd-btn wd-btn-ghost wd-btn-sm", onClick: () => setBanner(null) }, "Dismiss"),
+									)
+								: null,
+							tab === "memory" ? renderMemory() : tab === "head" ? renderHead() : tab === "goals" ? renderGoals() : renderGateway(),
 						),
-						tab === "memory" ? renderMemory() : tab === "head" ? renderHead() : tab === "goals" ? renderGoals() : renderGateway(),
-						lastResult
-							? sectionCard(
-									`Last Control Action: ${lastResult.action} (${lastResult.ok ? "OK" : "FAILED"})`,
-									h("pre", { style: { margin: 0, maxHeight: "180px", overflow: "auto", fontFamily: UI.mono, fontSize: "11px" } }, JSON.stringify(lastResult.data, null, 2)),
-								)
-							: null,
 					);
 				}
 
@@ -681,7 +1071,7 @@ window.__ModuleLoader__.load({
 					const d1 = scoped.slots.inject("sidebar.panellist", () =>
 						scoped.slots.register(
 							{ name: "sidebar.panellist", id: PANEL_ID, order: 20, label: () => "Whale Runtime" },
-							() => h(WhaleGlyph, { size: 15 }),
+							() => h(RuntimeIcon, { size: 16 }),
 						),
 					);
 					const d2 = scoped.slots.inject("main", () =>
@@ -696,7 +1086,7 @@ window.__ModuleLoader__.load({
 					};
 				});
 
-				// Slot 2: Right Sidebar Dock Tab -> Whale Event Stream (unified Host + Gateway + Client visual debugger).
+				// Slot 2: Right Sidebar Dock Tab -> Events (unified Host + Gateway + Client visual debugger).
 				ctx.inject(["slots", "sidebarRightTabs"], (scoped) => {
 					const TAB_ID = "whale-events";
 					const dType = scoped.sidebarRightTabs.register({
@@ -704,14 +1094,14 @@ window.__ModuleLoader__.load({
 						kind: TAB_ID,
 						multiple: false,
 						priority: "builtin",
-						title: () => "Whale Events",
+						title: () => "Events",
 						guide: [
 							{
 								id: "open",
 								order: 30,
 								title: () => "Whale Event Stream",
 								description: () => "Live Host, Gateway & Pet event debugger",
-								icon: () => h(WhaleGlyph, { size: 18 }),
+								icon: () => h(PulseIcon, { size: 16 }),
 							},
 						],
 					});
@@ -719,7 +1109,10 @@ window.__ModuleLoader__.load({
 						scoped.slots.register({ name: "sidebar.right.pane.tab", key: TAB_ID }, EventStreamPanel),
 					);
 					const dTitle = scoped.slots.inject("sidebar.right.pane.tab.title", () =>
-						scoped.slots.register({ name: "sidebar.right.pane.tab.title", key: TAB_ID }, () => h("span", null, "🐋 Events")),
+						scoped.slots.register(
+							{ name: "sidebar.right.pane.tab.title", key: TAB_ID },
+							() => h("span", { style: { display: "inline-flex", alignItems: "center", gap: "6px" } }, h(PulseIcon, { size: 14 }), "Events"),
+						),
 					);
 					return () => {
 						if (typeof dType === "function") dType();

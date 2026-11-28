@@ -630,8 +630,38 @@ export function startLife(ctx, config) {
     const sid = session?.header?.id
     doingNow.event(sid, event)
     localWorkers.onSessionEvent(session, event)
-    if (sid && typeof event?.type === 'string' && event.type.includes('compaction')) {
-      void injectedRoutines?.trigger('memory:capture', { sessionId: sid }, 'compaction/before')
+    if (sid && typeof event?.type === 'string') {
+      const t = event.type
+      const isHead = sid === (injectedHead?.currentSessionId || room)
+      const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
+      if (t === 'agent-state' && (event.state === 'running' || event.state === 'idle' || event.state === 'error')) {
+        debugBus.push({
+          source: 'host',
+          domain,
+          event: `session:${event.state}`,
+          level: event.state === 'error' ? 'error' : 'info',
+          summary: `${sid} -> ${event.state}`,
+          data: { sessionId: sid, state: event.state },
+        })
+      } else if (t === 'tool-call' || t === 'tool_use' || (t === 'block-start' && event?.block?.type === 'tool-use')) {
+        const toolName = event.toolName || event.name || event?.block?.name || 'tool'
+        debugBus.push({
+          source: 'host',
+          domain,
+          event: 'tool:call',
+          summary: `${sid} called ${toolName}`,
+          data: { sessionId: sid, tool: toolName },
+        })
+      } else if (t.includes('compaction')) {
+        debugBus.push({
+          source: 'host',
+          domain: 'memory',
+          event: `session:${t}`,
+          summary: `Compaction event (${t}) on ${sid} -> triggering memory:capture`,
+          data: { sessionId: sid, type: t },
+        })
+        void injectedRoutines?.trigger('memory:capture', { sessionId: sid }, 'compaction/before')
+      }
     }
   })
   // Inject a non-user internal event into HEAD via agent.followup(..., source: { kind })
@@ -1860,6 +1890,13 @@ export function startLife(ctx, config) {
         if (typeof body?.channelId === 'string' && body.channelId.trim()) {
           lastInboundChannel = body.channelId.trim()
         }
+        debugBus.push({
+          source: body?.triggerType === 'event' || body?.layer === 'event' ? 'client' : 'gateway',
+          domain: body?.channelId === 'pet' || body?.layer === 'event' ? 'pet' : 'gateway',
+          event: body?.triggerType === 'event' || body?.layer === 'event' ? 'inbound:event' : 'inbound:message',
+          summary: `[${body?.channelId || 'unknown'}] ${String(body?.text || body?.eventType || '(content)').slice(0, 100)}`,
+          data: { channelId: body?.channelId, triggerType: body?.triggerType, layer: body?.layer, eventType: body?.eventType },
+        })
         // Keep user messages 100% pure: non-user channel events wake the agent via
         // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
         if (body?.triggerType === 'event' || body?.layer === 'event') {
@@ -2029,6 +2066,13 @@ export function startLife(ctx, config) {
         if (typeof body?.channelId === 'string' && body.channelId.trim()) {
           lastInboundChannel = body.channelId.trim()
         }
+        debugBus.push({
+          source: body?.triggerType === 'event' || body?.layer === 'event' ? 'client' : 'gateway',
+          domain: body?.channelId === 'pet' || body?.layer === 'event' ? 'pet' : 'gateway',
+          event: body?.triggerType === 'event' || body?.layer === 'event' ? 'inbound:event' : 'inbound:message',
+          summary: `[${body?.channelId || 'unknown'}] ${String(body?.text || body?.eventType || '(content)').slice(0, 100)}`,
+          data: { channelId: body?.channelId, triggerType: body?.triggerType, layer: body?.layer, eventType: body?.eventType },
+        })
         // Keep user messages 100% pure: non-user channel events wake the agent via
         // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
         if (body?.triggerType === 'event' || body?.layer === 'event') {
@@ -2276,6 +2320,27 @@ export function startLife(ctx, config) {
       })
       debugBus.push({ source: 'host', domain: 'approval', event: 'approval:requested', summary: `[Test] ${id} (${tool}): ${summary}`, data: { id, tool, summary } })
       return { id, tool, summary, presented: true }
+    },
+    resolveApproval: async (id, decision = 'allowed-once') => {
+      const entry = pendingApprovals.get(id)
+      if (!entry) throw new Error(`Pending approval ${id} not found`)
+      entry.resolve(decision)
+      // Best-effort sync resolution back to gateway so pet/web approval cards dismiss cleanly.
+      try {
+        const gwFile = join(dir, 'gateway.json')
+        if (existsSync(gwFile)) {
+          const gw = JSON.parse(await readFile(gwFile, 'utf8'))
+          await fetch(`${gw.origin}/gateway/approval/${encodeURIComponent(id)}/decision`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${gw.secret}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ decision }),
+            signal: AbortSignal.timeout(3_000),
+          }).catch(() => {})
+        }
+      } catch {
+        // Ignore gateway sync errors.
+      }
+      return { id, decision, resolved: true }
     },
   })
   if (typeof ctx.inject === 'function') {

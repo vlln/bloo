@@ -23,8 +23,8 @@
 
 | DSH 官方扩展点 | 挂载名称 | 职责 |
 |---|---|---|
-| **右侧停靠栏**（`ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`） | `🐋 Event Stream` | **跨端可视化事件流调试器**：与左侧 `Chat` / `Trajectory` 并排，汇总渲染 **Host + Gateway + Client/Pet** 三端结构化事件（来源过滤、域过滤、关键词搜索、暂停/清屏、点击展开完整 JSON payload）。 |
-| **左侧栏全局入口**（`ctx.slots.register('sidebar.panellist')` + `main`） | `🐋 Whale Runtime` | **分功能域控制台（数据面 + 控制面）**：全屏分 4 个功能域 Tab，查看内部参数并一键触发后台动作。 |
+| **右侧停靠栏**（`ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`） | `Events` | **跨端可视化事件流调试器**：复刻 `Trajectory` 紧凑工具栏，与左侧 `Chat` / `Trajectory` 并排，汇总渲染 **Host + Gateway + Client/Pet** 三端结构化事件（单行搜索 + 来源/域下拉过滤 + Pause/Clear，高密度日志行点击展开 JSON payload）。 |
+| **左侧栏全局入口**（`ctx.slots.register('sidebar.panellist')` + `main`） | `Whale Runtime` | **分功能域控制台（数据面 + 控制面）**：复刻 `Automation tasks` 的 `960px` 居中流式布局、线性 SVG 图标与下划线 Tab，100% 复用 DSH 原生 `--dsw-alias-*` CSS Token，分 4 个功能域查看结构化参数并一键触发后台动作。 |
 
 不占用 Session 顶部页签（`Chat | Trajectory`），避免与对话主视窗争抢空间。
 
@@ -34,10 +34,10 @@
 
 | 功能域 Tab | 数据面（内部参数与当前状态） | 控制面（即时动作） |
 |---|---|---|
-| **Memory** | `MEMORY.md` 实时全文与行数（`xx / 300`）、`notes/<date>.md` 列表与预览、`topics/*.md` 列表与预览、`memory:capture` / `memory:semantic` 最近执行账本（耗时、`ok` 或 `skipped` 原因） | 【立即运行 `memory:capture`】、【立即运行 `memory:semantic`】 |
-| **HEAD & Routines** | 换窗实时参数（空闲时长 vs `4h` 阈值、估算 Token vs `50k` 阈值、`04:00` 跨日边界）、`head.json` 换窗历史链、Routines 单飞锁与最近运行账本 | 【立即换窗（`head.rotate`）】、【触发指定 Routine】 |
-| **Goals & Sandbox** | 活跃/已完成 Goal 树、每个 Goal 绑定的 `paths` 与实际已向 `sandboxPolicy` 放行的目录对照、关联 schedule ID 映射 | 【创建测试 Goal（带路径验放行）】、【标记 Goal Done（验级联删定时）】 |
-| **Gateway & Surfaces** | 在线通道与具身表面（`desktop` / `desktop:pet` / `feishu`）、当前 `presence` 状态（`coreState / busy / dnd / motionSlot`）、当前挂起审批单 | 【发测试审批卡到桌面】、【发送桌宠动作 Cue】、【模拟桌宠交互（`pet/poke`）】 |
+| **Memory** | `MEMORY.md` 行数（`xx / 300`）与可编辑正文、`notes/<date>.md` 与 `topics/*.md` 左右分栏预览、`memory:capture` / `memory:semantic` 最近执行记录 | 【在线编辑保存 `MEMORY.md`】、【快速追加 Daily Note】、【立即运行 `memory:capture`】、【立即运行 `memory:semantic`】 |
+| **HEAD & Routines** | 当前 HEAD Session ID、换窗参数（Idle `4h` / Token `50k` / 日界 `04:00`）、轮转历史链、已注册 Routines 状态列表 | 【一键跳转打开当前 HEAD 会话】、【立即换窗（`head.rotate`）】、【单行触发指定 Routine】 |
+| **Goals & Sandbox** | 已向当前 HEAD `sandboxPolicy` 放行的目录列表、活跃 Goal 列表（标题、路径标签、关联定时任务数） | 【新建 Goal 并即时放行目录】、【标记 Goal Done（级联清理定时）】 |
+| **Gateway & Surfaces** | Gateway 在线状态、已注册通道、当前 `presence` 状态、当前挂起审批单列表 | 【发送测试审批卡】、【就地批准 / 拒绝挂起审批】、【自定义心情/文案发送桌宠 Cue】、【模拟桌宠交互（`pet/poke`）】 |
 
 ---
 
@@ -70,5 +70,5 @@
 | `/whale-debug/state` | `GET` | 返回 4 个功能域的完整实时数据面快照（Memory / HEAD & Routines / Goals & Sandbox / Gateway & Surfaces） |
 | `/whale-debug/events` | `GET` | SSE 实时事件流（首帧推送环形缓冲历史快照 `event: snapshot`，后续增量推送 `event: debug_event`） |
 | `/whale-debug/events/clear` | `POST` | 清空内存事件缓冲 |
-| `/whale-debug/action` | `POST` | 执行控制面动作：`head.rotate`、`routine.run`、`goal.create`、`goal.done`、`approval.test`、`pet.cue`、`pet.interact` |
+| `/whale-debug/action` | `POST` | 执行控制面动作：`memory.saveHot`、`memory.appendNote`、`head.rotate`、`routine.run`、`goal.create`、`goal.done`、`approval.test`、`approval.resolve`、`pet.cue`、`pet.interact` |
 | `/whale/debug/event` | `POST` | （仅限 `uiServer` + `x-whale-secret`）供 Gateway 进程推送跨进程事件进入统一事件流 |

@@ -71,6 +71,7 @@ export function createWhaleDebugHandler({
   getPendingApprovals,
   rotateHead,
   triggerApprovalTest,
+  resolveApproval,
 }) {
   return async function handleWhaleDebug(req, res) {
     if (!isLoopbackAddress(req?.socket?.remoteAddress)) {
@@ -250,6 +251,26 @@ export function createWhaleDebugHandler({
           sendJson(res, 200, { ok: true, action, result: updated })
           return
         }
+        if (action === 'memory.saveHot') {
+          const memSvc = getMemoryCqrs?.()
+          if (!memSvc?.writeHotCache) throw new Error('Memory service unavailable')
+          const content = String(params.content ?? '')
+          const saved = memSvc.writeHotCache(content)
+          debugBus.push({ source: 'host', domain: 'memory', event: 'memory:hot_saved', summary: `Saved MEMORY.md (${saved.lines} lines)`, data: { lines: saved.lines, hash: saved.hash } })
+          sendJson(res, 200, { ok: true, action, result: saved })
+          return
+        }
+        if (action === 'memory.appendNote') {
+          const memSvc = getMemoryCqrs?.()
+          if (!memSvc?.appendDailyNote) throw new Error('Memory service unavailable')
+          const text = String(params.text || '').trim()
+          if (!text) throw new Error('Note text is required')
+          const kind = String(params.kind || 'fact').trim() || 'fact'
+          const appended = memSvc.appendDailyNote({ kind, src: 'debug:console', text })
+          debugBus.push({ source: 'host', domain: 'memory', event: 'memory:note_appended', summary: `[${kind}] ${text.slice(0, 100)}`, data: appended })
+          sendJson(res, 200, { ok: true, action, result: appended })
+          return
+        }
         if (action === 'approval.test') {
           if (typeof triggerApprovalTest !== 'function') throw new Error('Approval bridge unavailable')
           const result = await triggerApprovalTest({
@@ -259,12 +280,29 @@ export function createWhaleDebugHandler({
           sendJson(res, 200, { ok: true, action, result })
           return
         }
+        if (action === 'approval.resolve') {
+          const id = String(params.id || '').trim()
+          const decision = String(params.decision || 'allowed-once').trim()
+          if (!id) throw new Error('approval id required')
+          if (typeof resolveApproval !== 'function') throw new Error('Approval resolver unavailable')
+          const result = await resolveApproval(id, decision)
+          sendJson(res, 200, { ok: true, action, result })
+          return
+        }
         if (action === 'pet.cue') {
           const resGw = await callGateway(dir, '/gateway/action', {
             method: 'POST',
-            body: { channelId: 'pet', action: 'cue', params: { mood: params.mood || 'happy', ...(params.clip ? { clip: params.clip } : {}) } },
+            body: {
+              channelId: 'pet',
+              action: 'cue',
+              params: {
+                mood: params.mood || 'happy',
+                ...(params.clip ? { clip: params.clip } : {}),
+                ...(params.text ? { text: String(params.text) } : {}),
+              },
+            },
           })
-          debugBus.push({ source: 'gateway', domain: 'pet', event: 'pet:cue', summary: `Pet cue mood=${params.mood || 'happy'}`, data: resGw })
+          debugBus.push({ source: 'gateway', domain: 'pet', event: 'pet:cue', summary: `Pet cue mood=${params.mood || 'happy'}${params.text ? ` "${String(params.text).slice(0, 40)}"` : ''}`, data: resGw })
           sendJson(res, 200, { ok: resGw.ok, action, result: resGw })
           return
         }

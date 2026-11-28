@@ -92,15 +92,17 @@ export function createDiscoveryBridge({
       presence: () => requestWork('/presence', undefined, Math.min(timeoutMs, 3_000)),
       connectionsAction: (input) => requestWork('/connections/action', input),
       resolveApproval: (id, input) => requestWork(`/approval/${encodeURIComponent(id)}`, input),
-      fetchWhale: (pathAndSearch) => {
+      fetchWhale: (pathAndSearch, options = {}) => {
         const target = resolveTarget()
         const suffix = String(pathAndSearch || '').startsWith('/whale')
           ? String(pathAndSearch).slice('/whale'.length)
           : String(pathAndSearch || '')
+        const { headers: extraHeaders, method = 'GET', body, signal } = options || {}
         return fetch(`${target.origin}${suffix}`, {
-          method: 'GET',
-          headers: target.headers,
-          signal: AbortSignal.timeout(timeoutMs),
+          method,
+          headers: { ...target.headers, ...(extraHeaders || {}) },
+          ...(body !== undefined ? { body } : {}),
+          signal: signal || AbortSignal.timeout(timeoutMs),
         })
       },
       feishu: {
@@ -138,15 +140,17 @@ export function createDiscoveryBridge({
         }).read(targetRef, options)
       },
     },
-    async fetchWhale(pathAndSearch) {
+    async fetchWhale(pathAndSearch, options = {}) {
       const target = resolveTarget()
       const suffix = String(pathAndSearch || '').startsWith('/whale')
         ? String(pathAndSearch).slice('/whale'.length)
         : String(pathAndSearch || '')
+      const { headers: extraHeaders, method = 'GET', body, signal } = options || {}
       return fetch(`${target.origin}${suffix}`, {
-        method: 'GET',
-        headers: target.headers,
-        signal: AbortSignal.timeout(timeoutMs),
+        method,
+        headers: { ...target.headers, ...(extraHeaders || {}) },
+        ...(body !== undefined ? { body } : {}),
+        signal: signal || AbortSignal.timeout(timeoutMs),
       })
     },
   }
