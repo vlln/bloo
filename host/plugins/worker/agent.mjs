@@ -1,0 +1,50 @@
+// Agent-scope plugin for `plugins/worker`:
+// Registers the converged 4-action `worker_*` orchestration tools on HyperAgent's `ctx.tools`.
+import { convergedWorkerToolSpecs } from './v2-tools.mjs'
+
+export const name = 'whale-worker-agent'
+export const inject = ['tools']
+
+function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
+  const requireLocal = () => {
+    const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
+    if (!localWorkers) throw new Error('Local Worker runtime is not initialized yet.')
+    return localWorkers
+  }
+  return {
+    async spawn({ prompt, workspace }) {
+      return requireLocal().spawn({ prompt, workspace })
+    },
+    async send({ worker_id, message, interrupt }) {
+      return requireLocal().send({ worker_id, message, interrupt })
+    },
+    async resume({ worker_id }) {
+      return requireLocal().resume({ worker_id })
+    },
+    async list({ limit = 20 } = {}) {
+      const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
+      return localWorkers?.list ? localWorkers.list({ limit }) : []
+    },
+    async stop({ worker_id }) {
+      return requireLocal().stop({ worker_id })
+    },
+  }
+}
+
+export function apply(ctx) {
+  const getLocalWorkers = () =>
+    (typeof ctx.get === 'function' ? ctx.get('localWorkers') : ctx.localWorkers) ??
+    globalThis.__whaleGirlLife?.localWorkers ??
+    null
+  const specs = convergedWorkerToolSpecs(createWorkerRuntimeAdapter(getLocalWorkers))
+  const disposers = specs.map((spec) => ctx.tools.register(spec))
+  const dispose = () => {
+    for (const fn of disposers) {
+      if (typeof fn === 'function') fn()
+    }
+  }
+  if (typeof ctx?.effect === 'function') {
+    ctx.effect(() => dispose, 'whale-worker-agent: tools')
+  }
+  return dispose
+}

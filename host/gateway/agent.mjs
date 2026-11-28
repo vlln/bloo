@@ -1,42 +1,13 @@
-// Whale Girl — Agent half (M2 converged surface).
-// Mounted only by the whale preset's own plugin list, so orchestration tools reach
-// HyperAgent's Agent scope and never leak into ordinary Worker Sessions.
-// Together with plugins/goal/agent (8 tools) and plugins/head/agent (1 tool),
-// HyperAgent receives the exact 16-tool M2 surface (0 memory write tools).
+// Agent-scope plugin for `gateway`:
+// Registers the 3 `channel_*` tools (`channel_list`, `channel_send`, `channel_action`)
+// on HyperAgent's `ctx.tools`, bridging in-process or via `gateway.json` discovery.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { whaleHome } from './protocol/home.mjs'
-import { convergedWorkerToolSpecs } from './plugins/worker/v2-tools.mjs'
-import { channelToolSpecs } from './gateway/channel-tools.mjs'
+import { whaleHome } from '../protocol/home.mjs'
+import { channelToolSpecs } from './channel-tools.mjs'
 
-export const name = 'whale-girl-bot-agent'
+export const name = 'whale-gateway-agent'
 export const inject = ['tools']
-
-function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
-  const requireLocal = () => {
-    const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
-    if (!localWorkers) throw new Error('Local Worker runtime is not initialized yet.')
-    return localWorkers
-  }
-  return {
-    async spawn({ prompt, workspace }) {
-      return requireLocal().spawn({ prompt, workspace })
-    },
-    async send({ worker_id, message, interrupt }) {
-      return requireLocal().send({ worker_id, message, interrupt })
-    },
-    async resume({ worker_id }) {
-      return requireLocal().resume({ worker_id })
-    },
-    async list({ limit = 20 } = {}) {
-      const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
-      return localWorkers?.list ? localWorkers.list({ limit }) : []
-    },
-    async stop({ worker_id }) {
-      return requireLocal().stop({ worker_id })
-    },
-  }
-}
 
 function readGatewayDiscovery(home) {
   try {
@@ -88,11 +59,7 @@ function createGatewayFallbackAdapter(ctx, home) {
 
 export function apply(ctx, config = {}) {
   const home = whaleHome(config)
-  const getLocalWorkers = () => (typeof ctx.get === 'function' ? ctx.get('localWorkers') : ctx.localWorkers) ?? globalThis.__whaleGirlLife?.localWorkers ?? null
-  const specs = [
-    ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(getLocalWorkers)),
-    ...channelToolSpecs(createGatewayFallbackAdapter(ctx, home)),
-  ]
+  const specs = channelToolSpecs(createGatewayFallbackAdapter(ctx, home))
   const disposers = specs.map((spec) => ctx.tools.register(spec))
   const dispose = () => {
     for (const fn of disposers) {
@@ -100,7 +67,7 @@ export function apply(ctx, config = {}) {
     }
   }
   if (typeof ctx?.effect === 'function') {
-    ctx.effect(() => dispose, 'whale-girl-bot-agent: tools')
+    ctx.effect(() => dispose, 'whale-gateway-agent: tools')
   }
   return dispose
 }

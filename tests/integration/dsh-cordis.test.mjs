@@ -22,10 +22,13 @@ import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
 import * as goalPlugin from 'whale-girl-bot/plugins/goal'
 import * as memoryPlugin from 'whale-girl-bot/plugins/memory'
 import * as memoryAgentPlugin from 'whale-girl-bot/plugins/memory/agent'
+import * as memoryContextPlugin from 'whale-girl-bot/plugins/memory/context'
+import * as historyReadPlugin from 'whale-girl-bot/plugins/history-read'
 import * as headAgentPlugin from 'whale-girl-bot/plugins/head/agent'
 import * as goalAgentPlugin from 'whale-girl-bot/plugins/goal/agent'
 import * as personaAgentPlugin from 'whale-girl-bot/plugins/persona-whale/agent'
-import * as mainAgentPlugin from 'whale-girl-bot/agent'
+import * as workerAgentPlugin from 'whale-girl-bot/plugins/worker/agent'
+import * as gatewayAgentPlugin from 'whale-girl-bot/gateway/agent'
 import { createLocalDshWorkerRuntime } from 'whale-girl-bot/plugins/worker/local-runtime'
 import { createGateway } from 'whale-girl-bot/gateway'
 
@@ -214,11 +217,14 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   const scopeKey = 'whale-agent-integration-test'
   const { ctx: agentScope } = createScope(root, scopeKey)
   agentScope.plugin(personaAgentPlugin, { dshHome: dir })
-  agentScope.plugin(headAgentPlugin)
+  agentScope.plugin(workerAgentPlugin)
+  agentScope.plugin(gatewayAgentPlugin, { dataDir: dir })
   agentScope.plugin(goalAgentPlugin)
-  agentScope.plugin(mainAgentPlugin, { dataDir: dir })
+  agentScope.plugin(headAgentPlugin)
+  agentScope.plugin(memoryContextPlugin)
+  agentScope.plugin(historyReadPlugin)
   await new Promise((r) => setTimeout(r, 30))
-  // Attach localWorkers AFTER agent.mjs mounted (exact real dsh startup order).
+  // Attach localWorkers AFTER worker/agent mounted (exact real dsh startup order).
   globalThis.__whaleGirlLife = { localWorkers }
 
   // 1. Inspect via Cordis-bound scoped context: exact 16 tools + live persona/memory assembly.
@@ -386,10 +392,11 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.equal(resumed2.accepted, true)
   assert.equal(resumed2.status, 'running')
 
-  // 5. Dedicated whale-memory preset agent: mounts systemPrompt + unified history_read read-only paginator with exact seq anchors.
+  // 5. Dedicated whale-memory preset agent: mounts memory/agent prompt + standalone plugins/history-read.
   const memScopeKey = 'whale-memory-agent-integration-test'
   const { ctx: memScope } = createScope(root, memScopeKey)
   memScope.plugin(memoryAgentPlugin)
+  memScope.plugin(historyReadPlugin)
   await new Promise((r) => setTimeout(r, 30))
   const memTools = memScope.get('tools')
   const memHistoryTool = memTools.get('history_read', memScopeKey)

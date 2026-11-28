@@ -45,14 +45,23 @@
             config:
               maxBytes: 65536
 
-          - id: main-tools
-            name: whale-girl-bot/agent
+          - id: worker-agent
+            name: whale-girl-bot/plugins/worker/agent
+
+          - id: gateway-agent
+            name: whale-girl-bot/gateway/agent
 
           - id: goal-agent
             name: whale-girl-bot/plugins/goal/agent
 
           - id: head-agent
             name: whale-girl-bot/plugins/head/agent
+
+          - id: memory-context
+            name: whale-girl-bot/plugins/memory/context
+
+          - id: history-read
+            name: whale-girl-bot/plugins/history-read
 
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
@@ -126,6 +135,9 @@
         plugins:
           - id: memory-agent
             name: whale-girl-bot/plugins/memory/agent
+
+          - id: history-read
+            name: whale-girl-bot/plugins/history-read
 
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'

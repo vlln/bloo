@@ -1,11 +1,9 @@
-// Agent-scope Cordis plugin for the dedicated `whale-memory` preset.
-// 1. Injects persona-free memory curation instructions with `#seq` anchor conventions.
-// 2. Registers the unified read-only `history_read` tool (shared with HyperAgent)
-//    so the Memory Agent can page through source history with exact `seq` anchors.
-import { historyReadToolSpec } from '../../lib/history-read.mjs'
+// Agent-scope Cordis plugin for the dedicated `whale-memory` preset:
+// Injects persona-free memory curation instructions with `#seq` anchor conventions.
+// Read-only history access is provided by the standalone `plugins/history-read` plugin.
 
 export const name = 'whale-memory-agent'
-export const inject = ['systemPrompt', 'tools']
+export const inject = ['systemPrompt']
 
 const MEMORY_AGENT_PROMPT = [
   '你是专注于维护个人记忆库的后台整理 Agent。',
@@ -33,11 +31,6 @@ export function apply(ctx) {
       text: () => MEMORY_AGENT_PROMPT,
     })
     if (typeof disposePrompt === 'function') disposers.push(disposePrompt)
-  }
-
-  if (typeof ctx.tools?.register === 'function') {
-    const disposeTool = ctx.tools.register(historyReadToolSpec(ctx))
-    if (typeof disposeTool === 'function') disposers.push(disposeTool)
   }
 
   const dispose = () => {

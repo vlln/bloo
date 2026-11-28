@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { buildHandoffTail } from '../../lib/history-read.mjs'
+import { buildHandoffTail } from '../history-read/index.mjs'
 
 export const name = 'whale-head'
 export const DEFAULT_IDLE_ROTATE_MS = 6 * 60 * 60 * 1000 // 6 hours

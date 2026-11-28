@@ -30,23 +30,16 @@ import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } 
 import { parseQuoteReplies } from './protocol/quote-reply.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
-import {
-  dayKey,
-  timeKey,
-  parseEntry,
-  formatEntry,
-  entryLines,
-  renderBootstrap,
-  seedWorkspace,
-  stripProtocol as stripWorkspaceProtocol,
-  refreshRules as refreshWorkspaceRules,
-  appendMemory as appendWorkspaceMemory,
-  migrateNotes as migrateWorkspaceNotes,
-  notesChange as diffWorkspaceNotes,
-  dreamWorkspace,
-} from './plugins/memory-workspace/index.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
+
+function dayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function timeKey(date = new Date()) {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
 
 export function isSilentOutput(text) {
   const clean = String(text ?? '').replace(/[\s\u200b-\u200d\ufeff]/g, '')
@@ -213,31 +206,6 @@ function talkContent(text, parts) {
   return content
 }
 
-/** The last stretch of actual conversation in her room. */
-function roomConversation(events, limit = 30) {
-  const lines = []
-  for (const event of events ?? []) {
-    if (event?.type !== 'user/message' && event?.type !== 'assistant/message') continue
-    const text = messageText(event)
-    if (!text || isInternal(text)) continue
-    lines.push(`${event.type === 'user/message' ? '用户' : '鲸鱼娘'}：${text.slice(0, 400)}`)
-  }
-  return lines.slice(-limit).join('\n')
-}
-
-/** Same, but only lines whose event time falls on one local day. */
-function roomConversationOn(events, day) {
-  const lines = []
-  for (const event of events ?? []) {
-    if (event?.type !== 'user/message' && event?.type !== 'assistant/message') continue
-    const text = messageText(event)
-    if (!text || isInternal(text)) continue
-    if (dayKey(new Date(event.time ?? 0)) !== day) continue
-    lines.push(`${event.type === 'user/message' ? '用户' : '鲸鱼娘'}：${text.slice(0, 400)}`)
-  }
-  return lines.slice(-80).join('\n')
-}
-
 
 function parseCommitment(line) {
   const match = /^-\s*\[( |x|X)\]\s*(.+?)(?:\s*\[since: (\d{4}-\d{2}-\d{2})(?:; last: (\d{4}-\d{2}-\d{2}))?\])?\s*$/.exec(line.trim())
@@ -324,108 +292,21 @@ export function startLife(ctx, config) {
   const packLogPath = join(dir, 'pack.log')
   const uiPath = join(dir, 'ui.json')
   const room = c.roomSession
-  const interval = Math.max(1, c.intervalMinutes) * 60_000
-  const jitter = Math.max(0, c.jitterMinutes) * 60_000
 
-  const memoryFile = (day) => join(memoryDir, `${day}.md`)
-
-  const stripProtocol = () => stripWorkspaceProtocol(workspace)
-
-  const refreshRules = () => refreshWorkspaceRules(workspace, PACKAGE_ROOT)
-
-  /**
-   * 合并出厂层和她家：IDENTITY.md / SOUL.md 按 hash 三分支（docs/history/DESIGN-FILES.md §5）。
-   * 第一次跑只记基线——他现在这两份是手工部署的，一键覆盖等于把他写的东西删了。
-   */
-  // 宿主的 logger 在多数启动方式下不进终端，所以同一份内容也写到 <data>/pack.log
-  function sayPack(line) {
-    ctx.logger?.info?.(`[whale-girl] pack: ${line}`)
-    appendRotatingLog(packLogPath, `[${new Date().toISOString()}] ${line}\n`).catch(() => {})
-  }
-
-  async function recordPack(result) {
-    const say = sayPack
-    say(`${result.mode} ${result.pack.character}/${result.pack.voice}/${result.pack.motion}/${result.pack.seeds}`)
-    if (result.mode === 'baseline') say('首次运行，只记基线，没有改任何文件')
-    else say(`这次动了：${[...result.seeded, ...result.updated, ...result.kept].join(' ') || '（没有）'}`)
-    for (const name of result.seeded) {
-      say(`补上缺的 ${name}`)
-      await appendMemory(dayKey(new Date()), `- 补上了缺的 ${name}`)
-    }
-    for (const name of result.updated) {
-      say(`换成新版 ${name}（旧版存为 ${name}.bak-${result.stamp}）`)
-      await appendMemory(dayKey(new Date()), `- 换上了新的说法：${name}（旧版存为 ${name}.bak-${result.stamp}）`)
-    }
-    for (const name of result.kept) {
-      say(`有新版但没换 ${name}（新版存为 ${name}.new）`)
-      await appendMemory(dayKey(new Date()), `- 有新的说法，我没换：${name}（新版存为 ${name}.new）`)
-    }
+  async function ensureWorkspaceAgents() {
+    const dest = join(workspace, 'AGENTS.md')
+    if (existsSync(dest)) return
+    const src = join(PACKAGE_ROOT, 'workspace', 'AGENTS.md')
+    if (!existsSync(src)) return
+    const text = await readFile(src, 'utf8').catch(() => '')
+    if (text) await writeFile(dest, text, 'utf8').catch(() => {})
   }
 
   const ready = (async () => {
     await mkdir(workspace, { recursive: true })
     await mkdir(memoryDir, { recursive: true })
-    await refreshRules()
-    await stripProtocol()
+    await ensureWorkspaceAgents()
   })()
-
-  /** Append one line to the day's memory file, keeping it bounded. */
-  const appendMemory = (day, line) => appendWorkspaceMemory(workspace, day, line)
-
-  /** One direct model call (not a room turn): the dreaming merge. */
-  async function askModel(promptText, system, maxTokens) {
-    const selection = ctx.agentDefaultModel.currentSelection()
-    const signal = AbortSignal.timeout(90_000)
-    const call = await ctx.llm.prepareCall({ provider: selection.provider, model: selection.model, maxTokens }, signal)
-    const assembler = new BlockAssembler()
-    const messages = [createUserMessage({ content: [{ type: 'text', text: promptText }], source: { kind: 'whale-girl' } })]
-    for await (const chunk of call.stream({
-      ...call.config,
-      messages,
-      system,
-      sessionId: room,
-      purpose: 'whale-girl-dream',
-      signal,
-    })) {
-      assembler.push(chunk)
-    }
-    const text = assembler.blocks()
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text)
-      .join('')
-      .trim()
-    if (!text) throw new Error('empty dream response')
-    return text
-  }
-
-  /** Merge one day into USER.md / MEMORY.md and leave a note in DREAMS.md. */
-  async function dream(day) {
-    const raw = await readFile(memoryFile(day), 'utf8').catch(() => '')
-    if (!raw.trim() || !raw.includes('她说')) return
-    const events = (await readSession(room).catch(() => undefined))?.events ?? []
-    const conversation = roomConversationOn(events, day)
-    await dreamWorkspace({
-      workspace,
-      memory: ctx.memory,
-      day,
-      conversation,
-      askModel,
-      requireSaid: true,
-    })
-  }
-
-  let lastDreamDay = ''
-  async function maybeDream(now) {
-    const today = dayKey(now)
-    if (lastDreamDay === today) return
-    lastDreamDay = today
-    const yesterday = dayKey(new Date(now.getTime() - 86400000))
-    try {
-      await dream(yesterday)
-    } catch (err) {
-      await appendMemory(yesterday, `- 记忆合并失败：${String(err?.message ?? err)}`)
-    }
-  }
 
   // Outbox: the protocol. The pet and any future channel read from here.
   let outboxSeq = 0
@@ -525,7 +406,7 @@ export function startLife(ctx, config) {
   /** A session of hers on her own workspace: created on first use, reused afterwards. */
   async function ensureSession(sessionId) {
     if (!sessionId) {
-      await appendMemory(dayKey(new Date()), '- 拒绝创建一个没有名字的会话')
+      ctx.logger?.warn?.('[whale-girl] refused to create unnamed session')
       return
     }
     await mkdir(workspace, { recursive: true }).catch(() => {})
@@ -851,11 +732,11 @@ export function startLife(ctx, config) {
       }
       const why = await turn.promise
       if (why === 'timeout') {
-        await appendMemory(dayKey(new Date()), `- ${timeKey(new Date())} 这一轮超过 180 秒，放弃`)
+        ctx.logger?.warn?.('[whale-girl] wakeTurn timed out after 180s')
         try {
           ctx.sessionController.cancel({ sessionId: room })
         } catch (err) {
-          await appendMemory(dayKey(new Date()), `- 停止失败：${String(err?.message ?? err)}`)
+          ctx.logger?.warn?.(`[whale-girl] cancel failed: ${String(err?.message ?? err)}`)
         }
         await new Promise((resolve) => setTimeout(resolve, 3000))
       }
@@ -928,7 +809,7 @@ export function startLife(ctx, config) {
         await removeSessionFiles(home, item.sessionId)
         removed += 1
       }
-      if (removed) await appendMemory(dayKey(new Date()), `- 删掉 ${removed} 个空白对话`)
+      if (removed) ctx.logger?.info?.(`[whale-girl] cleaned up ${removed} empty draft sessions`)
     } catch {
       // housekeeping only: never let it break boot
     }
@@ -1061,54 +942,17 @@ export function startLife(ctx, config) {
     return readNewInbox(state.lastSeq, Number.MAX_SAFE_INTEGER)
   }
 
-  /** What changed in her notes since the last check (first run: the whole file). */
-  const notesChange = () => diffWorkspaceNotes(workspace, notesSeenPath)
-
   /**
    * After a long downtime the queue can hold more than one wake is worth.
    * Keep the newest five and say so; the rest are gone on purpose, not by
-   * accident, and the journal records the count.
+   * accident.
    */
   async function pruneInbox() {
     const state = await readInboxState()
     const pending = await pendingInbox(state)
     if (pending.length <= 5) return
     const keep = pending.slice(-5)
-    const dropped = pending.length - keep.length
     await writeInboxState({ ...state, lastSeq: keep[0].seq - 1 })
-    await appendMemory(dayKey(new Date()), `- 积压 ${pending.length} 条，只留最近 ${keep.length} 条（丢 ${dropped} 条）`)
-  }
-
-  /** Her notes always exist, even on a workspace seeded by an older install. */
-  const migrateNotes = () => migrateWorkspaceNotes(workspace)
-
-  // First meeting: on a fresh workspace she says the first word herself.
-  const firstMeet = async () => {
-    try {
-      const raw = await readFile(userPath, 'utf8').catch(() => '')
-      if (entryLines(raw).length) return
-      try {
-        await readFile(firstMeetPath, 'utf8')
-        return
-      } catch {
-        // never greeted yet
-      }
-      lastCheck = { commitment: '', headline: '' }
-      const today = dayKey(new Date())
-      const text = [
-        '（这是你自己的一次检查，不是用户在说话。）',
-        '用户刚把你装好，USER.md 还是空的，他还没跟你说过话，房间也还是空的。',
-        '',
-        '先说一句：你是谁、你能帮他做什么、从哪儿开始。',
-        '一到两句话；不列点、不反问、不要问他想做什么；像熟人第一次见面的第一句。',
-      ].join('\n')
-      const words = await askModel(text, renderBootstrap(workspace), 400)
-      await say({ time: Date.now() }, words, room)
-      await writeFile(firstMeetPath, JSON.stringify({ at: new Date().toISOString(), day: today })).catch(() => {})
-      await appendMemory(today, `- ${timeKey(new Date())} 第一次见面，我先开口`)
-    } catch (err) {
-      await appendMemory(dayKey(new Date()), `- 第一次见面没开口：${String(err?.message ?? err)}`)
-    }
   }
 
   let waking = false
@@ -1119,27 +963,13 @@ export function startLife(ctx, config) {
     if (waking) return
     waking = true
     const now = new Date()
-    const day = dayKey(now)
-    const time = timeKey(now)
     try {
-      if (isQuiet(now, c.quietFrom, c.quietTo)) {
-        await appendMemory(day, `- ${time} 通知窗口外，不醒（${via}）`)
-        await maybeDream(now)
-        return
-      }
-      // The user is talking in the room: that turn owns it, and a check never
-      // interrupts a conversation. The entries wait for the next tick.
-      if (roomRunning.value) {
-        await appendMemory(day, `- ${time} 她在房间里说话，这次不醒（${via}）`)
-        return
-      }
+      if (isQuiet(now, c.quietFrom, c.quietTo)) return
+      if (roomRunning.value) return
       const state = await readInboxState()
       const entries = await readNewInbox(state.lastSeq)
       if (!entries.length) {
-        // the only silence this code owns: nothing arrived, so no model call
         skippedWakes += 1
-        await appendMemory(day, `- ${time} 收件箱空，没调用模型（跳过 ${skippedWakes} 次）`)
-        await maybeDream(now)
         return
       }
 
@@ -1149,7 +979,6 @@ export function startLife(ctx, config) {
       void auditSessions()
 
       const material = entries.map((entry) => `#${entry.seq} ${entry.at} [${entry.via}]\n${entry.raw}`).join('\n\n')
-      const notes = await notesChange()
       lastCheck = { commitment: '', headline: '' }
       const text = [
         `${WAKE_MARK}以下不是你发的，是收件箱。这是你自己的一次检查，不是用户在说话。`,
@@ -1158,27 +987,16 @@ export function startLife(ctx, config) {
         '上次之后新到的（原样，最多 5 条）：',
         material,
         '',
-        '任务状态（使用 Task 核对）：',
-        notes,
-        '',
         '你自己决定：有新结果才说；需要执行或查外面的事就交给 Worker，没有值得说的就保持安静。',
-        '说话最多两句、总共不超过 100 个字；不列点、不反问、不主动给方案。',
       ].join('\n')
-      await appendMemory(day, `- ${time} 定时检查（${via}），看到 ${entries.length} 条新东西`)
 
-      await maybeDream(now)
       if (await mutedToday()) return
-
-      // The turn itself: her words reach the outbox through the same flush the
-      // room uses, so nothing is said twice and nothing is said differently.
       try {
         await wakeTurn(text)
       } catch (err) {
-        await appendMemory(day, `- ${time} 检查失败：${String(err?.message ?? err)}`)
+        ctx.logger?.warn?.(`[whale-girl] wake (${via}) failed: ${String(err?.message ?? err)}`)
         return
       }
-      // Only the batch that actually reached her moves the watermark; anything
-      // that arrived meanwhile stays queued for the next check.
       const latest = entries.at(-1)?.seq ?? state.lastSeq
       await writeInboxState({ lastSeq: Math.max(state.lastSeq, latest), seen: state.seen, skipped: state.skipped ?? [] })
     } finally {
@@ -1283,20 +1101,15 @@ export function startLife(ctx, config) {
   let lastCheck = { commitment: '', headline: '' }
 
   const say = async (event, text, sessionId) => {
-    const at = new Date(event.time ?? Date.now())
-    const day = dayKey(at)
-    const time = timeKey(at)
     if (
       injectedHead?.silenceTracker?.consume(sessionId)
       || injectedHead?.silenceTracker?.consume('default')
       || isSilentOutput(text)
     ) {
-      await appendMemory(day, `- ${time} （无事）`)
       return
     }
     const segments = parseQuoteReplies(text)
     const cleanText = segments.map((s) => s.text).join('\n') || text
-    await appendMemory(day, `- ${time} 她说：${cleanText}`)
     dayState.said += 1
     void writeState()
     if (await mutedToday()) return
@@ -1952,7 +1765,7 @@ export function startLife(ctx, config) {
             } catch {
               // no day files yet
             }
-            await seedWorkspace(workspace)
+            await ensureWorkspaceAgents()
             await writeFile(join(uiPath, '..', 'cleared.json'), JSON.stringify({ at: new Date().toISOString(), backup })).catch(() => {})
           }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })

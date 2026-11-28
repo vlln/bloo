@@ -1,9 +1,15 @@
-// Shared read-only refined history reader & rotate handoff builder.
-// Used by both HyperAgent (`plugins/head/agent.mjs`, `life.mjs`) and Memory Agent (`plugins/memory/agent.mjs`).
+// Standalone read-only history plugin (`plugins/history-read`):
+// 1. Agent-scope Cordis plugin registering the unified `history_read` tool (mounted on
+//    both `preset-whale` and `preset-whale-memory` in `cordis.patch.yml`).
+// 2. Exports `extractRefinedEntries`, `readRefinedSession`, `buildHandoffTail`, and `parseHistoryRef`
+//    for `plugins/head` rotate handoff.
 //
 // Filters out internal DSH noise (`<system-reminder>`, non-user injected messages, `step/*`,
-// `request/*`, `delivery-accepted`, etc.) and exposes a single minimal `history_read` tool
-// supporting `<id>#seq:<n>` anchors, reverse `tail`, forward/backward pagination, and `query`.
+// `request/*`, `delivery-accepted`, etc.) and supports `<id>#seq:<n>` anchors, reverse `tail`,
+// forward/backward pagination, and cross-window `query`.
+
+export const name = 'whale-history-read'
+export const inject = ['tools']
 
 const WAKE_PREFIX_RE = /^[\u200b\u200c\u200d\ufeff]*\[wg\]/
 const SYSTEM_REMINDER_BLOCK_RE = /^<system-reminder>[\s\S]*?<\/system-reminder>\s*/i
@@ -191,7 +197,6 @@ export async function buildHandoffTail(ctx, sessionId, { maxTurns = 5, maxChars 
     return `[seq:${e.seq}] 结果：${e.text}`
   })
 
-  // Keep newest lines within maxChars budget.
   const kept = []
   let total = 0
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -220,10 +225,6 @@ function getArchivedChainIds(ctx) {
   return chain[0]?.sessionId ? [chain[0].sessionId] : []
 }
 
-/**
- * Registers the unified `history_read` tool on either HyperAgent (`preset-whale`)
- * or Memory Agent (`preset-whale-memory`).
- */
 export function historyReadToolSpec(ctx) {
   return {
     name: 'history_read',
@@ -287,7 +288,6 @@ export function historyReadToolSpec(ctx) {
       const parsed = parseHistoryRef(ref)
       const needle = typeof query === 'string' && query.trim() ? query.trim().toLowerCase() : ''
 
-      // Cross-window keyword search when ref is omitted and query is provided.
       if (!parsed.sessionId && needle) {
         const candidates = getArchivedChainIds(ctx).slice(0, 10)
         const matches = []
@@ -383,4 +383,15 @@ export function historyReadToolSpec(ctx) {
       }
     },
   }
+}
+
+export function apply(ctx) {
+  const dispose = ctx.tools.register(historyReadToolSpec(ctx))
+  const cleanup = () => {
+    if (typeof dispose === 'function') dispose()
+  }
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => cleanup, 'whale-history-read: tool')
+  }
+  return cleanup
 }

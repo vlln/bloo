@@ -27,7 +27,8 @@
 | **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
 | | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
-| | 连续性历史查阅与静默收口（`plugins/head`） | `history_read`（1 动作，精炼只读历史追溯）+ `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
+| | 精炼只读历史追溯（`plugins/history-read`） | `history_read`（1 动作，独立无状态工具插件，供 `whale` 与 `whale-memory` 共享） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
+| | 静默收口原语（`plugins/head`） | `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 
 > **明确不对 `HyperAgent` 接入**：`dsh-tool-ask-user`（自然文字提问即可）、`dsh-tool-todo`（仅留给 `Worker`，避免与 `Goal` 混淆）、`dsh-tool-subagent`（由 `worker_*` 统一抽象）、`dsh-tool-schedule`（由 `plugins/goal` 归属封装）、`dsh-tool-session-query`（5 个底层原始事件工具噪声重且不支持倒序 `tail`/跨区，统一由单工具 `history_read` 替代）、`dsh-tool-office`（特定文档场景交由 `bash`/Skill/MCP）、`dsh-tool-present`（仅面向 DSH 侧边栏，不跨通道）。
 

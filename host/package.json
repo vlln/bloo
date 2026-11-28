@@ -8,8 +8,6 @@
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
-    "./agent": "./agent.mjs",
-    "./hyperagent": "./lib/hyperagent-runtime.mjs",
     "./client": "./lib/client.js",
     "./gateway": "./gateway/index.mjs",
     "./gateway/*": "./gateway/*.mjs",
@@ -19,7 +17,9 @@
     "./plugins/head/agent": "./plugins/head/agent.mjs",
     "./plugins/head/silence": "./plugins/head/silence.mjs",
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",
+    "./plugins/memory/context": "./plugins/memory/context.mjs",
     "./plugins/persona-whale/agent": "./plugins/persona-whale/agent.mjs",
+    "./plugins/worker/agent": "./plugins/worker/agent.mjs",
     "./plugins/worker/local-runtime": "./plugins/worker/local-runtime.mjs",
     "./plugins/worker/v2-tools": "./plugins/worker/v2-tools.mjs",
     "./locale/*.json": "./locale/*.json",
@@ -27,7 +27,6 @@
   },
   "files": [
     "index.mjs",
-    "agent.mjs",
     "life.mjs",
     "protocol",
     "plugins",
