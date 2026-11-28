@@ -935,3 +935,30 @@ export async function openPetStudio(): Promise<void> {
   }
   window.open('?surface=pet-studio', '_blank', 'noopener,noreferrer')
 }
+
+export interface GoalItem {
+  goal_id: string
+  parent_id?: string
+  slug: string
+  title: string
+  status: 'active' | 'done'
+  current_state: string
+  schedule_count: number
+  paths: string[]
+  updated_at: string
+}
+
+export interface MemoryCqrsSnapshot {
+  ok: boolean
+  hot: { rootDir: string; path: string; content: string; lines: number; overLimit: boolean; hash: string }
+  notes: Array<{ name: string; path: string }>
+  topics: Array<{ slug: string; name: string; path: string }>
+}
+
+export async function fetchGoals(status: 'active' | 'done' | 'all' = 'all', signal?: AbortSignal): Promise<{ ok: boolean; goals: GoalItem[] }> {
+  return fetchWork<{ ok: boolean; goals: GoalItem[] }>(`/gateway/goals?status=${encodeURIComponent(status)}`, { signal })
+}
+
+export async function fetchMemoryCqrs(signal?: AbortSignal): Promise<MemoryCqrsSnapshot> {
+  return fetchWork<MemoryCqrsSnapshot>('/gateway/memory/cqrs', { signal })
+}

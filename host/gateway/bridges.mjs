@@ -84,6 +84,8 @@ export function createDiscoveryBridge({
       act: (body) => requestWork('/work/actions', body),
       receive: (receipts) => requestWork('/work/receipts', { receipts }),
       readMemory: () => requestWork('/work/memory'),
+      readMemoryCqrs: () => requestWork('/memory/cqrs'),
+      readGoals: (status = 'all') => requestWork(`/goals?status=${encodeURIComponent(status)}`),
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),
       writeFile: (input) => requestWork('/work/files', input),

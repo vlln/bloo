@@ -211,19 +211,139 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
   }
 }
 
+function extractJsonObject(raw) {
+  const text = String(raw || '').trim()
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  const candidate = fenced ? fenced[1].trim() : text
+  const start = candidate.indexOf('{')
+  const end = candidate.lastIndexOf('}')
+  if (start === -1 || end <= start) return null
+  try {
+    return JSON.parse(candidate.slice(start, end + 1))
+  } catch {
+    return null
+  }
+}
+
+async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt) {
+  if (!llm || typeof llm.complete !== 'function') return null
+  const model = typeof defaultModel?.get === 'function' ? await defaultModel.get().catch(() => undefined) : undefined
+  const res = await llm.complete({
+    ...(model ? { model } : {}),
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+  })
+  const text = typeof res === 'string'
+    ? res
+    : (res?.text ?? res?.content?.map?.((c) => c?.text || '').join('') ?? '')
+  return extractJsonObject(text)
+}
+
+/**
+ * Default headless LLM runners for memory:capture (fast, cursorless, factual)
+ * and memory:semantic (daily semantic consolidation into topics/ + MEMORY.md < 300 lines).
+ */
+export function createDefaultMemoryRunners({ getLlm, getDefaultModel } = {}) {
+  return {
+    async runCapture({ memory, payload }) {
+      const llm = typeof getLlm === 'function' ? getLlm() : null
+      const visible = Array.isArray(payload?.visibleContext) ? payload.visibleContext : []
+      if (!llm || visible.length === 0) return { skipped: true, reason: !llm ? 'no_llm' : 'empty_context' }
+      const hot = memory.readHotCache()
+      const transcript = visible.map((m) => `${m.role}: ${m.text}`).join('\n').slice(-12000)
+      const parsed = await runHeadlessLlmJson(
+        llm,
+        typeof getDefaultModel === 'function' ? getDefaultModel() : null,
+        '你是无推测的事实记忆整理器。仅从给定对话中提取明确的用户偏好、规则与稳定事实，严禁推测，严禁记录临时任务进度。返回 JSON：{"notes":[{"kind":"pref|rule|fact|decision","text":"..."}],"hotCache":"可选更新后的完整MEMORY.md（必须<300行）"}。无新信息时返回 {"notes":[]}。',
+        `当前 MEMORY.md：\n${hot.content}\n\n本段可见对话（session=${payload?.sessionId || 'unknown'}）：\n${transcript}`,
+      )
+      if (!parsed) return { skipped: true, reason: 'invalid_json' }
+      let added = 0
+      for (const item of Array.isArray(parsed.notes) ? parsed.notes : []) {
+        if (item?.text) {
+          memory.appendDailyNote({
+            kind: item.kind || 'fact',
+            src: `session:${payload?.sessionId || 'unknown'}`,
+            text: item.text,
+          })
+          added += 1
+        }
+      }
+      if (typeof parsed.hotCache === 'string' && parsed.hotCache.trim()) {
+        memory.writeHotCache(parsed.hotCache)
+      }
+      return { ok: true, added }
+    },
+
+    async runSemantic({ memory }) {
+      const llm = typeof getLlm === 'function' ? getLlm() : null
+      const notes = memory.listNotes(7)
+      if (!llm || notes.length === 0) return { skipped: true, reason: !llm ? 'no_llm' : 'no_notes' }
+      const hot = memory.readHotCache()
+      const notesBody = notes.map((n) => `--- ${n.name} ---\n${readFileSync(n.path, 'utf8')}`).join('\n').slice(-16000)
+      const topicsList = memory.listTopics().map((t) => t.slug).join(', ')
+      const parsed = await runHeadlessLlmJson(
+        llm,
+        typeof getDefaultModel === 'function' ? getDefaultModel() : null,
+        '你是每日语义记忆整理器。将近期按天记录归类沉淀到专题 topics/<slug>.md，合并冲突与过时条目，并保持 MEMORY.md 严格小于 300 行（高频核心事实 + topics/ 与近期 notes/ 索引）。返回 JSON：{"topics":[{"slug":"...","content":"..."}],"hotCache":"更新后的完整MEMORY.md"}。',
+        `当前 MEMORY.md：\n${hot.content}\n\n已有专题：${topicsList || '无'}\n\n近期按天记录：\n${notesBody}`,
+      )
+      if (!parsed) return { skipped: true, reason: 'invalid_json' }
+      let topicsUpdated = 0
+      for (const t of Array.isArray(parsed.topics) ? parsed.topics : []) {
+        if (t?.slug && t?.content) {
+          memory.writeTopic(t.slug, t.content)
+          topicsUpdated += 1
+        }
+      }
+      if (typeof parsed.hotCache === 'string' && parsed.hotCache.trim()) {
+        memory.writeHotCache(parsed.hotCache)
+      }
+      return { ok: true, topicsUpdated }
+    },
+  }
+}
+
 export function apply(ctx, config = {}) {
   const service = createMemoryCqrsService(config)
   if (typeof ctx.provide === 'function') ctx.provide('memoryCqrs', service)
   else ctx.memoryCqrs = service
 
+  let llmSvc = typeof ctx.get === 'function' ? ctx.get('llm') : ctx.llm
+  let modelSvc = typeof ctx.get === 'function' ? ctx.get('agentDefaultModel') : ctx.agentDefaultModel
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['llm'], (scoped) => { llmSvc = scoped.llm; return () => { llmSvc = null } })
+    ctx.inject(['agentDefaultModel'], (scoped) => { modelSvc = scoped.agentDefaultModel; return () => { modelSvc = null } })
+  }
+
+  const defaultRunners = createDefaultMemoryRunners({
+    getLlm: () => llmSvc,
+    getDefaultModel: () => modelSvc,
+  })
+  const effectiveHandlers = {
+    runCapture: config.runCapture ?? defaultRunners.runCapture,
+    runSemantic: config.runSemantic ?? defaultRunners.runSemantic,
+  }
+
   const bindRoutines = (routines) => {
     if (!routines) return
-    const dispose = registerMemoryRoutines(routines, service, config)
-    ctx.on?.('dispose', dispose)
-    ctx.on?.('head/rotated', ({ prevSessionId } = {}) => {
-      if (prevSessionId) void routines.trigger('memory:capture', { sessionId: prevSessionId }, 'head/rotated')
+    const dispose = registerMemoryRoutines(routines, service, effectiveHandlers)
+    // Daily semantic consolidation timer (24h, unref'd so it never blocks shutdown).
+    const dailyTimer = setInterval(() => {
+      void routines.trigger('memory:semantic', {}, 'cron:daily')
+    }, 24 * 60 * 60 * 1000)
+    dailyTimer.unref?.()
+    const cleanup = () => {
+      clearInterval(dailyTimer)
+      dispose()
+    }
+    ctx.on?.('dispose', cleanup)
+    ctx.on?.('head/rotated', ({ prevSessionId, visibleContext } = {}) => {
+      if (prevSessionId) void routines.trigger('memory:capture', { sessionId: prevSessionId, visibleContext }, 'head/rotated')
     })
-    return dispose
+    return cleanup
   }
   if (typeof ctx.inject === 'function') {
     ctx.inject(['routines'], (scoped) => bindRoutines(scoped.routines))

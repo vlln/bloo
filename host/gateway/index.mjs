@@ -990,7 +990,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/goals', '/gateway/memory/cqrs', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!workBridge || !secret) return sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1038,6 +1038,14 @@ export function createGateway(options = {}) {
                 return sendJson(res, 200, await workBridge.writeFile(await readJsonBody(req, 512 * 1024)))
               }
               return sendJson(res, 503, { ok: false, error: 'Files unavailable' })
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/goals') {
+              if (!workBridge.readGoals) return sendJson(res, 503, { ok: false, error: 'Goals unavailable' })
+              return sendJson(res, 200, await workBridge.readGoals(url.searchParams.get('status') || 'all'))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/memory/cqrs') {
+              if (!workBridge.readMemoryCqrs) return sendJson(res, 503, { ok: false, error: 'CQRS memory unavailable' })
+              return sendJson(res, 200, await workBridge.readMemoryCqrs())
             }
             if (url.pathname === '/gateway/work/memory') {
               if (req.method === 'GET') return sendJson(res, 200, await workBridge.readMemory())

@@ -37,8 +37,11 @@ export function noReplyToolSpec(tracker) {
       additionalProperties: false,
     },
     async execute(_args, exec) {
-      const turnId = exec?.turnId || exec?.agent?.id || 'default'
+      const turnId = exec?.turnId || exec?.agent?.session?.header?.id || exec?.agent?.id || 'default'
       tracker?.markSilent(turnId)
+      if (exec?.agent?.session?.header?.id && exec.agent.session.header.id !== turnId) {
+        tracker?.markSilent(exec.agent.session.header.id)
+      }
       return { ok: true, ended: true }
     },
   }

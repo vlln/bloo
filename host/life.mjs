@@ -555,7 +555,31 @@ export function startLife(ctx, config) {
   const roomRunning = { value: false }
   // What the page shows under her name: the room's turn and the tool call it is waiting on.
   const doingNow = createDoingNow({ room })
-  ctx.on('session/event', (session, event) => doingNow.event(session?.header?.id, event))
+  ctx.on('session/event', (session, event) => {
+    const sid = session?.header?.id
+    doingNow.event(sid, event)
+    if (sid && typeof event?.type === 'string' && event.type.includes('compaction')) {
+      void injectedRoutines?.trigger('memory:capture', { sessionId: sid }, 'compaction/before')
+    }
+  })
+  ctx.on('worker/completed', async ({ workerId, status, summary } = {}) => {
+    const targetSession = injectedHead?.currentSessionId || room
+    if (!targetSession || !summary) return
+    try {
+      await ensureSession(targetSession)
+      await ctx.sessionController.prompt(
+        {
+          sessionId: targetSession,
+          requestId: `worker-done:${workerId || Date.now()}`,
+          mode: 'queue',
+          content: [{ type: 'text', text: `[Event:worker_done id=${workerId} status=${status}] ${summary}` }],
+        },
+        new AbortController().signal,
+      )
+    } catch {
+      // Best-effort delivery to HEAD.
+    }
+  })
   function watchTurn(sessionId, timeoutMs) {
     const waiter = { sawRunning: false, timer: null, finish: null }
     const promise = new Promise((resolve) => {
@@ -1070,7 +1094,11 @@ export function startLife(ctx, config) {
     const at = new Date(event.time ?? Date.now())
     const day = dayKey(at)
     const time = timeKey(at)
-    if (isSilentOutput(text)) {
+    if (
+      injectedHead?.silenceTracker?.consume(sessionId)
+      || injectedHead?.silenceTracker?.consume('default')
+      || isSilentOutput(text)
+    ) {
       await appendMemory(day, `- ${time} （无事）`)
       return
     }
@@ -1271,6 +1299,8 @@ export function startLife(ctx, config) {
   let injectedMemory = null
   let injectedMemoryCqrs = null
   let injectedGoals = null
+  let injectedHead = null
+  let injectedRoutines = null
   let injectedExtensions = null
   let injectedPersistentAgent = null
   let injectedTriggers = null
@@ -1322,6 +1352,14 @@ export function startLife(ctx, config) {
     ctx.inject(['whaleGoals'], (scoped) => {
       injectedGoals = scoped.whaleGoals
       return () => { injectedGoals = null }
+    })
+    ctx.inject(['head'], (scoped) => {
+      injectedHead = scoped.head
+      return () => { injectedHead = null }
+    })
+    ctx.inject(['routines'], (scoped) => {
+      injectedRoutines = scoped.routines
+      return () => { injectedRoutines = null }
     })
     ctx.inject(['workers'], (scoped) => {
       injectedWorkers = scoped.workers
@@ -1775,12 +1813,24 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ ok: false, error: 'empty' }))
           return
         }
-        await ensureSession(room)
+        let activeSessionId = room
+        if (injectedHead?.ensureReady) {
+          const ready = await injectedHead.ensureReady({
+            createSession: async ({ prevSessionId }) => {
+              const nextId = prevSessionId ? `${room}-${Date.now().toString(36)}` : room
+              await ensureSession(nextId)
+              return nextId
+            },
+          })
+          activeSessionId = ready.nextSessionId || room
+        } else {
+          await ensureSession(room)
+        }
         const steering = roomRunning.value === true
         await ctx.sessionController.prompt(
           {
-            sessionId: room,
-            requestId: body?.id ? `gw-${body.id}` : `${room}-gw-${Date.now()}`,
+            sessionId: activeSessionId,
+            requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
             mode: steering ? 'steer' : 'queue',
             content: talkContent(text, images.parts),
           },
