@@ -145,6 +145,3 @@
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-
-          - id: tool-session-query
-            name: '@deepseek-ai/dsh-tool-session-query'

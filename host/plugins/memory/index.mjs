@@ -109,7 +109,7 @@ export function createMemoryCqrsService(options = {}) {
         hash: hot.hash,
         lines: hot.lines,
         text: [
-          `[Memory Hot Cache | root: ${rootDir} (read-only via fs tools)]`,
+          `[Memory Hot Cache | root: ${rootDir} (read-only via fs tools; use session_event_read(sessionId, seq) for #seq anchors in notes/)]`,
           hot.content.trimEnd(),
         ].join('\n'),
       }
@@ -344,9 +344,9 @@ export function createDefaultMemoryRunners({
         `请对源会话 \`${srcSession}\` 执行一次事实记忆捕获（memory:capture，日期：\`${today}\`）。`,
         '',
         '请自主完成以下步骤：',
-        `1. 使用会话查询工具查阅源会话 \`${srcSession}\` 的近期对话内容（可按需翻页或检索，必要时忽略无关工具噪声）。`,
+        `1. 调用 \`session_read_turns(sessionId="${srcSession}")\` 按顺序分页查阅源会话对话（每条自带 \`seq\` 序号）。`,
         `2. 读取当前目录下的 \`MEMORY.md\`（以及若存在则读取 \`notes/${today}.md\`），避免重复记录已有事实。`,
-        `3. 若发现新的明确用户偏好、规则、稳定事实或关键决策，直接用文件工具追加到 \`notes/${today}.md\`（每条格式 \`- [${hhmm}] [pref|rule|fact|decision] [src: session:${srcSession}] ...\`），并在必要时同步更新 \`MEMORY.md\`（严格 < 300 行）。`,
+        `3. 若发现新的明确用户偏好、规则、稳定事实或关键决策，直接用文件工具追加到 \`notes/${today}.md\`（每条必须带精确 seq 坐标：\`- [${hhmm}] [pref|rule|fact|decision] [src: session:${srcSession}#seq:<n>] ...\`），并在必要时同步更新 \`MEMORY.md\`（严格 < 300 行）。`,
         '4. 若无新信息需要写入，无需改动任何文件，简短回复说明即可。',
       ].join('\n')
 

@@ -29,7 +29,7 @@ export function apply(ctx) {
       text: () => {
         if (!memorySvc?.readHotCache) return ''
         const hot = memorySvc.readHotCache()
-        return `[Memory Hot Cache | root: ${hot.rootDir} (read-only via fs tools)]\n${hot.content.trimEnd()}`
+        return `[Memory Hot Cache | root: ${hot.rootDir} (read-only via fs tools; use session_event_read(sessionId, seq, before, after) for #seq anchors in notes/)]\n${hot.content.trimEnd()}`
       },
     })
     if (typeof memCtxDispose === 'function') disposers.push(memCtxDispose)

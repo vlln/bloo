@@ -21,6 +21,7 @@ import * as headPlugin from 'whale-girl-bot/plugins/head'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
 import * as goalPlugin from 'whale-girl-bot/plugins/goal'
 import * as memoryPlugin from 'whale-girl-bot/plugins/memory'
+import * as memoryAgentPlugin from 'whale-girl-bot/plugins/memory/agent'
 import * as headAgentPlugin from 'whale-girl-bot/plugins/head/agent'
 import * as goalAgentPlugin from 'whale-girl-bot/plugins/goal/agent'
 import * as personaAgentPlugin from 'whale-girl-bot/plugins/persona-whale/agent'
@@ -358,6 +359,25 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   const resumed2 = await sendTool.execute({ worker_id: spawned2.worker_id })
   assert.equal(resumed2.accepted, true)
   assert.equal(resumed2.status, 'running')
+
+  // 5. Dedicated whale-memory preset agent: mounts systemPrompt + session_read_turns read-only paginator with exact seq anchors.
+  const memScopeKey = 'whale-memory-agent-integration-test'
+  const { ctx: memScope } = createScope(root, memScopeKey)
+  memScope.plugin(memoryAgentPlugin)
+  await new Promise((r) => setTimeout(r, 30))
+  const memTools = memScope.get('tools')
+  const readTurnsTool = memTools.get('session_read_turns', memScopeKey)
+  assert.ok(readTurnsTool, 'whale-memory preset must register session_read_turns tool')
+  const page1 = await readTurnsTool.execute({ sessionId: 'whale-head-1', afterSeq: 0, limit: 1 })
+  assert.ok(readOnlyOpenCalls >= 1, 'session_read_turns must call sessionPersistence.open(id, "read")')
+  assert.equal(page1.returned, 1)
+  assert.equal(page1.hasMore, true)
+  assert.equal(page1.messages[0].role, 'user')
+  assert.ok(Number.isSafeInteger(page1.messages[0].seq), 'session_read_turns must return exact integer seq for #seq anchors')
+  const page2 = await readTurnsTool.execute({ sessionId: 'whale-head-1', afterSeq: page1.nextAfterSeq, limit: 10 })
+  assert.equal(page2.returned, 1)
+  assert.equal(page2.hasMore, false)
+  assert.equal(page2.messages[0].role, 'assistant')
   const listedAfterResume = await listTool.execute({})
   assert.ok(listedAfterResume.active.some((w) => w.worker_id === spawned2.worker_id && w.status === 'running'))
 
