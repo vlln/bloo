@@ -5,7 +5,7 @@
 import { createSilenceTracker, noReplyToolSpec } from './silence.mjs'
 
 export const name = 'whale-head-agent'
-export const inject = ['tools', 'head']
+export const inject = ['tools', 'head', 'systemPrompt']
 
 export function apply(ctx) {
   const tracker = ctx.head?.silenceTracker ?? createSilenceTracker()
@@ -15,7 +15,7 @@ export function apply(ctx) {
   const toolDispose = ctx.tools.register(noReplyToolSpec(tracker))
   if (typeof toolDispose === 'function') disposers.push(toolDispose)
 
-  const sp = typeof ctx.get === 'function' ? ctx.get('systemPrompt') : ctx.systemPrompt
+  const sp = ctx.systemPrompt
   if (sp && typeof sp.context === 'function') {
     let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
     let goalsSvc = typeof ctx.get === 'function' ? ctx.get('whaleGoals') : ctx.whaleGoals

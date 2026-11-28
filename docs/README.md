@@ -36,11 +36,12 @@
 | [UI 组件与交互设计系统](2-design/ui-design-system.md) | 六类标准基础组件、4px 间距标尺、按钮极简文案、可折叠分区面板与两级状态表达 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、透明穿透热区与右键快捷交互 |
 
-## 3. 技术架构（`3-architecture/` · 7 篇正交技术架构，一文一域）
+## 3. 技术架构（`3-architecture/` · 8 篇正交技术架构，一文一域）
 
 | 文档 | 覆盖范围 |
 |---|---|
 | [工具底座与能力边界总览](3-architecture/tools-spec.md) | 纯全局索引：三层能力边界、`HyperAgent` 全部工具速查总表、旧工具废弃清单与行为铁律 |
+| [Agent 身份与人设规格](3-architecture/persona.md) | 独立 `plugins/persona`（`IDENTITY.md` + `SOUL.md`）、`<WHALE_HOME>` 隔离与 KV Cache 静态前缀注入 |
 | [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) | 单大脑 `HEAD` 懒换窗、三元执行模型（`Background Routines`）、纯粹 `user` 上下文注入与 `no_reply` |
 | [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、单出口路由、SSE 过滤、`ctx.approval` 与 `channel_*` 规格 |
 | [目标与归属定时规格](3-architecture/goal-and-schedule.md) | 独立插件 `plugins/goal`：2 态 1 层嵌套状态机、本机路径解耦、`goal_*`（5 动作）+ `schedule_*`（4 动作） |

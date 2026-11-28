@@ -18,6 +18,7 @@
     "./plugins/goal/agent": "./plugins/goal/agent.mjs",
     "./plugins/head/agent": "./plugins/head/agent.mjs",
     "./plugins/head/silence": "./plugins/head/silence.mjs",
+    "./plugins/persona-whale/agent": "./plugins/persona-whale/agent.mjs",
     "./plugins/worker/v2-tools": "./plugins/worker/v2-tools.mjs",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"

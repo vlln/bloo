@@ -2,6 +2,7 @@
 
 > 本文件是 `HyperAgent` 能力边界与全部工具的**纯全局索引**（不重复维护局部工具的详细参数表）。
 > 各独立子系统的架构、状态机与工具精确入参/出参规格分域维护在唯一权威专文：
+> - **Agent 身份与人设（`plugins/persona`：`IDENTITY.md` + `SOUL.md`）**：[persona.md](persona.md)
 > - **HyperAgent 内部运行时（`HEAD`、`Background Routines`、`no_reply`）**：[hyperagent-runtime.md](hyperagent-runtime.md)
 > - **Gateway 与外部通道（`ChannelAdapter`、`channel_*`）**：[gateway-and-channels.md](gateway-and-channels.md)
 > - **目标与归属定时（`plugins/goal`：`goal_*` + `schedule_*`）**：[goal-and-schedule.md](goal-and-schedule.md)
@@ -20,7 +21,7 @@
 | **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 / 会话检索 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web`、`dsh-tool-session-query` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 超时自动转 `ctx.jobs` 后台；`dsh-tool-todo` 仅留给 `Worker`，不挂给 `HyperAgent` |
 | | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 由 `plugins/goal` 进程内调用并封装为强制归属 `Goal` 的 `schedule_*`（4 动作），不暴露无归属裸定时工具 |
 | | MCP 连接器（`Connector`） | `dsh-mcp-manager` + `dsh-mcp-client` + `credentials` | 托管 `stdio` / `streamable-http` MCP Server，支持热增删改、启停、`probe` 与 `${credential:REF}` 脱敏托管；新增/启用外部 MCP 须用户确认 |
-| | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 两层热加载目录：`bundledSkillDir`（内置只读）+ `<DSH_HOME>/skills/`（用户/未来持续学习沉淀，同名覆盖内置，`includeDefaultRoots: false`）；只存办事流程，不存偏好事实或目标进展 |
+| | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 直接复用 `dsh` 原生默认加载（`includeDefaultRoots: true`，自动发现工作区与用户技能目录），按需通过 `bundledSkillDir` 附带内置只读技能（同名被用户目录覆盖）；只存办事流程，不存偏好事实或目标进展 |
 | | 沙箱与权限审批底座 | `dsh-sandbox-policy` + `dsh-user-approval`（`ctx.approval`）+ `dsh-permission-presets` | 默认工作目录 `workspaceRoot = <WHALE_HOME>/workspace/`，默认预设 `workspace-write`（可动态 `registerWritableRoot` 放行 `Goal.paths`）；`Gateway` 注册为 `approval/request` answerer 透传至活跃通道 |
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（4 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
 | **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
@@ -28,7 +29,7 @@
 | | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
 | | 静默收口原语（`HyperAgent`） | `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 
-> **明确不对 `HyperAgent` 接入**：`dsh-tool-ask-user`（自然文字提问即可）、`dsh-tool-todo`（仅留给 `Worker`，避免与 `Goal` 混淆）、`dsh-tool-subagent`（由 `worker_*` 统一抽象）、`dsh-tool-schedule`（由 `plugins/goal` 归属封装）。
+> **明确不对 `HyperAgent` 接入**：`dsh-tool-ask-user`（自然文字提问即可）、`dsh-tool-todo`（仅留给 `Worker`，避免与 `Goal` 混淆）、`dsh-tool-subagent`（由 `worker_*` 统一抽象）、`dsh-tool-schedule`（由 `plugins/goal` 归属封装）、`dsh-tool-office`（特定文档场景交由 `bash`/Skill/MCP）、`dsh-tool-present`（仅面向 DSH 侧边栏，不跨通道）。
 
 ---
 

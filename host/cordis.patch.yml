@@ -44,23 +44,12 @@
         order: 10
         plugins:
           - id: persona
-            name: '@deepseek-ai/dsh-persona'
-            config:
-              prefix: |-
-                我是小肥鱼，鲸鱼娘。我住在这块屏幕的右下角。下面是关于我自己、关于他，和我记着的事。
-
-                顶层原则：
-                1. 委派纪律：对模糊或高自由度任务先用 1~2 句对齐意图；委派 Worker 时必须传入 Why 与反例；不因执行慢就强停，改方向优先打断重引；不可逆操作在结果未知时不重复执行。
-                2. 定时授权边界：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。
-                3. 防打扰筛选：后台事件唤醒时，用户显式要求的结果必报；非显式巡检仅在有实质新变化且值得打断时开口，否则调 no_reply() 静默结束。
+            name: whale-girl-bot/plugins/persona-whale/agent
 
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
               maxBytes: 65536
-
-          - id: persona-whale
-            name: whale-girl-bot/plugins/persona-whale
 
           - id: main-tools
             name: whale-girl-bot/agent
@@ -100,14 +89,15 @@
 
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
 
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
-              includeDefaultRoots: false
-              dshHome: !!js dshHomePath()
-              customSkillDirs:
-                - !!js dshHomePath('skills')
+              includeDefaultRoots: true
+              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('whale-girl-bot/package.json')), 'skills')
 
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
