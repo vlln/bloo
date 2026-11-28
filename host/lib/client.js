@@ -25,7 +25,17 @@ window.__ModuleLoader__.load({
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 
-		const ROOM = "whale-room";
+		const resolveHeadId = (snapshot) => {
+			if (!snapshot?.byId) return "";
+			const ids = Array.isArray(snapshot.ids) ? snapshot.ids : Object.keys(snapshot.byId);
+			const tagged = ids.find((id) => {
+				const entry = snapshot.byId[id];
+				return typeof entry?.title === "string" && entry.title.startsWith("🐋");
+			});
+			if (tagged) return tagged;
+			const headPrefixed = ids.find((id) => id.startsWith("whale-head-"));
+			return headPrefixed || "";
+		};
 		/** Required services: session list for existence, workspace navigation for the jump. */
 		const inject = ["uiWorkspace", "sessions"];
 
@@ -33,16 +43,16 @@ window.__ModuleLoader__.load({
 		// her workspace: a blank, non-whale session created by the page load. It is
 		// never hers and never the user's — archive it once we are in the room.
 		// Narrow on purpose: same cwd as the room, blank, not her preset, fresh.
-		const cleanupBlankDrafts = (ctx) => {
+		const cleanupBlankDrafts = (ctx, roomId) => {
 			const attempt = () => {
 				try {
 					const snapshot = ctx.sessions?.list?.getSnapshot?.();
-					const room = snapshot?.byId?.[ROOM];
+					const room = snapshot?.byId?.[roomId];
 					if (!snapshot || !room) return;
 					const cwd = room.cwd;
 					const now = Date.now();
 					for (const id of snapshot.ids ?? []) {
-						if (id === ROOM) continue;
+						if (id === roomId) continue;
 						const entry = snapshot.byId?.[id];
 						if (!entry || entry.blank !== true) continue;
 						if (cwd && entry.cwd !== cwd) continue;
@@ -107,16 +117,16 @@ window.__ModuleLoader__.load({
 				}
 				window.__DSH_WHALE_OPEN__ = snapshot ? `phase:${snapshot.phase}` : "no-snapshot";
 				if (!snapshot || snapshot.phase !== "ready") return;
-				// Her room is created by her first wake; until it exists there is
-				// nothing to open, so keep waiting rather than falling back.
-				if (!snapshot.byId || !snapshot.byId[ROOM]) {
+				// Wait until her HEAD session exists in the workspace list.
+				const roomId = resolveHeadId(snapshot);
+				if (!roomId || !snapshot.byId?.[roomId]) {
 					window.__DSH_WHALE_OPEN__ = `no-room:${Object.keys(snapshot.byId || {}).length}`;
 					if (Date.now() > deadline) clearInterval(timer);
 					return;
 				}
 				const here = hereSessionId();
 				if (!requested) {
-					if (here === ROOM) {
+					if (here === roomId) {
 						// already home: nothing to do, and no blank draft was made
 						done = true;
 						clearInterval(timer);
@@ -142,7 +152,7 @@ window.__ModuleLoader__.load({
 				done = true;
 				clearInterval(timer);
 				try {
-					ctx.uiWorkspace.openSession(ROOM);
+					ctx.uiWorkspace.openSession(roomId);
 				} catch {
 					done = false;
 					return;
@@ -155,7 +165,7 @@ window.__ModuleLoader__.load({
 					if (focusComposer() || tries > 25) clearInterval(focusTimer);
 				}, 200);
 				ctx.effect(() => () => clearInterval(focusTimer), "whale-girl: focus composer");
-				cleanupBlankDrafts(ctx);
+				cleanupBlankDrafts(ctx, roomId);
 			};
 
 			const timer = setInterval(open, 400);

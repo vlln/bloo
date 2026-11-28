@@ -523,18 +523,24 @@ export function startLife(ctx, config) {
       await appendMemory(dayKey(new Date()), '- 拒绝创建一个没有名字的会话')
       return
     }
-    // Never create a session that already exists: an id resolves to its own
-    // workspace, and asking for another one is exactly how a second, unnamed
-    // session appears. Read first; create only on a miss.
+    await mkdir(workspace, { recursive: true }).catch(() => {})
+    const workspaceId = c.roomWorkspaceId || (await ownWorkspaceId(ctx, workspace)) || (await defaultWorkspaceId())
+    // Read first; create only on a miss. Always ensure the session is attached to the workspace
+    // so it stays visible in DSH's session list for debugging.
     try {
       await readSession(sessionId)
       void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'inspect', sessionId, hit: true })}\n`).catch(() => {})
+      if (workspaceId && ctx.workspaceRegistry?.get) {
+        const ws = ctx.workspaceRegistry.get(workspaceId)
+        if (ws && Array.isArray(ws.sessionIds) && !ws.sessionIds.includes(sessionId) && typeof ws.attachSession === 'function') {
+          await ws.attachSession(sessionId).catch(() => {})
+        }
+      }
       return
     } catch {
-      // not there yet: first boot of this install
+      // not there yet: first boot or fresh HEAD rotation
     }
     void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, stack: new Error().stack?.split('\n').slice(1, 4).join(' | ') })}\n`).catch(() => {})
-    const workspaceId = c.roomWorkspaceId || (await ownWorkspaceId(ctx, workspace)) || (await defaultWorkspaceId())
     void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, workspaceId: workspaceId || '' })}\n`).catch(() => {})
     ctx.logger?.info?.(`[whale-girl] creating ${sessionId} in ${workspaceId || '(cwd)'}`)
     await ctx.sessionController.create(
@@ -543,6 +549,55 @@ export function startLife(ctx, config) {
         : { sessionId, cwd: c.roomCwd || workspace, agentPreset: c.roomPreset },
     )
   }
+
+  /** Pin & tag the current HEAD session in DSH workspace; unpin & untag the rotated previous session. */
+  async function markHeadSession(nextSessionId, prevSessionId = null) {
+    if (prevSessionId && prevSessionId !== nextSessionId) {
+      try { await ctx.workspaceRegistry?.unpinSession?.(prevSessionId) } catch {}
+      try {
+        const d = new Date()
+        const tag = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+        await ctx.sessionController?.rename?.({ sessionId: prevSessionId, title: `${HER_NAME} · ${tag}` })
+      } catch {}
+    }
+    if (!nextSessionId) return
+    try {
+      const workspaceId = c.roomWorkspaceId || (await ownWorkspaceId(ctx, workspace)) || (await defaultWorkspaceId())
+      const ws = workspaceId ? ctx.workspaceRegistry?.get?.(workspaceId) : null
+      if (ws && Array.isArray(ws.sessionIds) && !ws.sessionIds.includes(nextSessionId) && typeof ws.attachSession === 'function') {
+        await ws.attachSession(nextSessionId).catch(() => {})
+      }
+      await ctx.workspaceRegistry?.pinSession?.(nextSessionId)
+    } catch {}
+    try {
+      await ctx.sessionController?.rename?.({ sessionId: nextSessionId, title: `🐋 ${HER_NAME}` })
+    } catch {}
+  }
+
+  async function ensureHeadSession() {
+    if (injectedHead?.ensureReady) {
+      const res = await injectedHead.ensureReady({
+        createSession: async () => {
+          const nextId = `whale-head-${Date.now().toString(36)}`
+          await ensureSession(nextId)
+          return nextId
+        },
+      })
+      const sid = res?.nextSessionId || injectedHead.currentSessionId
+      if (sid) {
+        await ensureSession(sid)
+        await markHeadSession(sid, res?.prevSessionId || null)
+      }
+      return sid
+    }
+    await ensureSession(room)
+    await markHeadSession(room, null)
+    return room
+  }
+
+  ctx.on?.('head/rotated', ({ prevSessionId, nextSessionId } = {}) => {
+    if (nextSessionId) void markHeadSession(nextSessionId, prevSessionId || null)
+  })
 
   // A turn is over when its agent goes idle. Waiters arm on `running` so a
   // stale idle event from before the prompt cannot end the wait early.
@@ -1065,7 +1120,7 @@ export function startLife(ctx, config) {
   // (replaced by ctx.head lazy rotation, Goal-owned schedule_*, and ctx.routines memory:capture/semantic).
   void (async () => {
     await ready.catch(() => {})
-    await ensureSession(room).catch(() => {})
+    await ensureHeadSession().catch(() => {})
     await pruneInbox().catch(() => {})
     await cleanupDrafts().catch(() => {})
     await auditSessions()
@@ -1963,21 +2018,9 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ ok: false, error: 'empty' }))
           return
         }
-        let activeSessionId = room
-        if (injectedHead?.ensureReady) {
-          const ready = await injectedHead.ensureReady({
-            createSession: async ({ prevSessionId }) => {
-              const nextId = prevSessionId ? `${room}-${Date.now().toString(36)}` : room
-              await ensureSession(nextId)
-              return nextId
-            },
-          })
-          activeSessionId = ready.nextSessionId || room
-        } else {
-          await ensureSession(room)
-        }
         const steering = roomRunning.value === true
         try {
+          const activeSessionId = await ensureHeadSession()
           await ctx.sessionController.prompt(
             {
               sessionId: activeSessionId,

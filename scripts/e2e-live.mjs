@@ -97,6 +97,7 @@ async function main() {
       body: JSON.stringify({ id: 'e2e-ping-1', channelId: 'web', text: 'ping' }),
     })
     const inboundBody = await inboundRes.text()
+    assert.notEqual(inboundRes.status, 500, `Unexpected HTTP 500 on inbound: ${inboundBody}`)
     assert.doesNotMatch(inboundBody, /must declare output|without inject|cannot get property|service .* has been registered/i, `Preset tool/inject error: ${inboundBody}`)
     console.log(`  ✔ preset-whale instantiation check -> HTTP ${inboundRes.status} (0 tool/inject errors)`)
 

@@ -21,6 +21,7 @@
   - **跨 Session 追溯与历史投影（单一数据源，无 `timeline.jsonl`）**：
     - 用户在新 `HEAD` 中追问旧 session 细节时，模型直接调用原生 `dsh-tool-session-query`（内置 SQLite 全文索引，支持跨 session 或按 `prev_session_id` 精准检索原话）；
     - 前端拉取连续历史时，沿 `head.json` 的 `chain` 倒序读取最近 `dsh` session 并投影纯粹 `user` 消息与最终回复。
+  - **后台可观测性（全量入列 + `HEAD` 标记）**：所有由 `ctx.head` 创建的会话（初始窗与每次换窗产生的新窗）均通过 `workspaceId` 挂载到 `dsh` 工作区会话列表方便调试；当前 `HEAD` 自动调用 `ctx.workspaceRegistry.pinSession` 置顶并带 `🐋` 图标标记，换窗（`head/rotated`）时自动取消旧会话置顶并迁移标记至新 `HEAD`。
 - **外部多人 / 群聊边界**：仅当未来接入多人或群聊场景时，按群隔离独立会话，避免公共对话污染主人私有 `HEAD`；跨会话对 `Worker` 保持只读可见，不跨归属（`owner`）执行操作。
 
 ---
