@@ -187,7 +187,16 @@ export function createGateway(options = {}) {
     if (replySync) return replySync
     if (!hyperAgent?.readReplies || !channels.has('web')) return Promise.resolve()
     replySync = (async () => {
-      const page = await hyperAgent.readReplies(hostReplyCursor)
+      let page = await hyperAgent.readReplies(hostReplyCursor)
+      // Self-heal if host outbox was cleared/recreated while a larger legacy cursor remained on disk.
+      if (Number.isSafeInteger(page?.maxSeq) && hostReplyCursor > page.maxSeq) {
+        hostReplyCursor = 0
+        if (replyCursorPath) {
+          writeFileSync(`${replyCursorPath}.tmp`, JSON.stringify({ seq: 0 }))
+          renameSync(`${replyCursorPath}.tmp`, replyCursorPath)
+        }
+        page = await hyperAgent.readReplies(0)
+      }
       for (const entry of page.entries) {
         if (!Number.isSafeInteger(entry.seq) || entry.seq <= hostReplyCursor || typeof entry.id !== 'string'
           || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')

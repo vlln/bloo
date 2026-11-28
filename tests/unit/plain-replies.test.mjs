@@ -138,14 +138,14 @@ test('plain host replies reach Web SSE and history after asynchronous acceptance
 test('owner outbox pages validate cursors, ignore empty/private/transport records and retry an incomplete append', async (t) => {
   const home = await homeFor(t)
   const path = join(home, 'outbox.jsonl')
-  assert.deepEqual(await life.readOwnerOutbox(path), { after: 0, entries: [] })
+  assert.deepEqual(await life.readOwnerOutbox(path), { after: 0, maxSeq: 0, entries: [] })
   for (const cursor of [-1, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1]) await assert.rejects(life.readOwnerOutbox(path, cursor), /cursor/)
   await writeFile(path, [line(1, ' '), line(2, 'private', { audience: 'other' }), line(3, 'transport', { kind: undefined }), line(4, 'visible')].map((entry) => JSON.stringify(entry) + '\n').join(''))
   await appendFile(path, JSON.stringify(line(5, 'pending')))
   assert.deepEqual((await life.readOwnerOutbox(path)).entries.map((entry) => entry.text), ['visible'])
   await appendFile(path, '\n')
   assert.equal((await life.readOwnerOutbox(path, 4)).entries[0].text, 'pending')
-  assert.deepEqual(await life.readOwnerOutbox(path, 5), { after: 5, entries: [] })
+  assert.deepEqual(await life.readOwnerOutbox(path, 5), { after: 5, maxSeq: 5, entries: [] })
   await writeFile(path, Array.from({ length: 201 }, (_, i) => JSON.stringify(line(i + 1, `reply-${i}`)) + '\n').join(''))
   assert.equal((await life.readOwnerOutbox(path)).after, 200)
   assert.equal((await life.readOwnerOutbox(path, 200)).entries.length, 1)
@@ -166,4 +166,29 @@ test('Gateway migrates legacy transport history without treating the host owner 
   const migrated = new GatewayOutbox({ workspace: home, storagePrefix: 'gateway-' })
   assert.equal(migrated.records.length, 1)
   assert.equal(migrated.records[0].text, 'old transport reply')
+})
+
+test('Gateway automatically rewinds stale .host-reply-cursor.json when host outbox is reset', async (t) => {
+  const home = await homeFor(t)
+  const outboxPath = join(home, 'outbox.jsonl')
+  // Simulate stale cursor (seq=50) left behind after outbox.jsonl was cleared and restarted at seq=1.
+  await writeFile(join(home, '.host-reply-cursor.json'), JSON.stringify({ seq: 50 }))
+  await writeFile(outboxPath, JSON.stringify(line(1, 'reset-recovery-reply')) + '\n')
+
+  const web = createWebClientAdapter()
+  const gateway = createGateway({
+    workspace: home,
+    hyperAgent: {
+      readReplies: (after) => life.readOwnerOutbox(outboxPath, after),
+    },
+  })
+  await gateway.registerChannel(web)
+  const server = await gateway.startServer({ port: 0, host: '127.0.0.1', secret: 's' })
+  t.after(() => server.close())
+
+  for (let i = 0; i < 40 && web.delivered.length === 0; i++) {
+    await new Promise((r) => setTimeout(r, 25))
+  }
+  assert.equal(web.delivered.length, 1)
+  assert.match(JSON.stringify(web.delivered[0]), /reset-recovery-reply/)
 })

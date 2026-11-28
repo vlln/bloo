@@ -268,16 +268,21 @@ export async function readOwnerOutbox(path, after = 0) {
   if (!Number.isSafeInteger(after) || after < 0) throw new TypeError('Invalid outbox cursor')
   let raw
   try { raw = await readFile(path, 'utf8') } catch (error) {
-    if (error.code === 'ENOENT') return { after, entries: [] }
+    if (error.code === 'ENOENT') return { after, maxSeq: 0, entries: [] }
     throw error
   }
   const lines = raw.split('\n')
   lines.pop()
-  const entries = lines.filter(Boolean).map((line) => JSON.parse(line))
+  const parsed = lines.filter(Boolean).map((line) => JSON.parse(line))
+  let maxSeq = 0
+  for (const entry of parsed) {
+    if (Number.isSafeInteger(entry?.seq) && entry.seq > maxSeq) maxSeq = entry.seq
+  }
+  const entries = parsed
     .filter((entry) => entry.kind === 'say' && entry.audience === 'owner' && Number.isSafeInteger(entry.seq)
       && entry.seq > after && typeof entry.id === 'string' && typeof entry.text === 'string' && entry.text.trim())
     .slice(0, 200).map(({ id, seq, text, at }) => ({ id, seq, text, at }))
-  return { after: entries.at(-1)?.seq ?? after, entries }
+  return { after: entries.at(-1)?.seq ?? after, maxSeq, entries }
 }
 
 export function startLife(ctx, config) {
