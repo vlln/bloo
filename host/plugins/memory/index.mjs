@@ -232,7 +232,7 @@ async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt, {
     const selection = typeof defaultModel?.currentSelection === 'function' ? defaultModel.currentSelection() : null
     if (!selection?.provider || !selection?.model) return null
     const signal = AbortSignal.timeout(90_000)
-    const call = await llm.prepareCall({ provider: selection.provider, model: selection.model, maxTokens: 2048 }, signal)
+    const call = await llm.prepareCall({ provider: selection.provider, model: selection.model, maxTokens: 8192 }, signal)
     const assembler = new BlockAssembler()
     const messages = [createUserMessage({ content: [{ type: 'text', text: userPrompt }], source: { kind: purpose } })]
     for await (const chunk of call.stream({
@@ -249,7 +249,8 @@ async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt, {
       .map((block) => block.text)
       .join('')
       .trim()
-    return extractJsonObject(text)
+    const parsed = extractJsonObject(text)
+    return parsed ? { ok: true, parsed } : { ok: false, rawPreview: text.slice(0, 240) }
   }
   if (typeof llm.complete === 'function') {
     const model = typeof defaultModel?.get === 'function' ? await defaultModel.get().catch(() => undefined) : undefined
@@ -263,9 +264,10 @@ async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt, {
     const text = typeof res === 'string'
       ? res
       : (res?.text ?? res?.content?.map?.((c) => c?.text || '').join('') ?? '')
-    return extractJsonObject(text)
+    const parsed = extractJsonObject(text)
+    return parsed ? { ok: true, parsed } : { ok: false, rawPreview: text.slice(0, 240) }
   }
-  return null
+  return { ok: false, rawPreview: '' }
 }
 
 function extractVisibleMessages(events) {
@@ -298,14 +300,15 @@ export function createDefaultMemoryRunners({ getLlm, getDefaultModel, readVisibl
       if (!llm || visible.length === 0) return { skipped: true, reason: !llm ? 'no_llm' : 'empty_context' }
       const hot = memory.readHotCache()
       const transcript = visible.map((m) => `${m.role}: ${m.text}`).join('\n').slice(-12000)
-      const parsed = await runHeadlessLlmJson(
+      const llmRes = await runHeadlessLlmJson(
         llm,
         typeof getDefaultModel === 'function' ? getDefaultModel() : null,
-        '你是无推测的事实记忆整理器。仅从给定对话中提取明确的用户偏好、规则与稳定事实，严禁推测，严禁记录临时任务进度。返回 JSON：{"notes":[{"kind":"pref|rule|fact|decision","text":"..."}],"hotCache":"可选更新后的完整MEMORY.md（必须<300行）"}。无新信息时返回 {"notes":[]}。',
+        '你是无推测的事实记忆整理器。仅从给定对话中提取明确的用户偏好、规则与稳定事实，严禁推测，严禁记录临时任务进度。只输出一个严格合法的 JSON 对象，不要输出其他任何文字：{"notes":[{"kind":"pref|rule|fact|decision","text":"..."}]}（仅当需要更新 MEMORY.md 时才附带 "hotCache":"..." 字段，否则省略）。无新信息时输出 {"notes":[]}。',
         `当前 MEMORY.md：\n${hot.content}\n\n本段可见对话（session=${payload?.sessionId || 'unknown'}）：\n${transcript}`,
         { purpose: 'whale-memory-capture' },
       )
-      if (!parsed) return { skipped: true, reason: 'invalid_json' }
+      if (!llmRes?.ok) return { skipped: true, reason: 'invalid_json', rawPreview: llmRes?.rawPreview || '' }
+      const parsed = llmRes.parsed
       let added = 0
       for (const item of Array.isArray(parsed.notes) ? parsed.notes : []) {
         if (item?.text) {
@@ -330,14 +333,15 @@ export function createDefaultMemoryRunners({ getLlm, getDefaultModel, readVisibl
       const hot = memory.readHotCache()
       const notesBody = notes.map((n) => `--- ${n.name} ---\n${readFileSync(n.path, 'utf8')}`).join('\n').slice(-16000)
       const topicsList = memory.listTopics().map((t) => t.slug).join(', ')
-      const parsed = await runHeadlessLlmJson(
+      const llmRes = await runHeadlessLlmJson(
         llm,
         typeof getDefaultModel === 'function' ? getDefaultModel() : null,
-        '你是每日语义记忆整理器。将近期按天记录归类沉淀到专题 topics/<slug>.md，合并冲突与过时条目，并保持 MEMORY.md 严格小于 300 行（高频核心事实 + topics/ 与近期 notes/ 索引）。返回 JSON：{"topics":[{"slug":"...","content":"..."}],"hotCache":"更新后的完整MEMORY.md"}。',
+        '你是每日语义记忆整理器。将近期按天记录归类沉淀到专题 topics/<slug>.md，合并冲突与过时条目，并保持 MEMORY.md 严格小于 300 行（高频核心事实 + topics/ 与近期 notes/ 索引）。只输出一个严格合法的 JSON 对象，不要输出其他任何文字：{"topics":[{"slug":"...","content":"..."}],"hotCache":"更新后的完整MEMORY.md"}。',
         `当前 MEMORY.md：\n${hot.content}\n\n已有专题：${topicsList || '无'}\n\n近期按天记录：\n${notesBody}`,
         { purpose: 'whale-memory-semantic' },
       )
-      if (!parsed) return { skipped: true, reason: 'invalid_json' }
+      if (!llmRes?.ok) return { skipped: true, reason: 'invalid_json', rawPreview: llmRes?.rawPreview || '' }
+      const parsed = llmRes.parsed
       let topicsUpdated = 0
       for (const t of Array.isArray(parsed.topics) ? parsed.topics : []) {
         if (t?.slug && t?.content) {
@@ -377,7 +381,7 @@ export function apply(ctx, config = {}) {
     const liveEvents = agentsSvc?.get?.(sessionId)?.session?.events ?? sessionsSvc?.get?.(sessionId)?.events
     if (Array.isArray(liveEvents) && liveEvents.length) return extractVisibleMessages(liveEvents)
     if (typeof persistenceSvc?.open === 'function') {
-      const handle = await persistenceSvc.open(sessionId).catch(() => null)
+      const handle = await persistenceSvc.open(sessionId, 'read').catch(() => null)
       if (handle) {
         try {
           const loaded = await handle.read?.().catch(() => null)

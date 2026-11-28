@@ -129,8 +129,8 @@ export function createWhaleDebugHandler({
 
       // 2. HEAD & Routines domain
       const headSnap = headSvc?.snapshot ? headSvc.snapshot() : null
-      const routineRuns = routinesSvc?.listRuns ? routinesSvc.listRuns(30) : []
-      const routineKeys = routinesSvc?.listKeys ? routinesSvc.listKeys() : ['memory:capture', 'memory:semantic']
+      const routineRuns = routinesSvc?.ledger ? routinesSvc.ledger(30) : []
+      const routineKeys = routinesSvc?.list ? routinesSvc.list().map((r) => r.key) : ['memory:capture', 'memory:semantic']
 
       // 3. Goals & Sandbox domain
       const activeGoals = goalsSvc?.list ? goalsSvc.list({ status: 'active' }).goals : []
@@ -221,12 +221,22 @@ export function createWhaleDebugHandler({
           }
           debugBus.push({ source: 'host', domain: 'routine', event: 'routine:manual_trigger', summary: `Manual trigger ${key}`, data: { key, payload } })
           const result = await routinesSvc.trigger(key, payload, 'debug_manual')
+          const out = result?.output
+          const skipped = Boolean(out?.skipped)
+          const skipReason = out?.reason || ''
+          const detailSummary = result?.error
+            ? `error: ${result.error}`
+            : skipped
+              ? `skipped (${skipReason || 'no-op'})`
+              : out && typeof out === 'object'
+                ? `ok (${Object.entries(out).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ')})`
+                : (result?.ok ? 'ok' : (result?.status || 'done'))
           debugBus.push({
             source: 'host',
             domain: key.startsWith('memory:') ? 'memory' : 'routine',
             event: 'routine:completed',
-            level: result?.error ? 'error' : result?.result?.skipped ? 'warn' : 'info',
-            summary: `${key} -> ${result?.result?.skipped ? `skipped (${result.result.reason})` : result?.ok ? 'ok' : (result?.reason || 'done')}`,
+            level: result?.error ? 'error' : skipped ? 'warn' : 'info',
+            summary: `${key} -> ${detailSummary}`,
             data: result,
           })
           sendJson(res, 200, { ok: true, action, result })

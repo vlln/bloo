@@ -634,23 +634,33 @@ export function startLife(ctx, config) {
       const t = event.type
       const isHead = sid === (injectedHead?.currentSessionId || room)
       const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
-      if (t === 'agent-state' && (event.state === 'running' || event.state === 'idle' || event.state === 'error')) {
+      if (t === 'turn/start' || t === 'turn/end') {
         debugBus.push({
           source: 'host',
           domain,
-          event: `session:${event.state}`,
-          level: event.state === 'error' ? 'error' : 'info',
-          summary: `${sid} -> ${event.state}`,
-          data: { sessionId: sid, state: event.state },
+          event: t.replace('/', ':'),
+          summary: `${sid} ${t}`,
+          data: { sessionId: sid, type: t, turn: event?.data?.turn },
         })
-      } else if (t === 'tool-call' || t === 'tool_use' || (t === 'block-start' && event?.block?.type === 'tool-use')) {
-        const toolName = event.toolName || event.name || event?.block?.name || 'tool'
+      } else if (t === 'tool/call') {
+        const toolName = event?.data?.name || event?.data?.toolName || event?.toolName || 'tool'
         debugBus.push({
           source: 'host',
           domain,
           event: 'tool:call',
-          summary: `${sid} called ${toolName}`,
+          summary: `${sid} -> ${toolName}`,
           data: { sessionId: sid, tool: toolName },
+        })
+      } else if (t === 'tool/result') {
+        const toolName = event?.data?.name || event?.data?.toolName || event?.toolName || 'tool'
+        const isErr = Boolean(event?.data?.isError || event?.data?.error)
+        debugBus.push({
+          source: 'host',
+          domain,
+          event: 'tool:result',
+          level: isErr ? 'warn' : 'info',
+          summary: `${sid} <- ${toolName}${isErr ? ' (error)' : ''}`,
+          data: { sessionId: sid, tool: toolName, isError: isErr },
         })
       } else if (t.includes('compaction')) {
         debugBus.push({

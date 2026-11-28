@@ -94,6 +94,7 @@ export function createRoutinesService(options = {}) {
         startedAt: result.startedAt,
         finishedAt: result.finishedAt,
         durationMs: result.durationMs,
+        ...(result.output !== undefined ? { output: result.output } : {}),
         ...(result.error ? { error: result.error } : {}),
       })
       for (const r of pending.resolvers) r.resolve(result)

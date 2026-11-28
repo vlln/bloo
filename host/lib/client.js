@@ -575,9 +575,12 @@ window.__ModuleLoader__.load({
 						setBusyAction(action);
 						const res = await debugFetch("/whale-debug/action", { action, params });
 						setBusyAction("");
-						const ok = Boolean(res.ok && res.data?.ok !== false);
+						const out = res.data?.result?.output || res.data?.result;
+						const ok = Boolean(res.ok && res.data?.ok !== false && !res.data?.result?.error);
 						const detail = res.data?.error
-							|| (res.data?.result?.skipped ? `Skipped: ${res.data.result.reason}` : null)
+							|| res.data?.result?.error
+							|| (out?.skipped ? `Skipped (${out.reason || "no-op"})` : null)
+							|| (typeof out?.added === "number" ? `ok (+${out.added} notes${out.hotUpdated ? ", MEMORY.md updated" : ""})` : null)
 							|| (res.data?.result?.goal_id ? `Goal ${res.data.result.goal_id}` : null)
 							|| (res.data?.result?.id ? `ID ${res.data.result.id}` : null)
 							|| (ok ? "Done" : `HTTP ${res.status}`);
@@ -736,14 +739,14 @@ window.__ModuleLoader__.load({
 													h(
 														"div",
 														{ style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
-														h("span", { className: r.error ? "wd-dot wd-dot-err" : r.result?.skipped ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok" }),
+														h("span", { className: r.error ? "wd-dot wd-dot-err" : r.output?.skipped ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok" }),
 														h("span", { className: "wd-mono", style: { fontWeight: 500 } }, r.key),
-														h("span", { className: "wd-subtitle" }, r.trigger || ""),
+														h("span", { className: "wd-subtitle" }, `${r.trigger || ""} · ${r.durationMs ?? 0}ms`),
 													),
 													h(
 														"div",
 														{ className: "wd-subtitle wd-mono" },
-														r.error ? String(r.error) : r.result?.skipped ? `skipped: ${r.result.reason}` : "ok",
+														r.error ? String(r.error) : r.output?.skipped ? `skipped: ${r.output.reason}` : (typeof r.output?.added === "number" ? `+${r.output.added} notes` : "ok"),
 													),
 												),
 											),
@@ -824,9 +827,9 @@ window.__ModuleLoader__.load({
 													h(
 														"div",
 														{ style: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 } },
-														h("span", { className: !last ? "wd-dot wd-dot-muted" : last.error ? "wd-dot wd-dot-err" : last.result?.skipped ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok" }),
+														h("span", { className: !last ? "wd-dot wd-dot-muted" : last.error ? "wd-dot wd-dot-err" : last.output?.skipped ? "wd-dot wd-dot-warn" : "wd-dot wd-dot-ok" }),
 														h("span", { className: "wd-mono", style: { fontWeight: 500 } }, k),
-														last ? h("span", { className: "wd-subtitle" }, `${last.trigger || "run"} · ${last.result?.skipped ? `skipped (${last.result.reason})` : last.error || "ok"}`) : h("span", { className: "wd-subtitle" }, "Never run in this process"),
+														last ? h("span", { className: "wd-subtitle" }, `${last.trigger || "run"} · ${last.durationMs ?? 0}ms · ${last.output?.skipped ? `skipped (${last.output.reason})` : last.error || "ok"}`) : h("span", { className: "wd-subtitle" }, "Never run in this process"),
 													),
 													h("button", { type: "button", className: "wd-btn wd-btn-sm", disabled: Boolean(busyAction), onClick: () => runAction("routine.run", { key: k }, k) }, "Run now"),
 												);
