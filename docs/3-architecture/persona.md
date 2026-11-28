@@ -28,10 +28,9 @@
 > - **`AGENTS.md`**：继续由 `dsh-agent-instructions` 原生读取工作区目录，仅留作用户自己的工作区随记。
 > - **`USER.md`**：不再单独维护，关于用户的稳定偏好与事实统一归口至 [memory.md](memory.md) 的 `MEMORY.md`（`## 核心偏好与稳定事实`）。
 
-### 2.2 存储路径约定（插件只认标准 `DSH_HOME`，启动层隔离官方 `~/.dsh`）
+### 2.2 存储路径
 
-- **插件层零耦合**：`plugins/persona` 与 `plugins/head`、`plugins/goal`、`plugins/memory` 一样，只读取标准 `DSH_HOME` 环境变量（目录为 `<DSH_HOME>/persona/IDENTITY.md` 与 `SOUL.md`，不关心 `WHALE_HOME` 或 `~/.dsh` 的具体位置）。
-- **启动层隔离**：`whale-girl-bot` 运行时将 `DSH_HOME` 设为 `<WHALE_HOME>`（默认 `~/.whale-girl/`），从而让所有 `dsh` 插件与 profile、session 天然隔离于官方 `~/.dsh`。
+- 默认读取 `<DSH_HOME>/persona/IDENTITY.md` 与 `SOUL.md`（支持通过插件配置覆盖）。
 
 ---
 
