@@ -607,6 +607,7 @@ export function startLife(ctx, config) {
     getWorkspaceId: () => ownWorkspaceId(ctx, workspace),
   })
   life.localWorkers = localWorkers
+  if (typeof ctx.provide === 'function') ctx.provide('localWorkers', localWorkers)
 
   // A turn is over when its agent goes idle. Waiters arm on `running` so a
   // stale idle event from before the prompt cannot end the wait early.

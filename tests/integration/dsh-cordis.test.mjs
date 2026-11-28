@@ -122,7 +122,9 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
     },
   })
   const prevLife = globalThis.__whaleGirlLife
-  globalThis.__whaleGirlLife = { localWorkers }
+  // Intentionally leave __whaleGirlLife unset BEFORE agent.mjs mounts to prove lazy lookup
+  // survives agentScope activating before host startLife() attaches localWorkers!
+  delete globalThis.__whaleGirlLife
   t.after(() => {
     if (prevLife === undefined) delete globalThis.__whaleGirlLife
     else globalThis.__whaleGirlLife = prevLife
@@ -185,6 +187,8 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   agentScope.plugin(goalAgentPlugin)
   agentScope.plugin(mainAgentPlugin, { dataDir: dir })
   await new Promise((r) => setTimeout(r, 30))
+  // Attach localWorkers AFTER agent.mjs mounted (exact real dsh startup order).
+  globalThis.__whaleGirlLife = { localWorkers }
 
   // 1. Inspect via Cordis-bound scoped context: exact 16 tools + live persona/memory assembly.
   let scopedTools = null
