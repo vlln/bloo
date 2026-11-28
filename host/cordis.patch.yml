@@ -117,3 +117,31 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
+
+    # 3. Dedicated background routine preset: Memory Agent (persona-free, fs tools only)
+    - id: preset-whale-memory
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: whale-memory
+        name: 记忆整理
+        description: 独立后台记忆整理 Agent，仅负责维护记忆库文件，不带聊天人格与外部工具。
+        order: 20
+        plugins:
+          - id: memory-agent
+            name: whale-girl-bot/plugins/memory/agent
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              readImage: false
+              write: true
+              edit: true
+              applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false

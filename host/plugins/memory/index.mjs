@@ -6,8 +6,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
-import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 export const name = 'whale-memory'
 export const HOT_CACHE_LINE_LIMIT = 300
@@ -212,64 +211,6 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
   }
 }
 
-function extractJsonObject(raw) {
-  const text = String(raw || '').trim()
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  const candidate = fenced ? fenced[1].trim() : text
-  const start = candidate.indexOf('{')
-  const end = candidate.lastIndexOf('}')
-  if (start === -1 || end <= start) return null
-  try {
-    return JSON.parse(candidate.slice(start, end + 1))
-  } catch {
-    return null
-  }
-}
-
-async function runHeadlessLlmJson(llm, defaultModel, systemPrompt, userPrompt, { purpose = 'whale-memory' } = {}) {
-  if (!llm) return null
-  if (typeof llm.prepareCall === 'function') {
-    const selection = typeof defaultModel?.currentSelection === 'function' ? defaultModel.currentSelection() : null
-    if (!selection?.provider || !selection?.model) return null
-    const signal = AbortSignal.timeout(90_000)
-    const call = await llm.prepareCall({ provider: selection.provider, model: selection.model, maxTokens: 8192 }, signal)
-    const assembler = new BlockAssembler()
-    const messages = [createUserMessage({ content: [{ type: 'text', text: userPrompt }], source: { kind: purpose } })]
-    for await (const chunk of call.stream({
-      ...call.config,
-      messages,
-      system: systemPrompt,
-      purpose,
-      signal,
-    })) {
-      assembler.push(chunk)
-    }
-    const text = assembler.blocks()
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text)
-      .join('')
-      .trim()
-    const parsed = extractJsonObject(text)
-    return parsed ? { ok: true, parsed } : { ok: false, rawPreview: text.slice(0, 240) }
-  }
-  if (typeof llm.complete === 'function') {
-    const model = typeof defaultModel?.get === 'function' ? await defaultModel.get().catch(() => undefined) : undefined
-    const res = await llm.complete({
-      ...(model ? { model } : {}),
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    })
-    const text = typeof res === 'string'
-      ? res
-      : (res?.text ?? res?.content?.map?.((c) => c?.text || '').join('') ?? '')
-    const parsed = extractJsonObject(text)
-    return parsed ? { ok: true, parsed } : { ok: false, rawPreview: text.slice(0, 240) }
-  }
-  return { ok: false, rawPreview: '' }
-}
-
 function extractVisibleMessages(events) {
   const out = []
   for (const ev of Array.isArray(events) ? events : []) {
@@ -285,74 +226,192 @@ function extractVisibleMessages(events) {
   return out
 }
 
+function extractAssistantText(event) {
+  const content = event?.data?.message?.content ?? event?.data?.content ?? []
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter((p) => p?.type === 'text' && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('\n')
+    .trim()
+}
+
 /**
- * Default headless LLM runners for memory:capture (fast, cursorless, factual)
- * and memory:semantic (daily semantic consolidation into topics/ + MEMORY.md < 300 lines).
+ * Runs a single background Memory Agent session using the dedicated `whale-memory` preset
+ * under the `记忆整理` workspace (`cwd = memory.rootDir`), making every run visible in
+ * DSH's left sidebar session tree and inspectable via native Chat / Trajectory.
  */
-export function createDefaultMemoryRunners({ getLlm, getDefaultModel, readVisibleContext } = {}) {
+async function runMemorySession({
+  ctx,
+  getSessionController,
+  getWorkspaceRegistry,
+  memoryRoot,
+  kind,
+  title,
+  prompt,
+  timeoutMs = 120_000,
+}) {
+  const controller = typeof getSessionController === 'function' ? getSessionController() : null
+  if (!controller?.create || !controller?.prompt) {
+    return { skipped: true, reason: 'no_session_controller' }
+  }
+  const wsRegistry = typeof getWorkspaceRegistry === 'function' ? getWorkspaceRegistry() : null
+  let workspaceId = ''
+  if (typeof wsRegistry?.create === 'function') {
+    try {
+      const entity = await wsRegistry.create(memoryRoot, '记忆整理')
+      workspaceId = entity?.id || ''
+    } catch {
+      workspaceId = ''
+    }
+  }
+
+  const sessionId = `whale-memory-${kind}-${randomBytes(4).toString('hex')}`
+  await controller.create(
+    workspaceId
+      ? { sessionId, workspaceId, agentPreset: 'whale-memory' }
+      : { sessionId, cwd: memoryRoot, agentPreset: 'whale-memory' },
+  )
+  try {
+    await controller.rename?.({ sessionId, title })
+  } catch {
+    // Cosmetic title rename is best-effort.
+  }
+
+  let lastSummary = ''
+  let settled = false
+  let resolveDone
+  let rejectDone
+  const donePromise = new Promise((resolve, reject) => {
+    resolveDone = resolve
+    rejectDone = reject
+  })
+
+  const timer = setTimeout(() => {
+    if (settled) return
+    settled = true
+    unsub?.()
+    resolveDone({ ok: true, sessionId, summary: lastSummary || 'timed_out_waiting_turn_end', timedOut: true })
+  }, timeoutMs)
+  timer.unref?.()
+
+  const unsub = typeof ctx?.on === 'function'
+    ? ctx.on('session/event', (session, event) => {
+        if (settled || session?.header?.id !== sessionId) return
+        if (event?.type === 'assistant/message') {
+          const txt = extractAssistantText(event)
+          if (txt) lastSummary = txt.slice(0, 400)
+        } else if (event?.type === 'turn/end') {
+          settled = true
+          clearTimeout(timer)
+          unsub?.()
+          resolveDone({ ok: true, sessionId, summary: lastSummary || 'completed' })
+        }
+      })
+    : null
+
+  const ac = new AbortController()
+  try {
+    await controller.prompt(
+      {
+        sessionId,
+        requestId: `${sessionId}-${randomUUID().slice(0, 8)}`,
+        mode: 'queue',
+        content: [{ type: 'text', text: prompt }],
+      },
+      ac.signal,
+    )
+    if (!unsub) {
+      settled = true
+      clearTimeout(timer)
+      resolveDone({ ok: true, sessionId, summary: lastSummary || 'prompted' })
+    }
+  } catch (err) {
+    if (!settled) {
+      settled = true
+      clearTimeout(timer)
+      unsub?.()
+      rejectDone(err)
+    }
+  }
+
+  return donePromise
+}
+
+/**
+ * Default session-backed runners for memory:capture (fast, cursorless, factual)
+ * and memory:semantic (daily semantic consolidation into topics/ + MEMORY.md < 300 lines).
+ * Relies on the dedicated `whale-memory` Agent Preset and fs tools rather than brittle JSON parsing.
+ */
+export function createDefaultMemoryRunners({
+  ctx,
+  getSessionController,
+  getWorkspaceRegistry,
+  readVisibleContext,
+} = {}) {
   return {
     async runCapture({ memory, payload }) {
-      const llm = typeof getLlm === 'function' ? getLlm() : null
       let visible = Array.isArray(payload?.visibleContext) ? payload.visibleContext : []
       if (visible.length === 0 && payload?.sessionId && typeof readVisibleContext === 'function') {
         visible = await readVisibleContext(payload.sessionId).catch(() => [])
       }
-      if (!llm || visible.length === 0) return { skipped: true, reason: !llm ? 'no_llm' : 'empty_context' }
-      const hot = memory.readHotCache()
-      const transcript = visible.map((m) => `${m.role}: ${m.text}`).join('\n').slice(-12000)
-      const llmRes = await runHeadlessLlmJson(
-        llm,
-        typeof getDefaultModel === 'function' ? getDefaultModel() : null,
-        '你是无推测的事实记忆整理器。仅从给定对话中提取明确的用户偏好、规则与稳定事实，严禁推测，严禁记录临时任务进度。只输出一个严格合法的 JSON 对象，不要输出其他任何文字：{"notes":[{"kind":"pref|rule|fact|decision","text":"..."}]}（仅当需要更新 MEMORY.md 时才附带 "hotCache":"..." 字段，否则省略）。无新信息时输出 {"notes":[]}。',
-        `当前 MEMORY.md：\n${hot.content}\n\n本段可见对话（session=${payload?.sessionId || 'unknown'}）：\n${transcript}`,
-        { purpose: 'whale-memory-capture' },
-      )
-      if (!llmRes?.ok) return { skipped: true, reason: 'invalid_json', rawPreview: llmRes?.rawPreview || '' }
-      const parsed = llmRes.parsed
-      let added = 0
-      for (const item of Array.isArray(parsed.notes) ? parsed.notes : []) {
-        if (item?.text) {
-          memory.appendDailyNote({
-            kind: item.kind || 'fact',
-            src: `session:${payload?.sessionId || 'unknown'}`,
-            text: item.text,
-          })
-          added += 1
-        }
-      }
-      if (typeof parsed.hotCache === 'string' && parsed.hotCache.trim()) {
-        memory.writeHotCache(parsed.hotCache)
-      }
-      return { ok: true, added }
+      if (visible.length === 0) return { skipped: true, reason: 'empty_context' }
+      const transcript = visible.map((m) => `${m.role}: ${m.text}`).join('\n').slice(-16000)
+      const nowMs = Date.now()
+      const today = formatDate(nowMs)
+      const hhmm = formatTime(nowMs)
+      const srcSession = payload?.sessionId || 'unknown'
+      const prompt = [
+        `请执行一次快速事实记忆捕获（memory:capture，来源会话：\`${srcSession}\`，日期：\`${today}\`）。`,
+        '',
+        '任务步骤：',
+        `1. 先读取当前目录下的 \`MEMORY.md\`（以及若存在则读取 \`notes/${today}.md\`），避免重复写入已有信息。`,
+        '2. 从下方对话片段中提取明确的用户偏好、规则、稳定事实与关键决策（严禁推测，严禁记录临时任务进度）。',
+        `3. 若有新信息，直接用文件工具追加到 \`notes/${today}.md\`（每条格式 \`- [${hhmm}] [pref|rule|fact|decision] [src: session:${srcSession}] ...\`），并在必要时同步更新 \`MEMORY.md\`（保持严格 < 300 行）。`,
+        '4. 若没有值得长期记住的新信息，无需改动任何文件。',
+        '',
+        '--- 本段可见对话 ---',
+        transcript,
+      ].join('\n')
+
+      return runMemorySession({
+        ctx,
+        getSessionController,
+        getWorkspaceRegistry,
+        memoryRoot: memory.rootDir,
+        kind: 'capture',
+        title: `记忆捕获 · ${today} ${hhmm}`,
+        prompt,
+      })
     },
 
     async runSemantic({ memory }) {
-      const llm = typeof getLlm === 'function' ? getLlm() : null
       const notes = memory.listNotes(7)
-      if (!llm || notes.length === 0) return { skipped: true, reason: !llm ? 'no_llm' : 'no_notes' }
-      const hot = memory.readHotCache()
-      const notesBody = notes.map((n) => `--- ${n.name} ---\n${readFileSync(n.path, 'utf8')}`).join('\n').slice(-16000)
-      const topicsList = memory.listTopics().map((t) => t.slug).join(', ')
-      const llmRes = await runHeadlessLlmJson(
-        llm,
-        typeof getDefaultModel === 'function' ? getDefaultModel() : null,
-        '你是每日语义记忆整理器。将近期按天记录归类沉淀到专题 topics/<slug>.md，合并冲突与过时条目，并保持 MEMORY.md 严格小于 300 行（高频核心事实 + topics/ 与近期 notes/ 索引）。只输出一个严格合法的 JSON 对象，不要输出其他任何文字：{"topics":[{"slug":"...","content":"..."}],"hotCache":"更新后的完整MEMORY.md"}。',
-        `当前 MEMORY.md：\n${hot.content}\n\n已有专题：${topicsList || '无'}\n\n近期按天记录：\n${notesBody}`,
-        { purpose: 'whale-memory-semantic' },
-      )
-      if (!llmRes?.ok) return { skipped: true, reason: 'invalid_json', rawPreview: llmRes?.rawPreview || '' }
-      const parsed = llmRes.parsed
-      let topicsUpdated = 0
-      for (const t of Array.isArray(parsed.topics) ? parsed.topics : []) {
-        if (t?.slug && t?.content) {
-          memory.writeTopic(t.slug, t.content)
-          topicsUpdated += 1
-        }
-      }
-      if (typeof parsed.hotCache === 'string' && parsed.hotCache.trim()) {
-        memory.writeHotCache(parsed.hotCache)
-      }
-      return { ok: true, topicsUpdated }
+      if (notes.length === 0) return { skipped: true, reason: 'no_notes' }
+      const today = formatDate(Date.now())
+      const noteNames = notes.map((n) => `notes/${n.name}`).join(', ')
+      const topicNames = memory.listTopics().map((t) => `topics/${t.name}`).join(', ') || '（暂无）'
+      const prompt = [
+        `请执行一次语义记忆整理（memory:semantic，日期：\`${today}\`）。`,
+        '',
+        `近期日志：${noteNames}`,
+        `已有专题：${topicNames}`,
+        '',
+        '任务步骤：',
+        '1. 读取 `MEMORY.md`、上述近期 `notes/*.md` 以及相关 `topics/*.md`。',
+        '2. 将跨天沉淀的细节归类合并到 `topics/<english-slug>.md`，消除冲突与过时条目。',
+        '3. 重构并更新 `MEMORY.md`，确保严格小于 300 行，保留「核心偏好与稳定事实」「专题索引」「近期日志索引」三节。',
+      ].join('\n')
+
+      return runMemorySession({
+        ctx,
+        getSessionController,
+        getWorkspaceRegistry,
+        memoryRoot: memory.rootDir,
+        kind: 'semantic',
+        title: `语义整理 · ${today}`,
+        prompt,
+      })
     },
   }
 }
@@ -362,19 +421,17 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.provide === 'function') ctx.provide('memoryCqrs', service)
   else ctx.memoryCqrs = service
 
-  let llmSvc = typeof ctx.get === 'function' ? ctx.get('llm') : ctx.llm
-  let modelSvc = typeof ctx.get === 'function' ? ctx.get('agentDefaultModel') : ctx.agentDefaultModel
   let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
   let sessionsSvc = typeof ctx.get === 'function' ? ctx.get('sessions') : ctx.sessions
   let persistenceSvc = typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
+  let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
   if (typeof ctx.inject === 'function') {
-    ctx.inject(['llm'], (scoped) => { llmSvc = scoped.llm; return () => { llmSvc = null } })
-    ctx.inject(['agentDefaultModel'], (scoped) => { modelSvc = scoped.agentDefaultModel; return () => { modelSvc = null } })
     ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
     ctx.inject(['sessions'], (scoped) => { sessionsSvc = scoped.sessions; return () => { sessionsSvc = null } })
     ctx.inject(['sessionPersistence'], (scoped) => { persistenceSvc = scoped.sessionPersistence; return () => { persistenceSvc = null } })
     ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
+    ctx.inject(['workspaceRegistry'], (scoped) => { wsRegistrySvc = scoped.workspaceRegistry; return () => { wsRegistrySvc = null } })
   }
 
   const readVisibleContext = async (sessionId) => {
@@ -408,8 +465,9 @@ export function apply(ctx, config = {}) {
   }
 
   const defaultRunners = createDefaultMemoryRunners({
-    getLlm: () => llmSvc,
-    getDefaultModel: () => modelSvc,
+    ctx,
+    getSessionController: () => controllerSvc,
+    getWorkspaceRegistry: () => wsRegistrySvc,
     readVisibleContext,
   })
   const effectiveHandlers = {

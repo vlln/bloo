@@ -745,8 +745,15 @@ window.__ModuleLoader__.load({
 													),
 													h(
 														"div",
-														{ className: "wd-subtitle wd-mono" },
-														r.error ? String(r.error) : r.output?.skipped ? `skipped: ${r.output.reason}` : (typeof r.output?.added === "number" ? `+${r.output.added} notes` : "ok"),
+														{ style: { display: "flex", alignItems: "center", gap: "8px" } },
+														h(
+															"span",
+															{ className: "wd-subtitle wd-mono" },
+															r.error ? String(r.error) : r.output?.skipped ? `skipped: ${r.output.reason}` : (r.output?.sessionId || "ok"),
+														),
+														r.output?.sessionId
+															? h("button", { type: "button", className: "wd-btn wd-btn-sm", onClick: () => ctx.uiWorkspace?.openSession?.(r.output.sessionId) }, "Open")
+															: null,
 													),
 												),
 											),

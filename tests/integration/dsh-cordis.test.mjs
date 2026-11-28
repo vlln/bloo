@@ -46,34 +46,41 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   root.plugin(dshTools.default ?? dshTools)
   root.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
 
-  // Real dsh-llm prepareCall + stream + BlockAssembler contract for memory:capture & memory:semantic.
-  let llmCalls = 0
-  root.provide('agentDefaultModel', {
-    currentSelection: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+  // Session-backed memory routines: verify workspaceRegistry.create(memoryRoot, '记忆整理'),
+  // sessionController.create({ agentPreset: 'whale-memory', workspaceId }), prompt, and turn/end.
+  const createdWorkspaces = []
+  const memorySessions = []
+  root.provide('workspaceRegistry', {
+    async create(path, name) {
+      createdWorkspaces.push({ path, name })
+      return { id: 'ws-memory-1', path, name }
+    },
   })
-  root.provide('llm', {
-    async prepareCall({ provider, model }) {
-      assert.equal(provider, 'deepseek')
-      assert.equal(model, 'deepseek-chat')
-      return {
-        config: { provider, model },
-        async *stream({ purpose }) {
-          llmCalls += 1
-          const payload = purpose === 'whale-memory-capture'
-            ? JSON.stringify({
-                notes: [{ kind: 'pref', text: '用户要求先给结论再展开' }],
-                hotCache: '# MEMORY\n- [pref] Integration Memory Token: WHALE-MEM-77\n- [pref] 用户要求先给结论再展开\n',
-              })
-            : JSON.stringify({
-                topics: [{ slug: 'style', content: '# 沟通风格\n- 先给结论再展开\n' }],
-                hotCache: '# MEMORY\n- [pref] 用户要求先给结论再展开\n## 专题索引\n- `topics/style.md` — 沟通风格\n',
-              })
-          yield { type: 'block-start', index: 0, blockType: 'text' }
-          yield { type: 'text-delta', index: 0, text: payload }
-          yield { type: 'block-end', index: 0, block: { type: 'text', text: payload } }
-          yield { type: 'finish', reason: 'stop' }
-        },
+  root.provide('sessionController', {
+    async create(req) {
+      memorySessions.push({ ...req, prompts: [] })
+    },
+    async rename({ sessionId, title }) {
+      const rec = memorySessions.find((s) => s.sessionId === sessionId)
+      if (rec) rec.title = title
+    },
+    async prompt(req) {
+      const rec = memorySessions.find((s) => s.sessionId === req.sessionId)
+      if (rec) rec.prompts.push(req)
+      if (req.sessionId.startsWith('whale-memory-capture-')) {
+        root.memoryCqrs.appendDailyNote({ kind: 'pref', src: 'session:whale-head-1', text: '用户要求先给结论再展开' })
+        root.memoryCqrs.writeHotCache('# MEMORY\n- [pref] Integration Memory Token: WHALE-MEM-77\n- [pref] 用户要求先给结论再展开\n')
+      } else if (req.sessionId.startsWith('whale-memory-semantic-')) {
+        root.memoryCqrs.writeTopic('style', '# 沟通风格\n- 先给结论再展开\n')
+        root.memoryCqrs.writeHotCache('# MEMORY\n- [pref] 用户要求先给结论再展开\n## 专题索引\n- `topics/style.md` — 沟通风格\n')
       }
+      queueMicrotask(() => {
+        root.emit('session/event', { header: { id: req.sessionId } }, {
+          type: 'assistant/message',
+          data: { message: { content: [{ type: 'text', text: '已更新记忆文件。' }] } },
+        })
+        root.emit('session/event', { header: { id: req.sessionId } }, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      })
     },
   })
 
@@ -280,16 +287,23 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   // Wait briefly for the async memory:capture routine triggered by head/rotated to finish.
   await new Promise((r) => setTimeout(r, 80))
   assert.ok(readOnlyOpenCalls >= 1, 'memory:capture must read cold/active session via sessionPersistence.open(id, "read")')
-  assert.ok(llmCalls >= 1, 'head/rotated must invoke memory:capture via real dsh-llm prepareCall/stream')
+  assert.ok(createdWorkspaces.some((w) => w.name === '记忆整理' && w.path === root.memoryCqrs.rootDir), 'memory routine must register dedicated 记忆整理 workspace')
+  const captureSess = memorySessions.find((s) => s.sessionId.startsWith('whale-memory-capture-'))
+  assert.ok(captureSess, 'head/rotated must create an independent whale-memory-capture-* DSH session')
+  assert.equal(captureSess.agentPreset, 'whale-memory', 'memory routine session must use dedicated whale-memory preset')
+  assert.equal(captureSess.workspaceId, 'ws-memory-1')
   assert.ok(root.memoryCqrs.listNotes(7).length >= 1, 'memory:capture must write daily note file')
   const ledgerAfterCapture = root.routines.ledger(10)
-  assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.ok === true), 'routines.ledger() must record memory:capture output')
+  assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.sessionId === captureSess.sessionId), 'routines.ledger() must record capture sessionId')
   const assembledAfterCapture = JSON.stringify(await scopedSp.assemble({ scope: scopeKey }))
   assert.match(assembledAfterCapture, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in assembled context')
 
-  // Trigger memory:semantic -> writes topics/style.md and updates MEMORY.md.
+  // Trigger memory:semantic -> creates independent whale-memory-semantic-* session under whale-memory preset.
   const semRes = await root.routines.trigger('memory:semantic', {}, 'test')
   assert.equal(semRes.ok, true)
+  const semanticSess = memorySessions.find((s) => s.sessionId.startsWith('whale-memory-semantic-'))
+  assert.ok(semanticSess, 'memory:semantic must create an independent whale-memory-semantic-* DSH session')
+  assert.equal(semanticSess.agentPreset, 'whale-memory')
   assert.ok(root.memoryCqrs.listTopics().some((topic) => topic.slug === 'style'), 'memory:semantic must write topics/style.md')
 
   // Cascade cleanup on goal close.
