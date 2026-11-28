@@ -905,16 +905,9 @@ export function createGateway(options = {}) {
         return { ok: true, handled: 'agent_inbound', interaction, inbound: inboundResult }
       }
 
-      if ((kind === 'pet' || kind === 'poke') && hyperAgent && typeof hyperAgent.submitInput === 'function') {
-        const summary = kind === 'pet'
-          ? `[BodyInteraction] 用户在${interaction.zone || 'head'}区域轻抚了你（持续 ${interaction.durationMs || 1500}ms）`
-          : `[BodyInteraction] 用户连戳了你的${interaction.zone || 'body'}（${interaction.count || 3} 次）`
-        const inboundResult = await gateway.handleInbound({
-          channelId: interaction.surfaceId || 'desktop:pet',
-          triggerType: 'event',
-          content: [{ type: 'text', text: summary }],
-        })
-        return { ok: true, handled: 'agent_inbound', interaction, inbound: inboundResult }
+      if (kind === 'pet' || kind === 'poke') {
+        // Body reflex cues are already emitted above; never inject synthetic [BodyInteraction] as a user message.
+        return { ok: true, handled: 'recorded', interaction }
       }
 
       return { ok: true, handled: 'recorded', interaction }

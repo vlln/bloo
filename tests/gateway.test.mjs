@@ -931,9 +931,9 @@ test('BodySurface protocol supports capability registration, cue fallback resolu
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind: 'pet', tier: 'agent', zone: 'head', durationMs: 1600 }),
       }).then((r) => r.json())
-      assert.equal(petRes.handled, 'agent_inbound')
+      assert.equal(petRes.handled, 'recorded')
       assert.equal(gw.getPresence().mood, 'happy')
-      assert.equal(inboundSeen.length, 1)
+      assert.equal(inboundSeen.length, 0)
     } finally {
       await srv.close()
     }

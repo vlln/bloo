@@ -1690,6 +1690,12 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ accepted: false, error: 'bad-images' }))
           return
         }
+        // Keep user messages 100% pure: non-user channel events never forge a dsh user/message prompt.
+        if (body?.triggerType === 'event' || body?.layer === 'event') {
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: true, accepted: true, eventOnly: true }))
+          return
+        }
         const text = String(body?.text ?? '').trim()
         // Words are optional only when she is being shown something.
         if (!text && images.parts.length === 0) {
@@ -1797,6 +1803,12 @@ export function startLife(ctx, config) {
           const reply = await injectedPersistentAgent.submitInput(body)
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ ok: true, accepted: true, reply }))
+          return
+        }
+        // Keep user messages 100% pure: non-user channel events never forge a dsh user/message prompt.
+        if (body?.triggerType === 'event' || body?.layer === 'event') {
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: true, accepted: true, eventOnly: true }))
           return
         }
         const text = String(
