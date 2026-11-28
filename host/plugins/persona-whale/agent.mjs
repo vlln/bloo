@@ -39,12 +39,12 @@ export function loadPersonaText(config = {}) {
 
   const identity = readFirstExisting([
     join(personaDir, 'IDENTITY.md'),
-    join(PACKAGE_ROOT, 'personas', 'characters', 'whale-girl', 'CHARACTER.md'),
+    join(PACKAGE_ROOT, 'personas', 'IDENTITY.md'),
   ])
 
   const soul = readFirstExisting([
     join(personaDir, 'SOUL.md'),
-    join(PACKAGE_ROOT, 'personas', 'voices', 'childlike', 'VOICE.md'),
+    join(PACKAGE_ROOT, 'personas', 'SOUL.md'),
   ])
 
   const sections = [

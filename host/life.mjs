@@ -19,7 +19,6 @@ import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { memoryPageHtml } from './lib/memory-page.mjs'
 import { connectTarget, loadTargets, pairUrl, unpairTarget, sanitizeTarget } from './lib/remote.mjs'
-import { syncPack } from './lib/pack.mjs'
 import { workStoreFor, startWorkPolling } from './lib/work.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
@@ -1062,18 +1061,8 @@ export function startLife(ctx, config) {
     }
   }
 
-  const schedule = () => {
-    const wait = interval + Math.floor(Math.random() * jitter)
-    const timer = setTimeout(() => {
-      void wake({ via: 'clock' }).finally(schedule)
-    }, wait)
-    timer.unref?.()
-    return timer
-  }
-
-  let timer = schedule()
-  ctx.effect(() => () => clearTimeout(timer))
-
+  // Legacy 90-min heartbeat wake, dreamWorkspace, and USER.md firstMeet are retired in M2
+  // (replaced by ctx.head lazy rotation, Goal-owned schedule_*, and ctx.routines memory:capture/semantic).
   void (async () => {
     await ready.catch(() => {})
     await ensureSession(room).catch(() => {})
@@ -1081,8 +1070,6 @@ export function startLife(ctx, config) {
     await cleanupDrafts().catch(() => {})
     await auditSessions()
     await writeState()
-    // let the host finish booting before she says hello
-    setTimeout(() => void firstMeet(), 6000)
   })()
   // Which sessions live in her workspace right now? Written only when it
   // changes, so a stray is traceable to a boot or a specific moment.

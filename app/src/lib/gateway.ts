@@ -463,6 +463,14 @@ export function submitConfirmation(cardId: string, approve: boolean) {
   }, true)
 }
 
+export function submitGatewayApproval(approvalId: string, approve: boolean) {
+  return fetchWork<{ ok: boolean; approvalId: string; decision: string }>(`/gateway/approval/${encodeURIComponent(approvalId)}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ decision: approve ? 'allowed-once' : 'rejected' }),
+  }, true)
+}
+
 /** One routine as the host lists it: a skill file plus its trigger, whoever wrote it. */
 export interface UsageRecord {
   id: string
@@ -778,6 +786,8 @@ export function connectGatewayStream(handlers: {
   onBodyCue?: (cue: BodyCuePayload) => void
   onBodyInteraction?: (interaction: BodyInteractionEvent) => void
   onSurfaceFocus?: (focus: SurfaceFocusEvent) => void
+  onApprovalRequest?: (req: { id: string; tool?: string; summary?: string; reason?: string; createdAt?: string }) => void
+  onApprovalResolved?: (res: { id: string; decision?: string }) => void
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0
@@ -823,6 +833,22 @@ export function connectGatewayStream(handlers: {
       handlers.onCardAction?.(JSON.parse((ev as MessageEvent).data))
     } catch {
       // Ignore malformed card_action frame.
+    }
+  })
+
+  es.addEventListener('approval_request', (ev) => {
+    try {
+      handlers.onApprovalRequest?.(JSON.parse((ev as MessageEvent).data))
+    } catch {
+      // Ignore malformed approval_request frame.
+    }
+  })
+
+  es.addEventListener('approval_resolved', (ev) => {
+    try {
+      handlers.onApprovalResolved?.(JSON.parse((ev as MessageEvent).data))
+    } catch {
+      // Ignore malformed approval_resolved frame.
     }
   })
 

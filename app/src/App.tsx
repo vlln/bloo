@@ -26,6 +26,7 @@ import {
   sendInboundMessage,
   submitWorkAction,
   submitConfirmation,
+  submitGatewayApproval,
   workKey,
   updateGatewayPresence,
   type CoreAgentState,
@@ -252,6 +253,28 @@ export function App() {
               }
             }
           },
+          onApprovalRequest: (req) => {
+            if (!req?.id) return
+            const msgId = `appr-${req.id}`
+            if (seenIdsRef.current.has(msgId)) return
+            seenIdsRef.current.add(msgId)
+            const at = req.createdAt || new Date().toISOString()
+            const card: ConfirmationCard = {
+              cardId: `approval:${req.id}`,
+              tool: req.tool || 'approval',
+              detail: req.summary || req.reason || '该操作需要你的确认',
+              raisedAt: at,
+            }
+            setMessages((prev) => [...prev, confirmationMessage(card, msgId, at)])
+          },
+          onApprovalResolved: (res) => {
+            if (!res?.id) return
+            const approved = res.decision === 'allowed-once' || res.decision === 'approved'
+            setMessages((prev) => setConfirmationStatus(prev, `approval:${res.id}`, {
+              status: approved ? 'approved' : 'rejected',
+              decidedAt: new Date().toISOString(),
+            }))
+          },
           onError: () => {
             setConnected(false)
           },
@@ -460,7 +483,11 @@ export function App() {
   const handleConfirmation = async (cardId: string, approve: boolean) => {
     setMessages((prev) => setConfirmationStatus(prev, cardId, { status: approve ? 'approving' : 'rejecting' }))
     try {
-      await submitConfirmation(cardId, approve)
+      if (cardId.startsWith('approval:')) {
+        await submitGatewayApproval(cardId.slice('approval:'.length), approve)
+      } else {
+        await submitConfirmation(cardId, approve)
+      }
       setMessages((prev) => setConfirmationStatus(prev, cardId, {
         status: approve ? 'approved' : 'rejected', decidedAt: new Date().toISOString(),
       }))

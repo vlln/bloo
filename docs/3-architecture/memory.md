@@ -7,7 +7,7 @@
 
 ## 1. 核心原则：独立插件 + CQRS 读写分离
 
-- **路径与宿主解耦**：`plugins/memory/` 是独立的 `dsh` 插件，存储根默认位于隔离的 `<DSH_HOME>/memory/`（支持通过插件配置覆盖，零耦合 `WHALE_HOME`）。
+- **路径与宿主解耦**：`plugins/memory/` 是独立的 `dsh` 插件，默认存储根为 `<DSH_HOME>/memory/`（支持通过插件配置覆盖）。
 - **彻底读写分离（单一职责心流）**：
   - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻原始对话记录直接复用 `dsh-tool-session-query`。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
   - **独立整理 Session（无 Persona、无增量游标）**：唯一拥有记忆库写/改/删权限的后台单心流作业，不挂载 `worker_* / goal_* / channel_* / bash / web`。**不维护跨 session 增量游标**（避免越权耦合底层历史），仅被动接收触发并处理传入的那段模型可见上下文，边界清晰且可独立迭代评测。
