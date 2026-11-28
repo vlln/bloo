@@ -2187,7 +2187,8 @@ export function startLife(ctx, config) {
       if (!injectedHead?.rotate) throw new Error('HEAD plugin unavailable')
       return await injectedHead.rotate({
         reason,
-        createSession: async (nextId) => {
+        createSession: async () => {
+          const nextId = `whale-head-${Date.now().toString(36)}-${randomUUID().slice(0, 4)}`
           await ensureSession(nextId)
           return nextId
         },

@@ -252,9 +252,16 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.match(dbgSseText, /"source":"gateway"[\s\S]*gateway:approval_request/, 'Gateway POST bridge must forward real gateway:approval_request events into /whale-debug/events')
   assert.match(dbgSseText, /"source":"gateway"[\s\S]*gateway:approval_resolved/, 'Gateway POST bridge must forward real gateway:approval_resolved events into /whale-debug/events')
 
+  // Workflow D: rotate HEAD -> creates a new whale-head-* session, pins the new HEAD, unpins the old one.
+  const rotRes = await dbgAction('head.rotate', { reason: 'e2e_test' })
+  const rotatedHeadId = rotRes.result?.nextSessionId
+  assert.match(String(rotatedHeadId || ''), /^whale-head-/, 'head.rotate must create a new whale-head-* session')
+  assert.notEqual(rotatedHeadId, headJson.currentSessionId, 'head.rotate must advance to a new sessionId')
+  await new Promise((r) => setTimeout(r, 300))
+
   // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
-  // Must reuse the exact same whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
-  const firstHeadId = headJson.currentSessionId
+  // Must reuse the exact latest rotated whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
+  const firstHeadId = rotatedHeadId
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   await new Promise((r) => setTimeout(r, 1500))
   rmSync(join(root, 'home', 'ui.json'), { force: true })
