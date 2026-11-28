@@ -85,12 +85,11 @@ fi
 
 ### 测试约定
 
+- 完整测试分层、改动必补测试映射与反模式门禁见唯一权威文档[测试体系规范](docs/4-operations/testing.md)；任何代码改动与 Bug 修复交付前须逐条核对（禁止用假 mock 绕过真实 SDK、禁止 E2E 仅做 HTTP 200 探活、禁止胶水层静默吞错）。
 - `tests/` 的用例必须数据隔离（tmp `WHALE_HOME`/fixture），不读真实内容家、不依赖本机路径。
 - 不依赖本机环境的断言（时区、平台符号链接解析、PATH 布局）；需要时显式给定环境变量。
 - 自包导入经 `node_modules/whale-girl-bot` dev-link 解析（`scripts/dev-link.mjs`）；
   写 `import 'whale-girl-bot/…'`，不写 `../host/…`。
-- 现存两个已知本机环境失败（notes-store 的 `/private/var` 符号链接断言、soak 的本地时区
-  quiet-hours），不算回归；新增同类失败先按环境问题排查再下结论。
 
 ## 桌面与呈现
 

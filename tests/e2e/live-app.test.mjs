@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
@@ -189,20 +189,68 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.doesNotMatch(petText, /SINGLE-EXIT-DESKTOP-ONLY/, 'pet SSE must NOT echo web-targeted outbound')
   assert.match(webText, /event: approval_request[\s\S]*e2e-appr-99/, 'desktop SSE must receive approval_request card')
 
-  // 5.8 Verify native DSH webserver /whale-debug/* endpoints (state + SSE snapshot + CSRF guard).
+  // 5.8 Verify native DSH webserver /whale-debug/* full user workflows (not just HTTP 200 probes):
+  //     CSRF guard + memory.appendNote + routine.run ledger + goal.create/done sandbox grant +
+  //     approval.test/resolve with real cross-process source='gateway' events in /whale-debug/events.
   const dshOrigin = new URL(ui.url).origin
-  const dbgState = await expect200('dsh /whale-debug/state', `${dshOrigin}/whale-debug/state`)
-  assert.equal(dbgState.ok, true)
-  assert.ok(dbgState.memory && dbgState.head && dbgState.goals && dbgState.gateway, '/whale-debug/state must expose all 4 domains')
+  const dbgHeaders = { 'x-whale-debug': '1', 'content-type': 'application/json' }
+  const dbgAction = async (action, params = {}) => {
+    const res = await fetch(`${dshOrigin}/whale-debug/action`, {
+      method: 'POST',
+      headers: dbgHeaders,
+      body: JSON.stringify({ action, params }),
+    })
+    const body = await res.json()
+    assert.equal(res.status, 200, `/whale-debug/action ${action} failed: ${JSON.stringify(body)}`)
+    assert.equal(body.ok, true, `/whale-debug/action ${action} returned ok=false: ${JSON.stringify(body)}`)
+    return body
+  }
+
   const dbgDenied = await fetch(`${dshOrigin}/whale-debug/events/clear`, { method: 'POST' })
   assert.equal(dbgDenied.status, 403, '/whale-debug POST without x-whale-debug header must be rejected')
+
+  // Workflow A: append a daily note & trigger memory:capture -> verify real persistence + routine ledger entry.
+  await dbgAction('memory.appendNote', { kind: 'fact', text: 'E2E-NOTE-CHECK-77' })
+  await dbgAction('routine.run', { key: 'memory:capture' })
+
+  // Workflow B: create a Goal with an isolated writable path -> verify sandbox grant -> mark done.
+  const e2eGoalDir = join(root, 'e2e-goal-dir')
+  mkdirSync(e2eGoalDir, { recursive: true })
+  const createdGoalRes = await dbgAction('goal.create', { title: 'E2E Sandbox Goal', paths: [e2eGoalDir] })
+  const createdGoalId = createdGoalRes.result?.goal_id
+  assert.ok(createdGoalId, 'goal.create must return goal_id')
+
+  // Workflow C: trigger test approval card -> verify pending state -> resolve -> verify cross-process gateway events.
+  const dbgApprRes = await dbgAction('approval.test', { tool: 'bash', summary: 'E2E bidirectional approval check' })
+  const testApprId = dbgApprRes.result?.id
+  assert.ok(testApprId, 'approval.test must return approval id')
+  await new Promise((r) => setTimeout(r, 250))
+
+  const dbgMid = await expect200('dsh /whale-debug/state (mid)', `${dshOrigin}/whale-debug/state`)
+  assert.ok(dbgMid.memory.notes.some((n) => String(n.content || '').includes('E2E-NOTE-CHECK-77')), 'memory.appendNote must persist to daily notes')
+  assert.ok(dbgMid.memory.runs.some((r) => r.key === 'memory:capture' && typeof r.durationMs === 'number'), 'routine.run must appear in memory.runs ledger')
+  assert.ok(dbgMid.goals.grantedPaths.some((p) => p.endsWith('e2e-goal-dir')), 'goal.create must grant path to HEAD sandboxPolicy')
+  assert.ok(dbgMid.gateway.pendingApprovals.some((a) => a.id === testApprId), 'approval.test must appear in pendingApprovals')
+
+  await dbgAction('approval.resolve', { id: testApprId, decision: 'allowed-once' })
+  await dbgAction('goal.done', { goal_id: createdGoalId })
+  await new Promise((r) => setTimeout(r, 250))
+
+  const dbgAfter = await expect200('dsh /whale-debug/state (after)', `${dshOrigin}/whale-debug/state`)
+  assert.equal(dbgAfter.gateway.pendingApprovals.length, 0, 'approval.resolve must clear pendingApprovals')
+  assert.equal(dbgAfter.goals.active.length, 0, 'goal.done must clear active goals')
+
+  // Verify /whale-debug/events SSE snapshot contains real cross-process events (host + gateway).
   const dbgSseAc = new AbortController()
   setTimeout(() => dbgSseAc.abort(), 3000)
   const dbgSseRes = await fetch(`${dshOrigin}/whale-debug/events`, { signal: dbgSseAc.signal })
   assert.equal(dbgSseRes.status, 200)
   const { value: dbgChunk } = await dbgSseRes.body.getReader().read()
   dbgSseAc.abort()
-  assert.match(new TextDecoder().decode(dbgChunk || new Uint8Array()), /event: snapshot/)
+  const dbgSseText = new TextDecoder().decode(dbgChunk || new Uint8Array())
+  assert.match(dbgSseText, /event: snapshot/)
+  assert.match(dbgSseText, /"source":"gateway"[\s\S]*gateway:approval_request/, 'Gateway POST bridge must forward real gateway:approval_request events into /whale-debug/events')
+  assert.match(dbgSseText, /"source":"gateway"[\s\S]*gateway:approval_resolved/, 'Gateway POST bridge must forward real gateway:approval_resolved events into /whale-debug/events')
 
   // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
   // Must reuse the exact same whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.

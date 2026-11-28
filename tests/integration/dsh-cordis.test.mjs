@@ -77,20 +77,38 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
     },
   })
 
-  // Live session events store (so memory:capture reads prevSessionId and sandboxPolicy receives live Session).
+  // Live session objects for sandboxPolicy (events intentionally absent in-memory on session1
+  // so memory:capture MUST read from sessionPersistence.open(id, 'read') under an active write lock).
   const liveSessions = new Map()
-  const session1 = {
-    id: 'whale-head-1',
-    events: [
-      { type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '以后汇报直接先给结论再展开' }] } } },
-      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到，先给结论。' }] } } },
+  const persistedEvents = new Map([
+    [
+      'whale-head-1',
+      [
+        { type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '以后汇报直接先给结论再展开' }] } } },
+        { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到，先给结论。' }] } } },
+      ],
     ],
-  }
-  const session2 = { id: 'whale-head-2', events: [] }
+  ])
+  const session1 = { id: 'whale-head-1' }
+  const session2 = { id: 'whale-head-2' }
   liveSessions.set('whale-head-1', { session: session1 })
   liveSessions.set('whale-head-2', { session: session2 })
   root.provide('agents', {
     get: (sid) => liveSessions.get(sid) ?? null,
+  })
+  let readOnlyOpenCalls = 0
+  root.provide('sessionPersistence', {
+    async open(id, access) {
+      // Real JsonlSessionPersistence claims a write lock when access !== 'read', failing on active sessions.
+      assert.equal(access, 'read', `sessionPersistence.open(${id}) MUST pass access="read" to avoid write-lock collision`)
+      readOnlyOpenCalls += 1
+      return {
+        async read() {
+          return { events: persistedEvents.get(id) ?? [] }
+        },
+        async close() {},
+      }
+    },
   })
 
   // Real dsh-sandbox-policy contract: registerWritableRoot(liveSession, absoluteDir) — throws if directory is missing/relative.
@@ -261,8 +279,11 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   )
   // Wait briefly for the async memory:capture routine triggered by head/rotated to finish.
   await new Promise((r) => setTimeout(r, 80))
+  assert.ok(readOnlyOpenCalls >= 1, 'memory:capture must read cold/active session via sessionPersistence.open(id, "read")')
   assert.ok(llmCalls >= 1, 'head/rotated must invoke memory:capture via real dsh-llm prepareCall/stream')
   assert.ok(root.memoryCqrs.listNotes(7).length >= 1, 'memory:capture must write daily note file')
+  const ledgerAfterCapture = root.routines.ledger(10)
+  assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.ok === true), 'routines.ledger() must record memory:capture output')
   const assembledAfterCapture = JSON.stringify(await scopedSp.assemble({ scope: scopeKey }))
   assert.match(assembledAfterCapture, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in assembled context')
 

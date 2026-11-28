@@ -381,10 +381,16 @@ export function apply(ctx, config = {}) {
     const liveEvents = agentsSvc?.get?.(sessionId)?.session?.events ?? sessionsSvc?.get?.(sessionId)?.events
     if (Array.isArray(liveEvents) && liveEvents.length) return extractVisibleMessages(liveEvents)
     if (typeof persistenceSvc?.open === 'function') {
-      const handle = await persistenceSvc.open(sessionId, 'read').catch(() => null)
+      const handle = await persistenceSvc.open(sessionId, 'read').catch((err) => {
+        ctx.logger?.warn?.(`[whale-memory] sessionPersistence.open(${sessionId}, "read") failed:`, err?.message ?? err)
+        return null
+      })
       if (handle) {
         try {
-          const loaded = await handle.read?.().catch(() => null)
+          const loaded = await handle.read?.().catch((err) => {
+            ctx.logger?.warn?.(`[whale-memory] sessionPersistence.read(${sessionId}) failed:`, err?.message ?? err)
+            return null
+          })
           if (Array.isArray(loaded?.events) && loaded.events.length) return extractVisibleMessages(loaded.events)
         } finally {
           await handle.close?.().catch(() => {})
