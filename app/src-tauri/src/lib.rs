@@ -982,12 +982,17 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
     let log_path = root.join("host.log");
     let log = open_log(&log_path).map_err(|e| format!("open {}: {e}", log_path.display()))?;
 
+    let host_port = std::env::var("WHALE_HOST_PORT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "0".to_string());
     let mut cmd = Command::new(dsh);
     cmd.arg("--profile")
         .arg(PROFILE_NAME)
         .arg("--no-open")
         .arg("--port")
-        .arg("0")
+        .arg(&host_port)
         .env("DSH_HOME", dsh_home(root))
         .env("WHALE_HOME", &home)
         .env("WHALE_DATA", root)
@@ -1053,12 +1058,17 @@ fn spawn_gateway(
     let log = open_log(&log_path).map_err(|e| format!("open {}: {e}", log_path.display()))?;
     let (tx, rx) = mpsc::channel::<String>();
 
+    let gw_port = std::env::var("WHALE_GATEWAY_PORT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "0".to_string());
     let mut cmd = Command::new("node");
     cmd.arg(&entry)
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
-        .arg("0")
+        .arg(&gw_port)
         .arg("--data-dir")
         .arg(&home)
         .env("WHALE_GATEWAY_SECRET", work_key)
