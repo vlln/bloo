@@ -17,8 +17,6 @@
       name: whale-girl-bot/plugins/routines
     - id: whale-goal
       name: whale-girl-bot/plugins/goal
-    - id: whale-memory-cqrs
-      name: whale-girl-bot/plugins/memory/cqrs
     - id: whale-memory
       name: whale-girl-bot/plugins/memory
     - id: whale-memory-workspace
@@ -35,8 +33,6 @@
       name: whale-girl-bot/plugins/worker-claude
     - id: whale-worker-codex
       name: whale-girl-bot/plugins/worker-codex
-    - id: whale-persistent-agent
-      name: whale-girl-bot/plugins/persistent-agent
     - id: whale-girl-bot
       name: whale-girl-bot
 

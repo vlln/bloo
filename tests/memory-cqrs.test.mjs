@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createMemoryCqrsService, registerMemoryRoutines } from 'whale-girl-bot/plugins/memory/cqrs'
+import { createMemoryCqrsService, registerMemoryRoutines } from 'whale-girl-bot/plugins/memory'
 import { createRoutinesService } from 'whale-girl-bot/plugins/routines'
 
 test('plugins/memory/cqrs manages MEMORY.md hot cache, daily notes, topics, and KV-cache hash diffing', (t) => {

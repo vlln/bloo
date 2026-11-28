@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MemoryService } from '../host/plugins/memory/index.mjs'
+const createMockMemory = () => ({ facts: { records: () => [] } })
 import { handleWorkHttp } from '../host/lib/work-http.mjs'
 import {
   bindConfirmationHistory, createConfirmationGate, decideConfirmation, decidedConfirmations, pendingConfirmations,
@@ -30,7 +30,7 @@ test('decided confirmations keep their final state across reloads and host resta
   const home = await mkdtemp(join(tmpdir(), 'confirmation-history-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   const file = join(home, 'confirmations', 'history.jsonl')
-  const memory = new MemoryService()
+  const memory = createMockMemory()
   bindConfirmationHistory(memory, file)
   const gate = createConfirmationGate({ memory })
   const events = []
@@ -64,7 +64,7 @@ test('decided confirmations keep their final state across reloads and host resta
   // A host restart loses the in-memory pending map; a card left open by the old process is shown as lapsed.
   const stale = createConfirmationGate({ memory })
   const open = await raise(stale, 'd', events)
-  const restarted = new MemoryService()
+  const restarted = createMockMemory()
   bindConfirmationHistory(restarted, file)
   assert.deepEqual(pendingConfirmations(restarted), [])
   assert.deepEqual(decidedConfirmations(restarted).map(({ card, status }) => [card.cardId, status]),
@@ -74,10 +74,10 @@ test('decided confirmations keep their final state across reloads and host resta
 
   // A damaged line is skipped instead of hiding the rest; an unwritable journal never blocks a decision.
   await writeFile(file, `${await readFile(file, 'utf8')}{"event":"raised"\n`)
-  const tolerant = new MemoryService()
+  const tolerant = createMockMemory()
   bindConfirmationHistory(tolerant, file)
   assert.equal(decidedConfirmations(tolerant).length, 4)
-  const detached = new MemoryService()
+  const detached = createMockMemory()
   bindConfirmationHistory(detached, join(file, 'not-a-directory', 'history.jsonl'))
   const last = createConfirmationGate({ memory: detached })
   t.after(() => last.dispose())
@@ -92,7 +92,7 @@ test('the journal keeps the latest 200 decided cards and lists the latest 50', a
   const home = await mkdtemp(join(tmpdir(), 'confirmation-history-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   const file = join(home, 'history.jsonl')
-  const memory = new MemoryService()
+  const memory = createMockMemory()
   bindConfirmationHistory(memory, file)
   const gate = createConfirmationGate({ memory })
   t.after(() => gate.dispose())
@@ -104,7 +104,7 @@ test('the journal keeps the latest 200 decided cards and lists the latest 50', a
   }
   assert.deepEqual(decidedConfirmations(memory).map(({ card }) => card.cardId), ids.slice(-50))
   assert.ok((await readFile(file, 'utf8')).trim().split('\n').length <= 800)
-  const restarted = new MemoryService()
+  const restarted = createMockMemory()
   bindConfirmationHistory(restarted, file)
   assert.deepEqual(decidedConfirmations(restarted).map(({ card }) => card.cardId), ids.slice(-50))
   assert.equal((await readFile(file, 'utf8')).trim().split('\n').length, 400)

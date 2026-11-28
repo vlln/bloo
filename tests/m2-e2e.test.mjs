@@ -7,7 +7,7 @@ import { createGateway } from 'whale-girl-bot/gateway/index'
 import { createHeadService } from 'whale-girl-bot/plugins/head'
 import { createRoutinesService } from 'whale-girl-bot/plugins/routines'
 import { createGoalService } from 'whale-girl-bot/plugins/goal'
-import { createMemoryCqrsService, registerMemoryRoutines } from 'whale-girl-bot/plugins/memory/cqrs'
+import { createMemoryCqrsService, registerMemoryRoutines } from 'whale-girl-bot/plugins/memory'
 import { createHyperAgentRuntime } from 'whale-girl-bot/hyperagent'
 import { emitWorkerCompleted } from 'whale-girl-bot/plugins/worker/v2-tools'
 

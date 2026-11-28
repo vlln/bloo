@@ -492,10 +492,10 @@ test('gateway/* and plugins/* maintain strict architectural boundaries and subpa
     import('whale-girl-bot/gateway/adapters/client-web'),
     import('whale-girl-bot/gateway/adapters/channel-im'),
     import('whale-girl-bot/plugins/memory'),
-    import('whale-girl-bot/plugins/memory/cqrs'),
-    import('whale-girl-bot/plugins/memory-workspace'),
+    import('whale-girl-bot/plugins/goal'),
+    import('whale-girl-bot/plugins/head'),
+    import('whale-girl-bot/plugins/routines'),
     import('whale-girl-bot/plugins/persona-whale'),
-    import('whale-girl-bot/plugins/persistent-agent'),
   ])
   assert.equal(typeof mods[0].degradeEnvelopeForChannel, 'function')
   assert.equal(typeof mods[1].createGateway, 'function')
@@ -504,10 +504,10 @@ test('gateway/* and plugins/* maintain strict architectural boundaries and subpa
   assert.equal(typeof mods[4].createWebClientAdapter, 'function')
   assert.equal(typeof mods[5].createImChannelAdapter, 'function')
   assert.equal(mods[6].name, 'whale-memory')
-  assert.equal(mods[7].name, 'whale-memory-cqrs')
-  assert.equal(mods[8].name, 'whale-memory-workspace')
-  assert.equal(mods[9].name, 'whale-persona-whale')
-  assert.equal(mods[10].name, 'whale-persistent-agent')
+  assert.equal(mods[7].name, 'whale-goal')
+  assert.equal(mods[8].name, 'whale-head')
+  assert.equal(mods[9].name, 'whale-routines')
+  assert.equal(mods[10].name, 'whale-persona-whale')
 })
 
 test('createDiscoveryBridge resolves ui.json and bridges Path A + Path B over HTTP with x-whale-secret', async () => {
