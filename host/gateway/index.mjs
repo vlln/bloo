@@ -91,63 +91,13 @@ export function createGateway(options = {}) {
   const now = () => Number(options.nowFn?.() ?? Date.now())
   const desktopConnected = (id) => (desktopConnections.get(id) ?? 0) > 0
     || (desktopPolls.has(id) && now() - desktopPolls.get(id) < 30_000)
-  const timelinePath = options.workspace
-    ? join(options.workspace, '.gateway-timeline.jsonl')
-    : options.outboxPath
-      ? join(dirname(options.outboxPath), '.gateway-timeline.jsonl')
-      : ''
-  let timelineFileLines = 0
-  const timeline = (() => {
-    const loaded = []
-    const seen = new Set()
-    if (timelinePath && existsSync(timelinePath)) {
-      try {
-        const lines = readFileSync(timelinePath, 'utf8').split('\n').filter(Boolean)
-        timelineFileLines = lines.length
-        for (const line of lines.slice(-200)) {
-          try {
-            const item = JSON.parse(line)
-            if (item?.kind === 'inbound' && typeof item.text === 'string' && item.text.startsWith('[BodyInteraction]')) continue
-            if (item && typeof item.id === 'string' && !seen.has(item.id)) {
-              seen.add(item.id)
-              loaded.push(item)
-            }
-          } catch {
-            // Skip malformed timeline line.
-          }
-        }
-      } catch {
-        // Fallback to outbox-only hydration.
-      }
-    }
-    for (const record of outbox.readAfter(0).items.slice(-200)) {
-      if (record?.id && !seen.has(record.id)) {
-        seen.add(record.id)
-        loaded.push({ kind: 'outbound', ...record })
-      }
-    }
-    return loaded.slice(-200)
-  })()
-
+  // Single source of truth for chat history is dsh's HEAD session chain (no timeline.jsonl on disk).
+  // Keep only a bounded in-memory buffer as fallback when running standalone without a host bridge.
+  const timeline = []
   function recordTimeline(item) {
     if (!item || typeof item.id !== 'string') return
     timeline.push(item)
     if (timeline.length > 200) timeline.shift()
-    if (!timelinePath) return
-    try {
-      mkdirSync(dirname(timelinePath), { recursive: true })
-      timelineFileLines += 1
-      if (timelineFileLines > 400) {
-        const tmp = `${timelinePath}.tmp`
-        writeFileSync(tmp, `${timeline.map((entry) => JSON.stringify(entry)).join('\n')}\n`, 'utf8')
-        renameSync(tmp, timelinePath)
-        timelineFileLines = timeline.length
-      } else {
-        appendFileSync(timelinePath, `${JSON.stringify(item)}\n`, 'utf8')
-      }
-    } catch {
-      // Non-fatal: keep in-memory timeline working even if disk write fails.
-    }
   }
   const replyCursorPath = options.workspace ? join(options.workspace, '.host-reply-cursor.json') : ''
   let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
