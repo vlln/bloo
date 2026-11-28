@@ -5,64 +5,35 @@
 // HyperAgent receives the exact 16-tool M2 surface (0 memory write tools).
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defaultDataHome, workStoreFor, workerRegistryFor } from './plugins/worker/index.mjs'
+import { whaleHome } from './protocol/home.mjs'
 import { convergedWorkerToolSpecs } from './plugins/worker/v2-tools.mjs'
 import { channelToolSpecs } from './gateway/channel-tools.mjs'
 
 export const name = 'whale-girl-bot-agent'
 export const inject = ['tools']
 
-function createWorkerRuntimeAdapter(registry, getLocalWorkers = () => null) {
-  const resolveLocal = () => (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
-  const useLocalByDefault = (driver) => {
-    const d = String(driver || '').trim().toLowerCase()
-    return !d || d === 'local' || d === 'dsh'
+function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
+  const requireLocal = () => {
+    const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
+    if (!localWorkers) throw new Error('Local Worker runtime is not initialized yet.')
+    return localWorkers
   }
   return {
-    async spawn({ prompt, driver, workspace }) {
-      const localWorkers = resolveLocal()
-      if (localWorkers && useLocalByDefault(driver)) {
-        return localWorkers.spawn({ prompt, workspace })
-      }
-      const res = await registry.dispatch({
-        goal: prompt.slice(0, 80),
-        text: prompt,
-        ...(driver ? { driver } : {}),
-        ...(workspace ? { cwd: workspace } : {}),
-        persist: true,
-        ensureTask: false,
-      })
-      return {
-        id: res?.run?.id || res?.id || res?.workerId,
-        owner: { kind: 'chat', ref: 'desktop' },
-      }
+    async spawn({ prompt, workspace }) {
+      return requireLocal().spawn({ prompt, workspace })
     },
     async send({ worker_id, message, interrupt }) {
-      const localWorkers = resolveLocal()
-      if (localWorkers?.has?.(worker_id)) {
-        return localWorkers.send({ worker_id, message, interrupt })
-      }
-      return registry.send(worker_id, message, { mode: interrupt ? 'steer' : 'followup' })
+      return requireLocal().send({ worker_id, message, interrupt })
     },
     async resume({ worker_id }) {
-      const localWorkers = resolveLocal()
-      if (localWorkers?.has?.(worker_id)) {
-        return localWorkers.resume({ worker_id })
-      }
-      return registry.send(worker_id, '', { mode: 'followup' })
+      return requireLocal().resume({ worker_id })
     },
     async list({ limit = 20 } = {}) {
-      const localWorkers = resolveLocal()
-      const localItems = localWorkers?.list ? localWorkers.list({ limit }) : []
-      const remoteItems = registry?.store?.list ? await registry.store.list().catch(() => []) : []
-      return [...localItems, ...remoteItems].slice(0, limit)
+      const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
+      return localWorkers?.list ? localWorkers.list({ limit }) : []
     },
     async stop({ worker_id }) {
-      const localWorkers = resolveLocal()
-      if (localWorkers?.has?.(worker_id)) {
-        return localWorkers.stop({ worker_id })
-      }
-      return registry.stop(worker_id)
+      return requireLocal().stop({ worker_id })
     },
   }
 }
@@ -116,14 +87,10 @@ function createGatewayFallbackAdapter(ctx, home) {
 }
 
 export function apply(ctx, config = {}) {
-  const home = defaultDataHome(config)
-  const store = globalThis.__whaleGirlLife?.workStore ?? workStoreFor(home)
-  const workersSvc = typeof ctx.get === 'function' ? ctx.get('workers') : ctx.workers
-  const registry = workersSvc ?? workerRegistryFor(home, store)
-
+  const home = whaleHome(config)
   const getLocalWorkers = () => (typeof ctx.get === 'function' ? ctx.get('localWorkers') : ctx.localWorkers) ?? globalThis.__whaleGirlLife?.localWorkers ?? null
   const specs = [
-    ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(registry, getLocalWorkers)),
+    ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(getLocalWorkers)),
     ...channelToolSpecs(createGatewayFallbackAdapter(ctx, home)),
   ]
   const disposers = specs.map((spec) => ctx.tools.register(spec))

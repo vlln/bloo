@@ -6,7 +6,6 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createDiscoveryBridge } from './bridges.mjs'
-import { createEvidenceProjector } from './evidence.mjs'
 import { registerDesktopChannels } from './adapters/client-desktop.mjs'
 import { createWebClientAdapter } from './adapters/client-web.mjs'
 import { createFeishuChannelAdapter } from './adapters/channel-feishu.mjs'
@@ -67,7 +66,6 @@ function sendJson(res, status, payload) {
 
 export function createGateway(options = {}) {
   const workBridge = options.workBridge
-  const projectEvidence = createEvidenceProjector(workBridge)
   const outbox =
     options.outbox ??
     new GatewayOutbox({
@@ -1070,7 +1068,7 @@ export function createGateway(options = {}) {
               if (!Number.isSafeInteger(after) || after < 0) {
                 return sendJson(res, 400, { ok: false, error: 'Invalid work cursor' })
               }
-              return sendJson(res, 200, await projectEvidence(await workBridge.read(after)))
+              return sendJson(res, 200, await workBridge.read(after))
             }
             if (req.method === 'POST' && url.pathname === '/gateway/work/actions') {
               const input = await readJsonBody(req, 64 * 1024)
@@ -1510,7 +1508,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const transport = await createFeishuTransport({ appId, appSecret })
     stopFeishu = await gw.registerChannel(createFeishuChannelAdapter({
       appId, dataDir: join(dataDir, 'channels'), transport, workBridge: bridge.work,
-      projectEvidence: createEvidenceProjector(bridge.work),
       pairCode: process.env.WHALE_FEISHU_PAIR_CODE,
       groupIds,
     }))

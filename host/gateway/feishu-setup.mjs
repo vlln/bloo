@@ -4,7 +4,6 @@ import { constants } from 'node:fs'
 import { join } from 'node:path'
 import { createFeishuChannelAdapter } from './adapters/channel-feishu.mjs'
 import { createFeishuTransport } from './adapters/feishu-transport.mjs'
-import { createEvidenceProjector } from './evidence.mjs'
 import { loadFeishuSdk } from './feishu-sdk.mjs'
 
 class SetupError extends Error {
@@ -88,7 +87,7 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
       close = undefined
       const channel = createFeishuChannelAdapter({
         ...adapterOptions, appId: credentials.appId, dataDir, transport: next,
-        workBridge, verifySetup: true, authorizedOpenId: credentials.authorizedOpenId, projectEvidence: createEvidenceProjector(workBridge), groupIds,
+        workBridge, verifySetup: true, authorizedOpenId: credentials.authorizedOpenId, groupIds,
       })
       transport = next
       adapter = channel

@@ -25,12 +25,6 @@
       name: whale-girl-bot/plugins/memory
     - id: whale-persona-whale
       name: whale-girl-bot/plugins/persona-whale
-    - id: whale-task
-      name: whale-girl-bot/plugins/task
-    - id: whale-worker
-      name: whale-girl-bot/plugins/worker
-    - id: whale-worker-dsh
-      name: whale-girl-bot/plugins/worker-dsh
     - id: whale-girl-bot
       name: whale-girl-bot
 

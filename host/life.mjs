@@ -18,8 +18,6 @@ import { zstdDecompressSync } from 'node:zlib'
 import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { memoryPageHtml } from './lib/memory-page.mjs'
-import { connectTarget, loadTargets, pairUrl, unpairTarget, sanitizeTarget } from './lib/remote.mjs'
-import { workStoreFor, startWorkPolling } from './lib/work.mjs'
 import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
 import { createDebugEventBus } from './lib/debug-bus.mjs'
 import { createWhaleDebugHandler } from './lib/debug-http.mjs'
@@ -31,8 +29,6 @@ import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
 import { parseQuoteReplies } from './protocol/quote-reply.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
-import { resolveWorkerTarget } from './lib/worker-tools.mjs'
-import { connectionsPageHtml } from './lib/connections-page.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
 import {
   dayKey,
@@ -295,14 +291,13 @@ export function startLife(ctx, config) {
     c = config ?? {}
   }
   if (g.__whaleGirlLife) return g.__whaleGirlLife
-  if (c.enabled === false) return { workStore: workStoreFor(dataHome(c)) }
+  if (c.enabled === false) return {}
 
   // 内容层：她的家。默认在 ~/WhaleGirl/home（应用层 DSH_HOME 只放 profile/插件），
   // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
   const dir = dataHome(c)
-  const workStore = workStoreFor(dir)
   const debugBus = createDebugEventBus({ maxEvents: 500 })
-  const life = { workStore, debugBus }
+  const life = { debugBus }
   g.__whaleGirlLife = life
   debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
   ctx.effect(() => () => { if (g.__whaleGirlLife === life) delete g.__whaleGirlLife })
@@ -1640,9 +1635,8 @@ export function startLife(ctx, config) {
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.
-        const works = await (injectedWorkers?.store?.list() ?? Promise.resolve([])).catch(() => [])
-        const items = await (injectedTasks?.list() ?? Promise.resolve([])).catch(() => [])
-        const doing = doingNow.snapshot({ tasks: items ?? [], works: works ?? [] })
+        const works = localWorkers?.list ? localWorkers.list({ limit: 20 }) : []
+        const doing = doingNow.snapshot({ tasks: [], works })
         const running = roomRunning.value
         const busy = running || ['tool', 'thinking', 'working'].includes(doing.state)
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -1659,46 +1653,6 @@ export function startLife(ctx, config) {
         const page = await readOwnerOutbox(outboxPath, after)
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify(page))
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/connections') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
-        res.end(connectionsPageHtml)
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/connections/data') {
-        const targets = (await loadTargets()).map(sanitizeTarget)
-        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ targets }))
-        return
-      }
-      if (req.method === 'POST' && url.pathname === '/whale/connections/action') {
-        const chunks = []
-        let size = 0
-        for await (const chunk of req) {
-          size += chunk.length
-          if (size > 16384) { res.writeHead(413).end(); return }
-          chunks.push(chunk)
-        }
-        try {
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-          let target
-          if (body.action === 'pair') target = sanitizeTarget((await pairUrl(body.url)).target)
-          else if (body.action === 'remove') await unpairTarget(body.target)
-          else if (body.action === 'probe') {
-            const found = (await loadTargets()).find(t => t.origin === body.target)
-            if (!found) throw new Error('Unknown target')
-            const remote = await connectTarget(found, undefined, { force: true })
-            target = { ...sanitizeTarget(found), ...remote.status, cookie: undefined }
-            // Never expose arbitrary remote fields, errors or credentials.
-            target = { ...sanitizeTarget(found), auth: target.auth, connected: target.connected }
-          } else throw new Error('Unknown action')
-          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-          res.end(JSON.stringify({ ok: true, target }))
-        } catch {
-          res.writeHead(400, { 'content-type': 'application/json' })
-          res.end(JSON.stringify({ ok: false, error: 'connection-action-failed' }))
-        }
         return
       }
       if (req.method === 'POST' && url.pathname === '/whale/inbox') {
@@ -1728,22 +1682,6 @@ export function startLife(ctx, config) {
       if (req.method === 'GET' && url.pathname === '/whale/memory') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         res.end(memoryPageHtml)
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/remote') {
-        const targets = await loadTargets(join(dir, '..'))
-        const results = []
-        for (const target of targets) {
-          try {
-            const remote = await connectTarget(target, undefined, { force: true })
-            // the cookie never leaves this process except as a request header
-            results.push({ ...remote.status, label: remote.label, origin: remote.origin, pairedAt: remote.pairedAt, expiresAt: remote.expiresAt })
-          } catch (err) {
-            results.push({ label: target.label, origin: target.origin, pairedAt: target.pairedAt, expiresAt: target.expiresAt, auth: 'error', connected: false, error: String(err?.message ?? err), ops: {} })
-          }
-        }
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ targets: results }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
@@ -2234,49 +2172,6 @@ export function startLife(ctx, config) {
     publishTimer.unref?.()
     scoped.effect(() => () => clearInterval(publishTimer))
   })
-
-  let pendingNotice = ''
-  let noticeAt = 0
-  const workerPoller = startWorkPolling({
-    store: workStore,
-    intervalMs: Math.max(2, c.workerPollSeconds || 10) * 1000,
-    resolveRegistry: () => injectedWorkers,
-    beforePoll: async () => {
-      await injectedWorkers?.recoverDispatches?.()
-      await injectedWorkers?.flushWorkReplies?.()
-      void injectedWorkers?.flushDeliveryGate?.().catch(() =>
-        ctx.logger?.warn?.('[whale-girl] delivery gate failed; candidate retained for retry'))
-      await injectedWorkers?.flushMemory?.()
-    },
-    resolveRemote: async target => (await resolveWorkerTarget(target)).remote,
-    notify: async pending => {
-      const key = pending.map(item => `${item.id}:${item.pending.map(t => t.endSeq).join(',')}:${item.stall?.startSeq ?? ''}`).join('|')
-      // A pending notice is not an acknowledgement. Remind after a bounded delay if unhandled.
-      if (key === pendingNotice && Date.now() - noticeAt < 120_000) return
-      await ready
-      const targetSession = injectedHead?.currentSessionId || room
-      const summaryText = await workStore.context({ tasks: injectedTasks })
-      if (typeof ctx.emit === 'function') {
-        ctx.emit('worker/completed', {
-          workerId: key,
-          status: 'done',
-          summary: summaryText.slice(0, 600),
-          completedAt: new Date().toISOString(),
-        })
-      } else {
-        const text = `${WAKE_MARK}后台 Worker 状态有新变化（非用户发言）。如需查看详情请调 worker_list；用户交代的结果请简明汇报，无需打扰则调用 no_reply() 静默结束。\n${summaryText}`
-        const injected = await injectInternalEvent(targetSession, text, 'worker_done', { proactive: true })
-        if (!injected) {
-          await ctx.sessionController.prompt({ sessionId: targetSession, requestId: `whale-work-${randomUUID()}`, mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
-        }
-      }
-      pendingNotice = key
-      noticeAt = Date.now()
-    },
-    onError: () => ctx.logger?.warn?.('[whale-girl] worker polling failed; work index retained'),
-  })
-  ctx.effect(() => () => workerPoller.stop())
-  life.workerPoller = workerPoller
 
   // Mount /whale-debug/* on the DSH Web UI server (same origin, loopback-only).
   const debugHandler = createWhaleDebugHandler({

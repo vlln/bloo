@@ -1,7 +1,24 @@
 // What she is doing right now, in one small record the web page turns into the line under her name.
 // Fed from the room session's own events, so it says what the record says: a turn in flight, the tool
 // call it is waiting on, and otherwise the Workers running for her or the cards waiting on him.
-import { ISSUE_STATUS, TASK_STATUS } from '../protocol/task.mjs'
+const TASK_STATUS = Object.freeze({
+  PENDING: 'pending',
+  DISPATCHED: 'dispatched',
+  RUNNING: 'running',
+  WAITING_INPUT: 'waiting_input',
+  DELIVERED: 'delivered',
+  DONE: 'done',
+  CANCELLED: 'cancelled',
+  FAILED: 'failed',
+})
+const ISSUE_STATUS = Object.freeze({
+  OPEN: 'open',
+  IN_PROGRESS: 'in_progress',
+  BLOCKED: 'blocked',
+  IN_REVIEW: 'in_review',
+  DONE: 'done',
+  CANCELLED: 'cancelled',
+})
 
 const WAKE_HEAD = '\u200b\u200b[wg] '
 const clip = (value, max = 80) => {

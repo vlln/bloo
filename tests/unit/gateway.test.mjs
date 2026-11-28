@@ -14,12 +14,6 @@ import {
 } from '../../host/protocol/envelope.mjs'
 import { GatewayOutbox } from '../../host/gateway/outbox.mjs'
 import { createGateway } from '../../host/gateway/index.mjs'
-import {
-  createTaskRecord,
-  updateTaskRecord,
-  ISSUE_STATUS,
-  TASK_STATUS,
-} from '../../host/protocol/task.mjs'
 import { createDiscoveryBridge } from '../../host/gateway/bridges.mjs'
 import {
   createDesktopClientAdapter,
@@ -640,36 +634,9 @@ test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves 
   }
 })
 
-test('structured Task record + Gateway /gateway/cron, /gateway/events, and /gateway/tasks/progress', async () => {
+test('Gateway /gateway/events, /gateway/tasks/progress, /gateway/stream SSE, /gateway/actions, and /gateway/pause', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'whale-cron-ev-'))
   try {
-    const task = createTaskRecord({
-      id: 'task-struct-1',
-      ownerAgentId: 'whale',
-      sourceChannelId: 'web',
-      workspaceDir: '/tmp/repo-alpha',
-      goal: '完成架构对齐',
-      todos: [{ text: '结构化 Task' }, { id: 't2', text: 'Cron 接口', done: true }],
-      artifactRefs: [{ path: 'protocol/task.mjs', version: 'v2' }],
-      handoffSummary: '已完成协议层，待联调',
-    })
-    assert.equal(task.status, ISSUE_STATUS.OPEN)
-    assert.equal(task.workspaceDir, '/tmp/repo-alpha')
-    assert.equal(task.ownerAgentId, 'whale')
-    assert.equal(task.todos.length, 2)
-    assert.equal(task.artifactRefs[0].version, 'v2')
-
-    const updated = updateTaskRecord(task, {
-      status: ISSUE_STATUS.IN_PROGRESS,
-      runIds: ['run-codex-1'],
-      factsDelta: ['新增 cron 接口'],
-      handoffSummary: '正在推进 Gateway',
-    })
-    assert.equal(updated.status, ISSUE_STATUS.IN_PROGRESS)
-    assert.deepEqual(updated.runIds, ['run-codex-1'])
-    assert.deepEqual(updated.facts, ['新增 cron 接口'])
-    assert.equal(updated.handoffSummary, '正在推进 Gateway')
-
     const seenEnvelopes = []
     const gw = createGateway({
       workspace: dir,

@@ -5,7 +5,9 @@ import { homedir } from 'node:os'
 import { join, dirname, basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
-import { normalizeFacts } from '../../protocol/task.mjs'
+function normalizeFacts(items) {
+  return [...new Set((Array.isArray(items) ? items : []).map((v) => String(v ?? '').trim()).filter(Boolean))]
+}
 import { MemoryLedger, factRecordsByScope, importLegacyFacts, migrateLedger } from '../../protocol/memory.mjs'
 import { resolvePack, syncPack, DEFAULT_PACK } from './pack.mjs'
 import { PersonaChangeStore } from '../../protocol/persona-changes.mjs'

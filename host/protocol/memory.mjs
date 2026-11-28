@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { normalizeFacts } from './task.mjs'
+function normalizeFacts(items) {
+  return [...new Set((Array.isArray(items) ? items : []).map((v) => String(v ?? '').trim()).filter(Boolean))]
+}
 
 const hash = (value) => createHash('sha256').update(value).digest('hex').slice(0, 24)
 const current = (item) => item.versions.at(-1)

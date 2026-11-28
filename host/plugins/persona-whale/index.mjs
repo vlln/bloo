@@ -2,7 +2,13 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isQuietHours } from '../../protocol/envelope.mjs'
-import { TASK_STATUS } from '../../protocol/task.mjs'
+const TASK_STATUS = Object.freeze({
+  PENDING: 'pending',
+  DISPATCHED: 'dispatched',
+  RUNNING: 'running',
+  WAITING_INPUT: 'waiting_input',
+  DELIVERED: 'delivered',
+})
 
 export const HER_NAME = '鲸鱼娘'
 export const ROOM_PRESET = 'whale'
