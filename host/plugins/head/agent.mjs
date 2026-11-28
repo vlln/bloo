@@ -25,6 +25,7 @@ export function apply(ctx) {
     }
     const memCtxDispose = sp.context({
       name: 'whale:memory',
+      order: 400,
       text: () => {
         if (!memorySvc?.readHotCache) return ''
         const hot = memorySvc.readHotCache()
@@ -35,6 +36,7 @@ export function apply(ctx) {
 
     const goalCtxDispose = sp.context({
       name: 'whale:goals',
+      order: 410,
       text: () => {
         if (!goalsSvc?.activeSummaryLines) return ''
         const lines = goalsSvc.activeSummaryLines(15)

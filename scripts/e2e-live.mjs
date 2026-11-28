@@ -98,8 +98,19 @@ async function main() {
     })
     const inboundBody = await inboundRes.text()
     assert.notEqual(inboundRes.status, 500, `Unexpected HTTP 500 on inbound: ${inboundBody}`)
-    assert.doesNotMatch(inboundBody, /must declare output|without inject|cannot get property|service .* has been registered/i, `Preset tool/inject error: ${inboundBody}`)
-    console.log(`  ✔ preset-whale instantiation check -> HTTP ${inboundRes.status} (0 tool/inject errors)`)
+    assert.doesNotMatch(
+      inboundBody,
+      /must declare output|without inject|cannot get property|service .* has been registered|order must be|prompt context|head-agent|persona-whale/i,
+      `Preset tool/inject/context error: ${inboundBody}`,
+    )
+    const headPath = join(root, 'dsh', 'head.json')
+    assert.ok(existsSync(headPath), 'head.json must be created on boot/inbound')
+    const headJson = JSON.parse(readFileSync(headPath, 'utf8'))
+    assert.ok(headJson.currentSessionId?.startsWith('whale-head-'), `HEAD sessionId must be whale-head-*, got ${headJson.currentSessionId}`)
+    const wsPath = join(root, 'dsh', 'storages', 'workspace.json')
+    const wsJson = existsSync(wsPath) ? JSON.parse(readFileSync(wsPath, 'utf8')) : null
+    assert.ok(wsJson?.global?.pinnedSessionIds?.includes(headJson.currentSessionId), 'HEAD session must be pinned in workspace.json')
+    console.log(`  ✔ preset-whale instantiation + HEAD (${headJson.currentSessionId}) attached & pinned -> HTTP ${inboundRes.status}`)
 
     // 4. Live pet interaction wakes Agent (eventOnly=true) without polluting /gateway/history.
     const petRes = await fetch(`${gw.origin}/gateway/body/interaction`, {
