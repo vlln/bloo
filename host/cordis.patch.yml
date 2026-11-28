@@ -29,10 +29,6 @@
       name: whale-girl-bot/plugins/task
     - id: whale-extensions
       name: whale-girl-bot/plugins/extensions
-    - id: whale-notes
-      name: whale-girl-bot/plugins/notes
-    - id: whale-skills
-      name: whale-girl-bot/plugins/skills
     - id: whale-triggers
       name: whale-girl-bot/plugins/triggers
     - id: whale-usages
@@ -47,14 +43,10 @@
       name: whale-girl-bot/plugins/worker-codex
     - id: whale-persistent-agent
       name: whale-girl-bot/plugins/persistent-agent
-    - id: whale-swarm
-      name: whale-girl-bot/plugins/swarm
-    - id: whale-rsi
-      name: whale-girl-bot/plugins/rsi
     - id: whale-girl-bot
       name: whale-girl-bot
 
-    # 2. Agent preset scope: orchestration tools, memory tools & persona live here only
+    # 2. Agent preset scope: orchestration tools, Goal/Schedule, silence & persona live here only
     - id: preset-whale
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -80,18 +72,11 @@
           - id: main-tools
             name: whale-girl-bot/agent
 
-          # Self-extension tools (capability_register & co.); every grant still goes through a host confirmation card.
-          - id: extensions-agent
-            name: whale-girl-bot/plugins/extensions/agent
+          - id: goal-agent
+            name: whale-girl-bot/plugins/goal/agent
 
-          # Notes store and her own usages: the only places she writes files, both host-validated and versioned.
-          - id: notes-agent
-            name: whale-girl-bot/plugins/notes/agent
-          - id: skills-agent
-            name: whale-girl-bot/plugins/skills/agent
-          # Housekeeping for routines that hold the permission (the built-in nightly cleanup); refused in ordinary turns.
-          - id: usages-agent
-            name: whale-girl-bot/plugins/usages/agent
+          - id: head-agent
+            name: whale-girl-bot/plugins/head/agent
 
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
@@ -100,8 +85,8 @@
             name: '@deepseek-ai/dsh-tool-fs'
             config:
               readImage: false
-              write: false
-              edit: false
+              write: true
+              edit: true
               applyPatch: false
 
           # Long sessions would otherwise run out of context.

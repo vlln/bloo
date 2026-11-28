@@ -6,8 +6,6 @@ import { join } from 'node:path'
 import { MemoryLedger, importLegacyFacts, migrateLedger } from '../host/protocol/memory.mjs'
 import { MemoryService } from '../host/plugins/memory/index.mjs'
 import { createWorkspaceMemoryProvider, appendMemory, DAY_LINES, apply as applyWorkspace } from '../host/plugins/memory-workspace/index.mjs'
-import { RsiEngine } from '../host/plugins/rsi/index.mjs'
-import { registerRsiTools } from '../host/plugins/rsi/agent.mjs'
 import { provenance } from '../host/plugins/memory/agent.mjs'
 import { TaskStore } from '../host/plugins/task/index.mjs'
 
@@ -151,21 +149,6 @@ test('NOTES migrates to Tasks when available, otherwise low; journals archive ra
   assert.equal(memory.facts.records().filter((entry) => entry.status === 'active').length, 0)
   for (let i = 0; i <= DAY_LINES; i++) await appendMemory(home, '2026-11-13', `line ${i}`)
   assert.match(await readFile(join(home, 'memory', 'archive', '2026-11-13.md'), 'utf8'), /line 0/)
-})
-
-test('RSI evaluation no longer defaults to passing and applied lessons remain inferred/low', async (t) => {
-  const { memory } = await isolated(t)
-  const engine = new RsiEngine({ memory })
-  const tools = new Map()
-  registerRsiTools({ tools: { register: (tool) => { tools.set(tool.name, tool) } } }, engine)
-  const { candidate } = await engine.recordOutcome({ taskId: 'task-one', outcome: 'corrected', feedback: 'check boundaries' })
-  const result = await tools.get('rsi_apply_improvement').execute({ candidateId: candidate.id })
-  assert.equal(result.applied, false)
-  assert.equal(candidate.status, 'discarded')
-  assert.equal(memory.facts.records().length, 0)
-  await tools.get('rsi_apply_improvement').execute({ candidateId: candidate.id, passed: true })
-  assert.equal(memory.facts.records()[0].confidence, 'low')
-  assert.equal(memory.facts.records()[0].source.kind, 'agent_inferred')
 })
 
 test('host provenance requires explicit human instruction, not an untrusted claim', () => {
