@@ -286,12 +286,14 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   )
   // Wait briefly for the async memory:capture routine triggered by head/rotated to finish.
   await new Promise((r) => setTimeout(r, 80))
-  assert.ok(readOnlyOpenCalls >= 1, 'memory:capture must read cold/active session via sessionPersistence.open(id, "read")')
   assert.ok(createdWorkspaces.some((w) => w.name === '记忆整理' && w.path === root.memoryCqrs.rootDir), 'memory routine must register dedicated 记忆整理 workspace')
   const captureSess = memorySessions.find((s) => s.sessionId.startsWith('whale-memory-capture-'))
   assert.ok(captureSess, 'head/rotated must create an independent whale-memory-capture-* DSH session')
   assert.equal(captureSess.agentPreset, 'whale-memory', 'memory routine session must use dedicated whale-memory preset')
   assert.equal(captureSess.workspaceId, 'ws-memory-1')
+  const capturePromptText = captureSess.prompts?.[0]?.content?.[0]?.text || ''
+  assert.match(capturePromptText, /whale-head-1/, 'capture prompt must pass source sessionId for session_query')
+  assert.doesNotMatch(capturePromptText, /--- 本段可见对话 ---/, 'capture prompt must NOT inline raw transcript dump')
   assert.ok(root.memoryCqrs.listNotes(7).length >= 1, 'memory:capture must write daily note file')
   const ledgerAfterCapture = root.routines.ledger(10)
   assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.sessionId === captureSess.sessionId), 'routines.ledger() must record capture sessionId')

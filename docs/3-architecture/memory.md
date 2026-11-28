@@ -12,8 +12,8 @@
   - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻原始对话记录直接复用 `dsh-tool-session-query`。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
   - **独立整理 Session（专用 Preset `whale-memory` + 独立工作区「记忆整理」）**：
     - 每次 `memory:capture` 或 `memory:semantic` 运行都会在 `<DSH_HOME>/memory` 对应的独立工作区（`记忆整理`）下创建一个全新独立的 DSH Session（`whale-memory-capture-*` / `whale-memory-semantic-*`），在 DSH 左侧 Session 列表中原生可见，支持直接点开 `Chat | Trajectory` 审计完整思考、工具调用、文件改动与 Token 消耗。
-    - 使用专用精简 Preset `whale-memory`：仅挂载记忆整理系统提示词（`plugins/memory/agent`）、时间上下文（`dsh-time-context`）与文件读写/检索工具（`dsh-tool-fs` / `dsh-tool-fs-search`）；**不挂载**主助手人格、`worker_* / goal_* / channel_* / bash / web`。
-    - 由 Agent 依据提示词直接用文件工具维护 `MEMORY.md`、`notes/`、`topics/`，Runtime 不做过度硬编码 JSON 约束。**不维护跨 session 增量游标**，仅接收触发并处理传入的那段模型可见上下文。
+    - 使用专用精简 Preset `whale-memory`：挂载记忆整理系统提示词（`plugins/memory/agent`）、时间上下文（`dsh-time-context`）、会话查阅工具（`dsh-tool-session-query`）与文件读写/检索工具（`dsh-tool-fs` / `dsh-tool-fs-search`）；**不挂载**主助手人格、`worker_* / goal_* / channel_* / bash / web`。
+    - 任何整理 run 都是一个多轮、不定次数的原子 Agent Session：触发 `memory:capture` 时 Runtime 仅传入源 `sessionId`（不代读、不硬截断聊天文本），由 Memory Agent 自主调用 `session_query` 查阅分析源会话，并直接用文件工具维护 `MEMORY.md`、`notes/`、`topics/`。**不维护跨 session 增量游标**。
 - **不存任务进度**：长期目标与进展由 [目标与归属定时规格](goal-and-schedule.md) 管理，`Memory` 纯粹存放关于用户与外部世界的稳定偏好、规则与事实。
 
 ---

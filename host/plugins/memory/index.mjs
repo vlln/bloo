@@ -211,21 +211,6 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
   }
 }
 
-function extractVisibleMessages(events) {
-  const out = []
-  for (const ev of Array.isArray(events) ? events : []) {
-    if (ev?.type !== 'user/message' && ev?.type !== 'assistant/message') continue
-    if (ev.type === 'user/message' && ev?.data?.source?.kind && ev.data.source.kind !== 'user') continue
-    const content = ev?.data?.message?.content ?? ev?.data?.content ?? []
-    const text = Array.isArray(content)
-      ? content.filter((p) => p?.type === 'text' && typeof p.text === 'string').map((p) => p.text).join(' ').trim()
-      : ''
-    if (!text) continue
-    out.push({ role: ev.type === 'user/message' ? 'user' : 'assistant', text })
-  }
-  return out
-}
-
 function extractAssistantText(event) {
   const content = event?.data?.message?.content ?? event?.data?.content ?? []
   if (!Array.isArray(content)) return ''
@@ -347,31 +332,22 @@ export function createDefaultMemoryRunners({
   ctx,
   getSessionController,
   getWorkspaceRegistry,
-  readVisibleContext,
 } = {}) {
   return {
     async runCapture({ memory, payload }) {
-      let visible = Array.isArray(payload?.visibleContext) ? payload.visibleContext : []
-      if (visible.length === 0 && payload?.sessionId && typeof readVisibleContext === 'function') {
-        visible = await readVisibleContext(payload.sessionId).catch(() => [])
-      }
-      if (visible.length === 0) return { skipped: true, reason: 'empty_context' }
-      const transcript = visible.map((m) => `${m.role}: ${m.text}`).join('\n').slice(-16000)
+      const srcSession = String(payload?.sessionId || '').trim()
+      if (!srcSession) return { skipped: true, reason: 'missing_session_id' }
       const nowMs = Date.now()
       const today = formatDate(nowMs)
       const hhmm = formatTime(nowMs)
-      const srcSession = payload?.sessionId || 'unknown'
       const prompt = [
-        `请执行一次快速事实记忆捕获（memory:capture，来源会话：\`${srcSession}\`，日期：\`${today}\`）。`,
+        `请对源会话 \`${srcSession}\` 执行一次事实记忆捕获（memory:capture，日期：\`${today}\`）。`,
         '',
-        '任务步骤：',
-        `1. 先读取当前目录下的 \`MEMORY.md\`（以及若存在则读取 \`notes/${today}.md\`），避免重复写入已有信息。`,
-        '2. 从下方对话片段中提取明确的用户偏好、规则、稳定事实与关键决策（严禁推测，严禁记录临时任务进度）。',
-        `3. 若有新信息，直接用文件工具追加到 \`notes/${today}.md\`（每条格式 \`- [${hhmm}] [pref|rule|fact|decision] [src: session:${srcSession}] ...\`），并在必要时同步更新 \`MEMORY.md\`（保持严格 < 300 行）。`,
-        '4. 若没有值得长期记住的新信息，无需改动任何文件。',
-        '',
-        '--- 本段可见对话 ---',
-        transcript,
+        '请自主完成以下步骤：',
+        `1. 使用会话查询工具查阅源会话 \`${srcSession}\` 的近期对话内容（可按需翻页或检索，必要时忽略无关工具噪声）。`,
+        `2. 读取当前目录下的 \`MEMORY.md\`（以及若存在则读取 \`notes/${today}.md\`），避免重复记录已有事实。`,
+        `3. 若发现新的明确用户偏好、规则、稳定事实或关键决策，直接用文件工具追加到 \`notes/${today}.md\`（每条格式 \`- [${hhmm}] [pref|rule|fact|decision] [src: session:${srcSession}] ...\`），并在必要时同步更新 \`MEMORY.md\`（严格 < 300 行）。`,
+        '4. 若无新信息需要写入，无需改动任何文件，简短回复说明即可。',
       ].join('\n')
 
       return runMemorySession({
@@ -421,54 +397,17 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.provide === 'function') ctx.provide('memoryCqrs', service)
   else ctx.memoryCqrs = service
 
-  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
-  let sessionsSvc = typeof ctx.get === 'function' ? ctx.get('sessions') : ctx.sessions
-  let persistenceSvc = typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
   if (typeof ctx.inject === 'function') {
-    ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
-    ctx.inject(['sessions'], (scoped) => { sessionsSvc = scoped.sessions; return () => { sessionsSvc = null } })
-    ctx.inject(['sessionPersistence'], (scoped) => { persistenceSvc = scoped.sessionPersistence; return () => { persistenceSvc = null } })
     ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
     ctx.inject(['workspaceRegistry'], (scoped) => { wsRegistrySvc = scoped.workspaceRegistry; return () => { wsRegistrySvc = null } })
-  }
-
-  const readVisibleContext = async (sessionId) => {
-    const liveEvents = agentsSvc?.get?.(sessionId)?.session?.events ?? sessionsSvc?.get?.(sessionId)?.events
-    if (Array.isArray(liveEvents) && liveEvents.length) return extractVisibleMessages(liveEvents)
-    if (typeof persistenceSvc?.open === 'function') {
-      const handle = await persistenceSvc.open(sessionId, 'read').catch((err) => {
-        ctx.logger?.warn?.(`[whale-memory] sessionPersistence.open(${sessionId}, "read") failed:`, err?.message ?? err)
-        return null
-      })
-      if (handle) {
-        try {
-          const loaded = await handle.read?.().catch((err) => {
-            ctx.logger?.warn?.(`[whale-memory] sessionPersistence.read(${sessionId}) failed:`, err?.message ?? err)
-            return null
-          })
-          if (Array.isArray(loaded?.events) && loaded.events.length) return extractVisibleMessages(loaded.events)
-        } finally {
-          await handle.close?.().catch(() => {})
-        }
-      }
-    }
-    if (typeof controllerSvc?.events === 'function') {
-      const page = await controllerSvc.events(
-        { address: { kind: 'session', sessionId }, maxMessages: 200 },
-        new AbortController().signal,
-      ).catch(() => null)
-      if (Array.isArray(page?.events) && page.events.length) return extractVisibleMessages(page.events)
-    }
-    return []
   }
 
   const defaultRunners = createDefaultMemoryRunners({
     ctx,
     getSessionController: () => controllerSvc,
     getWorkspaceRegistry: () => wsRegistrySvc,
-    readVisibleContext,
   })
   const effectiveHandlers = {
     runCapture: config.runCapture ?? defaultRunners.runCapture,
