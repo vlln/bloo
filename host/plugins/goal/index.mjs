@@ -620,6 +620,11 @@ export function apply(ctx, config = {}) {
     getTargetSessionId: () => headSvc?.currentSessionId || null,
     onPathsChange: (paths) => grantPaths(paths),
   })
+  service.listGrantedPaths = () => {
+    const liveSession = resolveHeadSession()
+    const set = liveSession ? grantedBySession.get(liveSession) : null
+    return set ? [...set] : []
+  }
   if (typeof ctx.provide === 'function') ctx.provide('whaleGoals', service)
   else ctx.whaleGoals = service
 

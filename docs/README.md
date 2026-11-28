@@ -36,7 +36,7 @@
 | [UI 组件与交互设计系统](2-design/ui-design-system.md) | 六类标准基础组件、4px 间距标尺、按钮极简文案、可折叠分区面板与两级状态表达 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、透明穿透热区与右键快捷交互 |
 
-## 3. 技术架构（`3-architecture/` · 8 篇正交技术架构，一文一域）
+## 3. 技术架构（`3-architecture/` · 9 篇正交技术架构，一文一域）
 
 | 文档 | 覆盖范围 |
 |---|---|
@@ -48,6 +48,7 @@
 | [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | 前端分层与唯一数据入口、Tauri 进程托管与生命周期、`BodySurface` 协议与 SSR 验证 |
+| [DSH 后台调试面架构](3-architecture/debug-console.md) | DSH 原生双槽位（右侧 `Event Stream` + 左侧 `Whale Runtime`）、跨端统一事件总线与 `/whale-debug/*` 契约 |
 
 ## 4. 运维与验证手册（`4-operations/`）
 

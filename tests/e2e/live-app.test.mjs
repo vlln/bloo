@@ -189,6 +189,21 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.doesNotMatch(petText, /SINGLE-EXIT-DESKTOP-ONLY/, 'pet SSE must NOT echo web-targeted outbound')
   assert.match(webText, /event: approval_request[\s\S]*e2e-appr-99/, 'desktop SSE must receive approval_request card')
 
+  // 5.8 Verify native DSH webserver /whale-debug/* endpoints (state + SSE snapshot + CSRF guard).
+  const dshOrigin = new URL(ui.url).origin
+  const dbgState = await expect200('dsh /whale-debug/state', `${dshOrigin}/whale-debug/state`)
+  assert.equal(dbgState.ok, true)
+  assert.ok(dbgState.memory && dbgState.head && dbgState.goals && dbgState.gateway, '/whale-debug/state must expose all 4 domains')
+  const dbgDenied = await fetch(`${dshOrigin}/whale-debug/events/clear`, { method: 'POST' })
+  assert.equal(dbgDenied.status, 403, '/whale-debug POST without x-whale-debug header must be rejected')
+  const dbgSseAc = new AbortController()
+  setTimeout(() => dbgSseAc.abort(), 3000)
+  const dbgSseRes = await fetch(`${dshOrigin}/whale-debug/events`, { signal: dbgSseAc.signal })
+  assert.equal(dbgSseRes.status, 200)
+  const { value: dbgChunk } = await dbgSseRes.body.getReader().read()
+  dbgSseAc.abort()
+  assert.match(new TextDecoder().decode(dbgChunk || new Uint8Array()), /event: snapshot/)
+
   // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
   // Must reuse the exact same whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
   const firstHeadId = headJson.currentSessionId

@@ -149,6 +149,28 @@ export function createGateway(options = {}) {
         // Isolate subscriber errors.
       }
     }
+    if (type !== 'presence' && typeof workBridge?.fetchWhale === 'function') {
+      const domain = type.includes('approval')
+        ? 'approval'
+        : type.includes('pet') || type.includes('body')
+          ? 'pet'
+          : 'gateway'
+      const source = type.includes('body') ? 'client' : 'gateway'
+      const summary = type === 'inbound'
+        ? `[${payload?.channelId || 'web'}] ${String(payload?.text || '').slice(0, 100)}`
+        : type === 'outbound'
+          ? `-> ${payload?.targetChannel || payload?.channelId || 'web'}: ${String(payload?.text || '').slice(0, 100)}`
+          : type === 'approval_request'
+            ? `present ${payload?.id || ''} (${payload?.tool || 'tool'})`
+            : type === 'approval_resolved'
+              ? `resolved ${payload?.id || ''} -> ${payload?.decision || ''}`
+              : `${type}${payload?.kind ? ` (${payload.kind})` : ''}`
+      void workBridge.fetchWhale('/whale/debug/event', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ source, domain, event: `gateway:${type}`, summary, data: payload, at: event.at }),
+      }).catch(() => {})
+    }
   }
 
   async function deliverAndEmit(rawOutbound, deliverOptions = {}) {

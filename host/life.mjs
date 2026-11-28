@@ -21,6 +21,8 @@ import { memoryPageHtml } from './lib/memory-page.mjs'
 import { connectTarget, loadTargets, pairUrl, unpairTarget, sanitizeTarget } from './lib/remote.mjs'
 import { workStoreFor, startWorkPolling } from './lib/work.mjs'
 import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
+import { createDebugEventBus } from './lib/debug-bus.mjs'
+import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
@@ -299,8 +301,10 @@ export function startLife(ctx, config) {
   // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
   const dir = dataHome(c)
   const workStore = workStoreFor(dir)
-  const life = { workStore }
+  const debugBus = createDebugEventBus({ maxEvents: 500 })
+  const life = { workStore, debugBus }
   g.__whaleGirlLife = life
+  debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
   ctx.effect(() => () => { if (g.__whaleGirlLife === life) delete g.__whaleGirlLife })
   const workspace = join(dir, 'workspace')
   const memoryDir = join(workspace, 'memory')
@@ -596,7 +600,14 @@ export function startLife(ctx, config) {
     return room
   }
 
-  ctx.on?.('head/rotated', ({ prevSessionId, nextSessionId } = {}) => {
+  ctx.on?.('head/rotated', ({ prevSessionId, nextSessionId, reason } = {}) => {
+    debugBus.push({
+      source: 'host',
+      domain: 'head',
+      event: 'head:rotated',
+      summary: `${prevSessionId || '(none)'} -> ${nextSessionId || '(none)'} (${reason || 'rotate'})`,
+      data: { prevSessionId, nextSessionId, reason },
+    })
     if (nextSessionId) void markHeadSession(nextSessionId, prevSessionId || null)
   })
 
@@ -697,16 +708,24 @@ export function startLife(ctx, config) {
         resolve('cancelled')
       }, { once: true })
       pendingApprovals.set(id, {
+        id,
+        tool: req?.toolName || req?.tool || '',
+        summary: req?.summary || req?.title || req?.description || '',
+        createdAt: new Date().toISOString(),
         timer,
         resolve: (decision) => {
           cleanup()
-          resolve(normalizeApprovalOutcome(decision))
+          const outcome = normalizeApprovalOutcome(decision)
+          debugBus.push({ source: 'host', domain: 'approval', event: 'approval:resolved', summary: `${id} -> ${outcome}`, data: { id, decision, outcome } })
+          resolve(outcome)
         },
       })
+      debugBus.push({ source: 'host', domain: 'approval', event: 'approval:requested', summary: `${id} (${req?.toolName || req?.tool || 'tool'}): ${req?.summary || req?.title || ''}`, data: { id, tool: req?.toolName || req?.tool } })
     })
   })
 
   ctx.on('worker/completed', async ({ workerId, status, summary } = {}) => {
+    debugBus.push({ source: 'host', domain: 'worker', event: 'worker:completed', level: status === 'failed' ? 'error' : 'info', summary: `${workerId} (${status}): ${String(summary || '').slice(0, 120)}`, data: { workerId, status, summary } })
     const targetSession = injectedHead?.currentSessionId || room
     if (!targetSession || !summary) return
     try {
@@ -1954,6 +1973,22 @@ export function startLife(ctx, config) {
         }
         return
       }
+      if (req.method === 'POST' && url.pathname === '/whale/debug/event') {
+        let body = {}
+        try { body = await readJsonBody(req, 64 * 1024) } catch { body = {} }
+        const entry = debugBus.push({
+          source: body?.source || 'gateway',
+          domain: body?.domain || 'gateway',
+          event: body?.event || 'event',
+          level: body?.level || 'info',
+          summary: body?.summary || '',
+          data: body?.data,
+          at: body?.at,
+        })
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, seq: entry.seq }))
+        return
+      }
       if (req.method === 'POST' && url.pathname.startsWith('/whale/approval/')) {
         const approvalId = decodeURIComponent(url.pathname.slice('/whale/approval/'.length))
         let body = {}
@@ -2188,5 +2223,71 @@ export function startLife(ctx, config) {
   })
   ctx.effect(() => () => workerPoller.stop())
   life.workerPoller = workerPoller
+
+  // Mount /whale-debug/* on the DSH Web UI server (same origin, loopback-only).
+  const debugHandler = createWhaleDebugHandler({
+    dir,
+    uiSecret,
+    debugBus,
+    getHead: () => injectedHead,
+    getMemoryCqrs: () => injectedMemoryCqrs,
+    getRoutines: () => injectedRoutines,
+    getGoals: () => injectedGoals,
+    getPendingApprovals: () => [...pendingApprovals.values()].map(({ id, tool, summary, createdAt }) => ({ id, tool, summary, createdAt })),
+    rotateHead: async (reason = 'debug_manual') => {
+      if (!injectedHead?.rotate) throw new Error('HEAD plugin unavailable')
+      return await injectedHead.rotate({
+        reason,
+        createSession: async (nextId) => {
+          await ensureSession(nextId)
+          return nextId
+        },
+      })
+    },
+    triggerApprovalTest: async ({ tool = 'bash', summary = 'Whale Debug Test Approval' } = {}) => {
+      const id = `appr_dbg_${randomUUID().slice(0, 8)}`
+      const gwFile = join(dir, 'gateway.json')
+      if (!existsSync(gwFile)) throw new Error('gateway.json not found')
+      const gw = JSON.parse(await readFile(gwFile, 'utf8'))
+      const presentRes = await fetch(`${gw.origin}/gateway/approval/present`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${gw.secret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ id, tool, summary, reason: 'Triggered from Whale Runtime debug panel' }),
+        signal: AbortSignal.timeout(4_000),
+      })
+      if (!presentRes.ok) throw new Error(`Gateway present failed (${presentRes.status})`)
+      const timer = setTimeout(() => {
+        pendingApprovals.delete(id)
+        debugBus.push({ source: 'host', domain: 'approval', event: 'approval:timeout', level: 'warn', summary: `${id} timed out` })
+      }, 5 * 60 * 1000)
+      timer.unref?.()
+      pendingApprovals.set(id, {
+        id,
+        tool,
+        summary,
+        createdAt: new Date().toISOString(),
+        timer,
+        resolve: (decision) => {
+          clearTimeout(timer)
+          pendingApprovals.delete(id)
+          const outcome = normalizeApprovalOutcome(decision)
+          debugBus.push({ source: 'host', domain: 'approval', event: 'approval:resolved', summary: `${id} -> ${outcome}`, data: { id, decision, outcome } })
+        },
+      })
+      debugBus.push({ source: 'host', domain: 'approval', event: 'approval:requested', summary: `[Test] ${id} (${tool}): ${summary}`, data: { id, tool, summary } })
+      return { id, tool, summary, presented: true }
+    },
+  })
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], (scoped) => {
+      if (typeof scoped.webServer?.register !== 'function') return
+      const dispose = scoped.webServer.register({
+        kind: 'prefix',
+        path: '/whale-debug',
+        handler: debugHandler,
+      })
+      return dispose
+    })
+  }
   return life
 }
