@@ -18,7 +18,7 @@
 
 | 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
-| **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 / 会话检索 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web`、`dsh-tool-session-query` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 超时自动转 `ctx.jobs` 后台；`dsh-tool-todo` 仅留给 `Worker`，不挂给 `HyperAgent` |
+| **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 超时自动转 `ctx.jobs` 后台；`dsh-tool-todo` 仅留给 `Worker`，不挂给 `HyperAgent` |
 | | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 由 `plugins/goal` 进程内调用并封装为强制归属 `Goal` 的 `schedule_*`（4 动作），不暴露无归属裸定时工具 |
 | | MCP 连接器（`Connector`） | `dsh-mcp-manager` + `dsh-mcp-client` + `credentials` | 托管 `stdio` / `streamable-http` MCP Server，支持热增删改、启停、`probe` 与 `${credential:REF}` 脱敏托管；新增/启用外部 MCP 须用户确认 |
 | | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 直接复用 `dsh` 原生默认加载（`includeDefaultRoots: true`，自动发现工作区与用户技能目录），按需通过 `bundledSkillDir` 附带内置只读技能（同名被用户目录覆盖）；只存办事流程，不存偏好事实或目标进展 |
@@ -27,22 +27,22 @@
 | **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
 | | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
-| | 静默收口原语（`HyperAgent`） | `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
+| | 连续性历史查阅与静默收口（`plugins/head`） | `history_read`（1 动作，精炼只读历史追溯）+ `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 
-> **明确不对 `HyperAgent` 接入**：`dsh-tool-ask-user`（自然文字提问即可）、`dsh-tool-todo`（仅留给 `Worker`，避免与 `Goal` 混淆）、`dsh-tool-subagent`（由 `worker_*` 统一抽象）、`dsh-tool-schedule`（由 `plugins/goal` 归属封装）、`dsh-tool-office`（特定文档场景交由 `bash`/Skill/MCP）、`dsh-tool-present`（仅面向 DSH 侧边栏，不跨通道）。
+> **明确不对 `HyperAgent` 接入**：`dsh-tool-ask-user`（自然文字提问即可）、`dsh-tool-todo`（仅留给 `Worker`，避免与 `Goal` 混淆）、`dsh-tool-subagent`（由 `worker_*` 统一抽象）、`dsh-tool-schedule`（由 `plugins/goal` 归属封装）、`dsh-tool-session-query`（5 个底层原始事件工具噪声重且不支持倒序 `tail`/跨区，统一由单工具 `history_read` 替代）、`dsh-tool-office`（特定文档场景交由 `bash`/Skill/MCP）、`dsh-tool-present`（仅面向 DSH 侧边栏，不跨通道）。
 
 ---
 
-## 2. `HyperAgent` 完整工具速查总表（自建仅 16 动作）
+## 2. `HyperAgent` 完整工具速查总表（自建仅 17 动作）
 
 | 域 | 暴露给模型的工具 | 权威规格入口 |
 |---|---|---|
-| **`dsh` 原生工具** | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-jobs`（`job_list / job_output / job_kill`）、`dsh-tool-web`、`dsh-tool-session-query`、`dsh-tool-skill` + 动态挂载的 MCP 工具 | 复用 `dsh` 官方包 |
+| **`dsh` 原生工具** | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-jobs`（`job_list / job_output / job_kill`）、`dsh-tool-web`、`dsh-tool-skill` + 动态挂载的 MCP 工具 | 复用 `dsh` 官方包 |
 | **统一执行层（4）** | `worker_spawn`、`worker_send`、`worker_list`、`worker_stop` | [worker.md](worker.md#2-worker_-工具精确规格4-动作) |
 | **长期目标（4）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`（`goal_log` 仅给 `Worker`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
 | **归属定时（4）** | `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_4-动作对齐-dsh-tool-schedule-官方命名) |
 | **外部通道（3）** | `channel_list`、`channel_send`、`channel_action` | [gateway-and-channels.md](gateway-and-channels.md#4-channel_-工具精确规格3-动作) |
-| **静默收口（1）** | `no_reply` | [hyperagent-runtime.md](hyperagent-runtime.md#4-静默收口原语no_reply) |
+| **历史查阅与静默（2）** | `history_read`、`no_reply` | [hyperagent-runtime.md](hyperagent-runtime.md#4-静默收口原语no_reply) |
 | **个人记忆（0）** | 无专用工具（L1 `MEMORY.md` 经 `dsh` 标准上下文注入，L2 只读复用 `dsh-tool-fs`，写/改/删由后台单心流作业完成） | [memory.md](memory.md) |
 
 ---

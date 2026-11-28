@@ -9,12 +9,12 @@
 
 - **路径与宿主解耦**：`plugins/memory/` 是独立的 `dsh` 插件，默认存储根为 `<DSH_HOME>/memory/`（支持通过插件配置覆盖）。
 - **彻底读写分离（单一职责心流）**：
-  - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻原始对话记录直接复用 `dsh-tool-session-query`。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
+  - **`HyperAgent` 侧（0 专用 Memory 工具）**：每轮自动全量注入 `MEMORY.md`（不做静默截断）及记忆库只读根目录路径；需要深挖 L2 细节时直接复用 `dsh-tool-fs` 只读，翻阅过往对话记录统一使用精炼只读工具 `history_read`（按 `<id>#seq:<n>`、倒序 `tail` 或关键词直达）。`HyperAgent` 专注对话与推进事情，不持有任何记忆写/改/删工具。
   - **独立整理 Session（专用 Preset `whale-memory` + 独立工作区「记忆整理」）**：
     - 每次 `memory:capture` 或 `memory:semantic` 运行都会在 `<DSH_HOME>/memory` 对应的独立工作区（`记忆整理`）下创建一个全新独立的 DSH Session（`whale-memory-capture-*` / `whale-memory-semantic-*`），在 DSH 左侧 Session 列表中原生可见，支持直接点开 `Chat | Trajectory` 审计完整思考、工具调用、文件改动与 Token 消耗。
-    - 使用专用精简 Preset `whale-memory`：挂载记忆整理系统提示词与极简跨区只读分页工具 `session_read_turns`（`plugins/memory/agent`）、时间上下文（`dsh-time-context`）与文件读写/检索工具（`dsh-tool-fs` / `dsh-tool-fs-search`）；**不挂载**主助手人格、`worker_* / goal_* / channel_* / bash / web` 或受跨区限制的 `dsh-tool-session-query`。
-    - 任何整理 run 都是一个多轮、不定次数的原子 Agent Session：触发 `memory:capture` 时 Runtime 仅传入源 `sessionId`（不代读、不硬截断聊天文本），由 Memory Agent 自主调用 `session_read_turns(sessionId, afterSeq, limit)` 顺序翻阅源会话（每条自带 `seq` 序号），将带精确坐标 **`[src: session:<id>#seq:<n>]`** 的事实写入 `notes/` 并维护 `MEMORY.md` / `topics/`。
-    - **L1 → L2 → L3 一跳直达索引**：`HyperAgent`（与历史 `HEAD` 同处「鲸鱼娘」工作区）从 `MEMORY.md` → `notes/` 看到 `[src: session:<id>#seq:<n>]` 后，可直接调用 DSH 官方 `session_event_read(sessionId, seq, before, after)` 一跳回溯原始对话上下文。**不维护跨 session 增量游标**。
+    - 使用专用精简 Preset `whale-memory`：挂载记忆整理系统提示词与统一跨区只读工具 `history_read`（共享自 `host/lib/history-read.mjs`）、时间上下文（`dsh-time-context`）与文件读写/检索工具（`dsh-tool-fs` / `dsh-tool-fs-search`）；**不挂载**主助手人格、`worker_* / goal_* / channel_* / bash / web` 或受跨区限制的 `dsh-tool-session-query`。
+    - 任何整理 run 都是一个多轮、不定次数的原子 Agent Session：触发 `memory:capture` 时 Runtime 仅传入源窗口 ID（不代读、不硬截断聊天文本），由 Memory Agent 自主调用 `history_read(ref="<id>", afterSeq=...)` 顺序翻阅过滤后的干净对话与工具摘要（每条自带精确 `seq` 序号），将带精确坐标 **`[src: <id>#seq:<n>]`** 的事实写入 `notes/` 并维护 `MEMORY.md` / `topics/`。
+    - **L1 → L2 → L3 一跳直达索引**：`HyperAgent` 从 `MEMORY.md` → `notes/` 看到 `[src: <id>#seq:<n>]` 后，可直接调用 `history_read(ref="<id>#seq:<n>")` 一跳回溯原始对话上下文。**不维护跨 session 增量游标**。
 - **不存任务进度**：长期目标与进展由 [目标与归属定时规格](goal-and-schedule.md) 管理，`Memory` 纯粹存放关于用户与外部世界的稳定偏好、规则与事实。
 
 ---
@@ -31,7 +31,7 @@
     └── <slug>.md
 ```
 
-*(L3 为底层工作窗的原始对话 Transcript，由 `dsh` 原生留存，通过 `dsh-tool-session-query` 按需检索。)*
+*(L3 为底层工作窗的原始对话 Transcript，由 `dsh` 原生留存，通过统一精炼只读工具 `history_read` 按需检索。)*
 
 ### 2.1 L1：`MEMORY.md`（Hot Cache + Index，严格 `< 300` 行）
 

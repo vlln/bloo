@@ -96,9 +96,6 @@
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
 
-          - id: tool-session-query
-            name: '@deepseek-ai/dsh-tool-session-query'
-
           # Long sessions would otherwise run out of context.
           - id: compaction
             name: cordis:group

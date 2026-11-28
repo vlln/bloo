@@ -92,8 +92,13 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
     [
       'whale-head-1',
       [
-        { type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '以后汇报直接先给结论再展开' }] } } },
-        { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到，先给结论。' }] } } },
+        { seq: 1, type: 'step/start', data: { turn: 1, step: 1 } },
+        { seq: 2, type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '<system-reminder>\n[Memory Hot Cache]\nSECRET-REMINDER-NOISE\n</system-reminder>' }] } } },
+        { seq: 3, type: 'user/message', data: { source: { kind: 'system' }, message: { content: [{ type: 'text', text: 'INTERNAL-SYSTEM-NOISE' }] } } },
+        { seq: 10, type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '以后汇报直接先给结论再展开' }] } } },
+        { seq: 12, type: 'tool/call', data: { turn: 1, step: 1, callId: 'c1', name: 'web_search', arguments: '{"q":"上海天气"}' } },
+        { seq: 13, type: 'tool/result', data: { turn: 1, step: 1, message: { toolName: 'web_search', content: [{ type: 'text', text: '上海今天 10°C，多云' }] } } },
+        { seq: 15, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到，先给结论。' }] } } },
       ],
     ],
   ])
@@ -235,6 +240,7 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
     'goal_get',
     'goal_list',
     'goal_update',
+    'history_read',
     'no_reply',
     'schedule_create',
     'schedule_edit',
@@ -300,7 +306,26 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.sessionId === captureSess.sessionId), 'routines.ledger() must record capture sessionId')
   const assembledAfterCapture = JSON.stringify(await scopedSp.assemble({ scope: scopeKey }))
   assert.match(assembledAfterCapture, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in assembled context')
-  assert.match(assembledAfterCapture, /\[Continuity\][\s\S]*whale-head-1/, 'rotated HEAD must receive positive Continuity pointer to previous HEAD session')
+  assert.match(assembledAfterCapture, /\[Continuity \| ref: whale-head-1#seq:15/, 'rotated HEAD must receive Continuity handoff with prev ref & lastSeq')
+  assert.match(assembledAfterCapture, /以后汇报直接先给结论再展开/, 'Continuity handoff must include recent user turns from outgoing window')
+  assert.match(assembledAfterCapture, /web_search/, 'Continuity handoff must include concise tool call summary')
+  assert.doesNotMatch(assembledAfterCapture, /SECRET-REMINDER-NOISE/, 'Continuity handoff must filter out <system-reminder> injections')
+  assert.doesNotMatch(assembledAfterCapture, /INTERNAL-SYSTEM-NOISE/, 'Continuity handoff must filter out non-user system messages')
+
+  // Verify HyperAgent history_read: default chain tail, ref#seq jump, and cross-window query.
+  const headHistoryTool = scopedTools.get('history_read', scopeKey)
+  assert.ok(headHistoryTool, 'preset-whale must register history_read tool')
+  const tailRes = await headHistoryTool.execute({ tail: 10 })
+  assert.equal(tailRes.sessionId, 'whale-head-1')
+  assert.equal(tailRes.lastSeq, 15)
+  assert.equal(tailRes.entries.length, 4, 'history_read must filter step/start, <system-reminder>, and non-user messages')
+  assert.deepEqual(tailRes.entries.map((e) => e.role), ['user', 'tool', 'tool_result', 'assistant'])
+  const jumpRes = await headHistoryTool.execute({ ref: 'session:whale-head-1#seq:12', limit: 2 })
+  assert.equal(jumpRes.sessionId, 'whale-head-1')
+  assert.ok(jumpRes.entries.some((e) => e.seq === 12), 'history_read must jump directly to #seq anchor')
+  const queryRes = await headHistoryTool.execute({ query: '上海' })
+  assert.equal(queryRes.returned, 2)
+  assert.ok(queryRes.entries.some((e) => e.ref === 'whale-head-1#seq:13'), 'history_read query without ref must search archived chain')
 
   // Trigger memory:semantic -> creates independent whale-memory-semantic-* session under whale-memory preset.
   const semRes = await root.routines.trigger('memory:semantic', {}, 'test')
@@ -361,24 +386,25 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.equal(resumed2.accepted, true)
   assert.equal(resumed2.status, 'running')
 
-  // 5. Dedicated whale-memory preset agent: mounts systemPrompt + session_read_turns read-only paginator with exact seq anchors.
+  // 5. Dedicated whale-memory preset agent: mounts systemPrompt + unified history_read read-only paginator with exact seq anchors.
   const memScopeKey = 'whale-memory-agent-integration-test'
   const { ctx: memScope } = createScope(root, memScopeKey)
   memScope.plugin(memoryAgentPlugin)
   await new Promise((r) => setTimeout(r, 30))
   const memTools = memScope.get('tools')
-  const readTurnsTool = memTools.get('session_read_turns', memScopeKey)
-  assert.ok(readTurnsTool, 'whale-memory preset must register session_read_turns tool')
-  const page1 = await readTurnsTool.execute({ sessionId: 'whale-head-1', afterSeq: 0, limit: 1 })
-  assert.ok(readOnlyOpenCalls >= 1, 'session_read_turns must call sessionPersistence.open(id, "read")')
+  const memHistoryTool = memTools.get('history_read', memScopeKey)
+  assert.ok(memHistoryTool, 'whale-memory preset must register history_read tool')
+  const page1 = await memHistoryTool.execute({ ref: 'whale-head-1', afterSeq: 0, limit: 1, includeTools: false })
+  assert.ok(readOnlyOpenCalls >= 1, 'history_read must call sessionPersistence.open(id, "read")')
   assert.equal(page1.returned, 1)
   assert.equal(page1.hasMore, true)
-  assert.equal(page1.messages[0].role, 'user')
-  assert.ok(Number.isSafeInteger(page1.messages[0].seq), 'session_read_turns must return exact integer seq for #seq anchors')
-  const page2 = await readTurnsTool.execute({ sessionId: 'whale-head-1', afterSeq: page1.nextAfterSeq, limit: 10 })
+  assert.equal(page1.entries[0].role, 'user')
+  assert.equal(page1.entries[0].seq, 10, 'history_read must return exact integer seq for #seq anchors')
+  const page2 = await memHistoryTool.execute({ ref: 'whale-head-1', afterSeq: page1.nextAfterSeq, limit: 10, includeTools: false })
   assert.equal(page2.returned, 1)
   assert.equal(page2.hasMore, false)
-  assert.equal(page2.messages[0].role, 'assistant')
+  assert.equal(page2.entries[0].role, 'assistant')
+  assert.equal(page2.entries[0].seq, 15)
   const listedAfterResume = await listTool.execute({})
   assert.ok(listedAfterResume.active.some((w) => w.worker_id === spawned2.worker_id && w.status === 'running'))
 

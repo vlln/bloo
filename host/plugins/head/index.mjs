@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { buildHandoffTail } from '../../lib/history-read.mjs'
 
 export const name = 'whale-head'
 export const DEFAULT_IDLE_ROTATE_MS = 6 * 60 * 60 * 1000 // 6 hours
@@ -26,7 +27,10 @@ function readHeadFile(filePath) {
     const chain = Array.isArray(parsed.chain)
       ? parsed.chain.filter((item) => item && typeof item.sessionId === 'string').slice(0, MAX_CHAIN)
       : []
-    return { currentSessionId, lastActiveAt, chain }
+    const handoff = parsed.handoff && typeof parsed.handoff === 'object' && typeof parsed.handoff.text === 'string'
+      ? parsed.handoff
+      : null
+    return { currentSessionId, lastActiveAt, chain, handoff }
   } catch {
     return null
   }
@@ -46,11 +50,13 @@ export function createHeadService(options = {}) {
   const now = () => Number(options.now?.() ?? Date.now())
   const iso = (ms = now()) => new Date(ms).toISOString()
   const emitRotated = options.onRotated ?? (async () => {})
+  const defaultBuildHandoff = typeof options.buildHandoff === 'function' ? options.buildHandoff : null
 
   let state = readHeadFile(headPath) ?? {
     currentSessionId: null,
     lastActiveAt: null,
     chain: [],
+    handoff: null,
   }
 
   let lockTail = Promise.resolve()
@@ -71,6 +77,7 @@ export function createHeadService(options = {}) {
       currentSessionId: state.currentSessionId,
       lastActiveAt: state.lastActiveAt,
       chain: state.chain.map((entry) => ({ ...entry })),
+      handoff: state.handoff ? { ...state.handoff } : null,
     }
   }
 
@@ -81,11 +88,20 @@ export function createHeadService(options = {}) {
     return atMs - lastMs > idleRotateMs
   }
 
-  async function doRotate({ createSession, reason = 'idle' }) {
+  async function doRotate({ createSession, buildHandoff, reason = 'idle' }) {
     if (typeof createSession !== 'function') {
       throw new Error('head.rotate requires a createSession() callback')
     }
     const prevSessionId = state.currentSessionId
+    let handoff = null
+    const handoffFn = typeof buildHandoff === 'function' ? buildHandoff : defaultBuildHandoff
+    if (prevSessionId && handoffFn) {
+      try {
+        handoff = await handoffFn(prevSessionId)
+      } catch {
+        handoff = null
+      }
+    }
     const nextSessionId = await createSession({ prevSessionId, reason })
     if (typeof nextSessionId !== 'string' || !nextSessionId) {
       throw new Error('createSession() must return a non-empty sessionId')
@@ -95,12 +111,13 @@ export function createHeadService(options = {}) {
       currentSessionId: nextSessionId,
       lastActiveAt: at,
       chain: [{ sessionId: nextSessionId, createdAt: at, reason }, ...state.chain].slice(0, MAX_CHAIN),
+      handoff: handoff && typeof handoff.text === 'string' && handoff.text ? handoff : null,
     }
     persist()
     if (prevSessionId) {
-      await emitRotated({ prevSessionId, nextSessionId, reason, rotatedAt: at })
+      await emitRotated({ prevSessionId, nextSessionId, reason, rotatedAt: at, handoff: state.handoff })
     }
-    return { prevSessionId, nextSessionId, rotated: Boolean(prevSessionId), reason }
+    return { prevSessionId, nextSessionId, rotated: Boolean(prevSessionId), reason, handoff: state.handoff }
   }
 
   return {
@@ -114,15 +131,15 @@ export function createHeadService(options = {}) {
      * - Creates the initial session if none exists.
      * - Rotates only when idle threshold elapsed AND no background jobs are alive on the current session.
      */
-    async ensureReady({ createSession, hasActiveJobs } = {}) {
+    async ensureReady({ createSession, hasActiveJobs, buildHandoff } = {}) {
       return withTurnLock(async () => {
         if (!state.currentSessionId) {
-          return doRotate({ createSession, reason: 'init' })
+          return doRotate({ createSession, buildHandoff, reason: 'init' })
         }
         if (isIdleExpired()) {
           const busyJobs = typeof hasActiveJobs === 'function' ? await hasActiveJobs(state.currentSessionId) : false
           if (!busyJobs) {
-            return doRotate({ createSession, reason: 'idle' })
+            return doRotate({ createSession, buildHandoff, reason: 'idle' })
           }
         }
         state.lastActiveAt = iso()
@@ -130,8 +147,8 @@ export function createHeadService(options = {}) {
         return { prevSessionId: null, nextSessionId: state.currentSessionId, rotated: false, reason: 'reuse' }
       })
     },
-    async rotate({ createSession, reason = 'manual' } = {}) {
-      return withTurnLock(() => doRotate({ createSession, reason }))
+    async rotate({ createSession, buildHandoff, reason = 'manual' } = {}) {
+      return withTurnLock(() => doRotate({ createSession, buildHandoff, reason }))
     },
     touch() {
       if (!state.currentSessionId) return
@@ -144,6 +161,7 @@ export function createHeadService(options = {}) {
 export function apply(ctx, config = {}) {
   const service = createHeadService({
     ...config,
+    buildHandoff: config.buildHandoff ?? ((prevSessionId) => buildHandoffTail(ctx, prevSessionId, { maxTurns: 5 })),
     onRotated: async (payload) => {
       if (typeof ctx.parallel === 'function') {
         await ctx.parallel('head/rotated', payload)
