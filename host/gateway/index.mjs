@@ -223,7 +223,7 @@ export function createGateway(options = {}) {
           || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')
         const result = await deliverAndEmit({
           id: `host:${entry.id}`,
-          sourceChannelId: 'web',
+          sourceChannelId: entry.sourceChannel || 'web',
           form: 'line',
           urgency: 'now',
           text: entry.text,
@@ -990,13 +990,25 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/goals', '/gateway/memory/cqrs', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
-            if (!workBridge || !secret) return sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
+          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/goals', '/gateway/memory/cqrs', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+            if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
             if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
               return sendJson(res, 403, { ok: false, error: 'Work access denied' })
             }
+            if (req.method === 'GET' && url.pathname === '/gateway/channels') {
+              return sendJson(res, 200, { ok: true, channels: gateway.listChannelStates() })
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/send') {
+              const body = await readJsonBody(req, 256 * 1024)
+              return sendJson(res, 200, await gateway.sendToChannel(body))
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/action') {
+              const body = await readJsonBody(req, 64 * 1024)
+              return sendJson(res, 200, await gateway.performChannelAction(body))
+            }
+            if (!workBridge) return sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
             if (url.pathname.startsWith('/gateway/work/activity')) {
               if (req.method !== 'GET') return sendJson(res, 405, { error: 'Invalid activity method' })
               const taskId = url.searchParams.get('taskId')

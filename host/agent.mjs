@@ -3,6 +3,8 @@
 // HyperAgent's Agent scope and never leak into ordinary Worker Sessions.
 // Together with plugins/goal/agent (8 tools) and plugins/head/agent (1 tool),
 // HyperAgent receives the exact 16-tool M2 surface (0 memory write tools).
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defaultDataHome, workStoreFor, workerRegistryFor } from './plugins/worker/index.mjs'
 import { convergedWorkerToolSpecs } from './plugins/worker/v2-tools.mjs'
 import { channelToolSpecs } from './gateway/channel-tools.mjs'
@@ -42,20 +44,50 @@ function createWorkerRuntimeAdapter(registry) {
   }
 }
 
-function createGatewayFallbackAdapter(ctx) {
+function readGatewayDiscovery(home) {
+  try {
+    const file = join(home, 'gateway.json')
+    if (!existsSync(file)) return null
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    if (parsed?.origin && parsed?.secret) return parsed
+  } catch {
+    // Ignore malformed discovery file.
+  }
+  return null
+}
+
+function createGatewayFallbackAdapter(ctx, home) {
   const gw = (typeof ctx.get === 'function' ? ctx.get('gateway') : ctx.gateway) ?? globalThis.__whaleGirlGateway ?? null
+  const callHttp = async (path, body) => {
+    const disc = readGatewayDiscovery(home)
+    if (!disc) return null
+    const res = await fetch(`${disc.origin}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        authorization: `Bearer ${disc.secret}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) return null
+    return res.json()
+  }
   return {
     async listChannelStates() {
       if (typeof gw?.listChannelStates === 'function') return gw.listChannelStates()
-      return []
+      const data = await callHttp('/gateway/channels')
+      return Array.isArray(data?.channels) ? data.channels : []
     },
     async sendToChannel(req) {
       if (typeof gw?.sendToChannel === 'function') return gw.sendToChannel(req)
-      return { delivered: false, channel_id: req.channelId, error: 'Gateway unavailable' }
+      const data = await callHttp('/gateway/send', req)
+      return data ?? { delivered: false, channel_id: req.channelId, error: 'Gateway unavailable' }
     },
     async performChannelAction(req) {
       if (typeof gw?.performChannelAction === 'function') return gw.performChannelAction(req)
-      return { ok: false, reason: 'gateway_unavailable' }
+      const data = await callHttp('/gateway/action', req)
+      return data ?? { ok: false, reason: 'gateway_unavailable' }
     },
   }
 }
@@ -68,7 +100,7 @@ export function apply(ctx, config = {}) {
 
   const specs = [
     ...convergedWorkerToolSpecs(createWorkerRuntimeAdapter(registry)),
-    ...channelToolSpecs(createGatewayFallbackAdapter(ctx)),
+    ...channelToolSpecs(createGatewayFallbackAdapter(ctx, home)),
   ]
   const disposers = specs.map((spec) => ctx.tools.register(spec))
   const dispose = () => {

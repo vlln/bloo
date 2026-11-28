@@ -264,9 +264,11 @@ export function createGoalService(options = {}) {
         if (goal.status !== 'active') throw new Error(`Cannot attach schedule to closed goal: ${goal_id}`)
         const sessionId = getTargetSessionId()
         const target = sessionId ? { kind: 'session', sessionId } : { kind: 'new_once' }
+        const rruleText = String(rrule || '').trim()
         const created = await schedule.create({
           title: String(title || '').trim(),
-          rrule: String(rrule || '').trim(),
+          timing: { kind: 'rrule', rrule: rruleText },
+          rrule: rruleText,
           prompt: String(prompt || '').trim(),
           target,
         })
@@ -341,15 +343,19 @@ export function createGoalService(options = {}) {
         if (action !== 'update' && action !== 'delete') {
           throw new Error(`Invalid schedule_edit action: ${action}`)
         }
+        const patch = {
+          ...(title !== undefined ? { title } : {}),
+          ...(prompt !== undefined ? { prompt } : {}),
+          ...(rrule !== undefined ? { timing: { kind: 'rrule', rrule }, rrule } : {}),
+          ...(active !== undefined ? { active } : {}),
+        }
         const req = action === 'delete'
           ? { id, action: 'delete', ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }
           : {
               id,
               action: 'update',
-              ...(title !== undefined ? { title } : {}),
-              ...(prompt !== undefined ? { prompt } : {}),
-              ...(rrule !== undefined ? { rrule } : {}),
-              ...(active !== undefined ? { active } : {}),
+              patch,
+              ...patch,
               ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
             }
         const res = await schedule.edit(req)
@@ -397,6 +403,7 @@ export function createGoalService(options = {}) {
             await schedule.edit({
               id: sid,
               action: 'update',
+              patch: { target: { kind: 'session', sessionId: nextSessionId } },
               target: { kind: 'session', sessionId: nextSessionId },
             })
             rebound += 1

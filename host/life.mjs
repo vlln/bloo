@@ -444,6 +444,8 @@ export function startLife(ctx, config) {
     outboxReady = true
   })()
 
+  let lastInboundChannel = 'web'
+
   async function appendOutbox(text, session, source, id, replyTo) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
     const envelope = {
@@ -454,6 +456,7 @@ export function startLife(ctx, config) {
       kind: 'say',
       text,
       source: source || '',
+      sourceChannel: lastInboundChannel || 'web',
       audience: 'owner',
       refs: [],
       ...(replyTo ? { replyTo } : {}),
@@ -1695,6 +1698,9 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ accepted: false, error: 'bad-images' }))
           return
         }
+        if (typeof body?.channelId === 'string' && body.channelId.trim()) {
+          lastInboundChannel = body.channelId.trim()
+        }
         // Keep user messages 100% pure: non-user channel events wake the agent via
         // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
         if (body?.triggerType === 'event' || body?.layer === 'event') {
@@ -1832,6 +1838,9 @@ export function startLife(ctx, config) {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
           res.end(JSON.stringify({ ok: true, accepted: true, reply }))
           return
+        }
+        if (typeof body?.channelId === 'string' && body.channelId.trim()) {
+          lastInboundChannel = body.channelId.trim()
         }
         // Keep user messages 100% pure: non-user channel events wake the agent via
         // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
