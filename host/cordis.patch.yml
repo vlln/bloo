@@ -27,12 +27,6 @@
       name: whale-girl-bot/plugins/persona-whale
     - id: whale-task
       name: whale-girl-bot/plugins/task
-    - id: whale-extensions
-      name: whale-girl-bot/plugins/extensions
-    - id: whale-triggers
-      name: whale-girl-bot/plugins/triggers
-    - id: whale-usages
-      name: whale-girl-bot/plugins/usages
     - id: whale-worker
       name: whale-girl-bot/plugins/worker
     - id: whale-worker-dsh

@@ -26,8 +26,6 @@ import { createDoingNow } from './lib/doing-now.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
 import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
-import { handleTriggerHttp } from './plugins/triggers/index.mjs'
-import { handleUsageHttp } from './plugins/usages/index.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
 import { parseQuoteReplies } from './protocol/quote-reply.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
@@ -1380,10 +1378,18 @@ export function startLife(ctx, config) {
         res.end('打不开')
         return
       }
-      if (await handleTriggerHttp(req, res, url, { triggers: injectedTriggers, readBody: readJsonBody })) return
-      if (await handleUsageHttp(req, res, url, { usages: injectedUsages, readBody: readJsonBody })) return
+      if (req.method === 'GET' && url.pathname === '/whale/work/triggers') {
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, triggers: [] }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/work/usages') {
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, usages: [] }))
+        return
+      }
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, extensions: injectedExtensions, memory: injectedMemory, memoryCqrs: ctx.memoryCqrs, goals: ctx.goals, doing: doingNow, usages: injectedUsages, readBody: readJsonBody,
+        tasks: injectedTasks, workers: injectedWorkers, extensions: null, memory: injectedMemory, memoryCqrs: ctx.memoryCqrs, goals: ctx.goals, doing: doingNow, usages: null, readBody: readJsonBody,
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.

@@ -17,7 +17,6 @@ import { TaskStore } from '../host/plugins/task/index.mjs'
 import { apply as applyDshPlugin } from '../host/plugins/worker-dsh/index.mjs'
 import { apply as applyClaudePlugin, createClaudeWorkerDriver } from '../host/plugins/worker-claude/index.mjs'
 import { apply as applyCodexPlugin, createCodexWorkerDriver } from '../host/plugins/worker-codex/index.mjs'
-import { approveExtension } from './fixtures/approve-extension.mjs'
 
 function createMockCordisHost() {
   const services = {}
@@ -390,73 +389,6 @@ test('package.json subpath exports and agent/host entries resolve cleanly', asyn
   assert.equal(codexMod.name, 'whale-worker-codex')
   assert.equal(mainAgent.name, 'whale-girl-bot-agent')
   assert.equal(mainHost.name, 'whale-girl-bot')
-})
-
-test('WorkerRegistry.dispatch inherits Task.workspaceDir, injects Extension capability brief, and links runIds', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'whale-task-worker-link-'))
-  try {
-    const [taskMod, extMod, workerMod] = await Promise.all([
-      import('whale-girl-bot/plugins/task'),
-      import('whale-girl-bot/plugins/extensions'),
-      import('whale-girl-bot/plugins/worker'),
-    ])
-
-    let tasks = null
-    let extensions = null
-    let workers = null
-    taskMod.apply({ provide: (k, v) => { if (k === 'tasks') tasks = v } }, { dataDir: dir })
-    extMod.apply({ provide: (k, v) => { if (k === 'extensions') extensions = v } }, { dataDir: dir })
-    workerMod.apply({ provide: (k, v) => { if (k === 'workers') workers = v } }, { dataDir: dir })
-
-    workers.setTasks(tasks)
-    workers.setExtensions(extensions)
-
-    await extensions.register({
-      id: 'device-b',
-      kind: 'device',
-      name: '桌面设备 B',
-      description: '执行 GUI 点击',
-      transport: 'cli',
-      entrypoint: 'whale-cap device-b',
-    })
-    await approveExtension(extensions, 'device-b')
-
-    await tasks.create({
-      id: 'issue-99',
-      goal: '在 repo-99 完成端到端点击验证',
-      workspaceDir: '/tmp/repo-99',
-      requiredCapabilities: ['device-b'],
-    })
-
-    let spawnedOpts = null
-    workers.registerDriver({
-      kind: 'mock-cap',
-      capabilities: { streaming: false, canSteer: false, canAskUser: false, structuredArtifacts: false },
-      async spawn(opts) {
-        spawnedOpts = opts
-        return { driverKind: 'mock-cap', workerId: 'w-99', sessionId: 's-99', receipt: { ok: true } }
-      },
-      async send() { return { ok: true } },
-      async read() { return { running: false, turns: [] } },
-      async abort() { return { ok: true } },
-    })
-
-    const dispatched = await workers.dispatch({
-      driver: 'mock-cap',
-      taskId: 'issue-99',
-      goal: '执行点击验证',
-      text: '请使用设备 B 验证主流程',
-    })
-    assert.equal(dispatched.taskId, 'issue-99')
-    assert.equal(spawnedOpts.cwd, '/tmp/repo-99')
-    assert.match(spawnedOpts.prompt, /whale-cap device-b/)
-
-    const updatedTask = await tasks.get('issue-99')
-    assert.equal(updatedTask.status, 'in_progress')
-    assert.deepEqual(updatedTask.runIds, [dispatched.work])
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
 })
 
 test('claude and codex drivers translate granted MCP capabilities into driver-specific CLI flags', async () => {
