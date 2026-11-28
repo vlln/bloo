@@ -1677,9 +1677,16 @@ export function startLife(ctx, config) {
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
-        // The desktop panel reads the same conversation the room shows: her
-        // words and the user's, nothing that only exists for the machinery.
-        const events = (await readSession(room).catch(() => undefined))?.events ?? []
+        // Single source of truth: project pure user/assistant messages from the HEAD session chain.
+        const chainIds = injectedHead?.snapshot
+          ? [...new Set((injectedHead.snapshot().chain || []).slice(0, 5).map((e) => e.sessionId).filter(Boolean))].reverse()
+          : []
+        const sessionIds = chainIds.length ? chainIds : [injectedHead?.currentSessionId || room].filter(Boolean)
+        const events = []
+        for (const sid of sessionIds) {
+          const evs = (await readSession(sid).catch(() => undefined))?.events ?? []
+          events.push(...evs)
+        }
         const messages = []
         // Proactive means: this turn carried no words the user typed. A turn
         // can start from a background-job notice, a settled subagent, or her own
@@ -1764,9 +1771,10 @@ export function startLife(ctx, config) {
             images: messageImages(event),
           })
         }
+        const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50)))
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({
-          messages: messages.slice(-20),
+          messages: messages.slice(-limit),
           running: roomRunning.value,
           hasMore: messages.length > 20,
           pendingQuestion,

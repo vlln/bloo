@@ -1356,6 +1356,38 @@ export function createGateway(options = {}) {
           }
 
           if (req.method === 'GET' && url.pathname === '/gateway/history') {
+            if (typeof workBridge?.fetchWhale === 'function') {
+              try {
+                const limit = url.searchParams.get('limit') || '50'
+                const upstream = await workBridge.fetchWhale(`/whale/talk/recent?limit=${encodeURIComponent(limit)}`)
+                if (upstream.ok) {
+                  const data = await upstream.json()
+                  const projected = (Array.isArray(data?.messages) ? data.messages : []).map((m, idx) => (
+                    m.role === 'user'
+                      ? {
+                          kind: 'inbound',
+                          id: String(m.id || `hist-u-${idx}`),
+                          channelId: 'web',
+                          text: String(m.text || ''),
+                          at: m.at || new Date().toISOString(),
+                        }
+                      : {
+                          kind: 'outbound',
+                          id: String(m.id || `hist-a-${idx}`),
+                          channelId: 'web',
+                          targetChannel: 'web',
+                          text: String(m.text || ''),
+                          at: m.at || new Date().toISOString(),
+                          proactive: Boolean(m.proactive),
+                        }
+                  ))
+                  sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head' })
+                  return
+                }
+              } catch {
+                // Fall back to local timeline when host bridge is unavailable.
+              }
+            }
             sendJson(res, 200, { ok: true, items: timeline, outboxSeq: outbox.seq })
             return
           }

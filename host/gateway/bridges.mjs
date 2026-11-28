@@ -92,6 +92,17 @@ export function createDiscoveryBridge({
       presence: () => requestWork('/presence', undefined, Math.min(timeoutMs, 3_000)),
       connectionsAction: (input) => requestWork('/connections/action', input),
       resolveApproval: (id, input) => requestWork(`/approval/${encodeURIComponent(id)}`, input),
+      fetchWhale: (pathAndSearch) => {
+        const target = resolveTarget()
+        const suffix = String(pathAndSearch || '').startsWith('/whale')
+          ? String(pathAndSearch).slice('/whale'.length)
+          : String(pathAndSearch || '')
+        return fetch(`${target.origin}${suffix}`, {
+          method: 'GET',
+          headers: target.headers,
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+      },
       feishu: {
         dispatch: (input) => requestWork('/work/feishu/dispatch', input),
         cards: (owner) => requestWork('/work/feishu/cards', owner),
