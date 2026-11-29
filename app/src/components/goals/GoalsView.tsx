@@ -77,8 +77,12 @@ function localizeTimelineText(raw: string): string {
   if (/^Goal created:\s*/i.test(trimmed)) {
     return `已创建目标 · ${trimmed.replace(/^Goal created:\s*/i, '')}`
   }
-  if (/^Goal completed\b/i.test(trimmed)) return '已完结目标'
-  if (/^Goal reopened\b/i.test(trimmed)) return '已重新打开目标'
+  if (/^Status changed:\s*active\s*->\s*done$/i.test(trimmed) || /^Goal completed\b/i.test(trimmed)) {
+    return '标为已完结'
+  }
+  if (/^Status changed:\s*done\s*->\s*active$/i.test(trimmed) || /^Goal reopened\b/i.test(trimmed)) {
+    return '重新打开目标'
+  }
   return trimmed
 }
 
@@ -146,12 +150,17 @@ export function GoalsView({
     [goals],
   )
 
-  // Auto-select first active goal (or first goal) when nothing is selected.
+  // Keep selection aligned with currently visible filtered goals.
+  const visibleGoals = React.useMemo(
+    () => (filter === 'active' ? activeGoals : goals),
+    [filter, activeGoals, goals],
+  )
   React.useEffect(() => {
-    if (selectedGoalId && goals.some((g) => g.goal_id === selectedGoalId)) return
-    const first = activeGoals[0] ?? goals[0] ?? null
+    if (viewingSchedules) return
+    if (selectedGoalId && visibleGoals.some((g) => g.goal_id === selectedGoalId)) return
+    const first = visibleGoals[0] ?? null
     onSelectGoal(first ? first.goal_id : null)
-  }, [goals, activeGoals, selectedGoalId, onSelectGoal])
+  }, [visibleGoals, viewingSchedules, selectedGoalId, onSelectGoal])
 
   React.useEffect(() => {
     if (!connected || !selectedGoalId) {
@@ -466,7 +475,16 @@ export function GoalsView({
             ) : detailLoading && !detail ? (
               <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在加载详情…</div>
             ) : !detail ? (
-              <div className="py-16 text-center text-[12px] text-[var(--text-muted)]">选择左侧目标查看详情</div>
+              <div className="py-16 flex flex-col items-center justify-center gap-2 text-center">
+                <div className="text-[12px] text-[var(--text-muted)]">
+                  {filter === 'active' && activeGoals.length === 0 ? '暂无进行中目标' : '选择左侧目标查看详情'}
+                </div>
+                {filter === 'active' && doneGoals.length > 0 && (
+                  <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>
+                    查看已完结
+                  </Button>
+                )}
+              </div>
             ) : (
               <div className="max-w-[680px] space-y-5">
                 {/* 1. 头部：标题 + 状态 + 完成/重开 */}
