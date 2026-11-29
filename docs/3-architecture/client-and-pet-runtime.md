@@ -20,7 +20,7 @@
 
 - **目录职责隔离**：
   - `src/components/ui/`：无业务原语（`button` / `input` / `switch` / `select` / `segmented-control` / `section-panel` / `status-banner` / `toast` / `badge` / `skeleton`），不导入 `gateway.ts`，不含产品文案字面量。
-  - `src/components/{chat,work,settings,setup,pet}/`：按业务域隔离；域之间不直接互相引用内部组件，共享逻辑下沉至 `src/lib/` 或 `src/components/ui/`。
+  - `src/components/{nav,chat,agent,goals,settings,setup,pet}/`：按业务域隔离（`work/` 仅保留过渡期复用的飞书配置与确认卡组件）；域之间不直接互相引用内部组件，共享逻辑下沉至 `src/lib/` 或 `src/components/ui/`。
   - `*-text.ts`：所有用户可见文案按域集中于 `*-text.ts`（`zh`/`en` 键一一配对）。
 - **唯一数据入口（`src/lib/gateway.ts`）**：
   - 集中管理所有 `/gateway/*` HTTP/SSE 请求、work key 读写、Gateway 地址解析（`?gateway=` → `localStorage` → Tauri `discover_gateway_url`）与全部 Tauri 原生 `invoke`。
@@ -41,7 +41,7 @@
 | **对话与实时流** | `GET /gateway/history`、`GET /gateway/stream`、`POST /gateway/inbound` | 历史消息回填、SSE 实时推送与用户输入投递 |
 | **在场与勿扰** | `GET /gateway/state`、`POST /gateway/presence`、`POST /gateway/pause` | 读取运行态、同步勿扰/聚焦与暂停自主唤醒 |
 | **操作审批** | `POST /gateway/approval/:approvalId` | 响应 `ctx.approval` 审批卡的允许/拒绝决策 |
-| **目标与记忆** | `GET /gateway/goals?status=`、`GET /gateway/memory/cqrs` | 读取 M2 `Goal`（含归属 `Schedule`）与 CQRS 记忆快照（`MEMORY.md` / `notes/` / `topics/`） |
+| **目标与记忆** | `GET /gateway/goals?status=`、`GET /gateway/goals/detail?id=`、`POST /gateway/goals/status`、`GET /gateway/memory/cqrs`、`GET/POST /gateway/memory/cqrs/file` | 读写 M2 `Goal`（含详情/时间线/状态切换）与 CQRS 记忆（热缓存、`notes/`、`topics/` 原子读写） |
 | **外部通道** | `GET/POST /gateway/channels/feishu/setup` | 飞书渠道连接、扫码配对与重连 |
 | **桌宠具身** | `POST /gateway/body/register`、`POST /gateway/body/cue`、`POST /gateway/body/interaction` | 注册 `BodySurface`、派发动作气泡与回传桌宠交互事件 |
 
