@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { BellOff, BookOpen, Cpu, FileText, Image as ImageIcon, Pencil, RefreshCw, Save, Sparkles, X } from 'lucide-react'
+import { BellOff, BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, RefreshCw, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -12,6 +12,7 @@ import {
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SectionPanel } from '@/components/ui/section-panel'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
@@ -291,7 +292,7 @@ export function AgentInfoPanel({
           </div>
         </div>
 
-        <div className="scroll-hover flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="scroll-hover flex-1 overflow-y-auto p-4 space-y-5">
           {memError && (
             <StatusBanner
               message={memError}
@@ -299,171 +300,156 @@ export function AgentInfoPanel({
             />
           )}
 
-          {/* 1. 身份与人设 + 勿扰 */}
-          <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  aria-hidden="true"
-                  className="h-8 w-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)] flex items-center justify-center text-[13px] font-semibold shrink-0"
-                >
-                  {initial}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{personaName}</div>
-                  <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                    {persona?.summary || '常驻个人助手'}
-                  </div>
+          {/* 对象头（Hero）：独立成块，不与开关/列表拼在同一张卡 */}
+          <div className="px-1 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                aria-hidden="true"
+                className="h-10 w-10 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)] flex items-center justify-center text-[14px] font-semibold shrink-0"
+              >
+                {initial}
+              </span>
+              <div className="min-w-0">
+                <div className="text-[14px] font-semibold text-[var(--text-primary)] truncate">{personaName}</div>
+                <div className="text-[12px] text-[var(--text-secondary)] truncate">
+                  {persona?.summary || '常驻个人助手'}
                 </div>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => void openPersonaDoc('IDENTITY.md')}>
-                <Sparkles className="h-3.5 w-3.5" />
-                人设
-              </Button>
             </div>
+            <Button size="sm" variant="secondary" onClick={() => void openPersonaDoc('IDENTITY.md')}>
+              <Sparkles className="h-3.5 w-3.5" />
+              人设
+            </Button>
+          </div>
 
-            <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+          {/* 分组 1：偏好 */}
+          <SectionPanel title="偏好">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <BellOff className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium text-[var(--text-primary)]">勿扰模式</div>
-                  <div className="text-[11px] text-[var(--text-secondary)] truncate">暂停主动提醒与桌宠气泡</div>
+                  <div className="text-[12px] text-[var(--text-secondary)] truncate">暂停主动提醒与桌宠气泡</div>
                 </div>
               </div>
               <Switch checked={dnd} aria-label="勿扰模式" onCheckedChange={onToggleDnd} />
             </div>
-          </div>
+          </SectionPanel>
 
-          {/* 2. 实时执行区：仅存在运行中 Worker 时渲染 */}
+          {/* 分组 2：正在执行（按需出现） */}
           {runningWorkers.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">正在执行</h2>
-              <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                {runningWorkers.map((worker) => (
-                  <div key={worker.id} className="px-4 py-3 flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0">
-                      <Cpu className="h-4 w-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                          {worker.name || worker.id}
-                        </div>
-                        {worker.currentTask && (
-                          <div className="text-[11px] text-[var(--text-secondary)] line-clamp-2 mt-0.5">
-                            {worker.currentTask}
-                          </div>
-                        )}
+            <SectionPanel title="正在执行">
+              {runningWorkers.map((worker) => (
+                <div key={worker.id} className="px-4 py-3 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Cpu className="h-4 w-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                        {worker.name || worker.id}
                       </div>
+                      {worker.currentTask && (
+                        <div className="text-[12px] text-[var(--text-secondary)] line-clamp-2 mt-0.5">
+                          {worker.currentTask}
+                        </div>
+                      )}
                     </div>
-                    <Badge tone="accent">运行中</Badge>
                   </div>
-                ))}
-              </div>
-            </section>
+                  <Badge tone="accent">运行中</Badge>
+                </div>
+              ))}
+            </SectionPanel>
           )}
 
-          {/* 3. 记忆区 */}
-          <section className="space-y-2">
-            <div className="px-1 flex items-center justify-between">
-              <h2 className="text-[11px] font-medium text-[var(--text-secondary)]">记忆</h2>
-              {memory?.hot && (
-                <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
-                  {memory.hot.lines} 行
-                </span>
-              )}
-            </div>
-
-            <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
-              <div className="p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
-                    <BookOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    <span>核心记忆</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆 · MEMORY.md', false)}
-                    >
-                      查看
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆 · MEMORY.md', true)}
-                    >
-                      编辑
-                    </Button>
-                  </div>
+          {/* 分组 3：核心记忆（单卡单主动作：点击整卡进入阅读/编辑浮层） */}
+          <SectionPanel title="核心记忆">
+            <button
+              type="button"
+              onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆 · MEMORY.md', false)}
+              className="w-full p-4 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
+                  <BookOpen className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                  <span>MEMORY.md</span>
                 </div>
-                {hotPreview ? (
-                  <p className="text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line line-clamp-4">
-                    {hotPreview}
-                  </p>
-                ) : (
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    对话中的重要偏好与资料会沉淀在这里
-                  </p>
-                )}
+                <div className="flex items-center gap-1 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                  {memory?.hot && <span>{memory.hot.lines} 行</span>}
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </div>
               </div>
-
-              {(memory?.topics ?? []).length > 0 && (
-                <div className="px-4 py-2.5 space-y-1">
-                  <div className="text-[11px] font-medium text-[var(--text-muted)] mb-1">专题资料</div>
-                  {(memory?.topics ?? []).map((topic) => (
-                    <button
-                      key={topic.slug}
-                      type="button"
-                      onClick={() => void openMemoryDoc(`topics/${topic.name}`, topic.name)}
-                      className="w-full flex items-center gap-2 py-1.5 px-2 -mx-2 rounded-[9px] text-left hover:bg-[var(--bg-pill)] transition-colors cursor-pointer"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                      <span className="text-[12px] text-[var(--text-primary)] truncate">{topic.name}</span>
-                    </button>
-                  ))}
-                </div>
+              {hotPreview ? (
+                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line line-clamp-4">
+                  {hotPreview}
+                </p>
+              ) : (
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  对话中的重要偏好与资料会沉淀在这里
+                </p>
               )}
+            </button>
+          </SectionPanel>
 
-              {(memory?.notes ?? []).length > 0 && (
-                <div className="px-4 py-2.5 space-y-1">
-                  <div className="text-[11px] font-medium text-[var(--text-muted)] mb-1">近期笔记</div>
-                  {(memory?.notes ?? []).map((note) => (
-                    <button
-                      key={note.name}
-                      type="button"
-                      onClick={() => void openMemoryDoc(`notes/${note.name}`, note.name)}
-                      className="w-full flex items-center gap-2 py-1.5 px-2 -mx-2 rounded-[9px] text-left hover:bg-[var(--bg-pill)] transition-colors cursor-pointer"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
-                      <span className="text-[12px] text-[var(--text-primary)] truncate font-mono">{note.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
+          {/* 分组 4：专题资料（独立平级分组，按需出现） */}
+          {(memory?.topics ?? []).length > 0 && (
+            <SectionPanel title="专题资料">
+              {(memory?.topics ?? []).map((topic) => (
+                <button
+                  key={topic.slug}
+                  type="button"
+                  onClick={() => void openMemoryDoc(`topics/${topic.name}`, topic.name)}
+                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <FileText className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                    <span className="text-[13px] text-[var(--text-primary)] truncate">{topic.name}</span>
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                </button>
+              ))}
+            </SectionPanel>
+          )}
 
-          {/* 4. 近期文件与产物（按需出现） */}
+          {/* 分组 5：近期笔记（独立平级分组，按需出现） */}
+          {(memory?.notes ?? []).length > 0 && (
+            <SectionPanel title="近期笔记">
+              {(memory?.notes ?? []).map((note) => (
+                <button
+                  key={note.name}
+                  type="button"
+                  onClick={() => void openMemoryDoc(`notes/${note.name}`, note.name)}
+                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                    <span className="text-[13px] text-[var(--text-primary)] truncate font-mono">{note.name}</span>
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                </button>
+              ))}
+            </SectionPanel>
+          )}
+
+          {/* 分组 6：近期文件（独立平级分组，按需出现） */}
           {recentFiles.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">近期文件</h2>
-              <div className="glass-surface rounded-[14px] px-4 py-2.5 space-y-1 overflow-hidden">
-                {recentFiles.slice(0, 5).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onOpenFile?.(item.pathOrUrl)}
-                    title={item.pathOrUrl}
-                    className="w-full flex items-center gap-2 py-1.5 px-2 -mx-2 rounded-[9px] text-left hover:bg-[var(--bg-pill)] transition-colors cursor-pointer"
-                  >
+            <SectionPanel title="近期文件">
+              {recentFiles.slice(0, 5).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenFile?.(item.pathOrUrl)}
+                  title={item.pathOrUrl}
+                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
                     {item.kind === 'image'
                       ? <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                       : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
-                    <span className="text-[12px] text-[var(--text-primary)] truncate">{item.name}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
+                    <span className="text-[13px] text-[var(--text-primary)] truncate">{item.name}</span>
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                </button>
+              ))}
+            </SectionPanel>
           )}
         </div>
       </aside>

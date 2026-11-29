@@ -20,6 +20,7 @@ import {
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SectionPanel } from '@/components/ui/section-panel'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { cn } from '@/lib/utils'
@@ -437,86 +438,76 @@ export function GoalsView({
                   </Button>
                 </div>
 
-                {/* 2. 一句话现状 */}
+                {/* 2. 当前现状（标准分组） */}
                 {detail.current_state && (
-                  <div className="glass-surface rounded-[14px] p-4">
-                    <div className="text-[11px] font-medium text-[var(--text-muted)] mb-1">当前现状</div>
-                    <p className="text-[14px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
+                  <SectionPanel title="当前现状">
+                    <p className="p-4 text-[14px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
                       {detail.current_state}
                     </p>
-                  </div>
+                  </SectionPanel>
                 )}
 
-                {/* 3. 关联路径与定时触发 */}
-                {((detail.paths && detail.paths.length > 0) || (detail.schedules && detail.schedules.length > 0)) && (
-                  <div className="list-row-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                    {detail.paths && detail.paths.length > 0 && (
-                      <div className="p-4 space-y-2">
-                        <div className="text-[11px] font-medium text-[var(--text-muted)]">关联路径</div>
-                        <div className="flex flex-wrap gap-2">
-                          {detail.paths.map((p) => (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => onOpenPath(p)}
-                              title={`打开 ${p}`}
-                              className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] px-2.5 py-1 text-[12px] font-mono text-[var(--accent-primary)] hover:underline cursor-pointer max-w-full"
-                            >
-                              <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">{p}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {detail.schedules && detail.schedules.length > 0 && (
-                      <div className="p-4 space-y-2">
-                        <div className="text-[11px] font-medium text-[var(--text-muted)]">定时触发</div>
-                        <div className="space-y-1.5">
-                          {detail.schedules.map((sch) => (
-                            <div key={sch.id} className="flex items-center justify-between gap-2 text-[12px]">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                                <span className="text-[var(--text-primary)] truncate">
-                                  {sch.name || sch.cron || sch.expr || sch.id}
-                                </span>
-                              </div>
-                              {(sch.nextRunAt || sch.next_run_at) && (
-                                <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-                                  {new Date(sch.nextRunAt || sch.next_run_at || '').toLocaleString()}
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                {/* 3a. 关联路径（独立分组，禁止卡内嵌套子标题） */}
+                {detail.paths && detail.paths.length > 0 && (
+                  <SectionPanel title="关联路径">
+                    {detail.paths.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => onOpenPath(p)}
+                        title={`打开 ${p}`}
+                        className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                          <span className="text-[12px] font-mono text-[var(--text-primary)] truncate">{p}</span>
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                      </button>
+                    ))}
+                  </SectionPanel>
                 )}
 
-                {/* 4. 推进时间线 */}
-                <section className="space-y-2">
-                  <h3 className="px-1 text-[11px] font-medium text-[var(--text-muted)]">推进时间线</h3>
+                {/* 3b. 定时触发（独立分组） */}
+                {detail.schedules && detail.schedules.length > 0 && (
+                  <SectionPanel title="定时触发">
+                    {detail.schedules.map((sch) => (
+                      <div key={sch.id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-[13px]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                          <span className="text-[var(--text-primary)] truncate">
+                            {sch.name || sch.cron || sch.expr || sch.id}
+                          </span>
+                        </div>
+                        {(sch.nextRunAt || sch.next_run_at) && (
+                          <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+                            {new Date(sch.nextRunAt || sch.next_run_at || '').toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </SectionPanel>
+                )}
+
+                {/* 4. 推进时间线（标准分组） */}
+                <SectionPanel title="推进时间线">
                   {detail.timeline && detail.timeline.length > 0 ? (
-                    <div className="list-row-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                      {[...detail.timeline].reverse().map((item, idx) => (
-                        <div key={`${item.at}-${idx}`} className="px-4 py-3 space-y-1">
-                          <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                            {item.at ? new Date(item.at).toLocaleString() : ''}
-                          </div>
-                          <div className="text-[13px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-                            {item.entry || item.note || item.text || item.current_state || item.state || '—'}
-                          </div>
+                    [...detail.timeline].reverse().map((item, idx) => (
+                      <div key={`${item.at}-${idx}`} className="px-4 py-3 space-y-1">
+                        <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                          {item.at ? new Date(item.at).toLocaleString() : ''}
                         </div>
-                      ))}
-                    </div>
+                        <div className="text-[13px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
+                          {item.entry || item.note || item.text || item.current_state || item.state || '—'}
+                        </div>
+                      </div>
+                    ))
                   ) : (
-                    <div className="list-row-surface rounded-[14px] px-4 py-3 text-[12px] text-[var(--text-muted)]">
+                    <div className="px-4 py-3 text-[12px] text-[var(--text-muted)]">
                       暂无时间线记录
                     </div>
                   )}
-                </section>
+                </SectionPanel>
               </div>
             )}
           </div>
