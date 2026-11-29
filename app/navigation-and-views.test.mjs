@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import React from 'react'
@@ -5,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
 let vite
+let App
 let PrimaryNav
 let AgentInfoPanel
 let GoalsView
@@ -14,6 +16,7 @@ let SetupScreen
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true } })
+  ;({ App } = await vite.ssrLoadModule('/src/App.tsx'))
   ;({ PrimaryNav } = await vite.ssrLoadModule('/src/components/nav/PrimaryNav.tsx'))
   ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
   ;({ GoalsView } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
@@ -163,4 +166,16 @@ test('MessageStream renders centered system interaction notice and breaks assist
   }))
   assert.match(html, /你戳了戳鲸鱼娘/)
   assert.equal((html.match(/glass-surface rounded-\[16px\] rounded-bl-\[6px\]/g) || []).length, 2)
+})
+
+test('App renders without hook-order violations before early boot return', () => {
+  const src = readFileSync(new URL('./src/App.tsx', import.meta.url), 'utf8')
+  const bootReturnIdx = src.indexOf('return <SetupScreen')
+  assert.ok(bootReturnIdx > 0, 'App.tsx should contain early boot return')
+  const afterBootReturn = src.slice(bootReturnIdx)
+  assert.doesNotMatch(afterBootReturn, /\b(?:React\.)?use(?:State|Effect|Memo|Callback|Ref|LayoutEffect|Reducer)\s*\(/,
+    'No React hooks may appear after early return in App.tsx')
+  const html = renderToStaticMarkup(React.createElement(App, {}))
+  assert.match(html, /aria-label="主导航"/)
+  assert.match(html, /鲸鱼娘/)
 })

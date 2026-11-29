@@ -504,15 +504,15 @@ export function App() {
     window.addEventListener('pointerup', onUp)
   }
 
-  if (!booted) {
-    return <SetupScreen onReady={() => setBooted(true)} />
-  }
-
   React.useEffect(() => {
     if (!awaitingReply) return
     const timer = window.setTimeout(() => setAwaitingReply(false), 30_000)
     return () => window.clearTimeout(timer)
   }, [awaitingReply])
+
+  if (!booted) {
+    return <SetupScreen onReady={() => setBooted(true)} />
+  }
 
   const effectiveBusy = Boolean(presence.busy || presence.running || awaitingReply)
 
