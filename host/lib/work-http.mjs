@@ -46,7 +46,7 @@ function listInstalledSkills(extraDir) {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function handleWorkHttp(req, res, url, { tasks, workers, extensions, memory, memoryCqrs, goals, routines, personaDir, doing, usages, readBody }) {
+export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, doing, usages, readBody }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && ['GET', 'POST'].includes(req.method)
   const confirmations = url.pathname === '/whale/work/confirmations' && ['GET', 'POST'].includes(req.method)
@@ -129,16 +129,39 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
       return reply(200, { ok: true, schedules: items })
     }
     if (systemSummaryPath) {
-      const snap = routines?.snapshot ? routines.snapshot() : null
-      const routineList = Array.isArray(snap?.routines)
-        ? snap.routines
-        : Array.isArray(snap)
-          ? snap
-          : snap && typeof snap === 'object'
-            ? Object.entries(snap).map(([name, info]) => ({ name, ...(info && typeof info === 'object' ? info : {}) }))
-            : []
+      let routineList = []
+      if (routines?.list) {
+        const recent = routines.ledger ? routines.ledger(50) : []
+        const latestByKey = new Map()
+        for (const entry of recent) {
+          if (entry?.key && !latestByKey.has(entry.key)) latestByKey.set(entry.key, entry)
+        }
+        routineList = routines.list().map((item) => {
+          const last = latestByKey.get(item.key)
+          return {
+            name: item.key,
+            running: Boolean(item.running),
+            queued: Boolean(item.queued),
+            lastStatus: last?.status || 'idle',
+            lastRunAt: last?.endedAt || last?.at || null,
+          }
+        })
+      } else if (routines?.snapshot) {
+        const snap = routines.snapshot()
+        routineList = Array.isArray(snap?.routines) ? snap.routines : Array.isArray(snap) ? snap : []
+      }
+      const workerList = localWorkers?.list
+        ? localWorkers.list({ limit: 20 }).map((w) => ({
+            id: w.worker_id || w.id,
+            name: w.label || w.name || w.worker_id || w.id,
+            driver: w.driver || 'dsh-local',
+            status: w.status || (w.running ? 'running' : 'idle'),
+            currentTask: w.task || w.summary || w.currentTask || '',
+            startedAt: w.started_at || w.startedAt || null,
+          }))
+        : []
       const skills = listInstalledSkills(personaDir ? join(personaDir, 'skills') : null)
-      return reply(200, { ok: true, routines: routineList, skills })
+      return reply(200, { ok: true, routines: routineList, workers: workerList, skills })
     }
     if (memoryCqrsPath) {
       if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })

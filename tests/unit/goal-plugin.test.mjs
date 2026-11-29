@@ -34,18 +34,23 @@ function createMockScheduleService() {
       if (!task) throw new Error(`Not found: ${id}`)
       return task
     },
-    async edit({ id, action, title, prompt, rrule, active, target }) {
+    async edit({ id, action, patch, title, prompt, rrule, active, target }) {
       const task = tasks.get(id)
       if (!task) throw new Error(`Not found: ${id}`)
       if (action === 'delete') {
         tasks.delete(id)
         return { id, deleted: true }
       }
-      if (title !== undefined) task.title = title
-      if (prompt !== undefined) task.prompt = prompt
-      if (rrule !== undefined) task.rrule = rrule
-      if (active !== undefined) task.active = active
-      if (target !== undefined) task.target = target
+      const nextTitle = patch?.title ?? title
+      const nextPrompt = patch?.prompt ?? prompt
+      const nextRrule = patch?.rrule ?? rrule
+      const nextActive = patch?.active ?? active
+      const nextTarget = patch?.target ?? target
+      if (nextTitle !== undefined) task.title = nextTitle
+      if (nextPrompt !== undefined) task.prompt = nextPrompt
+      if (nextRrule !== undefined) task.rrule = nextRrule
+      if (nextActive !== undefined) task.active = nextActive
+      if (nextTarget !== undefined) task.target = nextTarget
       task.updatedAt = '2026-11-27T11:00:00.000Z'
       return task
     },

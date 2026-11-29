@@ -1186,6 +1186,9 @@ export function createGateway(options = {}) {
                 const summary = await workBridge.readSystemSummary()
                 if (Array.isArray(summary?.routines)) routines = summary.routines
                 if (Array.isArray(summary?.skills)) skills = summary.skills
+                if (Array.isArray(summary?.workers) && summary.workers.length > 0) {
+                  workers = summary.workers
+                }
               } catch {
                 // Best-effort system summary.
               }

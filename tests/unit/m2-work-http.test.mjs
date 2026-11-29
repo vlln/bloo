@@ -133,13 +133,17 @@ test('M2 /whale/goals, /whale/goals/detail, and /whale/goals/status read detail 
   }
 })
 
-test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/system-summary lists routines & skills', async () => {
+test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/system-summary lists routines, workers & skills', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-m2-persona-'))
   try {
     const routines = {
-      snapshot: () => ({ routines: [{ name: 'memory:capture', running: false, lastStatus: 'ok' }] }),
+      list: () => [{ key: 'memory:capture', deliver: 'silent', running: false, queued: false }],
+      ledger: () => [{ key: 'memory:capture', status: 'ok', endedAt: '2026-11-29T00:00:00Z' }],
     }
-    const call = makeHarness({ personaDir: dir, routines })
+    const localWorkers = {
+      list: () => [{ worker_id: 'wrk_1', label: 'Search Worker', status: 'running', task: 'Fetch AI news' }],
+    }
+    const call = makeHarness({ personaDir: dir, routines, localWorkers })
 
     const wId = await call('POST', '/whale/persona', {
       file: 'IDENTITY.md',
@@ -164,6 +168,10 @@ test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/
     assert.equal(sysRes.status, 200)
     assert.equal(sysRes.json.routines.length, 1)
     assert.equal(sysRes.json.routines[0].name, 'memory:capture')
+    assert.equal(sysRes.json.routines[0].lastStatus, 'ok')
+    assert.equal(sysRes.json.workers.length, 1)
+    assert.equal(sysRes.json.workers[0].id, 'wrk_1')
+    assert.equal(sysRes.json.workers[0].status, 'running')
     assert.ok(Array.isArray(sysRes.json.skills))
   } finally {
     rmSync(dir, { recursive: true, force: true })

@@ -407,7 +407,6 @@ export function createGoalService(options = {}) {
               id: sid,
               action: 'update',
               patch: { target: { kind: 'session', sessionId: nextSessionId } },
-              target: { kind: 'session', sessionId: nextSessionId },
             })
             rebound += 1
           } catch {
