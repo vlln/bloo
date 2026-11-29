@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, CircleAlert, ExternalLink, LoaderCircle, RefreshCw, Terminal } from 'lucide-react'
+import { Check, CircleAlert, Copy, ExternalLink, LoaderCircle, RefreshCw, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   bootStatus,
@@ -58,6 +58,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
   const [status, setStatus] = React.useState<BootStatus | null>(null)
   const [probeFailed, setProbeFailed] = React.useState(false)
   const [retrying, setRetrying] = React.useState(false)
+  const [copiedCmd, setCopiedCmd] = React.useState(false)
   const missedPolls = React.useRef(0)
   const mounted = React.useRef(true)
   const onReadyRef = React.useRef(onReady)
@@ -143,7 +144,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
   )
 
   return (
-    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+    <div data-tauri-drag-region="deep" className="relative h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <div className="flex-1 overflow-y-auto scroll-hover">
         <div className="min-h-full flex items-center justify-center px-6 py-10">
           <div className="w-full max-w-[380px] animate-fade-up">
@@ -199,9 +200,25 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                 <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
                   在终端中运行以下命令完成安装：
                 </p>
-                <code className="mt-2 block rounded-lg bg-[var(--bg-pill)] px-3 py-2 font-mono text-[12px] text-[var(--text-primary)] select-all">
-                  npm install -g @deepseek-ai/dsh
-                </code>
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-pill)] px-3 py-2">
+                  <code className="font-mono text-[12px] text-[var(--text-primary)] select-all truncate">
+                    npm install -g @deepseek-ai/dsh
+                  </code>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label="复制命令"
+                    title="复制命令"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText('npm install -g @deepseek-ai/dsh').then(() => {
+                        setCopiedCmd(true)
+                        window.setTimeout(() => setCopiedCmd(false), 1500)
+                      }).catch(() => {})
+                    }}
+                  >
+                    {copiedCmd ? <Check className="h-3.5 w-3.5 text-[var(--status-success)]" /> : <Copy className="h-3.5 w-3.5" />}
+                  </Button>
+                </div>
               </div>
             )}
 
