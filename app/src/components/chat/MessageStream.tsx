@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 
 export interface ChatMessage {
   id: string
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'system'
   text: string
   mentions?: MentionRef[]
   blocks?: OutboundBlock[]
@@ -44,14 +44,18 @@ function artifactLink(pathOrUrl: string) {
 export const GROUP_GAP_MS = 5 * 60 * 1000
 
 interface MessageGroup {
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'system'
   messages: ChatMessage[]
 }
 
-/** Split the stream into same-role runs; a gap over GROUP_GAP_MS starts a new run. */
+/** Split the stream into same-role runs; system notices always stand alone and break merges. */
 function groupMessages(messages: ChatMessage[]): MessageGroup[] {
   const groups: MessageGroup[] = []
   for (const msg of messages) {
+    if (msg.role === 'system') {
+      groups.push({ role: 'system', messages: [msg] })
+      continue
+    }
     const prev = groups[groups.length - 1]
     const prevMsg = prev?.messages[prev.messages.length - 1]
     const gap = prevMsg ? Math.abs(new Date(msg.at).getTime() - new Date(prevMsg.at).getTime()) : Infinity
@@ -611,7 +615,7 @@ export function MessageStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-5 pb-28"
+        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-5 pb-36"
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
           {messages.length === 0 ? (
@@ -645,7 +649,11 @@ export function MessageStream({
                     <span className="h-px flex-1 bg-[var(--accent-primary)]/35" />
                   </div>
                 )}
-                {group.role === 'user'
+                {group.role === 'system' ? (
+                  <p className="py-1 text-center text-[11px] text-[var(--text-muted)] select-none animate-fade-up">
+                    {group.messages[0]?.text}
+                  </p>
+                ) : group.role === 'user'
                   ? userGroup(group)
                   : assistantGroup(group)}
               </div>
@@ -669,7 +677,7 @@ export function MessageStream({
       </div>
 
       {(!atBottom || hasNewBelow) && messages.length > 0 && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 animate-fade-up">
+        <div className="absolute bottom-[104px] left-1/2 -translate-x-1/2 z-20 animate-fade-up">
           <Button
             size="sm"
             variant="secondary"

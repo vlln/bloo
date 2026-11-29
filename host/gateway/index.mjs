@@ -915,6 +915,17 @@ export function createGateway(options = {}) {
       }
 
       if ((kind === 'pet' || kind === 'poke') && hyperAgent && typeof hyperAgent.submitInput === 'function') {
+        const personaName = currentPresence.personaName || '鲸鱼娘'
+        const noticeText = kind === 'pet' ? `你摸了摸${personaName}` : `你戳了戳${personaName}`
+        emitEvent('inbound', {
+          record: {
+            id: `sys-pet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: 'system',
+            channelId: interaction.surfaceId || 'desktop:pet',
+            text: noticeText,
+            at: interaction.at,
+          },
+        })
         const summary = kind === 'pet'
           ? `[Event:body_interaction surface=pet kind=pet zone=${interaction.zone || 'head'} durationMs=${interaction.durationMs || 1500}]`
           : `[Event:body_interaction surface=pet kind=poke zone=${interaction.zone || 'body'} count=${interaction.count || 3}]`
@@ -1363,23 +1374,31 @@ export function createGateway(options = {}) {
                 if (upstream.ok) {
                   const data = await upstream.json()
                   const projected = (Array.isArray(data?.messages) ? data.messages : []).map((m, idx) => (
-                    m.role === 'user'
+                    m.role === 'system'
                       ? {
-                          kind: 'inbound',
-                          id: String(m.id || `hist-u-${idx}`),
-                          channelId: 'web',
+                          kind: 'system',
+                          id: String(m.id || `hist-s-${idx}`),
+                          channelId: 'desktop:pet',
                           text: String(m.text || ''),
                           at: m.at || new Date().toISOString(),
                         }
-                      : {
-                          kind: 'outbound',
-                          id: String(m.id || `hist-a-${idx}`),
-                          channelId: 'web',
-                          targetChannel: 'web',
-                          text: String(m.text || ''),
-                          at: m.at || new Date().toISOString(),
-                          proactive: Boolean(m.proactive),
-                        }
+                      : m.role === 'user'
+                        ? {
+                            kind: 'inbound',
+                            id: String(m.id || `hist-u-${idx}`),
+                            channelId: 'web',
+                            text: String(m.text || ''),
+                            at: m.at || new Date().toISOString(),
+                          }
+                        : {
+                            kind: 'outbound',
+                            id: String(m.id || `hist-a-${idx}`),
+                            channelId: 'web',
+                            targetChannel: 'web',
+                            text: String(m.text || ''),
+                            at: m.at || new Date().toISOString(),
+                            proactive: Boolean(m.proactive),
+                          }
                   ))
                   sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head' })
                   return

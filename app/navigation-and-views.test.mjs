@@ -146,3 +146,21 @@ test('MessageStream renders inline retry button on failed user bubble and SetupS
   assert.match(setup, /h-screen w-screen/)
   assert.match(setup, /正在准备鲸鱼娘/)
 })
+
+test('MessageStream renders centered system interaction notice and breaks assistant bubble merge', () => {
+  const html = renderToStaticMarkup(React.createElement(MessageStream, {
+    messages: [
+      { id: 'a1', role: 'assistant', text: '上一句', at: '2026-11-29T00:00:00Z' },
+      { id: 's1', role: 'system', text: '你戳了戳鲸鱼娘', at: '2026-11-29T00:00:05Z' },
+      { id: 'a2', role: 'assistant', text: '干嘛戳我', at: '2026-11-29T00:00:08Z' },
+    ],
+    connected: true,
+    busy: false,
+    personaName: '鲸鱼娘',
+    highlightedCardId: null,
+    onRetryConnect: () => {},
+    onCardAction: () => {},
+  }))
+  assert.match(html, /你戳了戳鲸鱼娘/)
+  assert.equal((html.match(/glass-surface rounded-\[16px\] rounded-bl-\[6px\]/g) || []).length, 2)
+})

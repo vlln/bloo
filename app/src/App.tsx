@@ -88,6 +88,7 @@ export function App() {
   const [gatewayStatus, setGatewayStatus] = React.useState<GatewayStatusSnapshot | null>(null)
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [sending, setSending] = React.useState(false)
+  const [awaitingReply, setAwaitingReply] = React.useState(false)
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
@@ -159,7 +160,14 @@ export function App() {
           for (const item of history.items || []) {
             if (seenIdsRef.current.has(item.id)) continue
             seenIdsRef.current.add(item.id)
-            if (item.kind === 'inbound') {
+            if ((item as { kind?: string }).kind === 'system') {
+              hydrated.push({
+                id: item.id,
+                role: 'system',
+                text: item.text,
+                at: item.at,
+              })
+            } else if (item.kind === 'inbound') {
               hydrated.push({
                 id: item.id,
                 role: 'user',
@@ -191,12 +199,22 @@ export function App() {
             }
           },
           onPresence: (next) => {
-            setPresence(next)
+            setPresence((prev) => {
+              if ((prev.busy || prev.running) && !next.busy && !next.running) {
+                setAwaitingReply(false)
+              }
+              return next
+            })
             if (typeof next.dnd === 'boolean') setDnd(next.dnd)
           },
           onInbound: (record) => {
             if (!record?.id || seenIdsRef.current.has(record.id)) return
             seenIdsRef.current.add(record.id)
+            if ((record as { kind?: string }).kind === 'system') {
+              setMessages((prev) => [...prev, { id: record.id, role: 'system', text: record.text, at: record.at }])
+              setAwaitingReply(true)
+              return
+            }
             setMessages((prev) => {
               if (prev.some((m) => m.id === record.id)) return prev
               const nowMs = Date.now()
@@ -222,6 +240,7 @@ export function App() {
             const msgId = record.id || `out-${record.seq}`
             if (seenIdsRef.current.has(msgId)) return
             seenIdsRef.current.add(msgId)
+            setAwaitingReply(false)
             const msg = outboundToChatMessage(record)
             setMessages((prev) => [...prev, msg])
             // Mark unread when user is in another L1 view or window is hidden/unfocused.
@@ -370,7 +389,9 @@ export function App() {
       } else {
         setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, sendState: undefined } : msg)))
       }
+      setAwaitingReply(true)
     } catch {
+      setAwaitingReply(false)
       setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, sendState: 'failed' } : msg)))
       pushToast('发送失败')
     } finally {
@@ -487,11 +508,21 @@ export function App() {
     return <SetupScreen onReady={() => setBooted(true)} />
   }
 
+  React.useEffect(() => {
+    if (!awaitingReply) return
+    const timer = window.setTimeout(() => setAwaitingReply(false), 30_000)
+    return () => window.clearTimeout(timer)
+  }, [awaitingReply])
+
+  const effectiveBusy = Boolean(presence.busy || presence.running || awaitingReply)
+
   const coreState: CoreAgentState = dnd
     ? 'dnd'
     : pendingCards.length > 0
       ? 'waiting_user'
-      : presence.coreState || (presence.busy ? 'working' : 'idle')
+      : effectiveBusy
+        ? 'working'
+        : presence.coreState || 'idle'
 
   const personaName = presence.personaName || '鲸鱼娘'
 
@@ -524,7 +555,7 @@ export function App() {
             <MessageStream
               messages={messages}
               connected={connected}
-              busy={presence.busy}
+              busy={effectiveBusy}
               personaName={personaName}
               highlightedCardId={highlightedCardId}
               sentTick={sentTick}
@@ -556,21 +587,19 @@ export function App() {
             />
           </main>
 
-          {/* L3 当前助手信息栏（宽窗内联可调宽，窄窗 <860px 自动退化为覆盖浮层） */}
+          {/* L3 当前助手信息栏（宽窗贴边齐平顶栏，窄窗 <860px 自动退化为覆盖浮层） */}
           {inspectorOpen && !narrowWindow && (
-            <div className="h-full shrink-0 flex py-2.5 pr-2.5" style={{ width: inspectorWidth }}>
+            <div className="relative h-full shrink-0 flex" style={{ width: inspectorWidth }}>
               <div
                 role="separator"
                 aria-orientation="vertical"
                 aria-label="调整右侧栏宽度"
                 onPointerDown={startInspectorResize}
                 className={cn(
-                  'w-2.5 shrink-0 cursor-col-resize flex items-center justify-center group',
-                  resizingInspector && 'bg-[var(--accent-soft)]/30',
+                  'absolute left-0 top-0 bottom-0 w-1.5 -translate-x-1/2 z-20 cursor-col-resize hover:bg-[var(--accent-soft)]/50 transition-colors',
+                  resizingInspector && 'bg-[var(--accent-primary)]/40',
                 )}
-              >
-                <span className="h-8 w-0.5 rounded-full bg-transparent group-hover:bg-[var(--border-subtle)] transition-colors" />
-              </div>
+              />
               <AgentInfoPanel
                 personaName={personaName}
                 connected={connected}

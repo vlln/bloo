@@ -505,15 +505,16 @@ export function startLife(ctx, config) {
   // stale idle event from before the prompt cannot end the wait early.
   const turnWaiters = new Map()
   const roomRunning = { value: false }
+  const isHeadSessionId = (sid) => Boolean(sid && (sid === room || sid === injectedHead?.currentSessionId || /^whale-head-/.test(sid)))
   // What the page shows under her name: the room's turn and the tool call it is waiting on.
   const doingNow = createDoingNow({ room })
   ctx.on('session/event', (session, event) => {
     const sid = session?.header?.id
-    doingNow.event(sid, event)
+    const isHead = isHeadSessionId(sid)
+    doingNow.event(isHead ? room : sid, event)
     localWorkers.onSessionEvent(session, event)
     if (sid && typeof event?.type === 'string') {
       const t = event.type
-      const isHead = sid === (injectedHead?.currentSessionId || room)
       const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
       if (t === 'turn/start' || t === 'turn/end') {
         debugBus.push({
@@ -1235,8 +1236,9 @@ export function startLife(ctx, config) {
       else if (payload.status === 'idle') for (const waiter of [...waiting]) if (waiter.sawRunning) waiter.finish('idle')
     }
     const id = header?.id
-    if (id === room) roomRunning.value = payload.status === 'running'
-    doingNow.status(id, payload.status)
+    const isHead = isHeadSessionId(id)
+    if (isHead) roomRunning.value = payload.status === 'running'
+    doingNow.status(isHead ? room : id, payload.status)
     const preset = presetOf(payload.agent)
     const hers = !!id && preset === c.roomPreset && (header?.delegationDepth ?? 0) === 0
     // A session can be created under her preset and switched to another mode:
@@ -1560,6 +1562,17 @@ export function startLife(ctx, config) {
           }
           if (event?.type === 'user/message') {
             const raw = messageText(event)
+            const bodyMatch = String(raw || '').match(/\[Event:body_interaction\b[^\]]*kind=(pet|poke)[^\]]*\]/)
+            if (bodyMatch) {
+              const name = c.personaName || '鲸鱼娘'
+              messages.push({
+                id: String(event?.data?.message?.id ?? `seq-${event?.seq ?? messages.length}`),
+                role: 'system',
+                text: bodyMatch[1] === 'pet' ? `你摸了摸${name}` : `你戳了戳${name}`,
+                at: new Date(Number(event?.time) || Date.now()).toISOString(),
+              })
+              continue
+            }
             if (event?.data?.source?.kind !== 'user') continue
             const said = cleanTalkText(raw)
             const images = messageImages(event)

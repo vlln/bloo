@@ -29,7 +29,7 @@ export function SectionPanel({
           {description}
         </p>
       )}
-      <div className="list-row-surface rounded-[14px] overflow-hidden divide-y divide-[var(--border-hairline)]">
+      <div className="glass-surface rounded-[14px] overflow-hidden divide-y divide-[var(--border-hairline)]">
         {children}
       </div>
     </section>

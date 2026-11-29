@@ -38,7 +38,6 @@ interface EditorState {
 }
 
 export function AgentInfoPanel({
-  personaName,
   connected,
   dnd,
   onToggleDnd,
@@ -149,17 +148,31 @@ export function AgentInfoPanel({
   const hotPreview = React.useMemo(() => {
     const raw = memory?.hot?.content?.trim()
     if (!raw) return ''
-    return raw.split('\n').filter((line) => line.trim() && !line.startsWith('# ')).slice(0, 4).join('\n')
+    return raw
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'))
+      .map((line) => line
+        .replace(/^[-*]\s+/, '')
+        .replace(/^\[(rule|fact|pref|preference)\]\s*/i, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/`/g, ''))
+      .filter(Boolean)
+      .slice(0, 4)
+      .join('\n')
   }, [memory?.hot?.content])
 
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
 
   return (
     <>
-      <aside className="flex-1 h-full glass-surface rounded-[var(--radius-window)] flex flex-col overflow-hidden">
-        <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
+      <aside className="flex-1 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]/80 backdrop-blur-xl flex flex-col overflow-hidden">
+        <div
+          data-tauri-drag-region="deep"
+          className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)]/60 flex items-center justify-between gap-2 select-none"
+        >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{personaName}</span>
+            <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">助手信息</span>
             <Badge tone={connected ? 'success' : 'neutral'}>{connected ? '在线' : '离线'}</Badge>
           </div>
           <div className="flex items-center gap-1">

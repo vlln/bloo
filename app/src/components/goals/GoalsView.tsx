@@ -265,7 +265,7 @@ export function GoalsView({
             <Target className="h-5 w-5" />
           </span>
           <div className="text-[14px] font-medium text-[var(--text-primary)]">暂无目标</div>
-          <p className="mt-1 text-[12px] text-[var(--text-secondary)] max-w-[280px] leading-relaxed">
+          <p className="mt-1 text-[12px] text-[var(--text-secondary)] max-w-[340px] text-balance leading-relaxed">
             在对话中交办长期事项，目标与定时会自动汇集到这里
           </p>
         </div>
