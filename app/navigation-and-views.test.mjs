@@ -10,6 +10,7 @@ let App
 let PrimaryNav
 let AgentInfoPanel
 let GoalsView
+let formatScheduleRrule
 let SettingsView
 let MessageStream
 let SetupScreen
@@ -19,7 +20,7 @@ before(async () => {
   ;({ App } = await vite.ssrLoadModule('/src/App.tsx'))
   ;({ PrimaryNav } = await vite.ssrLoadModule('/src/components/nav/PrimaryNav.tsx'))
   ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
-  ;({ GoalsView } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
+  ;({ GoalsView, formatScheduleRrule } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
   ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
   ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
@@ -216,4 +217,8 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
   assert.match(caps, /memory:capture/)
   assert.match(caps, /已装配 1 项技能/)
   assert.match(caps, /DSH 后台控制台/)
+  assert.equal(
+    formatScheduleRrule('DTSTART;TZID=America/Los_Angeles:20261130T080000\nRRULE:FREQ=DAILY'),
+    '每天 08:00',
+  )
 })

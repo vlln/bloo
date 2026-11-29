@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { SectionPanel } from '@/components/ui/section-panel'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
 
 interface GoalsViewProps {
@@ -34,6 +35,52 @@ interface GoalsViewProps {
 }
 
 type GoalFilter = 'active' | 'all'
+
+export function formatScheduleRrule(rrule?: string): string {
+  if (!rrule) return ''
+  const freqMatch = rrule.match(/FREQ=(DAILY|WEEKLY|MONTHLY|HOURLY|YEARLY)/i)
+  const intervalMatch = rrule.match(/INTERVAL=(\d+)/i)
+  const timeMatch = rrule.match(/DTSTART[^:]*:\d{8}T(\d{2})(\d{2})/)
+  const hhmm = timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : ''
+  const interval = intervalMatch ? Number(intervalMatch[1]) : 1
+  const freq = freqMatch?.[1]?.toUpperCase()
+  const unitLabel = freq === 'DAILY'
+    ? (interval > 1 ? `每 ${interval} 天` : '每天')
+    : freq === 'WEEKLY'
+      ? (interval > 1 ? `每 ${interval} 周` : '每周')
+      : freq === 'MONTHLY'
+        ? (interval > 1 ? `每 ${interval} 个月` : '每月')
+        : freq === 'HOURLY'
+          ? (interval > 1 ? `每 ${interval} 小时` : '每小时')
+          : freq === 'YEARLY'
+            ? '每年'
+            : ''
+  return [unitLabel, hhmm].filter(Boolean).join(' ')
+}
+
+function formatZhDateTime(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+function localizeTimelineText(raw: string): string {
+  const trimmed = raw.trim()
+  if (/^Goal created:\s*/i.test(trimmed)) {
+    return `已创建目标 · ${trimmed.replace(/^Goal created:\s*/i, '')}`
+  }
+  if (/^Goal completed\b/i.test(trimmed)) return '已完结目标'
+  if (/^Goal reopened\b/i.test(trimmed)) return '已重新打开目标'
+  return trimmed
+}
 
 function dayBucket(iso: string): 'today' | 'yesterday' | 'earlier' {
   const d = new Date(iso)
@@ -241,15 +288,17 @@ export function GoalsView({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <SegmentedControl
-            aria-label="目标筛选"
-            value={filter}
-            options={[
-              { value: 'active', label: '进行中' },
-              { value: 'all', label: '全部' },
-            ]}
-            onValueChange={(next) => setFilter(next as GoalFilter)}
-          />
+          {!viewingSchedules && (
+            <SegmentedControl
+              aria-label="目标筛选"
+              value={filter}
+              options={[
+                { value: 'active', label: '进行中' },
+                { value: 'all', label: '全部' },
+              ]}
+              onValueChange={(next) => setFilter(next as GoalFilter)}
+            />
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -372,33 +421,45 @@ export function GoalsView({
                   </div>
                 ) : (
                   <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                    {schedules.map((sch) => (
-                      <div key={`${sch.goal_id}-${sch.id}`} className="px-4 py-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                            <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                              {sch.name || sch.cron || sch.expr || sch.id}
-                            </span>
+                    {schedules.map((sch) => {
+                      const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
+                      const nextAt = formatZhDateTime(sch.nextRunAt || sch.next_run_at)
+                      const isActive = sch.active ?? sch.enabled ?? true
+                      return (
+                        <div key={`${sch.goal_id}-${sch.id}`} className="px-4 py-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                              <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                                {sch.title || sch.name || cycle || '定时触发'}
+                              </span>
+                              <Badge tone={isActive ? 'success' : 'neutral'}>
+                                {isActive ? '生效中' : '已暂停'}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                              {cycle && <span className="font-mono">{cycle}</span>}
+                              {cycle && <span>·</span>}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewingSchedules(false)
+                                  onSelectGoal(sch.goal_id)
+                                }}
+                                className="text-[var(--accent-primary)] hover:underline cursor-pointer"
+                              >
+                                所属目标：{sch.goal_title}
+                              </button>
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setViewingSchedules(false)
-                              onSelectGoal(sch.goal_id)
-                            }}
-                            className="text-[11px] text-[var(--accent-primary)] hover:underline cursor-pointer"
-                          >
-                            所属目标 · {sch.goal_title}
-                          </button>
+                          {nextAt && (
+                            <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+                              下次 {nextAt}
+                            </span>
+                          )}
                         </div>
-                        {(sch.nextRunAt || sch.next_run_at) && (
-                          <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-                            {new Date(sch.nextRunAt || sch.next_run_at || '').toLocaleString()}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -438,12 +499,45 @@ export function GoalsView({
                   </Button>
                 </div>
 
-                {/* 2. 当前现状（标准分组） */}
+                {/* 2. 当前现状（标准分组，Markdown 渲染） */}
                 {detail.current_state && (
                   <SectionPanel title="当前现状">
-                    <p className="p-4 text-[14px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-                      {detail.current_state}
-                    </p>
+                    <div className="p-4 text-[14px] leading-relaxed text-[var(--text-primary)]">
+                      <MarkdownText text={detail.current_state} />
+                    </div>
+                  </SectionPanel>
+                )}
+
+                {/* 2b. 子目标（有子项时显示真实完成比与跳转列表） */}
+                {detail.children && detail.children.length > 0 && (
+                  <SectionPanel
+                    title={`子目标（${detail.children.filter((c) => c.status === 'done').length}/${detail.children.length}）`}
+                  >
+                    {detail.children.map((child) => (
+                      <button
+                        key={child.goal_id}
+                        type="button"
+                        onClick={() => onSelectGoal(child.goal_id)}
+                        className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'h-1.5 w-1.5 rounded-full shrink-0',
+                              child.status === 'done' ? 'bg-[var(--status-success)]' : 'bg-[var(--accent-primary)]',
+                            )}
+                          />
+                          <span className={cn(
+                            'text-[13px] truncate',
+                            child.status === 'done' ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
+                          )}>
+                            {child.title || child.slug}
+                          </span>
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                      </button>
+                    ))}
                   </SectionPanel>
                 )}
 
@@ -468,37 +562,47 @@ export function GoalsView({
                   </SectionPanel>
                 )}
 
-                {/* 3b. 定时触发（独立分组） */}
+                {/* 3b. 定时触发（独立分组，显示人话标题与周期，绝不露 UUID） */}
                 {detail.schedules && detail.schedules.length > 0 && (
                   <SectionPanel title="定时触发">
-                    {detail.schedules.map((sch) => (
-                      <div key={sch.id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-[13px]">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                          <span className="text-[var(--text-primary)] truncate">
-                            {sch.name || sch.cron || sch.expr || sch.id}
-                          </span>
+                    {detail.schedules.map((sch) => {
+                      const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
+                      const nextAt = formatZhDateTime(sch.nextRunAt || sch.next_run_at)
+                      const isActive = sch.active ?? sch.enabled ?? true
+                      return (
+                        <div key={sch.id} className="px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                                {sch.title || sch.name || cycle || '定时触发'}
+                              </div>
+                              {(cycle || nextAt) && (
+                                <div className="text-[11px] font-mono text-[var(--text-secondary)]">
+                                  {[cycle, nextAt ? `下次 ${nextAt}` : ''].filter(Boolean).join(' · ')}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <Badge tone={isActive ? 'success' : 'neutral'}>
+                            {isActive ? '生效中' : '已暂停'}
+                          </Badge>
                         </div>
-                        {(sch.nextRunAt || sch.next_run_at) && (
-                          <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-                            {new Date(sch.nextRunAt || sch.next_run_at || '').toLocaleString()}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      )
+                    })}
                   </SectionPanel>
                 )}
 
-                {/* 4. 推进时间线（标准分组） */}
+                {/* 4. 推进时间线（标准分组，中文时间与自然文案） */}
                 <SectionPanel title="推进时间线">
                   {detail.timeline && detail.timeline.length > 0 ? (
                     [...detail.timeline].reverse().map((item, idx) => (
                       <div key={`${item.at}-${idx}`} className="px-4 py-3 space-y-1">
                         <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                          {item.at ? new Date(item.at).toLocaleString() : ''}
+                          {formatZhDateTime(item.at)}
                         </div>
                         <div className="text-[13px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-                          {item.entry || item.note || item.text || item.current_state || item.state || '—'}
+                          {localizeTimelineText(item.entry || item.note || item.text || item.current_state || item.state || '—')}
                         </div>
                       </div>
                     ))

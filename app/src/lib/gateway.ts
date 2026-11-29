@@ -1009,16 +1009,22 @@ export interface GoalTimelineEntry {
 
 export interface GoalScheduleItem {
   id: string
+  title?: string
   name?: string
+  rrule?: string
   cron?: string
   expr?: string
+  active?: boolean
   enabled?: boolean
-  nextRunAt?: string
-  next_run_at?: string
+  nextRunAt?: string | null
+  next_run_at?: string | null
+  updatedAt?: string
 }
 
 export interface GoalDetail extends GoalItem {
+  description?: string
   timeline?: GoalTimelineEntry[]
+  entries?: GoalTimelineEntry[]
   schedules?: GoalScheduleItem[]
   children?: GoalItem[]
 }
