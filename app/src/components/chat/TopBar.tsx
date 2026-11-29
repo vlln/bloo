@@ -1,4 +1,5 @@
 import { PanelRight } from 'lucide-react'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import type { CoreAgentState } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
 import { Button } from '@/components/ui/button'
@@ -47,7 +48,6 @@ export function TopBar({
 }: TopBarProps) {
   const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
   const tooltip = doing?.text || status?.label || personaName
-  const initial = (personaName || '鲸').trim().slice(0, 1)
 
   const handleIdentityClick = () => {
     if (coreState === 'waiting_user' && pendingCount > 0) {
@@ -72,9 +72,9 @@ export function TopBar({
       >
         <span
           aria-hidden="true"
-          className="h-7 w-7 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)] flex items-center justify-center text-[12px] font-semibold shrink-0"
+          className="h-7 w-7 rounded-full bg-[var(--accent-soft)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0"
         >
-          {initial}
+          <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
         </span>
         <span className="flex flex-col items-start leading-tight min-w-0">
           <span className="text-[13px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">

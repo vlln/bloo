@@ -1,4 +1,5 @@
 import * as React from 'react'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { BellOff, BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, RefreshCw, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
@@ -264,7 +265,6 @@ export function AgentInfoPanel({
   }, [memory?.hot?.content])
 
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
-  const initial = (personaName || '鲸').trim().slice(0, 1)
 
   return (
     <>
@@ -306,9 +306,9 @@ export function AgentInfoPanel({
             <div className="flex items-center gap-3 min-w-0">
               <span
                 aria-hidden="true"
-                className="h-10 w-10 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)] flex items-center justify-center text-[14px] font-semibold shrink-0"
+                className="h-10 w-10 rounded-full bg-[var(--accent-soft)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0"
               >
-                {initial}
+                <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
               </span>
               <div className="min-w-0">
                 <div className="text-[14px] font-semibold text-[var(--text-primary)] truncate">{personaName}</div>

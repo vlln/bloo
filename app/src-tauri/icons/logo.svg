@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <!-- Porcelain Glass squircle background -->
+    <linearGradient id="bg" x1="160" y1="100" x2="864" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAFCFF"/>
+      <stop offset="55%" stop-color="#ECF3FD"/>
+      <stop offset="100%" stop-color="#D6E5FA"/>
+    </linearGradient>
+    <linearGradient id="bgSheen" x1="512" y1="100" x2="512" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Whale body sapphire gradient -->
+    <linearGradient id="whaleBody" x1="250" y1="260" x2="790" y2="740" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A4EC2"/>
+      <stop offset="58%" stop-color="#2567E8"/>
+      <stop offset="100%" stop-color="#3B8BFF"/>
+    </linearGradient>
+
+    <!-- Whale lighter belly sweep -->
+    <linearGradient id="whaleBelly" x1="260" y1="540" x2="660" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4B98FF"/>
+      <stop offset="100%" stop-color="#76B6FF"/>
+    </linearGradient>
+
+    <!-- Ahoge gradient -->
+    <linearGradient id="ahogeGrad" x1="380" y1="190" x2="520" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D78F6"/>
+      <stop offset="100%" stop-color="#194BB8"/>
+    </linearGradient>
+
+    <!-- Light-blue bow gradient -->
+    <linearGradient id="bowGrad" x1="420" y1="535" x2="585" y2="665" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CBEAFF"/>
+      <stop offset="100%" stop-color="#8ECAFF"/>
+    </linearGradient>
+
+    <!-- Soft Dock squircle shadow -->
+    <filter id="cardShadow" x="50" y="60" width="924" height="934" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#132D63" flood-opacity="0.16"/>
+    </filter>
+
+    <!-- Soft emblem shadow -->
+    <filter id="whaleShadow" x="150" y="160" width="740" height="700" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#123A8A" flood-opacity="0.18"/>
+    </filter>
+
+    <clipPath id="whaleClip">
+      <path d="M 218 525
+               C 192 418, 256 324, 376 318
+               C 492 312, 558 408, 616 456
+               C 666 498, 708 468, 718 418
+               C 680 398, 646 356, 650 314
+               C 694 334, 730 356, 748 386
+               C 778 344, 822 322, 868 318
+               C 864 368, 830 416, 780 434
+               C 770 550, 680 676, 514 686
+               C 350 696, 240 622, 218 525 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Apple HIG macOS Squircle (824x824 centered in 1024x1024) -->
+  <g filter="url(#cardShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bgSheen)"/>
+    <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3"/>
+  </g>
+
+  <!-- Upturned ("往上翘") tsundere-cute minimalist whale emblem -->
+  <g filter="url(#whaleShadow)" transform="translate(0, 14) rotate(-8 512 512)">
+    <!-- Curved ahoge (呆毛) sprouting jauntily from crown -->
+    <path d="M 386 334
+             C 342 260, 384 186, 466 196
+             C 518 202, 548 236, 544 268
+             C 522 238, 488 228, 452 236
+             C 408 246, 396 286, 412 332 Z"
+          fill="url(#ahogeGrad)"/>
+
+    <!-- Main upturned whale body + briskly lifted forked tail -->
+    <path d="M 218 525
+             C 192 418, 256 324, 376 318
+             C 492 312, 558 408, 616 456
+             C 666 498, 708 468, 718 418
+             C 680 398, 646 356, 650 314
+             C 694 334, 730 356, 748 386
+             C 778 344, 822 322, 868 318
+             C 864 368, 830 416, 780 434
+             C 770 550, 680 676, 514 686
+             C 350 696, 240 622, 218 525 Z"
+          fill="url(#whaleBody)"/>
+
+    <!-- Lighter upturned belly curve (adds "往上翘" smiling-proud lift) -->
+    <path d="M 212 536
+             C 298 552, 394 614, 520 612
+             C 644 610, 728 546, 774 468
+             L 786 696 L 210 696 Z"
+          fill="url(#whaleBelly)" clip-path="url(#whaleClip)"/>
+
+    <!-- Crisp porcelain-glass top highlight -->
+    <path d="M 272 396
+             C 302 348, 366 332, 434 344
+             C 386 354, 330 374, 294 410 Z"
+          fill="#FFFFFF" fill-opacity="0.24"/>
+
+    <!-- Cheeky upturned wink / tsundere crescent eye -->
+    <path d="M 326 488
+             C 340 462, 376 458, 398 474
+             C 374 472, 354 478, 344 494
+             C 336 496, 329 494, 326 488 Z"
+          fill="#FFFFFF"/>
+
+    <!-- Side fin tucked beneath bow -->
+    <path d="M 488 574
+             C 534 590, 578 640, 594 700
+             C 542 698, 492 666, 466 618 Z"
+          fill="#1646B5"/>
+
+    <!-- Minimalist light-blue geometric bow -->
+    <g transform="translate(490, 588) rotate(-22)">
+      <path d="M -8 0 L -74 -36 C -84 -42, -92 -34, -90 -22 L -84 22 C -82 34, -72 40, -62 34 L -8 6 Z"
+            fill="url(#bowGrad)"/>
+      <path d="M 8 0 L 74 -36 C 84 -42, 92 -34, 90 -22 L 84 22 C 82 34, 72 40, 62 34 L 8 6 Z"
+            fill="url(#bowGrad)"/>
+      <circle cx="0" cy="2" r="19" fill="#E3F4FF"/>
+      <circle cx="0" cy="2" r="15" fill="#9ED4FF"/>
+    </g>
+  </g>
+</svg>

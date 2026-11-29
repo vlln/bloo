@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <mask id="cutouts">
+      <rect width="1024" height="1024" fill="white"/>
+      <!-- Negative-space upturned wink eye -->
+      <path d="M 320 490
+               C 336 456, 380 452, 404 472
+               C 376 470, 354 478, 342 498
+               C 332 500, 324 497, 320 490 Z"
+            fill="black"/>
+      <!-- Subtle bow knot cutout -->
+      <circle cx="490" cy="588" r="24" fill="black"/>
+    </mask>
+  </defs>
+  <g transform="translate(0, 36) scale(1.16) translate(-72, -72) rotate(-8 512 512)" mask="url(#cutouts)">
+    <!-- Ahoge -->
+    <path d="M 384 336
+             C 336 254, 382 178, 470 190
+             C 526 198, 556 234, 550 270
+             C 526 238, 490 228, 452 238
+             C 408 248, 396 288, 412 334 Z"
+          fill="#000000"/>
+    <!-- Upturned whale body + forked tail -->
+    <path d="M 218 525
+             C 192 418, 256 324, 376 318
+             C 492 312, 558 408, 616 456
+             C 666 498, 708 468, 718 418
+             C 680 398, 646 356, 650 314
+             C 694 334, 730 356, 748 386
+             C 778 344, 822 322, 868 318
+             C 864 368, 830 416, 780 434
+             C 770 550, 680 676, 514 686
+             C 350 696, 240 622, 218 525 Z"
+          fill="#000000"/>
+    <!-- Side fin -->
+    <path d="M 488 574
+             C 534 590, 578 640, 594 700
+             C 542 698, 492 666, 466 618 Z"
+          fill="#000000"/>
+  </g>
+</svg>
