@@ -1,0 +1,129 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createMemoryCqrsService } from 'whale-girl-bot/plugins/memory'
+import { createGoalService } from 'whale-girl-bot/plugins/goal'
+import { handleWorkHttp } from 'whale-girl-bot/lib/work-http'
+
+function makeHarness(deps) {
+  return async (method, pathAndQuery, body) => {
+    const url = new URL(`http://127.0.0.1${pathAndQuery}`)
+    let status = 0
+    let raw = ''
+    const res = {
+      writeHead(code) { status = code },
+      end(chunk) { raw += String(chunk ?? '') },
+    }
+    const req = { method }
+    const handled = await handleWorkHttp(req, res, url, {
+      ...deps,
+      readBody: async () => body,
+    })
+    assert.equal(handled, true, `expected ${method} ${pathAndQuery} to be handled`)
+    return { status, json: JSON.parse(raw) }
+  }
+}
+
+test('M2 /whale/memory/cqrs/file reads and atomically writes MEMORY.md, notes, and topics while blocking path traversal', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-mem-'))
+  try {
+    const memoryCqrs = createMemoryCqrsService({ rootDir: join(dir, 'memory') })
+    const call = makeHarness({ memoryCqrs })
+
+    // Read initial MEMORY.md
+    const initial = await call('GET', '/whale/memory/cqrs/file?path=MEMORY.md')
+    assert.equal(initial.status, 200)
+    assert.equal(initial.json.ok, true)
+    assert.equal(initial.json.path, 'MEMORY.md')
+
+    // Write MEMORY.md and read back
+    const savedHot = await call('POST', '/whale/memory/cqrs/file', {
+      path: 'MEMORY.md',
+      content: '# MEMORY\n\n- [rule] keep it concise\n',
+    })
+    assert.equal(savedHot.status, 200)
+    assert.match(savedHot.json.content, /keep it concise/)
+
+    // Write & read a note and a topic
+    const savedNote = await call('POST', '/whale/memory/cqrs/file', {
+      path: 'notes/2026-11-29.md',
+      content: '# 2026-11-29\n\n- finished left-to-right tree UI\n',
+    })
+    assert.equal(savedNote.status, 200)
+    const readNote = await call('GET', '/whale/memory/cqrs/file?path=notes%2F2026-11-29.md')
+    assert.equal(readNote.status, 200)
+    assert.match(readNote.json.content, /left-to-right tree UI/)
+
+    const savedTopic = await call('POST', '/whale/memory/cqrs/file', {
+      path: 'topics/frontend.md',
+      content: '# Frontend\n',
+    })
+    assert.equal(savedTopic.status, 200)
+
+    // Snapshot lists them
+    const snap = await call('GET', '/whale/memory/cqrs')
+    assert.equal(snap.status, 200)
+    assert.ok(snap.json.notes.some((n) => n.name === '2026-11-29.md'))
+    assert.ok(snap.json.topics.some((t) => t.name === 'frontend.md'))
+
+    // Path traversal & invalid paths must be rejected with 400
+    for (const bad of ['../secret.md', 'notes/../../etc/passwd', 'notes/foo.txt', '/etc/passwd', '']) {
+      const rGet = await call('GET', `/whale/memory/cqrs/file?path=${encodeURIComponent(bad)}`)
+      assert.equal(rGet.status, 400, `GET should reject ${bad}`)
+      const rPost = await call('POST', '/whale/memory/cqrs/file', { path: bad, content: 'x' })
+      assert.equal(rPost.status, 400, `POST should reject ${bad}`)
+    }
+
+    // Missing file returns 404
+    const missing = await call('GET', '/whale/memory/cqrs/file?path=notes%2Fmissing.md')
+    assert.equal(missing.status, 404)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('M2 /whale/goals, /whale/goals/detail, and /whale/goals/status read detail and toggle active/done', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-goals-'))
+  try {
+    const goals = createGoalService({ storePath: join(dir, 'goals.json') })
+    const created = await goals.create({
+      title: 'Frontend M2 Refactor',
+      description: 'Migrate frontend to left-to-right tree architecture',
+      current_state: 'Docs locked and coding started',
+      paths: ['/tmp/demo'],
+    })
+    await goals.update({ goal_id: created.goal_id, entry: 'Implemented L1/L2/L3 layout' })
+
+    const call = makeHarness({ goals })
+
+    const listRes = await call('GET', '/whale/goals?status=all')
+    assert.equal(listRes.status, 200)
+    assert.equal(listRes.json.goals.length, 1)
+    assert.equal(listRes.json.goals[0].goal_id, created.goal_id)
+
+    const detailRes = await call('GET', `/whale/goals/detail?id=${encodeURIComponent(created.goal_id)}`)
+    assert.equal(detailRes.status, 200)
+    assert.equal(detailRes.json.goal.title, 'Frontend M2 Refactor')
+    assert.ok(Array.isArray(detailRes.json.goal.timeline))
+    assert.ok(detailRes.json.goal.timeline.length >= 1)
+
+    // Toggle active -> done -> active
+    const doneRes = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'done' })
+    assert.equal(doneRes.status, 200)
+    assert.equal(doneRes.json.goal.status, 'done')
+
+    const activeRes = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'active' })
+    assert.equal(activeRes.status, 200)
+    assert.equal(activeRes.json.goal.status, 'active')
+
+    // Error handling
+    const badStatus = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'invalid' })
+    assert.equal(badStatus.status, 400)
+    const missingDetail = await call('GET', '/whale/goals/detail?id=goal-does-not-exist')
+    assert.equal(missingDetail.status, 404)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -90,7 +90,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
       if (!target || typeof input?.content !== 'string') return reply(400, { ok: false, error: 'Invalid memory file write' })
       if (target.rel === 'MEMORY.md') {
         const saved = memoryCqrs.writeHotCache(input.content)
-        return reply(200, { ok: true, path: target.rel, content: saved.content, lines: saved.lines, hash: saved.hash })
+        return reply(200, { ok: true, path: target.rel, content: saved?.content ?? input.content, lines: saved.lines, hash: saved.hash })
       }
       mkdirSync(dirname(target.abs), { recursive: true })
       const tmp = `${target.abs}.tmp.${process.pid}.${Date.now()}`
@@ -113,9 +113,14 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
       if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
       const goalId = String(url.searchParams.get('id') || '').trim()
       if (!goalId) return reply(400, { ok: false, error: 'Missing goal id' })
-      const detail = await goals.get({ goal_id: goalId })
-      if (!detail) return reply(404, { ok: false, error: 'Goal not found' })
-      return reply(200, { ok: true, goal: detail })
+      try {
+        const detail = await goals.get({ goal_id: goalId })
+        if (!detail) return reply(404, { ok: false, error: 'Goal not found' })
+        return reply(200, { ok: true, goal: { ...detail, timeline: detail.entries ?? detail.timeline ?? [] } })
+      } catch (err) {
+        if (/not found/i.test(err?.message || '')) return reply(404, { ok: false, error: err.message })
+        throw err
+      }
     }
     if (goalStatusPath) {
       if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })

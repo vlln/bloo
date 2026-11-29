@@ -10,6 +10,7 @@ let AgentInfoPanel
 let GoalsView
 let SettingsView
 let MessageStream
+let SetupScreen
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true } })
@@ -18,6 +19,7 @@ before(async () => {
   ;({ GoalsView } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
   ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
+  ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
 })
 
 after(async () => { await vite?.close() })
@@ -123,4 +125,24 @@ test('MessageStream renders unread divider and minimal breathing bubble when bus
   }))
   assert.match(html, /(以下为新消息|New messages)/)
   assert.match(html, /animate-breathe/)
+})
+
+test('MessageStream renders inline retry button on failed user bubble and SetupScreen fills full viewport', () => {
+  const failed = renderToStaticMarkup(React.createElement(MessageStream, {
+    messages: [
+      { id: 'u1', role: 'user', text: 'hello', at: '2026-11-29T00:00:00Z', sendState: 'failed' },
+    ],
+    connected: true,
+    busy: false,
+    personaName: '鲸鱼娘',
+    highlightedCardId: null,
+    onRetrySend: () => {},
+    onRetryConnect: () => {},
+    onCardAction: () => {},
+  }))
+  assert.match(failed, /text-\[var\(--status-danger\)\]/)
+
+  const setup = renderToStaticMarkup(React.createElement(SetupScreen, {}))
+  assert.match(setup, /h-screen w-screen/)
+  assert.match(setup, /正在准备鲸鱼娘/)
 })
