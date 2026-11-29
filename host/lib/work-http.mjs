@@ -88,9 +88,10 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
         const identity = readPersonaFile('IDENTITY.md')
         const soul = readPersonaFile('SOUL.md')
         const summary = identity
+          .replace(/^---\n[\s\S]*?\n---\n?/, '')
           .split('\n')
           .map((l) => l.trim())
-          .find((l) => l && !l.startsWith('#') && !l.startsWith('>'))
+          .find((l) => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*_]{3,}$/.test(l))
           ?.replace(/^[-*]\s+/, '') || ''
         return reply(200, { ok: true, identity, soul, summary })
       }
