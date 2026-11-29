@@ -1,18 +1,29 @@
 import * as React from 'react'
-import { BellOff, BookOpen, Cpu, FileText, Pencil, RefreshCw, Save, X } from 'lucide-react'
+import { BellOff, BookOpen, Cpu, FileText, Image as ImageIcon, Pencil, RefreshCw, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
+  fetchPersonaFiles,
   saveMemoryCqrsFile,
+  savePersonaFile,
   type GatewayStatusSnapshot,
   type MemoryCqrsSnapshot,
+  type PersonaFilesSnapshot,
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
+
+export interface RecentArtifactItem {
+  id: string
+  name: string
+  pathOrUrl: string
+  kind: 'file' | 'image'
+}
 
 interface AgentInfoPanelProps {
   personaName: string
@@ -21,12 +32,16 @@ interface AgentInfoPanelProps {
   onToggleDnd: () => void
   onClose: () => void
   workers: GatewayStatusSnapshot['workers']
+  recentFiles?: RecentArtifactItem[]
+  onOpenFile?: (pathOrUrl: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
 }
 
-interface EditorState {
+interface DocEditorState {
+  mode: 'memory' | 'persona'
   path: string
+  personaTab?: 'IDENTITY.md' | 'SOUL.md'
   title: string
   original: string
   draft: string
@@ -38,19 +53,23 @@ interface EditorState {
 }
 
 export function AgentInfoPanel({
+  personaName,
   connected,
   dnd,
   onToggleDnd,
   onClose,
   workers,
+  recentFiles = [],
+  onOpenFile,
   refreshTick = 0,
   onToast,
 }: AgentInfoPanelProps) {
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
+  const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
   const [memLoading, setMemLoading] = React.useState(false)
   const [memError, setMemError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
-  const [editor, setEditor] = React.useState<EditorState | null>(null)
+  const [editor, setEditor] = React.useState<DocEditorState | null>(null)
 
   const runningWorkers = React.useMemo(
     () => (workers ?? []).filter((w) => w.status === 'busy' || w.status === 'running'),
@@ -61,24 +80,29 @@ export function AgentInfoPanel({
     if (!connected) return
     const controller = new AbortController()
     setMemLoading(true)
-    void fetchMemoryCqrs(controller.signal)
-      .then((snap) => {
-        if (controller.signal.aborted) return
-        setMemory(snap)
-        setMemError(null)
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return
-        setMemError(err instanceof Error ? err.message : '记忆暂不可用')
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setMemLoading(false)
-      })
+    void Promise.all([
+      fetchMemoryCqrs(controller.signal).then((snap) => {
+        if (!controller.signal.aborted) {
+          setMemory(snap)
+          setMemError(null)
+        }
+      }).catch((err) => {
+        if (!controller.signal.aborted) setMemError(err instanceof Error ? err.message : '记忆暂不可用')
+      }),
+      fetchPersonaFiles(controller.signal).then((snap) => {
+        if (!controller.signal.aborted) setPersona(snap)
+      }).catch(() => {
+        // Persona snapshot is best-effort.
+      }),
+    ]).finally(() => {
+      if (!controller.signal.aborted) setMemLoading(false)
+    })
     return () => controller.abort()
   }, [connected, refreshTick, reloadTick])
 
   const openMemoryDoc = async (relPath: string, title: string, startEditing = false) => {
     setEditor({
+      mode: 'memory',
       path: relPath,
       title,
       original: '',
@@ -91,26 +115,101 @@ export function AgentInfoPanel({
     })
     try {
       const res = await fetchMemoryCqrsFile(relPath)
-      setEditor((cur) => (cur && cur.path === relPath
+      setEditor((cur) => (cur && cur.mode === 'memory' && cur.path === relPath
         ? { ...cur, original: res.content, draft: res.content, loading: false, error: null }
         : cur))
     } catch (err) {
-      setEditor((cur) => (cur && cur.path === relPath
+      setEditor((cur) => (cur && cur.mode === 'memory' && cur.path === relPath
         ? { ...cur, loading: false, error: err instanceof Error ? err.message : '读取失败' }
         : cur))
     }
+  }
+
+  const openPersonaDoc = async (tab: 'IDENTITY.md' | 'SOUL.md' = 'IDENTITY.md') => {
+    const existing = persona
+    if (existing) {
+      const text = tab === 'IDENTITY.md' ? existing.identity : existing.soul
+      setEditor({
+        mode: 'persona',
+        path: tab,
+        personaTab: tab,
+        title: `人设 · ${tab}`,
+        original: text,
+        draft: text,
+        editing: false,
+        loading: false,
+        saving: false,
+        error: null,
+        confirmDiscard: false,
+      })
+      return
+    }
+    setEditor({
+      mode: 'persona',
+      path: tab,
+      personaTab: tab,
+      title: `人设 · ${tab}`,
+      original: '',
+      draft: '',
+      editing: false,
+      loading: true,
+      saving: false,
+      error: null,
+      confirmDiscard: false,
+    })
+    try {
+      const snap = await fetchPersonaFiles()
+      setPersona(snap)
+      const text = tab === 'IDENTITY.md' ? snap.identity : snap.soul
+      setEditor((cur) => (cur && cur.mode === 'persona'
+        ? { ...cur, original: text, draft: text, loading: false, error: null }
+        : cur))
+    } catch (err) {
+      setEditor((cur) => (cur && cur.mode === 'persona'
+        ? { ...cur, loading: false, error: err instanceof Error ? err.message : '读取人设失败' }
+        : cur))
+    }
+  }
+
+  const switchPersonaTab = (nextTab: 'IDENTITY.md' | 'SOUL.md') => {
+    if (!editor || editor.mode !== 'persona' || editor.personaTab === nextTab) return
+    const text = nextTab === 'IDENTITY.md' ? (persona?.identity ?? '') : (persona?.soul ?? '')
+    setEditor({
+      ...editor,
+      path: nextTab,
+      personaTab: nextTab,
+      title: `人设 · ${nextTab}`,
+      original: text,
+      draft: text,
+      editing: false,
+      confirmDiscard: false,
+      error: null,
+    })
   }
 
   const handleSaveEditor = React.useCallback(async () => {
     if (!editor || editor.saving) return
     setEditor((cur) => (cur ? { ...cur, saving: true, error: null } : cur))
     try {
-      const saved = await saveMemoryCqrsFile(editor.path, editor.draft)
-      setEditor((cur) => (cur
-        ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
-        : cur))
-      setReloadTick((t) => t + 1)
-      onToast?.('已保存记忆')
+      if (editor.mode === 'persona') {
+        const targetFile = editor.personaTab || 'IDENTITY.md'
+        const saved = await savePersonaFile(targetFile, editor.draft)
+        setPersona((prev) => prev
+          ? { ...prev, ...(targetFile === 'IDENTITY.md' ? { identity: saved.content } : { soul: saved.content }) }
+          : prev)
+        setEditor((cur) => (cur
+          ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
+          : cur))
+        setReloadTick((t) => t + 1)
+        onToast?.('已保存人设')
+      } else {
+        const saved = await saveMemoryCqrsFile(editor.path, editor.draft)
+        setEditor((cur) => (cur
+          ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
+          : cur))
+        setReloadTick((t) => t + 1)
+        onToast?.('已保存记忆')
+      }
     } catch (err) {
       setEditor((cur) => (cur
         ? { ...cur, saving: false, error: err instanceof Error ? err.message : '保存失败' }
@@ -163,6 +262,7 @@ export function AgentInfoPanel({
   }, [memory?.hot?.content])
 
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
+  const initial = (personaName || '鲸').trim().slice(0, 1)
 
   return (
     <>
@@ -199,23 +299,46 @@ export function AgentInfoPanel({
             />
           )}
 
-          {/* 勿扰快捷行 */}
-          <div className="list-row-surface rounded-[14px] px-4 py-2.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <BellOff className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium text-[var(--text-primary)]">勿扰模式</div>
-                <div className="text-[11px] text-[var(--text-secondary)] truncate">暂停主动提醒与桌宠气泡</div>
+          {/* 1. 身份与人设 + 勿扰 */}
+          <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className="h-8 w-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)] flex items-center justify-center text-[13px] font-semibold shrink-0"
+                >
+                  {initial}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{personaName}</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                    {persona?.summary || '常驻个人助手'}
+                  </div>
+                </div>
               </div>
+              <Button size="sm" variant="secondary" onClick={() => void openPersonaDoc('IDENTITY.md')}>
+                <Sparkles className="h-3.5 w-3.5" />
+                人设
+              </Button>
             </div>
-            <Switch checked={dnd} aria-label="勿扰模式" onCheckedChange={onToggleDnd} />
+
+            <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <BellOff className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-[var(--text-primary)]">勿扰模式</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] truncate">暂停主动提醒与桌宠气泡</div>
+                </div>
+              </div>
+              <Switch checked={dnd} aria-label="勿扰模式" onCheckedChange={onToggleDnd} />
+            </div>
           </div>
 
-          {/* 实时执行区：仅存在运行中 Worker 时渲染 */}
+          {/* 2. 实时执行区：仅存在运行中 Worker 时渲染 */}
           {runningWorkers.length > 0 && (
             <section className="space-y-2">
               <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">正在执行</h2>
-              <div className="list-row-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
+              <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
                 {runningWorkers.map((worker) => (
                   <div key={worker.id} className="px-4 py-3 flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2 min-w-0">
@@ -238,7 +361,7 @@ export function AgentInfoPanel({
             </section>
           )}
 
-          {/* 记忆区 */}
+          {/* 3. 记忆区 */}
           <section className="space-y-2">
             <div className="px-1 flex items-center justify-between">
               <h2 className="text-[11px] font-medium text-[var(--text-secondary)]">记忆</h2>
@@ -249,7 +372,7 @@ export function AgentInfoPanel({
               )}
             </div>
 
-            <div className="list-row-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
+            <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
               <div className="p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
@@ -319,10 +442,33 @@ export function AgentInfoPanel({
               )}
             </div>
           </section>
+
+          {/* 4. 近期文件与产物（按需出现） */}
+          {recentFiles.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">近期文件</h2>
+              <div className="glass-surface rounded-[14px] px-4 py-2.5 space-y-1 overflow-hidden">
+                {recentFiles.slice(0, 5).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onOpenFile?.(item.pathOrUrl)}
+                    title={item.pathOrUrl}
+                    className="w-full flex items-center gap-2 py-1.5 px-2 -mx-2 rounded-[9px] text-left hover:bg-[var(--bg-pill)] transition-colors cursor-pointer"
+                  >
+                    {item.kind === 'image'
+                      ? <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                      : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
+                    <span className="text-[12px] text-[var(--text-primary)] truncate">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </aside>
 
-      {/* 居中 680px 记忆阅读 / 编辑浮层 */}
+      {/* 居中 680px 记忆 / 人设阅读与编辑浮层 */}
       {editor && (
         <div
           role="dialog"
@@ -337,10 +483,23 @@ export function AgentInfoPanel({
           >
             <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
-                <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                {editor.mode === 'persona'
+                  ? <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                  : <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />}
                 <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
-                  {editor.title}
+                  {editor.mode === 'persona' ? '助手人设' : editor.title}
                 </span>
+                {editor.mode === 'persona' && editor.personaTab && (
+                  <SegmentedControl
+                    aria-label="人设文件"
+                    value={editor.personaTab}
+                    options={[
+                      { value: 'IDENTITY.md', label: '身份' },
+                      { value: 'SOUL.md', label: '性格' },
+                    ]}
+                    onValueChange={(next) => switchPersonaTab(next as 'IDENTITY.md' | 'SOUL.md')}
+                  />
+                )}
                 {isDirty && (
                   <span aria-label="未保存" className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
                 )}

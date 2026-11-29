@@ -1031,10 +1031,55 @@ export interface MemoryCqrsFileResponse {
   hash: string
 }
 
+export interface PersonaFilesSnapshot {
+  ok: boolean
+  identity: string
+  soul: string
+  summary: string
+}
+
+export interface GlobalScheduleItem extends GoalScheduleItem {
+  goal_id: string
+  goal_title: string
+}
+
+export interface RoutineSummary {
+  name: string
+  running?: boolean
+  lastStatus?: string
+  lastRunAt?: string
+  runs?: number
+}
+
+export interface SkillSummary {
+  id: string
+  name: string
+  description: string
+}
+
 export interface GatewayStatusSnapshot {
   ok: boolean
   channels: Array<{ id: string; rawId?: string; kind: string; status: string; focused?: boolean; capabilities?: string[] }>
   workers: Array<{ id: string; name?: string; driver?: string; kind?: string; status: string; currentTask?: string; startedAt?: string }>
+  routines?: RoutineSummary[]
+  skills?: SkillSummary[]
+  hostUrl?: string
+}
+
+export async function fetchPersonaFiles(signal?: AbortSignal): Promise<PersonaFilesSnapshot> {
+  return fetchWork<PersonaFilesSnapshot>('/gateway/persona', { signal })
+}
+
+export async function savePersonaFile(file: 'IDENTITY.md' | 'SOUL.md', content: string): Promise<{ ok: boolean; file: string; content: string }> {
+  return fetchWork<{ ok: boolean; file: string; content: string }>('/gateway/persona', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file, content }),
+  })
+}
+
+export async function fetchGlobalSchedules(signal?: AbortSignal): Promise<{ ok: boolean; schedules: GlobalScheduleItem[] }> {
+  return fetchWork<{ ok: boolean; schedules: GlobalScheduleItem[] }>('/gateway/schedules', { signal })
 }
 
 export async function fetchGoals(status: 'active' | 'done' | 'all' = 'all', signal?: AbortSignal): Promise<{ ok: boolean; goals: GoalItem[] }> {

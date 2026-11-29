@@ -179,3 +179,41 @@ test('App renders without hook-order violations before early boot return', () =>
   assert.match(html, /aria-label="主导航"/)
   assert.match(html, /鲸鱼娘/)
 })
+
+test('AgentInfoPanel renders persona card & recentFiles, and SettingsView renders routines/skills/hostUrl', () => {
+  const panel = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
+    personaName: '鲸鱼娘',
+    connected: true,
+    dnd: false,
+    onToggleDnd: () => {},
+    onClose: () => {},
+    workers: [],
+    recentFiles: [{ id: 'f1', name: 'report.md', pathOrUrl: '/tmp/report.md', kind: 'file' }],
+  }))
+  assert.match(panel, /人设/)
+  assert.match(panel, /近期文件/)
+  assert.match(panel, /report\.md/)
+
+  const caps = renderToStaticMarkup(React.createElement(SettingsView, {
+    category: 'capabilities',
+    onSelectCategory: () => {},
+    connected: true,
+    gatewayStatus: {
+      ok: true,
+      channels: [],
+      workers: [],
+      routines: [{ name: 'memory:capture', running: false, lastStatus: 'ok' }],
+      skills: [{ id: 'im', name: 'im', description: 'Send IM messages' }],
+      hostUrl: 'http://127.0.0.1:54380/?token=test',
+    },
+    colorMode: 'system',
+    onChangeColorMode: () => {},
+    palette: 'arctic',
+    onSelectPalette: () => {},
+    onSetWorkKey: () => {},
+  }))
+  assert.match(caps, /后台作业/)
+  assert.match(caps, /memory:capture/)
+  assert.match(caps, /已装配 1 项技能/)
+  assert.match(caps, /DSH 后台控制台/)
+})

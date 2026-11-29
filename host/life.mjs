@@ -1451,7 +1451,7 @@ export function startLife(ctx, config) {
         return
       }
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, doing: doingNow, usages: null, readBody: readJsonBody,
+        tasks: injectedTasks, workers: injectedWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, personaDir: ws, doing: doingNow, usages: null, readBody: readJsonBody,
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.

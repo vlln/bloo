@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { confirmationSettings, decideConfirmation, decidedConfirmations, pendingConfirmations, setConfirmationSetting } from '../protocol/confirmation.mjs'
 import { isConfirmationRule, prepareMemoryChange } from '../protocol/memory.mjs'
 import { activityId, activityPage } from '../protocol/activity.mjs'
@@ -19,7 +20,33 @@ function feishuChannel(input, scope) {
     ...(scope === 'origin' ? { messageId, rootId, group } : {}) }
 }
 
-export async function handleWorkHttp(req, res, url, { tasks, workers, extensions, memory, memoryCqrs, goals, doing, usages, readBody }) {
+const BUILTIN_SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
+
+function listInstalledSkills(extraDir) {
+  const seen = new Map()
+  for (const base of [BUILTIN_SKILLS_DIR, extraDir].filter(Boolean)) {
+    if (!existsSync(base)) continue
+    let entries = []
+    try { entries = readdirSync(base, { withFileTypes: true }) } catch { continue }
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue
+      const skillFile = join(base, ent.name, 'SKILL.md')
+      if (!existsSync(skillFile)) continue
+      try {
+        const raw = readFileSync(skillFile, 'utf8')
+        const fm = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] || ''
+        const name = fm.match(/^name:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || ent.name
+        const description = fm.match(/^description:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || ''
+        seen.set(name, { id: ent.name, name, description })
+      } catch {
+        // Skip unreadable skill file.
+      }
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export async function handleWorkHttp(req, res, url, { tasks, workers, extensions, memory, memoryCqrs, goals, routines, personaDir, doing, usages, readBody }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && ['GET', 'POST'].includes(req.method)
   const confirmations = url.pathname === '/whale/work/confirmations' && ['GET', 'POST'].includes(req.method)
@@ -30,13 +57,16 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
   const memoryPath = url.pathname === '/whale/work/memory'
   const memoryCqrsPath = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
   const memoryCqrsFilePath = url.pathname === '/whale/memory/cqrs/file' && ['GET', 'POST'].includes(req.method)
+  const personaPath = url.pathname === '/whale/persona' && ['GET', 'POST'].includes(req.method)
   const goalsPath = req.method === 'GET' && url.pathname === '/whale/goals'
   const goalDetailPath = req.method === 'GET' && url.pathname === '/whale/goals/detail'
   const goalStatusPath = req.method === 'POST' && url.pathname === '/whale/goals/status'
+  const schedulesPath = req.method === 'GET' && url.pathname === '/whale/schedules'
+  const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !goalsPath && !goalDetailPath && !goalStatusPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !schedulesPath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -46,8 +76,69 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !goalsPath && !goalDetailPath && !goalStatusPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !schedulesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
+    if (personaPath) {
+      if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
+      const readPersonaFile = (name) => {
+        const p = join(personaDir, name)
+        return existsSync(p) ? readFileSync(p, 'utf8') : ''
+      }
+      if (req.method === 'GET') {
+        const identity = readPersonaFile('IDENTITY.md')
+        const soul = readPersonaFile('SOUL.md')
+        const summary = identity
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l && !l.startsWith('#') && !l.startsWith('>'))
+          ?.replace(/^[-*]\s+/, '') || ''
+        return reply(200, { ok: true, identity, soul, summary })
+      }
+      const input = await readBody(req, 256 * 1024)
+      const file = String(input?.file || '').trim()
+      if (!['IDENTITY.md', 'SOUL.md'].includes(file) || typeof input?.content !== 'string') {
+        return reply(400, { ok: false, error: 'Invalid persona file write' })
+      }
+      mkdirSync(personaDir, { recursive: true })
+      const abs = join(personaDir, file)
+      const tmp = `${abs}.tmp.${process.pid}.${Date.now()}`
+      writeFileSync(tmp, input.content, 'utf8')
+      renameSync(tmp, abs)
+      return reply(200, { ok: true, file, content: input.content })
+    }
+    if (schedulesPath) {
+      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
+      const active = goals.list({ status: 'active' }).goals || []
+      const items = []
+      for (const g of active) {
+        try {
+          const detail = await goals.get({ goal_id: g.goal_id })
+          for (const sch of detail?.schedules || []) {
+            items.push({
+              ...sch,
+              goal_id: g.goal_id,
+              goal_title: g.title || g.slug,
+            })
+          }
+        } catch {
+          // Skip unavailable goal detail.
+        }
+      }
+      items.sort((a, b) => String(a.nextRunAt || a.next_run_at || '9999').localeCompare(String(b.nextRunAt || b.next_run_at || '9999')))
+      return reply(200, { ok: true, schedules: items })
+    }
+    if (systemSummaryPath) {
+      const snap = routines?.snapshot ? routines.snapshot() : null
+      const routineList = Array.isArray(snap?.routines)
+        ? snap.routines
+        : Array.isArray(snap)
+          ? snap
+          : snap && typeof snap === 'object'
+            ? Object.entries(snap).map(([name, info]) => ({ name, ...(info && typeof info === 'object' ? info : {}) }))
+            : []
+      const skills = listInstalledSkills(personaDir ? join(personaDir, 'skills') : null)
+      return reply(200, { ok: true, routines: routineList, skills })
+    }
     if (memoryCqrsPath) {
       if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
       return reply(200, {

@@ -37,11 +37,12 @@
 
 | 领域 | 接口 | 用途 |
 |---|---|---|
-| **启动与健康** | `GET /gateway/health`、`GET /gateway/status` | 探活与本地运行栈就绪检查（配合 Tauri `boot_status` / `retry_boot`） |
-| **对话与实时流** | `GET /gateway/history`、`GET /gateway/stream`、`POST /gateway/inbound` | 历史消息回填、SSE 实时推送与用户输入投递 |
+| **启动与健康** | `GET /gateway/health`、`GET /gateway/status` | 探活、在线通道、`Worker`、后台作业（`routines`）、已装配技能（`skills`）与宿主后台地址（`hostUrl`） |
+| **对话与实时流** | `GET /gateway/history`、`GET /gateway/stream`、`POST /gateway/inbound` | 历史消息回填（含桌宠系统轻提示）、SSE 实时推送与用户输入投递 |
 | **在场与勿扰** | `GET /gateway/state`、`POST /gateway/presence`、`POST /gateway/pause` | 读取运行态、同步勿扰/聚焦与暂停自主唤醒 |
 | **操作审批** | `POST /gateway/approval/:approvalId` | 响应 `ctx.approval` 审批卡的允许/拒绝决策 |
-| **目标与记忆** | `GET /gateway/goals?status=`、`GET /gateway/goals/detail?id=`、`POST /gateway/goals/status`、`GET /gateway/memory/cqrs`、`GET/POST /gateway/memory/cqrs/file` | 读写 M2 `Goal`（含详情/时间线/状态切换）与 CQRS 记忆（热缓存、`notes/`、`topics/` 原子读写） |
+| **人设与记忆** | `GET/POST /gateway/persona`、`GET /gateway/memory/cqrs`、`GET/POST /gateway/memory/cqrs/file` | 读写 `IDENTITY.md` / `SOUL.md` 人设与 CQRS 记忆（热缓存、`notes/`、`topics/` 原子读写） |
+| **目标与定时** | `GET /gateway/goals?status=`、`GET /gateway/goals/detail?id=`、`POST /gateway/goals/status`、`GET /gateway/schedules` | 读写 M2 `Goal`（含详情/时间线/状态切换）与全局活跃定时总览 |
 | **外部通道** | `GET/POST /gateway/channels/feishu/setup` | 飞书渠道连接、扫码配对与重连 |
 | **桌宠具身** | `POST /gateway/body/register`、`POST /gateway/body/cue`、`POST /gateway/body/interaction` | 注册 `BodySurface`、派发动作气泡与回传桌宠交互事件 |
 

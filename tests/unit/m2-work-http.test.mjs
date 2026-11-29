@@ -123,6 +123,48 @@ test('M2 /whale/goals, /whale/goals/detail, and /whale/goals/status read detail 
     assert.equal(badStatus.status, 400)
     const missingDetail = await call('GET', '/whale/goals/detail?id=goal-does-not-exist')
     assert.equal(missingDetail.status, 404)
+
+    // Global schedules aggregation
+    const schedRes = await call('GET', '/whale/schedules')
+    assert.equal(schedRes.status, 200)
+    assert.ok(Array.isArray(schedRes.json.schedules))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/system-summary lists routines & skills', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-persona-'))
+  try {
+    const routines = {
+      snapshot: () => ({ routines: [{ name: 'memory:capture', running: false, lastStatus: 'ok' }] }),
+    }
+    const call = makeHarness({ personaDir: dir, routines })
+
+    const wId = await call('POST', '/whale/persona', {
+      file: 'IDENTITY.md',
+      content: '# 鲸鱼娘\n\n常驻在桌面的个人助手。\n',
+    })
+    assert.equal(wId.status, 200)
+    const wSoul = await call('POST', '/whale/persona', {
+      file: 'SOUL.md',
+      content: '# 性格\n\n干脆利落。\n',
+    })
+    assert.equal(wSoul.status, 200)
+
+    const readRes = await call('GET', '/whale/persona')
+    assert.equal(readRes.status, 200)
+    assert.equal(readRes.json.summary, '常驻在桌面的个人助手。')
+    assert.match(readRes.json.soul, /干脆利落/)
+
+    const badPersona = await call('POST', '/whale/persona', { file: '../evil.md', content: 'x' })
+    assert.equal(badPersona.status, 400)
+
+    const sysRes = await call('GET', '/whale/system-summary')
+    assert.equal(sysRes.status, 200)
+    assert.equal(sysRes.json.routines.length, 1)
+    assert.equal(sysRes.json.routines[0].name, 'memory:capture')
+    assert.ok(Array.isArray(sysRes.json.skills))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

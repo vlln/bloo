@@ -10,9 +10,11 @@ import {
   Target,
 } from 'lucide-react'
 import {
+  fetchGlobalSchedules,
   fetchGoalDetail,
   fetchGoals,
   updateGoalStatus,
+  type GlobalScheduleItem,
   type GoalDetail,
   type GoalItem,
 } from '@/lib/gateway'
@@ -53,6 +55,8 @@ export function GoalsView({
 }: GoalsViewProps) {
   const [filter, setFilter] = React.useState<GoalFilter>('active')
   const [goals, setGoals] = React.useState<GoalItem[]>([])
+  const [schedules, setSchedules] = React.useState<GlobalScheduleItem[]>([])
+  const [viewingSchedules, setViewingSchedules] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
@@ -66,19 +70,23 @@ export function GoalsView({
     if (!connected) return
     const controller = new AbortController()
     setLoading(true)
-    void fetchGoals('all', controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return
-        setGoals(res.goals ?? [])
-        setError(null)
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return
-        setError(err instanceof Error ? err.message : '无法读取目标列表')
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
+    void Promise.all([
+      fetchGoals('all', controller.signal).then((res) => {
+        if (!controller.signal.aborted) {
+          setGoals(res.goals ?? [])
+          setError(null)
+        }
+      }).catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '无法读取目标列表')
+      }),
+      fetchGlobalSchedules(controller.signal).then((res) => {
+        if (!controller.signal.aborted) setSchedules(res.schedules ?? [])
+      }).catch(() => {
+        // Schedules list is best-effort.
+      }),
+    ]).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
     return () => controller.abort()
   }, [connected, reloadTick])
 
@@ -174,10 +182,13 @@ export function GoalsView({
       <div key={g.goal_id} className={cn(indented && 'pl-4')}>
         <button
           type="button"
-          onClick={() => onSelectGoal(g.goal_id)}
+          onClick={() => {
+            setViewingSchedules(false)
+            onSelectGoal(g.goal_id)
+          }}
           className={cn(
             'w-full flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
-            selected
+            !viewingSchedules && selected
               ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
           )}
@@ -259,7 +270,7 @@ export function GoalsView({
         </div>
       )}
 
-      {goals.length === 0 && !loading ? (
+      {goals.length === 0 && schedules.length === 0 && !loading ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none">
           <span className="h-10 w-10 rounded-[12px] glass-surface flex items-center justify-center text-[var(--accent-primary)] mb-3">
             <Target className="h-5 w-5" />
@@ -271,8 +282,29 @@ export function GoalsView({
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex">
-          {/* 左栏 240px：目标树与按日归档 */}
+          {/* 左栏 240px：定时日程聚合 + 目标树与按日归档 */}
           <div className="w-[240px] shrink-0 border-r border-[var(--border-hairline)] overflow-y-auto scroll-hover p-3 space-y-4">
+            <button
+              type="button"
+              onClick={() => setViewingSchedules(true)}
+              className={cn(
+                'w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
+                viewingSchedules
+                  ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
+              )}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <CalendarClock className={cn('h-4 w-4 shrink-0', viewingSchedules && 'text-[var(--accent-primary)]')} />
+                <span className="text-[13px] truncate">定时日程</span>
+              </span>
+              {schedules.length > 0 && (
+                <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] shrink-0">
+                  {schedules.length}
+                </span>
+              )}
+            </button>
+
             <div className="space-y-1">
               <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">进行中</div>
               {activeTree.roots.length === 0 ? (
@@ -323,9 +355,53 @@ export function GoalsView({
             )}
           </div>
 
-          {/* 右栏：选中目标 4 块详情 */}
+          {/* 右栏：定时日程总览 或 选中目标 4 块详情 */}
           <div className="flex-1 min-w-0 overflow-y-auto scroll-hover p-5">
-            {detailLoading && !detail ? (
+            {viewingSchedules ? (
+              <div className="max-w-[680px] space-y-4">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">定时日程</h2>
+                  <span className="text-[12px] font-mono tabular-nums text-[var(--text-muted)]">
+                    {schedules.length} 项活跃
+                  </span>
+                </div>
+                {schedules.length === 0 ? (
+                  <div className="glass-surface rounded-[14px] p-6 text-center text-[12px] text-[var(--text-muted)]">
+                    暂无活跃定时触发
+                  </div>
+                ) : (
+                  <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
+                    {schedules.map((sch) => (
+                      <div key={`${sch.goal_id}-${sch.id}`} className="px-4 py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                            <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                              {sch.name || sch.cron || sch.expr || sch.id}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewingSchedules(false)
+                              onSelectGoal(sch.goal_id)
+                            }}
+                            className="text-[11px] text-[var(--accent-primary)] hover:underline cursor-pointer"
+                          >
+                            所属目标 · {sch.goal_title}
+                          </button>
+                        </div>
+                        {(sch.nextRunAt || sch.next_run_at) && (
+                          <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+                            {new Date(sch.nextRunAt || sch.next_run_at || '').toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : detailLoading && !detail ? (
               <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在加载详情…</div>
             ) : !detail ? (
               <div className="py-16 text-center text-[12px] text-[var(--text-muted)]">选择左侧目标查看详情</div>

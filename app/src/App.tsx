@@ -3,7 +3,7 @@ import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream, type ChatMessage } from '@/components/chat/MessageStream'
 import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
-import { AgentInfoPanel } from '@/components/agent/AgentInfoPanel'
+import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
 import { GoalsView } from '@/components/goals/GoalsView'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
 import { SetupScreen } from '@/components/setup/SetupScreen'
@@ -355,6 +355,25 @@ export function App() {
     [messages],
   )
 
+  const recentFiles = React.useMemo<RecentArtifactItem[]>(() => {
+    const out: RecentArtifactItem[] = []
+    const seen = new Set<string>()
+    for (let i = messages.length - 1; i >= 0 && out.length < 5; i -= 1) {
+      const msg = messages[i]
+      for (const blk of msg.blocks || []) {
+        if (blk.type === 'file' && blk.pathOrUrl && !seen.has(blk.pathOrUrl)) {
+          seen.add(blk.pathOrUrl)
+          out.push({ id: `${msg.id}-${out.length}`, name: blk.name || blk.pathOrUrl, pathOrUrl: blk.pathOrUrl, kind: 'file' })
+        } else if (blk.type === 'image' && blk.pathOrUrl && !seen.has(blk.pathOrUrl)) {
+          seen.add(blk.pathOrUrl)
+          out.push({ id: `${msg.id}-${out.length}`, name: blk.caption || blk.pathOrUrl.split('/').pop() || '图片', pathOrUrl: blk.pathOrUrl, kind: 'image' })
+        }
+        if (out.length >= 5) break
+      }
+    }
+    return out
+  }, [messages])
+
   const handleJumpToPending = () => {
     setPrimaryView('chat')
     const target = pendingCards[0]
@@ -607,6 +626,8 @@ export function App() {
                 onToggleDnd={handleToggleDnd}
                 onClose={() => setInspectorOpen(false)}
                 workers={gatewayStatus?.workers ?? []}
+                recentFiles={recentFiles}
+                onOpenFile={handleOpenPath}
                 refreshTick={statusRefreshTick}
                 onToast={pushToast}
               />

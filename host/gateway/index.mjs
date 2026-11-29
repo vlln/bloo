@@ -1010,7 +1010,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/persona', '/gateway/schedules', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1070,6 +1070,19 @@ export function createGateway(options = {}) {
                 return sendJson(res, 200, await workBridge.writeFile(await readJsonBody(req, 512 * 1024)))
               }
               return sendJson(res, 503, { ok: false, error: 'Files unavailable' })
+            }
+            if (url.pathname === '/gateway/persona') {
+              if (req.method === 'GET' && workBridge.readPersona) {
+                return sendJson(res, 200, await workBridge.readPersona())
+              }
+              if (req.method === 'POST' && workBridge.writePersona) {
+                return sendJson(res, 200, await workBridge.writePersona(await readJsonBody(req, 256 * 1024)))
+              }
+              return sendJson(res, 503, { ok: false, error: 'Persona unavailable' })
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/schedules') {
+              if (!workBridge.readSchedules) return sendJson(res, 503, { ok: false, error: 'Schedules unavailable' })
+              return sendJson(res, 200, await workBridge.readSchedules())
             }
             if (req.method === 'GET' && url.pathname === '/gateway/goals') {
               if (!workBridge.readGoals) return sendJson(res, 503, { ok: false, error: 'Goals unavailable' })
@@ -1145,6 +1158,20 @@ export function createGateway(options = {}) {
 
           if (req.method === 'GET' && url.pathname === '/gateway/status') {
             let workers = []
+            let routines = []
+            let skills = []
+            let hostUrl = null
+            if (dataDir) {
+              try {
+                const uiPath = join(dataDir, 'ui.json')
+                if (existsSync(uiPath)) {
+                  const uiInfo = JSON.parse(readFileSync(uiPath, 'utf8'))
+                  hostUrl = uiInfo?.url || uiInfo?.origin || null
+                }
+              } catch {
+                // Best-effort host URL discovery.
+              }
+            }
             if (workBridge?.getSnapshot) {
               try {
                 const snap = await workBridge.getSnapshot()
@@ -1154,10 +1181,22 @@ export function createGateway(options = {}) {
                 // Best-effort worker snapshot.
               }
             }
+            if (workBridge?.readSystemSummary) {
+              try {
+                const summary = await workBridge.readSystemSummary()
+                if (Array.isArray(summary?.routines)) routines = summary.routines
+                if (Array.isArray(summary?.skills)) skills = summary.skills
+              } catch {
+                // Best-effort system summary.
+              }
+            }
             sendJson(res, 200, {
               ok: true,
               channels: gateway.listChannelStates(),
               workers,
+              routines,
+              skills,
+              ...(hostUrl ? { hostUrl } : {}),
             })
             return
           }

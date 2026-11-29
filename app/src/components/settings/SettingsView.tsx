@@ -1,6 +1,7 @@
 import * as React from 'react'
-import { Cpu, Globe, Monitor, Palette, Shield } from 'lucide-react'
+import { Activity, Cpu, ExternalLink, Globe, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
 import {
+  openExternalTarget,
   togglePetWindow,
   workKey,
   type GatewayStatusSnapshot,
@@ -59,6 +60,9 @@ export function SettingsView({
   const petChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
   const petOnline = petChannel?.status === 'online'
   const workers = gatewayStatus?.workers ?? []
+  const routines = gatewayStatus?.routines ?? []
+  const skills = gatewayStatus?.skills ?? []
+  const hostUrl = gatewayStatus?.hostUrl
 
   return (
     <div className="flex-1 min-w-0 h-full flex flex-col">
@@ -256,30 +260,86 @@ export function SettingsView({
             )}
 
             {category === 'capabilities' && (
-              <SettingsGroup title="本地执行器">
-                {workers.length > 0 ? (
-                  workers.map((worker) => (
+              <>
+                <SettingsGroup title="本地执行器">
+                  {workers.length > 0 ? (
+                    workers.map((worker) => (
+                      <SettingsRow
+                        key={worker.id}
+                        icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                        title={worker.name || worker.id}
+                        subtitle={worker.currentTask || worker.driver || worker.kind || 'local'}
+                        control={
+                          <Badge tone={worker.status === 'busy' || worker.status === 'running' ? 'accent' : 'success'}>
+                            {worker.status === 'busy' || worker.status === 'running' ? '运行中' : '就绪'}
+                          </Badge>
+                        }
+                      />
+                    ))
+                  ) : (
                     <SettingsRow
-                      key={worker.id}
                       icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                      title={worker.name || worker.id}
-                      subtitle={worker.currentTask || worker.driver || worker.kind || 'local'}
+                      title="本地执行器"
+                      subtitle="主助手按需自动调度本地执行器"
+                      control={<Badge tone={connected ? 'success' : 'neutral'}>{connected ? '就绪' : '离线'}</Badge>}
+                    />
+                  )}
+                </SettingsGroup>
+
+                {routines.length > 0 && (
+                  <SettingsGroup title="后台作业">
+                    {routines.map((rt) => (
+                      <SettingsRow
+                        key={rt.name}
+                        icon={<span className={tile}><Activity aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                        title={rt.name}
+                        subtitle={rt.lastRunAt ? `上次运行 · ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'}
+                        control={
+                          <Badge tone={rt.running ? 'accent' : rt.lastStatus === 'error' ? 'danger' : 'neutral'}>
+                            {rt.running ? '运行中' : rt.lastStatus === 'error' ? '异常' : '空闲'}
+                          </Badge>
+                        }
+                      />
+                    ))}
+                  </SettingsGroup>
+                )}
+
+                {skills.length > 0 && (
+                  <SettingsGroup title="技能库">
+                    <SettingsDisclosureRow
+                      icon={<span className={tile}><Sparkles aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                      title={`已装配 ${skills.length} 项技能`}
+                      subtitle="跨助手可复用的标准办事流程"
+                      defaultOpen={false}
+                    >
+                      <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
+                        {skills.map((sk) => (
+                          <SettingsRow
+                            key={sk.id}
+                            title={sk.name}
+                            subtitle={sk.description || undefined}
+                          />
+                        ))}
+                      </div>
+                    </SettingsDisclosureRow>
+                  </SettingsGroup>
+                )}
+
+                {hostUrl && (
+                  <SettingsGroup title="模型与高级配置">
+                    <SettingsRow
+                      icon={<span className={tile}><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                      title="DSH 后台控制台"
+                      subtitle="配置大模型 API Key、模型切换与底层调试"
                       control={
-                        <Badge tone={worker.status === 'busy' || worker.status === 'running' ? 'accent' : 'success'}>
-                          {worker.status === 'busy' || worker.status === 'running' ? '运行中' : '就绪'}
-                        </Badge>
+                        <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
+                          打开
+                        </Button>
                       }
                     />
-                  ))
-                ) : (
-                  <SettingsRow
-                    icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                    title="本地执行器"
-                    subtitle="主助手按需自动调度本地执行器"
-                    control={<Badge tone={connected ? 'success' : 'neutral'}>{connected ? '就绪' : '离线'}</Badge>}
-                  />
+                  </SettingsGroup>
                 )}
-              </SettingsGroup>
+              </>
             )}
           </div>
         </div>
