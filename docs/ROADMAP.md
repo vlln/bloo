@@ -36,17 +36,20 @@
 - **核心场景 B · 随手“记一下”与长期记忆闭环（`plugins/memory`）**
   - 用户随口交代或转发信息，由独立无身份的 `memory:consolidate` 整理进无推测的 `notes/<DATE>.md` 与 `< 300` 行 `MEMORY.md`（Hot Cache + Index），`HyperAgent` 零写负担、0 跳/1 跳直达。
 - **核心能力落地（按演进顺序）**
-  1. **状态提示收口**：让标题栏“后台在做”严格且仅绑定 `status === 'running'` 的 `Worker`，消除历史误报。
+  1. **状态提示收口**：让主窗口状态严格且仅绑定真实活跃态（主助手推理或 `status === 'running'` 的 `Worker`），消除历史误报。
   2. **极简单出口路由与 SSE 过滤**：统一通道命名（`desktop` / `pet` / `feishu`），落地单出口真值表与 SSE 按目标过滤，彻底根治 `desktop` / `pet` 复读；代码层通过 `AgentBridge` 解耦 `Gateway`。
-  3. **`HEAD` 指针换窗与纯粹上下文注入**：落地 `ctx.head` 服务（`HEAD -> current_session_id` + `head/rotated` 事件）、`user` 消息保持纯粹、元信息与事件走 `dsh` 标准 context 注入、落地 `no_reply()` 静默原语，详见 [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) 与 [Gateway 与通道架构](3-architecture/gateway-and-channels.md)。
-  4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*`）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 5 动作 `worker_*`（`worker/completed` 事件解耦），废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
-  5. **人格提示词与视觉资产**：精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
+  3. **`HEAD` 指针换窗、Rotate Handoff 与精炼历史**：落地 `ctx.head` 服务（`HEAD -> current_session_id`、`head/rotated` 与交接摘要）、统一只读 `history_read`、纯粹 `user` 消息与 `no_reply()` 静默原语，详见 [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) 与 [Gateway 与通道架构](3-architecture/gateway-and-channels.md)。
+  4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*` 换窗重绑）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 4 动作 `worker_*`（`worker/completed` 事件解耦）、`ctx.approval` 审批透传，废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
+  5. **三栏主界面与产品化收口**：落地「从左到右三栏树」与页面内部层级语法（`对话 / 目标 / 设置` + L3 助手档案与记忆）；精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
 
 ---
 
 ## Milestone 3+ / 远期演进方向（架构已预留槽位，M2 完成前不立项）
 
 以下方向具有明确长期价值，当前架构已预留干净的插件/接口槽位，但在 M2 稳定自用前**不提前开工、不预埋重型代码**：
+
+- **动态（Agent 朋友圈 · 异步低打扰拉取通道）**：作为主对话与 `no_reply()` 之间的中间态通道，承接 Agent 完成后台工作后的轻感想、空闲巡检发现与做梦反思点子；用户按需浏览、感兴趣时一键带入主对话深聊（天然落在 L1 左侧导航，多 Bot 时汇成统一动态流）。
+- **系统性富交互卡片（副卡片体系）**：在明确高频场景后再系统性规划结构化问题卡（`ask_user`）、多步表单卡与富媒体交互卡，v1 阶段不做零散卡片预埋。
 
 - **持续学习（经验与技能沉淀）**：在 `ctx.routines` 挂载独立学习作业，从已结案 `Goal` 与 `notes/` 中提炼高频流程为 `SKILL.md` 草稿（复用 `dsh-skill-filesystem` 与回滚机制）。
 - **做梦反思（Dreaming · 有推测的跨事实判断）**：与无推测的 `memory:consolidate` 物理隔离；夜间或深度闲置时跨 `notes/`、`topics/`、`Goal` 做有推测的联想与判断，写入独立反思区或轻声向 `HEAD` 提议，绝不污染无推测事实底座。
