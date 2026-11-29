@@ -1,9 +1,8 @@
 import * as React from 'react'
-import { ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
@@ -28,6 +27,8 @@ export interface ChatMessage {
   workCard?: 'delivery' | 'question'
   /** Host confirmation rendered as an in-chat card instead of a text bubble. */
   confirmation?: ConfirmationState<ConfirmationCard>
+  /** True while optimistic send is in-flight or failed. */
+  sendState?: 'sending' | 'failed'
 }
 
 function artifactLink(pathOrUrl: string) {
@@ -98,6 +99,11 @@ interface MessageStreamProps {
   highlightedCardId: string | null
   /** Bumped by the parent right after a send lands so the stream snaps to the bottom. */
   sentTick?: number
+  /** First unread message id when returning from background/another view. */
+  firstUnreadId?: string | null
+  unreadCount?: number
+  onClearUnread?: () => void
+  onRetrySend?: (msg: ChatMessage) => void
   onRetryConnect: () => void
   onCardAction: (msg: ChatMessage, actionId: string, label: string, comment?: string) => void
   onConfirmationDecide?: (cardId: string, approve: boolean) => void
@@ -114,6 +120,10 @@ export function MessageStream({
   personaName,
   highlightedCardId,
   sentTick = 0,
+  firstUnreadId = null,
+  unreadCount = 0,
+  onClearUnread,
+  onRetrySend,
   onRetryConnect,
   onCardAction,
   onConfirmationDecide,
@@ -216,10 +226,19 @@ export function MessageStream({
     const el = scrollRef.current
     if (!el) return
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
-    const nearBottom = distance < 48
+    const nearBottom = distance <= 80
     setAtBottom(nearBottom)
-    if (nearBottom) setHasNewBelow(false)
+    if (nearBottom) {
+      setHasNewBelow(false)
+    }
   }
+
+  // Auto-fade the unread divider after staying at bottom for 1.5s.
+  React.useEffect(() => {
+    if (!firstUnreadId || !atBottom || !onClearUnread) return
+    const timer = window.setTimeout(() => onClearUnread(), 1500)
+    return () => window.clearTimeout(timer)
+  }, [firstUnreadId, atBottom, onClearUnread])
 
   const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => {
     const visible = hoveredMsgId === msg.id
@@ -283,10 +302,24 @@ export function MessageStream({
             'bg-[var(--bg-user-bubble)] backdrop-blur-md',
             'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
+            msg.sendState === 'sending' && 'opacity-70',
           )}
         >
-          {/* 复制/引用放在气泡外侧左缘贴顶；时间戳由组级左上角统一显示。 */}
-          <div className="absolute right-full top-1 mr-1.5 flex justify-end">{metaRow(msg, msg.text, false)}</div>
+          {/* 复制/引用放在气泡外侧左缘贴顶；发送失败显示红色重试图标。 */}
+          <div className="absolute right-full top-1 mr-1.5 flex items-center gap-1.5 justify-end">
+            {msg.sendState === 'failed' && onRetrySend && (
+              <button
+                type="button"
+                onClick={() => onRetrySend(msg)}
+                title={words.retry}
+                aria-label={words.retry}
+                className="text-[var(--status-danger)] hover:opacity-80 cursor-pointer"
+              >
+                <AlertCircle className="h-4 w-4" />
+              </button>
+            )}
+            {metaRow(msg, msg.text, false)}
+          </div>
           {quote && <div className="mb-1.5"><QuoteBlock {...quote} /></div>}
           {msg.mentions && msg.mentions.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-1">
@@ -594,6 +627,7 @@ export function MessageStream({
               const firstAt = group.messages[0].at
               const gapMs = prevAt ? Math.abs(new Date(firstAt).getTime() - new Date(prevAt).getTime()) : 0
               const divider = groupIndex > 0 && gapMs > 30 * 60 * 1000 ? formatGapDivider(prevAt, firstAt) : ''
+              const hasUnreadAnchor = Boolean(firstUnreadId && group.messages.some((m) => m.id === firstUnreadId))
               return (
               <div
                 key={`${group.role}-${group.messages[0].id}`}
@@ -601,6 +635,15 @@ export function MessageStream({
               >
                 {divider && (
                   <p className="mb-3 text-center font-mono text-[11px] text-[var(--text-muted)]">{divider}</p>
+                )}
+                {hasUnreadAnchor && (
+                  <div className="mb-3 flex items-center gap-3 select-none animate-fade-up" role="separator">
+                    <span className="h-px flex-1 bg-[var(--accent-primary)]/35" />
+                    <span className="text-[11px] font-medium text-[var(--accent-primary)]">
+                      {words.newMessagesDivider}
+                    </span>
+                    <span className="h-px flex-1 bg-[var(--accent-primary)]/35" />
+                  </div>
                 )}
                 {group.role === 'user'
                   ? userGroup(group)
@@ -611,26 +654,33 @@ export function MessageStream({
           )}
 
           {busy && (
-            <div className="mt-3 flex max-w-[320px] items-center gap-2 rounded-full glass-surface px-3 py-1.5 animate-fade-up">
-              <Skeleton className="h-3 w-3 shrink-0 rounded-full" />
-              <span className="truncate text-[11px] text-[var(--text-secondary)]">
-                {doingText || words.replying}
-              </span>
+            <div
+              role="status"
+              aria-label={doingText || words.replying}
+              title={doingText || words.replying}
+              className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-[16px] rounded-bl-[6px] glass-surface px-3.5 py-2.5 animate-fade-up"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] animate-breathe" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] animate-breathe [animation-delay:180ms]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] animate-breathe [animation-delay:360ms]" />
             </div>
           )}
         </div>
       </div>
 
-      {hasNewBelow && (
+      {(!atBottom || hasNewBelow) && messages.length > 0 && (
         <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 animate-fade-up">
           <Button
             size="sm"
             variant="secondary"
             className="rounded-full px-3 h-7 text-[12px]"
-            onClick={() => scrollToBottom(true)}
+            onClick={() => {
+              scrollToBottom(true)
+              onClearUnread?.()
+            }}
           >
             <ArrowDown className="h-3 w-3" />
-            {words.newReply}
+            {unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}
           </Button>
         </div>
       )}

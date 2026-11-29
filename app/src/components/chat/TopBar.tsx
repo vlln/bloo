@@ -1,5 +1,5 @@
-import { Bell, BellOff, Moon, PanelRight, Settings, Sparkles, Sun } from 'lucide-react'
-import { togglePetWindow, type CoreAgentState } from '@/lib/gateway'
+import { PanelRight } from 'lucide-react'
+import type { CoreAgentState } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,48 +9,29 @@ interface TopBarProps {
   connected: boolean
   coreState: CoreAgentState
   activity?: string
-  /** What she is doing right now, shown under her name. */
+  /** Optional sanitized detail shown as hover tooltip on the subtle status line. */
   doing?: DoingLine
   pendingCount: number
-  dnd: boolean
-  workMode: boolean
-  settingsOpen: boolean
-  dark: boolean
+  inspectorOpen: boolean
   onJumpToPending: () => void
-  onToggleDnd: () => void
-  onToggleWorkMode: () => void
-  onToggleSettings: () => void
-  onToggleTheme: () => void
+  onToggleInspector: () => void
 }
 
-// 两级状态：将后端活动/核心态提炼为 2~4 字简短动作短语，不暴露底层工具名或原始日志。
-function formatActivityPhrase(
+function resolveStatusSubtitle(
   connected: boolean,
   coreState: CoreAgentState,
   activity?: string,
   doingText?: string,
-): { label: string; dotClass: string; active: boolean } {
-  if (!connected) return { label: '已离线', dotClass: 'bg-[var(--status-danger)]', active: true }
-  if (coreState === 'dnd') return { label: '勿扰中', dotClass: 'bg-[var(--text-muted)]', active: true }
-  if (coreState === 'waiting_user') {
-    return { label: '等你确认', dotClass: 'bg-[var(--status-warning)] animate-breathe', active: true }
-  }
+): { label: string; tone: 'danger' | 'warning' | 'accent' | 'muted' } | null {
+  if (!connected) return { label: '已离线', tone: 'danger' }
+  if (coreState === 'waiting_user') return { label: '等你确认', tone: 'warning' }
   if (coreState === 'working' || (activity && activity !== 'idle')) {
     const act = (activity || '').toLowerCase()
-    const phrase = act.includes('search') || act.includes('brows')
-      ? '搜索中'
-      : act.includes('memory') || act.includes('note')
-        ? '查记忆'
-        : act.includes('tool') || act.includes('cod') || act.includes('exec')
-          ? '调用工具'
-          : act.includes('think') || act.includes('reason')
-            ? '思考中'
-            : doingText
-              ? '处理中'
-              : '思考中'
-    return { label: phrase, dotClass: 'bg-[var(--accent-primary)] animate-breathe', active: true }
+    if (act.includes('think') || act.includes('reason')) return { label: '思考中', tone: 'accent' }
+    return { label: doingText ? '努力工作中' : '思考中', tone: 'accent' }
   }
-  return { label: '', dotClass: 'bg-[var(--accent-primary)] opacity-60', active: false }
+  if (coreState === 'dnd') return { label: '勿扰中', tone: 'muted' }
+  return null
 }
 
 export function TopBar({
@@ -60,61 +41,64 @@ export function TopBar({
   activity,
   doing,
   pendingCount,
-  dnd,
-  workMode,
-  settingsOpen,
-  dark,
+  inspectorOpen,
   onJumpToPending,
-  onToggleDnd,
-  onToggleWorkMode,
-  onToggleSettings,
-  onToggleTheme,
+  onToggleInspector,
 }: TopBarProps) {
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-  const status = formatActivityPhrase(connected, coreState, activity, doing?.text)
-  const statusTooltip = doing?.text || (activity ? `${coreState} · ${activity}` : coreState)
+  const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
+  const tooltip = doing?.text || status?.label || personaName
+  const initial = (personaName || '鲸').trim().slice(0, 1)
+
+  const handleIdentityClick = () => {
+    if (coreState === 'waiting_user' && pendingCount > 0) {
+      onJumpToPending()
+      return
+    }
+    onToggleInspector()
+  }
 
   return (
     <header
       data-tauri-drag-region="deep"
-      className={cn(
-        'h-12 shrink-0 pr-4 flex items-center justify-between gap-3 select-none border-b border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/75 backdrop-blur-md z-10',
-        isTauri ? 'pl-20' : 'pl-4',
-      )}
+      className="h-12 shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center select-none border-b border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/70 backdrop-blur-md z-10"
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="truncate text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
-          {personaName}
+      <div />
+
+      <button
+        type="button"
+        onClick={handleIdentityClick}
+        title={tooltip}
+        className="group flex items-center gap-2 rounded-full px-2.5 py-1 hover:bg-[var(--bg-pill)]/70 transition-colors cursor-pointer"
+      >
+        <span
+          aria-hidden="true"
+          className="h-7 w-7 rounded-full bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)] flex items-center justify-center text-[12px] font-semibold shrink-0"
+        >
+          {initial}
         </span>
-
-        {status.active && (
-          doing?.opensTasks && !workMode ? (
-            <button
-              type="button"
-              data-doing={doing.tone}
-              role="status"
-              title={statusTooltip}
-              onClick={onToggleWorkMode}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', status.dotClass)} />
-              <span>{status.label}</span>
-            </button>
-          ) : (
+        <span className="flex flex-col items-start leading-tight min-w-0">
+          <span className="text-[13px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">
+            {personaName}
+          </span>
+          {status && (
             <span
-              data-doing={doing?.tone}
               role="status"
-              title={statusTooltip}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-pill)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+              data-doing={doing?.tone}
+              className={cn(
+                'text-[11px] font-normal leading-tight truncate max-w-[180px]',
+                status.tone === 'danger' && 'text-[var(--status-danger)]',
+                status.tone === 'warning' && 'text-[var(--status-warning)]',
+                status.tone === 'accent' && 'text-[var(--text-secondary)]',
+                status.tone === 'muted' && 'text-[var(--text-muted)]',
+              )}
             >
-              <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', status.dotClass)} />
-              <span>{status.label}</span>
+              {status.label}
             </span>
-          )
-        )}
-      </div>
+          )}
+        </span>
+      </button>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex items-center justify-end gap-1.5">
         {pendingCount > 0 && (
           <button
             type="button"
@@ -126,57 +110,16 @@ export function TopBar({
           </button>
         )}
 
-        {isTauri && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => void togglePetWindow()}
-            aria-label="显示或隐藏桌宠"
-            title="桌宠窗口"
-          >
-            <Sparkles className="h-4 w-4" />
-          </Button>
-        )}
-
         <Button
           variant="ghost"
           size="icon"
-          onClick={onToggleDnd}
-          aria-label={dnd ? '关闭勿扰' : '开启勿扰'}
-          title={dnd ? '勿扰中' : '勿扰'}
-          className={cn(dnd && 'text-[var(--accent-primary)] bg-[var(--accent-soft)]')}
+          onClick={onToggleInspector}
+          aria-label="助手信息"
+          aria-pressed={inspectorOpen}
+          title="助手信息 (⌘.)"
+          className={cn(inspectorOpen && 'glass-surface text-[var(--accent-primary)]')}
         >
-          {dnd ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggleTheme}
-          aria-label="切换主题"
-          title={dark ? '浅色' : '深色'}
-        >
-          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onToggleWorkMode}
-          aria-pressed={workMode}
-          title="工作模式 (⌘.)"
-          className={cn(
-            'gap-1.5 rounded-full px-3',
-            workMode &&
-              'glass-surface text-[var(--text-primary)] font-medium',
-          )}
-        >
-          <PanelRight className="h-3.5 w-3.5" />
-          <span>工作</span>
-        </Button>
-        <Button variant="ghost" size="icon" onClick={onToggleSettings} aria-label="设置" aria-pressed={settingsOpen}
-          title="设置" className={cn(settingsOpen && 'glass-surface text-[var(--text-primary)]')}>
-          <Settings className="h-4 w-4" />
+          <PanelRight className="h-4 w-4" />
         </Button>
       </div>
     </header>

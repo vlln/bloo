@@ -1,0 +1,126 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+
+let vite
+let PrimaryNav
+let AgentInfoPanel
+let GoalsView
+let SettingsView
+let MessageStream
+
+before(async () => {
+  vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true } })
+  ;({ PrimaryNav } = await vite.ssrLoadModule('/src/components/nav/PrimaryNav.tsx'))
+  ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
+  ;({ GoalsView } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
+  ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
+  ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
+})
+
+after(async () => { await vite?.close() })
+
+test('PrimaryNav renders L1 Chat, Goals, Settings and unread corner badge when away from chat', () => {
+  const html = renderToStaticMarkup(React.createElement(PrimaryNav, {
+    active: 'goals',
+    onSelect: () => {},
+    hasUnreadChat: true,
+    hasPendingApproval: false,
+    isTauri: true,
+  }))
+  assert.match(html, /aria-label="对话"/)
+  assert.match(html, /aria-label="目标" aria-current="page"/)
+  assert.match(html, /aria-label="设置"/)
+  assert.match(html, /bg-\[var\(--accent-primary\)\]/)
+})
+
+test('AgentInfoPanel hides running workers block when empty and renders Memory + DND', () => {
+  const emptyWorkers = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
+    personaName: '鲸鱼娘',
+    connected: true,
+    dnd: false,
+    onToggleDnd: () => {},
+    onClose: () => {},
+    workers: [],
+  }))
+  assert.match(emptyWorkers, /勿扰模式/)
+  assert.match(emptyWorkers, /核心记忆/)
+  assert.doesNotMatch(emptyWorkers, /正在执行/)
+
+  const withWorker = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
+    personaName: '鲸鱼娘',
+    connected: true,
+    dnd: false,
+    onToggleDnd: () => {},
+    onClose: () => {},
+    workers: [{ id: 'w1', name: 'Local Runner', status: 'running', currentTask: 'Running tests' }],
+  }))
+  assert.match(withWorker, /正在执行/)
+  assert.match(withWorker, /Local Runner/)
+})
+
+test('GoalsView renders clean empty state when no goals exist', () => {
+  const html = renderToStaticMarkup(React.createElement(GoalsView, {
+    connected: true,
+    selectedGoalId: null,
+    onSelectGoal: () => {},
+    onOpenPath: () => {},
+  }))
+  assert.match(html, /暂无目标/)
+  assert.match(html, /进行中/)
+})
+
+test('SettingsView renders 3 plain-language categories without 0.x legacy clutter', () => {
+  const appearance = renderToStaticMarkup(React.createElement(SettingsView, {
+    category: 'appearance',
+    onSelectCategory: () => {},
+    connected: true,
+    gatewayStatus: null,
+    colorMode: 'system',
+    onChangeColorMode: () => {},
+    palette: 'arctic',
+    onSelectPalette: () => {},
+    onSetWorkKey: () => {},
+  }))
+  assert.match(appearance, /通用与外观/)
+  assert.match(appearance, /通道/)
+  assert.match(appearance, /能力与安全/)
+  assert.match(appearance, /跟随系统/)
+  assert.doesNotMatch(appearance, /夜间整理|宿主配对|还没有用法/)
+
+  const channels = renderToStaticMarkup(React.createElement(SettingsView, {
+    category: 'channels',
+    onSelectCategory: () => {},
+    connected: true,
+    gatewayStatus: { ok: true, channels: [{ id: 'pet', kind: 'local', status: 'online' }], workers: [] },
+    colorMode: 'light',
+    onChangeColorMode: () => {},
+    palette: 'arctic',
+    onSelectPalette: () => {},
+    onSetWorkKey: () => {},
+  }))
+  assert.match(channels, /桌面通道/)
+  assert.match(channels, /桌宠/)
+  assert.match(channels, /飞书/)
+})
+
+test('MessageStream renders unread divider and minimal breathing bubble when busy', () => {
+  const html = renderToStaticMarkup(React.createElement(MessageStream, {
+    messages: [
+      { id: 'm1', role: 'user', text: 'hi', at: '2026-11-29T00:00:00Z' },
+      { id: 'm2', role: 'assistant', text: '在呢', at: '2026-11-29T00:00:05Z' },
+    ],
+    connected: true,
+    busy: true,
+    personaName: '鲸鱼娘',
+    highlightedCardId: null,
+    firstUnreadId: 'm2',
+    unreadCount: 1,
+    onRetryConnect: () => {},
+    onCardAction: () => {},
+  }))
+  assert.match(html, /(以下为新消息|New messages)/)
+  assert.match(html, /animate-breathe/)
+})

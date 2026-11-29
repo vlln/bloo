@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
 import { confirmationSettings, decideConfirmation, decidedConfirmations, pendingConfirmations, setConfirmationSetting } from '../protocol/confirmation.mjs'
 import { isConfirmationRule, prepareMemoryChange } from '../protocol/memory.mjs'
 import { activityId, activityPage } from '../protocol/activity.mjs'
@@ -27,11 +29,14 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
   const activity = req.method === 'GET' && ['/whale/work/activity', '/whale/work/activity/artifact'].includes(url.pathname)
   const memoryPath = url.pathname === '/whale/work/memory'
   const memoryCqrsPath = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
+  const memoryCqrsFilePath = url.pathname === '/whale/memory/cqrs/file' && ['GET', 'POST'].includes(req.method)
   const goalsPath = req.method === 'GET' && url.pathname === '/whale/goals'
+  const goalDetailPath = req.method === 'GET' && url.pathname === '/whale/goals/detail'
+  const goalStatusPath = req.method === 'POST' && url.pathname === '/whale/goals/status'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !goalsPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !goalsPath && !goalDetailPath && !goalStatusPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -41,7 +46,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !goalsPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !goalsPath && !goalDetailPath && !goalStatusPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (memoryCqrsPath) {
       if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
@@ -52,10 +57,74 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, extensions
         topics: memoryCqrs.listTopics(),
       })
     }
+    if (memoryCqrsFilePath) {
+      if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
+      const resolveSafeMemPath = (rawRel) => {
+        const rel = String(rawRel || '').replace(/^\/+/, '').trim()
+        if (!rel || !/^(MEMORY\.md|(notes|topics)\/[^/\\]+\.md)$/.test(rel)) return null
+        const root = resolve(memoryCqrs.rootDir)
+        const abs = resolve(root, rel)
+        const check = relative(root, abs)
+        if (!check || check.startsWith('..') || check.includes('..')) return null
+        return { rel, abs }
+      }
+      if (req.method === 'GET') {
+        const target = resolveSafeMemPath(url.searchParams.get('path'))
+        if (!target) return reply(400, { ok: false, error: 'Invalid memory file path' })
+        if (target.rel === 'MEMORY.md') {
+          const hot = memoryCqrs.readHotCache()
+          return reply(200, { ok: true, path: target.rel, content: hot.content, lines: hot.lines, hash: hot.hash })
+        }
+        if (!existsSync(target.abs)) return reply(404, { ok: false, error: 'Memory file not found' })
+        const content = readFileSync(target.abs, 'utf8')
+        return reply(200, {
+          ok: true,
+          path: target.rel,
+          content,
+          lines: content ? content.split('\n').length : 0,
+          hash: createHash('sha256').update(content).digest('hex'),
+        })
+      }
+      const input = await readBody(req, 512 * 1024)
+      const target = resolveSafeMemPath(input?.path)
+      if (!target || typeof input?.content !== 'string') return reply(400, { ok: false, error: 'Invalid memory file write' })
+      if (target.rel === 'MEMORY.md') {
+        const saved = memoryCqrs.writeHotCache(input.content)
+        return reply(200, { ok: true, path: target.rel, content: saved.content, lines: saved.lines, hash: saved.hash })
+      }
+      mkdirSync(dirname(target.abs), { recursive: true })
+      const tmp = `${target.abs}.tmp.${process.pid}.${Date.now()}`
+      writeFileSync(tmp, input.content, 'utf8')
+      renameSync(tmp, target.abs)
+      return reply(200, {
+        ok: true,
+        path: target.rel,
+        content: input.content,
+        lines: input.content ? input.content.split('\n').length : 0,
+        hash: createHash('sha256').update(input.content).digest('hex'),
+      })
+    }
     if (goalsPath) {
       if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
       const status = url.searchParams.get('status') || 'all'
       return reply(200, { ok: true, ...goals.list({ status }) })
+    }
+    if (goalDetailPath) {
+      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
+      const goalId = String(url.searchParams.get('id') || '').trim()
+      if (!goalId) return reply(400, { ok: false, error: 'Missing goal id' })
+      const detail = await goals.get({ goal_id: goalId })
+      if (!detail) return reply(404, { ok: false, error: 'Goal not found' })
+      return reply(200, { ok: true, goal: detail })
+    }
+    if (goalStatusPath) {
+      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
+      const input = await readBody(req, 64 * 1024)
+      const goalId = String(input?.goal_id || '').trim()
+      const status = input?.status
+      if (!goalId || !['active', 'done'].includes(status)) return reply(400, { ok: false, error: 'Invalid goal status update' })
+      const updated = await goals.update({ goal_id: goalId, status })
+      return reply(200, { ok: true, goal: updated })
     }
     if (activity) {
       const taskId = url.searchParams.get('taskId')

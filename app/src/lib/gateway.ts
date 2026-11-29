@@ -998,10 +998,79 @@ export interface MemoryCqrsSnapshot {
   topics: Array<{ slug: string; name: string; path: string }>
 }
 
+export interface GoalTimelineEntry {
+  at: string
+  note?: string
+  text?: string
+  entry?: string
+  state?: string
+  current_state?: string
+}
+
+export interface GoalScheduleItem {
+  id: string
+  name?: string
+  cron?: string
+  expr?: string
+  enabled?: boolean
+  nextRunAt?: string
+  next_run_at?: string
+}
+
+export interface GoalDetail extends GoalItem {
+  timeline?: GoalTimelineEntry[]
+  schedules?: GoalScheduleItem[]
+  children?: GoalItem[]
+}
+
+export interface MemoryCqrsFileResponse {
+  ok: boolean
+  path: string
+  content: string
+  lines: number
+  hash: string
+}
+
+export interface GatewayStatusSnapshot {
+  ok: boolean
+  channels: Array<{ id: string; rawId?: string; kind: string; status: string; focused?: boolean; capabilities?: string[] }>
+  workers: Array<{ id: string; name?: string; driver?: string; kind?: string; status: string; currentTask?: string; startedAt?: string }>
+}
+
 export async function fetchGoals(status: 'active' | 'done' | 'all' = 'all', signal?: AbortSignal): Promise<{ ok: boolean; goals: GoalItem[] }> {
   return fetchWork<{ ok: boolean; goals: GoalItem[] }>(`/gateway/goals?status=${encodeURIComponent(status)}`, { signal })
 }
 
+export async function fetchGoalDetail(goalId: string, signal?: AbortSignal): Promise<{ ok: boolean; goal: GoalDetail }> {
+  return fetchWork<{ ok: boolean; goal: GoalDetail }>(`/gateway/goals/detail?id=${encodeURIComponent(goalId)}`, { signal })
+}
+
+export async function updateGoalStatus(goalId: string, status: 'active' | 'done'): Promise<{ ok: boolean; goal: GoalDetail }> {
+  return fetchWork<{ ok: boolean; goal: GoalDetail }>('/gateway/goals/status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ goal_id: goalId, status }),
+  })
+}
+
 export async function fetchMemoryCqrs(signal?: AbortSignal): Promise<MemoryCqrsSnapshot> {
   return fetchWork<MemoryCqrsSnapshot>('/gateway/memory/cqrs', { signal })
+}
+
+export async function fetchMemoryCqrsFile(relPath: string, signal?: AbortSignal): Promise<MemoryCqrsFileResponse> {
+  return fetchWork<MemoryCqrsFileResponse>(`/gateway/memory/cqrs/file?path=${encodeURIComponent(relPath)}`, { signal })
+}
+
+export async function saveMemoryCqrsFile(relPath: string, content: string): Promise<MemoryCqrsFileResponse> {
+  return fetchWork<MemoryCqrsFileResponse>('/gateway/memory/cqrs/file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: relPath, content }),
+  })
+}
+
+export async function fetchGatewayStatus(signal?: AbortSignal): Promise<GatewayStatusSnapshot> {
+  const res = await fetch(apiUrl('/gateway/status'), { signal })
+  if (!res.ok) throw new Error(`Gateway status failed (${res.status})`)
+  return res.json()
 }

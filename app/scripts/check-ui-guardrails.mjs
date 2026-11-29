@@ -9,6 +9,9 @@ import { join, relative } from 'node:path'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const TARGET_DIRS = [
+  'src/components/nav',
+  'src/components/agent',
+  'src/components/goals',
   'src/components/settings',
   'src/components/chat',
   'src/components/work',

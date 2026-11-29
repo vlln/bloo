@@ -88,12 +88,11 @@ test('Chinese and English say the same things', () => {
   }
 })
 
-test('the line sits next to her name as a compact status pill with full tooltip, and opens the task panel only when needed', () => {
+test('centered macOS header shows subtle status subtitle under her name when active, and hides it when idle', () => {
   const plain = bar(line({ ...idle, state: 'tool', tool: 'web_search', subject: '东京天气' }), { coreState: 'working', activity: 'browsing' })
-  assert.match(plain, /鲸鱼娘<\/span><span data-doing="busy" role="status" title="在搜索网页：东京天气"[^>]*>.*搜索中.*<\/span>/)
-  const task = bar(line({ state: 'working', task: { id: 't1', title: '整理发布说明' }, activeTasks: 1, waitingTasks: 0 }, 'en'), { coreState: 'working' })
-  assert.match(task, /鲸鱼娘<\/span><button type="button" data-doing="busy" role="status" title="In the background: 整理发布说明"[^>]*>.*处理中.*<\/button>/)
-  // With the panel already open there is nothing to open.
-  assert.match(bar(line({ state: 'waiting', task: { title: '订会议室' }, activeTasks: 0, waitingTasks: 1 }), { workMode: true, coreState: 'waiting_user' }), /<span data-doing="waiting" role="status" title="等你处理：订会议室"[^>]*>.*等你确认.*<\/span>/)
-  assert.doesNotMatch(bar(undefined), /data-doing/)
+  assert.match(plain, /title="在搜索网页：东京天气"/)
+  assert.match(plain, /鲸鱼娘<\/span><span role="status" data-doing="busy"[^>]*>努力工作中<\/span>/)
+  const waiting = bar(line({ state: 'waiting', task: { title: '订会议室' }, activeTasks: 0, waitingTasks: 1 }), { coreState: 'waiting_user' })
+  assert.match(waiting, /<span role="status" data-doing="waiting"[^>]*>等你确认<\/span>/)
+  assert.doesNotMatch(bar(undefined), /role="status"/)
 })
