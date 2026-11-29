@@ -248,7 +248,7 @@ export function AgentInfoPanel({
   const hotPreview = React.useMemo(() => {
     const raw = memory?.hot?.content?.trim()
     if (!raw) return ''
-    return raw
+    const joined = raw
       .split('\n')
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith('#'))
@@ -258,8 +258,9 @@ export function AgentInfoPanel({
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
         .replace(/`/g, ''))
       .filter(Boolean)
-      .slice(0, 4)
+      .slice(0, 3)
       .join('\n')
+    return joined.length > 130 ? `${joined.slice(0, 130).trimEnd()}…` : joined
   }, [memory?.hot?.content])
 
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
@@ -378,7 +379,7 @@ export function AgentInfoPanel({
                 </div>
               </div>
               {hotPreview ? (
-                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line line-clamp-4">
+                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">
                   {hotPreview}
                 </p>
               ) : (

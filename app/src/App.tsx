@@ -147,47 +147,53 @@ export function App() {
     if (!booted) return
     let cancelled = false
     let closeStream: (() => void) | undefined
+    const hydrateHistory = async () => {
+      try {
+        const history = await fetchGatewayHistory()
+        if (cancelled) return false
+        if (typeof history.outboxSeq === 'number') {
+          lastSeqRef.current = Math.max(lastSeqRef.current, history.outboxSeq)
+        }
+        const hydrated: ChatMessage[] = []
+        for (const item of history.items || []) {
+          if (seenIdsRef.current.has(item.id)) continue
+          seenIdsRef.current.add(item.id)
+          if ((item as { kind?: string }).kind === 'system') {
+            hydrated.push({
+              id: item.id,
+              role: 'system',
+              text: item.text,
+              at: item.at,
+            })
+          } else if (item.kind === 'inbound') {
+            hydrated.push({
+              id: item.id,
+              role: 'user',
+              text: item.text,
+              at: item.at,
+              replyTo: item.replyTo,
+            })
+          } else {
+            hydrated.push(outboundToChatMessage(item))
+          }
+        }
+        if (hydrated.length > 0) {
+          setMessages((prev) => {
+            const existing = new Set(prev.map((m) => m.id))
+            return [...prev, ...hydrated.filter((m) => !existing.has(m.id))]
+          })
+          return true
+        }
+        return false
+      } catch {
+        return false
+      }
+    }
+
     void initGatewayDiscovery()
       .then(async () => {
         if (cancelled) return
-        try {
-          const history = await fetchGatewayHistory()
-          if (cancelled) return
-          if (typeof history.outboxSeq === 'number') {
-            lastSeqRef.current = Math.max(lastSeqRef.current, history.outboxSeq)
-          }
-          const hydrated: ChatMessage[] = []
-          for (const item of history.items || []) {
-            if (seenIdsRef.current.has(item.id)) continue
-            seenIdsRef.current.add(item.id)
-            if ((item as { kind?: string }).kind === 'system') {
-              hydrated.push({
-                id: item.id,
-                role: 'system',
-                text: item.text,
-                at: item.at,
-              })
-            } else if (item.kind === 'inbound') {
-              hydrated.push({
-                id: item.id,
-                role: 'user',
-                text: item.text,
-                at: item.at,
-                replyTo: item.replyTo,
-              })
-            } else {
-              hydrated.push(outboundToChatMessage(item))
-            }
-          }
-          if (hydrated.length > 0) {
-            setMessages((prev) => {
-              const existing = new Set(prev.map((m) => m.id))
-              return [...prev, ...hydrated.filter((m) => !existing.has(m.id))]
-            })
-          }
-        } catch {
-          // Proceed to SSE even if history endpoint is temporarily unavailable.
-        }
+        const loaded = await hydrateHistory()
         if (cancelled) return
         closeStream = connectGatewayStream({
           afterSeq: lastSeqRef.current,
@@ -196,6 +202,15 @@ export function App() {
             if (data.presence) {
               setPresence(data.presence)
               if (typeof data.presence.dnd === 'boolean') setDnd(data.presence.dnd)
+            }
+            if (!loaded && seenIdsRef.current.size === 0) {
+              void hydrateHistory().then((ok) => {
+                if (!ok && !cancelled) {
+                  window.setTimeout(() => {
+                    if (!cancelled && seenIdsRef.current.size === 0) void hydrateHistory()
+                  }, 1500)
+                }
+              })
             }
           },
           onPresence: (next) => {
