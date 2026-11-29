@@ -22,6 +22,7 @@ import {
   submitCardAction,
   submitConfirmation,
   submitGatewayApproval,
+  syncTrayDnd,
   updateGatewayPresence,
   type ConfirmationCard,
   type CoreAgentState,
@@ -103,6 +104,10 @@ export function App() {
   const inputRef = React.useRef<HTMLDivElement | null>(null)
   const primaryViewRef = React.useRef<PrimaryView>(primaryView)
   primaryViewRef.current = primaryView
+
+  React.useEffect(() => {
+    void syncTrayDnd(dnd)
+  }, [dnd])
 
   // Color Mode (light / dark / system)
   React.useEffect(() => {

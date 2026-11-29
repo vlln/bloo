@@ -309,6 +309,10 @@ export function bootStatus(): Promise<BootStatus | null> {
   return tauriInvoke<BootStatus>('boot_status')
 }
 
+export function syncTrayDnd(dnd: boolean): Promise<void> {
+  return tauriInvoke<void>('set_tray_dnd', { dnd }).then(() => undefined, () => undefined)
+}
+
 export function retryBoot(): Promise<BootStatus | null> {
   return tauriInvoke<BootStatus>('retry_boot')
 }

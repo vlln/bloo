@@ -1,18 +1,19 @@
 # Agent 身份与人设规格（`plugins/persona`）
 
 > 本文件定义独立 Cordis 插件 `plugins/persona/` 的文件边界、目录约定、覆盖策略与 KV Cache 静态注入契约。
-> 全局工具边界见 [tools-spec.md](tools-spec.md)；主大脑上下文分层见 [hyperagent-runtime.md](hyperagent-runtime.md)。
+> 提示词写作规范见 [agent-experience.md](agent-experience.md)；全局工具边界见 [tools-spec.md](tools-spec.md)；主大脑上下文分层见 [hyperagent-runtime.md](hyperagent-runtime.md)。
 
 ---
 
 ## 1. 核心设计原则
 
-1. **人设与功能解耦**：人设只回答“**她是谁**（角色）”与“**她怎么说话**（语言风格）”，绝不混写工具使用细则、记忆读写流程或产品承诺。
+1. **人设与功能解耦**：人设只回答“**她是谁**（角色）”与“**她怎么说话**（语言风格）”，工具细则、记忆流程与产品边界由各自领域插件承载。
 2. **两条硬规则**：
-   - **人设不覆盖事实**：可以简短、可以傲娇，但绝不因人设而含糊、编造或拒答；答案要准，事要办完。
-   - **性格不漂移**：记忆随相处而增，但她是同一个人，不会为了讨好而改变底线。
-3. **薄插件替代 `dsh-persona`**：`plugins/persona` 作为独立 Cordis 插件，在 Agent scope 直接注册 `@deepseek-ai/dsh-system-prompt` 的 `PERSONA_PREFIX_SECTION`（替代静态写死字符串的 `@deepseek-ai/dsh-persona`），不与后者并存。
-4. **砍掉重型升级合并**：不维护 `pack.lock.json` 三路 hash 合并；采用最简的**内置默认模板 + 用户目录覆盖**机制，升级插件绝不覆盖用户改过的文件。
+   - **事实与办事优先**：语气可以简短带性格，回答始终以准确、核实、把事办完为前提。
+   - **性格稳定一致**：记忆随相处而增，她的底线与说话风格保持一致。
+3. **纯正文无前置元数据**：`IDENTITY.md` 与 `SOUL.md` 直接写给模型阅读的正文（遵循 [AX 准则](agent-experience.md) 正向短句表达），不夹带无消费者的 YAML frontmatter。
+4. **薄插件替代 `dsh-persona`**：`plugins/persona` 作为独立 Cordis 插件，在 Agent scope 直接注册 `@deepseek-ai/dsh-system-prompt` 的 `PERSONA_PREFIX_SECTION`（替代静态写死字符串的 `@deepseek-ai/dsh-persona`），不与后者并存。
+5. **砍掉重型升级合并**：不维护 `pack.lock.json` 三路 hash 合并；采用最简的**内置默认模板 + 用户目录覆盖**机制，升级插件绝不覆盖用户改过的文件。
 
 ---
 
@@ -22,8 +23,8 @@
 
 | 文件 | 归属层 | 管什么 | 不管什么 |
 |---|---|---|---|
-| **`IDENTITY.md`** | 角色层（她是谁） | 身份、来历、性格、与用户的关系、雷点与底线、形象 | 句子长短、口癖、语气词、工具用法 |
-| **`SOUL.md`** | 语言层（她怎么说话） | 句子长度、自称与称呼、节奏、口癖、禁语黑名单、示例对话 | 她是谁、她的底线、工具用法 |
+| **`IDENTITY.md`** | 角色层（她是谁） | 身份、来历、性格、与用户的关系、底线、形象 | 句子长短、口癖、语气词、工具用法 |
+| **`SOUL.md`** | 语言层（她怎么说话） | 句子长度、自称与称呼、节奏、口癖、正向示例对话 | 她是谁、她的底线、工具用法 |
 
 > - **`AGENTS.md`**：继续由 `dsh-agent-instructions` 原生读取工作区目录，仅留作用户自己的工作区随记。
 > - **`USER.md`**：不再单独维护，关于用户的稳定偏好与事实统一归口至 [memory.md](memory.md) 的 `MEMORY.md`（`## 核心偏好与稳定事实`）。

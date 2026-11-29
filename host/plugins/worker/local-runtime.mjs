@@ -18,9 +18,28 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
   const byWorkerId = new Map()
   const bySessionId = new Map()
 
+  const resolveWorker = (ref) => {
+    const raw = String(ref || '').trim()
+    const all = [...byWorkerId.values()]
+    const listIds = (arr) => arr.slice(0, 6).map((w) => w.worker_id).join(', ') || 'none'
+    if (!raw) throw new Error(`Missing required id. Known workers: ${listIds(all)}`)
+    if (byWorkerId.has(raw)) return byWorkerId.get(raw)
+    const lower = raw.toLowerCase()
+    const matches = all.filter((w) => w.worker_id.toLowerCase().startsWith(lower))
+    if (matches.length === 1) return matches[0]
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous worker id="${raw}". Matching workers: ${listIds(matches)}`)
+    }
+    throw new Error(`Worker not found for id="${raw}". Known workers: ${listIds(all)}`)
+  }
+
   const runtime = {
     has(workerId) {
-      return byWorkerId.has(workerId)
+      try {
+        return Boolean(resolveWorker(workerId))
+      } catch {
+        return false
+      }
     },
 
     async spawn({ prompt, workspace, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
@@ -86,9 +105,8 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       return { id: workerId, worker_id: workerId, status: 'running', owner }
     },
 
-    async send({ worker_id, message = '', interrupt = false } = {}) {
-      const record = byWorkerId.get(worker_id)
-      if (!record) throw new Error(`Local worker not found: ${worker_id}`)
+    async send({ id, worker_id, message = '', interrupt = false } = {}) {
+      const record = resolveWorker(id ?? worker_id)
       const text = String(message || '').trim() || '请从上次中断处继续完成剩余工作。'
       record.status = 'running'
       record.running = true
@@ -110,16 +128,15 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           record.result_preview = String(err?.message ?? err).slice(0, 300)
           emitWorkerCompleted(ctx, record)
         })
-      return { accepted: true, worker_id, status: 'running' }
+      return { accepted: true, worker_id: record.worker_id, status: 'running' }
     },
 
-    async resume({ worker_id } = {}) {
-      return runtime.send({ worker_id, message: '', interrupt: false })
+    async resume({ id, worker_id } = {}) {
+      return runtime.send({ id: id ?? worker_id, message: '', interrupt: false })
     },
 
-    async stop({ worker_id } = {}) {
-      const record = byWorkerId.get(worker_id)
-      if (!record) throw new Error(`Local worker not found: ${worker_id}`)
+    async stop({ id, worker_id } = {}) {
+      const record = resolveWorker(id ?? worker_id)
       try {
         await ctx.sessionController?.cancel?.({ sessionId: record.sessionId })
       } catch {
@@ -128,7 +145,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       record.status = 'interrupted'
       record.running = false
       record.completed_at = new Date().toISOString()
-      return { worker_id, status: 'interrupted' }
+      return { worker_id: record.worker_id, status: 'interrupted' }
     },
 
     list({ limit = 20 } = {}) {

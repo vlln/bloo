@@ -61,8 +61,9 @@
 - **环境变量契约**：
   - GUI 启动缺少交互式 shell `PATH` 时，经 `augmented_path()` 探测 `WHALE_NODE_BIN`、`~/.local/share/pi-node/*/bin`、Homebrew 等路径并显式注入所有子进程 `.env("PATH", ...)`。
   - 通过 `scrub_env` 清洗 `WHALE_*` / `WGB_*` 环境变量泄漏。
-- **窗口与外链生命周期**：
+- **窗口、托盘与外链生命周期**：
   - `main` 窗口拦截 `CloseRequested` 改为 `hide()` 驻留后台；macOS `RunEvent::Reopen`（点击 Dock 图标）无视 `has_visible_windows`（因 `pet` 常驻可见），直接调用 `focus_main_window` 恢复并聚焦主窗。
+  - Dock 图标由 `app/src-tauri/icons/` 提供全套多尺寸 PNG 与 `icon.icns`；托盘图标独立加载 `icons/trayTemplate.png`（22×22 / 44×44@2x）并开启 `icon_as_template(true)`，菜单项与前端勿扰态通过事件同步。
   - 拖拽区域使用 `data-tauri-drag-region="deep"` 确保子元素区域可拖拽，同时不吞掉可点击控件事件。
   - 外部链接与本地产物统一经 Tauri `open_path`（`openPathWithSystem` / `openExternalTarget`）交由系统默认程序打开。
 
@@ -85,3 +86,4 @@
 
 - **静态门禁**：`npm run build`（`tsc -b && vite build` + `npm run lint:ui`）零错误。
 - **SSR 渲染测试**：`node --test *.test.mjs` 结合 `vite.ssrLoadModule` 验证文案配对、确认流、状态提示、归档视图与设置结构。
+- **冷启动首启验收清单**：全新空 `WHALE_ROOT`（无凭据）拉起真实 `.app` → 进入 `SetupScreen` 引导 → 写入凭据并重试就绪 → 首聊收发正常 → 关闭主窗驻留后台 → Dock / 托盘重新唤醒 → 退出应用后 `dsh` / `gateway` 零残留子进程。

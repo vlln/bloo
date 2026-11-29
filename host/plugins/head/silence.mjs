@@ -33,9 +33,9 @@ export function noReplyToolSpec(tracker) {
   return {
     name: NO_REPLY_TOOL_NAME,
     description:
-      'End this turn silently without sending any text reply to the user. '
-      + 'Use when a scheduled/background event needs no user interruption, when the user sent a brief courtesy closing (e.g. "ok", "goodnight"), '
-      + 'or after responding solely via channel_action (e.g. emoji reaction). Never call when the user asked a question or requested work.',
+      'End this turn silently without emitting a text reply. '
+      + 'Call when a background/scheduled check finds no material update, when acknowledging a brief closing (e.g. "ok", "goodnight"), '
+      + 'or after responding solely via channel_action (e.g. emoji reaction).',
     parameters: {
       type: 'object',
       properties: {},

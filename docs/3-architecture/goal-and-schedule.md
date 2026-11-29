@@ -20,23 +20,25 @@
 
 ## 2. `goal_*` 工具精确规格（5 动作）
 
+> 标识符解析遵循 [AX 准则](agent-experience.md)：所有目标 `id`（含 `parent` / `goal`）均支持**完整 ID、唯一前缀或 `slug` 匹配**。
+
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `goal_create` | `title`: `string`（必填）<br>`description`: `string`（必填，一句话目标）<br>`parent_id`: `string`（可选，仅限顶层 Goal ID）<br>`paths`: `string[]`（可选，关联的本机路径列表） | `{ goal_id: string, slug: string, paths: string[], status: 'active' }` | 建立长期目标或定时归属原子；临时单轮步骤用 `dsh-tool-todo`。 |
-| `goal_update` | `goal_id`: `string`（必填）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`paths`: `string[]`（可选，更新关联路径）<br>`status`: `'active' \| 'done'`（可选） | `{ goal_id: string, status: 'active' \| 'done', current_state: string }` | 进展走追加 `entry`；状态切换由协调器自动记录变更条目，置为 `done` 时联动清理名下所有 `schedule_ids`。 |
+| `goal_create` | `title`: `string`（必填）<br>`description`: `string`（必填，一句话目标）<br>`parent`: `string`（可选，顶层 Goal 的 ID/前缀/slug）<br>`paths`: `string[]`（可选，关联的本机路径列表） | `{ goal_id: string, slug: string, paths: string[], status: 'active' }` | 建立长期目标或定时归属原子；临时单轮步骤用 `dsh-tool-todo`。 |
+| `goal_update` | `id`: `string`（必填，Goal ID/前缀/slug）<br>`entry`: `string`（可选，追加一条时间线进展）<br>`current_state`: `string`（可选，刷新一句话现状脉冲）<br>`paths`: `string[]`（可选，更新关联路径）<br>`status`: `'active' \| 'done'`（可选） | `{ goal_id: string, status: 'active' \| 'done', current_state: string }` | 进展走追加 `entry`；状态切换由协调器自动记录变更条目，置为 `done` 时联动清理名下所有 `schedule_ids`。 |
 | `goal_list` | `status`: `'active' \| 'done' \| 'all'`（可选，默认 `'active'`） | `{ goals: Array<{ goal_id, parent_id?, slug, title, status, current_state, schedule_count, paths, updated_at }> }` | 换窗或恢复上下文后一眼盘点全部进行中目标。 |
-| `goal_get` | `goal_id`: `string`（必填） | `{ goal_id, parent_id?, slug, title, description, status, current_state, paths, schedules: ScheduleSummary[], children?: GoalSummary[], entries: Array<{ id, at, author, text }> }` | 读取完整时间线、关联路径、子目标与名下定时（`Worker` 可只读调用）。 |
-| `goal_log` | `goal_id`: `string`（必填）<br>`entry`: `string`（必填）<br>`current_state`: `string`（可选） | `{ goal_id: string, entry_id: string }` | 专供受控 `Worker` 串行追加进展条目，标记 `author: 'worker'`，无权结案或改定时。 |
+| `goal_get` | `id`: `string`（必填，Goal ID/前缀/slug） | `{ goal_id, parent_id?, slug, title, description, status, current_state, paths, schedules: ScheduleSummary[], children?: GoalSummary[], entries: Array<{ id, at, author, text }> }` | 读取完整时间线、关联路径、子目标与名下定时（`Worker` 可只读调用）。 |
+| `goal_log` | `id`: `string`（必填，Goal ID/前缀/slug）<br>`entry`: `string`（必填）<br>`current_state`: `string`（可选） | `{ goal_id: string, entry_id: string }` | 专供受控 `Worker` 串行追加进展条目，标记 `author: 'worker'`，无权结案或改定时。 |
 
 ---
 
 ## 3. 归属定时工具规格（`schedule_*`，4 动作，对齐 `dsh-tool-schedule` 官方命名）
 
-由 `plugins/goal` 基于 `ctx.schedule` 薄封装提供（不挂载无归属的裸 `dsh-tool-schedule`），工具名与核心参数严格对齐官方 `dsh-tool-schedule`，仅强制绑定 `goal_id` 并由系统自动托管 `target`（绑定当前 `HEAD`）：
+由 `plugins/goal` 基于 `ctx.schedule` 薄封装提供（不挂载无归属的裸 `dsh-tool-schedule`），强制绑定目标并由系统自动托管 `target`（绑定当前 `HEAD`）；`schedule_view` / `schedule_edit` 的 `id` 支持唯一前缀匹配：
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `schedule_create` | `goal_id`: `string`（必填）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，标准 `rrule` 格式）<br>`prompt`: `string`（必填，触发时投递的指令） | `{ id, goal_id, active: true, next_run_at, updatedAt }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，`target` 自动绑定当前 `HEAD`。 |
-| `schedule_list` | `goal_id`: `string`（可选，不传列全部）<br>`active`: `boolean`（可选） | `{ schedules: Array<{ id, goal_id, title, rrule, active, next_run_at, last_delivery?, updatedAt }> }` | 全局或按 `Goal` 列出定时摘要。 |
-| `schedule_view` | `id`: `string`（必填） | `{ id, goal_id, title, rrule, prompt, active, next_run_at, deliveries: DeliveryRecord[], updatedAt }` | 读取完整指令、投递历史与 `updatedAt`（修改前先查）。 |
-| `schedule_edit` | `id`: `string`（必填）<br>`action`: `'update' \| 'delete'`（必填）<br>`title` / `prompt` / `rrule` / `active`: 可选（仅 `update`）<br>`expectedUpdatedAt`: `string`（可选，乐观锁） | `{ id, action, active?, deleted?, updatedAt? }` | 统一处理修改、暂停/恢复（`active: false/true`）与彻底删除（`action: 'delete'`，并从归属 `Goal` 移除引用）。 |
+| `schedule_create` | `goal`: `string`（必填，归属目标 ID/前缀/slug）<br>`title`: `string`（必填）<br>`rrule`: `string`（必填，标准 `rrule` 格式）<br>`prompt`: `string`（必填，触发时投递的指令） | `{ id, goal_id, active: true, next_run_at, updatedAt }` | 强制归属 `Goal`，底层调 `ctx.schedule.create`，`target` 自动绑定当前 `HEAD`。 |
+| `schedule_list` | `goal`: `string`（可选，目标 ID/前缀/slug；省略列全部）<br>`active`: `boolean`（可选） | `{ schedules: Array<{ id, goal_id, title, rrule, active, next_run_at, last_delivery?, updatedAt }> }` | 全局或按 `Goal` 列出定时摘要。 |
+| `schedule_view` | `id`: `string`（必填，Schedule ID 或唯一前缀） | `{ id, goal_id, title, rrule, prompt, active, next_run_at, deliveries: DeliveryRecord[], updatedAt }` | 读取完整指令、投递历史与 `updatedAt`（修改前先查）。 |
+| `schedule_edit` | `id`: `string`（必填，Schedule ID 或唯一前缀）<br>`action`: `'update' \| 'delete'`（必填）<br>`title` / `prompt` / `rrule` / `active`: 可选（仅 `update`）<br>`expectedUpdatedAt`: `string`（可选，乐观锁） | `{ id, action, active?, deleted?, updatedAt? }` | 统一处理修改、暂停/恢复（`active: false/true`）与彻底删除（`action: 'delete'`，并从归属 `Goal` 移除引用）。 |

@@ -56,7 +56,7 @@ export function convergedWorkerToolSpecs(runtime) {
   return [
     {
       name: 'worker_spawn',
-      description: 'Spawn an asynchronous background Worker with a self-contained prompt (goal + paths + Why & counterexamples). Do not poll; results arrive automatically via event.',
+      description: 'Spawn an asynchronous background Worker with a self-contained prompt (goal, paths, why, expected boundaries). Results arrive automatically via event when finished.',
       parameters: {
         type: 'object',
         properties: {
@@ -81,31 +81,32 @@ export function convergedWorkerToolSpecs(runtime) {
     },
     {
       name: 'worker_send',
-      description: 'Send follow-up instructions to a Worker, or pass empty/omitted message to resume an interrupted Worker. Use interrupt=true to redirect an active Worker.',
+      description: 'Send follow-up instructions to a Worker, or omit message to resume an interrupted Worker. Set interrupt=true to redirect an active Worker. Accepts full id or unique prefix.',
       parameters: {
         type: 'object',
         properties: {
-          worker_id: { type: 'string' },
+          id: { type: 'string', description: 'Worker id or unique prefix.' },
           message: { type: 'string' },
           interrupt: { type: 'boolean' },
         },
-        required: ['worker_id'],
+        required: ['id'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ worker_id, message = '', interrupt = false }) {
+      async execute({ id, worker_id, message = '', interrupt = false }) {
+        const ref = id ?? worker_id
         const cleanMsg = String(message || '').trim()
         if (!cleanMsg && typeof runtime.resume === 'function') {
-          await runtime.resume({ worker_id })
-          return { accepted: true, worker_id, status: 'running' }
+          const res = await runtime.resume({ id: ref, worker_id: ref })
+          return { accepted: true, worker_id: res?.worker_id || ref, status: 'running' }
         }
-        await runtime.send({ worker_id, message: cleanMsg, interrupt: Boolean(interrupt) })
-        return { accepted: true, worker_id, status: 'running' }
+        const res = await runtime.send({ id: ref, worker_id: ref, message: cleanMsg, interrupt: Boolean(interrupt) })
+        return { accepted: true, worker_id: res?.worker_id || ref, status: 'running' }
       },
     },
     {
       name: 'worker_list',
-      description: 'List active and recent Workers (normalized 4-state summary). Check on demand only; never poll in a loop.',
+      description: 'List active and recent Workers with normalized status summaries on demand.',
       parameters: {
         type: 'object',
         properties: { limit: { type: 'integer', minimum: 1, maximum: 200 } },
@@ -122,17 +123,18 @@ export function convergedWorkerToolSpecs(runtime) {
     },
     {
       name: 'worker_stop',
-      description: 'Force-stop a currently running Worker (emergency brake). Use worker_send(interrupt=true) to redirect instead.',
+      description: 'Stop a running Worker immediately. Use worker_send(interrupt=true) when redirecting to a new instruction. Accepts full id or unique prefix.',
       parameters: {
         type: 'object',
-        properties: { worker_id: { type: 'string' } },
-        required: ['worker_id'],
+        properties: { id: { type: 'string', description: 'Worker id or unique prefix.' } },
+        required: ['id'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ worker_id }) {
-        await runtime.stop({ worker_id })
-        return { worker_id, status: 'interrupted' }
+      async execute({ id, worker_id }) {
+        const ref = id ?? worker_id
+        const res = await runtime.stop({ id: ref, worker_id: ref })
+        return { worker_id: res?.worker_id || ref, status: 'interrupted' }
       },
     },
   ]

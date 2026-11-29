@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{
-    menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder},
+    include_image,
+    menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
     DragDropEvent, Emitter, LogicalPosition, Manager, PhysicalPosition, RunEvent,
     WebviewWindow, WindowEvent,
@@ -37,6 +38,8 @@ struct ManagedGateway {
     gateway: Mutex<Option<Child>>,
     url: Mutex<Option<String>>,
 }
+
+struct TrayDndItem(Mutex<Option<MenuItem<tauri::Wry>>>);
 
 /// 桌宠窗口可交互区域（CSS 逻辑像素，原点在窗口内容区左上角），
 /// 由前端经 `pet_hit_regions` 上报；光标落在任一矩形内时窗口恢复接收事件。
@@ -1475,6 +1478,17 @@ fn pet_context_menu(app: tauri::AppHandle, dnd: Option<bool>, gaze: Option<bool>
     Ok(())
 }
 
+#[tauri::command]
+fn set_tray_dnd(state: tauri::State<'_, TrayDndItem>, dnd: bool) -> Result<(), String> {
+    if let Ok(guard) = state.0.lock() {
+        if let Some(item) = guard.as_ref() {
+            let label = if dnd { "退出勿扰" } else { "开启勿扰" };
+            item.set_text(label).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 /// 'static 单例：detach 的监听/轮询线程（无法 join）与 tauri 命令共用同一个
 /// PetState，借 OnceLock 获得 'static 引用。
 static PET_STATE: OnceLock<PetState> = OnceLock::new();
@@ -1493,6 +1507,7 @@ pub fn run() {
             gateway: Mutex::new(None),
             url: Mutex::new(None),
         })
+        .manage(TrayDndItem(Mutex::new(None)))
         .on_menu_event(|app, event| match event.id.as_ref() {
             // 桌宠右键菜单项（pet_context_menu 弹出）。窗口操作直接执行；
             // toggle_dnd 要改 gateway presence，交由 pet surface 前端处理。
@@ -1523,15 +1538,25 @@ pub fn run() {
                 let _ = win.set_ignore_cursor_events(true);
             }
             start_global_cursor(&app.handle(), pet_state());
-            let show_main = MenuItem::with_id(app, "show_main", "显示主窗口", true, None::<&str>)?;
+            let show_main = MenuItem::with_id(app, "show_main", "打开主窗口", true, None::<&str>)?;
             let toggle_pet = MenuItem::with_id(app, "toggle_pet", "显示 / 隐藏桌宠", true, None::<&str>)?;
-            let open_host = MenuItem::with_id(app, "open_host", "打开宿主后台（配置模型）", true, None::<&str>)?;
+            let toggle_dnd = MenuItem::with_id(app, "toggle_dnd", "开启勿扰", true, None::<&str>)?;
+            if let Ok(mut guard) = app.state::<TrayDndItem>().0.lock() {
+                *guard = Some(toggle_dnd.clone());
+            }
+            let sep = PredefinedMenuItem::separator(app)?;
+            let open_host = MenuItem::with_id(app, "open_host", "打开宿主后台", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出鲸鱼娘", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_main, &toggle_pet, &open_host, &quit])?;
+            let menu = Menu::with_items(
+                app,
+                &[&show_main, &toggle_pet, &toggle_dnd, &sep, &open_host, &quit],
+            )?;
 
-            let mut tray = TrayIconBuilder::new()
+            let tray = TrayIconBuilder::new()
+                .icon(include_image!("icons/trayTemplate.png"))
+                .icon_as_template(true)
                 .menu(&menu)
-                .tooltip("鲸鱼娘 HyperAgent")
+                .tooltip("鲸鱼娘")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show_main" => {
                         if let Some(win) = app.get_webview_window("main") {
@@ -1548,6 +1573,9 @@ pub fn run() {
                                 let _ = win.show();
                             }
                         }
+                    }
+                    "toggle_dnd" => {
+                        let _ = app.emit("pet://menu-action", json!({ "id": "pet:toggle_dnd" }));
                     }
                     "open_host" => {
                         if let Some(root) = resolve_root() {
@@ -1566,9 +1594,6 @@ pub fn run() {
                     _ => {}
                 });
 
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
             tray.build(app)?;
             Ok(())
         })
@@ -1600,7 +1625,8 @@ pub fn run() {
             toggle_pet_window,
             pet_hit_regions,
             pet_cursor_source,
-            pet_context_menu
+            pet_context_menu,
+            set_tray_dnd
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

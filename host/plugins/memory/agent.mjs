@@ -24,12 +24,14 @@ const MEMORY_AGENT_PROMPT = [
 export function apply(ctx) {
   const disposers = []
 
-  if (typeof ctx.systemPrompt?.context === 'function') {
-    const disposePrompt = ctx.systemPrompt.context({
-      name: 'whale-memory:instructions',
-      order: 10,
-      text: () => MEMORY_AGENT_PROMPT,
-    })
+  const registerStatic = typeof ctx.systemPrompt?.section === 'function'
+    ? () => ctx.systemPrompt.section({ name: 'whale-memory:instructions', order: 10, text: MEMORY_AGENT_PROMPT })
+    : typeof ctx.systemPrompt?.context === 'function'
+      ? () => ctx.systemPrompt.context({ name: 'whale-memory:instructions', order: 10, text: () => MEMORY_AGENT_PROMPT })
+      : null
+
+  if (registerStatic) {
+    const disposePrompt = registerStatic()
     if (typeof disposePrompt === 'function') disposers.push(disposePrompt)
   }
 

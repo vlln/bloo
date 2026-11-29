@@ -15,18 +15,18 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
     async spawn({ prompt, workspace }) {
       return requireLocal().spawn({ prompt, workspace })
     },
-    async send({ worker_id, message, interrupt }) {
-      return requireLocal().send({ worker_id, message, interrupt })
+    async send({ id, worker_id, message, interrupt }) {
+      return requireLocal().send({ id: id ?? worker_id, message, interrupt })
     },
-    async resume({ worker_id }) {
-      return requireLocal().resume({ worker_id })
+    async resume({ id, worker_id }) {
+      return requireLocal().resume({ id: id ?? worker_id })
     },
     async list({ limit = 20 } = {}) {
       const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
       return localWorkers?.list ? localWorkers.list({ limit }) : []
     },
-    async stop({ worker_id }) {
-      return requireLocal().stop({ worker_id })
+    async stop({ id, worker_id }) {
+      return requireLocal().stop({ id: id ?? worker_id })
     },
   }
 }

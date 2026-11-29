@@ -3,7 +3,7 @@
 > 本体系严格分离四类内容：
 > 1. **功能与行为需求（`1-requirements/`）**：零技术、零视觉细节，描述产品应有的用户可见行为与边界；
 > 2. **界面与交互设计（`2-design/`）**：视觉语言、配色、卡片/抽屉/桌宠交互形态与提示三出口；
-> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 9 篇，一文一域、互不重叠）；
+> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 10 篇，一文一域、互不重叠）；
 > 4. **运维与验证手册（`4-operations/`）**：运行时地图、评测与压测操作手册。
 > 历史档案完整备份在 [docs.bak/](../docs.bak/)。
 
@@ -36,11 +36,12 @@
 | [对话流与独立视图详设](2-design/conversation-and-views.md) | 助手居中顶栏状态（唯一权威）、新旧分界线、`•••` 思考与停止、滚动锚定、3 类卡片 5 态机、输入区与视图 4 态矩阵 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、气泡时序与主窗同步、透明穿透热区、文件拖入与右键快捷菜单 |
 
-## 3. 技术架构（`3-architecture/` · 9 篇正交技术架构，一文一域）
+## 3. 技术架构（`3-architecture/` · 10 篇正交技术架构，一文一域）
 
 | 文档 | 覆盖范围 |
 |---|---|
-| [工具底座与能力边界总览](3-architecture/tools-spec.md) | 纯全局索引：三层能力边界、`HyperAgent` 全部工具速查总表、旧工具废弃清单与行为铁律 |
+| [面向 Agent 开发准则（AX）](3-architecture/agent-experience.md) | Prompt 正向表达、KV Cache 静态/动态分层、工具零冗余参数名、前缀匹配与纯事实返回规范 |
+| [工具底座与能力边界总览](3-architecture/tools-spec.md) | 纯全局索引：三层能力边界、`HyperAgent` 全部工具速查总表、旧工具废弃清单与顶层原则 |
 | [Agent 身份与人设规格](3-architecture/persona.md) | 独立 `plugins/persona`（`IDENTITY.md` + `SOUL.md`）、覆盖策略与 KV Cache 静态前缀注入 |
 | [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) | 单大脑 `HEAD` 懒换窗、三元执行模型（`Background Routines`）、纯粹 `user` 上下文注入与 `no_reply` |
 | [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、单出口路由、SSE 过滤、`ctx.approval` 与 `channel_*` 规格 |

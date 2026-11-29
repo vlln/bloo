@@ -18,12 +18,14 @@
 
 ## 2. `worker_*` 工具精确规格（4 动作）
 
+> 所有 `id` 参数支持**完整 Worker ID 或唯一前缀匹配**（[AX 准则](agent-experience.md)）。
+
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `worker_spawn` | `prompt`: `string`（必填，自包含自然语言任务书：目标 + 输入/输出路径 + Why 与反例）<br>`driver`: `string`（可选，省略走默认驱动）<br>`workspace`: `string`（可选，工作目录） | `{ worker_id: string, status: 'running', owner: OwnerRef }` | 异步派发，不阻塞对话；完成后结果通过 `worker/completed` 自动送回当前 `HEAD` 会话，进程与资源由运行时自动释放，禁止轮询。 |
-| `worker_send` | `worker_id`: `string`（必填）<br>`message`: `string`（可选，传空字符串或省略时表示从断点恢复 `interrupted` 状态的 Worker）<br>`interrupt`: `boolean`（可选，默认 `false`） | `{ accepted: boolean, worker_id: string, status: 'running' }` | 异步追加指示或恢复已中断的 Worker；`interrupt: true` 时先打断当前步骤再执行新指示，取代旧 `steer / followup / queue / resume`。 |
-| `worker_list` | `limit`: `number`（可选，默认 `20`） | `{ active: WorkerSummary[], recent: WorkerSummary[] }` | 返回归一化 4 态（只读查看，不是通信手段）；仅按需查一次，禁止循环轮询。 |
-| `worker_stop` | `worker_id`: `string`（必填） | `{ worker_id: string, status: 'interrupted' }` | 仅用于强制中止仍在 `running` 的 `Worker`（急刹车）；已完成任务由运行时自动释放，无需手动调用。改方向用 `worker_send(interrupt=true)`。走 `ctx.approval` 权限策略。 |
+| `worker_spawn` | `prompt`: `string`（必填，自包含任务说明：目标、路径、原因与期望边界）<br>`driver`: `string`（可选，省略走默认驱动）<br>`workspace`: `string`（可选，工作目录） | `{ worker_id: string, status: 'running', owner: OwnerRef }` | 异步派发后台任务；完成后结果通过 `worker/completed` 自动回传至当前 `HEAD` 会话并释放资源。 |
+| `worker_send` | `id`: `string`（必填，Worker ID 或唯一前缀）<br>`message`: `string`（可选，省略或留空时从断点恢复 `interrupted` 状态的 Worker）<br>`interrupt`: `boolean`（可选，默认 `false`） | `{ accepted: boolean, worker_id: string, status: 'running' }` | 追加指令或恢复中断的 Worker；`interrupt: true` 时打断当前步骤并转向新指令。 |
+| `worker_list` | `limit`: `number`（可选，默认 `20`） | `{ active: WorkerSummary[], recent: WorkerSummary[] }` | 按需查看当前活跃与近期 Worker 的归一化 4 态摘要。 |
+| `worker_stop` | `id`: `string`（必填，Worker ID 或唯一前缀） | `{ worker_id: string, status: 'interrupted' }` | 立即中止运行中的 Worker；改方向优先用 `worker_send(interrupt=true)`。 |
 
 ---
 

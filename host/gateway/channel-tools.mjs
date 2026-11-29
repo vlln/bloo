@@ -66,24 +66,26 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_send',
-      description: 'Explicitly send a message to a specific channel (e.g. forwarding a summary to feishu from desktop). Never call this for ordinary replies.',
+      description: 'Send a message explicitly to a specific channel (e.g. forwarding a summary to feishu). Ordinary replies are delivered automatically from your response text.',
       parameters: {
         type: 'object',
         properties: {
-          channel_id: { type: 'string' },
+          channel: { type: 'string', description: 'Target channel id, e.g. "feishu", "desktop", "pet".' },
           text: { type: 'string' },
           reply_to: { type: 'string' },
           attachments: { type: 'array', items: { type: 'string' } },
         },
-        required: ['channel_id', 'text'],
+        required: ['channel', 'text'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ channel_id, text, reply_to, attachments }) {
+      async execute({ channel, channel_id, text, reply_to, attachments }) {
+        const target = normalizeChannelId(channel ?? channel_id)
+        if (!target) throw new Error('channel_send requires a non-empty channel')
         const cleanText = String(text || '').trim()
         if (!cleanText) throw new Error('channel_send requires non-empty text')
         return gateway.sendToChannel({
-          channelId: normalizeChannelId(channel_id),
+          channelId: target,
           text: cleanText,
           ...(reply_to ? { replyTo: reply_to } : {}),
           ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
@@ -92,21 +94,23 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_action',
-      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react emoji, pet mood cue). Call no_reply() right after if no text reply is needed.',
+      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react emoji, pet mood cue). Follow with no_reply() when no text reply is needed.',
       parameters: {
         type: 'object',
         properties: {
-          channel_id: { type: 'string' },
+          channel: { type: 'string', description: 'Target channel id, e.g. "feishu" or "pet".' },
           action: { type: 'string' },
           params: { type: 'object' },
         },
-        required: ['channel_id', 'action'],
+        required: ['channel', 'action'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ channel_id, action, params = {} }) {
+      async execute({ channel, channel_id, action, params = {} }) {
+        const target = normalizeChannelId(channel ?? channel_id)
+        if (!target) throw new Error('channel_action requires a non-empty channel')
         return gateway.performChannelAction({
-          channelId: normalizeChannelId(channel_id),
+          channelId: target,
           action: String(action || '').trim(),
           params,
         })

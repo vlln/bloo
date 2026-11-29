@@ -43,6 +43,10 @@
 - 宿主 SDK（`@deepseek-ai/*`）树内解析：装好的包靠 profile `node_modules`，
   仓库内测试靠 `node_modules/@deepseek-ai` 的 SDK link（配方在根 AGENTS.md）。
 
+## AX（面向 Agent 开发）契约
+
+- 凡修改注入模型的 Prompt、人设（`personas/`）、上下文块或工具规格（`plugins/*/agent.mjs`、`plugins/*/index.mjs`、`gateway/channel-tools.mjs`），必须先核对 [AX 开发准则](../docs/3-architecture/agent-experience.md)：正向陈述、无未消费 frontmatter、静态前缀 KV Cache 友好、最简参数名、唯一前缀/slug 容错、可定位报错、纯事实返回值。
+
 ## 验收口径
 
 改动后按根 `AGENTS.md`「分域验收口径」：`node --test tests/*.test.mjs` 过

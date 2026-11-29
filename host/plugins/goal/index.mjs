@@ -93,11 +93,62 @@ export function createGoalService(options = {}) {
     }
   }
 
+  function formatGoalCandidates(list, max = 6) {
+    if (!list.length) return 'none'
+    return list.slice(0, max).map((g) => `${g.slug} (${g.goal_id})`).join(', ')
+  }
+
+  function resolveGoal(ref, { field = 'id' } = {}) {
+    const raw = String(ref || '').trim()
+    if (!raw) {
+      const active = [...goals.values()].filter((g) => g.status === 'active')
+      throw new Error(`Missing required ${field}. Active goals: ${formatGoalCandidates(active)}`)
+    }
+    if (goals.has(raw)) return goals.get(raw)
+    const lower = raw.toLowerCase()
+    const all = [...goals.values()]
+    const exactSlug = all.filter((g) => String(g.slug || '').toLowerCase() === lower)
+    if (exactSlug.length === 1) return exactSlug[0]
+    const prefixMatches = all.filter(
+      (g) => g.goal_id.toLowerCase().startsWith(lower) || String(g.slug || '').toLowerCase().startsWith(lower),
+    )
+    if (prefixMatches.length === 1) return prefixMatches[0]
+    if (prefixMatches.length > 1) {
+      throw new Error(`Ambiguous ${field}="${raw}". Matching goals: ${formatGoalCandidates(prefixMatches)}`)
+    }
+    const active = all.filter((g) => g.status === 'active')
+    throw new Error(`Goal not found for ${field}="${raw}". Active goals: ${formatGoalCandidates(active)}`)
+  }
+
   function findGoalByScheduleId(scheduleId) {
     for (const g of goals.values()) {
       if (Array.isArray(g.schedule_ids) && g.schedule_ids.includes(scheduleId)) return g
     }
     return null
+  }
+
+  function resolveSchedule(ref) {
+    const raw = String(ref || '').trim()
+    const owned = []
+    for (const g of goals.values()) {
+      for (const sid of Array.isArray(g.schedule_ids) ? g.schedule_ids : []) {
+        owned.push({ sid, owner: g })
+      }
+    }
+    if (!raw) {
+      const list = owned.slice(0, 6).map((x) => x.sid).join(', ') || 'none'
+      throw new Error(`Missing required id. Owned schedules: ${list}`)
+    }
+    const exact = owned.find((x) => x.sid === raw)
+    if (exact) return exact
+    const lower = raw.toLowerCase()
+    const matches = owned.filter((x) => x.sid.toLowerCase().startsWith(lower))
+    if (matches.length === 1) return matches[0]
+    if (matches.length > 1) {
+      throw new Error(`Ambiguous schedule id="${raw}". Matching schedules: ${matches.slice(0, 6).map((x) => x.sid).join(', ')}`)
+    }
+    const list = owned.slice(0, 6).map((x) => x.sid).join(', ') || 'none'
+    throw new Error(`Schedule not found for id="${raw}". Owned schedules: ${list}`)
   }
 
   async function deleteSchedulesOf(g) {
@@ -118,7 +169,7 @@ export function createGoalService(options = {}) {
   }
 
   const service = {
-    async create({ title, description, parent_id, paths } = {}) {
+    async create({ title, description, parent, parent_id, paths } = {}) {
       return serialized(async () => {
         const cleanTitle = String(title || '').trim()
         const cleanDesc = String(description || '').trim()
@@ -126,11 +177,11 @@ export function createGoalService(options = {}) {
         if (!cleanDesc) throw new Error('goal_create requires a non-empty description')
 
         let parentId = null
-        if (parent_id) {
-          const parent = goals.get(parent_id)
-          if (!parent) throw new Error(`Parent goal not found: ${parent_id}`)
-          if (parent.parent_id) throw new Error('Goal nesting is limited to 1 level: parent_id must reference a top-level Goal')
-          parentId = parent.goal_id
+        const parentRef = parent ?? parent_id
+        if (parentRef) {
+          const parentGoal = resolveGoal(parentRef, { field: 'parent' })
+          if (parentGoal.parent_id) throw new Error(`Goal nesting is limited to 1 level; "${parentGoal.slug}" is already a child goal`)
+          parentId = parentGoal.goal_id
         }
 
         const goalId = makeGoalId()
@@ -156,10 +207,9 @@ export function createGoalService(options = {}) {
       })
     },
 
-    async update({ goal_id, entry, current_state, paths, status } = {}) {
+    async update({ id, goal_id, entry, current_state, paths, status } = {}) {
       return serialized(async () => {
-        const goal = goals.get(goal_id)
-        if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+        const goal = resolveGoal(id ?? goal_id, { field: 'id' })
         const at = iso()
 
         if (typeof entry === 'string' && entry.trim()) {
@@ -174,7 +224,7 @@ export function createGoalService(options = {}) {
         }
         if (status && status !== goal.status) {
           if (status !== 'active' && status !== 'done') {
-            throw new Error(`Invalid goal status: ${status}`)
+            throw new Error(`Invalid status="${status}". Expected "active" or "done"`)
           }
           const prev = goal.status
           goal.status = status
@@ -200,10 +250,9 @@ export function createGoalService(options = {}) {
       })
     },
 
-    async log({ goal_id, entry, current_state } = {}) {
+    async log({ id, goal_id, entry, current_state } = {}) {
       return serialized(async () => {
-        const goal = goals.get(goal_id)
-        if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+        const goal = resolveGoal(id ?? goal_id, { field: 'id' })
         const cleanEntry = String(entry || '').trim()
         if (!cleanEntry) throw new Error('goal_log requires a non-empty entry')
         const at = iso()
@@ -226,13 +275,12 @@ export function createGoalService(options = {}) {
       return { goals: items }
     },
 
-    async get({ goal_id } = {}) {
-      const goal = goals.get(goal_id)
-      if (!goal) throw new Error(`Goal not found: ${goal_id}`)
+    async get({ id, goal_id } = {}) {
+      const goal = resolveGoal(id ?? goal_id, { field: 'id' })
       const children = [...goals.values()]
         .filter((c) => c.parent_id === goal.goal_id)
         .map(summarize)
-      const schedules = (await service.scheduleList({ goal_id: goal.goal_id })).schedules
+      const schedules = (await service.scheduleList({ goal: goal.goal_id })).schedules
       return {
         goal_id: goal.goal_id,
         ...(goal.parent_id ? { parent_id: goal.parent_id } : {}),
@@ -254,17 +302,16 @@ export function createGoalService(options = {}) {
         .filter((g) => g.status === 'active' && !g.parent_id)
         .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
         .slice(0, limit)
-        .map((g) => `- [${g.goal_id}] ${g.title} — ${g.current_state} (schedules: ${g.schedule_ids?.length || 0})`)
+        .map((g) => `- [${g.slug} | ${g.goal_id}] ${g.title} — ${g.current_state} (schedules: ${g.schedule_ids?.length || 0})`)
     },
 
     // --- Goal-owned schedule_* wrappers aligned with official dsh-tool-schedule ---
 
-    async scheduleCreate({ goal_id, title, rrule, prompt } = {}) {
+    async scheduleCreate({ goal: goalRef, goal_id, title, rrule, prompt } = {}) {
       return serialized(async () => {
         if (!schedule?.create) throw new Error('dsh-schedule service is unavailable')
-        const goal = goals.get(goal_id)
-        if (!goal) throw new Error(`Goal not found: ${goal_id}`)
-        if (goal.status !== 'active') throw new Error(`Cannot attach schedule to closed goal: ${goal_id}`)
+        const goal = resolveGoal(goalRef ?? goal_id, { field: 'goal' })
+        if (goal.status !== 'active') throw new Error(`Goal "${goal.slug}" (${goal.goal_id}) is done; reopen it before attaching a schedule`)
         const sessionId = getTargetSessionId()
         const target = sessionId ? { kind: 'session', sessionId } : { kind: 'new_once' }
         const rruleText = String(rrule || '').trim()
@@ -289,7 +336,7 @@ export function createGoalService(options = {}) {
       })
     },
 
-    async scheduleList({ goal_id, active } = {}) {
+    async scheduleList({ goal: goalRef, goal_id, active } = {}) {
       if (!schedule) return { schedules: [] }
       const catalog = typeof schedule.catalog === 'function'
         ? await schedule.catalog()
@@ -297,7 +344,15 @@ export function createGoalService(options = {}) {
           ? await schedule.list()
           : []
       const items = Array.isArray(catalog) ? catalog : (catalog?.items || catalog?.tasks || catalog?.schedules || [])
-      const targetIds = goal_id ? new Set(goals.get(goal_id)?.schedule_ids || []) : null
+      const ref = goalRef ?? goal_id
+      let targetIds = null
+      if (ref) {
+        try {
+          targetIds = new Set(resolveGoal(ref, { field: 'goal' }).schedule_ids || [])
+        } catch {
+          targetIds = new Set()
+        }
+      }
       const out = []
       for (const item of items) {
         const sid = item.id
@@ -322,11 +377,10 @@ export function createGoalService(options = {}) {
 
     async scheduleView({ id } = {}) {
       if (!schedule?.view) throw new Error('dsh-schedule service is unavailable')
-      const owner = findGoalByScheduleId(id)
-      if (!owner) throw new Error(`Schedule not owned by any goal: ${id}`)
-      const detail = await schedule.view({ id })
+      const { sid, owner } = resolveSchedule(id)
+      const detail = await schedule.view({ id: sid })
       return {
-        id: detail.id ?? id,
+        id: detail.id ?? sid,
         goal_id: owner.goal_id,
         title: detail.title,
         rrule: detail.rrule,
@@ -341,10 +395,9 @@ export function createGoalService(options = {}) {
     async scheduleEdit({ id, action, title, prompt, rrule, active, expectedUpdatedAt } = {}) {
       return serialized(async () => {
         if (!schedule?.edit) throw new Error('dsh-schedule service is unavailable')
-        const owner = findGoalByScheduleId(id)
-        if (!owner) throw new Error(`Schedule not owned by any goal: ${id}`)
+        const { sid, owner } = resolveSchedule(id)
         if (action !== 'update' && action !== 'delete') {
-          throw new Error(`Invalid schedule_edit action: ${action}`)
+          throw new Error(`Invalid action="${action}". Expected "update" or "delete"`)
         }
         const patch = {
           ...(title !== undefined ? { title } : {}),
@@ -353,9 +406,9 @@ export function createGoalService(options = {}) {
           ...(active !== undefined ? { active } : {}),
         }
         const req = action === 'delete'
-          ? { id, action: 'delete', ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }
+          ? { id: sid, action: 'delete', ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }
           : {
-              id,
+              id: sid,
               action: 'update',
               patch,
               ...patch,
@@ -363,13 +416,13 @@ export function createGoalService(options = {}) {
             }
         const res = await schedule.edit(req)
         if (action === 'delete') {
-          owner.schedule_ids = owner.schedule_ids.filter((sid) => sid !== id)
+          owner.schedule_ids = owner.schedule_ids.filter((x) => x !== sid)
           owner.updated_at = iso()
           persist()
-          return { id, action: 'delete', deleted: true }
+          return { id: sid, action: 'delete', deleted: true }
         }
         return {
-          id,
+          id: sid,
           action: 'update',
           active: res?.active ?? active,
           updatedAt: res?.updatedAt ?? iso(),
@@ -430,11 +483,11 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
   const withOutput = (spec) => ({ ...spec, output: DEFAULT_OUTPUT })
   const goalGet = withOutput({
     name: 'goal_get',
-    description: 'Read a Goal with full timeline entries, linked local paths, child goals, and owned schedules.',
+    description: 'Read a Goal with timeline entries, linked local paths, child goals, and owned schedules. Accepts full id, unique prefix, or slug.',
     parameters: {
       type: 'object',
-      properties: { goal_id: { type: 'string' } },
-      required: ['goal_id'],
+      properties: { id: { type: 'string', description: 'Goal id, unique prefix, or slug.' } },
+      required: ['id'],
       additionalProperties: false,
     },
     execute: (args) => service.get(args),
@@ -445,15 +498,15 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
       goalGet,
       withOutput({
         name: 'goal_log',
-        description: 'Append a worker progress entry to an existing Goal without changing its status or schedules.',
+        description: 'Append a worker progress entry to a Goal. Accepts full id, unique prefix, or slug.',
         parameters: {
           type: 'object',
           properties: {
-            goal_id: { type: 'string' },
+            id: { type: 'string', description: 'Goal id, unique prefix, or slug.' },
             entry: { type: 'string' },
             current_state: { type: 'string' },
           },
-          required: ['goal_id', 'entry'],
+          required: ['id', 'entry'],
           additionalProperties: false,
         },
         execute: (args) => service.log(args),
@@ -464,13 +517,13 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
   return [
     {
       name: 'goal_create',
-      description: 'Create a persistent Goal (active/done, max 1-level parent_id nesting, optional local paths).',
+      description: 'Create a persistent Goal (active/done, optional top-level parent, optional local paths).',
       parameters: {
         type: 'object',
         properties: {
           title: { type: 'string' },
           description: { type: 'string' },
-          parent_id: { type: 'string' },
+          parent: { type: 'string', description: 'Optional top-level parent Goal id, unique prefix, or slug.' },
           paths: { type: 'array', items: { type: 'string' } },
         },
         required: ['title', 'description'],
@@ -480,24 +533,24 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
     },
     {
       name: 'goal_update',
-      description: 'Update a Goal: append timeline entry, refresh current_state, update paths, or close (status="done" auto-cleans owned schedules).',
+      description: 'Update a Goal: append timeline entry, refresh current_state, update paths, or switch status ("done" cleans up owned schedules).',
       parameters: {
         type: 'object',
         properties: {
-          goal_id: { type: 'string' },
+          id: { type: 'string', description: 'Goal id, unique prefix, or slug.' },
           entry: { type: 'string' },
           current_state: { type: 'string' },
           paths: { type: 'array', items: { type: 'string' } },
           status: { type: 'string', enum: ['active', 'done'] },
         },
-        required: ['goal_id'],
+        required: ['id'],
         additionalProperties: false,
       },
       execute: (args) => service.update(args),
     },
     {
       name: 'goal_list',
-      description: 'List persistent Goals (default: active).',
+      description: 'List persistent Goals (default status: "active").',
       parameters: {
         type: 'object',
         properties: { status: { type: 'string', enum: ['active', 'done', 'all'] } },
@@ -508,27 +561,27 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
     goalGet,
     {
       name: 'schedule_create',
-      description: 'Create a schedule owned by an active Goal. Always attach a valid goal_id.',
+      description: 'Create a schedule owned by an active Goal.',
       parameters: {
         type: 'object',
         properties: {
-          goal_id: { type: 'string' },
+          goal: { type: 'string', description: 'Owner Goal id, unique prefix, or slug.' },
           title: { type: 'string' },
           rrule: { type: 'string' },
           prompt: { type: 'string' },
         },
-        required: ['goal_id', 'title', 'rrule', 'prompt'],
+        required: ['goal', 'title', 'rrule', 'prompt'],
         additionalProperties: false,
       },
       execute: (args) => service.scheduleCreate(args),
     },
     {
       name: 'schedule_list',
-      description: 'List Goal-owned schedules globally or filtered by goal_id.',
+      description: 'List Goal-owned schedules globally or filtered by goal.',
       parameters: {
         type: 'object',
         properties: {
-          goal_id: { type: 'string' },
+          goal: { type: 'string', description: 'Optional owner Goal id, unique prefix, or slug.' },
           active: { type: 'boolean' },
         },
         additionalProperties: false,
@@ -540,7 +593,7 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
       description: 'Inspect a schedule full prompt, delivery history, and updatedAt before editing.',
       parameters: {
         type: 'object',
-        properties: { id: { type: 'string' } },
+        properties: { id: { type: 'string', description: 'Schedule id or unique prefix.' } },
         required: ['id'],
         additionalProperties: false,
       },
@@ -552,7 +605,7 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
       parameters: {
         type: 'object',
         properties: {
-          id: { type: 'string' },
+          id: { type: 'string', description: 'Schedule id or unique prefix.' },
           action: { type: 'string', enum: ['update', 'delete'] },
           title: { type: 'string' },
           prompt: { type: 'string' },

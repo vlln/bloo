@@ -21,6 +21,7 @@ function feishuChannel(input, scope) {
 }
 
 const BUILTIN_SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
+const BUILTIN_PERSONAS_DIR = fileURLToPath(new URL('../personas', import.meta.url))
 
 function listInstalledSkills(extraDir) {
   const seen = new Map()
@@ -81,8 +82,13 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
       const readPersonaFile = (name) => {
-        const p = join(personaDir, name)
-        return existsSync(p) ? readFileSync(p, 'utf8') : ''
+        const overridePath = join(personaDir, name)
+        if (existsSync(overridePath)) {
+          const raw = readFileSync(overridePath, 'utf8')
+          if (raw.trim()) return raw
+        }
+        const builtinPath = join(BUILTIN_PERSONAS_DIR, name)
+        return existsSync(builtinPath) ? readFileSync(builtinPath, 'utf8') : ''
       }
       if (req.method === 'GET') {
         const identity = readPersonaFile('IDENTITY.md')

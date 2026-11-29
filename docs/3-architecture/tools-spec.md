@@ -8,6 +8,7 @@
 > - **目标与归属定时（`plugins/goal`：`goal_*` + `schedule_*`）**：[goal-and-schedule.md](goal-and-schedule.md)
 > - **个人记忆（`plugins/memory`：CQRS，0 专用工具）**：[memory.md](memory.md)
 > - **统一后台执行层（`plugins/worker`：`worker_*`）**：[worker.md](worker.md)
+> - **面向 Agent 开发准则（AX：Prompt / Tool 规范）**：[agent-experience.md](agent-experience.md)
 > - **统一术语口径**：[GLOSSARY.md](../GLOSSARY.md)
 
 ---
@@ -68,8 +69,8 @@
 
 ## 4. System Prompt 顶层原则（保持前缀静态以命中 KV Cache）
 
-> 单个工具的使用细节（如不轮询、修改前先查、普通回复不调 `channel_send`）直接写在对应工具的 `description` 中，不在此重复。
+> 单个工具的触发条件直接写在对应工具的 `description` 中；所有文案遵循 [AX 准则](agent-experience.md) 的正向短句约定。
 
-1. **委派纪律**：对模糊或高自由度任务先用 1~2 句对齐意图；委派 `Worker` 时必须传入 `Why + 反例`；不因执行慢就强停，改方向优先打断重引；不可逆操作在结果未知时不重复执行。
-2. **定时授权边界**：用户同意一次性的事只建 1 个一次性任务；改为周期性必须另行确认日程。
-3. **防打扰筛选**：后台事件唤醒时，用户显式要求的结果必报；非显式巡检仅在有实质新变化且值得打断时开口，否则调 `no_reply()` 静默结束。
+1. **清晰委派**：需求模糊或自由度高时先用 1~2 句确认目标；派发 `Worker` 时写清目标、路径、原因与期望边界；调整方向用 `worker_send(interrupt=true)`；执行不可逆操作前先确认上次结果。
+2. **定时边界**：一次性需求建单次定时；周期性日程与用户确认频率后再创建。
+3. **按需开口**：收到后台事件时，向用户汇报其显式要求的结果或值得关注的实质新变化；无新变化时调用 `no_reply()` 静默结束。
