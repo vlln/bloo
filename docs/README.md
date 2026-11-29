@@ -3,7 +3,7 @@
 > 本体系严格分离四类内容：
 > 1. **功能与行为需求（`1-requirements/`）**：零技术、零视觉细节，描述产品应有的用户可见行为与边界；
 > 2. **界面与交互设计（`2-design/`）**：视觉语言、配色、卡片/抽屉/桌宠交互形态与提示三出口；
-> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 4 篇，粒度对齐、互不重叠）；
+> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 9 篇，一文一域、互不重叠）；
 > 4. **运维与验证手册（`4-operations/`）**：运行时地图、评测与压测操作手册。
 > 历史档案完整备份在 [docs.bak/](../docs.bak/)。
 
@@ -26,14 +26,13 @@
 | [任务推进与委派闭环](1-requirements/tasks-and-delegation.md) | 交办并行、中途改要求、阻塞追问、交付核验与完成归档 |
 | [记忆、偏好与自我成长](1-requirements/memory-and-growth.md) | 三类信息、语气偏好 vs 办事流程边界、升级保留与一键撤回 |
 | [自动化、权限与安全](1-requirements/automation-and-safety.md) | 定时/事件触发、安静时段、敏感操作确认与本地脱敏 |
-| [界面组织与交互准则](1-requirements/interface-and-experience.md) | 主窗口与工作抽屉、设置三栏严格归属、用户提示三出口 |
+| [界面信息架构与功能地图](1-requirements/interface-and-experience.md) | 从左到右三栏树形布局、用户级/Agent级/系统级归属原则（对话/目标/设置 + 右侧助手信息与记忆）、提示三出口 |
 
 ## 2. 界面与交互设计（`2-design/` · 纯视觉与交互规范）
 
 | 文档 | 覆盖范围 |
 |---|---|
-| [Porcelain Glass 与主界面规范](2-design/design-language.md) | 视觉令牌与正交配色、对话流与 3 类交互卡片、完成视图、macOS HIG 与提示三出口 |
-| [UI 组件与交互设计系统](2-design/ui-design-system.md) | 六类标准基础组件、4px 间距标尺、按钮极简文案、可折叠分区面板与两级状态表达 |
+| [Porcelain Glass 与组件设计系统](2-design/ui-design-system.md) | 视觉令牌与 4 套正交配色、4px 间距标尺、顶栏两级状态机、对话流与 3 类卡片、六类标准组件与设置页排版 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、透明穿透热区与右键快捷交互 |
 
 ## 3. 技术架构（`3-architecture/` · 9 篇正交技术架构，一文一域）
@@ -47,7 +46,7 @@
 | [目标与归属定时规格](3-architecture/goal-and-schedule.md) | 独立插件 `plugins/goal`：2 态 1 层嵌套状态机、本机路径解耦、`goal_*`（5 动作）+ `schedule_*`（4 动作） |
 | [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
-| [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | 前端分层与唯一数据入口、Tauri 进程托管与生命周期、`BodySurface` 协议与 SSR 验证 |
+| [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | Surface 路由分流、前端模块与单向状态流、Gateway API 契约（含 M2 与过渡期清单）、Tauri 托管与 `BodySurface` 协议 |
 | [DSH 后台调试面架构](3-architecture/debug-console.md) | DSH 原生双槽位（右侧 `Event Stream` + 左侧 `Whale Runtime`）、跨端统一事件总线与 `/whale-debug/*` 契约 |
 
 ## 4. 运维与验证手册（`4-operations/`）
