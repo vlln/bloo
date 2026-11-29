@@ -26,7 +26,7 @@
 | [任务推进与委派闭环](1-requirements/tasks-and-delegation.md) | 交办并行、中途改要求、阻塞追问、交付核验与完成归档 |
 | [记忆、偏好与自我成长](1-requirements/memory-and-growth.md) | 三类信息、语气偏好 vs 办事流程边界、升级保留与一键撤回 |
 | [自动化、权限与安全](1-requirements/automation-and-safety.md) | 定时/事件触发、安静时段、敏感操作确认与本地脱敏 |
-| [界面信息架构与功能地图](1-requirements/interface-and-experience.md) | 从左到右三栏树形布局、用户级/Agent级/系统级归属原则（对话/目标/设置 + 右侧助手信息与记忆）、提示三出口 |
+| [界面信息架构与功能地图](1-requirements/interface-and-experience.md) | 从左到右三栏树形布局、用户级/Agent级/系统级归属原则、UI 时序与连续性准则、提示三出口 |
 
 ## 2. 界面与交互设计（`2-design/` · 纯视觉与交互规范）
 
