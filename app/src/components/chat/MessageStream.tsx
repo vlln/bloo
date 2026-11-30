@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
+import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import type { ConfirmationCard, OutboundBlock, ReplyRef } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -619,9 +620,13 @@ export function MessageStream({
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
           {messages.length === 0 ? (
-            <div className="py-24 flex flex-col items-center justify-center text-center select-none animate-fade-up">
-              <div className="h-3 w-3 rounded-full bg-[var(--accent-primary)] animate-breathe mb-4 shadow-[0_0_12px_var(--accent-primary)]" />
-              <p className="text-[14px] text-[var(--text-primary)] opacity-80">{words.emptyHint}</p>
+            <div className="py-28 flex flex-col items-center justify-center text-center select-none animate-fade-up gap-3.5">
+              <img
+                src={whaleLogoMarkUrl}
+                alt={personaName}
+                className="h-14 w-14 rounded-[14px] object-contain"
+              />
+              <p className="text-[14px] text-[var(--text-secondary)]">{words.emptyHint}</p>
             </div>
           ) : (
             groups.map((group, groupIndex) => {
