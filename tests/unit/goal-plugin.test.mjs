@@ -57,7 +57,7 @@ function createMockScheduleService() {
   }
 }
 
-test('plugins/goal enforces 1-level nesting, appends timeline, and cascades schedule cleanup on close', async (t) => {
+test('plugins/goal enforces 1-level nesting, appends timeline, and reversibly pauses/resumes schedules on close/reopen', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-goal-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -116,11 +116,36 @@ test('plugins/goal enforces 1-level nesting, appends timeline, and cascades sche
   assert.equal(childDetail.entries.at(-1).author, 'worker')
   assert.equal(childDetail.current_state, '单测全绿')
 
-  // Closing parent cascades to child and deletes all owned schedules.
+  // Add a second schedule on parent and manually pause it before closing.
+  const sManual = await service.scheduleCreate({
+    goal_id: parent.goal_id,
+    title: '手动暂停的周报',
+    rrule: 'FREQ=WEEKLY;BYHOUR=10',
+    prompt: '发周报',
+  })
+  await service.scheduleEdit({ id: sManual.id, action: 'update', active: false })
+  assert.equal(mockSchedule.tasks.get(sManual.id).active, false)
+
+  // Closing parent cascades to child and pauses active schedules without deleting them.
   await service.update({ goal_id: parent.goal_id, status: 'done' })
-  assert.equal(mockSchedule.tasks.size, 0)
+  assert.equal(mockSchedule.tasks.size, 3)
+  assert.equal(mockSchedule.tasks.get(s1.id).active, false)
+  assert.equal(mockSchedule.tasks.get(s2.id).active, false)
+  assert.equal(mockSchedule.tasks.get(sManual.id).active, false)
   const closedChild = await service.get({ goal_id: child.goal_id })
   assert.equal(closedChild.status, 'done')
+  assert.equal(closedChild.schedules.length, 1)
+
+  // Reopening parent resumes only the schedule paused by closing; manually paused stays paused.
+  await service.update({ goal_id: parent.goal_id, status: 'active' })
+  assert.equal(mockSchedule.tasks.get(s1.id).active, true)
+  assert.equal(mockSchedule.tasks.get(sManual.id).active, false)
+
+  // Explicit delete permanently removes the schedule.
+  await service.scheduleEdit({ id: sManual.id, action: 'delete' })
+  assert.equal(mockSchedule.tasks.has(sManual.id), false)
+  const parentAfterDelete = await service.get({ goal_id: parent.goal_id })
+  assert.deepEqual(parentAfterDelete.schedules.map((s) => s.id), [s1.id])
 
   // Role-scoped tool surfaces match spec.
   assert.deepEqual(

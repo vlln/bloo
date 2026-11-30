@@ -151,21 +151,65 @@ export function createGoalService(options = {}) {
     throw new Error(`Schedule not found for id="${raw}". Owned schedules: ${list}`)
   }
 
-  async function deleteSchedulesOf(g) {
+  async function readScheduleActiveMap() {
+    const map = new Map()
+    if (!schedule) return map
+    try {
+      const catalog = typeof schedule.catalog === 'function'
+        ? await schedule.catalog()
+        : typeof schedule.list === 'function'
+          ? await schedule.list()
+          : []
+      const items = Array.isArray(catalog) ? catalog : (catalog?.items || catalog?.tasks || catalog?.schedules || [])
+      for (const item of items) {
+        if (item?.id) map.set(item.id, item.active ?? item.status !== 'paused')
+      }
+    } catch {
+      // Best-effort read; fallback assumes owned schedules are active.
+    }
+    return map
+  }
+
+  async function pauseSchedulesOf(g) {
     if (!Array.isArray(g.schedule_ids) || g.schedule_ids.length === 0) return []
-    const removed = []
+    const activeMap = await readScheduleActiveMap()
+    const paused = new Set(Array.isArray(g.paused_by_done_schedule_ids) ? g.paused_by_done_schedule_ids : [])
+    const newlyPaused = []
     for (const sid of [...g.schedule_ids]) {
+      // Only pause schedules that are currently active; preserve manually paused ones.
+      if (activeMap.has(sid) && activeMap.get(sid) === false) continue
       if (schedule?.edit) {
         try {
-          await schedule.edit({ id: sid, action: 'delete' })
+          await schedule.edit({ id: sid, action: 'update', patch: { active: false }, active: false })
+          paused.add(sid)
+          newlyPaused.push(sid)
         } catch {
-          // Best-effort cleanup if schedule was already removed upstream.
+          // Best-effort pause if schedule was already removed upstream.
         }
       }
-      removed.push(sid)
     }
-    g.schedule_ids = []
-    return removed
+    g.paused_by_done_schedule_ids = [...paused].filter((sid) => g.schedule_ids.includes(sid))
+    return newlyPaused
+  }
+
+  async function resumePausedSchedulesOf(g) {
+    const toResume = Array.isArray(g.paused_by_done_schedule_ids) ? [...g.paused_by_done_schedule_ids] : []
+    if (toResume.length === 0) return []
+    const owned = new Set(Array.isArray(g.schedule_ids) ? g.schedule_ids : [])
+    const resumed = []
+    for (const sid of toResume) {
+      if (!owned.has(sid)) continue
+      if (schedule?.edit) {
+        try {
+          await schedule.edit({ id: sid, action: 'update', patch: { active: true }, active: true })
+          resumed.push(sid)
+        } catch {
+          // Skip schedules that cannot be resumed upstream.
+        }
+      }
+    }
+    g.paused_by_done_schedule_ids = []
+    return resumed
   }
 
   const service = {
@@ -230,8 +274,8 @@ export function createGoalService(options = {}) {
           goal.status = status
           goal.entries.push({ id: makeEntryId(), at, author: 'system', text: `Status changed: ${prev} -> ${status}` })
           if (status === 'done') {
-            await deleteSchedulesOf(goal)
-            // Cascade close child goals and clean up their schedules.
+            await pauseSchedulesOf(goal)
+            // Cascade close child goals and pause their active schedules (reversible).
             for (const child of goals.values()) {
               if (child.parent_id === goal.goal_id) {
                 if (child.status !== 'done') {
@@ -239,9 +283,12 @@ export function createGoalService(options = {}) {
                   child.entries.push({ id: makeEntryId(), at, author: 'system', text: `Closed with parent goal ${goal.goal_id}` })
                   child.updated_at = at
                 }
-                await deleteSchedulesOf(child)
+                await pauseSchedulesOf(child)
               }
             }
+          } else if (status === 'active') {
+            await resumePausedSchedulesOf(goal)
+            if (goal.paths.length) onPathsChange(goal.paths)
           }
         }
         goal.updated_at = at
@@ -417,9 +464,16 @@ export function createGoalService(options = {}) {
         const res = await schedule.edit(req)
         if (action === 'delete') {
           owner.schedule_ids = owner.schedule_ids.filter((x) => x !== sid)
+          if (Array.isArray(owner.paused_by_done_schedule_ids)) {
+            owner.paused_by_done_schedule_ids = owner.paused_by_done_schedule_ids.filter((x) => x !== sid)
+          }
           owner.updated_at = iso()
           persist()
           return { id: sid, action: 'delete', deleted: true }
+        }
+        if (typeof active === 'boolean' && Array.isArray(owner.paused_by_done_schedule_ids)) {
+          owner.paused_by_done_schedule_ids = owner.paused_by_done_schedule_ids.filter((x) => x !== sid)
+          persist()
         }
         return {
           id: sid,
@@ -441,6 +495,9 @@ export function createGoalService(options = {}) {
           if (!Array.isArray(g.schedule_ids)) continue
           const before = g.schedule_ids.length
           g.schedule_ids = g.schedule_ids.filter((sid) => liveIds.has(sid))
+          if (Array.isArray(g.paused_by_done_schedule_ids)) {
+            g.paused_by_done_schedule_ids = g.paused_by_done_schedule_ids.filter((sid) => liveIds.has(sid) && g.schedule_ids.includes(sid))
+          }
           cleaned += before - g.schedule_ids.length
         }
         if (cleaned > 0) persist()
@@ -533,7 +590,7 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
     },
     {
       name: 'goal_update',
-      description: 'Update a Goal: append timeline entry, refresh current_state, update paths, or switch status ("done" cleans up owned schedules).',
+      description: 'Update a Goal: append timeline entry, refresh current_state, update paths, or switch status (done pauses owned schedules; reopening resumes them).',
       parameters: {
         type: 'object',
         properties: {
