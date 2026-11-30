@@ -11,6 +11,7 @@ let PrimaryNav
 let AgentInfoPanel
 let GoalsView
 let formatScheduleRrule
+let resolveGoalSelection
 let SettingsView
 let MessageStream
 let SetupScreen
@@ -20,7 +21,7 @@ before(async () => {
   ;({ App } = await vite.ssrLoadModule('/src/App.tsx'))
   ;({ PrimaryNav } = await vite.ssrLoadModule('/src/components/nav/PrimaryNav.tsx'))
   ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
-  ;({ GoalsView, formatScheduleRrule } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
+  ;({ GoalsView, formatScheduleRrule, resolveGoalSelection } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
   ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
   ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
@@ -221,4 +222,23 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     formatScheduleRrule('DTSTART;TZID=America/Los_Angeles:20261130T080000\nRRULE:FREQ=DAILY'),
     '每天 08:00',
   )
+})
+
+test('resolveGoalSelection satisfies 4-cell data truth table with zero dead-end states', () => {
+  const routine = { goal_id: 'g_r', slug: 'r', title: 'R', status: 'active', schedule_count: 1 }
+  const active = { goal_id: 'g_a', slug: 'a', title: 'A', status: 'active', schedule_count: 0 }
+  const done = { goal_id: 'g_d', slug: 'd', title: 'D', status: 'done', schedule_count: 0 }
+  const sch = [{ id: 's1', goal_id: 'g_r', goal_title: 'R' }]
+
+  // (0 active, 0 done, 0 schedules) -> null (full empty state)
+  assert.equal(resolveGoalSelection([], [], null), null)
+  // (0 active, >0 done) -> selects first done goal; schedules <-> done goal freely reversible
+  assert.deepEqual(resolveGoalSelection([done], [], null), { kind: 'goal', id: 'g_d' })
+  assert.deepEqual(resolveGoalSelection([done], [], { kind: 'schedules' }), { kind: 'schedules' })
+  assert.deepEqual(resolveGoalSelection([done], [], { kind: 'goal', id: 'g_d' }), { kind: 'goal', id: 'g_d' })
+  // (>0 active, 0 done) -> prefers routine active goal over plain active goal
+  assert.deepEqual(resolveGoalSelection([active, routine], sch, null), { kind: 'goal', id: 'g_r' })
+  // (>0 active, >0 done) -> keeps valid done selection when user explicitly picks it, falls back if deleted
+  assert.deepEqual(resolveGoalSelection([active, done], [], { kind: 'goal', id: 'g_d' }), { kind: 'goal', id: 'g_d' })
+  assert.deepEqual(resolveGoalSelection([active, done], [], { kind: 'goal', id: 'deleted' }), { kind: 'goal', id: 'g_a' })
 })

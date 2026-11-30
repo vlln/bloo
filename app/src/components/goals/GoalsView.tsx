@@ -21,7 +21,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SectionPanel } from '@/components/ui/section-panel'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
@@ -34,7 +33,31 @@ interface GoalsViewProps {
   onToast?: (label: string) => void
 }
 
-type GoalFilter = 'active' | 'all'
+export type GoalSelection = { kind: 'schedules' } | { kind: 'goal'; id: string } | null
+
+/**
+ * Deterministic selection fallback (see docs/2-design/conversation-and-views.md §4.1):
+ * 1) Keep valid current selection (schedules or existing goal).
+ * 2) Otherwise: first routine active goal -> first active goal -> first done goal -> schedules -> null (empty).
+ */
+export function resolveGoalSelection(
+  goals: GoalItem[],
+  schedules: GlobalScheduleItem[],
+  current: GoalSelection,
+): GoalSelection {
+  if (goals.length === 0 && schedules.length === 0) return null
+  if (current?.kind === 'schedules') return current
+  if (current?.kind === 'goal' && goals.some((g) => g.goal_id === current.id)) return current
+
+  const active = goals.filter((g) => g.status === 'active')
+  const firstRoutine = active.find((g) => !g.parent_id && (g.schedule_count ?? 0) > 0)
+  if (firstRoutine) return { kind: 'goal', id: firstRoutine.goal_id }
+  const firstActive = active.find((g) => !g.parent_id) ?? active[0]
+  if (firstActive) return { kind: 'goal', id: firstActive.goal_id }
+  const firstDone = goals.find((g) => g.status === 'done')
+  if (firstDone) return { kind: 'goal', id: firstDone.goal_id }
+  return { kind: 'schedules' }
+}
 
 export function formatScheduleRrule(rrule?: string): string {
   if (!rrule) return ''
@@ -105,10 +128,11 @@ export function GoalsView({
   onOpenPath,
   onToast,
 }: GoalsViewProps) {
-  const [filter, setFilter] = React.useState<GoalFilter>('active')
   const [goals, setGoals] = React.useState<GoalItem[]>([])
   const [schedules, setSchedules] = React.useState<GlobalScheduleItem[]>([])
-  const [viewingSchedules, setViewingSchedules] = React.useState(false)
+  const [selection, setSelection] = React.useState<GoalSelection>(
+    selectedGoalId ? { kind: 'goal', id: selectedGoalId } : null,
+  )
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
@@ -117,6 +141,15 @@ export function GoalsView({
   const [detail, setDetail] = React.useState<GoalDetail | null>(null)
   const [detailLoading, setDetailLoading] = React.useState(false)
   const [togglingStatus, setTogglingStatus] = React.useState(false)
+
+  const selectSchedules = React.useCallback(() => {
+    setSelection({ kind: 'schedules' })
+  }, [])
+
+  const selectGoal = React.useCallback((id: string) => {
+    setSelection({ kind: 'goal', id })
+    onSelectGoal(id)
+  }, [onSelectGoal])
 
   React.useEffect(() => {
     if (!connected) return
@@ -150,40 +183,46 @@ export function GoalsView({
     [goals],
   )
 
-  // Keep selection aligned with currently visible filtered goals.
-  const visibleGoals = React.useMemo(
-    () => (filter === 'active' ? activeGoals : goals),
-    [filter, activeGoals, goals],
+  // Deterministic fallback whenever data updates or selection becomes invalid.
+  const effectiveSelection = React.useMemo(
+    () => resolveGoalSelection(goals, schedules, selection),
+    [goals, schedules, selection],
   )
-  React.useEffect(() => {
-    if (viewingSchedules) return
-    if (selectedGoalId && visibleGoals.some((g) => g.goal_id === selectedGoalId)) return
-    const first = visibleGoals[0] ?? null
-    onSelectGoal(first ? first.goal_id : null)
-  }, [visibleGoals, viewingSchedules, selectedGoalId, onSelectGoal])
+  const viewingSchedules = effectiveSelection?.kind === 'schedules'
+  const activeGoalId = effectiveSelection?.kind === 'goal' ? effectiveSelection.id : null
 
   React.useEffect(() => {
-    if (!connected || !selectedGoalId) {
+    if (effectiveSelection !== selection) {
+      setSelection(effectiveSelection)
+    }
+    const nextGoalId = effectiveSelection?.kind === 'goal' ? effectiveSelection.id : null
+    if (nextGoalId !== selectedGoalId) {
+      onSelectGoal(nextGoalId)
+    }
+  }, [effectiveSelection, selection, selectedGoalId, onSelectGoal])
+
+  React.useEffect(() => {
+    if (!connected || !activeGoalId) {
       setDetail(null)
       return
     }
     const controller = new AbortController()
     setDetailLoading(true)
-    void fetchGoalDetail(selectedGoalId, controller.signal)
+    void fetchGoalDetail(activeGoalId, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
         setDetail(res.goal)
       })
       .catch(() => {
         if (controller.signal.aborted) return
-        const fallback = goals.find((g) => g.goal_id === selectedGoalId) ?? null
+        const fallback = goals.find((g) => g.goal_id === activeGoalId) ?? null
         setDetail(fallback)
       })
       .finally(() => {
         if (!controller.signal.aborted) setDetailLoading(false)
       })
     return () => controller.abort()
-  }, [connected, selectedGoalId, reloadTick, goals])
+  }, [connected, activeGoalId, reloadTick, goals])
 
   const handleToggleGoalStatus = async (goal: GoalItem) => {
     if (togglingStatus) return
@@ -232,22 +271,19 @@ export function GoalsView({
   }, [doneGoals])
 
   const renderGoalRow = (g: GoalItem, indented = false, childCount?: number) => {
-    const selected = selectedGoalId === g.goal_id
+    const selected = !viewingSchedules && activeGoalId === g.goal_id
     const hasChildren = Boolean(childCount && childCount > 0)
     const collapsed = Boolean(collapsedParents[g.goal_id])
     return (
       <div key={g.goal_id} className={cn(indented && 'pl-4')}>
         <button
           type="button"
-          onClick={() => {
-            setViewingSchedules(false)
-            onSelectGoal(g.goal_id)
-          }}
+          onClick={() => selectGoal(g.goal_id)}
           className={cn(
             'w-full flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
-            !viewingSchedules && selected
+            selected
               ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
           )}
         >
           {hasChildren ? (
@@ -337,7 +373,7 @@ export function GoalsView({
             <div className="flex-1 overflow-y-auto scroll-hover px-3 pb-4 space-y-4">
               <button
                 type="button"
-                onClick={() => setViewingSchedules(true)}
+                onClick={selectSchedules}
                 className={cn(
                   'w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
                   viewingSchedules
@@ -375,12 +411,10 @@ export function GoalsView({
                         })}
                       </div>
                     )}
-                    <div className="space-y-1">
-                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">进行中</div>
-                      {plainRoots.length === 0 ? (
-                        <div className="px-2 py-2 text-[12px] text-[var(--text-muted)]">暂无进行中目标</div>
-                      ) : (
-                        plainRoots.map((root) => {
+                    {plainRoots.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">进行中</div>
+                        {plainRoots.map((root) => {
                           const children = activeTree.childrenByParent.get(root.goal_id) ?? []
                           return (
                             <React.Fragment key={root.goal_id}>
@@ -388,21 +422,21 @@ export function GoalsView({
                               {!collapsedParents[root.goal_id] && children.map((child) => renderGoalRow(child, true))}
                             </React.Fragment>
                           )
-                        })
-                      )}
-                    </div>
+                        })}
+                      </div>
+                    )}
                   </>
                 )
               })()}
 
-              {filter === 'all' && doneGoals.length > 0 && (
-                <div className="space-y-3 pt-2">
-                  <div className="space-y-1">
-                    <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">今天完成</div>
-                    {doneByBucket.today.length > 0
-                      ? doneByBucket.today.map((g) => renderGoalRow(g))
-                      : <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">今天暂无</div>}
-                  </div>
+              {doneGoals.length > 0 && (
+                <div className="space-y-3 pt-1">
+                  {doneByBucket.today.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">今天完成</div>
+                      {doneByBucket.today.map((g) => renderGoalRow(g))}
+                    </div>
+                  )}
 
                   {doneByBucket.yesterday.length > 0 && (
                     <div className="space-y-1">
@@ -438,28 +472,15 @@ export function GoalsView({
               <span className="text-[12px] text-[var(--text-secondary)]">
                 {viewingSchedules ? '定时日程' : (detail?.schedules?.length ? '例行' : '目标')}
               </span>
-              <div className="flex items-center gap-2">
-                {!viewingSchedules && (
-                  <SegmentedControl
-                    aria-label="目标筛选"
-                    value={filter}
-                    options={[
-                      { value: 'active', label: '进行中' },
-                      { value: 'all', label: '全部' },
-                    ]}
-                    onValueChange={(next) => setFilter(next as GoalFilter)}
-                  />
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setReloadTick((t) => t + 1)}
-                  aria-label="刷新"
-                  title="刷新"
-                >
-                  <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-                </Button>
-              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setReloadTick((t) => t + 1)}
+                aria-label="刷新"
+                title="刷新"
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+              </Button>
             </header>
 
             {error && (
@@ -507,10 +528,7 @@ export function GoalsView({
                               {cycle && <span>·</span>}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setViewingSchedules(false)
-                                  onSelectGoal(sch.goal_id)
-                                }}
+                                onClick={() => selectGoal(sch.goal_id)}
                                 className="text-[var(--accent-primary)] hover:underline cursor-pointer"
                               >
                                 所属目标：{sch.goal_title}
@@ -531,15 +549,8 @@ export function GoalsView({
             ) : detailLoading && !detail ? (
               <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在加载详情…</div>
             ) : !detail ? (
-              <div className="py-16 flex flex-col items-center justify-center gap-2 text-center">
-                <div className="text-[12px] text-[var(--text-muted)]">
-                  {filter === 'active' && activeGoals.length === 0 ? '暂无进行中目标' : '选择左侧目标查看详情'}
-                </div>
-                {filter === 'active' && doneGoals.length > 0 && (
-                  <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>
-                    查看已完结
-                  </Button>
-                )}
+              <div className="py-16 text-center text-[12px] text-[var(--text-muted)]">
+                选择左侧目标查看详情
               </div>
             ) : (
               <div className="mx-auto max-w-[720px] space-y-5">
@@ -591,7 +602,7 @@ export function GoalsView({
                       <button
                         key={child.goal_id}
                         type="button"
-                        onClick={() => onSelectGoal(child.goal_id)}
+                        onClick={() => selectGoal(child.goal_id)}
                         className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2 min-w-0">
