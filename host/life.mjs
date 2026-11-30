@@ -23,6 +23,7 @@ import { createDebugEventBus } from './lib/debug-bus.mjs'
 import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
+import { withInboundQuoteContext } from './protocol/quote-reply.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
 import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
@@ -1903,7 +1904,7 @@ export function startLife(ctx, config) {
               sessionId: activeSessionId,
               requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
               mode: steering ? 'steer' : 'queue',
-              content: talkContent(text, images.parts),
+              content: withInboundQuoteContext(talkContent(text, images.parts), body),
             },
             new AbortController().signal,
           )

@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   FolderOpen,
-  RefreshCw,
   RotateCcw,
   Target,
 } from 'lucide-react'
@@ -324,18 +323,9 @@ export function GoalsView({
         <div className="elevated-panel flex-1 flex flex-col overflow-hidden">
           <header
             data-tauri-drag-region="deep"
-            className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none"
+            className="h-12 shrink-0 px-5 flex items-center select-none"
           >
             <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">目标</h1>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setReloadTick((t) => t + 1)}
-              aria-label="刷新"
-              title="刷新"
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-            </Button>
           </header>
           {error && (
             <div className="px-5 pt-2">
@@ -467,20 +457,11 @@ export function GoalsView({
           <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
             <header
               data-tauri-drag-region="deep"
-              className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none"
+              className="h-12 shrink-0 px-5 flex items-center select-none"
             >
               <span className="text-[12px] text-[var(--text-secondary)]">
                 {viewingSchedules ? '定时日程' : (detail?.schedules?.length ? '例行' : '目标')}
               </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setReloadTick((t) => t + 1)}
-                aria-label="刷新"
-                title="刷新"
-              >
-                <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-              </Button>
             </header>
 
             {error && (

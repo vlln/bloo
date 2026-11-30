@@ -110,17 +110,18 @@ export function TopBar({
           </button>
         )}
 
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggleInspector}
-          aria-label="助手信息"
-          aria-pressed={inspectorOpen}
-          title="助手信息 (⌘.)"
-          className={cn(inspectorOpen && 'glass-surface text-[var(--accent-primary)]')}
-        >
-          <PanelRight className="h-4 w-4" />
-        </Button>
+        {!inspectorOpen && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onToggleInspector}
+            aria-label="助手信息"
+            aria-pressed={false}
+            title="助手信息 (⌘.)"
+          >
+            <PanelRight className="h-4 w-4" />
+          </Button>
+        )}
       </div>
     </header>
   )

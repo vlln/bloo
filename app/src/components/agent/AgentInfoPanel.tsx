@@ -1,6 +1,6 @@
 import * as React from 'react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { BellOff, BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, RefreshCw, Save, Sparkles, X } from 'lucide-react'
+import { BellOff, BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, PanelRight, Pencil, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -18,7 +18,6 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
-import { cn } from '@/lib/utils'
 
 export interface RecentArtifactItem {
   id: string
@@ -68,7 +67,7 @@ export function AgentInfoPanel({
 }: AgentInfoPanelProps) {
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
   const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
-  const [memLoading, setMemLoading] = React.useState(false)
+  const [, setMemLoading] = React.useState(false)
   const [memError, setMemError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
   const [editor, setEditor] = React.useState<DocEditorState | null>(null)
@@ -297,17 +296,8 @@ export function AgentInfoPanel({
             {!connected && <Badge tone="warning">离线</Badge>}
           </div>
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setReloadTick((t) => t + 1)}
-              aria-label="刷新"
-              title="刷新"
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5', memLoading && 'animate-spin')} />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="收起" title="收起 (⌘.)">
-              <X className="h-4 w-4" />
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="收起助手信息" title="收起 (⌘.)">
+              <PanelRight className="h-4 w-4" />
             </Button>
           </div>
         </div>
