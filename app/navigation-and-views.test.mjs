@@ -166,7 +166,7 @@ test('MessageStream renders centered system interaction notice and breaks assist
     onCardAction: () => {},
   }))
   assert.match(html, /你戳了戳鲸鱼娘/)
-  assert.equal((html.match(/text-\[var\(--text-body\)\]/g) || []).length, 2)
+  assert.equal((html.match(/glass-surface rounded-\[14px\] rounded-bl-\[5px\]/g) || []).length, 2)
 })
 
 test('App renders without hook-order violations before early boot return', () => {

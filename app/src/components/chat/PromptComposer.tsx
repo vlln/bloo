@@ -287,7 +287,10 @@ export function PromptComposer({
   const canSend = !disabled && !sending && (hasContent || files.length > 0)
 
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-6 z-30">
+    <div
+      className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-8 z-30"
+      style={{ background: 'linear-gradient(to bottom, transparent 0%, var(--bg-panel-main) 34%, var(--bg-panel-main) 100%)' }}
+    >
       <div className="mx-auto max-w-[680px] relative">
         {mentionOpen && filteredMentions.length > 0 && (
           <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 glass-elevated rounded-[16px] p-1.5 max-h-[240px] overflow-y-auto scroll-hover animate-fade-up">

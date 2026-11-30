@@ -294,7 +294,7 @@ export function AgentInfoPanel({
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">助手信息</span>
-            <Badge tone={connected ? 'success' : 'neutral'}>{connected ? '在线' : '离线'}</Badge>
+            {!connected && <Badge tone="warning">离线</Badge>}
           </div>
           <div className="flex items-center gap-1">
             <Button

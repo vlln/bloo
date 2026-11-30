@@ -270,9 +270,9 @@ export function SettingsView({
                         title={worker.name || worker.id}
                         subtitle={worker.currentTask || worker.driver || worker.kind || 'local'}
                         control={
-                          <Badge tone={worker.status === 'busy' || worker.status === 'running' ? 'accent' : 'success'}>
-                            {worker.status === 'busy' || worker.status === 'running' ? '运行中' : '就绪'}
-                          </Badge>
+                          (worker.status === 'busy' || worker.status === 'running') ? (
+                            <Badge tone="accent">运行中</Badge>
+                          ) : undefined
                         }
                       />
                     ))
@@ -281,7 +281,7 @@ export function SettingsView({
                       icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                       title="本地执行器"
                       subtitle="主助手按需自动调度本地执行器"
-                      control={<Badge tone={connected ? 'success' : 'neutral'}>{connected ? '就绪' : '离线'}</Badge>}
+                      control={!connected ? <Badge tone="warning">离线</Badge> : undefined}
                     />
                   )}
                 </SettingsGroup>
@@ -302,9 +302,11 @@ export function SettingsView({
                           title={routineLabel}
                           subtitle={rt.lastRunAt ? `上次 ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'}
                           control={
-                            <Badge tone={rt.running ? 'accent' : rt.lastStatus === 'error' ? 'danger' : 'neutral'}>
-                              {rt.running ? '运行中' : rt.lastStatus === 'error' ? '异常' : '正常'}
-                            </Badge>
+                            rt.running ? (
+                              <Badge tone="accent">运行中</Badge>
+                            ) : rt.lastStatus === 'error' ? (
+                              <Badge tone="danger">异常</Badge>
+                            ) : undefined
                           }
                         />
                       )

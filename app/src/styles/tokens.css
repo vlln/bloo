@@ -15,7 +15,7 @@
   --bg-control-white: #ffffff;
   --bg-btn-glass: #ffffff;
   --bg-btn-primary: rgba(63, 94, 135, 0.12);
-  --bg-user-bubble: #ffffff;
+  --bg-user-bubble: #eceff4;
   --bg-pill: rgba(20, 23, 30, 0.055);
   --bg-track: rgba(20, 23, 30, 0.14);
 
@@ -83,7 +83,7 @@
   --bg-control-white: #2e333d;
   --bg-btn-glass: #272b33;
   --bg-btn-primary: rgba(127, 158, 196, 0.16);
-  --bg-user-bubble: #272b33;
+  --bg-user-bubble: #2d323c;
   --bg-pill: rgba(255, 255, 255, 0.06);
   --bg-track: rgba(255, 255, 255, 0.14);
 

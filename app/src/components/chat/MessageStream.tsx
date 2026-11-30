@@ -573,12 +573,11 @@ export function MessageStream({
         )}
         <div
           className={cn(
-            hasCard
-              ? 'glass-surface rounded-[14px] w-full'
-              : 'max-w-[88%] sm:max-w-[620px] text-[var(--text-body)]',
+            'glass-surface rounded-[14px] rounded-bl-[5px]',
+            hasCard ? 'w-full' : 'max-w-[86%] sm:max-w-[560px]',
             'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
             group.messages.some((msg) => highlightedCardId === msg.id) && 'animate-card-pulse',
-            hasCard && merged && 'divide-y divide-[var(--border-hairline)]',
+            merged && 'divide-y divide-[var(--border-hairline)]',
           )}
         >
           {group.messages.map((msg) => {
