@@ -53,8 +53,8 @@ export function PrimaryNav({
       aria-label="主导航"
       data-tauri-drag-region="deep"
       className={cn(
-        'w-[76px] shrink-0 h-full flex flex-col items-center justify-between pb-4 border-r border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60 backdrop-blur-md select-none z-20',
-        isTauri ? 'pt-11' : 'pt-4',
+        'w-[60px] shrink-0 h-full flex flex-col items-center justify-between pb-2 select-none z-20',
+        isTauri ? 'pt-9' : 'pt-2',
       )}
     >
       <div className="flex flex-col items-center gap-2">

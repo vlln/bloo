@@ -303,7 +303,7 @@ export function MessageStream({
               : isFirst ? 'rounded-[16px] rounded-br-[6px] rounded-b-[8px]'
               : isLast ? 'rounded-[16px] rounded-br-[6px] rounded-t-[8px]'
               : 'rounded-[8px]',
-            'bg-[var(--bg-user-bubble)] backdrop-blur-md',
+            'bg-[var(--bg-user-bubble)]',
             'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
             msg.sendState === 'sending' && 'opacity-70',
@@ -573,11 +573,12 @@ export function MessageStream({
         )}
         <div
           className={cn(
-            'glass-surface rounded-[16px] rounded-bl-[6px]',
-            hasCard ? 'w-full' : 'max-w-[86%] sm:max-w-[540px]',
+            hasCard
+              ? 'glass-surface rounded-[14px] w-full'
+              : 'max-w-[88%] sm:max-w-[620px] text-[var(--text-body)]',
             'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
             group.messages.some((msg) => highlightedCardId === msg.id) && 'animate-card-pulse',
-            merged && 'divide-y divide-[var(--border-hairline)]',
+            hasCard && merged && 'divide-y divide-[var(--border-hairline)]',
           )}
         >
           {group.messages.map((msg) => {

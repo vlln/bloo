@@ -566,8 +566,8 @@ export function App() {
   const personaName = presence.personaName || '鲸鱼娘'
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* L1 最左侧通顶一级导航 */}
+    <div className="h-screen w-screen overflow-hidden flex p-2.5 gap-2.5 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* L1 最左侧一级导航（落在 Z0 画布，无分割线） */}
       <PrimaryNav
         active={primaryView}
         onSelect={setPrimaryView}
@@ -576,10 +576,10 @@ export function App() {
         isTauri={isTauri}
       />
 
-      {/* L2 主内容区（对话保持挂载以保留滚动位与输入草稿） */}
+      {/* L2 主内容区（Z1 抬升面板，面板间以物理间隙分隔） */}
       <div className="flex-1 min-w-0 h-full flex relative">
-        <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
-          <main className="flex-1 min-w-0 h-full flex flex-col relative">
+        <div className={cn('flex-1 min-w-0 h-full flex gap-2.5', primaryView !== 'chat' && 'hidden')}>
+          <main className="elevated-panel flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
             <TopBar
               personaName={personaName}
               connected={connected}

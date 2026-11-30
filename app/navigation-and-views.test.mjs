@@ -52,7 +52,7 @@ test('AgentInfoPanel hides running workers block when empty and renders Memory +
     workers: [],
   }))
   assert.match(emptyWorkers, /勿扰模式/)
-  assert.match(emptyWorkers, /核心记忆/)
+  assert.match(emptyWorkers, /aria-label="记忆"/)
   assert.doesNotMatch(emptyWorkers, /正在执行/)
 
   const withWorker = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
@@ -75,7 +75,7 @@ test('GoalsView renders clean empty state when no goals exist', () => {
     onOpenPath: () => {},
   }))
   assert.match(html, /暂无目标/)
-  assert.match(html, /进行中/)
+  assert.match(html, /目标与定时会自动汇集到这里/)
 })
 
 test('SettingsView renders 3 plain-language categories without 0.x legacy clutter', () => {
@@ -166,7 +166,7 @@ test('MessageStream renders centered system interaction notice and breaks assist
     onCardAction: () => {},
   }))
   assert.match(html, /你戳了戳鲸鱼娘/)
-  assert.equal((html.match(/glass-surface rounded-\[16px\] rounded-bl-\[6px\]/g) || []).length, 2)
+  assert.equal((html.match(/text-\[var\(--text-body\)\]/g) || []).length, 2)
 })
 
 test('App renders without hook-order violations before early boot return', () => {
@@ -213,8 +213,8 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     onSelectPalette: () => {},
     onSetWorkKey: () => {},
   }))
-  assert.match(caps, /后台作业/)
-  assert.match(caps, /memory:capture/)
+  assert.match(caps, /后台维护/)
+  assert.match(caps, /记忆即时沉淀/)
   assert.match(caps, /已装配 1 项技能/)
   assert.match(caps, /DSH 后台控制台/)
   assert.equal(

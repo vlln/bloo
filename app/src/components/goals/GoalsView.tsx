@@ -283,141 +283,197 @@ export function GoalsView({
   }
 
   return (
-    <div className="flex-1 min-w-0 h-full flex flex-col">
-      <header
-        data-tauri-drag-region="deep"
-        className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/70 backdrop-blur-md select-none"
-      >
-        <div className="flex items-baseline gap-2 min-w-0">
-          <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">目标</h1>
-          {activeGoals.length > 0 && (
-            <span className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">
-              {activeGoals.length} 项进行中
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {!viewingSchedules && (
-            <SegmentedControl
-              aria-label="目标筛选"
-              value={filter}
-              options={[
-                { value: 'active', label: '进行中' },
-                { value: 'all', label: '全部' },
-              ]}
-              onValueChange={(next) => setFilter(next as GoalFilter)}
-            />
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setReloadTick((t) => t + 1)}
-            aria-label="刷新"
-            title="刷新"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-          </Button>
-        </div>
-      </header>
-
-      {error && (
-        <div className="px-5 pt-3">
-          <StatusBanner
-            message={error}
-            action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>重试</Button>}
-          />
-        </div>
-      )}
-
+    <div className="flex-1 min-w-0 h-full flex gap-2.5">
       {goals.length === 0 && schedules.length === 0 && !loading ? (
-        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none">
-          <span className="h-10 w-10 rounded-[12px] glass-surface flex items-center justify-center text-[var(--accent-primary)] mb-3">
-            <Target className="h-5 w-5" />
-          </span>
-          <div className="text-[14px] font-medium text-[var(--text-primary)]">暂无目标</div>
-          <p className="mt-1 text-[12px] text-[var(--text-secondary)] max-w-[340px] text-balance leading-relaxed">
-            在对话中交办长期事项，目标与定时会自动汇集到这里
-          </p>
+        <div className="elevated-panel flex-1 flex flex-col overflow-hidden">
+          <header
+            data-tauri-drag-region="deep"
+            className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none"
+          >
+            <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">目标</h1>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setReloadTick((t) => t + 1)}
+              aria-label="刷新"
+              title="刷新"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+            </Button>
+          </header>
+          {error && (
+            <div className="px-5 pt-2">
+              <StatusBanner
+                message={error}
+                action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>重试</Button>}
+              />
+            </div>
+          )}
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none">
+            <span className="h-10 w-10 rounded-[12px] glass-surface flex items-center justify-center text-[var(--accent-primary)] mb-3">
+              <Target className="h-5 w-5" />
+            </span>
+            <div className="text-[14px] font-medium text-[var(--text-primary)]">暂无目标</div>
+            <p className="mt-1 text-[12px] text-[var(--text-secondary)] max-w-[340px] text-balance leading-relaxed">
+              在对话中交办长期事项，目标与定时会自动汇集到这里
+            </p>
+          </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex">
-          {/* 左栏 240px：定时日程聚合 + 目标树与按日归档 */}
-          <div className="w-[240px] shrink-0 border-r border-[var(--border-hairline)] overflow-y-auto scroll-hover p-3 space-y-4">
-            <button
-              type="button"
-              onClick={() => setViewingSchedules(true)}
-              className={cn(
-                'w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
-                viewingSchedules
-                  ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
-              )}
+        <>
+          {/* 左 Z1 抬升面板 248px：定时日程 + 例行 + 进行中目标 + 按日归档 */}
+          <aside className="elevated-panel-side w-[248px] shrink-0 h-full flex flex-col overflow-hidden">
+            <header
+              data-tauri-drag-region="deep"
+              className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <CalendarClock className={cn('h-4 w-4 shrink-0', viewingSchedules && 'text-[var(--accent-primary)]')} />
-                <span className="text-[13px] truncate">定时日程</span>
-              </span>
-              {schedules.length > 0 && (
-                <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] shrink-0">
-                  {schedules.length}
+              <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">目标</h1>
+              {activeGoals.length > 0 && (
+                <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                  {activeGoals.length} 项
                 </span>
               )}
-            </button>
+            </header>
+            <div className="flex-1 overflow-y-auto scroll-hover px-3 pb-4 space-y-4">
+              <button
+                type="button"
+                onClick={() => setViewingSchedules(true)}
+                className={cn(
+                  'w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
+                  viewingSchedules
+                    ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                )}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <CalendarClock className={cn('h-4 w-4 shrink-0', viewingSchedules && 'text-[var(--accent-primary)]')} />
+                  <span className="text-[13px] truncate">定时日程</span>
+                </span>
+                {schedules.length > 0 && (
+                  <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] shrink-0">
+                    {schedules.length}
+                  </span>
+                )}
+              </button>
 
-            <div className="space-y-1">
-              <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">进行中</div>
-              {activeTree.roots.length === 0 ? (
-                <div className="px-2 py-2 text-[12px] text-[var(--text-muted)]">暂无进行中目标</div>
-              ) : (
-                activeTree.roots.map((root) => {
-                  const children = activeTree.childrenByParent.get(root.goal_id) ?? []
-                  return (
-                    <React.Fragment key={root.goal_id}>
-                      {renderGoalRow(root, false, children.length)}
-                      {!collapsedParents[root.goal_id] && children.map((child) => renderGoalRow(child, true))}
-                    </React.Fragment>
-                  )
-                })
+              {(() => {
+                const routineRoots = activeTree.roots.filter((r) => (r.schedule_count ?? 0) > 0)
+                const plainRoots = activeTree.roots.filter((r) => (r.schedule_count ?? 0) === 0)
+                return (
+                  <>
+                    {routineRoots.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">例行</div>
+                        {routineRoots.map((root) => {
+                          const children = activeTree.childrenByParent.get(root.goal_id) ?? []
+                          return (
+                            <React.Fragment key={root.goal_id}>
+                              {renderGoalRow(root, false, children.length)}
+                              {!collapsedParents[root.goal_id] && children.map((child) => renderGoalRow(child, true))}
+                            </React.Fragment>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">进行中</div>
+                      {plainRoots.length === 0 ? (
+                        <div className="px-2 py-2 text-[12px] text-[var(--text-muted)]">暂无进行中目标</div>
+                      ) : (
+                        plainRoots.map((root) => {
+                          const children = activeTree.childrenByParent.get(root.goal_id) ?? []
+                          return (
+                            <React.Fragment key={root.goal_id}>
+                              {renderGoalRow(root, false, children.length)}
+                              {!collapsedParents[root.goal_id] && children.map((child) => renderGoalRow(child, true))}
+                            </React.Fragment>
+                          )
+                        })
+                      )}
+                    </div>
+                  </>
+                )
+              })()}
+
+              {filter === 'all' && doneGoals.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <div className="space-y-1">
+                    <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">今天完成</div>
+                    {doneByBucket.today.length > 0
+                      ? doneByBucket.today.map((g) => renderGoalRow(g))
+                      : <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">今天暂无</div>}
+                  </div>
+
+                  {doneByBucket.yesterday.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">昨天</div>
+                      {doneByBucket.yesterday.map((g) => renderGoalRow(g))}
+                    </div>
+                  )}
+
+                  {doneByBucket.earlier.length > 0 && (
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowEarlier((v) => !v)}
+                        className="w-full px-2 py-1 flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {showEarlier ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                        <span>更早的 {doneByBucket.earlier.length} 项</span>
+                      </button>
+                      {showEarlier && doneByBucket.earlier.map((g) => renderGoalRow(g))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
+          </aside>
 
-            {filter === 'all' && doneGoals.length > 0 && (
-              <div className="space-y-3 pt-2 border-t border-[var(--border-hairline)]">
-                <div className="space-y-1">
-                  <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">今天完成</div>
-                  {doneByBucket.today.length > 0
-                    ? doneByBucket.today.map((g) => renderGoalRow(g))
-                    : <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">今天暂无</div>}
-                </div>
-
-                {doneByBucket.yesterday.length > 0 && (
-                  <div className="space-y-1">
-                    <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">昨天</div>
-                    {doneByBucket.yesterday.map((g) => renderGoalRow(g))}
-                  </div>
+          {/* 右 Z1 抬升面板：定时日程总览 或 选中目标详情 */}
+          <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+            <header
+              data-tauri-drag-region="deep"
+              className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none"
+            >
+              <span className="text-[12px] text-[var(--text-secondary)]">
+                {viewingSchedules ? '定时日程' : (detail?.schedules?.length ? '例行' : '目标')}
+              </span>
+              <div className="flex items-center gap-2">
+                {!viewingSchedules && (
+                  <SegmentedControl
+                    aria-label="目标筛选"
+                    value={filter}
+                    options={[
+                      { value: 'active', label: '进行中' },
+                      { value: 'all', label: '全部' },
+                    ]}
+                    onValueChange={(next) => setFilter(next as GoalFilter)}
+                  />
                 )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setReloadTick((t) => t + 1)}
+                  aria-label="刷新"
+                  title="刷新"
+                >
+                  <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+                </Button>
+              </div>
+            </header>
 
-                {doneByBucket.earlier.length > 0 && (
-                  <div className="space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowEarlier((v) => !v)}
-                      className="w-full px-2 py-1 flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      {showEarlier ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                      <span>更早的 {doneByBucket.earlier.length} 项</span>
-                    </button>
-                    {showEarlier && doneByBucket.earlier.map((g) => renderGoalRow(g))}
-                  </div>
-                )}
+            {error && (
+              <div className="px-6 pt-1 pb-2">
+                <StatusBanner
+                  message={error}
+                  action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>重试</Button>}
+                />
               </div>
             )}
-          </div>
 
-          {/* 右栏：定时日程总览 或 选中目标 4 块详情 */}
-          <div className="flex-1 min-w-0 overflow-y-auto scroll-hover p-5">
-            {viewingSchedules ? (
-              <div className="max-w-[680px] space-y-4">
+            <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
+              {viewingSchedules ? (
+                <div className="mx-auto max-w-[720px] space-y-4">
                 <div className="flex items-baseline justify-between">
                   <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">定时日程</h2>
                   <span className="text-[12px] font-mono tabular-nums text-[var(--text-muted)]">
@@ -486,7 +542,7 @@ export function GoalsView({
                 )}
               </div>
             ) : (
-              <div className="max-w-[680px] space-y-5">
+              <div className="mx-auto max-w-[720px] space-y-5">
                 {/* 1. 头部：标题 + 状态 + 完成/重开 */}
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 space-y-1">
@@ -633,7 +689,8 @@ export function GoalsView({
               </div>
             )}
           </div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   )

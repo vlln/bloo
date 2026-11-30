@@ -264,14 +264,33 @@ export function AgentInfoPanel({
     return joined.length > 130 ? `${joined.slice(0, 130).trimEnd()}…` : joined
   }, [memory?.hot?.content])
 
+  const memoryItems = React.useMemo(() => {
+    const raw = memory?.hot?.content || ''
+    if (!raw.trim()) return []
+    return raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('- ') || line.startsWith('* '))
+      .map((line) =>
+        line
+          .replace(/^[-*]\s+/, '')
+          .replace(/^\[(?:pref|fact|decision|rule|note)\]\s*/i, '')
+          .replace(/\s*\((?:src|来源):[^)]*\)\s*$/i, '')
+          .replace(/\s*\[src:[^\]]*\]\s*/gi, ' ')
+          .trim(),
+      )
+      .filter((line) => line && !line.startsWith('`topics/') && !line.startsWith('`notes/'))
+      .slice(0, 8)
+  }, [memory?.hot?.content])
+
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
 
   return (
     <>
-      <aside className="flex-1 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]/80 backdrop-blur-xl flex flex-col overflow-hidden">
+      <aside className="elevated-panel-side flex-1 h-full flex flex-col overflow-hidden">
         <div
           data-tauri-drag-region="deep"
-          className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)]/60 flex items-center justify-between gap-2 select-none"
+          className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">助手信息</span>
@@ -323,8 +342,8 @@ export function AgentInfoPanel({
             </Button>
           </div>
 
-          {/* 分组 1：偏好 */}
-          <SectionPanel title="偏好">
+          {/* 勿扰开关独立卡片（无多余分组名） */}
+          <SectionPanel>
             <div className="px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <BellOff className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
@@ -361,25 +380,23 @@ export function AgentInfoPanel({
             </SectionPanel>
           )}
 
-          {/* 分组 3：核心记忆（单卡单主动作：点击整卡进入阅读/编辑浮层） */}
-          <SectionPanel title="核心记忆">
+          {/* 记忆（干净自然语言短句，无偏好/事实/决定分类标签；点击进入完整阅读/编辑浮层） */}
+          <SectionPanel title="记忆">
             <button
               type="button"
-              onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆 · MEMORY.md', false)}
-              className="w-full p-4 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer space-y-2"
+              onClick={() => void openMemoryDoc('MEMORY.md', '记忆 · MEMORY.md', false)}
+              className="w-full p-3.5 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
-                  <BookOpen className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                  <span>MEMORY.md</span>
-                </div>
-                <div className="flex items-center gap-1 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
-                  {memory?.hot && <span>{memory.hot.lines} 行</span>}
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </div>
-              </div>
-              {hotPreview ? (
-                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">
+              {memoryItems.length > 0 ? (
+                <ul className="space-y-2">
+                  {memoryItems.map((item, idx) => (
+                    <li key={idx} className="text-[12.5px] leading-relaxed text-[var(--text-body)]">
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : hotPreview ? (
+                <p className="text-[12.5px] leading-relaxed text-[var(--text-body)] whitespace-pre-line">
                   {hotPreview}
                 </p>
               ) : (
@@ -387,6 +404,13 @@ export function AgentInfoPanel({
                   对话中的重要偏好与资料会沉淀在这里
                 </p>
               )}
+              <div className="pt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <BookOpen className="h-3 w-3 shrink-0" />
+                  <span>原始文档</span>
+                </span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </div>
             </button>
           </SectionPanel>
 

@@ -65,17 +65,16 @@ export function SettingsView({
   const hostUrl = gatewayStatus?.hostUrl
 
   return (
-    <div className="flex-1 min-w-0 h-full flex flex-col">
-      <header
-        data-tauri-drag-region="deep"
-        className="h-12 shrink-0 px-5 flex items-center justify-between border-b border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/70 backdrop-blur-md select-none"
-      >
-        <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">设置</h1>
-      </header>
-
-      <div className="flex-1 min-h-0 flex">
-        {/* 左栏 200px：三大系统设置分类 */}
-        <div className="w-[200px] shrink-0 border-r border-[var(--border-hairline)] p-3 space-y-1">
+    <div className="flex-1 min-w-0 h-full flex gap-2.5">
+      {/* 左 Z1 抬升面板 204px：三大系统设置分类 */}
+      <aside className="elevated-panel-side w-[204px] shrink-0 h-full flex flex-col overflow-hidden">
+        <header
+          data-tauri-drag-region="deep"
+          className="h-12 shrink-0 px-4 flex items-center select-none"
+        >
+          <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">设置</h1>
+        </header>
+        <div className="flex-1 px-2.5 pb-4 space-y-1">
           {CATEGORIES.map(({ id, label, icon: Icon }) => {
             const selected = category === id
             return (
@@ -88,7 +87,7 @@ export function SettingsView({
                   'w-full flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] transition-colors cursor-pointer',
                   selected
                     ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
                 )}
               >
                 <Icon className={cn('h-4 w-4 shrink-0', selected && 'text-[var(--accent-primary)]')} />
@@ -97,10 +96,11 @@ export function SettingsView({
             )
           })}
         </div>
+      </aside>
 
-        {/* 右栏：macOS Grouped Inset List */}
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover p-5">
-          <div className="max-w-[600px] space-y-4">
+      {/* 右 Z1 抬升面板：macOS Grouped Inset List */}
+      <div className="elevated-panel flex-1 min-w-0 h-full overflow-y-auto scroll-hover px-6 py-6">
+        <div className="mx-auto max-w-[620px] space-y-5">
             {!connected && category !== 'appearance' && (
               <StatusBanner message="本地服务暂未连接，连接恢复后将自动同步状态" />
             )}
@@ -287,20 +287,28 @@ export function SettingsView({
                 </SettingsGroup>
 
                 {routines.length > 0 && (
-                  <SettingsGroup title="后台作业">
-                    {routines.map((rt) => (
-                      <SettingsRow
-                        key={rt.name}
-                        icon={<span className={tile}><Activity aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                        title={rt.name}
-                        subtitle={rt.lastRunAt ? `上次运行 · ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'}
-                        control={
-                          <Badge tone={rt.running ? 'accent' : rt.lastStatus === 'error' ? 'danger' : 'neutral'}>
-                            {rt.running ? '运行中' : rt.lastStatus === 'error' ? '异常' : '空闲'}
-                          </Badge>
-                        }
-                      />
-                    ))}
+                  <SettingsGroup title="后台维护">
+                    {routines.map((rt) => {
+                      const routineLabel =
+                        rt.name === 'memory:capture'
+                          ? '记忆即时沉淀'
+                          : rt.name === 'memory:semantic'
+                            ? '记忆每日整理'
+                            : rt.name
+                      return (
+                        <SettingsRow
+                          key={rt.name}
+                          icon={<span className={tile}><Activity aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                          title={routineLabel}
+                          subtitle={rt.lastRunAt ? `上次 ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'}
+                          control={
+                            <Badge tone={rt.running ? 'accent' : rt.lastStatus === 'error' ? 'danger' : 'neutral'}>
+                              {rt.running ? '运行中' : rt.lastStatus === 'error' ? '异常' : '正常'}
+                            </Badge>
+                          }
+                        />
+                      )
+                    })}
                   </SettingsGroup>
                 )}
 
@@ -343,7 +351,6 @@ export function SettingsView({
             )}
           </div>
         </div>
-      </div>
     </div>
   )
 }

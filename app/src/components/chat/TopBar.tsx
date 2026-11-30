@@ -60,7 +60,7 @@ export function TopBar({
   return (
     <header
       data-tauri-drag-region="deep"
-      className="h-12 shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center select-none border-b border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/70 backdrop-blur-md z-10"
+      className="h-12 shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center select-none z-10"
     >
       <div />
 
@@ -68,11 +68,11 @@ export function TopBar({
         type="button"
         onClick={handleIdentityClick}
         title={tooltip}
-        className="group flex items-center gap-2 rounded-full px-2.5 py-1 hover:bg-[var(--bg-pill)]/70 transition-colors cursor-pointer"
+        className="group flex items-center gap-2 rounded-[10px] px-2.5 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
       >
         <span
           aria-hidden="true"
-          className="h-7 w-7 rounded-full bg-[var(--accent-soft)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0"
+          className="h-7 w-7 rounded-[8px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
         >
           <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
         </span>
