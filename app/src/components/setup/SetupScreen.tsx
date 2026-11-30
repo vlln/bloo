@@ -100,22 +100,17 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     }
   }, [applyStatus])
 
-  const readyRef = React.useRef(false)
+  const readyState = status?.state === 'ready'
   React.useEffect(() => {
-    if (status?.state !== 'ready') {
-      readyRef.current = false
-      return
+    if (!readyState) return
+    const first = window.setTimeout(() => onReadyRef.current?.(), 250)
+    // Keep nudging while ready persists in case parent waits for stream connect.
+    const retry = window.setInterval(() => onReadyRef.current?.(), 3_000)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(retry)
     }
-    if (!readyRef.current) {
-      readyRef.current = true
-      const timer = window.setTimeout(() => onReadyRef.current?.(), 900)
-      return () => window.clearTimeout(timer)
-    }
-    // Already announced: keep nudging a reconnect while ready persists — the
-    // parent only swaps us out once the stream actually connects.
-    const timer = window.setInterval(() => onReadyRef.current?.(), 5_000)
-    return () => window.clearInterval(timer)
-  }, [status])
+  }, [readyState])
 
   const handleRetry = async () => {
     setRetrying(true)
