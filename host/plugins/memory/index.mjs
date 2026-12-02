@@ -375,8 +375,8 @@ export function createDefaultMemoryRunners({
         '',
         '任务步骤：',
         '1. 读取 `MEMORY.md`、上述近期 `notes/*.md` 以及已有 `topics/*.md`。',
-        '2. 淘汰过时/冲突条目，清理误混入的系统排障、工具规则或任务流水账，确保 `MEMORY.md` 简洁可读且严格小于 300 行。',
-        '3. 仅当某个长期稳定实体（人、长期项目、稳定领域规范）已沉淀出大段稳定知识、或 `MEMORY.md` 逼近上限时，才按需提炼为 L3 专题 Wiki（`topics/<english-slug>.md`）；若暂无达到门槛的长期专题，不要强行新建，保持现有 `topics/` 精简或为空即可。',
+        '2. 提炼并合并关于用户本人及其现实世界的稳定偏好、事实与决定，淘汰过时、冲突或偏离用户记忆范围的旧条目，保持 `MEMORY.md` 简洁可读且严格小于 300 行。',
+        '3. 当某个长期稳定实体（人、长期项目、稳定领域规范）已积累出适合独立成篇的稳定知识、或 `MEMORY.md` 接近 300 行时，按 Wiki 词条结构（概览 / 稳定偏好与规范 / 关键共识）沉淀至 `topics/<english-slug>.md` 并在 `MEMORY.md` 留一行索引；若暂无此类主题，仅更新 `MEMORY.md` 即可。',
       ].join('\n')
 
       return runMemorySession({
