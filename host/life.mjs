@@ -1703,6 +1703,7 @@ export function startLife(ctx, config) {
                 if (parsed?.artifact_id && parsed?.path) {
                   const title = String(parsed.title || parsed.name || 'artifact')
                   const summary = String(parsed.summary || '').trim()
+                  const eventAt = new Date(Number(event?.time) || Date.now()).toISOString()
                   const cardId = `art_${String(parsed.artifact_id).replace(/^art_/, '')}`
                   const card = cardStore.get(cardId) ?? buildArtifactCard({
                     artifactId: parsed.artifact_id,
@@ -1710,12 +1711,13 @@ export function startLife(ctx, config) {
                     summary,
                     path: parsed.path,
                     goalTitle: parsed.goal_title,
+                    createdAt: eventAt,
                   })
                   messages.push({
                     id: card.card_id,
                     role: 'her',
                     text: summary ? `已交付「${title}」：${summary}` : `已交付「${title}」`,
-                    at: card.created_at || new Date(Number(event?.time) || Date.now()).toISOString(),
+                    at: eventAt,
                     proactive: !turnHasUser,
                     turnId: `t-${turnIndex}`,
                     blocks: [{ type: 'file', name: title, pathOrUrl: parsed.path, ...(summary ? { caption: summary } : {}) }],

@@ -215,7 +215,7 @@ export function normalizeCardRecord(raw = {}, { now = () => new Date().toISOStri
 /**
  * Build a unified structured `CardRecord` for `artifact_deliver` outputs.
  */
-export function buildArtifactCard({ artifactId, title, summary, path, goalTitle, mime, channelId } = {}) {
+export function buildArtifactCard({ artifactId, title, summary, path, goalTitle, mime, channelId, createdAt } = {}) {
   const cleanTitle = cleanStr(title, 200) || '产物文件'
   const cleanSummary = cleanStr(summary, 600) || `已生成「${cleanTitle}」`
   const fields = goalTitle ? [{ label: '所属目标', value: cleanStr(goalTitle, 120) }] : undefined
@@ -227,6 +227,7 @@ export function buildArtifactCard({ artifactId, title, summary, path, goalTitle,
     summary: cleanSummary,
     status: 'active',
     ...(channelId ? { channel_id: channelId } : {}),
+    ...(createdAt ? { created_at: createdAt, updated_at: createdAt } : {}),
     ...(fields ? { fields } : {}),
     file: { path, name: cleanTitle, ...(mime ? { mime } : {}) },
     actions: [

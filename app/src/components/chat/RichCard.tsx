@@ -47,6 +47,11 @@ function initialValuesOf(inputs?: RichCardInput[]): Record<string, string | stri
   return map
 }
 
+function basenameOf(pathStr: string): string {
+  const clean = pathStr.replace(/\\/g, '/').replace(/\/+$/, '')
+  return clean.split('/').pop() || pathStr
+}
+
 function CardKindIcon({ card }: { card: RichCardRecord }) {
   if (card.file) return <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
   if (card.steps?.length) return <Activity className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
@@ -107,7 +112,7 @@ export function RichCard({
     return (
       <div
         className={cn(
-          'w-full max-w-[560px] glass-surface rounded-[14px] rounded-bl-[5px] px-4 py-3 text-[13px]',
+          'w-full max-w-[560px] glass-surface rounded-[16px] rounded-bl-[5px] px-4 py-3 text-[13px]',
           highlighted && 'animate-card-pulse',
         )}
         data-card-id={card.card_id}
@@ -127,240 +132,278 @@ export function RichCard({
     )
   }
 
+  // When an action button already opens the card's single file, avoid rendering a duplicate nested file box.
+  const hasFileOpenAction = Boolean(
+    card.file && card.actions?.some((a) => a.kind === 'open' && (!a.target || a.target === card.file?.path)),
+  )
+  // Pure choice cards (submit-only actions, no text/select inputs) render as clean full-width option rows.
+  const isPureChoiceCard = Boolean(
+    !card.inputs?.length
+    && !card.file
+    && card.actions
+    && card.actions.length >= 2
+    && card.actions.every((a) => a.kind === 'submit'),
+  )
+  const fileLeafName = card.file ? basenameOf(card.file.path) : ''
+
   return (
     <div
       className={cn(
-        'w-full max-w-[560px] glass-surface rounded-[14px] rounded-bl-[5px] animate-fade-up',
+        'w-full max-w-[560px] glass-surface rounded-[16px] rounded-bl-[5px] px-4 py-3.5 flex flex-col gap-3 animate-fade-up',
         highlighted && 'animate-card-pulse',
       )}
       data-card-id={card.card_id}
       data-card-status={card.status}
     >
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5">
-            <CardKindIcon card={card} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
-              {card.title}
-            </div>
-            {card.summary && (
-              <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                {card.summary}
-              </p>
-            )}
+      {/* Header: title + compact metadata on one breathable block (no heavy divider) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <CardKindIcon card={card} />
+          <div className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
+            {card.title}
           </div>
         </div>
-        {card.status === 'pending' && (
-          <Badge tone="accent" className="shrink-0">
-            待确认
-          </Badge>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {card.fields && card.fields.length === 1 && (
+            <span className="text-[12px] text-[var(--text-muted)]">{card.fields[0].value}</span>
+          )}
+          {card.status === 'pending' && (
+            <Badge tone="accent" className="shrink-0">
+              待确认
+            </Badge>
+          )}
+        </div>
       </div>
 
-      {/* Body */}
-      {(card.fields?.length || card.markdown || card.items?.length || card.steps?.length || card.file || card.inputs?.length || errorText) && (
-        <div className="flex flex-col gap-3 px-4 py-3">
-          {card.fields && card.fields.length > 0 && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12px]">
-              {card.fields.map((f, idx) => (
-                <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
-                  <span className="text-[var(--text-muted)]">{f.label}</span>
-                  <span className="font-medium text-[var(--text-primary)]">{f.value}</span>
-                </div>
-              ))}
-            </div>
-          )}
+      {/* Summary & optional Markdown */}
+      {card.summary && (
+        <p className="text-[13px] leading-[1.6] text-[var(--text-secondary)]">{card.summary}</p>
+      )}
 
-          {card.markdown && (
-            <div className="text-[13px] leading-relaxed text-[var(--text-primary)]">
-              <MarkdownText text={card.markdown} />
+      {card.fields && card.fields.length > 1 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+          {card.fields.map((f, idx) => (
+            <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
+              <span className="text-[var(--text-muted)]">{f.label}</span>
+              <span className="font-medium text-[var(--text-primary)]">{f.value}</span>
             </div>
-          )}
-
-          {card.items && card.items.length > 0 && (
-            <div className="divide-y divide-[var(--border-hairline)] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-              {card.items.map((item, idx) => (
-                <div key={`${item.title}-${idx}`} className="flex items-start justify-between gap-3 px-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    {item.url ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenTarget?.(item.url!, item.title)}
-                        className="inline-flex items-center gap-1 text-left text-[13px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors"
-                      >
-                        <span>{item.title}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
-                      </button>
-                    ) : (
-                      <div className="text-[13px] font-medium text-[var(--text-primary)]">{item.title}</div>
-                    )}
-                    {item.subtitle && (
-                      <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                        {item.subtitle}
-                      </p>
-                    )}
-                  </div>
-                  {item.action && (
-                    <Button
-                      size="sm"
-                      variant={item.action.style === 'primary' ? 'primary' : 'secondary'}
-                      disabled={disabled || Boolean(submittingId)}
-                      onClick={() => void handleAction(item.action!)}
-                    >
-                      {item.action.label}
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {card.steps && card.steps.length > 0 && (
-            <div className="flex flex-col gap-2">
-              {card.steps.map((step, idx) => (
-                <div key={`${step.label}-${idx}`} className="flex items-start gap-2.5 text-[13px]">
-                  <div className="mt-0.5 shrink-0">
-                    {step.state === 'done' ? (
-                      <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
-                    ) : step.state === 'running' ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
-                    ) : step.state === 'failed' ? (
-                      <XCircle className="h-4 w-4 text-[var(--status-danger)]" />
-                    ) : (
-                      <Circle className="h-4 w-4 text-[var(--text-muted)]" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className={cn(
-                        'font-medium',
-                        step.state === 'pending' ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]',
-                      )}
-                    >
-                      {step.label}
-                    </div>
-                    {step.detail && (
-                      <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{step.detail}</div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {card.file && (
-            <button
-              type="button"
-              onClick={() => onOpenTarget?.(card.file!.path, card.file!.name || card.title)}
-              className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <FileText className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                    {card.file.name || card.title}
-                  </div>
-                  <div className="truncate text-[11px] text-[var(--text-muted)]">{card.file.path}</div>
-                </div>
-              </div>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            </button>
-          )}
-
-          {card.inputs && card.inputs.length > 0 && (
-            <div className="flex flex-col gap-3">
-              {card.inputs.map((inp) => {
-                const current = values[inp.name]
-                if (inp.kind === 'text') {
-                  return (
-                    <label key={inp.name} className="flex flex-col gap-1.5 text-[12px]">
-                      <span className="font-medium text-[var(--text-secondary)]">{inp.label}</span>
-                      <input
-                        type="text"
-                        value={typeof current === 'string' ? current : ''}
-                        placeholder={inp.placeholder || '请输入…'}
-                        disabled={disabled || Boolean(submittingId)}
-                        onChange={(e) => setValues((prev) => ({ ...prev, [inp.name]: e.target.value }))}
-                        className="w-full rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-pill)] px-3 py-1.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-                      />
-                    </label>
-                  )
-                }
-                const isMulti = inp.kind === 'multi_select'
-                const selectedSet = new Set(Array.isArray(current) ? current : current ? [current] : [])
-                return (
-                  <div key={inp.name} className="flex flex-col gap-1.5">
-                    <span className="text-[12px] font-medium text-[var(--text-secondary)]">{inp.label}</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(inp.options ?? []).map((opt) => {
-                        const active = selectedSet.has(opt.value)
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            disabled={disabled || Boolean(submittingId)}
-                            onClick={() => {
-                              setValues((prev) => {
-                                if (!isMulti) return { ...prev, [inp.name]: opt.value }
-                                const cur = Array.isArray(prev[inp.name]) ? (prev[inp.name] as string[]) : []
-                                const next = cur.includes(opt.value)
-                                  ? cur.filter((v) => v !== opt.value)
-                                  : [...cur, opt.value]
-                                return { ...prev, [inp.name]: next }
-                              })
-                            }}
-                            className={cn(
-                              'inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-[12px] transition-colors',
-                              active
-                                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-medium text-[var(--text-primary)]'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]',
-                            )}
-                          >
-                            {active && <Check className="h-3 w-3 text-[var(--accent-primary)]" />}
-                            <span>{opt.label}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {errorText && (
-            <div className="flex items-center gap-1.5 rounded-[9px] border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-3 py-2 text-[12px] text-[var(--status-danger)]">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{errorText}</span>
-            </div>
-          )}
+          ))}
         </div>
       )}
 
-      {/* Footer Actions */}
-      {card.actions && card.actions.length > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-hairline)] px-4 py-2.5">
-          {card.actions.map((act) => (
-            <Button
-              key={act.id}
-              size="sm"
-              variant={
-                act.style === 'primary'
-                  ? 'primary'
-                  : act.style === 'danger'
-                    ? 'danger'
-                    : 'secondary'
-              }
-              disabled={(act.kind !== 'open' && disabled) || Boolean(submittingId)}
-              onClick={() => void handleAction(act)}
+      {card.markdown && (
+        <div className="text-[13px] leading-[1.6] text-[var(--text-primary)]">
+          <MarkdownText text={card.markdown} />
+        </div>
+      )}
+
+      {/* List / Digest items */}
+      {card.items && card.items.length > 0 && (
+        <div className="flex flex-col divide-y divide-[var(--border-hairline)]">
+          {card.items.map((item, idx) => (
+            <div
+              key={`${item.title}-${idx}`}
+              className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0"
             >
-              {submittingId === act.id ? '提交中…' : act.label}
-            </Button>
+              <div className="min-w-0 flex-1">
+                {item.url ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTarget?.(item.url!, item.title)}
+                    className="inline-flex items-center gap-1 text-left text-[13px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
+                  >
+                    <span>{item.title}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+                  </button>
+                ) : (
+                  <div className="text-[13px] font-medium text-[var(--text-primary)]">{item.title}</div>
+                )}
+                {item.subtitle && (
+                  <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                    {item.subtitle}
+                  </p>
+                )}
+              </div>
+              {item.action && (
+                <Button
+                  size="sm"
+                  variant={item.action.style === 'primary' ? 'primary' : 'secondary'}
+                  disabled={disabled || Boolean(submittingId)}
+                  onClick={() => void handleAction(item.action!)}
+                >
+                  {item.action.label}
+                </Button>
+              )}
+            </div>
           ))}
         </div>
+      )}
+
+      {/* Progress steps */}
+      {card.steps && card.steps.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {card.steps.map((step, idx) => (
+            <div key={`${step.label}-${idx}`} className="flex items-start gap-2.5 text-[13px]">
+              <div className="mt-0.5 shrink-0">
+                {step.state === 'done' ? (
+                  <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
+                ) : step.state === 'running' ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+                ) : step.state === 'failed' ? (
+                  <XCircle className="h-4 w-4 text-[var(--status-danger)]" />
+                ) : (
+                  <Circle className="h-4 w-4 text-[var(--text-muted)]" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div
+                  className={cn(
+                    'font-medium',
+                    step.state === 'pending' ? 'text-[var(--text-secondary)]' : 'text-[var(--text-primary)]',
+                  )}
+                >
+                  {step.label}
+                </div>
+                {step.detail && (
+                  <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{step.detail}</div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Standalone file link only when no footer action already opens it */}
+      {card.file && !hasFileOpenAction && (
+        <button
+          type="button"
+          onClick={() => onOpenTarget?.(card.file!.path, card.file!.name || card.title)}
+          className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+              {fileLeafName}
+            </span>
+          </div>
+          <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+        </button>
+      )}
+
+      {/* Lightweight form inputs */}
+      {card.inputs && card.inputs.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {card.inputs.map((inp) => {
+            const current = values[inp.name]
+            if (inp.kind === 'text') {
+              return (
+                <label key={inp.name} className="flex flex-col gap-1.5 text-[12px]">
+                  <span className="font-medium text-[var(--text-secondary)]">{inp.label}</span>
+                  <input
+                    type="text"
+                    value={typeof current === 'string' ? current : ''}
+                    placeholder={inp.placeholder || '请输入…'}
+                    disabled={disabled || Boolean(submittingId)}
+                    onChange={(e) => setValues((prev) => ({ ...prev, [inp.name]: e.target.value }))}
+                    className="w-full rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-pill)] px-3 py-1.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </label>
+              )
+            }
+            const isMulti = inp.kind === 'multi_select'
+            const selectedSet = new Set(Array.isArray(current) ? current : current ? [current] : [])
+            return (
+              <div key={inp.name} className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-medium text-[var(--text-secondary)]">{inp.label}</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(inp.options ?? []).map((opt) => {
+                    const active = selectedSet.has(opt.value)
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={disabled || Boolean(submittingId)}
+                        onClick={() => {
+                          setValues((prev) => {
+                            if (!isMulti) return { ...prev, [inp.name]: opt.value }
+                            const cur = Array.isArray(prev[inp.name]) ? (prev[inp.name] as string[]) : []
+                            const next = cur.includes(opt.value)
+                              ? cur.filter((v) => v !== opt.value)
+                              : [...cur, opt.value]
+                            return { ...prev, [inp.name]: next }
+                          })
+                        }}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-[12px] transition-colors cursor-pointer',
+                          active
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] font-medium text-[var(--text-primary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]',
+                        )}
+                      >
+                        {active && <Check className="h-3 w-3 text-[var(--accent-primary)]" />}
+                        <span>{opt.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {errorText && (
+        <div className="flex items-center gap-1.5 rounded-[9px] border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-3 py-2 text-[12px] text-[var(--status-danger)]">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{errorText}</span>
+        </div>
+      )}
+
+      {/* Actions: full-width choice rows for pure decision cards; compact single footer row otherwise */}
+      {card.actions && card.actions.length > 0 && (
+        isPureChoiceCard ? (
+          <div className="flex flex-col gap-2 pt-0.5">
+            {card.actions.map((act) => (
+              <button
+                key={act.id}
+                type="button"
+                disabled={disabled || Boolean(submittingId)}
+                onClick={() => void handleAction(act)}
+                className={cn(
+                  'w-full rounded-[10px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)]/50 px-3.5 py-2.5 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-soft)]/40 disabled:opacity-50 cursor-pointer',
+                  submittingId === act.id && 'border-[var(--accent-primary)] bg-[var(--accent-soft)]/50',
+                )}
+              >
+                {submittingId === act.id ? '提交中…' : act.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 pt-0.5">
+            <span className="min-w-0 truncate font-mono text-[11px] text-[var(--text-muted)]">
+              {hasFileOpenAction ? fileLeafName : ''}
+            </span>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {card.actions.map((act) => (
+                <Button
+                  key={act.id}
+                  size="sm"
+                  variant={
+                    act.style === 'primary'
+                      ? 'primary'
+                      : act.style === 'danger'
+                        ? 'danger'
+                        : 'secondary'
+                  }
+                  disabled={(act.kind !== 'open' && disabled) || Boolean(submittingId)}
+                  onClick={() => void handleAction(act)}
+                >
+                  {submittingId === act.id ? '提交中…' : act.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )
       )}
     </div>
   )

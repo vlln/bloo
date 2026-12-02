@@ -345,17 +345,17 @@ export function MessageStream({
       <div
         key={msg.id}
         id={`msg-${msg.id}`}
-        className={cn('flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1.5')}
+        className={cn('flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1')}
         onMouseEnter={() => setHoveredMsgId(msg.id)}
       >
         <div className="relative flex w-full flex-col items-end">
         <div
           className={cn(
             'relative max-w-[76%] px-3.5 py-2',
-            isFirst && isLast ? 'rounded-[16px] rounded-br-[6px]'
-              : isFirst ? 'rounded-[16px] rounded-br-[6px] rounded-b-[8px]'
-              : isLast ? 'rounded-[16px] rounded-br-[6px] rounded-t-[8px]'
-              : 'rounded-[8px]',
+            isFirst && isLast ? 'rounded-[16px] rounded-br-[5px]'
+              : isFirst ? 'rounded-[16px] rounded-br-[5px]'
+              : isLast ? 'rounded-[16px] rounded-tr-[5px]'
+              : 'rounded-[16px] rounded-r-[5px]',
             'bg-[var(--bg-user-bubble)]',
             'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
@@ -638,44 +638,44 @@ export function MessageStream({
         </div>
       )
     }
-    const merged = group.messages.length > 1
-    const hasCard = group.messages.some((msg) => msg.workCard || msg.confirmation)
-    const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[group.messages.length - 1]
+    const total = group.messages.length
+    const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[total - 1]
     return (
-      // pr-[88px] 给卡片外侧右缘的悬浮轨（复制/引用/动作按钮）留位置；
-      // 不用 overflow-hidden：它会把 absolute 出界的轨道裁掉（hover 永远看不到）。
-      <div className="group relative flex flex-col items-start pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
-        {/* 组时间戳：整组卡片外侧左上角，hover 到哪条就显示哪条的时间。 */}
+      // pr-[88px] 给气泡外侧右缘的悬浮轨（复制/引用/动作按钮）留位置；
+      // 同组消息保持独立自适应气泡，通过 4px 紧间距 + 左侧圆角收敛表达归属。
+      <div className="group relative flex flex-col items-start gap-1 pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
         {stamped?.at && (
           <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
           </span>
         )}
-        <div
-          className={cn(
-            'glass-surface rounded-[14px] rounded-bl-[5px]',
-            hasCard ? 'w-full' : 'max-w-[86%] sm:max-w-[560px]',
-            'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
-            group.messages.some((msg) => highlightedCardId === msg.id) && 'animate-card-pulse',
-            merged && 'divide-y divide-[var(--border-hairline)]',
-          )}
-        >
-          {group.messages.map((msg) => {
-            const pending = msg.workCard && !msg.resolvedLabel
-            return (
-              <div
-                key={msg.id}
-                className={cn(
-                  pending && merged && 'bg-[var(--accent-soft)]/30',
-                  // overflow-hidden 移除后，带底色的首/尾块自己补圆角防溢出。
-                  'first:rounded-t-[15px] last:rounded-b-[15px] last:rounded-bl-[5px]',
-                )}
-              >
-                {assistantItem(msg, merged)}
-              </div>
-            )
-          })}
-        </div>
+        {group.messages.map((msg, idx) => {
+          const isFirst = idx === 0
+          const isLast = idx === total - 1
+          const hasCard = Boolean(msg.workCard || msg.confirmation)
+          const radiusClass =
+            total === 1
+              ? 'rounded-[16px] rounded-bl-[5px]'
+              : isFirst
+                ? 'rounded-[16px] rounded-bl-[5px]'
+                : isLast
+                  ? 'rounded-[16px] rounded-tl-[5px]'
+                  : 'rounded-[16px] rounded-l-[5px]'
+          return (
+            <div
+              key={msg.id}
+              className={cn(
+                'glass-surface',
+                radiusClass,
+                hasCard ? 'w-full max-w-[560px]' : 'w-fit max-w-[86%] sm:max-w-[560px]',
+                'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+                highlightedCardId === msg.id && 'animate-card-pulse',
+              )}
+            >
+              {assistantItem(msg, false)}
+            </div>
+          )
+        })}
       </div>
     )
   }
