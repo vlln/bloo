@@ -117,9 +117,66 @@ test('M2 /whale/goals, /whale/goals/detail, and /whale/goals/status read detail 
     const activeRes = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'active' })
     assert.equal(activeRes.status, 200)
     assert.equal(activeRes.json.goal.status, 'active')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-sch-action-'))
+  try {
+    const store = new Map()
+    const schedule = {
+      async create(req) {
+        const id = `sch-${store.size + 1}`
+        const rec = { id, title: req.title, status: 'active', active: true, rrule: req.timing?.rrule }
+        store.set(id, rec)
+        return rec
+      },
+      async catalog() {
+        return { items: [...store.values()] }
+      },
+      async edit(req) {
+        const rec = store.get(req.id)
+        if (!rec) throw new Error('not found')
+        if (req.action === 'delete') {
+          store.delete(req.id)
+          return { deleted: true, id: req.id }
+        }
+        const nextActive = typeof req.patch?.active === 'boolean' ? req.patch.active : req.active
+        if (typeof nextActive === 'boolean') {
+          rec.active = nextActive
+          rec.status = nextActive ? 'active' : 'paused'
+        }
+        return rec
+      },
+    }
+    const goals = createGoalService({ storePath: join(dir, 'goals.json'), schedule })
+    const g = await goals.create({ title: 'Daily Brief', description: 'Send brief' })
+    const sch = await goals.scheduleCreate({
+      goal_id: g.goal_id,
+      title: '17:00 Brief',
+      rrule: 'FREQ=DAILY;BYHOUR=17;BYMINUTE=0',
+      prompt: 'Run brief',
+    })
+    const call = makeHarness({ goals })
+
+    const paused = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'toggle', active: false })
+    assert.equal(paused.status, 200)
+    assert.equal(store.get(sch.id).status, 'paused')
+
+    const resumed = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'toggle', active: true })
+    assert.equal(resumed.status, 200)
+    assert.equal(store.get(sch.id).status, 'active')
+
+    const removed = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'delete' })
+    assert.equal(removed.status, 200)
+    assert.equal(store.has(sch.id), false)
+    const detail = await goals.get({ goal_id: g.goal_id })
+    assert.equal(detail.schedules.length, 0)
 
     // Error handling
-    const badStatus = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'invalid' })
+    const badStatus = await call('POST', '/whale/goals/status', { goal_id: g.goal_id, status: 'invalid' })
     assert.equal(badStatus.status, 400)
     const missingDetail = await call('GET', '/whale/goals/detail?id=goal-does-not-exist')
     assert.equal(missingDetail.status, 404)

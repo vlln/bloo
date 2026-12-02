@@ -8,8 +8,10 @@ import {
   FolderOpen,
   RotateCcw,
   Target,
+  Trash2,
 } from 'lucide-react'
 import {
+  actOnSchedule,
   fetchGlobalSchedules,
   fetchGoalDetail,
   fetchGoals,
@@ -22,6 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SectionPanel } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
 
@@ -243,6 +246,61 @@ export function GoalsView({
       onToast?.(err instanceof Error ? err.message : '状态更新失败')
     } finally {
       setTogglingStatus(false)
+    }
+  }
+
+  const [busyScheduleIds, setBusyScheduleIds] = React.useState<Record<string, boolean>>({})
+  const [confirmDeleteScheduleId, setConfirmDeleteScheduleId] = React.useState<string | null>(null)
+
+  const handleToggleSchedule = async (scheduleId: string, nextActive: boolean) => {
+    if (busyScheduleIds[scheduleId]) return
+    const prevSchedules = schedules
+    const prevDetail = detail
+    setBusyScheduleIds((prev) => ({ ...prev, [scheduleId]: true }))
+    setSchedules((prev) => prev.map((s) => (s.id === scheduleId ? { ...s, active: nextActive, enabled: nextActive } : s)))
+    setDetail((prev) => (prev && prev.schedules
+      ? { ...prev, schedules: prev.schedules.map((s) => (s.id === scheduleId ? { ...s, active: nextActive, enabled: nextActive } : s)) }
+      : prev))
+    try {
+      await actOnSchedule({ id: scheduleId, action: 'toggle', active: nextActive })
+      onToast?.(nextActive ? '已恢复定时任务' : '已暂停定时任务')
+    } catch (err) {
+      setSchedules(prevSchedules)
+      setDetail(prevDetail)
+      onToast?.(err instanceof Error ? err.message : '定时状态更新失败')
+    } finally {
+      setBusyScheduleIds((prev) => {
+        const next = { ...prev }
+        delete next[scheduleId]
+        return next
+      })
+    }
+  }
+
+  const handleDeleteSchedule = async (scheduleId: string) => {
+    if (busyScheduleIds[scheduleId]) return
+    const prevSchedules = schedules
+    const prevDetail = detail
+    setConfirmDeleteScheduleId(null)
+    setBusyScheduleIds((prev) => ({ ...prev, [scheduleId]: true }))
+    setSchedules((prev) => prev.filter((s) => s.id !== scheduleId))
+    setDetail((prev) => (prev && prev.schedules
+      ? { ...prev, schedules: prev.schedules.filter((s) => s.id !== scheduleId) }
+      : prev))
+    try {
+      await actOnSchedule({ id: scheduleId, action: 'delete' })
+      setReloadTick((t) => t + 1)
+      onToast?.('已删除定时任务')
+    } catch (err) {
+      setSchedules(prevSchedules)
+      setDetail(prevDetail)
+      onToast?.(err instanceof Error ? err.message : '删除定时任务失败')
+    } finally {
+      setBusyScheduleIds((prev) => {
+        const next = { ...prev }
+        delete next[scheduleId]
+        return next
+      })
     }
   }
 
@@ -492,7 +550,7 @@ export function GoalsView({
                 </div>
                 {schedules.length === 0 ? (
                   <div className="glass-surface rounded-[14px] p-6 text-center text-[12px] text-[var(--text-muted)]">
-                    暂无活跃定时触发
+                    暂无定时任务
                   </div>
                 ) : (
                   <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
@@ -500,21 +558,22 @@ export function GoalsView({
                       const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
                       const nextAt = formatZhDateTime(sch.nextRunAt || sch.next_run_at)
                       const isActive = sch.active ?? sch.enabled ?? true
+                      const busy = Boolean(busyScheduleIds[sch.id])
+                      const confirmingDelete = confirmDeleteScheduleId === sch.id
                       return (
-                        <div key={`${sch.goal_id}-${sch.id}`} className="px-4 py-3 flex items-center justify-between gap-3">
+                        <div key={`${sch.goal_id}-${sch.id}`} className="group px-4 py-3 flex items-center justify-between gap-3">
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-2">
                               <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                               <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                                {sch.title || sch.name || cycle || '定时触发'}
+                                {sch.title || sch.name || cycle || '定时任务'}
                               </span>
-                              <Badge tone={isActive ? 'success' : 'neutral'}>
-                                {isActive ? '生效中' : '已暂停'}
-                              </Badge>
                             </div>
                             <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
                               {cycle && <span className="font-mono">{cycle}</span>}
-                              {cycle && <span>·</span>}
+                              {cycle && nextAt && <span>·</span>}
+                              {nextAt && <span className="font-mono text-[var(--text-muted)]">下次 {nextAt}</span>}
+                              {(cycle || nextAt) && <span>·</span>}
                               <button
                                 type="button"
                                 onClick={() => selectGoal(sch.goal_id)}
@@ -524,11 +583,47 @@ export function GoalsView({
                               </button>
                             </div>
                           </div>
-                          {nextAt && (
-                            <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-                              下次 {nextAt}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            {confirmingDelete ? (
+                              <div className="flex items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={busy}
+                                  onClick={() => void handleDeleteSchedule(sch.id)}
+                                >
+                                  确认删除
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={busy}
+                                  onClick={() => setConfirmDeleteScheduleId(null)}
+                                >
+                                  取消
+                                </Button>
+                              </div>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy || !connected}
+                                  onClick={() => setConfirmDeleteScheduleId(sch.id)}
+                                  title="删除定时任务"
+                                  aria-label="删除定时任务"
+                                  className="p-1.5 rounded-[8px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] transition-all cursor-pointer disabled:opacity-40"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                                <Switch
+                                  checked={isActive}
+                                  disabled={busy || !connected}
+                                  aria-label={isActive ? '暂停定时任务' : '恢复定时任务'}
+                                  onCheckedChange={(checked) => void handleToggleSchedule(sch.id, checked)}
+                                />
+                              </>
+                            )}
+                          </div>
                         </div>
                       )
                     })}
@@ -673,15 +768,17 @@ export function GoalsView({
                   </SectionPanel>
                 )}
 
-                {/* 3b. 定时任务（独立分组，显示人话标题与周期，绝不露 UUID） */}
+                {/* 3b. 定时任务（独立分组，支持暂停/恢复与删除，变更自动同步至 HEAD 下一轮） */}
                 {detail.schedules && detail.schedules.length > 0 && (
                   <SectionPanel title="定时任务">
                     {detail.schedules.map((sch) => {
                       const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
                       const nextAt = formatZhDateTime(sch.nextRunAt || sch.next_run_at)
                       const isActive = sch.active ?? sch.enabled ?? true
+                      const busy = Boolean(busyScheduleIds[sch.id])
+                      const confirmingDelete = confirmDeleteScheduleId === sch.id
                       return (
-                        <div key={sch.id} className="px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
+                        <div key={sch.id} className="group px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
                           <div className="flex items-center gap-2 min-w-0">
                             <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                             <div className="min-w-0">
@@ -695,9 +792,47 @@ export function GoalsView({
                               )}
                             </div>
                           </div>
-                          <Badge tone={isActive ? 'success' : 'neutral'}>
-                            {isActive ? '生效中' : '已暂停'}
-                          </Badge>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            {confirmingDelete ? (
+                              <div className="flex items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={busy}
+                                  onClick={() => void handleDeleteSchedule(sch.id)}
+                                >
+                                  确认删除
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={busy}
+                                  onClick={() => setConfirmDeleteScheduleId(null)}
+                                >
+                                  取消
+                                </Button>
+                              </div>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy || !connected}
+                                  onClick={() => setConfirmDeleteScheduleId(sch.id)}
+                                  title="删除定时任务"
+                                  aria-label="删除定时任务"
+                                  className="p-1.5 rounded-[8px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] transition-all cursor-pointer disabled:opacity-40"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                                <Switch
+                                  checked={isActive}
+                                  disabled={busy || !connected}
+                                  aria-label={isActive ? '暂停定时任务' : '恢复定时任务'}
+                                  onCheckedChange={(checked) => void handleToggleSchedule(sch.id, checked)}
+                                />
+                              </>
+                            )}
+                          </div>
                         </div>
                       )
                     })}

@@ -97,6 +97,7 @@ export function createDiscoveryBridge({
       readModelAuth: () => requestWork('/model-auth'),
       updateModelAuth: (input) => requestWork('/model-auth', input),
       readSchedules: () => requestWork('/schedules'),
+      actOnSchedule: (input) => requestWork('/schedules/action', input),
       readSystemSummary: () => requestWork('/system-summary'),
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),

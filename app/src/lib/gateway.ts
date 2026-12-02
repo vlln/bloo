@@ -1099,6 +1099,14 @@ export async function fetchGlobalSchedules(signal?: AbortSignal): Promise<{ ok: 
   return fetchWork<{ ok: boolean; schedules: GlobalScheduleItem[] }>('/gateway/schedules', { signal })
 }
 
+export async function actOnSchedule(input: { id: string; action: 'toggle'; active: boolean } | { id: string; action: 'delete' }): Promise<{ ok: boolean; id: string; action: string }> {
+  return fetchWork<{ ok: boolean; id: string; action: string }>('/gateway/schedules/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
 export async function fetchArtifacts(goal?: string, limit = 30, signal?: AbortSignal): Promise<{ ok: boolean; artifacts: ArtifactRecord[] }> {
   const qs = new URLSearchParams({ limit: String(limit), ...(goal ? { goal } : {}) })
   return fetchWork<{ ok: boolean; artifacts: ArtifactRecord[] }>(`/gateway/artifacts?${qs}`, { signal })

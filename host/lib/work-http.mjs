@@ -73,11 +73,12 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const artifactReadPath = req.method === 'GET' && url.pathname === '/whale/artifacts/read'
   const modelAuthPath = url.pathname === '/whale/model-auth' && ['GET', 'POST'].includes(req.method)
   const schedulesPath = req.method === 'GET' && url.pathname === '/whale/schedules'
+  const scheduleActionPath = req.method === 'POST' && url.pathname === '/whale/schedules/action'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -87,7 +88,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -430,6 +431,25 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       }
       items.sort((a, b) => String(a.nextRunAt || a.next_run_at || '9999').localeCompare(String(b.nextRunAt || b.next_run_at || '9999')))
       return reply(200, { ok: true, schedules: items })
+    }
+    if (scheduleActionPath) {
+      if (!goals?.scheduleEdit) return reply(503, { ok: false, error: 'Goal schedule service unavailable' })
+      const input = await readBody(req, 32 * 1024)
+      const id = String(input?.id || '').trim()
+      const action = String(input?.action || '').trim()
+      if (!id) return reply(400, { ok: false, error: 'Missing schedule id' })
+      if (action === 'toggle') {
+        if (typeof input?.active !== 'boolean') return reply(400, { ok: false, error: 'Missing boolean active flag' })
+        // Intentionally omit actorSessionId so dsh-schedule enqueues a non-waking
+        // `[SCHEDULE CHANGE]` notice for HEAD's next turn.
+        const updated = await goals.scheduleEdit({ id, action: 'update', active: input.active })
+        return reply(200, { ok: true, id, action: 'toggle', active: input.active, result: updated })
+      }
+      if (action === 'delete') {
+        const removed = await goals.scheduleEdit({ id, action: 'delete' })
+        return reply(200, { ok: true, id, action: 'delete', result: removed })
+      }
+      return reply(400, { ok: false, error: `Unsupported schedule action: ${action}` })
     }
     if (systemSummaryPath) {
       let routineList = []
