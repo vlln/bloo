@@ -424,6 +424,31 @@ export function startLife(ctx, config) {
     }
   }
 
+  /**
+   * Keep the long-lived HEAD session's durable modelSelection aligned with
+   * agentDefaultModel (or an explicit switch from /whale/model-auth).
+   * In DSH, a session's recorded modelSelection takes precedence over
+   * agentDefaultModel, so switching providers must also call selectModel on HEAD.
+   */
+  async function syncHeadModelSelection(sessionId, explicitSelection = null) {
+    const sid = sessionId || injectedHead?.currentSessionId || room
+    if (!sid || typeof ctx.sessionController?.selectModel !== 'function') return
+    const target = explicitSelection?.provider && explicitSelection?.model
+      ? explicitSelection
+      : injectedAgentDefaultModel?.currentSelection?.()
+    if (!target?.provider || !target?.model) return
+    const agent = injectedAgents?.get?.(sid)
+    const cur = agent?.model?.current?.()
+    if (cur && cur.provider === target.provider && cur.model === target.model) return
+    await ctx.sessionController.selectModel({
+      sessionId: sid,
+      provider: target.provider,
+      model: target.model,
+    }).catch((err) => {
+      ctx.logger?.warn?.(`[whale-girl] syncHeadModelSelection(${sid} -> ${target.provider}/${target.model}) skipped: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }
+
   /** A session of hers on her own workspace: created on first use, reused afterwards. */
   async function ensureSession(sessionId) {
     if (!sessionId) {
@@ -443,6 +468,7 @@ export function startLife(ctx, config) {
           await ws.attachSession(sessionId).catch(() => {})
         }
       }
+      await syncHeadModelSelection(sessionId)
       return
     } catch {
       // not there yet: first boot or fresh HEAD rotation
@@ -455,6 +481,7 @@ export function startLife(ctx, config) {
         ? { sessionId, workspaceId, agentPreset: c.roomPreset }
         : { sessionId, cwd: c.roomCwd || workspace, agentPreset: c.roomPreset },
     )
+    await syncHeadModelSelection(sessionId)
   }
 
   /** Pin & tag the current HEAD session in DSH workspace; unpin & untag the rotated previous session. */
@@ -1504,6 +1531,7 @@ export function startLife(ctx, config) {
           agentDefaultModel: injectedAgentDefaultModel,
           llm: injectedLlm,
           configEditor: injectedConfigEditor,
+          onSelectionChange: (sel) => syncHeadModelSelection(null, sel),
           callbackOrigin: () => {
             const host = req.headers.host
             if (host) return `http://${host}`

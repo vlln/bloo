@@ -339,6 +339,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           if (targetModel && defaultModel?.saveSelection) {
             await defaultModel.saveSelection({ provider: 'deepseek-official', model: targetModel }).catch(() => {})
           }
+          if (targetModel && typeof modelAuth?.onSelectionChange === 'function') {
+            await modelAuth.onSelectionChange({ provider: 'deepseek-official', model: targetModel }).catch(() => {})
+          }
           return reply(200, await readModelAuthSnapshot())
         }
         // Non-Anthropic protocols (openai-completions / openai-responses) route through native dsh-llm-pi-ai.
@@ -374,6 +377,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         if (defaultModel?.saveSelection) {
           await defaultModel.saveSelection({ provider: 'whale-custom', model }).catch(() => {})
         }
+        if (typeof modelAuth?.onSelectionChange === 'function') {
+          await modelAuth.onSelectionChange({ provider: 'whale-custom', model }).catch(() => {})
+        }
         return reply(200, await readModelAuthSnapshot())
       }
       if (action === 'clear_api_key') {
@@ -389,6 +395,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         if (!model) return reply(400, { ok: false, error: '请选择模型' })
         if (defaultModel?.saveSelection) {
           await defaultModel.saveSelection({ provider, model })
+        }
+        if (typeof modelAuth?.onSelectionChange === 'function') {
+          await modelAuth.onSelectionChange({ provider, model }).catch(() => {})
         }
         return reply(200, await readModelAuthSnapshot())
       }

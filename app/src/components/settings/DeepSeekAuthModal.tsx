@@ -103,9 +103,12 @@ export function DeepSeekAuthModal({
         if (next.account.status === 'credential-stored') {
           let finalSnap = next
           const firstRemote = next.models?.find((m) => m.provider === 'deepseek-account')?.id
-          if (firstRemote && (next.selection.provider !== 'deepseek-account' || !next.selection.model)) {
+          const targetModel = (next.selection.provider === 'deepseek-account' && next.selection.model)
+            ? next.selection.model
+            : firstRemote
+          if (targetModel) {
             try {
-              finalSnap = await updateModelAuth({ action: 'select_model', provider: 'deepseek-account', model: firstRemote })
+              finalSnap = await updateModelAuth({ action: 'select_model', provider: 'deepseek-account', model: targetModel })
             } catch {
               // Keep current selection if remote switch fails.
             }

@@ -189,3 +189,66 @@ test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('handleWorkHttp /whale/model-auth syncs active HEAD session via onSelectionChange on model switch', async () => {
+  const saved = []
+  const synced = []
+  let storedKey = ''
+  const modelAuth = {
+    deepseekAccount: {
+      getState: async () => ({ status: 'credential-stored', attempt: null }),
+    },
+    credentials: {
+      describe: async (ref) => ({
+        configured: ref === 'DEEPSEEK_API_KEY' && Boolean(storedKey),
+        masked: storedKey ? 'sk-***' : '',
+        source: storedKey ? 'store' : '',
+      }),
+      set: async (_ref, val) => { storedKey = val },
+      unset: async () => { storedKey = '' },
+    },
+    agentDefaultModel: {
+      currentSelection: () => saved.at(-1) || { provider: 'deepseek-official', model: 'deepseek-chat' },
+      saveSelection: async (sel) => { saved.push(sel) },
+    },
+    llm: {
+      listModels: async (prov) => prov === 'deepseek-account'
+        ? [{ id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash' }]
+        : [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }],
+    },
+    onSelectionChange: async (sel) => { synced.push(sel) },
+  }
+
+  const call = (method, pathname, body) => new Promise((resolve) => {
+    const req = { method, headers: {} }
+    let status = 0
+    let payload = ''
+    const res = {
+      writeHead(code) { status = code },
+      end(chunk) { payload = String(chunk || ''); resolve({ status, json: JSON.parse(payload) }) },
+    }
+    void handleWorkHttp(req, res, new URL(`http://127.0.0.1${pathname}`), {
+      readBody: async () => body,
+      modelAuth,
+    })
+  })
+
+  const selRes = await call('POST', '/whale/model-auth', {
+    action: 'select_model',
+    provider: 'deepseek-account',
+    model: 'deepseek-flash',
+  })
+  assert.equal(selRes.status, 200)
+  assert.deepEqual(saved.at(-1), { provider: 'deepseek-account', model: 'deepseek-flash' })
+  assert.deepEqual(synced.at(-1), { provider: 'deepseek-account', model: 'deepseek-flash' })
+
+  const keyRes = await call('POST', '/whale/model-auth', {
+    action: 'set_api_key',
+    protocol: 'anthropic-messages',
+    apiKey: 'sk-test-1234',
+    model: 'deepseek-chat',
+  })
+  assert.equal(keyRes.status, 200)
+  assert.deepEqual(saved.at(-1), { provider: 'deepseek-official', model: 'deepseek-chat' })
+  assert.deepEqual(synced.at(-1), { provider: 'deepseek-official', model: 'deepseek-chat' })
+})
