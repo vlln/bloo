@@ -582,7 +582,7 @@ export function GoalsView({
                   </SectionPanel>
                 )}
 
-                {/* 2a. 产出（归属该目标的交付产物，点击在应用内 680px 浮层预览） */}
+                {/* 2a. 产出（归属该目标的交付产物，统一固定行高，点击在应用内 680px 浮层预览） */}
                 {detail.artifacts && detail.artifacts.length > 0 && (
                   <SectionPanel title="产出">
                     {detail.artifacts.map((art) => (
@@ -591,16 +591,16 @@ export function GoalsView({
                         type="button"
                         onClick={() => onOpenPath(art.path)}
                         title={art.path}
-                        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                        className="w-full h-[64px] px-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                       >
-                        <span className="flex items-start gap-2.5 min-w-0">
-                          <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0 mt-0.5" />
-                          <span className="min-w-0">
-                            <span className="block text-[13px] font-medium text-[var(--text-primary)] truncate">
+                        <span className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
+                          <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                          <span className="flex-1 min-w-0 overflow-hidden">
+                            <span className="block text-[13px] font-medium text-[var(--text-primary)] truncate leading-5">
                               {art.title || art.name}
                             </span>
                             {art.summary && (
-                              <span className="block text-[12px] text-[var(--text-secondary)] line-clamp-1 mt-0.5">
+                              <span className="block text-[12px] text-[var(--text-secondary)] truncate leading-4 mt-0.5">
                                 {art.summary}
                               </span>
                             )}
@@ -673,9 +673,9 @@ export function GoalsView({
                   </SectionPanel>
                 )}
 
-                {/* 3b. 定时触发（独立分组，显示人话标题与周期，绝不露 UUID） */}
+                {/* 3b. 定时任务（独立分组，显示人话标题与周期，绝不露 UUID） */}
                 {detail.schedules && detail.schedules.length > 0 && (
-                  <SectionPanel title="定时触发">
+                  <SectionPanel title="定时任务">
                     {detail.schedules.map((sch) => {
                       const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
                       const nextAt = formatZhDateTime(sch.nextRunAt || sch.next_run_at)
@@ -686,7 +686,7 @@ export function GoalsView({
                             <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                             <div className="min-w-0">
                               <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                                {sch.title || sch.name || cycle || '定时触发'}
+                                {sch.title || sch.name || cycle || '定时任务'}
                               </div>
                               {(cycle || nextAt) && (
                                 <div className="text-[11px] font-mono text-[var(--text-secondary)]">

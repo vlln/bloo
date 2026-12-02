@@ -41,6 +41,7 @@
   3. **`HEAD` 指针换窗、Rotate Handoff 与精炼历史**：落地 `ctx.head` 服务（`HEAD -> current_session_id`、`head/rotated` 与交接摘要）、统一只读 `history_read`、纯粹 `user` 消息与 `no_reply()` 静默原语，详见 [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) 与 [Gateway 与通道架构](3-architecture/gateway-and-channels.md)。
   4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*` 换窗重绑）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 4 动作 `worker_*`（`worker/completed` 事件解耦）、`ctx.approval` 审批透传，废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
   5. **三栏主界面与产品化收口**：落地「从左到右三栏树」与页面内部层级语法（`对话 / 目标 / 设置` + L3 助手档案与记忆）；精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
+  6. **系统性富交互卡片（统一 `CardRecord` 双轨体系）**：架构见 [富交互卡片系统架构](3-architecture/rich-cards.md)，按 Phase 1（底座 + 原生结构化卡 + `artifact_deliver` 独立卡片化，已完成）→ Phase 2（沙箱 HTML Widget）→ Phase 3（飞书原生交互卡对齐）在 M2 内收口落地。
 
 ---
 
@@ -48,14 +49,17 @@
 
 以下方向具有明确长期价值，当前架构已预留干净的插件/接口槽位，但在 M2 稳定自用前**不提前开工、不预埋重型代码**：
 
+- **聊天框 `@` 对象引用与 `/` 快捷指令**：`@` 用于向 Agent 显式指代具体对象（`Goal`、`Worker`、`Skill`、文件等），`/` 用于直接触发本地或宿主操作命令。
+- **L1 日程与待办视图（含每日晨间主动清单）**：在 L1 侧边栏增设独立日程/待办入口，联动定时与主动性在每日早晨自动为用户整理并推送今日待办清单。
 - **「今天」简报视图（L1 独立首页）**：汇总常驻助手在你离开期间完成了什么、有哪些待确认/待验收事项在等你、以及接下来要运行的例行日程与进行中目标；作为 L1 独立入口，待当前核心自用阶段跑稳后再立项。
 - **动态（Agent 朋友圈 · 异步低打扰拉取通道）**：作为主对话与 `no_reply()` 之间的中间态通道，承接 Agent 完成后台工作后的轻感想、空闲巡检发现与做梦反思点子；用户按需浏览、感兴趣时一键带入主对话深聊（天然落在 L1 左侧导航，多 Bot 时汇成统一动态流）。
-- **系统性富交互卡片（统一 `CardRecord` 双轨体系）**：架构已定稿于 [富交互卡片系统架构](3-architecture/rich-cards.md)，按 Phase 1（底座 + 原生结构化卡 + `artifact_deliver` 独立卡片化）→ Phase 2（沙箱 HTML Widget）→ Phase 3（飞书原生交互卡对齐）分期落地。
-
+- **主动性、主动闲聊与“自我采访”式了解用户（Remento 风格）**：基于 `ctx.routines` 定时心跳 + 安静时段/冷却时间约束，周期性全局巡检活跃 `Goal`、`MEMORY.md` 与外部关注源，并支持 AI 定期复盘记忆后主动向用户发起轻访谈/闲聊提问，在自然对话中持续加深对用户的理解（无实质话题时 `no_reply()` 零打扰）。
+- **记忆解耦（Bot 自身记忆 vs 用户记忆）与 L1 记忆/笔记库**：评估并拆分“助手自身经历/成长记忆”与“关于用户的事实与偏好记忆”，并在 L1 层面探索结构化 Memory / Notes 独立浏览与检索库。
+- **Worker 执行过程透明化与多 Worker 支持**：支持查看后台 Worker 的实时执行轨迹与中间产物，并扩展接入更多外部/专长 Worker 驱动。
+- **应用内统一 URI 定位系统（类 OMP）**：建立统一的 `app://` / 资源 URI 协议，贯通对话卡片、通知、目标、产物、记忆锚点与外部跳转的一跳直达。
 - **持续学习（经验与技能沉淀）**：在 `ctx.routines` 挂载独立学习作业，从已结案 `Goal` 与 `notes/` 中提炼高频流程为 `SKILL.md` 草稿（复用 `dsh-skill-filesystem` 与回滚机制）。
 - **做梦反思（Dreaming · 有推测的跨事实判断）**：与无推测的 `memory:consolidate` 物理隔离；夜间或深度闲置时跨 `notes/`、`topics/`、`Goal` 做有推测的联想与判断，写入独立反思区或轻声向 `HEAD` 提议，绝不污染无推测事实底座。
 - **元思维与元学习（系统级自我反思与改进）**：在 `ctx.routines` 挂载元认知作业，消费运行台账、`Worker` 成败记录与 `Goal` 卡点，提出 Prompt、Skill 或策略改进提案（经草稿与确认闭环生效）。
-- **主动性（Proactivity / 心跳巡检与克制推送）**：基于 `ctx.routines` 定时心跳 + 安静时段/冷却时间约束，周期性全局巡检活跃 `Goal`、`MEMORY.md` 与外部关注源；无实质变化时调用 `no_reply()` 零打扰收口，仅在有高价值变化或合适时机经 `Gateway` 单出口主动轻声推送。
 - **独立设备（HyperAgent 专属计算机）**：`<DSH_HOME>` 主大脑与插件部署在独立设备，日常电脑的 `desktop` / `pet` 通过解耦的 `AgentBridge` / `Gateway` 远程直连同一个 `HEAD`。
 - **手机端**：作为 `Gateway` 的标准 `ChannelAdapter`（`mobile`）平等接入同一个 `HEAD`，共享单出口路由与 `ctx.approval` 审批透传。
 

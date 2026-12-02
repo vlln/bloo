@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -115,23 +115,45 @@ function scrollToMessage(id: string) {
   return true
 }
 
-/** The quoted strip on top of a bubble: who said it plus a one-line excerpt, clicking lands on it. */
-function QuoteBlock({ sender, text, targetId }: { sender: string; text: string; targetId: string }) {
+/** Independent quote footnote rendered directly below a bubble (WeChat-style), clickable to jump to the original message. */
+function QuoteFootnote({
+  sender,
+  text,
+  targetId,
+  align,
+  onJump,
+}: {
+  sender: string
+  text: string
+  targetId: string
+  align: 'left' | 'right'
+  onJump?: (id: string) => void
+}) {
+  const label = sender ? `${sender}: ${text}` : text
+  const baseClass = cn(
+    'mt-1.5 inline-flex max-w-[76%] sm:max-w-[520px] items-center text-[12px] leading-[1.45] text-[var(--text-muted)] transition-colors',
+    align === 'right'
+      ? 'border-r-2 border-[var(--border-strong)] pr-2.5 text-right'
+      : 'border-l-2 border-[var(--border-strong)] pl-2.5 text-left',
+  )
+  if (!targetId) {
+    return (
+      <div className={baseClass} title={label}>
+        <span className="truncate">{label}</span>
+      </div>
+    )
+  }
   return (
     <button
       type="button"
+      title={label}
       onClick={(e) => {
         e.stopPropagation()
-        scrollToMessage(targetId)
+        if (scrollToMessage(targetId)) onJump?.(targetId)
       }}
-      className={cn(
-        'flex w-full max-w-full items-center gap-1.5 text-left rounded-[7px]',
-        'text-[11px] leading-5 cursor-pointer text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]',
-      )}
+      className={cn(baseClass, 'cursor-pointer hover:text-[var(--text-secondary)] focus:outline-none')}
     >
-      <CornerUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
-      <span className="shrink-0 font-medium text-[var(--accent-primary)]">{sender}</span>
-      <span className="min-w-0 truncate">{text}</span>
+      <span className="truncate">{label}</span>
     </button>
   )
 }
@@ -196,22 +218,52 @@ export function MessageStream({
   const [commentDraft, setCommentDraft] = React.useState('')
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null)
   const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null)
+  const [jumpedMsgId, setJumpedMsgId] = React.useState<string | null>(null)
+  const jumpTimerRef = React.useRef<number | null>(null)
   const prevLenRef = React.useRef(messages.length)
   const commentIme = useImeGuard()
   const words = chatMessages[chatLocale()]
 
+  const handleJumpHighlight = React.useCallback((id: string) => {
+    setJumpedMsgId(id)
+    if (jumpTimerRef.current) window.clearTimeout(jumpTimerRef.current)
+    jumpTimerRef.current = window.setTimeout(() => setJumpedMsgId(null), 1300)
+  }, [])
+
+  React.useEffect(() => () => {
+    if (jumpTimerRef.current) window.clearTimeout(jumpTimerRef.current)
+  }, [])
+
   const byId = React.useMemo(() => new Map(messages.map((msg) => [msg.id, msg])), [messages])
   const groups = React.useMemo(() => groupMessages(messages), [messages])
 
-  const quotedFor = (msg: ChatMessage) => {
-    if (!msg.replyTo) return null
-    const target = byId.get(msg.replyTo.envelopeId)
-    const sender = target?.role === 'user' ? words.you : personaName || words.replyPlaceholder
-    const fallbackExcerpt = msg.replyTo.excerpt?.replace(/\s+/g, ' ').trim()
+  const findMessageByExcerpt = (excerpt: string, beforeId: string): ChatMessage | null => {
+    const needle = excerpt.replace(/\s+/g, ' ').trim().toLowerCase()
+    if (!needle) return null
+    const endIdx = messages.findIndex((m) => m.id === beforeId)
+    const start = endIdx > 0 ? endIdx - 1 : messages.length - 1
+    for (let i = start; i >= 0; i -= 1) {
+      const candidate = messages[i]
+      if (!candidate || candidate.role === 'system') continue
+      const haystack = (candidate.card?.title || candidate.text || '').replace(/\s+/g, ' ').trim().toLowerCase()
+      if (!haystack) continue
+      if (haystack.includes(needle) || needle.includes(haystack.slice(0, 60))) return candidate
+    }
+    return null
+  }
+
+  const quotedFor = (msg: ChatMessage, fallbackExcerptRaw?: string) => {
+    const rawExcerpt = (msg.replyTo?.excerpt || fallbackExcerptRaw || '').replace(/\s+/g, ' ').trim()
+    if (!msg.replyTo && !rawExcerpt) return null
+    const target = (msg.replyTo?.envelopeId ? byId.get(msg.replyTo.envelopeId) : undefined)
+      ?? (rawExcerpt ? findMessageByExcerpt(rawExcerpt, msg.id) : null)
+    const sender = target
+      ? (target.role === 'user' ? words.you : personaName || words.replyPlaceholder)
+      : (msg.replyTo ? (personaName || words.replyPlaceholder) : '')
     return {
       sender,
-      text: target?.card?.title || target?.text?.replace(/\s+/g, ' ').trim() || fallbackExcerpt || words.quoteEmpty,
-      targetId: msg.replyTo.envelopeId,
+      text: target?.card?.title || target?.text?.replace(/\s+/g, ' ').trim() || rawExcerpt || words.quoteEmpty,
+      targetId: target?.id || (msg.replyTo?.envelopeId && byId.has(msg.replyTo.envelopeId) ? msg.replyTo.envelopeId : ''),
     }
   }
 
@@ -344,9 +396,8 @@ export function MessageStream({
     const pos = group.messages.indexOf(msg)
     const isFirst = pos === 0
     const isLast = pos === group.messages.length - 1
-    const quote = quotedFor(msg)
     const mdQuoteMatch = /^>\s+([^\n]+)\n\n([\s\S]+)$/.exec(msg.text || '')
-    const displayQuote = quote ?? (mdQuoteMatch ? { sender: '', text: mdQuoteMatch[1].trim(), targetId: '' } : null)
+    const displayQuote = quotedFor(msg, mdQuoteMatch ? mdQuoteMatch[1] : undefined)
     const displayUserText = mdQuoteMatch ? mdQuoteMatch[2] : msg.text
     return (
       <div
@@ -358,7 +409,7 @@ export function MessageStream({
         <div className="relative flex w-full flex-col items-end">
         <div
           className={cn(
-            'relative max-w-[76%] px-3.5 py-2',
+            'relative max-w-[76%] px-3.5 py-2 transition-shadow duration-200',
             isFirst && isLast ? 'rounded-[16px]'
               : isFirst ? 'rounded-[16px] rounded-br-[4px]'
               : isLast ? 'rounded-[16px] rounded-tr-[4px]'
@@ -367,6 +418,7 @@ export function MessageStream({
             'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
             msg.sendState === 'sending' && 'opacity-70',
+            jumpedMsgId === msg.id && 'ring-2 ring-[var(--accent-primary)]/50',
           )}
         >
           {/* 复制/引用放在气泡外侧左缘贴顶；发送失败显示红色重试图标。 */}
@@ -384,17 +436,6 @@ export function MessageStream({
             )}
             {metaRow(msg, displayUserText, false)}
           </div>
-          {displayQuote && (
-            <div className="mb-1.5">
-              {displayQuote.targetId ? (
-                <QuoteBlock {...displayQuote} />
-              ) : (
-                <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] border-l-2 border-[var(--border-strong)] pl-2 py-0.5 max-w-full">
-                  <span className="truncate">{displayQuote.text}</span>
-                </div>
-              )}
-            </div>
-          )}
           {msg.mentions && msg.mentions.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-1">
               {msg.mentions.map((m) => (
@@ -412,6 +453,15 @@ export function MessageStream({
           )}
           {displayUserText}
         </div>
+        {displayQuote && (
+          <QuoteFootnote
+            sender={displayQuote.sender}
+            text={displayQuote.text}
+            targetId={displayQuote.targetId}
+            align="right"
+            onJump={handleJumpHighlight}
+          />
+        )}
         </div>
       </div>
     )
@@ -433,7 +483,6 @@ export function MessageStream({
   }
 
   const assistantItem = (msg: ChatMessage, embedded: boolean) => {
-    const quote = quotedFor(msg)
     if (msg.confirmation) {
       const { card } = msg.confirmation
       return (
@@ -509,7 +558,6 @@ export function MessageStream({
             })}
           </div>
         )}
-        {quote && <QuoteBlock {...quote} />}
         {msg.workCard && (
           <header className="flex items-center gap-2.5">
             <span className={cn(
@@ -673,18 +721,30 @@ export function MessageStream({
             )
           }
           const hasCard = Boolean(msg.workCard || msg.confirmation)
+          const assistantQuote = quotedFor(msg)
           return (
-            <div
-              key={msg.id}
-              className={cn(
-                'glass-surface',
-                radiusClass,
-                hasCard ? 'w-full max-w-[560px]' : 'w-fit max-w-[86%] sm:max-w-[560px]',
-                'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
-                highlightedCardId === msg.id && 'animate-card-pulse',
+            <div key={msg.id} className={cn('flex flex-col items-start', hasCard ? 'w-full max-w-[560px]' : 'max-w-[86%] sm:max-w-[560px]')}>
+              <div
+                className={cn(
+                  'glass-surface',
+                  radiusClass,
+                  hasCard ? 'w-full' : 'w-fit max-w-full',
+                  'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+                  highlightedCardId === msg.id && 'animate-card-pulse',
+                  jumpedMsgId === msg.id && 'ring-2 ring-[var(--accent-primary)]/50',
+                )}
+              >
+                {assistantItem(msg, false)}
+              </div>
+              {assistantQuote && (
+                <QuoteFootnote
+                  sender={assistantQuote.sender}
+                  text={assistantQuote.text}
+                  targetId={assistantQuote.targetId}
+                  align="left"
+                  onJump={handleJumpHighlight}
+                />
               )}
-            >
-              {assistantItem(msg, false)}
             </div>
           )
         })}
