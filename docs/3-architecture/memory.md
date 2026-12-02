@@ -15,7 +15,7 @@
     - 使用专用精简 Preset `whale-memory`：挂载记忆整理系统提示词（`plugins/memory/agent`）与独立跨区只读历史插件 `plugins/history-read`（`history_read`）、时间上下文（`dsh-time-context`）与文件读写/检索工具（`dsh-tool-fs` / `dsh-tool-fs-search`）；**不挂载**主助手人格、`worker_* / goal_* / channel_* / bash / web` 或受跨区限制的 `dsh-tool-session-query`。
     - 任何整理 run 都是一个多轮、不定次数的原子 Agent Session：触发 `memory:capture` 时 Runtime 仅传入源窗口 ID（不代读、不硬截断聊天文本），由 Memory Agent 自主调用 `history_read(ref="<id>", afterSeq=...)` 顺序翻阅过滤后的干净对话与工具摘要（每条自带精确 `seq` 序号），将带精确坐标 **`[src: <id>#seq:<n>]`** 的事实写入 `notes/` 并维护 `MEMORY.md` / `topics/`。
     - **L1 → L2 → L3 一跳直达索引**：`HyperAgent` 从 `MEMORY.md` → `notes/` 看到 `[src: <id>#seq:<n>]` 后，可直接调用 `history_read(ref="<id>#seq:<n>")` 一跳回溯原始对话上下文。**不维护跨 session 增量游标**。
-- **不存任务进度**：长期目标与进展由 [目标与归属定时规格](goal-and-schedule.md) 管理，`Memory` 纯粹存放关于用户与外部世界的稳定偏好、规则与事实。
+- **严守记录边界（不存任务进度与系统内部规则）**：长期目标与瞬时进展由 [目标与归属定时规格](goal-and-schedule.md) 管理；`Memory` 只存放**关于用户及其外部世界**的稳定偏好、事实与关键决策，绝不将底层工具调用规范、排障流程、内部文件名或系统提示词规则写入 `MEMORY.md`。
 
 ---
 
