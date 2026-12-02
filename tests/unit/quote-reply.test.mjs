@@ -128,3 +128,44 @@ test('channel_send & channel_action resolve quote by content and fail cleanly on
   assert.match(missedAct.reason, /未匹配到/)
   assert.equal(actions.length, 1)
 })
+
+test('channel_send falls back to HEAD session chain (/whale/talk/recent) across restarts and rotations', async () => {
+  const delivered = []
+  const gw = createGateway({
+    workBridge: {
+      async fetchWhale(path) {
+        assert.match(path, /^\/whale\/talk\/recent\?limit=/)
+        return {
+          ok: true,
+          async json() {
+            return {
+              messages: [
+                { id: 'prev_session_msg_1', role: 'user', text: '上一个 HEAD 会话里提到的架构决策' },
+                { id: 'prev_session_msg_2', role: 'assistant', text: '好的，我记下了那个架构决策' },
+              ],
+            }
+          },
+        }
+      },
+    },
+  })
+  gw.registerChannel({
+    id: 'web',
+    kind: 'web',
+    deliver: async (env) => {
+      delivered.push(env)
+      return { delivered: true, externalId: env.id }
+    },
+  })
+
+  // Timeline is empty (simulating fresh restart or post-rotation lookup).
+  const res = await gw.sendToChannel({
+    channelId: 'desktop',
+    text: '顺着上次的架构决策继续说',
+    quote: '架构决策',
+    quoteRole: 'user',
+  })
+  assert.equal(res.delivered, true)
+  assert.equal(delivered.at(-1)?.replyTo?.envelopeId, 'prev_session_msg_1')
+  assert.match(delivered.at(-1)?.replyTo?.excerpt, /上一个 HEAD 会话/)
+})

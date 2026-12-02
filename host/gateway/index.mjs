@@ -97,6 +97,29 @@ export function createGateway(options = {}) {
     timeline.push(item)
     if (timeline.length > 200) timeline.shift()
   }
+
+  // Content-addressed quote resolver: checks in-memory timeline first, then falls back
+  // to the host HEAD session chain (`/whale/talk/recent`) so quotes survive restarts & HEAD rotations.
+  async function resolveQuotedMessage(quote, role) {
+    const local = findQuotedMessage(timeline, quote, { role })
+    if (local) return local
+    if (typeof workBridge?.fetchWhale !== 'function') return null
+    try {
+      const upstream = await workBridge.fetchWhale('/whale/talk/recent?limit=200')
+      if (!upstream?.ok) return null
+      const data = await upstream.json()
+      const items = (Array.isArray(data?.messages) ? data.messages : [])
+        .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+        .map((m, idx) => ({
+          id: String(m.id || `hist-${m.role === 'user' ? 'u' : 'a'}-${idx}`),
+          role: m.role,
+          text: String(m.text || ''),
+        }))
+      return findQuotedMessage(items, quote, { role })
+    } catch {
+      return null
+    }
+  }
   const replyCursorPath = options.workspace ? join(options.workspace, '.host-reply-cursor.json') : ''
   let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
   let replySync = null
@@ -368,7 +391,7 @@ export function createGateway(options = {}) {
       }
       let resolvedReplyTo = replyTo ? (typeof replyTo === 'string' ? { envelopeId: replyTo } : replyTo) : undefined
       if (typeof quote === 'string' && quote.trim()) {
-        const match = findQuotedMessage(timeline, quote, { role: quoteRole })
+        const match = await resolveQuotedMessage(quote, quoteRole)
         if (!match) {
           return {
             delivered: false,
@@ -412,9 +435,10 @@ export function createGateway(options = {}) {
       if (!adapter) return { ok: false, reason: 'channel_not_found' }
       let resolvedParams = params && typeof params === 'object' ? { ...params } : {}
       if (typeof resolvedParams.quote === 'string' && resolvedParams.quote.trim()) {
-        const match = findQuotedMessage(timeline, resolvedParams.quote, {
-          role: resolvedParams.quote_role ?? resolvedParams.quoteRole,
-        })
+        const match = await resolveQuotedMessage(
+          resolvedParams.quote,
+          resolvedParams.quote_role ?? resolvedParams.quoteRole,
+        )
         if (!match) {
           return {
             ok: false,
