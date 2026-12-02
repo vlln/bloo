@@ -53,18 +53,31 @@ export function findQuotedMessage(items, quote, { role } = {}) {
 }
 
 /**
+ * Format a user quote reply as standard Markdown blockquote (`> excerpt\n\ntext`),
+ * so both the model and persistent session history read it naturally without machine tags.
+ *
+ * @param {string | undefined} excerpt
+ * @param {string} text
+ * @returns {string}
+ */
+export function formatMarkdownQuote(excerpt, text) {
+  const cleanText = String(text ?? '').trim()
+  const cleanExcerpt = normalizeQuoteText(excerpt).slice(0, 200)
+  if (!cleanExcerpt) return cleanText
+  if (!cleanText) return `> ${cleanExcerpt}`
+  if (/^>\s/.test(cleanText)) return cleanText
+  return `> ${cleanExcerpt}\n\n${cleanText}`
+}
+
+/**
  * Format semantic per-turn dynamic context for `ctx.systemPrompt.context('whale:turn')`.
  * Never includes internal message IDs.
  *
- * @param {{ channel?: string, replyToExcerpt?: string } | null | undefined} turn
+ * @param {{ channel?: string } | null | undefined} turn
  * @returns {string}
  */
 export function formatTurnContext(turn) {
   if (!turn || typeof turn !== 'object') return ''
   const channel = typeof turn.channel === 'string' ? turn.channel.trim() : ''
-  const excerpt = normalizeQuoteText(turn.replyToExcerpt).slice(0, 120)
-  const lines = []
-  if (channel) lines.push(`[Turn Context] channel=${channel}`)
-  if (excerpt) lines.push(`用户本轮引用了之前的消息："${excerpt}"`)
-  return lines.join('\n')
+  return channel ? `[Turn Context] channel=${channel}` : ''
 }

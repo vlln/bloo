@@ -122,11 +122,15 @@ export function createInboundEnvelope(raw = {}) {
     const envelopeId = String(raw.replyTo.envelopeId ?? '').trim()
     const taskId = raw.replyTo.taskId ? String(raw.replyTo.taskId).trim() : ''
     const actionId = raw.replyTo.actionId ? String(raw.replyTo.actionId).trim() : ''
+    const excerpt = typeof raw.replyTo.excerpt === 'string' && raw.replyTo.excerpt.trim()
+      ? raw.replyTo.excerpt.replace(/\s+/g, ' ').trim().slice(0, 240)
+      : ''
     if (envelopeId || taskId || actionId) {
       replyTo = {
         envelopeId,
         ...(taskId ? { taskId } : {}),
         ...(actionId ? { actionId } : {}),
+        ...(excerpt ? { excerpt } : {}),
       }
     }
   }

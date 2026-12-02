@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findQuotedMessage, formatTurnContext } from 'whale-girl-bot/protocol/quote-reply'
+import { findQuotedMessage, formatMarkdownQuote, formatTurnContext } from 'whale-girl-bot/protocol/quote-reply'
 import { createGateway } from 'whale-girl-bot/gateway'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
 
@@ -35,13 +35,16 @@ test('findQuotedMessage resolves most-recent match, role filter, whitespace norm
   assert.equal(findQuotedMessage(timeline, '   '), null)
 })
 
-test('formatTurnContext emits pure semantic context with zero message IDs', () => {
+test('formatMarkdownQuote and formatTurnContext use standard Markdown quote with zero message IDs', () => {
   assert.equal(formatTurnContext(null), '')
   assert.equal(formatTurnContext({}), '')
   assert.equal(formatTurnContext({ channel: 'desktop' }), '[Turn Context] channel=desktop')
-  const withQuote = formatTurnContext({ channel: 'feishu', replyToExcerpt: '帮我看看\n部署脚本' })
-  assert.equal(withQuote, '[Turn Context] channel=feishu\n用户本轮引用了之前的消息："帮我看看 部署脚本"')
-  assert.doesNotMatch(withQuote, /\[msg:|in_/)
+  assert.equal(
+    formatMarkdownQuote('帮我看看\n部署脚本', '我引用了什么'),
+    '> 帮我看看 部署脚本\n\n我引用了什么',
+  )
+  assert.equal(formatMarkdownQuote('', '普通消息'), '普通消息')
+  assert.equal(formatMarkdownQuote('原文', '> 已经手写了引用\n\n问题'), '> 已经手写了引用\n\n问题')
 })
 
 test('channel_send & channel_action resolve quote by content and fail cleanly on miss', async () => {

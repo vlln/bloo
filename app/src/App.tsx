@@ -817,9 +817,12 @@ export function App() {
               sending={sending}
               inputRef={inputRef}
               quoting={quoteTarget ? {
-                ref: { envelopeId: quoteTarget.id },
+                ref: {
+                  envelopeId: quoteTarget.id,
+                  excerpt: (quoteTarget.card?.summary || quoteTarget.card?.title || quoteTarget.text || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+                },
                 sender: quoteTarget.role === 'user' ? '你' : personaName,
-                text: quoteTarget.text,
+                text: quoteTarget.card?.title || quoteTarget.text,
               } : null}
               onCancelQuote={() => setQuoteTarget(null)}
               onSend={handleSend}

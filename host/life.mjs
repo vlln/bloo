@@ -25,6 +25,7 @@ import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, createCardStore } from './protocol/cards.mjs'
+import { formatMarkdownQuote } from './protocol/quote-reply.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
 import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
@@ -2127,9 +2128,11 @@ export function startLife(ctx, config) {
         }
         const steering = roomRunning.value === true
         const turnChannel = normalizeChannelId(body?.channelId || '')
+        const promptText = body?.replyTo?.excerpt
+          ? formatMarkdownQuote(body.replyTo.excerpt, text)
+          : text
         injectedHead?.setTurnContext?.({
           ...(turnChannel ? { channel: turnChannel } : {}),
-          ...(body?.replyTo?.excerpt ? { replyToExcerpt: body.replyTo.excerpt } : {}),
         })
         try {
           const activeSessionId = await ensureHeadSession()
@@ -2138,7 +2141,7 @@ export function startLife(ctx, config) {
               sessionId: activeSessionId,
               requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
               mode: steering ? 'steer' : 'queue',
-              content: talkContent(text, images.parts),
+              content: talkContent(promptText, images.parts),
             },
             new AbortController().signal,
           )

@@ -22,6 +22,7 @@ interface RichCardProps {
   card: RichCardRecord
   disabled?: boolean
   highlighted?: boolean
+  radiusClass?: string
   onOpenTarget?: (target: string, title?: string) => void
   onSubmitAction?: (payload: {
     card_id: string
@@ -63,6 +64,7 @@ export function RichCard({
   card,
   disabled = false,
   highlighted = false,
+  radiusClass = 'rounded-[16px]',
   onOpenTarget,
   onSubmitAction,
 }: RichCardProps) {
@@ -112,7 +114,8 @@ export function RichCard({
     return (
       <div
         className={cn(
-          'w-full max-w-[560px] glass-surface rounded-[16px] rounded-bl-[5px] px-4 py-3 text-[13px]',
+          'w-full max-w-[560px] glass-surface px-4 py-3 text-[13px]',
+          radiusClass,
           highlighted && 'animate-card-pulse',
         )}
         data-card-id={card.card_id}
@@ -149,7 +152,8 @@ export function RichCard({
   return (
     <div
       className={cn(
-        'w-full max-w-[560px] glass-surface rounded-[16px] rounded-bl-[5px] px-4 py-3.5 flex flex-col gap-3 animate-fade-up',
+        'w-full max-w-[560px] glass-surface px-4 py-3.5 flex flex-col gap-3 animate-fade-up',
+        radiusClass,
         highlighted && 'animate-card-pulse',
       )}
       data-card-id={card.card_id}

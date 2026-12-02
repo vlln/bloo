@@ -235,6 +235,7 @@ export interface OutboundBlock {
 /** The envelope this record answers, by the id the gateway assigned to it. */
 export interface ReplyRef {
   envelopeId: string
+  excerpt?: string
 }
 
 export interface InboundRecord {

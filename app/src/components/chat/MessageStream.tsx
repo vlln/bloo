@@ -80,10 +80,10 @@ function canMergeMessages(prev: ChatMessage, next: ChatMessage): boolean {
   if (!isSameCalendarDay(prev.at, next.at)) return false
   const gap = Math.abs(new Date(next.at).getTime() - new Date(prev.at).getTime())
   if (!Number.isFinite(gap) || gap > GROUP_GAP_MS) return false
-  // Explicit quote replies, interactive/rich cards, file blocks, or different tasks never merge.
+  // Explicit quote replies, approval/work cards, or different tasks break clusters;
+  // same-turn rich cards & text share a tight 4px radius-clustered visual group.
   if (prev.replyTo || next.replyTo) return false
-  if (prev.workCard || next.workCard || prev.confirmation || next.confirmation || prev.card || next.card) return false
-  if (prev.blocks?.some((b) => b.type === 'file') || next.blocks?.some((b) => b.type === 'file')) return false
+  if (prev.workCard || next.workCard || prev.confirmation || next.confirmation) return false
   if ((prev.taskId || '') !== (next.taskId || '')) return false
   if (prev.role === 'assistant') {
     // Proactive pushes (scheduled/event wakes) stand on their own and never merge across turns.
@@ -208,7 +208,12 @@ export function MessageStream({
     if (!msg.replyTo) return null
     const target = byId.get(msg.replyTo.envelopeId)
     const sender = target?.role === 'user' ? words.you : personaName || words.replyPlaceholder
-    return { sender, text: target?.text?.replace(/\s+/g, ' ').trim() || words.quoteEmpty, targetId: msg.replyTo.envelopeId }
+    const fallbackExcerpt = msg.replyTo.excerpt?.replace(/\s+/g, ' ').trim()
+    return {
+      sender,
+      text: target?.card?.title || target?.text?.replace(/\s+/g, ' ').trim() || fallbackExcerpt || words.quoteEmpty,
+      targetId: msg.replyTo.envelopeId,
+    }
   }
 
   const copyMessageText = async (id: string, text: string) => {
@@ -341,6 +346,9 @@ export function MessageStream({
     const isFirst = pos === 0
     const isLast = pos === group.messages.length - 1
     const quote = quotedFor(msg)
+    const mdQuoteMatch = /^>\s+([^\n]+)\n\n([\s\S]+)$/.exec(msg.text || '')
+    const displayQuote = quote ?? (mdQuoteMatch ? { sender: '', text: mdQuoteMatch[1].trim(), targetId: '' } : null)
+    const displayUserText = mdQuoteMatch ? mdQuoteMatch[2] : msg.text
     return (
       <div
         key={msg.id}
@@ -352,10 +360,10 @@ export function MessageStream({
         <div
           className={cn(
             'relative max-w-[76%] px-3.5 py-2',
-            isFirst && isLast ? 'rounded-[16px] rounded-br-[5px]'
-              : isFirst ? 'rounded-[16px] rounded-br-[5px]'
-              : isLast ? 'rounded-[16px] rounded-tr-[5px]'
-              : 'rounded-[16px] rounded-r-[5px]',
+            isFirst && isLast ? 'rounded-[16px]'
+              : isFirst ? 'rounded-[16px] rounded-br-[4px]'
+              : isLast ? 'rounded-[16px] rounded-tr-[4px]'
+              : 'rounded-[16px] rounded-r-[4px]',
             'bg-[var(--bg-user-bubble)]',
             'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
@@ -375,9 +383,19 @@ export function MessageStream({
                 <AlertCircle className="h-4 w-4" />
               </button>
             )}
-            {metaRow(msg, msg.text, false)}
+            {metaRow(msg, displayUserText, false)}
           </div>
-          {quote && <div className="mb-1.5"><QuoteBlock {...quote} /></div>}
+          {displayQuote && (
+            <div className="mb-1.5">
+              {displayQuote.targetId ? (
+                <QuoteBlock {...displayQuote} />
+              ) : (
+                <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] border-l-2 border-[var(--border-strong)] pl-2 py-0.5 max-w-full">
+                  <span className="truncate">{displayQuote.text}</span>
+                </div>
+              )}
+            </div>
+          )}
           {msg.mentions && msg.mentions.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-1">
               {msg.mentions.map((m) => (
@@ -393,7 +411,7 @@ export function MessageStream({
               ))}
             </div>
           )}
-          {msg.text}
+          {displayUserText}
         </div>
         </div>
       </div>
@@ -611,38 +629,11 @@ export function MessageStream({
   }
 
   const assistantGroup = (group: MessageGroup) => {
-    if (group.messages.length === 1 && group.messages[0]?.card) {
-      const msg = group.messages[0]
-      return (
-        <div
-          id={`msg-${msg.id}`}
-          className="group relative flex flex-col items-start pr-[88px]"
-          onMouseEnter={() => setHoveredMsgId(msg.id)}
-          onMouseLeave={() => setHoveredMsgId(null)}
-        >
-          {msg.at && (
-            <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-              {formatTime(msg.at)}
-            </span>
-          )}
-          <RichCard
-            card={msg.card!}
-            disabled={!connected}
-            highlighted={highlightedCardId === msg.id}
-            onOpenTarget={(target, title) => {
-              if (onRichCardOpen) onRichCardOpen(target, title)
-              else onOpenFile?.(target)
-            }}
-            onSubmitAction={onRichCardSubmit}
-          />
-        </div>
-      )
-    }
     const total = group.messages.length
     const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[total - 1]
     return (
       // pr-[88px] 给气泡外侧右缘的悬浮轨（复制/引用/动作按钮）留位置；
-      // 同组消息保持独立自适应气泡，通过 4px 紧间距 + 左侧圆角收敛表达归属。
+      // 同组消息（含同轮富卡片与普通文字）保持各自独立容器，通过 4px 紧间距 + 左侧 4px 圆角收敛表达归属。
       <div className="group relative flex flex-col items-start gap-1 pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
         {stamped?.at && (
           <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
@@ -652,15 +643,37 @@ export function MessageStream({
         {group.messages.map((msg, idx) => {
           const isFirst = idx === 0
           const isLast = idx === total - 1
-          const hasCard = Boolean(msg.workCard || msg.confirmation)
           const radiusClass =
             total === 1
-              ? 'rounded-[16px] rounded-bl-[5px]'
+              ? 'rounded-[16px]'
               : isFirst
-                ? 'rounded-[16px] rounded-bl-[5px]'
+                ? 'rounded-[16px] rounded-bl-[4px]'
                 : isLast
-                  ? 'rounded-[16px] rounded-tl-[5px]'
-                  : 'rounded-[16px] rounded-l-[5px]'
+                  ? 'rounded-[16px] rounded-tl-[4px]'
+                  : 'rounded-[16px] rounded-l-[4px]'
+          if (msg.card) {
+            return (
+              <div
+                key={msg.id}
+                id={`msg-${msg.id}`}
+                className="w-full max-w-[560px]"
+                onMouseEnter={() => setHoveredMsgId(msg.id)}
+              >
+                <RichCard
+                  card={msg.card}
+                  disabled={!connected}
+                  highlighted={highlightedCardId === msg.id}
+                  radiusClass={radiusClass}
+                  onOpenTarget={(target, title) => {
+                    if (onRichCardOpen) onRichCardOpen(target, title)
+                    else onOpenFile?.(target)
+                  }}
+                  onSubmitAction={onRichCardSubmit}
+                />
+              </div>
+            )
+          }
+          const hasCard = Boolean(msg.workCard || msg.confirmation)
           return (
             <div
               key={msg.id}
