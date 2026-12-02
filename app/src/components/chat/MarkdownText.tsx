@@ -1,10 +1,31 @@
 import * as React from 'react'
 import { Check, Copy } from 'lucide-react'
+import { isTauriRuntime, openExternalTarget } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
+
+function renderExternalAnchor(key: number, href: string, label: string) {
+  return (
+    <a
+      key={key}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(e) => {
+        if (!isTauriRuntime()) return
+        e.preventDefault()
+        e.stopPropagation()
+        void openExternalTarget(href)
+      }}
+      className="text-[var(--accent-primary)] underline decoration-[var(--accent-soft)] underline-offset-2 hover:decoration-[var(--accent-primary)] cursor-pointer break-all"
+    >
+      {label}
+    </a>
+  )
+}
 
 function renderInline(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = []
-  const regex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\))/g
+  const regex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s<>()]+)/g
   let lastIndex = 0
   let match: RegExpExecArray | null
   let key = 0
@@ -32,20 +53,15 @@ function renderInline(text: string): React.ReactNode[] {
     } else if (token.startsWith('[')) {
       const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(token)
       if (linkMatch) {
-        parts.push(
-          <a
-            key={key++}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[var(--accent-primary)] underline decoration-[var(--accent-soft)] underline-offset-2 hover:decoration-[var(--accent-primary)]"
-          >
-            {linkMatch[1]}
-          </a>,
-        )
+        parts.push(renderExternalAnchor(key++, linkMatch[2], linkMatch[1]))
       } else {
         parts.push(token)
       }
+    } else if (/^https?:\/\//i.test(token)) {
+      const cleaned = token.replace(/[.,;:!?。，；：！？、]+$/, '')
+      const trailing = token.slice(cleaned.length)
+      parts.push(renderExternalAnchor(key++, cleaned, cleaned))
+      if (trailing) parts.push(trailing)
     }
     lastIndex = regex.lastIndex
   }
