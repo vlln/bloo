@@ -6,6 +6,7 @@ import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
 import { GoalsView } from '@/components/goals/GoalsView'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
+import { DeepSeekAuthModal } from '@/components/settings/DeepSeekAuthModal'
 import { SetupScreen } from '@/components/setup/SetupScreen'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
 import { ArtifactPreviewModal } from '@/components/ui/ArtifactPreviewModal'
@@ -15,6 +16,7 @@ import {
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
+  fetchModelAuth,
   focusMainWindow,
   initGatewayDiscovery,
   isTauriRuntime,
@@ -30,6 +32,7 @@ import {
   type ConfirmationCard,
   type CoreAgentState,
   type GatewayStatusSnapshot,
+  type ModelAuthSnapshot,
   type OutboundRecord,
   type PresenceState,
   type ReplyRef,
@@ -106,6 +109,9 @@ export function App() {
   const [dataSyncTick, setDataSyncTick] = React.useState(0)
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
   const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string } | null>(null)
+  const [modelAuth, setModelAuth] = React.useState<ModelAuthSnapshot | null>(null)
+  const [modelAuthOpen, setModelAuthOpen] = React.useState(false)
+  const autoPromptedAuthRef = React.useRef(false)
 
   const seenIdsRef = React.useRef<Set<string>>(new Set())
   const lastSeqRef = React.useRef<number>(0)
@@ -417,6 +423,25 @@ export function App() {
     () => messages.filter((m) => (m.confirmation ? isOpenConfirmation(m.confirmation) : m.pendingCard && !m.resolvedLabel)),
     [messages],
   )
+
+  // Check DeepSeek login / API key status on boot and auto-open auth modal once if unconfigured.
+  React.useEffect(() => {
+    if (!booted || !connected) return
+    const controller = new AbortController()
+    void fetchModelAuth(controller.signal)
+      .then((snap) => {
+        if (controller.signal.aborted) return
+        setModelAuth(snap)
+        if (!snap.ready && !autoPromptedAuthRef.current) {
+          autoPromptedAuthRef.current = true
+          setModelAuthOpen(true)
+        }
+      })
+      .catch(() => {
+        // Best-effort model auth probe.
+      })
+    return () => controller.abort()
+  }, [booted, connected, statusRefreshTick])
 
   // Sync delivered artifacts from host for right-rail & inline preview lookup.
   React.useEffect(() => {
@@ -773,6 +798,8 @@ export function App() {
             onSelectCategory={setSettingsCategory}
             connected={connected}
             gatewayStatus={gatewayStatus}
+            modelAuth={modelAuth}
+            onOpenModelAuth={() => setModelAuthOpen(true)}
             colorMode={colorMode}
             onChangeColorMode={setColorMode}
             palette={palette}
@@ -781,6 +808,18 @@ export function App() {
           />
         )}
       </div>
+
+      {modelAuthOpen && (
+        <DeepSeekAuthModal
+          snapshot={modelAuth}
+          onUpdated={(next) => {
+            setModelAuth(next)
+            setStatusRefreshTick((t) => t + 1)
+          }}
+          onClose={() => setModelAuthOpen(false)}
+          onToast={pushToast}
+        />
+      )}
 
       {previewArtifact && (
         <ArtifactPreviewModal

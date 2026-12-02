@@ -47,7 +47,7 @@ function listInstalledSkills(extraDir) {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, doing, usages, readBody }) {
+export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, doing, usages, readBody, modelAuth }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && ['GET', 'POST'].includes(req.method)
   const confirmations = url.pathname === '/whale/work/confirmations' && ['GET', 'POST'].includes(req.method)
@@ -64,12 +64,13 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const goalStatusPath = req.method === 'POST' && url.pathname === '/whale/goals/status'
   const artifactsPath = req.method === 'GET' && url.pathname === '/whale/artifacts'
   const artifactReadPath = req.method === 'GET' && url.pathname === '/whale/artifacts/read'
+  const modelAuthPath = url.pathname === '/whale/model-auth' && ['GET', 'POST'].includes(req.method)
   const schedulesPath = req.method === 'GET' && url.pathname === '/whale/schedules'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !schedulesPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -79,7 +80,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !schedulesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -116,6 +117,123 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       writeFileSync(tmp, input.content, 'utf8')
       renameSync(tmp, abs)
       return reply(200, { ok: true, file, content: input.content })
+    }
+    if (modelAuthPath) {
+      const dsAccount = modelAuth?.deepseekAccount
+      const creds = modelAuth?.credentials
+      const defaultModel = modelAuth?.agentDefaultModel
+      const llm = modelAuth?.llm
+      const clientMeta = { version: '0.1.0', locale: 'zh-CN', timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60 }
+      const FALLBACK_MODELS = [
+        { id: 'deepseek-chat', label: 'DeepSeek Chat' },
+        { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' },
+      ]
+      const readModelAuthSnapshot = async () => {
+        let account = { available: Boolean(dsAccount), status: 'signed-out', attempt: null }
+        if (dsAccount?.getState) {
+          try {
+            const st = await dsAccount.getState()
+            account = {
+              available: true,
+              status: st?.status || 'signed-out',
+              attempt: st?.attempt ? {
+                id: st.attempt.id,
+                phase: st.attempt.phase,
+                authorizeUrl: st.attempt.authorizeUrl,
+                errorCode: st.attempt.errorCode,
+              } : null,
+            }
+          } catch {
+            // Keep default signed-out state if query fails.
+          }
+        }
+        let apiKey = { configured: false, preview: '', source: '' }
+        if (creds?.describe) {
+          try {
+            const info = await creds.describe('DEEPSEEK_API_KEY')
+            apiKey = {
+              configured: Boolean(info?.configured),
+              preview: info?.masked || info?.preview || '',
+              source: info?.source || '',
+            }
+          } catch {
+            // Best-effort credential describe.
+          }
+        }
+        let selection = { provider: account.status === 'credential-stored' ? 'deepseek-account' : 'deepseek-official', model: 'deepseek-chat' }
+        if (defaultModel?.currentSelection) {
+          try {
+            const cur = defaultModel.currentSelection()
+            if (cur?.provider || cur?.model) {
+              selection = { provider: cur.provider || selection.provider, model: cur.model || selection.model }
+            }
+          } catch {
+            // Best-effort current selection read.
+          }
+        }
+        const activeProvider = account.status === 'credential-stored' && selection.provider === 'deepseek-account'
+          ? 'deepseek-account'
+          : 'deepseek-official'
+        let models = FALLBACK_MODELS.map((m) => ({ ...m, provider: activeProvider }))
+        if (llm?.listModels) {
+          try {
+            const listed = await llm.listModels(activeProvider)
+            if (Array.isArray(listed) && listed.length > 0) {
+              models = listed.map((m) => ({ id: m.id, label: m.name || m.id, provider: activeProvider }))
+            }
+          } catch {
+            // Fall back to standard DeepSeek models.
+          }
+        }
+        const ready = account.status === 'credential-stored' || apiKey.configured
+        return { ok: true, ready, account, apiKey, selection, models }
+      }
+      if (req.method === 'GET') {
+        return reply(200, await readModelAuthSnapshot())
+      }
+      const input = await readBody(req, 64 * 1024)
+      const action = String(input?.action || '').trim()
+      if (action === 'sign_in') {
+        if (!dsAccount?.startSignIn) return reply(503, { ok: false, error: '当前环境未启用 DeepSeek 账号登录' })
+        const origin = typeof modelAuth?.callbackOrigin === 'function' ? modelAuth.callbackOrigin() : 'http://127.0.0.1:54380'
+        await dsAccount.startSignIn(clientMeta, origin, 'desktop')
+        return reply(200, await readModelAuthSnapshot())
+      }
+      if (action === 'cancel_sign_in') {
+        if (dsAccount?.cancelSignIn && input?.attemptId) {
+          await dsAccount.cancelSignIn(input.attemptId).catch(() => {})
+        }
+        return reply(200, await readModelAuthSnapshot())
+      }
+      if (action === 'sign_out') {
+        if (dsAccount?.signOut) await dsAccount.signOut(clientMeta)
+        return reply(200, await readModelAuthSnapshot())
+      }
+      if (action === 'set_api_key') {
+        const key = String(input?.apiKey || '').trim()
+        if (!key) return reply(400, { ok: false, error: '请输入有效的 API Key' })
+        if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
+        await creds.set('DEEPSEEK_API_KEY', key)
+        const model = String(input?.model || 'deepseek-chat').trim() || 'deepseek-chat'
+        if (defaultModel?.saveSelection) {
+          await defaultModel.saveSelection({ provider: 'deepseek-official', model }).catch(() => {})
+        }
+        return reply(200, await readModelAuthSnapshot())
+      }
+      if (action === 'clear_api_key') {
+        if (creds?.unset) await creds.unset('DEEPSEEK_API_KEY')
+        return reply(200, await readModelAuthSnapshot())
+      }
+      if (action === 'select_model') {
+        const model = String(input?.model || '').trim()
+        const provider = String(input?.provider || '').trim() || 'deepseek-official'
+        if (!model) return reply(400, { ok: false, error: '请选择模型' })
+        if (defaultModel?.saveSelection) {
+          await defaultModel.saveSelection({ provider, model })
+        }
+        return reply(200, await readModelAuthSnapshot())
+      }
+      return reply(400, { ok: false, error: `Unknown model-auth action: ${action}` })
     }
     if (schedulesPath) {
       if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })

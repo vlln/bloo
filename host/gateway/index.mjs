@@ -1011,7 +1011,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/persona', '/gateway/schedules', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/persona', '/gateway/schedules', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1104,6 +1104,15 @@ export function createGateway(options = {}) {
             if (req.method === 'GET' && url.pathname === '/gateway/artifacts/read') {
               if (!workBridge.readArtifactContent) return sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' })
               return sendJson(res, 200, await workBridge.readArtifactContent(url.searchParams.get('path') || ''))
+            }
+            if (url.pathname === '/gateway/model-auth') {
+              if (req.method === 'GET' && workBridge.readModelAuth) {
+                return sendJson(res, 200, await workBridge.readModelAuth())
+              }
+              if (req.method === 'POST' && workBridge.updateModelAuth) {
+                return sendJson(res, 200, await workBridge.updateModelAuth(await readJsonBody(req, 64 * 1024)))
+              }
+              return sendJson(res, 503, { ok: false, error: 'Model auth unavailable' })
             }
             if (req.method === 'GET' && url.pathname === '/gateway/memory/cqrs') {
               if (!workBridge.readMemoryCqrs) return sendJson(res, 503, { ok: false, error: 'CQRS memory unavailable' })

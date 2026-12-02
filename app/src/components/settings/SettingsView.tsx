@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { Activity, Cpu, ExternalLink, Globe, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
+import { Activity, Cpu, ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
 import {
   openExternalTarget,
   togglePetWindow,
   workKey,
   type GatewayStatusSnapshot,
+  type ModelAuthSnapshot,
 } from '@/lib/gateway'
 import { THEME_PALETTES, type ThemePalette } from '@/lib/theme'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
@@ -24,6 +25,8 @@ interface SettingsViewProps {
   onSelectCategory: (cat: SettingsCategory) => void
   connected: boolean
   gatewayStatus: GatewayStatusSnapshot | null
+  modelAuth?: ModelAuthSnapshot | null
+  onOpenModelAuth?: () => void
   colorMode: ColorMode
   onChangeColorMode: (mode: ColorMode) => void
   palette: ThemePalette
@@ -44,6 +47,8 @@ export function SettingsView({
   onSelectCategory,
   connected,
   gatewayStatus,
+  modelAuth,
+  onOpenModelAuth,
   colorMode,
   onChangeColorMode,
   palette,
@@ -335,20 +340,34 @@ export function SettingsView({
                   </SettingsGroup>
                 )}
 
-                {hostUrl && (
-                  <SettingsGroup title="模型与高级配置">
+                <SettingsGroup title="模型接入">
+                  <SettingsRow
+                    icon={<span className={tile}><KeyRound aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                    title="DeepSeek 模型"
+                    subtitle={
+                      modelAuth?.ready
+                        ? `${modelAuth.account.status === 'credential-stored' ? 'DeepSeek 账号' : 'API Key'} · ${modelAuth.selection.model}`
+                        : '尚未登录或配置 API Key'
+                    }
+                    control={
+                      <Button size="sm" variant={modelAuth?.ready ? 'secondary' : 'primary'} onClick={() => onOpenModelAuth?.()}>
+                        {modelAuth?.ready ? '更换' : '登录 / 配置'}
+                      </Button>
+                    }
+                  />
+                  {hostUrl && (
                     <SettingsRow
                       icon={<span className={tile}><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                       title="DSH 后台控制台"
-                      subtitle="配置大模型 API Key、模型切换与底层调试"
+                      subtitle="高级排障与更多底层配置"
                       control={
                         <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
                           打开
                         </Button>
                       }
                     />
-                  </SettingsGroup>
-                )}
+                  )}
+                </SettingsGroup>
               </>
             )}
           </div>

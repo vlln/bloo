@@ -1334,6 +1334,10 @@ export function startLife(ctx, config) {
   let injectedPersistentAgent = null
   let injectedTriggers = null
   let injectedUsages = null
+  let injectedDeepseekAccount = null
+  let injectedCredentials = null
+  let injectedAgentDefaultModel = null
+  let injectedLlm = null
   const watchPromises = (tasks) => tasks?.nextPromiseWakeAt && startPromiseWakes({
     tasks,
     canWake: async (now) => {
@@ -1416,6 +1420,22 @@ export function startLife(ctx, config) {
         injectedPersistentAgent = null
       }
     })
+    ctx.inject(['deepseekAccount'], (scoped) => {
+      injectedDeepseekAccount = scoped.deepseekAccount
+      return () => { injectedDeepseekAccount = null }
+    })
+    ctx.inject(['credentials'], (scoped) => {
+      injectedCredentials = scoped.credentials
+      return () => { injectedCredentials = null }
+    })
+    ctx.inject(['agentDefaultModel'], (scoped) => {
+      injectedAgentDefaultModel = scoped.agentDefaultModel
+      return () => { injectedAgentDefaultModel = null }
+    })
+    ctx.inject(['llm'], (scoped) => {
+      injectedLlm = scoped.llm
+      return () => { injectedLlm = null }
+    })
   } else {
     injectedWorkers = ctx?.workers ?? null
     injectedTasks = ctx?.tasks ?? null
@@ -1473,6 +1493,21 @@ export function startLife(ctx, config) {
       }
       if (await handleWorkHttp(req, res, url, {
         tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'), doing: doingNow, usages: null, readBody: readJsonBody,
+        modelAuth: {
+          deepseekAccount: injectedDeepseekAccount,
+          credentials: injectedCredentials,
+          agentDefaultModel: injectedAgentDefaultModel,
+          llm: injectedLlm,
+          callbackOrigin: () => {
+            const host = req.headers.host
+            if (host) return `http://${host}`
+            try {
+              const ui = JSON.parse(readFileSync(join(dir, 'ui.json'), 'utf8'))
+              if (ui?.url) return new URL(ui.url).origin
+            } catch {}
+            return `http://127.0.0.1:${process.env.WHALE_HOST_PORT || 54380}`
+          },
+        },
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.

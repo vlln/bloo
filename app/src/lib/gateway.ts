@@ -1011,6 +1011,51 @@ export async function readArtifactContent(path: string, signal?: AbortSignal): P
   return fetchWork<ArtifactContentResponse>(`/gateway/artifacts/read?path=${encodeURIComponent(path)}`, { signal })
 }
 
+export interface ModelAuthSnapshot {
+  ok: boolean
+  ready: boolean
+  account: {
+    available: boolean
+    status: 'signed-out' | 'credential-stored'
+    attempt: {
+      id: string
+      phase: string
+      authorizeUrl?: string
+      errorCode?: string
+    } | null
+  }
+  apiKey: {
+    configured: boolean
+    preview?: string
+    source?: string
+  }
+  selection: {
+    provider: string
+    model: string
+  }
+  models: Array<{ id: string; label?: string; provider: string }>
+}
+
+export async function fetchModelAuth(signal?: AbortSignal): Promise<ModelAuthSnapshot> {
+  return fetchWork<ModelAuthSnapshot>('/gateway/model-auth', { signal })
+}
+
+export async function updateModelAuth(
+  input:
+    | { action: 'sign_in' }
+    | { action: 'cancel_sign_in'; attemptId: string }
+    | { action: 'sign_out' }
+    | { action: 'set_api_key'; apiKey: string; model?: string }
+    | { action: 'clear_api_key' }
+    | { action: 'select_model'; provider: string; model: string },
+): Promise<ModelAuthSnapshot> {
+  return fetchWork<ModelAuthSnapshot>('/gateway/model-auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
 export async function fetchGoals(status: 'active' | 'done' | 'all' = 'all', signal?: AbortSignal): Promise<{ ok: boolean; goals: GoalItem[] }> {
   return fetchWork<{ ok: boolean; goals: GoalItem[] }>(`/gateway/goals?status=${encodeURIComponent(status)}`, { signal })
 }

@@ -94,6 +94,8 @@ export function createDiscoveryBridge({
       updateGoalStatus: (input) => requestWork('/goals/status', input),
       readArtifacts: (goal, limit = 30) => requestWork(`/artifacts?${new URLSearchParams({ ...(goal ? { goal } : {}), limit: String(limit) })}`),
       readArtifactContent: (path) => requestWork(`/artifacts/read?path=${encodeURIComponent(path)}`),
+      readModelAuth: () => requestWork('/model-auth'),
+      updateModelAuth: (input) => requestWork('/model-auth', input),
       readSchedules: () => requestWork('/schedules'),
       readSystemSummary: () => requestWork('/system-summary'),
       changeMemory: (input) => requestWork('/work/memory', input),
