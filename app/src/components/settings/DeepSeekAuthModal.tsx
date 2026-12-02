@@ -1,10 +1,12 @@
 import * as React from 'react'
-import { CheckCircle2, ExternalLink, KeyRound, LogIn, LogOut, X } from 'lucide-react'
+import { CheckCircle2, ExternalLink, KeyRound, LogIn, LogOut, RefreshCw, X } from 'lucide-react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import {
   fetchModelAuth,
+  focusMainWindow,
   openExternalTarget,
   updateModelAuth,
+  type ModelApiProtocol,
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
 import { Button } from '@/components/ui/button'
@@ -21,6 +23,12 @@ interface DeepSeekAuthModalProps {
 
 type AuthTab = 'account' | 'apikey'
 
+const PROTOCOLS: Array<{ value: ModelApiProtocol; label: string; placeholder: string }> = [
+  { value: 'anthropic-messages', label: 'Anthropic', placeholder: 'https://api.deepseek.com/anthropic' },
+  { value: 'openai-completions', label: 'OpenAI Chat', placeholder: 'https://api.deepseek.com/v1' },
+  { value: 'openai-responses', label: 'OpenAI Responses', placeholder: 'https://api.openai.com/v1' },
+]
+
 export function DeepSeekAuthModal({
   snapshot,
   onUpdated,
@@ -33,9 +41,12 @@ export function DeepSeekAuthModal({
       ? 'apikey'
       : 'account'
   const [tab, setTab] = React.useState<AuthTab>(initialTab)
+  const [protocol, setProtocol] = React.useState<ModelApiProtocol>(snapshot?.apiKey.protocol || 'anthropic-messages')
   const [apiKeyInput, setApiKeyInput] = React.useState('')
   const [baseUrlInput, setBaseUrlInput] = React.useState(snapshot?.apiKey.baseUrl || '')
-  const [selectedModel, setSelectedModel] = React.useState(snapshot?.selection.model || 'deepseek-chat')
+  const [selectedModel, setSelectedModel] = React.useState(snapshot?.selection.model || '')
+  const [remoteModels, setRemoteModels] = React.useState<Array<{ id: string; label?: string }>>(snapshot?.models ?? [])
+  const [fetchingModels, setFetchingModels] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const openedAttemptIdRef = React.useRef<string | null>(null)
@@ -46,7 +57,12 @@ export function DeepSeekAuthModal({
 
   React.useEffect(() => {
     if (snapshot?.apiKey.baseUrl !== undefined) setBaseUrlInput(snapshot.apiKey.baseUrl || '')
-  }, [snapshot?.apiKey.baseUrl])
+    if (snapshot?.apiKey.protocol) setProtocol(snapshot.apiKey.protocol)
+  }, [snapshot?.apiKey.baseUrl, snapshot?.apiKey.protocol])
+
+  React.useEffect(() => {
+    if (snapshot?.models) setRemoteModels(snapshot.models)
+  }, [snapshot?.models])
 
   const attempt = snapshot?.account.attempt
   const waitingBrowser = Boolean(
@@ -61,18 +77,30 @@ export function DeepSeekAuthModal({
     void openExternalTarget(attempt.authorizeUrl)
   }, [attempt?.id, attempt?.authorizeUrl])
 
-  // Poll while waiting for browser OAuth completion.
+  // Poll while waiting for browser OAuth completion; bring app window back to front on success.
   React.useEffect(() => {
     if (!waitingBrowser) return
     let cancelled = false
     const timer = window.setInterval(() => {
-      void fetchModelAuth().then((next) => {
+      void fetchModelAuth().then(async (next) => {
         if (cancelled) return
-        onUpdated(next)
         if (next.account.status === 'credential-stored') {
+          let finalSnap = next
+          const firstRemote = next.models?.[0]?.id
+          if (firstRemote && (next.selection.provider !== 'deepseek-account' || !next.selection.model)) {
+            try {
+              finalSnap = await updateModelAuth({ action: 'select_model', provider: 'deepseek-account', model: firstRemote })
+            } catch {
+              // Keep current selection if remote switch fails.
+            }
+          }
+          onUpdated(finalSnap)
+          await focusMainWindow()
           onToast?.('已登录 DeepSeek 账号')
           onClose()
+          return
         }
+        onUpdated(next)
       }).catch(() => {
         // Keep polling transiently.
       })
@@ -90,23 +118,6 @@ export function DeepSeekAuthModal({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-
-  const modelOptions = React.useMemo(() => {
-    const base = snapshot?.models?.length
-      ? snapshot.models
-      : [
-          { id: 'deepseek-chat', label: 'DeepSeek Chat', provider: 'deepseek-official' },
-          { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner', provider: 'deepseek-official' },
-        ]
-    const seen = new Set<string>()
-    const out: Array<{ id: string; label: string }> = []
-    for (const m of base) {
-      if (seen.has(m.id)) continue
-      seen.add(m.id)
-      out.push({ id: m.id, label: m.label || m.id })
-    }
-    return out
-  }, [snapshot?.models])
 
   const handleStartSignIn = async () => {
     setBusy(true)
@@ -150,24 +161,48 @@ export function DeepSeekAuthModal({
     }
   }
 
+  const handleFetchRemoteModels = async () => {
+    setFetchingModels(true)
+    setError(null)
+    try {
+      const res = await updateModelAuth({
+        action: 'fetch_models',
+        protocol,
+        baseUrl: baseUrlInput.trim(),
+        apiKey: apiKeyInput.trim(),
+      })
+      const list = Array.isArray(res.models) ? res.models : []
+      setRemoteModels(list)
+      if (list.length > 0 && !list.some((m) => m.id === selectedModel)) {
+        setSelectedModel(list[0].id)
+      }
+      if (list.length === 0) setError('远端未返回可用模型，请手动填写模型 ID')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '拉取远端模型失败')
+    } finally {
+      setFetchingModels(false)
+    }
+  }
+
   const handleSaveApiKey = async (e: React.FormEvent) => {
     e.preventDefault()
     const key = apiKeyInput.trim()
     const baseUrl = baseUrlInput.trim()
-    const model = selectedModel.trim() || 'deepseek-chat'
+    const model = selectedModel.trim()
     if (!key && !hasApiKey) return
     setBusy(true)
     setError(null)
     try {
       const next = await updateModelAuth({
         action: 'set_api_key',
+        protocol,
         ...(key ? { apiKey: key } : {}),
         baseUrl,
         model,
       })
       onUpdated(next)
       setApiKeyInput('')
-      onToast?.('已保存 DeepSeek 配置')
+      onToast?.('已保存模型配置')
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存失败')
@@ -190,72 +225,44 @@ export function DeepSeekAuthModal({
     }
   }
 
-  const handleModelChange = async (model: string) => {
+  const handleSelectRemoteModel = async (model: string) => {
     setSelectedModel(model)
-    if (!snapshot?.ready) return
-    const provider = snapshot.account.status === 'credential-stored' ? 'deepseek-account' : 'deepseek-official'
-    try {
-      const next = await updateModelAuth({ action: 'select_model', provider, model })
-      onUpdated(next)
-      onToast?.(`已切换模型：${model}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '切换模型失败')
+    if (tab === 'account' && signedIn) {
+      try {
+        const next = await updateModelAuth({ action: 'select_model', provider: 'deepseek-account', model })
+        onUpdated(next)
+        onToast?.(`已切换模型：${model}`)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '切换模型失败')
+      }
     }
   }
 
   const signedIn = snapshot?.account.status === 'credential-stored'
   const hasApiKey = Boolean(snapshot?.apiKey.configured)
-
-  const modelPicker = (
-    <div className="space-y-1.5">
-      <span className="text-[12px] text-[var(--text-secondary)] block">默认模型</span>
-      <div className="grid grid-cols-2 gap-2">
-        {modelOptions.map((opt) => {
-          const active = selectedModel === opt.id
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => void handleModelChange(opt.id)}
-              className={cn(
-                'px-3 py-2 rounded-[9px] border text-left transition-all cursor-pointer',
-                active
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-medium'
-                  : 'bg-[var(--bg-surface-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-              )}
-            >
-              <span className="block text-[12.5px] truncate">{opt.label}</span>
-              {opt.label !== opt.id && (
-                <span className="block text-[10.5px] font-mono opacity-70 truncate mt-0.5">{opt.id}</span>
-              )}
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
+  const currentProtoMeta = PROTOCOLS.find((p) => p.value === protocol) ?? PROTOCOLS[0]
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="DeepSeek 模型接入"
+      aria-label="模型接入"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-fade-up"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] glass-elevated rounded-[16px]"
+        className="w-full max-w-[468px] glass-elevated rounded-[16px]"
       >
         <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img src={whaleLogoMarkUrl} alt="鲸鱼娘" className="h-10 w-10 rounded-[10px] object-contain shrink-0" />
             <div className="min-w-0">
               <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                {snapshot?.ready ? 'DeepSeek 模型接入' : '接入 DeepSeek 开始使用'}
+                {snapshot?.ready ? '模型接入配置' : '接入模型开始使用'}
               </h2>
               <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">
-                登录 DeepSeek 账号或填写 API Key，配置完成后即可对话
+                登录 DeepSeek 账号或填写自定义 API Key，完成后即可对话
               </p>
             </div>
           </div>
@@ -287,19 +294,50 @@ export function DeepSeekAuthModal({
           {tab === 'account' ? (
             <div className="space-y-3.5">
               {signedIn ? (
-                <div className="p-3.5 rounded-[10px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] shrink-0" />
-                    <span className="text-[13px] font-medium text-[var(--text-primary)]">已登录 DeepSeek 账号</span>
+                <>
+                  <div className="p-3.5 rounded-[10px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] shrink-0" />
+                      <span className="text-[13px] font-medium text-[var(--text-primary)]">已登录 DeepSeek 账号</span>
+                    </div>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleSignOut()}>
+                      <LogOut className="h-3.5 w-3.5" />
+                      退出
+                    </Button>
                   </div>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleSignOut()}>
-                    <LogOut className="h-3.5 w-3.5" />
-                    退出
-                  </Button>
-                </div>
+
+                  {remoteModels.length > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="text-[12px] text-[var(--text-secondary)] block">可用模型（来自远端）</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {remoteModels.map((opt) => {
+                          const active = selectedModel === opt.id
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => void handleSelectRemoteModel(opt.id)}
+                              className={cn(
+                                'px-3 py-2 rounded-[9px] border text-left transition-all cursor-pointer',
+                                active
+                                  ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-medium'
+                                  : 'bg-[var(--bg-surface-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
+                              )}
+                            >
+                              <span className="block text-[12.5px] truncate">{opt.label || opt.id}</span>
+                              {opt.label && opt.label !== opt.id && (
+                                <span className="block text-[10.5px] font-mono opacity-70 truncate mt-0.5">{opt.id}</span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
               ) : waitingBrowser ? (
                 <div className="p-3.5 rounded-[10px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] space-y-2.5">
-                  <p className="text-[13px] text-[var(--text-primary)]">正在等待浏览器完成 DeepSeek 授权…</p>
+                  <p className="text-[13px] text-[var(--text-primary)]">正在等待浏览器完成 DeepSeek 授权，完成后会自动返回应用…</p>
                   <div className="flex items-center gap-2">
                     {attempt?.authorizeUrl && (
                       <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(attempt.authorizeUrl!)}>
@@ -313,18 +351,21 @@ export function DeepSeekAuthModal({
                   </div>
                 </div>
               ) : (
-                <Button
-                  variant="primary"
-                  className="w-full"
-                  disabled={busy || snapshot?.account.available === false}
-                  onClick={() => void handleStartSignIn()}
-                >
-                  <LogIn className="h-4 w-4" />
-                  {snapshot?.account.available === false ? '当前环境暂不支持账号登录，请使用 API Key' : '在浏览器中登录 DeepSeek'}
-                </Button>
+                <div className="space-y-2.5">
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    disabled={busy || snapshot?.account.available === false}
+                    onClick={() => void handleStartSignIn()}
+                  >
+                    <LogIn className="h-4 w-4" />
+                    {snapshot?.account.available === false ? '当前环境暂不支持账号登录，请使用 API Key' : '在浏览器中登录 DeepSeek'}
+                  </Button>
+                  <p className="text-[11.5px] text-[var(--text-muted)] text-center">
+                    登录成功后将自动拉取当前账号可用模型并返回应用
+                  </p>
+                </div>
               )}
-
-              {modelPicker}
             </div>
           ) : (
             <form onSubmit={(e) => void handleSaveApiKey(e)} className="space-y-3.5">
@@ -340,22 +381,30 @@ export function DeepSeekAuthModal({
               )}
 
               <div className="space-y-1.5">
-                <label className="text-[12px] text-[var(--text-secondary)] block">
-                  API Base URL（选填，留空使用官方地址）
-                </label>
-                <Input
-                  type="url"
-                  value={baseUrlInput}
-                  onChange={(e) => setBaseUrlInput(e.target.value)}
-                  placeholder="https://api.deepseek.com/anthropic"
-                  autoComplete="off"
+                <span className="text-[12px] text-[var(--text-secondary)] block">接口协议</span>
+                <SegmentedControl
+                  aria-label="接口协议"
+                  value={protocol}
+                  options={PROTOCOLS.map(({ value, label }) => ({ value, label }))}
+                  onValueChange={(v) => setProtocol(v as ModelApiProtocol)}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-[12px] text-[var(--text-secondary)] block">
-                  DeepSeek API Key
+                  API Base URL{protocol === 'anthropic-messages' ? '（选填，留空走官方地址）' : '（必填）'}
                 </label>
+                <Input
+                  type="url"
+                  value={baseUrlInput}
+                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  placeholder={currentProtoMeta.placeholder}
+                  autoComplete="off"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[12px] text-[var(--text-secondary)] block">API Key</label>
                 <Input
                   type="password"
                   value={apiKeyInput}
@@ -365,7 +414,49 @@ export function DeepSeekAuthModal({
                 />
               </div>
 
-              {modelPicker}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[12px] text-[var(--text-secondary)]">默认模型</label>
+                  <button
+                    type="button"
+                    disabled={fetchingModels}
+                    onClick={() => void handleFetchRemoteModels()}
+                    className="inline-flex items-center gap-1 text-[11.5px] text-[var(--accent-primary)] hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={cn('h-3 w-3', fetchingModels && 'animate-spin')} />
+                    {fetchingModels ? '拉取中…' : '从远端拉取模型'}
+                  </button>
+                </div>
+                <Input
+                  type="text"
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  placeholder="点击右上角从远端拉取，或手动填写模型 ID"
+                  autoComplete="off"
+                />
+                {remoteModels.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
+                    {remoteModels.slice(0, 12).map((opt) => {
+                      const active = selectedModel === opt.id
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSelectedModel(opt.id)}
+                          className={cn(
+                            'px-2.5 py-1 rounded-[7px] border text-[11.5px] font-mono transition-colors cursor-pointer',
+                            active
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-medium'
+                              : 'bg-[var(--bg-surface-solid)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                          )}
+                        >
+                          {opt.id}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
 
               <Button type="submit" variant="primary" className="w-full" disabled={busy || (!apiKeyInput.trim() && !hasApiKey)}>
                 <KeyRound className="h-4 w-4" />

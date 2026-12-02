@@ -1011,6 +1011,8 @@ export async function readArtifactContent(path: string, signal?: AbortSignal): P
   return fetchWork<ArtifactContentResponse>(`/gateway/artifacts/read?path=${encodeURIComponent(path)}`, { signal })
 }
 
+export type ModelApiProtocol = 'anthropic-messages' | 'openai-completions' | 'openai-responses'
+
 export interface ModelAuthSnapshot {
   ok: boolean
   ready: boolean
@@ -1029,6 +1031,7 @@ export interface ModelAuthSnapshot {
     preview?: string
     source?: string
     baseUrl?: string
+    protocol?: ModelApiProtocol
   }
   selection: {
     provider: string
@@ -1046,7 +1049,8 @@ export async function updateModelAuth(
     | { action: 'sign_in' }
     | { action: 'cancel_sign_in'; attemptId: string }
     | { action: 'sign_out' }
-    | { action: 'set_api_key'; apiKey?: string; baseUrl?: string; model?: string }
+    | { action: 'fetch_models'; protocol: ModelApiProtocol; baseUrl?: string; apiKey?: string }
+    | { action: 'set_api_key'; protocol?: ModelApiProtocol; apiKey?: string; baseUrl?: string; model?: string }
     | { action: 'clear_api_key' }
     | { action: 'select_model'; provider: string; model: string },
 ): Promise<ModelAuthSnapshot> {

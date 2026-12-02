@@ -125,21 +125,59 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       const llm = modelAuth?.llm
       const configEditor = modelAuth?.configEditor
       const clientMeta = { version: '0.1.0', locale: 'zh-CN', timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60 }
-      const FALLBACK_MODELS = [
-        { id: 'deepseek-chat', label: 'DeepSeek Chat' },
-        { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' },
-      ]
-      const findDeepSeekApiEntry = () => {
+      const findConfigEntry = (matchFn) => {
         if (!configEditor?.configuration) return null
         try {
-          return configEditor.configuration().find((c) => {
-            const id = String(c?.entry?.id || '')
-            const pkg = String(c?.entry?.options?.name || c?.entry?.name || '')
-            return id === 'llm-deepseek-api-key' || pkg.includes('dsh-llm-deepseek-api-key')
-          }) || null
+          return configEditor.configuration().find(matchFn) || null
         } catch {
           return null
         }
+      }
+      const findDeepSeekApiEntry = () => findConfigEntry((c) => {
+        const id = String(c?.entry?.id || '')
+        const pkg = String(c?.entry?.options?.name || c?.entry?.name || '')
+        return id === 'llm-deepseek-api-key' || pkg.includes('dsh-llm-deepseek-api-key')
+      })
+      const findPiAiEntry = () => findConfigEntry((c) => {
+        const id = String(c?.entry?.id || '')
+        const pkg = String(c?.entry?.options?.name || c?.entry?.name || '')
+        return id === 'llm-pi-ai' || pkg.includes('dsh-llm-pi-ai')
+      })
+      const fetchRemoteModels = async ({ baseUrl, apiKey, protocol }) => {
+        const root = String(baseUrl || '').trim()
+          || (protocol === 'anthropic-messages' ? 'https://api.deepseek.com/anthropic' : 'https://api.deepseek.com/v1')
+        const cleanRoot = root.replace(/\/+$/, '')
+        const candidates = cleanRoot.endsWith('/v1')
+          ? [`${cleanRoot}/models`]
+          : [`${cleanRoot}/models`, `${new URL(cleanRoot).origin}/models`, `${new URL(cleanRoot).origin}/v1/models`]
+        const headers = { accept: 'application/json' }
+        if (apiKey) {
+          if (protocol === 'anthropic-messages') headers['x-api-key'] = apiKey
+          headers.authorization = `Bearer ${apiKey}`
+        }
+        let lastErr = '拉取远端模型失败'
+        for (const endpoint of [...new Set(candidates)]) {
+          try {
+            const resp = await fetch(endpoint, { headers, signal: AbortSignal.timeout(8000) })
+            if (!resp.ok) {
+              lastErr = `HTTP ${resp.status}`
+              continue
+            }
+            const json = await resp.json()
+            const rawList = Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : Array.isArray(json) ? json : []
+            const models = rawList
+              .map((m) => {
+                const id = typeof m === 'string' ? m : String(m?.id || m?.name || '').trim()
+                if (!id) return null
+                return { id, label: (typeof m === 'object' && m?.display_name) ? String(m.display_name) : id }
+              })
+              .filter(Boolean)
+            if (models.length > 0) return { ok: true, models }
+          } catch (err) {
+            lastErr = err instanceof Error ? err.message : String(err)
+          }
+        }
+        return { ok: false, error: lastErr, models: [] }
       }
       const readModelAuthSnapshot = async () => {
         let account = { available: Boolean(dsAccount), status: 'signed-out', attempt: null }
@@ -160,54 +198,67 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             // Keep default signed-out state if query fails.
           }
         }
-        let apiKey = { configured: false, preview: '', source: '', baseUrl: '' }
+        const piAiEntry = findPiAiEntry()
+        const customProv = piAiEntry?.override?.providers?.['whale-custom'] ?? piAiEntry?.inherited?.providers?.['whale-custom'] ?? null
+        let officialKey = { configured: false, preview: '', source: '' }
+        let customKey = { configured: false, preview: '', source: '' }
         if (creds?.describe) {
           try {
             const info = await creds.describe('DEEPSEEK_API_KEY')
-            apiKey = {
-              configured: Boolean(info?.configured),
-              preview: info?.masked || info?.preview || '',
-              source: info?.source || '',
-              baseUrl: '',
-            }
-          } catch {
-            // Best-effort credential describe.
-          }
+            officialKey = { configured: Boolean(info?.configured), preview: info?.masked || info?.preview || '', source: info?.source || '' }
+          } catch {}
+          try {
+            const info = await creds.describe('WHALE_CUSTOM_API_KEY')
+            customKey = { configured: Boolean(info?.configured), preview: info?.masked || info?.preview || '', source: info?.source || '' }
+          } catch {}
         }
-        const apiEntry = findDeepSeekApiEntry()
-        if (apiEntry) {
-          const rawBase = apiEntry.override?.baseURL ?? apiEntry.inherited?.baseURL ?? ''
-          if (typeof rawBase === 'string' && rawBase.trim()) apiKey.baseUrl = rawBase.trim()
-        }
-        let selection = { provider: account.status === 'credential-stored' ? 'deepseek-account' : 'deepseek-official', model: 'deepseek-chat' }
+        let selection = { provider: account.status === 'credential-stored' ? 'deepseek-account' : 'deepseek-official', model: '' }
         if (defaultModel?.currentSelection) {
           try {
             const cur = defaultModel.currentSelection()
             if (cur?.provider || cur?.model) {
-              selection = { provider: cur.provider || selection.provider, model: cur.model || selection.model }
+              selection = { provider: cur.provider || selection.provider, model: cur.model || '' }
             }
-          } catch {
-            // Best-effort current selection read.
-          }
+          } catch {}
         }
-        const activeProvider = account.status === 'credential-stored' && selection.provider === 'deepseek-account'
+        const usingCustom = selection.provider === 'whale-custom' || (customKey.configured && !officialKey.configured && customProv)
+        const apiEntry = findDeepSeekApiEntry()
+        const officialBase = String(apiEntry?.override?.baseURL ?? apiEntry?.inherited?.baseURL ?? '').trim()
+        const apiKey = usingCustom
+          ? {
+              configured: customKey.configured,
+              preview: customKey.preview,
+              source: customKey.source,
+              baseUrl: String(customProv?.baseURL || ''),
+              protocol: String(customProv?.api || 'openai-completions'),
+            }
+          : {
+              configured: officialKey.configured,
+              preview: officialKey.preview,
+              source: officialKey.source,
+              baseUrl: officialBase,
+              protocol: 'anthropic-messages',
+            }
+        const activeProvider = account.status === 'credential-stored' && (selection.provider === 'deepseek-account' || !apiKey.configured)
           ? 'deepseek-account'
-          : 'deepseek-official'
-        let models = FALLBACK_MODELS.map((m) => ({ ...m, provider: activeProvider }))
-        if (llm?.listModels) {
+          : usingCustom
+            ? 'whale-custom'
+            : 'deepseek-official'
+        let models = []
+        const canListRemote = (activeProvider === 'deepseek-account' && account.status === 'credential-stored')
+          || (activeProvider === 'deepseek-official' && officialKey.configured)
+          || (activeProvider === 'whale-custom' && customKey.configured)
+        if (canListRemote && llm?.listModels) {
           try {
             const listed = await llm.listModels(activeProvider)
             if (Array.isArray(listed) && listed.length > 0) {
               models = listed.map((m) => ({ id: m.id, label: m.name || m.id, provider: activeProvider }))
             }
           } catch {
-            // Fall back to standard DeepSeek models.
+            // Remote listing unavailable right now; keep empty instead of inventing fake models.
           }
         }
-        if (selection.model && !models.some((m) => m.id === selection.model)) {
-          models = [{ id: selection.model, label: selection.model, provider: activeProvider }, ...models]
-        }
-        const ready = account.status === 'credential-stored' || apiKey.configured
+        const ready = account.status === 'credential-stored' || officialKey.configured || customKey.configured
         return { ok: true, ready, account, apiKey, selection, models }
       }
       if (req.method === 'GET') {
@@ -219,7 +270,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         if (!dsAccount?.startSignIn) return reply(503, { ok: false, error: '当前环境未启用 DeepSeek 账号登录' })
         const origin = typeof modelAuth?.callbackOrigin === 'function' ? modelAuth.callbackOrigin() : 'http://127.0.0.1:54380'
         await dsAccount.startSignIn(clientMeta, origin, 'desktop')
-        // Wait briefly for DSH to finish initializing and populate authorizeUrl so the desktop app can open the browser immediately.
         let snap = await readModelAuthSnapshot()
         for (let i = 0; i < 20 && snap.account.attempt?.phase === 'initializing' && !snap.account.attempt?.authorizeUrl; i += 1) {
           await new Promise((r) => setTimeout(r, 150))
@@ -237,10 +287,24 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         if (dsAccount?.signOut) await dsAccount.signOut(clientMeta)
         return reply(200, await readModelAuthSnapshot())
       }
+      if (action === 'fetch_models') {
+        const protocol = String(input?.protocol || 'anthropic-messages').trim()
+        const baseUrl = String(input?.baseUrl || '').trim()
+        let key = String(input?.apiKey || '').trim()
+        if (!key && creds?.resolve) {
+          const refName = protocol === 'anthropic-messages' ? 'DEEPSEEK_API_KEY' : 'WHALE_CUSTOM_API_KEY'
+          const resolved = await creds.resolve(refName).catch(() => null)
+          key = resolved?.value || ''
+        }
+        const fetched = await fetchRemoteModels({ baseUrl, apiKey: key, protocol })
+        return reply(fetched.ok ? 200 : 400, fetched)
+      }
       if (action === 'set_api_key') {
         const key = String(input?.apiKey || '').trim()
-        const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim() : undefined
-        if (baseUrl !== undefined && baseUrl !== '') {
+        const protocol = String(input?.protocol || 'anthropic-messages').trim()
+        const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim() : ''
+        const model = String(input?.model || '').trim()
+        if (baseUrl) {
           try {
             const parsed = new URL(baseUrl)
             if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid')
@@ -248,32 +312,75 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             return reply(400, { ok: false, error: 'API Base URL 须为合法的 http:// 或 https:// 地址' })
           }
         }
+        if (protocol === 'anthropic-messages') {
+          if (key) {
+            if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
+            await creds.set('DEEPSEEK_API_KEY', key)
+          } else {
+            const curInfo = creds?.describe ? await creds.describe('DEEPSEEK_API_KEY').catch(() => null) : null
+            if (!curInfo?.configured) return reply(400, { ok: false, error: '请输入有效的 API Key' })
+          }
+          if (configEditor?.edit) {
+            const apiEntry = findDeepSeekApiEntry()
+            if (apiEntry?.entry) {
+              await configEditor.edit(apiEntry.entry, (cur) => {
+                const next = { ...(cur || {}) }
+                if (baseUrl) next.baseURL = baseUrl
+                else delete next.baseURL
+                return next
+              }).catch(() => {})
+            }
+          }
+          let targetModel = model
+          if (!targetModel && llm?.listModels) {
+            const listed = await llm.listModels('deepseek-official').catch(() => [])
+            if (Array.isArray(listed) && listed[0]?.id) targetModel = listed[0].id
+          }
+          if (targetModel && defaultModel?.saveSelection) {
+            await defaultModel.saveSelection({ provider: 'deepseek-official', model: targetModel }).catch(() => {})
+          }
+          return reply(200, await readModelAuthSnapshot())
+        }
+        // Non-Anthropic protocols (openai-completions / openai-responses) route through native dsh-llm-pi-ai.
+        if (!baseUrl) return reply(400, { ok: false, error: '使用该协议时请填写 API Base URL' })
+        if (!model) return reply(400, { ok: false, error: '请先拉取或填写模型 ID' })
         if (key) {
           if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
-          await creds.set('DEEPSEEK_API_KEY', key)
+          await creds.set('WHALE_CUSTOM_API_KEY', key)
         } else {
-          const curInfo = creds?.describe ? await creds.describe('DEEPSEEK_API_KEY').catch(() => null) : null
+          const curInfo = creds?.describe ? await creds.describe('WHALE_CUSTOM_API_KEY').catch(() => null) : null
           if (!curInfo?.configured) return reply(400, { ok: false, error: '请输入有效的 API Key' })
         }
-        if (baseUrl !== undefined && configEditor?.edit) {
-          const apiEntry = findDeepSeekApiEntry()
-          if (apiEntry?.entry) {
-            await configEditor.edit(apiEntry.entry, (cur) => {
-              const next = { ...(cur || {}) }
-              if (baseUrl) next.baseURL = baseUrl
-              else delete next.baseURL
-              return next
-            }).catch(() => {})
-          }
+        const piEntry = findPiAiEntry()
+        if (!piEntry?.entry || !configEditor?.edit) {
+          return reply(503, { ok: false, error: '当前环境未挂载自定义协议适配器（dsh-llm-pi-ai）' })
         }
-        const model = String(input?.model || 'deepseek-chat').trim() || 'deepseek-chat'
+        await configEditor.edit(piEntry.entry, (cur) => {
+          const prevProviders = (cur && typeof cur.providers === 'object' && cur.providers) ? cur.providers : {}
+          return {
+            ...(cur || {}),
+            providers: {
+              ...prevProviders,
+              'whale-custom': {
+                displayName: '自定义 API',
+                api: protocol,
+                baseURL: baseUrl,
+                apiKeyEnv: 'WHALE_CUSTOM_API_KEY',
+                models: [{ id: model, name: model }],
+              },
+            },
+          }
+        })
         if (defaultModel?.saveSelection) {
-          await defaultModel.saveSelection({ provider: 'deepseek-official', model }).catch(() => {})
+          await defaultModel.saveSelection({ provider: 'whale-custom', model }).catch(() => {})
         }
         return reply(200, await readModelAuthSnapshot())
       }
       if (action === 'clear_api_key') {
-        if (creds?.unset) await creds.unset('DEEPSEEK_API_KEY')
+        if (creds?.unset) {
+          await creds.unset('DEEPSEEK_API_KEY').catch(() => {})
+          await creds.unset('WHALE_CUSTOM_API_KEY').catch(() => {})
+        }
         return reply(200, await readModelAuthSnapshot())
       }
       if (action === 'select_model') {

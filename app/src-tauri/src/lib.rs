@@ -1403,6 +1403,16 @@ fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
         let _ = win.show();
         win.set_focus().map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "macos")]
+    {
+        let pid = std::process::id();
+        let script = format!(
+            "tell application \"System Events\" to set frontmost of the first process whose unix id is {pid} to true"
+        );
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .status();
+    }
     Ok(())
 }
 
