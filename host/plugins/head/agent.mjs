@@ -1,6 +1,7 @@
 // Agent-scope plugin for `plugins/head`:
 // 1. Registers the zero-argument `no_reply()` silence primitive.
-// 2. Contributes `[Continuity]` rotate handoff context via `ctx.systemPrompt.context()`.
+// 2. Contributes `[Continuity]` rotate handoff context & `whale:turn` dynamic tail via `ctx.systemPrompt.context()`.
+import { formatTurnContext } from '../../protocol/quote-reply.mjs'
 import { createSilenceTracker, noReplyToolSpec } from './silence.mjs'
 
 export const name = 'whale-head-agent'
@@ -39,6 +40,13 @@ export function apply(ctx) {
       },
     })
     if (typeof continuityCtxDispose === 'function') disposers.push(continuityCtxDispose)
+
+    const turnCtxDispose = sp.context({
+      name: 'whale:turn',
+      order: 900,
+      text: () => formatTurnContext(ctx.head?.getTurnContext?.()),
+    })
+    if (typeof turnCtxDispose === 'function') disposers.push(turnCtxDispose)
   }
 
   const dispose = () => {

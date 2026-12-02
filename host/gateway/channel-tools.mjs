@@ -66,27 +66,29 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_send',
-      description: 'Send a message explicitly to a specific channel (e.g. forwarding a summary to feishu). Ordinary replies are delivered automatically from your response text.',
+      description: 'Send a message explicitly to a channel (cross-channel forwarding or quoting a specific past message). Omit channel to use the active source channel. Ordinary replies are delivered automatically from your response text; follow with no_reply() if this tool already delivered your reply.',
       parameters: {
         type: 'object',
         properties: {
-          channel: { type: 'string', description: 'Target channel id, e.g. "feishu", "desktop", "pet".' },
-          text: { type: 'string' },
-          reply_to: { type: 'string' },
+          text: { type: 'string', description: 'Message text to send.' },
+          channel: { type: 'string', description: 'Optional target channel id, e.g. "desktop", "feishu", "pet". Defaults to the active source channel.' },
+          quote: { type: 'string', description: 'Optional exact excerpt from a past user or assistant message to quote (most recent match wins).' },
+          quote_role: { type: 'string', enum: ['user', 'assistant'], description: 'Optional role filter ("user" or "assistant") to disambiguate quote matching.' },
           attachments: { type: 'array', items: { type: 'string' } },
         },
-        required: ['channel', 'text'],
+        required: ['text'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ channel, channel_id, text, reply_to, attachments }) {
-        const target = normalizeChannelId(channel ?? channel_id)
-        if (!target) throw new Error('channel_send requires a non-empty channel')
+      async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments }) {
+        const target = normalizeChannelId(channel ?? channel_id ?? '')
         const cleanText = String(text || '').trim()
         if (!cleanText) throw new Error('channel_send requires non-empty text')
         return gateway.sendToChannel({
-          channelId: target,
+          ...(target ? { channelId: target } : {}),
           text: cleanText,
+          ...(typeof quote === 'string' && quote.trim() ? { quote: quote.trim() } : {}),
+          ...(quote_role ? { quoteRole: quote_role } : {}),
           ...(reply_to ? { replyTo: reply_to } : {}),
           ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
         })
@@ -94,7 +96,7 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_action',
-      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react emoji, pet mood cue). Follow with no_reply() when no text reply is needed.',
+      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react emoji with params { quote, quote_role?, emoji }, or pet mood cue with { mood }). Follow with no_reply() when no text reply is needed.',
       parameters: {
         type: 'object',
         properties: {

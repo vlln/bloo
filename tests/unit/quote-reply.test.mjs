@@ -1,33 +1,130 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  formatInboundQuotePrefix,
-  parseQuoteReplies,
-  withInboundQuoteContext,
-} from 'whale-girl-bot/protocol/quote-reply'
+import { findQuotedMessage, formatTurnContext } from 'whale-girl-bot/protocol/quote-reply'
+import { createGateway } from 'whale-girl-bot/gateway'
+import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
 
-test('formatInboundQuotePrefix includes message id and quoted excerpt', () => {
-  assert.equal(formatInboundQuotePrefix({ id: 'env-1' }), '[msg:env-1]')
-  assert.equal(
-    formatInboundQuotePrefix({ id: 'env-2', replyTo: { envelopeId: 'env-1', excerpt: '第一句话' } }),
-    '[msg:env-2 引用 env-1: "第一句话"]',
-  )
+test('findQuotedMessage resolves most-recent match, role filter, whitespace normalization, and miss', () => {
+  const timeline = [
+    { id: 'in_1', kind: 'inbound', text: '好的' },
+    { id: 'host:ut_1', kind: 'outbound', text: '我先去查一下\n明天的天气' },
+    { id: 'in_2', kind: 'inbound', text: '顺便帮我订个提醒' },
+    { id: 'ut_2', kind: 'outbound', text: '好的' },
+    { id: 'in_3', kind: 'inbound', text: '好的' },
+  ]
+
+  // Most-recent match wins when duplicate text exists.
+  const latest = findQuotedMessage(timeline, '好的')
+  assert.deepEqual(latest, { id: 'in_3', envelopeId: 'in_3', role: 'user', excerpt: '好的' })
+
+  // Role filter disambiguates assistant vs user identical text.
+  const assistantOk = findQuotedMessage(timeline, '好的', { role: 'assistant' })
+  assert.deepEqual(assistantOk, { id: 'ut_2', envelopeId: 'ut_2', role: 'assistant', excerpt: '好的' })
+
+  // Cross-line whitespace normalization + stripping `host:` prefix.
+  const weather = findQuotedMessage(timeline, '查一下 明天的天气')
+  assert.deepEqual(weather, {
+    id: 'host:ut_1',
+    envelopeId: 'ut_1',
+    role: 'assistant',
+    excerpt: '我先去查一下 明天的天气',
+  })
+
+  // Miss returns null.
+  assert.equal(findQuotedMessage(timeline, '不存在的句子'), null)
+  assert.equal(findQuotedMessage(timeline, '   '), null)
 })
 
-test('withInboundQuoteContext prepends prefix without mutating original content', () => {
-  const original = [{ type: 'text', text: '收到' }]
-  const next = withInboundQuoteContext(original, { id: 'env-2', replyTo: { envelopeId: 'env-1', excerpt: '早安' } })
-  assert.equal(original[0].text, '收到')
-  assert.equal(next[0].text, '[msg:env-2 引用 env-1: "早安"]\n收到')
+test('formatTurnContext emits pure semantic context with zero message IDs', () => {
+  assert.equal(formatTurnContext(null), '')
+  assert.equal(formatTurnContext({}), '')
+  assert.equal(formatTurnContext({ channel: 'desktop' }), '[Turn Context] channel=desktop')
+  const withQuote = formatTurnContext({ channel: 'feishu', replyToExcerpt: '帮我看看\n部署脚本' })
+  assert.equal(withQuote, '[Turn Context] channel=feishu\n用户本轮引用了之前的消息："帮我看看 部署脚本"')
+  assert.doesNotMatch(withQuote, /\[msg:|in_/)
 })
 
-test('parseQuoteReplies keeps plain text untouched and splits tagged quote replies', () => {
-  assert.deepEqual(parseQuoteReplies('普通回复'), [{ text: '普通回复' }])
-  assert.deepEqual(
-    parseQuoteReplies('[[reply:env-1]] 回复第一句\n[[reply:env-2]] 回复第二句'),
-    [
-      { text: '回复第一句', replyTo: { envelopeId: 'env-1' } },
-      { text: '回复第二句', replyTo: { envelopeId: 'env-2' } },
-    ],
-  )
+test('channel_send & channel_action resolve quote by content and fail cleanly on miss', async () => {
+  const delivered = []
+  const actions = []
+  const gw = createGateway({
+    hyperAgent: {
+      async submitInput() {
+        return '收到，我记住了部署脚本的事情。'
+      },
+    },
+  })
+  gw.registerChannel({
+    id: 'web',
+    kind: 'web',
+    deliver: async (env) => {
+      delivered.push(env)
+      return { delivered: true, externalId: env.id }
+    },
+  })
+  gw.registerChannel({
+    id: 'im:feishu',
+    kind: 'im',
+    deliver: async (env) => {
+      delivered.push(env)
+      return { delivered: true, externalId: 'om_out_1' }
+    },
+    performAction: async (action, params) => {
+      actions.push({ action, params })
+      return { ok: true }
+    },
+  })
+
+  // Seed inbound & outbound messages in timeline via normal handleInbound.
+  await gw.handleInbound({
+    id: 'in_user_1',
+    channelId: 'web',
+    triggerType: 'message',
+    text: '请帮我检查部署脚本',
+  })
+
+  const tools = Object.fromEntries(channelToolSpecs(gw).map((t) => [t.name, t]))
+
+  // 1. Omit channel -> defaults to active source channel (desktop/web), quote assistant's own message.
+  const sent = await tools.channel_send.execute({
+    text: '补充一下细节',
+    quote: '记住了部署脚本',
+    quote_role: 'assistant',
+  })
+  assert.equal(sent.delivered, true)
+  assert.equal(sent.channel_id, 'desktop')
+  const quotedEnv = delivered.at(-1)
+  assert.ok(quotedEnv?.replyTo?.envelopeId)
+  assert.match(quotedEnv.replyTo.excerpt, /记住了部署脚本/)
+
+  // 2. Miss on channel_send returns structured error without sending.
+  const beforeCount = delivered.length
+  const missed = await tools.channel_send.execute({
+    text: '这条不该发出去',
+    quote: '完全不存在的历史内容',
+  })
+  assert.equal(missed.delivered, false)
+  assert.match(missed.error, /未匹配到/)
+  assert.equal(delivered.length, beforeCount)
+
+  // 3. channel_action resolves quote to underlying envelopeId as message_id.
+  const reacted = await tools.channel_action.execute({
+    channel: 'feishu',
+    action: 'react',
+    params: { quote: '检查部署脚本', quote_role: 'user', emoji: 'THUMBSUP' },
+  })
+  assert.equal(reacted.ok, true)
+  assert.equal(actions.length, 1)
+  assert.equal(actions[0].params.message_id, 'in_user_1')
+  assert.equal(actions[0].params.emoji, 'THUMBSUP')
+
+  // 4. Miss on channel_action fails cleanly without calling adapter.
+  const missedAct = await tools.channel_action.execute({
+    channel: 'feishu',
+    action: 'react',
+    params: { quote: '不存在的句子', emoji: 'THUMBSUP' },
+  })
+  assert.equal(missedAct.ok, false)
+  assert.match(missedAct.reason, /未匹配到/)
+  assert.equal(actions.length, 1)
 })

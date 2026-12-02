@@ -1,63 +1,70 @@
-const REPLY_TAG_RE = /\[\[reply:([A-Za-z0-9_.:-]+)\]\]/g
-
-export const QUOTE_REPLY_HINT = [
-  '## 引用回复',
-  '- 用户每条消息前会带 `[msg:ID]`（若他引用了某条消息，会标出 `引用 ID: "原文"`）。',
-  '- 当他连续发了多句话、或你想明确回应早先某一句时，可在对应回复段落开头写 `[[reply:ID]]`；系统会自动剥离标记并显示引用卡片。',
-].join('\n')
+// Content-addressed quote resolution & semantic turn-context formatting.
+// Zero message IDs are injected into prompts; agent quote actions resolve
+// target messages by matching an exact excerpt against recent timeline entries.
 
 /**
- * Build a compact inbound prefix so the agent sees both the incoming message id
- * and any quoted target excerpt.
- * @param {{ id?: string, replyTo?: { envelopeId?: string, excerpt?: string } }} [envelope]
+ * Normalize whitespace for stable excerpt matching across line breaks.
+ * @param {string} value
  * @returns {string}
  */
-export function formatInboundQuotePrefix(envelope) {
-  const id = typeof envelope?.id === 'string' ? envelope.id.trim() : ''
-  if (!id) return ''
-  const quotedId = typeof envelope?.replyTo?.envelopeId === 'string' ? envelope.replyTo.envelopeId.trim() : ''
-  if (!quotedId) return `[msg:${id}]`
-  const rawExcerpt = typeof envelope?.replyTo?.excerpt === 'string' ? envelope.replyTo.excerpt.replace(/\s+/g, ' ').trim() : ''
-  const excerpt = rawExcerpt ? `: "${rawExcerpt.slice(0, 120)}"` : ''
-  return `[msg:${id} 引用 ${quotedId}${excerpt}]`
+export function normalizeQuoteText(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim()
+}
+
+function resolveItemRole(item) {
+  if (item?.role === 'user' || item?.role === 'assistant') return item.role
+  if (item?.kind === 'inbound') return 'user'
+  if (item?.kind === 'outbound') return 'assistant'
+  return ''
 }
 
 /**
- * Prepend the inbound message/quote marker to a prompt content array without mutating it.
- * @param {Array<{ type: string, text?: string }>} content
- * @param {{ id?: string, replyTo?: { envelopeId?: string, excerpt?: string } }} [envelope]
+ * Search a chronological timeline in reverse order (most recent first) for a
+ * message whose normalized text contains the given excerpt.
+ *
+ * @param {Array<{ id?: string, kind?: string, role?: string, text?: string }>} items
+ * @param {string} quote
+ * @param {{ role?: 'user' | 'assistant' }} [options]
+ * @returns {{ id: string, envelopeId: string, role: string, excerpt: string } | null}
  */
-export function withInboundQuoteContext(content, envelope) {
-  const list = Array.isArray(content) ? content : []
-  const prefix = formatInboundQuotePrefix(envelope)
-  if (!prefix) return list
-  const idx = list.findIndex((part) => part?.type === 'text' && typeof part.text === 'string')
-  if (idx === -1) return [{ type: 'text', text: prefix }, ...list]
-  return list.map((part, i) => (i === idx ? { ...part, text: `${prefix}\n${part.text}` } : part))
-}
+export function findQuotedMessage(items, quote, { role } = {}) {
+  const needle = normalizeQuoteText(quote)
+  if (!needle || !Array.isArray(items) || items.length === 0) return null
+  const wantRole = role === 'user' || role === 'assistant' ? role : ''
 
-/**
- * Parse `[[reply:ID]]` markers in assistant output into discrete outbound segments.
- * @param {string} rawText
- * @returns {Array<{ text: string, replyTo?: { envelopeId: string } }>}
- */
-export function parseQuoteReplies(rawText) {
-  const text = String(rawText ?? '').trim()
-  if (!text) return []
-  const matches = [...text.matchAll(REPLY_TAG_RE)]
-  if (matches.length === 0) return [{ text }]
-
-  const segments = []
-  const leading = text.slice(0, matches[0].index).trim()
-  if (leading) segments.push({ text: leading })
-
-  for (let i = 0; i < matches.length; i += 1) {
-    const match = matches[i]
-    const start = match.index + match[0].length
-    const end = i + 1 < matches.length ? matches[i + 1].index : text.length
-    const body = text.slice(start, end).trim()
-    if (!body) continue
-    segments.push({ text: body, replyTo: { envelopeId: match[1] } })
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i]
+    if (!item || typeof item.id !== 'string' || !item.id.trim()) continue
+    const itemRole = resolveItemRole(item)
+    if (wantRole && itemRole !== wantRole) continue
+    const haystack = normalizeQuoteText(item.text)
+    if (!haystack) continue
+    if (haystack.includes(needle)) {
+      const id = item.id.trim()
+      return {
+        id,
+        envelopeId: id.replace(/^host:/, ''),
+        role: itemRole,
+        excerpt: haystack.slice(0, 120),
+      }
+    }
   }
-  return segments
+  return null
+}
+
+/**
+ * Format semantic per-turn dynamic context for `ctx.systemPrompt.context('whale:turn')`.
+ * Never includes internal message IDs.
+ *
+ * @param {{ channel?: string, replyToExcerpt?: string } | null | undefined} turn
+ * @returns {string}
+ */
+export function formatTurnContext(turn) {
+  if (!turn || typeof turn !== 'object') return ''
+  const channel = typeof turn.channel === 'string' ? turn.channel.trim() : ''
+  const excerpt = normalizeQuoteText(turn.replyToExcerpt).slice(0, 120)
+  const lines = []
+  if (channel) lines.push(`[Turn Context] channel=${channel}`)
+  if (excerpt) lines.push(`用户本轮引用了之前的消息："${excerpt}"`)
+  return lines.join('\n')
 }

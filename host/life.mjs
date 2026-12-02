@@ -23,12 +23,11 @@ import { createDebugEventBus } from './lib/debug-bus.mjs'
 import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
-import { withInboundQuoteContext } from './protocol/quote-reply.mjs'
+import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
 import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
-import { parseQuoteReplies } from './protocol/quote-reply.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
 
@@ -609,6 +608,7 @@ export function startLife(ctx, config) {
   async function injectInternalEvent(targetSession, eventText, sourceKind = 'system_event', { proactive = false } = {}) {
     if (!targetSession || !eventText) return false
     if (proactive) lastInboundChannel = null
+    injectedHead?.setTurnContext?.(null)
     await ensureSession(targetSession)
     let agent = injectedAgents?.get?.(targetSession)
     if (!agent && typeof ctx.sessionController?.resume === 'function') {
@@ -1157,8 +1157,6 @@ export function startLife(ctx, config) {
     ) {
       return
     }
-    const segments = parseQuoteReplies(text)
-    const cleanText = segments.map((s) => s.text).join('\n') || text
     dayState.said += 1
     void writeState()
     if (await mutedToday()) return
@@ -1168,14 +1166,7 @@ export function startLife(ctx, config) {
         ? lastCheck.headline
         : ''
     const id = createHash('sha256').update(`${sessionId}\u0000${event.data?.message?.id ?? event.seq}`).digest('hex')
-    if (segments.length <= 1) {
-      return appendOutbox(segments[0]?.text ?? cleanText, sessionId, source, `ut_${id}`, segments[0]?.replyTo)
-    }
-    let last = null
-    for (let i = 0; i < segments.length; i += 1) {
-      last = await appendOutbox(segments[i].text, sessionId, source, `ut_${id}_${i}`, segments[i].replyTo)
-    }
-    return last
+    return appendOutbox(text, sessionId, source, `ut_${id}`)
   }
 
   const presetOf = (agent) => {
@@ -2019,6 +2010,11 @@ export function startLife(ctx, config) {
           return
         }
         const steering = roomRunning.value === true
+        const turnChannel = normalizeChannelId(body?.channelId || '')
+        injectedHead?.setTurnContext?.({
+          ...(turnChannel ? { channel: turnChannel } : {}),
+          ...(body?.replyTo?.excerpt ? { replyToExcerpt: body.replyTo.excerpt } : {}),
+        })
         try {
           const activeSessionId = await ensureHeadSession()
           await ctx.sessionController.prompt(
@@ -2026,7 +2022,7 @@ export function startLife(ctx, config) {
               sessionId: activeSessionId,
               requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
               mode: steering ? 'steer' : 'queue',
-              content: withInboundQuoteContext(talkContent(text, images.parts), body),
+              content: talkContent(text, images.parts),
             },
             new AbortController().signal,
           )

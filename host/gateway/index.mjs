@@ -17,7 +17,7 @@ import {
   extractInboundText,
   normalizeChannelCapabilities,
 } from '../protocol/envelope.mjs'
-import { parseQuoteReplies } from '../protocol/quote-reply.mjs'
+import { findQuotedMessage } from '../protocol/quote-reply.mjs'
 import { GatewayOutbox } from './outbox.mjs'
 
 function readJsonBody(req, limitBytes = 2 * 1024 * 1024) {
@@ -102,6 +102,7 @@ export function createGateway(options = {}) {
   let replySync = null
   let presenceSync = null
   let lastPresenceSyncSignature = ''
+  let lastInboundChannelId = null
   let lastBodyCue = null
   let currentPresence = {
     personaName: '鲸鱼娘',
@@ -351,16 +352,31 @@ export function createGateway(options = {}) {
       })
     },
 
-    async sendToChannel({ channelId, text, replyTo, attachments } = {}) {
+    async sendToChannel({ channelId, text, quote, quoteRole, replyTo, attachments } = {}) {
+      const requested = String(channelId || lastInboundChannelId || 'desktop').trim()
+      const normRequested = requested === 'web' ? 'desktop' : requested === 'desktop:pet' ? 'pet' : requested === 'im:feishu' ? 'feishu' : requested
       const candidates = [
-        channelId,
-        channelId === 'desktop' ? 'web' : null,
-        channelId === 'pet' ? 'desktop:pet' : null,
-        channelId === 'feishu' ? 'im:feishu' : null,
+        requested,
+        normRequested,
+        normRequested === 'desktop' ? 'web' : null,
+        normRequested === 'pet' ? 'desktop:pet' : null,
+        normRequested === 'feishu' ? 'im:feishu' : null,
       ].filter(Boolean)
       const resolvedId = candidates.find((id) => channels.has(id))
       if (!resolvedId) {
-        return { delivered: false, channel_id: channelId, error: `Channel not connected: ${channelId}` }
+        return { delivered: false, channel_id: normRequested, error: `Channel not connected: ${normRequested}` }
+      }
+      let resolvedReplyTo = replyTo ? (typeof replyTo === 'string' ? { envelopeId: replyTo } : replyTo) : undefined
+      if (typeof quote === 'string' && quote.trim()) {
+        const match = findQuotedMessage(timeline, quote, { role: quoteRole })
+        if (!match) {
+          return {
+            delivered: false,
+            channel_id: normRequested,
+            error: '未匹配到包含该片段的历史消息，请提供更准确的原文片段',
+          }
+        }
+        resolvedReplyTo = { envelopeId: match.envelopeId, excerpt: match.excerpt }
       }
       const blocks = [{ type: 'text', text }]
       for (const p of Array.isArray(attachments) ? attachments : []) {
@@ -374,11 +390,11 @@ export function createGateway(options = {}) {
         urgency: 'now',
         text,
         ...(blocks.length > 1 ? { blocks } : {}),
-        ...(replyTo ? { replyTo: typeof replyTo === 'string' ? { envelopeId: replyTo } : replyTo } : {}),
+        ...(resolvedReplyTo ? { replyTo: resolvedReplyTo } : {}),
       }))
       return {
         delivered: Boolean(res?.delivered),
-        channel_id: channelId,
+        channel_id: normRequested,
         ...(res?.messageId ? { message_id: res.messageId } : {}),
       }
     },
@@ -394,16 +410,32 @@ export function createGateway(options = {}) {
       const resolvedId = candidates.find((id) => channels.has(id))
       const adapter = resolvedId ? channels.get(resolvedId) : null
       if (!adapter) return { ok: false, reason: 'channel_not_found' }
+      let resolvedParams = params && typeof params === 'object' ? { ...params } : {}
+      if (typeof resolvedParams.quote === 'string' && resolvedParams.quote.trim()) {
+        const match = findQuotedMessage(timeline, resolvedParams.quote, {
+          role: resolvedParams.quote_role ?? resolvedParams.quoteRole,
+        })
+        if (!match) {
+          return {
+            ok: false,
+            reason: '未匹配到包含该片段的历史消息，请提供更准确的原文片段',
+          }
+        }
+        resolvedParams = {
+          ...resolvedParams,
+          message_id: match.envelopeId,
+        }
+      }
       if (typeof adapter.performAction === 'function') {
-        return adapter.performAction(action, params)
+        return adapter.performAction(action, resolvedParams)
       }
       if (normId === 'pet' && action === 'cue') {
         const cue = await gateway.dispatchBodyCue({
           surfaceId: 'desktop:pet',
-          mood: params?.mood || params?.cue || 'happy',
-          motionSlot: params?.motionSlot || 'nudge',
-          ...(params?.text ? { text: params.text } : {}),
-          ...(params?.durationMs ? { durationMs: params.durationMs } : {}),
+          mood: resolvedParams?.mood || resolvedParams?.cue || 'happy',
+          motionSlot: resolvedParams?.motionSlot || 'nudge',
+          ...(resolvedParams?.text ? { text: resolvedParams.text } : {}),
+          ...(resolvedParams?.durationMs ? { durationMs: resolvedParams.durationMs } : {}),
         })
         return { ok: true, cue }
       }
@@ -455,6 +487,7 @@ export function createGateway(options = {}) {
         }
       }
       if (inboundText && envelope.triggerType === 'message' && !isCardActionReply) {
+        if (envelope.channelId) lastInboundChannelId = envelope.channelId
         const inboundRecord = {
           kind: 'inbound',
           id: envelope.id,
@@ -475,44 +508,24 @@ export function createGateway(options = {}) {
           : Boolean(reply && (reply.text || (Array.isArray(reply.blocks) && reply.blocks.length > 0)))
       )
       if (hasReplyContent) {
-        // A direct reply to a user inbound always carries the inbound envelope id so the
-        // client can bind the answer to its locally tracked message.
         const defaultReplyTo = { envelopeId: envelope.id }
-        const rawText = typeof reply === 'string' ? reply : reply.text
-        const segments = typeof rawText === 'string' && !reply?.replyTo && !Array.isArray(reply?.blocks)
-          ? parseQuoteReplies(rawText)
-          : null
-        if (segments && segments.length > 0) {
-          for (const seg of segments) {
-            const outbound = createOutboundEnvelope({
-              sourceChannelId: envelope.channelId,
-              form: (typeof reply === 'object' && reply?.form) || 'line',
-              urgency: (typeof reply === 'object' && reply?.urgency) || 'now',
-              ...(typeof reply === 'object' && reply ? reply : {}),
-              text: seg.text,
-              replyTo: seg.replyTo || defaultReplyTo,
-            })
-            delivery = await deliverAndEmit(outbound)
-          }
-        } else {
-          const outbound =
-            typeof reply === 'string'
-              ? createOutboundEnvelope({
-                  sourceChannelId: envelope.channelId,
-                  form: 'line',
-                  urgency: 'now',
-                  text: reply,
-                  replyTo: defaultReplyTo,
-                })
-              : createOutboundEnvelope({
-                  sourceChannelId: envelope.channelId,
-                  form: reply.form || 'line',
-                  urgency: reply.urgency || 'now',
-                  ...reply,
-                  replyTo: reply.replyTo || defaultReplyTo,
-                })
-          delivery = await deliverAndEmit(outbound)
-        }
+        const outbound =
+          typeof reply === 'string'
+            ? createOutboundEnvelope({
+                sourceChannelId: envelope.channelId,
+                form: 'line',
+                urgency: 'now',
+                text: reply,
+                replyTo: defaultReplyTo,
+              })
+            : createOutboundEnvelope({
+                sourceChannelId: envelope.channelId,
+                form: reply.form || 'line',
+                urgency: reply.urgency || 'now',
+                ...reply,
+                replyTo: reply.replyTo || defaultReplyTo,
+              })
+        delivery = await deliverAndEmit(outbound)
       }
 
       return {

@@ -120,12 +120,20 @@ export function createHeadService(options = {}) {
     return { prevSessionId, nextSessionId, rotated: Boolean(prevSessionId), reason, handoff: state.handoff }
   }
 
+  let turnContext = null
+
   return {
     get currentSessionId() {
       return state.currentSessionId
     },
     snapshot,
     withTurnLock,
+    setTurnContext(next) {
+      turnContext = next && typeof next === 'object' ? { ...next } : null
+    },
+    getTurnContext() {
+      return turnContext ? { ...turnContext } : null
+    },
     /**
      * Lazy rotation check before a new turn enters HEAD:
      * - Creates the initial session if none exists.

@@ -259,7 +259,11 @@ function normalizeOutboundReplyTo(raw) {
   if (!raw || typeof raw !== 'object') return undefined
   const envelopeId = String(raw.envelopeId ?? '').trim()
   if (!envelopeId) return undefined
-  return { envelopeId }
+  const excerpt = typeof raw.excerpt === 'string' && raw.excerpt.trim() ? raw.excerpt.trim().slice(0, 160) : ''
+  return {
+    envelopeId,
+    ...(excerpt ? { excerpt } : {}),
+  }
 }
 
 /** Construct and normalize an OutboundEnvelope. */

@@ -90,8 +90,8 @@ Gateway 对每一条出站回复计算**唯一**的 `targetChannel`（彻底根�
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
 | `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean, capabilities?: string[] }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）、当前在线/活跃态与支持的轻动作能力。 |
-| `channel_send` | `channel`: `string`（必填，如 `'feishu'`）<br>`text`: `string`（必填）<br>`reply_to`: `string`（可选，引用回复的消息 ID）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string }` | 用于显式跨通道发送（如在桌面被要求发一份到飞书）；普通回复直接输出文字即可。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
-| `channel_action` | `channel`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ message_id, emoji }` 或 `{ mood }`） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时紧接调用 `no_reply()`；不支持的通道返回 `unsupported`。 |
+| `channel_send` | `text`: `string`（必填）<br>`channel`: `string`（可选，如 `'desktop'` / `'feishu'`；省略时默认当前活跃来源通道）<br>`quote`: `string`（可选，被引用消息的原文片段；宿主按最近优先倒序内容寻址，同时覆盖 `user` 与 `assistant` 消息，失配时返回错误供自愈）<br>`quote_role`: `'user' \| 'assistant'`（可选，配合 `quote` 消歧）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string, error?: string }` | 用于显式引用某条历史消息回复或跨通道发送（如在桌面被要求发一份到飞书）；普通回复直接输出文字即可，调用本工具完成回复后若无需补充文字紧接 `no_reply()`。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
+| `channel_action` | `channel`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ quote, quote_role?, emoji }` 或 `{ mood }`；`quote` 走与 `channel_send` 一致的倒序原文内容寻址，失配返回错误） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时紧接调用 `no_reply()`；不支持的通道返回 `unsupported`。 |
 
 ---
 
