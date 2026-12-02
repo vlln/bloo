@@ -388,7 +388,7 @@ export function saveWorkKey(key: string) {
   else window.sessionStorage.removeItem(storageKey)
 }
 
-async function fetchWork<T>(path: string, init: RequestInit = {}, showServerError = false): Promise<T> {
+async function fetchWork<T>(path: string, init: RequestInit = {}, _showServerError = false): Promise<T> {
   const key = workKey()
   if (!key) throw new Error('未配置工作面板访问密钥')
   const url = new URL(apiUrl(path), window.location.origin)
@@ -401,15 +401,15 @@ async function fetchWork<T>(path: string, init: RequestInit = {}, showServerErro
     redirect: 'error',
   })
   if (!res.ok) {
-    if (showServerError) {
-      const body = await res.json().catch(() => null)
-      if (typeof body?.error === 'string') throw Object.assign(new Error(body.error), { status: res.status })
+    const body = await res.json().catch(() => null)
+    if (typeof body?.error === 'string' && body.error.trim()) {
+      throw Object.assign(new Error(body.error.trim()), { status: res.status })
     }
-    throw Object.assign(new Error(res.status === 409 ? '卡片已失效或已处理，请查看最新任务'
-      : res.status === 403 ? '工作面板访问密钥无效'
-      : res.status === 400 ? '操作无效，请检查修改意见或答复'
+    throw Object.assign(new Error(res.status === 409 ? '状态已变更，请重试'
+      : res.status === 403 ? '访问密钥无效'
+      : res.status === 400 ? '请求参数无效'
       : res.status === 502 ? '后台宿主未连接（dsh 未响应）'
-      : res.status === 503 ? '后台服务正在启动…' : '工作服务暂不可用'), { status: res.status })
+      : res.status === 503 ? '后台服务正在启动…' : '服务暂不可用'), { status: res.status })
   }
   return res.json()
 }
