@@ -913,11 +913,29 @@ export interface GoalScheduleItem {
   updatedAt?: string
 }
 
+export interface ArtifactRecord {
+  artifact_id: string
+  path: string
+  name: string
+  title: string
+  summary?: string
+  goal_id?: string
+  goal_title?: string
+  size?: number
+  created_at: string
+}
+
+export interface ArtifactContentResponse extends ArtifactRecord {
+  ok: boolean
+  content: string
+}
+
 export interface GoalDetail extends GoalItem {
   description?: string
   timeline?: GoalTimelineEntry[]
   entries?: GoalTimelineEntry[]
   schedules?: GoalScheduleItem[]
+  artifacts?: ArtifactRecord[]
   children?: GoalItem[]
 }
 
@@ -982,6 +1000,15 @@ export async function savePersonaFile(file: PersonaFileName, content: string): P
 
 export async function fetchGlobalSchedules(signal?: AbortSignal): Promise<{ ok: boolean; schedules: GlobalScheduleItem[] }> {
   return fetchWork<{ ok: boolean; schedules: GlobalScheduleItem[] }>('/gateway/schedules', { signal })
+}
+
+export async function fetchArtifacts(goal?: string, limit = 30, signal?: AbortSignal): Promise<{ ok: boolean; artifacts: ArtifactRecord[] }> {
+  const qs = new URLSearchParams({ limit: String(limit), ...(goal ? { goal } : {}) })
+  return fetchWork<{ ok: boolean; artifacts: ArtifactRecord[] }>(`/gateway/artifacts?${qs}`, { signal })
+}
+
+export async function readArtifactContent(path: string, signal?: AbortSignal): Promise<ArtifactContentResponse> {
+  return fetchWork<ArtifactContentResponse>(`/gateway/artifacts/read?path=${encodeURIComponent(path)}`, { signal })
 }
 
 export async function fetchGoals(status: 'active' | 'done' | 'all' = 'all', signal?: AbortSignal): Promise<{ ok: boolean; goals: GoalItem[] }> {

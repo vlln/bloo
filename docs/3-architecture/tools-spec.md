@@ -25,7 +25,7 @@
 | | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 直接复用 `dsh` 原生默认加载（`includeDefaultRoots: true`，自动发现工作区与用户技能目录），按需通过 `bundledSkillDir` 附带内置只读技能（同名被用户目录覆盖）；只存办事流程，不存偏好事实或目标进展 |
 | | 沙箱与权限审批底座 | `dsh-sandbox-policy` + `dsh-user-approval`（`ctx.approval`）+ `dsh-permission-presets` | 默认工作目录 `workspaceRoot = <WHALE_HOME>/workspace/`，默认预设 `workspace-write`（可动态 `registerWritableRoot` 放行 `Goal.paths`）；`Gateway` 注册为 `approval/request` answerer 透传至活跃通道 |
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（4 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
-| **3. `whale-girl-bot` 独有插件** | 长期目标与定时（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
+| **3. `whale-girl-bot` 独有插件** | 长期目标、定时与产物交付（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作）+ `artifact_deliver`（1 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
 | | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
 | | 精炼只读历史追溯（`plugins/history-read`） | `history_read`（1 动作，独立无状态工具插件，供 `whale` 与 `whale-memory` 共享） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
@@ -35,13 +35,13 @@
 
 ---
 
-## 2. `HyperAgent` 完整工具速查总表（自建仅 17 动作）
+## 2. `HyperAgent` 完整工具速查总表（自建仅 18 动作）
 
 | 域 | 暴露给模型的工具 | 权威规格入口 |
 |---|---|---|
 | **`dsh` 原生工具** | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-tool-jobs`（`job_list / job_output / job_kill`）、`dsh-tool-web`、`dsh-tool-skill` + 动态挂载的 MCP 工具 | 复用 `dsh` 官方包 |
 | **统一执行层（4）** | `worker_spawn`、`worker_send`、`worker_list`、`worker_stop` | [worker.md](worker.md#2-worker_-工具精确规格4-动作) |
-| **长期目标（4）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`（`goal_log` 仅给 `Worker`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
+| **长期目标与产物（5）** | `goal_create`、`goal_update`、`goal_list`、`goal_get`、`artifact_deliver`（`goal_log` 仅给 `Worker`） | [goal-and-schedule.md](goal-and-schedule.md#2-goal_-工具精确规格5-动作) |
 | **归属定时（4）** | `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_4-动作对齐-dsh-tool-schedule-官方命名) |
 | **外部通道（3）** | `channel_list`、`channel_send`、`channel_action` | [gateway-and-channels.md](gateway-and-channels.md#4-channel_-工具精确规格3-动作) |
 | **历史查阅与静默（2）** | `history_read`、`no_reply` | [hyperagent-runtime.md](hyperagent-runtime.md#4-静默收口原语no_reply) |

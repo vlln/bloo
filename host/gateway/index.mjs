@@ -207,6 +207,7 @@ export function createGateway(options = {}) {
           urgency: 'now',
           text: entry.text,
           ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
+          ...(Array.isArray(entry.blocks) && entry.blocks.length ? { blocks: entry.blocks } : {}),
         })
         if (!result.delivered && !result.deduplicated) break
         hostReplyCursor = entry.seq
@@ -1010,7 +1011,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/persona', '/gateway/schedules', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/persona', '/gateway/schedules', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1095,6 +1096,14 @@ export function createGateway(options = {}) {
             if (req.method === 'POST' && url.pathname === '/gateway/goals/status') {
               if (!workBridge.updateGoalStatus) return sendJson(res, 503, { ok: false, error: 'Goals unavailable' })
               return sendJson(res, 200, await workBridge.updateGoalStatus(await readJsonBody(req, 64 * 1024)))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/artifacts') {
+              if (!workBridge.readArtifacts) return sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' })
+              return sendJson(res, 200, await workBridge.readArtifacts(url.searchParams.get('goal') || undefined, Number(url.searchParams.get('limit') || 30)))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/artifacts/read') {
+              if (!workBridge.readArtifactContent) return sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' })
+              return sendJson(res, 200, await workBridge.readArtifactContent(url.searchParams.get('path') || ''))
             }
             if (req.method === 'GET' && url.pathname === '/gateway/memory/cqrs') {
               if (!workBridge.readMemoryCqrs) return sendJson(res, 503, { ok: false, error: 'CQRS memory unavailable' })
@@ -1441,6 +1450,7 @@ export function createGateway(options = {}) {
                             at: m.at || new Date().toISOString(),
                             proactive: Boolean(m.proactive),
                             ...(m.turnId ? { turnId: String(m.turnId) } : {}),
+                            ...(Array.isArray(m.blocks) && m.blocks.length ? { envelope: { blocks: m.blocks } } : {}),
                           }
                   ))
                   sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head' })

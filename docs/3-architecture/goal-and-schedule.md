@@ -45,3 +45,13 @@
 | `schedule_list` | `goal`: `string`（可选，目标 ID/前缀/slug；省略列全部）<br>`active`: `boolean`（可选） | `{ schedules: Array<{ id, goal_id, title, rrule, active, next_run_at, last_delivery?, updatedAt }> }` | 全局或按 `Goal` 列出定时摘要。 |
 | `schedule_view` | `id`: `string`（必填，Schedule ID 或唯一前缀） | `{ id, goal_id, title, rrule, prompt, active, next_run_at, deliveries: DeliveryRecord[], updatedAt }` | 读取完整指令、投递历史与 `updatedAt`（修改前先查）。 |
 | `schedule_edit` | `id`: `string`（必填，Schedule ID 或唯一前缀）<br>`action`: `'update' \| 'delete'`（必填）<br>`title` / `prompt` / `rrule` / `active`: 可选（仅 `update`）<br>`expectedUpdatedAt`: `string`（可选，乐观锁） | `{ id, action, active?, deleted?, updatedAt? }` | 统一处理修改、暂停/恢复（`active: false/true`）与彻底删除（`action: 'delete'`，并从归属 `Goal` 移除引用）。 |
+
+---
+
+## 4. 产物交付通道规格（`artifact_deliver`，1 动作）
+
+长报告、每日快讯、调研总结或代码方案应先写成 Markdown/文件落盘，再通过 `artifact_deliver` 正式交付给用户——对话流保持 1–2 句短评 + 结构化产物卡片，同时归档到对应 `Goal` 与近期产物清单，支持应用内阅读与跨轮追溯：
+
+| 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
+|---|---|---|---|
+| `artifact_deliver` | `path`: `string`（必填，已落盘的本机文件路径）<br>`title`: `string`（可选，展示标题，默认取文件名）<br>`summary`: `string`（可选，一句话摘要）<br>`goal`: `string`（可选，归属目标 ID/前缀/slug） | `{ artifact_id, path, title, summary?, goal_id?, size, created_at }` | 校验文件存在后持久化登记；若指定 `goal`，归入 `Goal.artifacts` 并追加一条时间线；同步发射 `artifact/delivered` 事件向活跃通道推送产物卡片。读取内容仅开放已登记路径白名单（`/whale/artifacts/read`）。 |

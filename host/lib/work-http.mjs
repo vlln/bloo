@@ -62,12 +62,14 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const goalsPath = req.method === 'GET' && url.pathname === '/whale/goals'
   const goalDetailPath = req.method === 'GET' && url.pathname === '/whale/goals/detail'
   const goalStatusPath = req.method === 'POST' && url.pathname === '/whale/goals/status'
+  const artifactsPath = req.method === 'GET' && url.pathname === '/whale/artifacts'
+  const artifactReadPath = req.method === 'GET' && url.pathname === '/whale/artifacts/read'
   const schedulesPath = req.method === 'GET' && url.pathname === '/whale/schedules'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !schedulesPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !schedulesPath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -77,7 +79,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !schedulesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !schedulesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -253,6 +255,23 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       if (!goalId || !['active', 'done'].includes(status)) return reply(400, { ok: false, error: 'Invalid goal status update' })
       const updated = await goals.update({ goal_id: goalId, status })
       return reply(200, { ok: true, goal: updated })
+    }
+    if (artifactsPath) {
+      if (!goals?.listArtifacts) return reply(503, { ok: false, error: 'Artifacts service unavailable' })
+      const goal = url.searchParams.get('goal') || undefined
+      const limit = Number(url.searchParams.get('limit') || 30)
+      return reply(200, { ok: true, ...goals.listArtifacts({ goal, limit }) })
+    }
+    if (artifactReadPath) {
+      if (!goals?.readArtifactContent) return reply(503, { ok: false, error: 'Artifacts service unavailable' })
+      const targetPath = url.searchParams.get('path') || ''
+      try {
+        return reply(200, goals.readArtifactContent(targetPath))
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        const status = /not registered/i.test(msg) ? 403 : /no longer exists/i.test(msg) ? 404 : 400
+        return reply(status, { ok: false, error: msg })
+      }
     }
     if (activity) {
       const taskId = url.searchParams.get('taskId')

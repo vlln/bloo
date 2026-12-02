@@ -2,9 +2,9 @@
 // Single-track 2-state (active|done) Goal state machine with max 1-level nesting,
 // decoupled local paths, append-only timeline, and goal-owned schedule_* wrappers
 // aligned with official dsh-tool-schedule naming (create/list/view/edit).
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 
 export const name = 'whale-goal'
@@ -23,6 +23,10 @@ function makeEntryId() {
   return `upd_${randomBytes(4).toString('hex')}`
 }
 
+function makeArtifactId() {
+  return `art_${randomBytes(5).toString('hex')}`
+}
+
 function slugify(title, fallbackId) {
   const base = String(title || '')
     .toLowerCase()
@@ -38,14 +42,17 @@ function normalizePaths(paths) {
 }
 
 function readStore(filePath) {
-  if (!filePath || !existsSync(filePath)) return { goals: [] }
+  if (!filePath || !existsSync(filePath)) return { goals: [], artifacts: [] }
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
-    if (Array.isArray(parsed?.goals)) return { goals: parsed.goals }
+    return {
+      goals: Array.isArray(parsed?.goals) ? parsed.goals : [],
+      artifacts: Array.isArray(parsed?.artifacts) ? parsed.artifacts : [],
+    }
   } catch {
     // Fallback to empty store if corrupted.
   }
-  return { goals: [] }
+  return { goals: [], artifacts: [] }
 }
 
 function writeStore(filePath, data) {
@@ -61,11 +68,13 @@ export function createGoalService(options = {}) {
   const schedule = options.schedule || null
   const getTargetSessionId = options.getTargetSessionId || (() => options.head?.currentSessionId || null)
   const onPathsChange = typeof options.onPathsChange === 'function' ? options.onPathsChange : () => {}
+  const onArtifactDelivered = typeof options.onArtifactDelivered === 'function' ? options.onArtifactDelivered : () => {}
   const now = () => Number(options.now?.() ?? Date.now())
   const iso = (ms = now()) => new Date(ms).toISOString()
 
   const store = readStore(storePath)
   const goals = new Map(store.goals.map((g) => [g.goal_id, g]))
+  const artifacts = [...store.artifacts]
 
   // Serialize mutations inside coordinator to guarantee consistent state transitions.
   let opTail = Promise.resolve()
@@ -76,7 +85,7 @@ export function createGoalService(options = {}) {
   }
 
   function persist() {
-    writeStore(storePath, { goals: [...goals.values()] })
+    writeStore(storePath, { goals: [...goals.values()], artifacts })
   }
 
   function summarize(g) {
@@ -328,6 +337,7 @@ export function createGoalService(options = {}) {
         .filter((c) => c.parent_id === goal.goal_id)
         .map(summarize)
       const schedules = (await service.scheduleList({ goal: goal.goal_id })).schedules
+      const goalArtifacts = artifacts.filter((a) => a.goal_id === goal.goal_id)
       return {
         goal_id: goal.goal_id,
         ...(goal.parent_id ? { parent_id: goal.parent_id } : {}),
@@ -338,8 +348,98 @@ export function createGoalService(options = {}) {
         current_state: goal.current_state,
         paths: goal.paths || [],
         schedules,
+        ...(goalArtifacts.length ? { artifacts: goalArtifacts } : {}),
         ...(children.length ? { children } : {}),
         entries: goal.entries.map((e) => ({ ...e })),
+      }
+    },
+
+    // --- Structured artifact delivery (goal-owned or standalone) ---
+
+    async deliverArtifact({ path: rawPath, title, summary, goal: goalRef, goal_id } = {}) {
+      return serialized(async () => {
+        const cleanPath = String(rawPath || '').trim()
+        if (!cleanPath) throw new Error('artifact_deliver requires a non-empty file path')
+        const absPath = resolve(cleanPath)
+        if (!existsSync(absPath)) throw new Error(`Artifact file does not exist: ${absPath}`)
+        const st = statSync(absPath)
+        if (!st.isFile()) throw new Error(`Artifact path must be a regular file: ${absPath}`)
+
+        let ownerGoal = null
+        const ref = goalRef ?? goal_id
+        if (ref) ownerGoal = resolveGoal(ref, { field: 'goal' })
+
+        const at = iso()
+        const fileName = basename(absPath)
+        const cleanTitle = String(title || '').trim() || fileName
+        const cleanSummary = String(summary || '').trim()
+        const record = {
+          artifact_id: makeArtifactId(),
+          path: absPath,
+          name: fileName,
+          title: cleanTitle,
+          ...(cleanSummary ? { summary: cleanSummary } : {}),
+          ...(ownerGoal ? { goal_id: ownerGoal.goal_id, goal_title: ownerGoal.title } : {}),
+          size: st.size,
+          created_at: at,
+        }
+        artifacts.unshift(record)
+        if (artifacts.length > 200) artifacts.length = 200
+
+        if (ownerGoal) {
+          ownerGoal.entries.push({
+            id: makeEntryId(),
+            at,
+            author: 'agent',
+            text: `交付产物：${cleanTitle}${cleanSummary ? ` — ${cleanSummary}` : ''}`,
+          })
+          ownerGoal.updated_at = at
+        }
+        persist()
+        try {
+          onArtifactDelivered(record)
+        } catch {
+          // Best-effort delivery notification.
+        }
+        return record
+      })
+    },
+
+    listArtifacts({ goal: goalRef, goal_id, limit = 30 } = {}) {
+      let targetGoalId = null
+      const ref = goalRef ?? goal_id
+      if (ref) {
+        const g = resolveGoal(ref, { field: 'goal' })
+        targetGoalId = g.goal_id
+      }
+      const items = targetGoalId
+        ? artifacts.filter((a) => a.goal_id === targetGoalId)
+        : artifacts
+      return { artifacts: items.slice(0, Math.max(1, Math.min(200, Number(limit) || 30))) }
+    },
+
+    readArtifactContent(rawPath) {
+      const cleanPath = String(rawPath || '').trim()
+      if (!cleanPath) throw new Error('Missing artifact path')
+      const absPath = resolve(cleanPath)
+      const record = artifacts.find((a) => resolve(a.path) === absPath)
+      if (!record) throw new Error('Artifact is not registered')
+      if (!existsSync(absPath)) throw new Error('Artifact file no longer exists on disk')
+      const st = statSync(absPath)
+      if (st.size > 512 * 1024) throw new Error('Artifact exceeds 512KB inline preview limit')
+      const content = readFileSync(absPath, 'utf8')
+      return {
+        ok: true,
+        artifact_id: record.artifact_id,
+        path: record.path,
+        name: record.name,
+        title: record.title,
+        summary: record.summary || '',
+        goal_id: record.goal_id,
+        goal_title: record.goal_title,
+        size: st.size,
+        created_at: record.created_at,
+        content,
       }
     },
 
@@ -675,6 +775,22 @@ export function goalToolSpecs(service, { role = 'hyperagent' } = {}) {
       },
       execute: (args) => service.scheduleEdit(args),
     },
+    {
+      name: 'artifact_deliver',
+      description: 'Deliver a finished local file (such as a Markdown report, daily brief, or spec) to the user as an inline card and archive it under its owner Goal. Prefer writing long outputs to a Markdown file first, then calling artifact_deliver and replying with 1-2 short sentences.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Absolute or workspace path to the existing local file.' },
+          title: { type: 'string', description: 'Optional human-readable title shown on the artifact card.' },
+          summary: { type: 'string', description: 'Optional one-sentence summary of the artifact.' },
+          goal: { type: 'string', description: 'Optional owner Goal id, unique prefix, or slug.' },
+        },
+        required: ['path'],
+        additionalProperties: false,
+      },
+      execute: (args) => service.deliverArtifact(args),
+    },
   ].map(withOutput)
 }
 
@@ -728,6 +844,7 @@ export function apply(ctx, config = {}) {
     schedule: scheduleProxy,
     getTargetSessionId: () => headSvc?.currentSessionId || null,
     onPathsChange: (paths) => grantPaths(paths),
+    onArtifactDelivered: (record) => ctx.emit?.('artifact/delivered', record),
   })
   service.listGrantedPaths = () => {
     const liveSession = resolveHeadSession()

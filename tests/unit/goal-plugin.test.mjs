@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createGoalService, goalToolSpecs } from 'whale-girl-bot/plugins/goal'
@@ -147,6 +147,26 @@ test('plugins/goal enforces 1-level nesting, appends timeline, and reversibly pa
   const parentAfterDelete = await service.get({ goal_id: parent.goal_id })
   assert.deepEqual(parentAfterDelete.schedules.map((s) => s.id), [s1.id])
 
+  // Structured artifact delivery: attaches to Goal, persists, and enforces read allowlist.
+  const reportPath = join(dir, 'daily-brief.md')
+  writeFileSync(reportPath, '# 今日 AI 快讯\n\n- 要点 1\n', 'utf8')
+  const unregisteredPath = join(dir, 'secret.txt')
+  writeFileSync(unregisteredPath, 'top secret', 'utf8')
+
+  const delivered = await service.deliverArtifact({
+    path: reportPath,
+    title: '今日 AI 快讯',
+    summary: '过去 24 小时 5 条重点',
+    goal: parent.slug,
+  })
+  assert.equal(delivered.goal_id, parent.goal_id)
+  assert.equal(service.listArtifacts({ goal: parent.goal_id }).artifacts.length, 1)
+  const parentWithArt = await service.get({ goal_id: parent.goal_id })
+  assert.equal(parentWithArt.artifacts.length, 1)
+  assert.equal(parentWithArt.artifacts[0].title, '今日 AI 快讯')
+  assert.match(service.readArtifactContent(reportPath).content, /今日 AI 快讯/)
+  assert.throws(() => service.readArtifactContent(unregisteredPath), /not registered/i)
+
   // Role-scoped tool surfaces match spec.
   assert.deepEqual(
     goalToolSpecs(service, { role: 'worker' }).map((x) => x.name),
@@ -154,6 +174,6 @@ test('plugins/goal enforces 1-level nesting, appends timeline, and reversibly pa
   )
   assert.deepEqual(
     goalToolSpecs(service, { role: 'hyperagent' }).map((x) => x.name),
-    ['goal_create', 'goal_update', 'goal_list', 'goal_get', 'schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit'],
+    ['goal_create', 'goal_update', 'goal_list', 'goal_get', 'schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit', 'artifact_deliver'],
   )
 })

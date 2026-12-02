@@ -8,9 +8,11 @@ import { GoalsView } from '@/components/goals/GoalsView'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
 import { SetupScreen } from '@/components/setup/SetupScreen'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
+import { ArtifactPreviewModal } from '@/components/ui/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
   connectGatewayStream,
+  fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
   focusMainWindow,
@@ -24,6 +26,7 @@ import {
   submitGatewayApproval,
   syncTrayDnd,
   updateGatewayPresence,
+  type ArtifactRecord,
   type ConfirmationCard,
   type CoreAgentState,
   type GatewayStatusSnapshot,
@@ -101,6 +104,8 @@ export function App() {
   const [reconnectTick, setReconnectTick] = React.useState(0)
   const [statusRefreshTick, setStatusRefreshTick] = React.useState(0)
   const [dataSyncTick, setDataSyncTick] = React.useState(0)
+  const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
+  const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string } | null>(null)
 
   const seenIdsRef = React.useRef<Set<string>>(new Set())
   const lastSeqRef = React.useRef<number>(0)
@@ -413,10 +418,35 @@ export function App() {
     [messages],
   )
 
+  // Sync delivered artifacts from host for right-rail & inline preview lookup.
+  React.useEffect(() => {
+    if (!booted || !connected) return
+    const controller = new AbortController()
+    void fetchArtifacts(undefined, 20, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setArtifacts(res.artifacts ?? [])
+      })
+      .catch(() => {
+        // Best-effort artifacts fetch.
+      })
+    return () => controller.abort()
+  }, [booted, connected, dataSyncTick])
+
   const recentFiles = React.useMemo<RecentArtifactItem[]>(() => {
     const out: RecentArtifactItem[] = []
     const seen = new Set<string>()
-    for (let i = messages.length - 1; i >= 0 && out.length < 5; i -= 1) {
+    for (const art of artifacts) {
+      if (!art.path || seen.has(art.path)) continue
+      seen.add(art.path)
+      out.push({
+        id: art.artifact_id,
+        name: art.title || art.name,
+        pathOrUrl: art.path,
+        kind: /\.(png|jpe?g|gif|webp|svg)$/i.test(art.path) ? 'image' : 'file',
+      })
+      if (out.length >= 6) break
+    }
+    for (let i = messages.length - 1; i >= 0 && out.length < 6; i -= 1) {
       const msg = messages[i]
       for (const blk of msg.blocks || []) {
         if (blk.type === 'file' && blk.pathOrUrl && !seen.has(blk.pathOrUrl)) {
@@ -426,11 +456,11 @@ export function App() {
           seen.add(blk.pathOrUrl)
           out.push({ id: `${msg.id}-${out.length}`, name: blk.caption || blk.pathOrUrl.split('/').pop() || '图片', pathOrUrl: blk.pathOrUrl, kind: 'image' })
         }
-        if (out.length >= 5) break
+        if (out.length >= 6) break
       }
     }
     return out
-  }, [messages])
+  }, [artifacts, messages])
 
   const handleJumpToPending = () => {
     setPrimaryView('chat')
@@ -550,10 +580,20 @@ export function App() {
     })
   }
 
-  const handleOpenPath = (pathOrUrl: string) => {
+  const handleOpenExternalPath = (pathOrUrl: string) => {
     void openPathWithSystem(pathOrUrl).then((outcome) => {
       if (outcome === 'copied') pushToast('已复制路径')
     })
+  }
+
+  const handleOpenPath = (pathOrUrl: string) => {
+    const isTextDoc = /\.(md|markdown|mdx|txt|json|csv|ya?ml)$/i.test(pathOrUrl)
+    const matched = artifacts.find((a) => a.path === pathOrUrl)
+    if (isTextDoc && (matched || !/^https?:\/\//i.test(pathOrUrl))) {
+      setPreviewArtifact({ path: pathOrUrl, title: matched?.title })
+      return
+    }
+    handleOpenExternalPath(pathOrUrl)
   }
 
   const handleSetWorkKey = (key: string) => {
@@ -741,6 +781,15 @@ export function App() {
           />
         )}
       </div>
+
+      {previewArtifact && (
+        <ArtifactPreviewModal
+          path={previewArtifact.path}
+          title={previewArtifact.title}
+          onClose={() => setPreviewArtifact(null)}
+          onOpenExternal={(p) => handleOpenExternalPath(p)}
+        />
+      )}
 
       <ToastStack items={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))} />
     </div>

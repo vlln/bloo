@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  FileText,
   FolderOpen,
   RotateCcw,
   Target,
@@ -578,6 +579,43 @@ export function GoalsView({
                     <div className="p-4 text-[14px] leading-relaxed text-[var(--text-primary)]">
                       <MarkdownText text={detail.current_state} />
                     </div>
+                  </SectionPanel>
+                )}
+
+                {/* 2a. 产出（归属该目标的交付产物，点击在应用内 680px 浮层预览） */}
+                {detail.artifacts && detail.artifacts.length > 0 && (
+                  <SectionPanel title="产出">
+                    {detail.artifacts.map((art) => (
+                      <button
+                        key={art.artifact_id}
+                        type="button"
+                        onClick={() => onOpenPath(art.path)}
+                        title={art.path}
+                        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-start gap-2.5 min-w-0">
+                          <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0 mt-0.5" />
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-medium text-[var(--text-primary)] truncate">
+                              {art.title || art.name}
+                            </span>
+                            {art.summary && (
+                              <span className="block text-[12px] text-[var(--text-secondary)] line-clamp-1 mt-0.5">
+                                {art.summary}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          {art.created_at && (
+                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                              {formatZhDateTime(art.created_at)}
+                            </span>
+                          )}
+                          <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        </span>
+                      </button>
+                    ))}
                   </SectionPanel>
                 )}
 

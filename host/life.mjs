@@ -325,7 +325,7 @@ export function startLife(ctx, config) {
 
   let lastInboundChannel = 'web'
 
-  async function appendOutbox(text, session, source, id, replyTo) {
+  async function appendOutbox(text, session, source, id, replyTo, blocks) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
     const envelope = {
       id: id ?? `ut_${randomUUID()}`,
@@ -339,6 +339,7 @@ export function startLife(ctx, config) {
       audience: 'owner',
       refs: [],
       ...(replyTo ? { replyTo } : {}),
+      ...(Array.isArray(blocks) && blocks.length ? { blocks } : {}),
     }
     try {
       await appendJournal(outboxPath, envelope)
@@ -348,6 +349,25 @@ export function startLife(ctx, config) {
     }
     return envelope
   }
+
+  ctx.on?.('artifact/delivered', (rec) => {
+    if (!rec?.path) return
+    const block = {
+      type: 'file',
+      name: rec.title || rec.name || 'artifact',
+      pathOrUrl: rec.path,
+      ...(rec.summary ? { caption: rec.summary } : {}),
+    }
+    const line = rec.summary ? `已交付「${block.name}」：${rec.summary}` : `已交付「${block.name}」`
+    void appendOutbox(line, injectedHead?.currentSessionId || room, rec.goal_title || '', `art_${rec.artifact_id || randomUUID()}`, undefined, [block])
+    debugBus.push({
+      source: 'host',
+      domain: 'goal',
+      event: 'artifact:delivered',
+      summary: `${block.name} -> ${rec.path}`,
+      data: { artifactId: rec.artifact_id, goalId: rec.goal_id, path: rec.path },
+    })
+  })
 
   // Sessions whose words are hers: the room, plus any session the UI starts
   // under her preset. Standard sessions in her workspace are not her voice.
@@ -1597,6 +1617,36 @@ export function startLife(ctx, config) {
               proactive: false,
               images,
             })
+            continue
+          }
+          if (event?.type === 'tool/result') {
+            const rawTool = event?.data?.message?.content
+            const rawStr = typeof rawTool === 'string'
+              ? rawTool
+              : Array.isArray(rawTool)
+                ? rawTool.map((p) => p?.text || '').join('')
+                : ''
+            if (rawStr.includes('"artifact_id"') && rawStr.includes('"path"')) {
+              try {
+                const parsed = JSON.parse(rawStr)
+                if (parsed?.artifact_id && parsed?.path) {
+                  const title = String(parsed.title || parsed.name || 'artifact')
+                  const summary = String(parsed.summary || '').trim()
+                  messages.push({
+                    id: `art_${parsed.artifact_id}`,
+                    role: 'her',
+                    text: summary ? `已交付「${title}」：${summary}` : `已交付「${title}」`,
+                    at: new Date(Number(event?.time) || Date.now()).toISOString(),
+                    proactive: !turnHasUser,
+                    turnId: `t-${turnIndex}`,
+                    blocks: [{ type: 'file', name: title, pathOrUrl: parsed.path, ...(summary ? { caption: summary } : {}) }],
+                    images: [],
+                  })
+                }
+              } catch {
+                // Ignore non-JSON tool results.
+              }
+            }
             continue
           }
           if (event?.type !== 'assistant/message') continue
