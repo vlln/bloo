@@ -929,9 +929,13 @@ export interface MemoryCqrsFileResponse {
   hash: string
 }
 
+export type PersonaFileName = 'IDENTITY.md' | 'WORLD.md' | 'VALUES.md' | 'SOUL.md'
+
 export interface PersonaFilesSnapshot {
   ok: boolean
   identity: string
+  world?: string
+  values?: string
   soul: string
   summary: string
 }
@@ -968,7 +972,7 @@ export async function fetchPersonaFiles(signal?: AbortSignal): Promise<PersonaFi
   return fetchWork<PersonaFilesSnapshot>('/gateway/persona', { signal })
 }
 
-export async function savePersonaFile(file: 'IDENTITY.md' | 'SOUL.md', content: string): Promise<{ ok: boolean; file: string; content: string }> {
+export async function savePersonaFile(file: PersonaFileName, content: string): Promise<{ ok: boolean; file: string; content: string }> {
   return fetchWork<{ ok: boolean; file: string; content: string }>('/gateway/persona', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

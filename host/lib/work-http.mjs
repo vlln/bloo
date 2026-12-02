@@ -92,6 +92,8 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       }
       if (req.method === 'GET') {
         const identity = readPersonaFile('IDENTITY.md')
+        const world = readPersonaFile('WORLD.md')
+        const values = readPersonaFile('VALUES.md')
         const soul = readPersonaFile('SOUL.md')
         const summary = identity
           .replace(/^---\n[\s\S]*?\n---\n?/, '')
@@ -99,11 +101,11 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           .map((l) => l.trim())
           .find((l) => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*_]{3,}$/.test(l))
           ?.replace(/^[-*]\s+/, '') || ''
-        return reply(200, { ok: true, identity, soul, summary })
+        return reply(200, { ok: true, identity, world, values, soul, summary })
       }
       const input = await readBody(req, 256 * 1024)
       const file = String(input?.file || '').trim()
-      if (!['IDENTITY.md', 'SOUL.md'].includes(file) || typeof input?.content !== 'string') {
+      if (!['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md'].includes(file) || typeof input?.content !== 'string') {
         return reply(400, { ok: false, error: 'Invalid persona file write' })
       }
       mkdirSync(personaDir, { recursive: true })

@@ -9,6 +9,7 @@ import {
   savePersonaFile,
   type GatewayStatusSnapshot,
   type MemoryCqrsSnapshot,
+  type PersonaFileName,
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
@@ -39,10 +40,23 @@ interface AgentInfoPanelProps {
   onToast?: (label: string) => void
 }
 
+const PERSONA_TABS: Array<{ value: PersonaFileName; label: string; field: 'identity' | 'world' | 'values' | 'soul' }> = [
+  { value: 'IDENTITY.md', label: '身份', field: 'identity' },
+  { value: 'WORLD.md', label: '世界', field: 'world' },
+  { value: 'VALUES.md', label: '价值', field: 'values' },
+  { value: 'SOUL.md', label: '风格', field: 'soul' },
+]
+
+function personaContentFor(snap: PersonaFilesSnapshot | null, tab: PersonaFileName): string {
+  if (!snap) return ''
+  const entry = PERSONA_TABS.find((t) => t.value === tab)
+  return entry ? (snap[entry.field] ?? '') : ''
+}
+
 interface DocEditorState {
   mode: 'memory' | 'persona'
   path: string
-  personaTab?: 'IDENTITY.md' | 'SOUL.md'
+  personaTab?: PersonaFileName
   title: string
   original: string
   draft: string
@@ -126,10 +140,10 @@ export function AgentInfoPanel({
     }
   }
 
-  const openPersonaDoc = async (tab: 'IDENTITY.md' | 'SOUL.md' = 'IDENTITY.md') => {
+  const openPersonaDoc = async (tab: PersonaFileName = 'IDENTITY.md') => {
     const existing = persona
     if (existing) {
-      const text = tab === 'IDENTITY.md' ? existing.identity : existing.soul
+      const text = personaContentFor(existing, tab)
       setEditor({
         mode: 'persona',
         path: tab,
@@ -161,7 +175,7 @@ export function AgentInfoPanel({
     try {
       const snap = await fetchPersonaFiles()
       setPersona(snap)
-      const text = tab === 'IDENTITY.md' ? snap.identity : snap.soul
+      const text = personaContentFor(snap, tab)
       setEditor((cur) => (cur && cur.mode === 'persona'
         ? { ...cur, original: text, draft: text, loading: false, error: null }
         : cur))
@@ -172,9 +186,9 @@ export function AgentInfoPanel({
     }
   }
 
-  const switchPersonaTab = (nextTab: 'IDENTITY.md' | 'SOUL.md') => {
+  const switchPersonaTab = (nextTab: PersonaFileName) => {
     if (!editor || editor.mode !== 'persona' || editor.personaTab === nextTab) return
-    const text = nextTab === 'IDENTITY.md' ? (persona?.identity ?? '') : (persona?.soul ?? '')
+    const text = personaContentFor(persona, nextTab)
     setEditor({
       ...editor,
       path: nextTab,
@@ -193,11 +207,10 @@ export function AgentInfoPanel({
     setEditor((cur) => (cur ? { ...cur, saving: true, error: null } : cur))
     try {
       if (editor.mode === 'persona') {
-        const targetFile = editor.personaTab || 'IDENTITY.md'
+        const targetFile: PersonaFileName = editor.personaTab || 'IDENTITY.md'
         const saved = await savePersonaFile(targetFile, editor.draft)
-        setPersona((prev) => prev
-          ? { ...prev, ...(targetFile === 'IDENTITY.md' ? { identity: saved.content } : { soul: saved.content }) }
-          : prev)
+        const field = PERSONA_TABS.find((t) => t.value === targetFile)?.field ?? 'identity'
+        setPersona((prev) => (prev ? { ...prev, [field]: saved.content } : prev))
         setEditor((cur) => (cur
           ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
           : cur))
@@ -494,11 +507,8 @@ export function AgentInfoPanel({
                   <SegmentedControl
                     aria-label="人设文件"
                     value={editor.personaTab}
-                    options={[
-                      { value: 'IDENTITY.md', label: '身份' },
-                      { value: 'SOUL.md', label: '性格' },
-                    ]}
-                    onValueChange={(next) => switchPersonaTab(next as 'IDENTITY.md' | 'SOUL.md')}
+                    options={PERSONA_TABS.map(({ value, label }) => ({ value, label }))}
+                    onValueChange={(next) => switchPersonaTab(next as PersonaFileName)}
                   />
                 )}
                 {isDirty && (

@@ -7,11 +7,24 @@ import { createGoalService, goalToolSpecs } from 'whale-girl-bot/plugins/goal'
 import { createLocalDshWorkerRuntime } from 'whale-girl-bot/plugins/worker/local-runtime'
 import { convergedWorkerToolSpecs } from 'whale-girl-bot/plugins/worker/v2-tools'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
+import { loadPersonaText } from 'whale-girl-bot/plugins/persona-whale/agent'
 
-test('persona files have zero unconsumed YAML frontmatter', () => {
-  for (const name of ['IDENTITY.md', 'SOUL.md']) {
+test('persona files have zero unconsumed YAML frontmatter and assemble in IDENTITY -> WORLD -> VALUES -> SOUL order', () => {
+  for (const name of ['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md']) {
     const raw = readFileSync(join(process.cwd(), 'host', 'personas', name), 'utf8').trimStart()
+    assert.ok(raw.length > 0, `${name} must not be empty`)
     assert.equal(raw.startsWith('---'), false, `${name} must not start with YAML frontmatter`)
+  }
+  const emptyDir = mkdtempSync(join(tmpdir(), 'wg-ax-persona-'))
+  try {
+    const assembled = loadPersonaText({ personaDir: emptyDir })
+    const iIdx = assembled.indexOf('## IDENTITY')
+    const wIdx = assembled.indexOf('## WORLD')
+    const vIdx = assembled.indexOf('## VALUES')
+    const sIdx = assembled.indexOf('## SOUL')
+    assert.ok(iIdx >= 0 && wIdx > iIdx && vIdx > wIdx && sIdx > vIdx, 'static prompt must follow IDENTITY -> WORLD -> VALUES -> SOUL order')
+  } finally {
+    rmSync(emptyDir, { recursive: true, force: true })
   }
 })
 
