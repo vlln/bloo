@@ -3,7 +3,7 @@
 > 本体系严格分离四类内容：
 > 1. **功能与行为需求（`1-requirements/`）**：零技术、零视觉细节，描述产品应有的用户可见行为与边界；
 > 2. **界面与交互设计（`2-design/`）**：视觉语言、配色、卡片/抽屉/桌宠交互形态与提示三出口；
-> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 10 篇，一文一域、互不重叠）；
+> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 11 篇，一文一域、互不重叠）；
 > 4. **运维与验证手册（`4-operations/`）**：运行时地图、评测与压测操作手册。
 > 历史档案完整备份在 [docs.bak/](../docs.bak/)。
 
@@ -37,7 +37,7 @@
 | [全页面交互契约与状态流转](2-design/conversation-and-views.md) | 全局页面跳转图、5 大画面（启动引导/对话/右栏 L3/目标/设置）的区块显隐规则、控件契约表与边界态 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、气泡时序与主窗同步、透明穿透热区、文件拖入与右键快捷菜单 |
 
-## 3. 技术架构（`3-architecture/` · 10 篇正交技术架构，一文一域）
+## 3. 技术架构（`3-architecture/` · 11 篇正交技术架构，一文一域）
 
 | 文档 | 覆盖范围 |
 |---|---|
@@ -46,6 +46,7 @@
 | [Agent 身份与人设规格](3-architecture/persona.md) | 独立 `plugins/persona-whale`（`IDENTITY / WORLD / VALUES / SOUL` 四文件正交分层）、覆盖策略与 KV Cache 静态前缀注入 |
 | [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) | 单大脑 `HEAD` 懒换窗、三元执行模型（`Background Routines`）、纯粹 `user` 上下文注入与 `no_reply` |
 | [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、单出口路由、SSE 过滤、`ctx.approval` 与 `channel_*` 规格 |
+| [富交互卡片系统架构](3-architecture/rich-cards.md) | 统一 `CardRecord` 双轨架构（原生结构化卡 + 沙箱 HTML Widget）、`card_send / card_update`、5 态机双向回传与跨通道渐进降级 |
 | [目标与归属定时规格](3-architecture/goal-and-schedule.md) | 独立插件 `plugins/goal`：2 态 1 层嵌套状态机、本机路径解耦、`goal_*`（5 动作）+ `schedule_*`（4 动作） |
 | [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |

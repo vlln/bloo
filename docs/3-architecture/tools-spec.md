@@ -5,6 +5,7 @@
 > - **Agent 身份与人设（`plugins/persona`：`IDENTITY.md` + `SOUL.md`）**：[persona.md](persona.md)
 > - **HyperAgent 内部运行时（`HEAD`、`Background Routines`、`no_reply`）**：[hyperagent-runtime.md](hyperagent-runtime.md)
 > - **Gateway 与外部通道（`ChannelAdapter`、`channel_*`）**：[gateway-and-channels.md](gateway-and-channels.md)
+> - **富交互卡片系统（`CardRecord`、`card_send` / `card_update`、HTML Widget）**：[rich-cards.md](rich-cards.md)
 > - **目标与归属定时（`plugins/goal`：`goal_*` + `schedule_*`）**：[goal-and-schedule.md](goal-and-schedule.md)
 > - **个人记忆（`plugins/memory`：CQRS，0 专用工具）**：[memory.md](memory.md)
 > - **统一后台执行层（`plugins/worker`：`worker_*`）**：[worker.md](worker.md)
@@ -27,7 +28,7 @@
 | **2. 统一抽象执行层** | `Worker` | 唯一一套 `worker_*`（4 动作，禁用 `dsh-tool-subagent`） | 详规见 [worker.md](worker.md) |
 | **3. `whale-girl-bot` 独有插件** | 长期目标、定时与产物交付（`plugins/goal`） | `goal_*`（4 动作 + `goal_log` 给 Worker）+ `schedule_*`（4 动作）+ `artifact_deliver`（1 动作） | 详规见 [goal-and-schedule.md](goal-and-schedule.md) |
 | | 个人记忆（`plugins/memory`） | **对 `HyperAgent` 0 专用工具**（CQRS 读写分离） | 详规见 [memory.md](memory.md) |
-| | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) |
+| | 跨通道发送与轻动作（`plugins/gateway`） | `channel_*`（3 动作）+ `card_send` / `card_update`（2 动作，设计定稿待分期落地） | 详规见 [gateway-and-channels.md](gateway-and-channels.md) · [rich-cards.md](rich-cards.md) |
 | | 精炼只读历史追溯（`plugins/history-read`） | `history_read`（1 动作，独立无状态工具插件，供 `whale` 与 `whale-memory` 共享） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 | | 静默收口原语（`plugins/head`） | `no_reply`（1 动作，零参数） | 详规见 [hyperagent-runtime.md](hyperagent-runtime.md) |
 
