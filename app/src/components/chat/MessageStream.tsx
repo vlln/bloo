@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
-import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -711,16 +710,7 @@ export function MessageStream({
         className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-5 pb-36"
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
-          {messages.length === 0 ? (
-            <div className="py-28 flex flex-col items-center justify-center text-center select-none animate-fade-up gap-3.5">
-              <img
-                src={whaleLogoMarkUrl}
-                alt={personaName}
-                className="h-14 w-14 rounded-[14px] object-contain"
-              />
-              <p className="text-[14px] text-[var(--text-secondary)]">{words.emptyHint}</p>
-            </div>
-          ) : (
+          {messages.length === 0 ? null : (
             groups.map((group, groupIndex) => {
               // 跨自然日或间隔 ≥ 30 分钟插一条居中时间分隔（同天只给时刻）。
               const prevGroup = groups[groupIndex - 1]

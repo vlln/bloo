@@ -1,6 +1,6 @@
 import * as React from 'react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { BellOff, BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, PanelRight, Pencil, Save, Sparkles, X } from 'lucide-react'
+import { BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, PanelRight, Pencil, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -17,7 +17,6 @@ import { Button } from '@/components/ui/button'
 import { SectionPanel } from '@/components/ui/section-panel'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 
 export interface RecentArtifactItem {
@@ -30,8 +29,8 @@ export interface RecentArtifactItem {
 interface AgentInfoPanelProps {
   personaName: string
   connected: boolean
-  dnd: boolean
-  onToggleDnd: () => void
+  dnd?: boolean
+  onToggleDnd?: () => void
   onClose: () => void
   workers: GatewayStatusSnapshot['workers']
   recentFiles?: RecentArtifactItem[]
@@ -70,8 +69,6 @@ interface DocEditorState {
 export function AgentInfoPanel({
   personaName,
   connected,
-  dnd,
-  onToggleDnd,
   onClose,
   workers,
   recentFiles = [],
@@ -344,20 +341,6 @@ export function AgentInfoPanel({
               人设
             </Button>
           </div>
-
-          {/* 勿扰开关独立卡片（无多余分组名） */}
-          <SectionPanel>
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <BellOff className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-[var(--text-primary)]">勿扰模式</div>
-                  <div className="text-[12px] text-[var(--text-secondary)] truncate">暂停主动提醒与桌宠气泡</div>
-                </div>
-              </div>
-              <Switch checked={dnd} aria-label="勿扰模式" onCheckedChange={onToggleDnd} />
-            </div>
-          </SectionPanel>
 
           {/* 分组 2：正在执行（按需出现） */}
           {runningWorkers.length > 0 && (

@@ -28,10 +28,10 @@ export function PrimaryNav({
         title={`${label} (${shortcut})`}
         onClick={() => onSelect(view)}
         className={cn(
-          'relative flex h-10 w-10 items-center justify-center rounded-[12px] transition-all duration-[var(--duration-press)] cursor-pointer',
+          'relative flex h-10 w-10 items-center justify-center rounded-[12px] border transition-colors duration-150 focus:outline-none cursor-pointer',
           selected
-            ? 'glass-surface text-[var(--accent-primary)] shadow-[var(--shadow-control)]'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
+            ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-[var(--shadow-control)]'
+            : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
         )}
       >
         {icon}

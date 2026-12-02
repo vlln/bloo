@@ -45,24 +45,20 @@ test('PrimaryNav renders L1 Chat, Goals, Settings and unread corner badge when a
   assert.match(html, /bg-\[var\(--accent-primary\)\]/)
 })
 
-test('AgentInfoPanel hides running workers block when empty and renders Memory + DND', () => {
+test('AgentInfoPanel hides running workers block when empty and renders Memory without heavy DND card', () => {
   const emptyWorkers = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
     personaName: '鲸鱼娘',
     connected: true,
-    dnd: false,
-    onToggleDnd: () => {},
     onClose: () => {},
     workers: [],
   }))
-  assert.match(emptyWorkers, /勿扰模式/)
+  assert.doesNotMatch(emptyWorkers, /勿扰模式/)
   assert.match(emptyWorkers, /aria-label="记忆"/)
   assert.doesNotMatch(emptyWorkers, /正在执行/)
 
   const withWorker = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
     personaName: '鲸鱼娘',
     connected: true,
-    dnd: false,
-    onToggleDnd: () => {},
     onClose: () => {},
     workers: [{ id: 'w1', name: 'Local Runner', status: 'running', currentTask: 'Running tests' }],
   }))

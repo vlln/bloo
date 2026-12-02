@@ -905,6 +905,8 @@ export function App() {
             palette={palette}
             onSelectPalette={setPalette}
             onSetWorkKey={handleSetWorkKey}
+            dnd={dnd}
+            onToggleDnd={handleToggleDnd}
           />
         )}
       </div>

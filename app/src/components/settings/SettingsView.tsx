@@ -32,6 +32,8 @@ interface SettingsViewProps {
   palette: ThemePalette
   onSelectPalette: (palette: ThemePalette) => void
   onSetWorkKey: (key: string) => void
+  dnd?: boolean
+  onToggleDnd?: () => void
 }
 
 const CATEGORIES: Array<{ id: SettingsCategory; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -54,6 +56,8 @@ export function SettingsView({
   palette,
   onSelectPalette,
   onSetWorkKey,
+  dnd = false,
+  onToggleDnd,
 }: SettingsViewProps) {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
   const [gazeEnabled, setGazeEnabled] = React.useState(() => {
@@ -230,6 +234,15 @@ export function SettingsView({
                             <Button size="sm" variant="secondary" onClick={() => void togglePetWindow()}>
                               切换显示
                             </Button>
+                          }
+                        />
+                      )}
+                      {onToggleDnd && (
+                        <SettingsRow
+                          title="勿扰模式"
+                          subtitle="暂停主动提醒与桌宠气泡"
+                          control={
+                            <Switch checked={dnd} aria-label="勿扰模式" onCheckedChange={onToggleDnd} />
                           }
                         />
                       )}
