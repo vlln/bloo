@@ -264,7 +264,31 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   const assembledBefore = JSON.stringify(await scopedSp.assemble({ scope: scopeKey }))
   assert.match(assembledBefore, /WHALE-ID-99/)
   assert.match(assembledBefore, /WHALE-SOUL-88/)
-  assert.match(assembledBefore, /WHALE-MEM-77/)
+  assert.doesNotMatch(assembledBefore, /WHALE-MEM-77/, 'whale:memory must NOT be packed into runtime-context')
+
+  const runPreStep = async (sessionId, priorEvents = []) => {
+    const surfaceNodes = priorEvents.map((ev) => ev.seq)
+    const fakeAgent = {
+      id: sessionId,
+      session: {
+        id: sessionId,
+        surface: { nodes: surfaceNodes },
+        snapshotEvents: () => priorEvents,
+      },
+    }
+    const decision = await agentScope.waterfall(
+      'agent/pre-step',
+      { agent: fakeAgent, messages: [], signal: new AbortController().signal },
+      async () => ({ kind: 'enter', messages: [] }),
+    )
+    return decision?.messages || []
+  }
+
+  const initialInjected = await runPreStep('whale-head-1')
+  const memMsg = initialInjected.find((m) => m?.source?.kind === 'whale:memory')
+  assert.ok(memMsg, 'whale:memory must inject as an independent agent/pre-step user/message')
+  assert.match(memMsg.content[0].text, /^<system-reminder kind="whale:memory" mode="baseline"/)
+  assert.match(memMsg.content[0].text, /WHALE-MEM-77/)
 
   // 2. Real dsh-schedule contract + Goal.paths -> sandboxPolicy.registerWritableRoot(liveSession, absDir).
   let idx = 0
@@ -313,13 +337,21 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.ok(root.memoryCqrs.listNotes(7).length >= 1, 'memory:capture must write daily note file')
   const ledgerAfterCapture = root.routines.ledger(10)
   assert.ok(ledgerAfterCapture.some((r) => r.key === 'memory:capture' && r.output?.sessionId === captureSess.sessionId), 'routines.ledger() must record capture sessionId')
-  const assembledAfterCapture = JSON.stringify(await scopedSp.assemble({ scope: scopeKey }))
-  assert.match(assembledAfterCapture, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in assembled context')
-  assert.match(assembledAfterCapture, /\[Continuity \| ref: whale-head-1#seq:15/, 'rotated HEAD must receive Continuity handoff with prev ref & lastSeq')
-  assert.match(assembledAfterCapture, /以后汇报直接先给结论再展开/, 'Continuity handoff must include recent user turns from outgoing window')
-  assert.match(assembledAfterCapture, /web_search/, 'Continuity handoff must include concise tool call summary')
-  assert.doesNotMatch(assembledAfterCapture, /SECRET-REMINDER-NOISE/, 'Continuity handoff must filter out <system-reminder> injections')
-  assert.doesNotMatch(assembledAfterCapture, /INTERNAL-SYSTEM-NOISE/, 'Continuity handoff must filter out non-user system messages')
+  const afterCaptureInjected = await runPreStep('whale-head-2')
+  const memAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:memory')
+  const contAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:continuity')
+  const goalsAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:goals')
+  assert.ok(memAfterCapture, 'rotated HEAD must receive independent whale:memory injection')
+  assert.match(memAfterCapture.content[0].text, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in whale:memory injection')
+  assert.ok(contAfterCapture, 'rotated HEAD must receive independent whale:continuity injection')
+  assert.match(contAfterCapture.content[0].text, /<system-reminder kind="whale:continuity" mode="once" ref="whale-head-1#seq:15"/, 'rotated HEAD must receive Continuity handoff with prev ref & lastSeq')
+  assert.match(contAfterCapture.content[0].text, /以后汇报直接先给结论再展开/, 'Continuity handoff must include recent user turns from outgoing window')
+  assert.match(contAfterCapture.content[0].text, /web_search/, 'Continuity handoff must include concise tool call summary')
+  assert.doesNotMatch(contAfterCapture.content[0].text, /SECRET-REMINDER-NOISE/, 'Continuity handoff must filter out <system-reminder> injections')
+  assert.doesNotMatch(contAfterCapture.content[0].text, /INTERNAL-SYSTEM-NOISE/, 'Continuity handoff must filter out non-user system messages')
+  assert.ok(goalsAfterCapture, 'rotated HEAD must receive independent whale:goals injection')
+  assert.match(goalsAfterCapture.content[0].text, /<system-reminder kind="whale:goals" mode="snapshot">/)
+  assert.match(goalsAfterCapture.content[0].text, /Integration Goal/)
 
   // Verify HyperAgent history_read: default chain tail, ref#seq jump, and cross-window query.
   const headHistoryTool = scopedTools.get('history_read', scopeKey)

@@ -1090,9 +1090,10 @@ export function createGateway(options = {}) {
             at: interaction.at,
           },
         })
+        const surface = interaction.surfaceId || 'desktop:pet'
         const summary = kind === 'pet'
-          ? `[Event:body_interaction surface=pet kind=pet zone=${interaction.zone || 'head'} durationMs=${interaction.durationMs || 1500}]`
-          : `[Event:body_interaction surface=pet kind=poke zone=${interaction.zone || 'body'} count=${interaction.count || 3}]`
+          ? `<system-reminder kind="channel:event" channel="${surface}" event="pet" zone="${interaction.zone || 'head'}" durationMs="${interaction.durationMs || 1500}">\nThe user petted you on the ${interaction.zone || 'head'} (${interaction.durationMs || 1500}ms).\n</system-reminder>`
+          : `<system-reminder kind="channel:event" channel="${surface}" event="poke" zone="${interaction.zone || 'body'}" count="${interaction.count || 3}">\nThe user poked you on the ${interaction.zone || 'body'} (${interaction.count || 3}x).\n</system-reminder>`
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',
           triggerType: 'event',

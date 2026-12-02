@@ -608,16 +608,40 @@ export function createGoalService(options = {}) {
     /** Rebind all active goal-owned schedules to the rotated HEAD session. */
     async rebindSession(nextSessionId) {
       if (!schedule?.edit || !nextSessionId) return { rebound: 0 }
+      // Read upstream schedule catalog so we only rebind truly active schedules
+      // whose target does not already point at `nextSessionId` (avoids spurious
+      // `[SCHEDULE CHANGE]` notices for ended or already-bound schedules).
+      const liveById = new Map()
+      try {
+        const catalog = typeof schedule.catalog === 'function'
+          ? await schedule.catalog()
+          : typeof schedule.list === 'function'
+            ? await schedule.list()
+            : null
+        const items = Array.isArray(catalog) ? catalog : (catalog?.items || catalog?.tasks || catalog?.schedules || [])
+        for (const item of items) {
+          const id = item?.id || item?.record?.id
+          if (id) liveById.set(id, item)
+        }
+      } catch {
+        // Best-effort catalog read.
+      }
       let rebound = 0
       for (const g of goals.values()) {
         if (g.status !== 'active' || !Array.isArray(g.schedule_ids)) continue
         for (const sid of g.schedule_ids) {
+          const live = liveById.get(sid)
+          if (live) {
+            const status = live.status || (live.active === false ? 'paused' : 'active')
+            if (status === 'ended') continue
+            if (live.target?.kind === 'session' && live.target?.sessionId === nextSessionId) continue
+          }
           try {
             await schedule.edit({
               id: sid,
               action: 'update',
               patch: { target: { kind: 'session', sessionId: nextSessionId } },
-            })
+            }, nextSessionId)
             rebound += 1
           } catch {
             // Skip schedules that cannot be updated (e.g. already expired).

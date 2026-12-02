@@ -80,19 +80,37 @@
 
 ---
 
-## 3. KV Cache 友好的上下文分层与纯粹 `user` 消息
+## 3. KV Cache 友好的上下文分层与独立 `<system-reminder>` 注入协议
 
-为最大化前缀 KV Cache 命中率、降低延迟与成本，进入 `HEAD` 的内容严格按“静态 vs 动态”分层：
+为最大化前缀 KV Cache 命中率、降低延迟与成本，并确保 Trajectory 中各类上下文来源正交清晰，进入 `HEAD` 的内容严格按“静态前缀 / 独立上下文事件 / 纯粹用户消息”三层分离：
 
-- **静态前缀（System Prompt，跨轮 100% 稳定）**：仅包含四份正交静态文件（`IDENTITY.md` → `WORLD.md` → `VALUES.md` → `SOUL.md`，见 [persona.md](persona.md)）与静态工具定义。**严禁将动态变化的 `MEMORY.md`、活跃 `Goal` 列表、当前时间或通道状态拼接到 System Prompt 头部**（工具级使用细则下沉至各工具的 `description`，不在 System Prompt 中重复）。
-- **准静态上下文（`dsh` 标准上下文注入，开窗注入 + 变更追加）**：`MEMORY.md`（L1 Hot Cache）与活跃顶层 `Goal` 摘要（严格 1 行/条，最多 15 条）在开窗时注入，后续仅在内容发生变更时通过 `dsh` 标准注入机制追加更新块，不破坏前序 KV Cache。
-- **逐轮动态尾部（`dsh` 标准上下文注入 `whale:turn`）**：当前本轮来源通道（`channel`）、可选用户引用原文摘录（纯语义，**零消息 ID**）与各类事件，全部随当轮追加在尾部。
-- **`user` 消息与 `assistant` 正文保持 100% 纯粹**：`user` role 消息只包含用户原话文本与附件，**不拼接 `[from: ...]` / `[msg: ...]` 等机器前缀**，使 `dsh` session 原文天然就是干净的用户聊天记录；`assistant` 输出的自然语言正文原样投递，宿主**不对正文做任何正则规则匹配或标记剥离**，引用回复与轻动作一律走标准结构化工具（`channel_send` / `channel_action`）。
+- **静态前缀（`system/message`，跨轮 100% 稳定）**：
+  - 仅包含四份正交人设文件（`IDENTITY.md` → `WORLD.md` → `VALUES.md` → `SOUL.md`，见 [persona.md](persona.md)）及已启用工具各自的简短护栏；
+  - 关闭 DSH 无关噪声：禁用 `includeHarnessIdentity`、`harness-dev-context`（DSH 源码/Web GUI HMR 开发提示）与 `deliverable-file-references`（未装配的 `present` 工具提示）。
+  - **严禁将动态变化的 `MEMORY.md`、活跃 `Goal` 列表或通道状态拼接到 System Prompt 头部**。
+- **独立上下文注入事件（`agent/pre-step` 持久化 `user/message`，禁用 `ctx.systemPrompt.context()` 混装）**：
+  - 宿主不把业务上下文塞进 `ctx.systemPrompt.context()`（避免与 `working-directory` / `sandbox:policy` / `approval:policy` 混进同一条 `runtime-context` 快照并互相牵连重发）；
+  - 各插件在 `agent/pre-step` 各自注入带独立 `source.kind` 的持久化 `user/message`，并统一采用 `<system-reminder>` 封套（正文内字面 `</system-reminder>` 必须转义）：
+    ```xml
+    <system-reminder kind="whale:memory" mode="baseline|diff|snapshot|once">
+    ...
+    </system-reminder>
+    ```
+  - **更新策略按类型正交**：
+    - `whale:memory`（`plugins/memory/context`）：会话首次全量注入 `MEMORY.md`（`mode="baseline"`）；后续内容变更时计算 unified diff 并以 `mode="diff"` 增量注入（若 diff 体积超过全文 70% 或经 compaction 丢失基线则自动回退为新 `baseline`）；内容未变零注入。
+    - `whale:goals`（`plugins/goal/agent`）：活跃顶层 `Goal` 摘要（严格 1 行/条，最多 15 条），仅在摘要变化时注入轻量 `mode="snapshot"`。
+    - `whale:continuity`（`plugins/head/agent`）：HEAD 换窗交接摘录，仅在新会话首轮注入一次（`mode="once"`）。
+    - `whale:turn`（`plugins/head/agent`）：本轮来源通道等极简语义元信息，独立更新（`mode="snapshot"`），不牵连 `whale:memory` 重发。
+  - **Skill 与工作区指令边界**：`skill-filesystem` 设置 `includeDefaultRoots: false`，仅扫描随包 `bundledSkillDir` 与 `$DSH_HOME/skills`（不扫描本机全局 `~/.agents/skills`），且 `/whale/system-summary` 与模型侧共享同一真实技能清单；`agent-instructions` 保留默认全局 `~/.agents/AGENTS.md` 与工作区 `AGENTS.md`。
+- **`user` 消息与 `assistant` 正文保持 100% 纯粹**：
+  - `user` role 消息（`source.kind === 'user'`）只包含用户原话（含可选 Markdown `>` 引用块）与附件，**不拼接 `[from: ...]` / `[msg: ...]` 等机器前缀**；
+  - 通道非文本轻互动（如 `desktop:pet` 摸头/戳）经统一 Channel 抽象进入 `HEAD`，以 `source.kind = 'channel:event'` + `<system-reminder kind="channel:event" ...>` 注入，不再伪造用户发言或保留裸 `[Event:body_interaction ...]` 文本；
+  - `assistant` 输出的自然语言正文原样投递，宿主**不对正文做任何正则规则匹配或标记剥离**，引用回复与轻动作一律走标准结构化工具（`channel_send` / `channel_action`）。
 
 | 唤醒源归属 | 路径 | 注入内容 | 预期行为 |
 |---|---|---|---|
-| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`user`）**：纯粹用户原话 + 标准 context（来源通道、`capabilities`、时间、可选 `replyTo` 与附件）<br>2. **通道轻互动（`channel_event`）**：如 `pet` 摸头/戳、`feishu` 点赞，仅走标准 context 注入 | 正常回复，或调用 `no_reply()` 静默收口 |
-| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 经标准 context 注入唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
+| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`source.kind = 'user'`）**：纯粹用户原话 + 独立 `whale:turn` `<system-reminder>`<br>2. **通道轻互动（`source.kind = 'channel:event'`）**：如 `desktop:pet` 摸头/戳，统一 `<system-reminder kind="channel:event">` | 正常回复，或调用 `no_reply()` 静默收口 |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点（`rebindSession` 仅重绑 active 且目标变更的任务并传入 `actorSessionId`，不产生无意义 `[SCHEDULE CHANGE]`）<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
 
 ---
 

@@ -1527,7 +1527,21 @@ export function startLife(ctx, config) {
         return
       }
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'), doing: doingNow, usages: null, readBody: readJsonBody,
+        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'),
+        listLiveSkills: async () => {
+          const skillsSvc = typeof ctx.get === 'function' ? ctx.get('skills') : ctx.skills
+          if (!skillsSvc || typeof skillsSvc.snapshot !== 'function') return []
+          const targetSession = injectedHead?.currentSessionId || room
+          const headAgent = targetSession ? injectedAgents?.get?.(targetSession) : null
+          const cwd = resolveWorkspacePath(c)
+          const snap = await skillsSvc.snapshot({ cwd, scope: headAgent || undefined })
+          const list = Array.isArray(snap?.skills) ? snap.skills : []
+          return list
+            .filter((s) => s && s.disableModelInvocation !== true && s.name)
+            .map((s) => ({ id: s.name, name: s.name, description: String(s.description || '') }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        },
+        doing: doingNow, usages: null, readBody: readJsonBody,
         modelAuth: {
           deepseekAccount: injectedDeepseekAccount,
           credentials: injectedCredentials,
@@ -1657,7 +1671,8 @@ export function startLife(ctx, config) {
           }
           if (event?.type === 'user/message') {
             const raw = messageText(event)
-            const bodyMatch = String(raw || '').match(/\[Event:body_interaction\b[^\]]*kind=(pet|poke)[^\]]*\]/)
+            const bodyMatch = String(raw || '').match(/<system-reminder\b[^>]*\bkind="channel:event"[^>]*\bevent="(pet|poke)"/)
+              || String(raw || '').match(/\[Event:body_interaction\b[^\]]*kind=(pet|poke)[^\]]*\]/)
             if (bodyMatch) {
               const name = c.personaName || '鲸鱼娘'
               messages.push({
@@ -1850,9 +1865,13 @@ export function startLife(ctx, config) {
                 agent = injectedAgents?.get?.(targetSession)
               }
               if (agent && typeof agent.followup === 'function') {
+                const channelId = String(body?.channelId || 'desktop:pet')
+                const wrappedText = eventText.startsWith('<system-reminder')
+                  ? eventText
+                  : `<system-reminder kind="channel:event" channel="${channelId}">\n${eventText}\n</system-reminder>`
                 agent.followup(createUserMessage({
-                  content: [{ type: 'text', text: eventText }],
-                  source: { kind: 'body_interaction' },
+                  content: [{ type: 'text', text: wrappedText }],
+                  source: { kind: 'channel:event', channelId },
                 }))
               }
             } catch {
@@ -2099,9 +2118,13 @@ export function startLife(ctx, config) {
                 agent = injectedAgents?.get?.(targetSession)
               }
               if (agent && typeof agent.followup === 'function') {
+                const channelId = String(body?.channelId || 'desktop:pet')
+                const wrappedText = eventText.startsWith('<system-reminder')
+                  ? eventText
+                  : `<system-reminder kind="channel:event" channel="${channelId}">\n${eventText}\n</system-reminder>`
                 agent.followup(createUserMessage({
-                  content: [{ type: 'text', text: eventText }],
-                  source: { kind: 'body_interaction' },
+                  content: [{ type: 'text', text: wrappedText }],
+                  source: { kind: 'channel:event', channelId },
                 }))
               }
             } catch {

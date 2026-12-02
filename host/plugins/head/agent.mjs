@@ -1,11 +1,13 @@
 // Agent-scope plugin for `plugins/head`:
 // 1. Registers the zero-argument `no_reply()` silence primitive.
-// 2. Contributes `[Continuity]` rotate handoff context & `whale:turn` dynamic tail via `ctx.systemPrompt.context()`.
+// 2. Injects `whale:continuity` (once per rotated HEAD session) and `whale:turn`
+//    (per-turn channel metadata) as independent `agent/pre-step` `<system-reminder>` events.
+import { registerContextInjector } from '../../protocol/context-injection.mjs'
 import { formatTurnContext } from '../../protocol/quote-reply.mjs'
 import { createSilenceTracker, noReplyToolSpec } from './silence.mjs'
 
 export const name = 'whale-head-agent'
-export const inject = ['tools', 'head', 'systemPrompt']
+export const inject = ['tools', 'head']
 
 export function apply(ctx) {
   const tracker = ctx.head?.silenceTracker ?? createSilenceTracker()
@@ -15,39 +17,41 @@ export function apply(ctx) {
   const noReplyDispose = ctx.tools.register(noReplyToolSpec(tracker))
   if (typeof noReplyDispose === 'function') disposers.push(noReplyDispose)
 
-  const sp = ctx.systemPrompt
-  if (sp && typeof sp.context === 'function') {
-    const continuityCtxDispose = sp.context({
-      name: 'whale:continuity',
-      order: 405,
-      text: () => {
-        const snap = ctx.head?.snapshot?.()
-        const chain = snap?.chain
-        if (!Array.isArray(chain) || chain.length < 2) return ''
-        const prev = chain[1]
-        if (!prev?.sessionId) return ''
-        const prevAt = prev.createdAt ? `（${String(prev.createdAt).slice(0, 16).replace('T', ' ')}）` : ''
-        const handoff = snap?.handoff
-        if (handoff && handoff.prevSessionId === prev.sessionId && handoff.text) {
-          const seqSuffix = Number.isSafeInteger(handoff.lastSeq) && handoff.lastSeq > 0 ? `#seq:${handoff.lastSeq}` : ''
-          return [
-            `[Continuity | ref: ${prev.sessionId}${seqSuffix}${prevAt}]`,
+  const continuityDispose = registerContextInjector(ctx, {
+    kind: 'whale:continuity',
+    mode: 'once',
+    read: () => {
+      const snap = ctx.head?.snapshot?.()
+      const chain = snap?.chain
+      if (!Array.isArray(chain) || chain.length < 2) return ''
+      const prev = chain[1]
+      if (!prev?.sessionId) return ''
+      const prevAt = prev.createdAt ? String(prev.createdAt).slice(0, 16).replace('T', ' ') : ''
+      const handoff = snap?.handoff
+      if (handoff && handoff.prevSessionId === prev.sessionId && handoff.text) {
+        const seqSuffix = Number.isSafeInteger(handoff.lastSeq) && handoff.lastSeq > 0 ? `#seq:${handoff.lastSeq}` : ''
+        return {
+          attrs: { ref: `${prev.sessionId}${seqSuffix}`, ...(prevAt ? { at: prevAt } : {}) },
+          body: [
             '以下是紧邻此前的最近对话交接，你与用户正延续同一段日常相处；如需回忆更早的细节，直接调用 `history_read` 查阅：',
             handoff.text,
-          ].join('\n')
+          ].join('\n'),
         }
-        return `[Continuity | ref: ${prev.sessionId}${prevAt}]\n你与用户处于同一段连续的日常相处中；需要回忆不久前聊过的具体内容时，直接调用 \`history_read\` 查阅并自然接话。`
-      },
-    })
-    if (typeof continuityCtxDispose === 'function') disposers.push(continuityCtxDispose)
+      }
+      return {
+        attrs: { ref: prev.sessionId, ...(prevAt ? { at: prevAt } : {}) },
+        body: '你与用户处于同一段连续的日常相处中；需要回忆不久前聊过的具体内容时，直接调用 `history_read` 查阅并自然接话。',
+      }
+    },
+  })
+  if (typeof continuityDispose === 'function') disposers.push(continuityDispose)
 
-    const turnCtxDispose = sp.context({
-      name: 'whale:turn',
-      order: 900,
-      text: () => formatTurnContext(ctx.head?.getTurnContext?.()),
-    })
-    if (typeof turnCtxDispose === 'function') disposers.push(turnCtxDispose)
-  }
+  const turnDispose = registerContextInjector(ctx, {
+    kind: 'whale:turn',
+    mode: 'snapshot',
+    read: () => formatTurnContext(ctx.head?.getTurnContext?.()),
+  })
+  if (typeof turnDispose === 'function') disposers.push(turnDispose)
 
   const dispose = () => {
     for (const fn of disposers) fn()

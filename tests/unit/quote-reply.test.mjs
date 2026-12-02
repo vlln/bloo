@@ -38,7 +38,7 @@ test('findQuotedMessage resolves most-recent match, role filter, whitespace norm
 test('formatMarkdownQuote and formatTurnContext use standard Markdown quote with zero message IDs', () => {
   assert.equal(formatTurnContext(null), '')
   assert.equal(formatTurnContext({}), '')
-  assert.equal(formatTurnContext({ channel: 'desktop' }), '[Turn Context] channel=desktop')
+  assert.equal(formatTurnContext({ channel: 'desktop' }), 'Active inbound channel: desktop')
   assert.equal(
     formatMarkdownQuote('帮我看看\n部署脚本', '我引用了什么'),
     '> 帮我看看 部署脚本\n\n我引用了什么',

@@ -13,6 +13,17 @@
   config:
     default: whale
 
+# Strip DSH developer / Web-GUI HMR / unused `present` tool noise from HEAD system prompt.
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+
+- id: harness-dev-context
+  disabled: true
+
+- id: deliverable-file-references
+  disabled: true
+
 - insert:
     # 1. Host-scope infrastructure, orthogonal Cordis services & Worker drivers
     - id: whale-head
@@ -99,7 +110,9 @@
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
-              includeDefaultRoots: true
+              includeDefaultRoots: false
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.env.DSH_HOME || process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').homedir(), '.dsh'), 'skills')
               bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('whale-girl-bot/package.json')), 'skills')
 
           - id: tool-skill

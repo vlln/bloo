@@ -1,36 +1,39 @@
 // Agent-scope read-only context plugin for `plugins/memory`:
-// Contributes KV-cache-friendly `MEMORY.md` Hot Cache snapshot to HyperAgent via
-// `ctx.systemPrompt.context()`. Never registers any write tools (strict CQRS).
+// Injects `MEMORY.md` Hot Cache as an independent `whale:memory` `agent/pre-step`
+// event (`<system-reminder kind="whale:memory" mode="baseline|diff">`).
+// Never registers any write tools (strict CQRS).
+import { registerContextInjector } from '../../protocol/context-injection.mjs'
 
 export const name = 'whale-memory-context'
-export const inject = ['systemPrompt']
+export const inject = []
 
 export function apply(ctx) {
-  const disposers = []
-  const sp = ctx.systemPrompt
-  if (sp && typeof sp.context === 'function') {
-    let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
-    if (typeof ctx.inject === 'function') {
-      ctx.inject(['memoryCqrs'], (scoped) => {
-        memorySvc = scoped.memoryCqrs
-        return () => { memorySvc = null }
-      })
-    }
-    const disposeCtx = sp.context({
-      name: 'whale:memory',
-      order: 400,
-      text: () => {
-        if (!memorySvc?.readHotCache) return ''
-        const hot = memorySvc.readHotCache()
-        return `[Memory Hot Cache | root: ${hot.rootDir} (read-only via fs tools; use history_read(ref="<id>#seq:<n>") for #seq anchors in notes/)]\n${hot.content.trimEnd()}`
-      },
+  let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['memoryCqrs'], (scoped) => {
+      memorySvc = scoped.memoryCqrs
+      return () => { memorySvc = null }
     })
-    if (typeof disposeCtx === 'function') disposers.push(disposeCtx)
   }
 
-  const dispose = () => {
-    for (const fn of disposers) fn()
-  }
+  const dispose = registerContextInjector(ctx, {
+    kind: 'whale:memory',
+    mode: 'diff',
+    read: () => {
+      if (!memorySvc?.readHotCache) return null
+      const hot = memorySvc.readHotCache()
+      const content = String(hot?.content || '').trimEnd()
+      if (!content) return null
+      return {
+        attrs: { root: hot.rootDir || '' },
+        body: [
+          `Memory Hot Cache (read-only via fs tools; use history_read(ref="<id>#seq:<n>") for #seq anchors in notes/):`,
+          content,
+        ].join('\n'),
+      }
+    },
+  })
+
   if (typeof ctx.effect === 'function') {
     ctx.effect(() => dispose, 'whale-memory-context')
   }

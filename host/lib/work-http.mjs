@@ -30,15 +30,22 @@ function listInstalledSkills(extraDir) {
     let entries = []
     try { entries = readdirSync(base, { withFileTypes: true }) } catch { continue }
     for (const ent of entries) {
-      if (!ent.isDirectory()) continue
-      const skillFile = join(base, ent.name, 'SKILL.md')
-      if (!existsSync(skillFile)) continue
+      let skillFile = null
+      let fallbackId = ent.name
+      if (ent.isDirectory() || ent.isSymbolicLink()) {
+        const nested = join(base, ent.name, 'SKILL.md')
+        if (existsSync(nested)) skillFile = nested
+      } else if (ent.isFile() && ent.name.endsWith('.md')) {
+        skillFile = join(base, ent.name)
+        fallbackId = ent.name.slice(0, -3)
+      }
+      if (!skillFile) continue
       try {
         const raw = readFileSync(skillFile, 'utf8')
         const fm = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] || ''
-        const name = fm.match(/^name:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || ent.name
+        const name = fm.match(/^name:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || fallbackId
         const description = fm.match(/^description:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || ''
-        seen.set(name, { id: ent.name, name, description })
+        seen.set(name, { id: fallbackId, name, description })
       } catch {
         // Skip unreadable skill file.
       }
@@ -47,7 +54,7 @@ function listInstalledSkills(extraDir) {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, doing, usages, readBody, modelAuth }) {
+export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, listLiveSkills, doing, usages, readBody, modelAuth }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && ['GET', 'POST'].includes(req.method)
   const confirmations = url.pathname === '/whale/work/confirmations' && ['GET', 'POST'].includes(req.method)
@@ -456,7 +463,19 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             startedAt: w.started_at || w.startedAt || null,
           }))
         : []
-      const skills = listInstalledSkills(personaDir ? join(personaDir, 'skills') : null)
+      let skills = []
+      if (typeof listLiveSkills === 'function') {
+        try {
+          const live = await listLiveSkills()
+          if (Array.isArray(live) && live.length > 0) skills = live
+        } catch {
+          // Fall back to filesystem scan below.
+        }
+      }
+      if (skills.length === 0) {
+        const dshSkillsDir = personaDir ? join(dirname(personaDir), 'skills') : null
+        skills = listInstalledSkills(dshSkillsDir)
+      }
       return reply(200, { ok: true, routines: routineList, workers: workerList, skills })
     }
     if (memoryCqrsPath) {

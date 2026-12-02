@@ -70,7 +70,7 @@ export function formatMarkdownQuote(excerpt, text) {
 }
 
 /**
- * Format semantic per-turn dynamic context for `ctx.systemPrompt.context('whale:turn')`.
+ * Format semantic per-turn dynamic context for `whale:turn` `<system-reminder>`.
  * Never includes internal message IDs.
  *
  * @param {{ channel?: string } | null | undefined} turn
@@ -79,5 +79,5 @@ export function formatMarkdownQuote(excerpt, text) {
 export function formatTurnContext(turn) {
   if (!turn || typeof turn !== 'object') return ''
   const channel = typeof turn.channel === 'string' ? turn.channel.trim() : ''
-  return channel ? `[Turn Context] channel=${channel}` : ''
+  return channel ? `Active inbound channel: ${channel}` : ''
 }
