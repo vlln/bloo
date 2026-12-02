@@ -38,6 +38,7 @@ import {
   type ReplyRef,
 } from '@/lib/gateway'
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
+import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
 
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
@@ -60,25 +61,19 @@ function confirmationMessage(card: ConfirmationCard, id: string, at: string): Ch
   return { id, role: 'assistant', text: '', at, confirmation: { card, status: 'pending' } }
 }
 
-function readStoredColorMode(): ColorMode {
-  if (typeof window === 'undefined') return 'system'
-  const saved = window.localStorage.getItem('whale.theme')
-  if (saved === 'dark' || saved === 'light' || saved === 'system') return saved
-  return 'system'
-}
-
 export function App() {
   const isTauri = isTauriRuntime()
+  const initialPrefs = React.useMemo(() => readUiPrefs(), [])
   const [booted, setBooted] = React.useState(!isTauri)
-  const [colorMode, setColorMode] = React.useState<ColorMode>(readStoredColorMode)
+  const [colorMode, setColorMode] = React.useState<ColorMode>(initialPrefs.colorMode)
   const [palette, setPalette] = React.useState<ThemePalette>(() => readThemePalette())
 
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
-  const [inspectorOpen, setInspectorOpen] = React.useState(false)
-  const [inspectorWidth, setInspectorWidth] = React.useState(340)
+  const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
+  const [inspectorWidth, setInspectorWidth] = React.useState(initialPrefs.inspectorWidth)
   const [resizingInspector, setResizingInspector] = React.useState(false)
   const [narrowWindow, setNarrowWindow] = React.useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 860 : false,
@@ -136,7 +131,7 @@ export function App() {
       document.documentElement.classList.toggle('dark', dark)
     }
     apply()
-    window.localStorage.setItem('whale.theme', colorMode)
+    writeUiPrefs({ colorMode })
     if (colorMode !== 'system') return
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
     if (!mq) return
@@ -147,6 +142,10 @@ export function App() {
   React.useEffect(() => {
     applyThemePalette(palette)
   }, [palette])
+
+  React.useEffect(() => {
+    writeUiPrefs({ inspectorOpen, inspectorWidth })
+  }, [inspectorOpen, inspectorWidth])
 
   React.useEffect(() => {
     const onResize = () => setNarrowWindow(window.innerWidth < 860)

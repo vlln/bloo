@@ -1416,6 +1416,163 @@ fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+struct SavedWindowBounds {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct SavedPetState {
+    visible: bool,
+    x: Option<i32>,
+    y: Option<i32>,
+}
+
+impl Default for SavedPetState {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            x: None,
+            y: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+struct AppShellState {
+    main_window: Option<SavedWindowBounds>,
+    pet: Option<SavedPetState>,
+    dnd: Option<bool>,
+}
+
+struct ShellStateStore {
+    path: Option<PathBuf>,
+    state: Mutex<AppShellState>,
+    save_seq: std::sync::atomic::AtomicU64,
+}
+
+impl ShellStateStore {
+    fn load() -> Self {
+        let path = resolve_root().map(|r| r.join("app-state.json"));
+        let state = path
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|raw| serde_json::from_str::<AppShellState>(&raw).ok())
+            .unwrap_or_default();
+        Self {
+            path,
+            state: Mutex::new(state),
+            save_seq: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    fn snapshot(&self) -> AppShellState {
+        self.state.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    fn update_and_save<F: FnOnce(&mut AppShellState)>(&self, f: F, immediate: bool) {
+        let snap = {
+            let Ok(mut guard) = self.state.lock() else { return };
+            f(&mut guard);
+            guard.clone()
+        };
+        let Some(path) = self.path.clone() else { return };
+        let seq = self.save_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        if immediate {
+            write_shell_state_atomic(&path, &snap);
+            return;
+        }
+        // Debounce rapid Moved/Resized events (250ms) so dragging stays smooth.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            if let Some(store) = SHELL_STATE.get() {
+                if store.save_seq.load(Ordering::SeqCst) == seq {
+                    let latest = store.snapshot();
+                    write_shell_state_atomic(&path, &latest);
+                }
+            }
+        });
+    }
+}
+
+static SHELL_STATE: OnceLock<ShellStateStore> = OnceLock::new();
+
+fn shell_state() -> &'static ShellStateStore {
+    SHELL_STATE.get_or_init(ShellStateStore::load)
+}
+
+fn write_shell_state_atomic(path: &PathBuf, state: &AppShellState) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(state) {
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, format!("{json}\n")).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+}
+
+/// Check if a logical point (window center) lies inside any currently connected monitor.
+fn point_on_any_monitor(win: &tauri::WebviewWindow, x: i32, y: i32, w: i32, h: i32) -> bool {
+    let cx = x + (w / 2);
+    let cy = y + (h / 2);
+    let Ok(monitors) = win.available_monitors() else { return false };
+    for m in monitors {
+        let sf = m.scale_factor();
+        let pos = m.position().to_logical::<f64>(sf);
+        let size = m.size().to_logical::<f64>(sf);
+        let min_x = pos.x as i32;
+        let min_y = pos.y as i32;
+        let max_x = (pos.x + size.width) as i32;
+        let max_y = (pos.y + size.height) as i32;
+        if cx >= min_x && cx <= max_x && cy >= min_y && cy <= max_y {
+            return true;
+        }
+    }
+    false
+}
+
+/// Adaptive bottom-right default position for the pet window (never hugging the screen edge or Dock).
+fn compute_pet_default_position(win: &tauri::WebviewWindow) -> Option<(i32, i32)> {
+    let monitor = win.primary_monitor().ok().flatten().or_else(|| win.current_monitor().ok().flatten())?;
+    let sf = monitor.scale_factor();
+    let area = monitor.work_area();
+    let area_pos = area.position.to_logical::<f64>(sf);
+    let area_size = area.size.to_logical::<f64>(sf);
+    let win_size = win.outer_size().ok()?.to_logical::<f64>(sf);
+
+    let margin_right = (area_size.width * 0.035).clamp(32.0, 64.0);
+    let margin_bottom = (area_size.height * 0.055).clamp(48.0, 88.0);
+    let x = (area_pos.x + area_size.width - win_size.width - margin_right).max(area_pos.x + 16.0);
+    let y = (area_pos.y + area_size.height - win_size.height - margin_bottom).max(area_pos.y + 16.0);
+    Some((x.round() as i32, y.round() as i32))
+}
+
+fn set_pet_visibility_and_persist(win: &tauri::WebviewWindow, visible: bool) -> Result<(), String> {
+    if visible {
+        win.show().map_err(|e| e.to_string())?;
+    } else {
+        win.hide().map_err(|e| e.to_string())?;
+    }
+    shell_state().update_and_save(
+        |s| {
+            let pet = s.pet.get_or_insert_with(SavedPetState::default);
+            pet.visible = visible;
+        },
+        true,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+fn get_shell_state() -> AppShellState {
+    shell_state().snapshot()
+}
+
 #[tauri::command]
 fn toggle_pet_window(app: tauri::AppHandle, visible: Option<bool>) -> Result<bool, String> {
     if let Some(win) = app.get_webview_window("pet") {
@@ -1423,11 +1580,7 @@ fn toggle_pet_window(app: tauri::AppHandle, visible: Option<bool>) -> Result<boo
             Some(v) => v,
             None => !win.is_visible().unwrap_or(true),
         };
-        if next {
-            win.show().map_err(|e| e.to_string())?;
-        } else {
-            win.hide().map_err(|e| e.to_string())?;
-        }
+        set_pet_visibility_and_persist(&win, next)?;
         return Ok(next);
     }
     Ok(false)
@@ -1496,6 +1649,7 @@ fn set_tray_dnd(state: tauri::State<'_, TrayDndItem>, dnd: bool) -> Result<(), S
             item.set_text(label).map_err(|e| e.to_string())?;
         }
     }
+    shell_state().update_and_save(|s| { s.dnd = Some(dnd); }, true);
     Ok(())
 }
 
@@ -1536,21 +1690,48 @@ pub fn run() {
             }
             "pet:hide" => {
                 if let Some(win) = app.get_webview_window("pet") {
-                    let _ = win.hide();
+                    let _ = set_pet_visibility_and_persist(&win, false);
                 }
             }
             _ => {}
         })
         .setup(|app| {
-            // 桌宠常驻点击穿透：只有光标进入前端上报的可交互区域才恢复事件。
-            // 区域为空（前端尚未上报）时整窗穿透，等 pet_hit_regions 第一次更新。
+            let saved = shell_state().snapshot();
+            // 恢复主窗口尺寸与位置（校验在已连接显示器内，防止外接屏拔除后窗口落到屏外）。
+            if let Some(main_win) = app.get_webview_window("main") {
+                if let Some(bounds) = saved.main_window.as_ref() {
+                    if bounds.width >= 480 && bounds.height >= 420 {
+                        let _ = main_win.set_size(tauri::LogicalSize::new(bounds.width as f64, bounds.height as f64));
+                    }
+                    if point_on_any_monitor(&main_win, bounds.x, bounds.y, bounds.width as i32, bounds.height as i32) {
+                        let _ = main_win.set_position(tauri::LogicalPosition::new(bounds.x as f64, bounds.y as f64));
+                    }
+                }
+            }
+            // 桌宠常驻点击穿透 + 恢复上次显隐与坐标（无保存记录或越界时落在主屏右下角安全留边距位置）。
             if let Some(win) = app.get_webview_window("pet") {
                 let _ = win.set_ignore_cursor_events(true);
+                let win_size = win.outer_size().ok().map(|s| {
+                    let sf = win.scale_factor().unwrap_or(1.0);
+                    let l = s.to_logical::<f64>(sf);
+                    (l.width as i32, l.height as i32)
+                }).unwrap_or((360, 420));
+                let saved_pos = saved.pet.as_ref().and_then(|p| match (p.x, p.y) {
+                    (Some(x), Some(y)) if point_on_any_monitor(&win, x, y, win_size.0, win_size.1) => Some((x, y)),
+                    _ => None,
+                });
+                if let Some((x, y)) = saved_pos.or_else(|| compute_pet_default_position(&win)) {
+                    let _ = win.set_position(tauri::LogicalPosition::new(x as f64, y as f64));
+                }
+                if saved.pet.as_ref().map(|p| !p.visible).unwrap_or(false) {
+                    let _ = win.hide();
+                }
             }
             start_global_cursor(&app.handle(), pet_state());
             let show_main = MenuItem::with_id(app, "show_main", "打开主窗口", true, None::<&str>)?;
             let toggle_pet = MenuItem::with_id(app, "toggle_pet", "显示 / 隐藏桌宠", true, None::<&str>)?;
-            let toggle_dnd = MenuItem::with_id(app, "toggle_dnd", "开启勿扰", true, None::<&str>)?;
+            let initial_dnd_label = if saved.dnd.unwrap_or(false) { "退出勿扰" } else { "开启勿扰" };
+            let toggle_dnd = MenuItem::with_id(app, "toggle_dnd", initial_dnd_label, true, None::<&str>)?;
             if let Ok(mut guard) = app.state::<TrayDndItem>().0.lock() {
                 *guard = Some(toggle_dnd.clone());
             }
@@ -1577,11 +1758,8 @@ pub fn run() {
                     }
                     "toggle_pet" => {
                         if let Some(win) = app.get_webview_window("pet") {
-                            if win.is_visible().unwrap_or(true) {
-                                let _ = win.hide();
-                            } else {
-                                let _ = win.show();
-                            }
+                            let next = !win.is_visible().unwrap_or(true);
+                            let _ = set_pet_visibility_and_persist(&win, next);
                         }
                     }
                     "toggle_dnd" => {
@@ -1609,19 +1787,59 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                        if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
+                            let sf = window.scale_factor().unwrap_or(1.0);
+                            let lp = pos.to_logical::<f64>(sf);
+                            let ls = size.to_logical::<f64>(sf);
+                            if ls.width >= 480.0 && ls.height >= 420.0 {
+                                shell_state().update_and_save(
+                                    |s| {
+                                        s.main_window = Some(SavedWindowBounds {
+                                            x: lp.x.round() as i32,
+                                            y: lp.y.round() as i32,
+                                            width: ls.width.round() as u32,
+                                            height: ls.height.round() as u32,
+                                        });
+                                    },
+                                    false,
+                                );
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             } else if window.label() == "pet" {
-                if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                    let list: Vec<String> = paths
-                        .iter()
-                        .map(|p| p.to_string_lossy().to_string())
-                        .collect();
-                    if !list.is_empty() {
-                        let _ = window.emit("pet://file-drop", list);
+                match event {
+                    WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                        let list: Vec<String> = paths
+                            .iter()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .collect();
+                        if !list.is_empty() {
+                            let _ = window.emit("pet://file-drop", list);
+                        }
                     }
+                    WindowEvent::Moved(_) => {
+                        if let Ok(pos) = window.outer_position() {
+                            let sf = window.scale_factor().unwrap_or(1.0);
+                            let lp = pos.to_logical::<f64>(sf);
+                            shell_state().update_and_save(
+                                |s| {
+                                    let pet = s.pet.get_or_insert_with(SavedPetState::default);
+                                    pet.x = Some(lp.x.round() as i32);
+                                    pet.y = Some(lp.y.round() as i32);
+                                },
+                                false,
+                            );
+                        }
+                    }
+                    _ => {}
                 }
             }
         })
@@ -1632,6 +1850,7 @@ pub fn run() {
             open_path,
             start_dragging,
             focus_main_window,
+            get_shell_state,
             toggle_pet_window,
             pet_hit_regions,
             pet_cursor_source,

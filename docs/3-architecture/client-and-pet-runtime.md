@@ -63,6 +63,9 @@
   - 通过 `scrub_env` 清洗 `WHALE_*` / `WGB_*` 环境变量泄漏。
 - **窗口、托盘与外链生命周期**：
   - `main` 窗口拦截 `CloseRequested` 改为 `hide()` 驻留后台；macOS `RunEvent::Reopen`（点击 Dock 图标）无视 `has_visible_windows`（因 `pet` 常驻可见），直接调用 `focus_main_window` 恢复并聚焦主窗。
+  - **两层统一持久化（防重启失忆）**：
+    1. **壳层状态（`<WHALE_ROOT>/app-state.json`，Tauri Rust 独占防抖原子读写）**：持久化主窗尺寸与位置（`mainWindow: { x, y, width, height }`）、桌宠显隐与位置（`pet: { visible, x, y }`）及全局勿扰态（`dnd`）。恢复坐标时校验目标点是否在当前任一已连接显示器可见范围内；越界或首次启动时，桌宠默认落在主屏右下角并保留屏幕比例安全边距（不贴边、不压 Dock，适配不同分辨率）。
+    2. **前端 UI 偏好（`app/src/lib/ui-prefs.ts`）**：统一收拢 `colorMode`、`palette`、`inspectorOpen`、`inspectorWidth` 与 `petGaze`，避免散落零碎键名。
   - Dock 图标由 `app/src-tauri/icons/` 提供全套多尺寸 PNG 与 `icon.icns`；托盘图标独立加载 `icons/trayTemplate.png`（22×22 / 44×44@2x）并开启 `icon_as_template(true)`，菜单项与前端勿扰态通过事件同步。
   - 拖拽区域使用 `data-tauri-drag-region="deep"` 确保子元素区域可拖拽，同时不吞掉可点击控件事件。
   - 外部链接与本地产物统一经 Tauri `open_path`（`openPathWithSystem` / `openExternalTarget`）交由系统默认程序打开。
