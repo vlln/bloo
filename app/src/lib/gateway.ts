@@ -1028,6 +1028,7 @@ export interface ModelAuthSnapshot {
     configured: boolean
     preview?: string
     source?: string
+    baseUrl?: string
   }
   selection: {
     provider: string
@@ -1045,7 +1046,7 @@ export async function updateModelAuth(
     | { action: 'sign_in' }
     | { action: 'cancel_sign_in'; attemptId: string }
     | { action: 'sign_out' }
-    | { action: 'set_api_key'; apiKey: string; model?: string }
+    | { action: 'set_api_key'; apiKey?: string; baseUrl?: string; model?: string }
     | { action: 'clear_api_key' }
     | { action: 'select_model'; provider: string; model: string },
 ): Promise<ModelAuthSnapshot> {

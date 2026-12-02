@@ -428,19 +428,27 @@ export function App() {
   React.useEffect(() => {
     if (!booted || !connected) return
     const controller = new AbortController()
-    void fetchModelAuth(controller.signal)
-      .then((snap) => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const probe = async (attempt: number) => {
+      try {
+        const snap = await fetchModelAuth(controller.signal)
         if (controller.signal.aborted) return
         setModelAuth(snap)
         if (!snap.ready && !autoPromptedAuthRef.current) {
           autoPromptedAuthRef.current = true
           setModelAuthOpen(true)
         }
-      })
-      .catch(() => {
-        // Best-effort model auth probe.
-      })
-    return () => controller.abort()
+      } catch {
+        if (!controller.signal.aborted && attempt < 2) {
+          retryTimer = setTimeout(() => void probe(attempt + 1), 1500)
+        }
+      }
+    }
+    void probe(0)
+    return () => {
+      controller.abort()
+      if (retryTimer) clearTimeout(retryTimer)
+    }
   }, [booted, connected, statusRefreshTick])
 
   // Sync delivered artifacts from host for right-rail & inline preview lookup.

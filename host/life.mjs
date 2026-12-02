@@ -1338,6 +1338,7 @@ export function startLife(ctx, config) {
   let injectedCredentials = null
   let injectedAgentDefaultModel = null
   let injectedLlm = null
+  let injectedConfigEditor = null
   const watchPromises = (tasks) => tasks?.nextPromiseWakeAt && startPromiseWakes({
     tasks,
     canWake: async (now) => {
@@ -1436,6 +1437,10 @@ export function startLife(ctx, config) {
       injectedLlm = scoped.llm
       return () => { injectedLlm = null }
     })
+    ctx.inject(['configEditor'], (scoped) => {
+      injectedConfigEditor = scoped.configEditor
+      return () => { injectedConfigEditor = null }
+    })
   } else {
     injectedWorkers = ctx?.workers ?? null
     injectedTasks = ctx?.tasks ?? null
@@ -1498,6 +1503,7 @@ export function startLife(ctx, config) {
           credentials: injectedCredentials,
           agentDefaultModel: injectedAgentDefaultModel,
           llm: injectedLlm,
+          configEditor: injectedConfigEditor,
           callbackOrigin: () => {
             const host = req.headers.host
             if (host) return `http://${host}`

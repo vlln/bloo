@@ -10,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Select } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
 
 interface DeepSeekAuthModalProps {
   snapshot: ModelAuthSnapshot | null
@@ -34,18 +34,32 @@ export function DeepSeekAuthModal({
       : 'account'
   const [tab, setTab] = React.useState<AuthTab>(initialTab)
   const [apiKeyInput, setApiKeyInput] = React.useState('')
+  const [baseUrlInput, setBaseUrlInput] = React.useState(snapshot?.apiKey.baseUrl || '')
   const [selectedModel, setSelectedModel] = React.useState(snapshot?.selection.model || 'deepseek-chat')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const openedAttemptIdRef = React.useRef<string | null>(null)
 
   React.useEffect(() => {
     if (snapshot?.selection.model) setSelectedModel(snapshot.selection.model)
   }, [snapshot?.selection.model])
 
+  React.useEffect(() => {
+    if (snapshot?.apiKey.baseUrl !== undefined) setBaseUrlInput(snapshot.apiKey.baseUrl || '')
+  }, [snapshot?.apiKey.baseUrl])
+
   const attempt = snapshot?.account.attempt
   const waitingBrowser = Boolean(
     attempt && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(attempt.phase),
   )
+
+  // Automatically open browser once per login attempt as soon as authorizeUrl becomes available.
+  React.useEffect(() => {
+    if (!attempt?.id || !attempt.authorizeUrl) return
+    if (openedAttemptIdRef.current === attempt.id) return
+    openedAttemptIdRef.current = attempt.id
+    void openExternalTarget(attempt.authorizeUrl)
+  }, [attempt?.id, attempt?.authorizeUrl])
 
   // Poll while waiting for browser OAuth completion.
   React.useEffect(() => {
@@ -78,13 +92,20 @@ export function DeepSeekAuthModal({
   }, [onClose])
 
   const modelOptions = React.useMemo(() => {
-    const list = snapshot?.models?.length
+    const base = snapshot?.models?.length
       ? snapshot.models
       : [
           { id: 'deepseek-chat', label: 'DeepSeek Chat', provider: 'deepseek-official' },
           { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner', provider: 'deepseek-official' },
         ]
-    return list.map((m) => ({ value: m.id, label: m.label || m.id }))
+    const seen = new Set<string>()
+    const out: Array<{ id: string; label: string }> = []
+    for (const m of base) {
+      if (seen.has(m.id)) continue
+      seen.add(m.id)
+      out.push({ id: m.id, label: m.label || m.id })
+    }
+    return out
   }, [snapshot?.models])
 
   const handleStartSignIn = async () => {
@@ -93,7 +114,8 @@ export function DeepSeekAuthModal({
     try {
       const next = await updateModelAuth({ action: 'sign_in' })
       onUpdated(next)
-      if (next.account.attempt?.authorizeUrl) {
+      if (next.account.attempt?.id && next.account.attempt?.authorizeUrl) {
+        openedAttemptIdRef.current = next.account.attempt.id
         void openExternalTarget(next.account.attempt.authorizeUrl)
       }
     } catch (err) {
@@ -131,14 +153,21 @@ export function DeepSeekAuthModal({
   const handleSaveApiKey = async (e: React.FormEvent) => {
     e.preventDefault()
     const key = apiKeyInput.trim()
-    if (!key) return
+    const baseUrl = baseUrlInput.trim()
+    const model = selectedModel.trim() || 'deepseek-chat'
+    if (!key && !hasApiKey) return
     setBusy(true)
     setError(null)
     try {
-      const next = await updateModelAuth({ action: 'set_api_key', apiKey: key, model: selectedModel })
+      const next = await updateModelAuth({
+        action: 'set_api_key',
+        ...(key ? { apiKey: key } : {}),
+        baseUrl,
+        model,
+      })
       onUpdated(next)
       setApiKeyInput('')
-      onToast?.('已保存 DeepSeek API Key')
+      onToast?.('已保存 DeepSeek 配置')
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存失败')
@@ -177,6 +206,35 @@ export function DeepSeekAuthModal({
   const signedIn = snapshot?.account.status === 'credential-stored'
   const hasApiKey = Boolean(snapshot?.apiKey.configured)
 
+  const modelPicker = (
+    <div className="space-y-1.5">
+      <span className="text-[12px] text-[var(--text-secondary)] block">默认模型</span>
+      <div className="grid grid-cols-2 gap-2">
+        {modelOptions.map((opt) => {
+          const active = selectedModel === opt.id
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => void handleModelChange(opt.id)}
+              className={cn(
+                'px-3 py-2 rounded-[9px] border text-left transition-all cursor-pointer',
+                active
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-medium'
+                  : 'bg-[var(--bg-surface-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
+              )}
+            >
+              <span className="block text-[12.5px] truncate">{opt.label}</span>
+              {opt.label !== opt.id && (
+                <span className="block text-[10.5px] font-mono opacity-70 truncate mt-0.5">{opt.id}</span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
   return (
     <div
       role="dialog"
@@ -187,7 +245,7 @@ export function DeepSeekAuthModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px] glass-elevated rounded-[16px] overflow-hidden"
+        className="w-full max-w-[460px] glass-elevated rounded-[16px]"
       >
         <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -266,15 +324,7 @@ export function DeepSeekAuthModal({
                 </Button>
               )}
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <span className="text-[12.5px] text-[var(--text-secondary)]">默认模型</span>
-                <Select
-                  aria-label="默认模型"
-                  value={selectedModel}
-                  options={modelOptions}
-                  onValueChange={(v) => void handleModelChange(v)}
-                />
-              </div>
+              {modelPicker}
             </div>
           ) : (
             <form onSubmit={(e) => void handleSaveApiKey(e)} className="space-y-3.5">
@@ -291,28 +341,33 @@ export function DeepSeekAuthModal({
 
               <div className="space-y-1.5">
                 <label className="text-[12px] text-[var(--text-secondary)] block">
+                  API Base URL（选填，留空使用官方地址）
+                </label>
+                <Input
+                  type="url"
+                  value={baseUrlInput}
+                  onChange={(e) => setBaseUrlInput(e.target.value)}
+                  placeholder="https://api.deepseek.com/anthropic"
+                  autoComplete="off"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[12px] text-[var(--text-secondary)] block">
                   DeepSeek API Key
                 </label>
                 <Input
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder={hasApiKey ? '输入新密钥以替换' : 'sk-...'}
+                  placeholder={hasApiKey ? '留空保持当前密钥，或输入新密钥替换' : 'sk-...'}
                   autoComplete="off"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[12.5px] text-[var(--text-secondary)]">默认模型</span>
-                <Select
-                  aria-label="默认模型"
-                  value={selectedModel}
-                  options={modelOptions}
-                  onValueChange={(v) => void handleModelChange(v)}
-                />
-              </div>
+              {modelPicker}
 
-              <Button type="submit" variant="primary" className="w-full" disabled={busy || !apiKeyInput.trim()}>
+              <Button type="submit" variant="primary" className="w-full" disabled={busy || (!apiKeyInput.trim() && !hasApiKey)}>
                 <KeyRound className="h-4 w-4" />
                 {busy ? '保存中…' : '保存并启用'}
               </Button>

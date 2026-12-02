@@ -123,11 +123,24 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       const creds = modelAuth?.credentials
       const defaultModel = modelAuth?.agentDefaultModel
       const llm = modelAuth?.llm
+      const configEditor = modelAuth?.configEditor
       const clientMeta = { version: '0.1.0', locale: 'zh-CN', timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60 }
       const FALLBACK_MODELS = [
         { id: 'deepseek-chat', label: 'DeepSeek Chat' },
         { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' },
       ]
+      const findDeepSeekApiEntry = () => {
+        if (!configEditor?.configuration) return null
+        try {
+          return configEditor.configuration().find((c) => {
+            const id = String(c?.entry?.id || '')
+            const pkg = String(c?.entry?.options?.name || c?.entry?.name || '')
+            return id === 'llm-deepseek-api-key' || pkg.includes('dsh-llm-deepseek-api-key')
+          }) || null
+        } catch {
+          return null
+        }
+      }
       const readModelAuthSnapshot = async () => {
         let account = { available: Boolean(dsAccount), status: 'signed-out', attempt: null }
         if (dsAccount?.getState) {
@@ -147,7 +160,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             // Keep default signed-out state if query fails.
           }
         }
-        let apiKey = { configured: false, preview: '', source: '' }
+        let apiKey = { configured: false, preview: '', source: '', baseUrl: '' }
         if (creds?.describe) {
           try {
             const info = await creds.describe('DEEPSEEK_API_KEY')
@@ -155,10 +168,16 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
               configured: Boolean(info?.configured),
               preview: info?.masked || info?.preview || '',
               source: info?.source || '',
+              baseUrl: '',
             }
           } catch {
             // Best-effort credential describe.
           }
+        }
+        const apiEntry = findDeepSeekApiEntry()
+        if (apiEntry) {
+          const rawBase = apiEntry.override?.baseURL ?? apiEntry.inherited?.baseURL ?? ''
+          if (typeof rawBase === 'string' && rawBase.trim()) apiKey.baseUrl = rawBase.trim()
         }
         let selection = { provider: account.status === 'credential-stored' ? 'deepseek-account' : 'deepseek-official', model: 'deepseek-chat' }
         if (defaultModel?.currentSelection) {
@@ -185,6 +204,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             // Fall back to standard DeepSeek models.
           }
         }
+        if (selection.model && !models.some((m) => m.id === selection.model)) {
+          models = [{ id: selection.model, label: selection.model, provider: activeProvider }, ...models]
+        }
         const ready = account.status === 'credential-stored' || apiKey.configured
         return { ok: true, ready, account, apiKey, selection, models }
       }
@@ -197,7 +219,13 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         if (!dsAccount?.startSignIn) return reply(503, { ok: false, error: '当前环境未启用 DeepSeek 账号登录' })
         const origin = typeof modelAuth?.callbackOrigin === 'function' ? modelAuth.callbackOrigin() : 'http://127.0.0.1:54380'
         await dsAccount.startSignIn(clientMeta, origin, 'desktop')
-        return reply(200, await readModelAuthSnapshot())
+        // Wait briefly for DSH to finish initializing and populate authorizeUrl so the desktop app can open the browser immediately.
+        let snap = await readModelAuthSnapshot()
+        for (let i = 0; i < 20 && snap.account.attempt?.phase === 'initializing' && !snap.account.attempt?.authorizeUrl; i += 1) {
+          await new Promise((r) => setTimeout(r, 150))
+          snap = await readModelAuthSnapshot()
+        }
+        return reply(200, snap)
       }
       if (action === 'cancel_sign_in') {
         if (dsAccount?.cancelSignIn && input?.attemptId) {
@@ -211,9 +239,33 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       }
       if (action === 'set_api_key') {
         const key = String(input?.apiKey || '').trim()
-        if (!key) return reply(400, { ok: false, error: '请输入有效的 API Key' })
-        if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
-        await creds.set('DEEPSEEK_API_KEY', key)
+        const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim() : undefined
+        if (baseUrl !== undefined && baseUrl !== '') {
+          try {
+            const parsed = new URL(baseUrl)
+            if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid')
+          } catch {
+            return reply(400, { ok: false, error: 'API Base URL 须为合法的 http:// 或 https:// 地址' })
+          }
+        }
+        if (key) {
+          if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
+          await creds.set('DEEPSEEK_API_KEY', key)
+        } else {
+          const curInfo = creds?.describe ? await creds.describe('DEEPSEEK_API_KEY').catch(() => null) : null
+          if (!curInfo?.configured) return reply(400, { ok: false, error: '请输入有效的 API Key' })
+        }
+        if (baseUrl !== undefined && configEditor?.edit) {
+          const apiEntry = findDeepSeekApiEntry()
+          if (apiEntry?.entry) {
+            await configEditor.edit(apiEntry.entry, (cur) => {
+              const next = { ...(cur || {}) }
+              if (baseUrl) next.baseURL = baseUrl
+              else delete next.baseURL
+              return next
+            }).catch(() => {})
+          }
+        }
         const model = String(input?.model || 'deepseek-chat').trim() || 'deepseek-chat'
         if (defaultModel?.saveSelection) {
           await defaultModel.saveSelection({ provider: 'deepseek-official', model }).catch(() => {})

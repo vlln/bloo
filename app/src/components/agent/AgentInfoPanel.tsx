@@ -53,13 +53,10 @@ function personaContentFor(snap: PersonaFilesSnapshot | null, tab: PersonaFileNa
   return entry ? (snap[entry.field] ?? '') : ''
 }
 
-type MemoryDocTab = 'hot' | 'topics' | 'notes'
-
 interface DocEditorState {
   mode: 'memory' | 'persona'
   path: string
   personaTab?: PersonaFileName
-  memoryTab?: MemoryDocTab
   title: string
   original: string
   draft: string
@@ -118,27 +115,10 @@ export function AgentInfoPanel({
     return () => controller.abort()
   }, [connected, refreshTick, reloadTick])
 
-  const openMemoryDoc = async (relPath: string, title: string, startEditing = false, tab: MemoryDocTab = 'hot') => {
-    if (!relPath) {
-      setEditor({
-        mode: 'memory',
-        path: '',
-        memoryTab: tab,
-        title,
-        original: '',
-        draft: '',
-        editing: false,
-        loading: false,
-        saving: false,
-        error: null,
-        confirmDiscard: false,
-      })
-      return
-    }
+  const openMemoryDoc = async (relPath: string, title: string, startEditing = false) => {
     setEditor({
       mode: 'memory',
       path: relPath,
-      memoryTab: tab,
       title,
       original: '',
       draft: '',
@@ -158,21 +138,6 @@ export function AgentInfoPanel({
         ? { ...cur, loading: false, error: err instanceof Error ? err.message : '读取失败' }
         : cur))
     }
-  }
-
-  const switchMemoryTab = (nextTab: MemoryDocTab) => {
-    if (!editor || editor.mode !== 'memory' || editor.memoryTab === nextTab) return
-    if (nextTab === 'hot') {
-      void openMemoryDoc('MEMORY.md', '记忆 · MEMORY.md', false, 'hot')
-      return
-    }
-    if (nextTab === 'topics') {
-      const first = (memory?.topics ?? [])[0]
-      void openMemoryDoc(first ? `topics/${first.name}` : '', first ? `专题 · ${first.name}` : '专题 Wiki', false, 'topics')
-      return
-    }
-    const first = (memory?.notes ?? [])[0]
-    void openMemoryDoc(first ? `notes/${first.name}` : '', first ? `笔记 · ${first.name}` : '每日笔记', false, 'notes')
   }
 
   const openPersonaDoc = async (tab: PersonaFileName = 'IDENTITY.md') => {
@@ -418,25 +383,25 @@ export function AgentInfoPanel({
             </SectionPanel>
           )}
 
-          {/* 记忆（干净自然语言短句；专题 Wiki 与每日笔记统一收进文档浮层） */}
+          {/* 记忆（干净自然语言短句，Markdown 渲染；专题 Wiki 与每日笔记统一收进双栏记忆库浮层） */}
           <SectionPanel title="记忆">
             <button
               type="button"
-              onClick={() => void openMemoryDoc('MEMORY.md', '记忆 · MEMORY.md', false, 'hot')}
+              onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆', false)}
               className="w-full p-3.5 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer space-y-2"
             >
               {memoryItems.length > 0 ? (
                 <ul className="space-y-2">
                   {memoryItems.map((item, idx) => (
-                    <li key={idx} className="text-[12.5px] leading-relaxed text-[var(--text-body)]">
-                      {item}
+                    <li key={idx} className="text-[12.5px] leading-relaxed text-[var(--text-body)] [&_p]:m-0">
+                      <MarkdownText text={item} />
                     </li>
                   ))}
                 </ul>
               ) : hotPreview ? (
-                <p className="text-[12.5px] leading-relaxed text-[var(--text-body)] whitespace-pre-line">
-                  {hotPreview}
-                </p>
+                <div className="text-[12.5px] leading-relaxed text-[var(--text-body)] [&_p]:m-0">
+                  <MarkdownText text={hotPreview} />
+                </div>
               ) : (
                 <p className="text-[12px] text-[var(--text-muted)]">
                   对话中的重要偏好与资料会沉淀在这里
@@ -477,7 +442,7 @@ export function AgentInfoPanel({
         </div>
       </aside>
 
-      {/* 居中 680px 记忆 / 人设阅读与编辑浮层 */}
+      {/* 居中记忆库（左右双栏） / 人设（4 Tab）阅读与编辑浮层 */}
       {editor && (
         <div
           role="dialog"
@@ -488,15 +453,15 @@ export function AgentInfoPanel({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[680px] max-h-[78vh] glass-elevated rounded-[14px] flex flex-col overflow-hidden"
+            className={`w-full ${editor.mode === 'memory' ? 'max-w-[780px] h-[78vh]' : 'max-w-[680px] max-h-[78vh]'} glass-elevated rounded-[14px] flex flex-col overflow-hidden`}
           >
             <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 {editor.mode === 'persona'
                   ? <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-                  : <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />}
+                  : <BookOpen className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />}
                 <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
-                  {editor.mode === 'persona' ? '助手人设' : '记忆库'}
+                  {editor.mode === 'persona' ? '助手人设' : editor.title}
                 </span>
                 {editor.mode === 'persona' && editor.personaTab && (
                   <SegmentedControl
@@ -504,18 +469,6 @@ export function AgentInfoPanel({
                     value={editor.personaTab}
                     options={PERSONA_TABS.map(({ value, label }) => ({ value, label }))}
                     onValueChange={(next) => switchPersonaTab(next as PersonaFileName)}
-                  />
-                )}
-                {editor.mode === 'memory' && editor.memoryTab && (
-                  <SegmentedControl
-                    aria-label="记忆层级"
-                    value={editor.memoryTab}
-                    options={[
-                      { value: 'hot', label: '核心记忆' },
-                      { value: 'topics', label: '专题' },
-                      { value: 'notes', label: '笔记' },
-                    ]}
-                    onValueChange={(next) => switchMemoryTab(next as MemoryDocTab)}
                   />
                 )}
                 {isDirty && (
@@ -580,74 +533,104 @@ export function AgentInfoPanel({
               </div>
             )}
 
-            {editor.mode === 'memory' && editor.memoryTab === 'topics' && (memory?.topics ?? []).length > 0 && (
-              <div className="px-4 py-2 border-b border-[var(--border-hairline)] flex items-center gap-1.5 overflow-x-auto">
-                {(memory?.topics ?? []).map((topic) => {
-                  const target = `topics/${topic.name}`
-                  const active = editor.path === target
-                  return (
+            <div className="flex-1 min-h-0 flex">
+              {editor.mode === 'memory' && (
+                <nav
+                  aria-label="记忆库目录"
+                  className="w-[196px] shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/60 scroll-hover overflow-y-auto p-2.5 space-y-4"
+                >
+                  <div className="space-y-0.5">
                     <button
-                      key={topic.slug}
                       type="button"
-                      onClick={() => void openMemoryDoc(target, `专题 · ${topic.name}`, false, 'topics')}
-                      className={`px-2.5 py-1 rounded-[7px] text-[12px] shrink-0 transition-colors cursor-pointer ${
-                        active
+                      onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆')}
+                      className={`w-full px-2.5 py-2 rounded-[8px] flex items-center gap-2 text-left text-[12.5px] transition-colors cursor-pointer ${
+                        editor.path === 'MEMORY.md'
                           ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                          : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                       }`}
                     >
-                      {topic.name.replace(/\.md$/i, '')}
+                      <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">核心记忆</span>
                     </button>
-                  )
-                })}
-              </div>
-            )}
+                  </div>
 
-            {editor.mode === 'memory' && editor.memoryTab === 'notes' && (memory?.notes ?? []).length > 0 && (
-              <div className="px-4 py-2 border-b border-[var(--border-hairline)] flex items-center gap-1.5 overflow-x-auto">
-                {(memory?.notes ?? []).map((note) => {
-                  const target = `notes/${note.name}`
-                  const active = editor.path === target
-                  return (
-                    <button
-                      key={note.name}
-                      type="button"
-                      onClick={() => void openMemoryDoc(target, `笔记 · ${note.name}`, false, 'notes')}
-                      className={`px-2.5 py-1 rounded-[7px] font-mono text-[12px] shrink-0 transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-                      }`}
-                    >
-                      {note.name.replace(/\.md$/i, '')}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+                  {(memory?.topics ?? []).length > 0 && (
+                    <div className="space-y-1">
+                      <div className="px-2.5 text-[11px] font-medium text-[var(--text-muted)]">专题</div>
+                      <div className="space-y-0.5">
+                        {(memory?.topics ?? []).map((topic) => {
+                          const target = `topics/${topic.name}`
+                          const label = topic.name.replace(/\.md$/i, '')
+                          const active = editor.path === target
+                          return (
+                            <button
+                              key={topic.slug}
+                              type="button"
+                              onClick={() => void openMemoryDoc(target, label)}
+                              title={label}
+                              className={`w-full px-2.5 py-1.5 rounded-[8px] flex items-center gap-2 text-left text-[12.5px] transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
+                                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                              }`}
+                            >
+                              <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                              <span className="truncate">{label}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
 
-            <div className="scroll-hover flex-1 overflow-y-auto p-5">
-              {editor.loading ? (
-                <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在读取…</div>
-              ) : !editor.path && editor.mode === 'memory' ? (
-                <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">
-                  {editor.memoryTab === 'topics' ? '还没有沉淀出长期专题 Wiki' : '暂无每日事实笔记'}
-                </div>
-              ) : editor.editing ? (
-                <textarea
-                  value={editor.draft}
-                  onChange={(e) => setEditor((cur) => (cur ? { ...cur, draft: e.target.value, confirmDiscard: false } : cur))}
-                  rows={18}
-                  aria-label={editor.title}
-                  className="w-full min-h-[360px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/80 p-3 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
-                />
-              ) : editor.original.trim() ? (
-                <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
-                  <MarkdownText text={editor.original} />
-                </div>
-              ) : (
-                <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">内容为空</div>
+                  {(memory?.notes ?? []).length > 0 && (
+                    <div className="space-y-1">
+                      <div className="px-2.5 text-[11px] font-medium text-[var(--text-muted)]">每日笔记</div>
+                      <div className="space-y-0.5">
+                        {(memory?.notes ?? []).map((note) => {
+                          const target = `notes/${note.name}`
+                          const label = note.name.replace(/\.md$/i, '')
+                          const active = editor.path === target
+                          return (
+                            <button
+                              key={note.name}
+                              type="button"
+                              onClick={() => void openMemoryDoc(target, label)}
+                              className={`w-full px-2.5 py-1.5 rounded-[8px] flex items-center gap-2 text-left font-mono text-[12px] transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
+                                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                              }`}
+                            >
+                              <span className="truncate">{label}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </nav>
               )}
+
+              <div className="scroll-hover flex-1 min-w-0 overflow-y-auto p-5">
+                {editor.loading ? (
+                  <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在读取…</div>
+                ) : editor.editing ? (
+                  <textarea
+                    value={editor.draft}
+                    onChange={(e) => setEditor((cur) => (cur ? { ...cur, draft: e.target.value, confirmDiscard: false } : cur))}
+                    rows={18}
+                    aria-label={editor.title}
+                    className="w-full min-h-[360px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/80 p-3 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
+                  />
+                ) : editor.original.trim() ? (
+                  <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
+                    <MarkdownText text={editor.original} />
+                  </div>
+                ) : (
+                  <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">内容为空</div>
+                )}
+              </div>
             </div>
           </div>
         </div>
