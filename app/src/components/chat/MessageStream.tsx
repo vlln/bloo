@@ -1,10 +1,11 @@
 import * as React from 'react'
 import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, CornerUpRight, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
-import type { ConfirmationCard, OutboundBlock, ReplyRef } from '@/lib/gateway'
+import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { RichCard } from '@/components/chat/RichCard'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
@@ -32,6 +33,8 @@ export interface ChatMessage {
   workCard?: 'delivery' | 'question'
   /** Host confirmation rendered as an in-chat card instead of a text bubble. */
   confirmation?: ConfirmationState<ConfirmationCard>
+  /** Standalone rich interactive card (artifact, list, progress, decision/form). */
+  card?: RichCardRecord
   /** True while optimistic send is in-flight or failed. */
   sendState?: 'sending' | 'failed'
 }
@@ -77,9 +80,10 @@ function canMergeMessages(prev: ChatMessage, next: ChatMessage): boolean {
   if (!isSameCalendarDay(prev.at, next.at)) return false
   const gap = Math.abs(new Date(next.at).getTime() - new Date(prev.at).getTime())
   if (!Number.isFinite(gap) || gap > GROUP_GAP_MS) return false
-  // Explicit quote replies, interactive cards, or different tasks never merge.
+  // Explicit quote replies, interactive/rich cards, file blocks, or different tasks never merge.
   if (prev.replyTo || next.replyTo) return false
-  if (prev.workCard || next.workCard || prev.confirmation || next.confirmation) return false
+  if (prev.workCard || next.workCard || prev.confirmation || next.confirmation || prev.card || next.card) return false
+  if (prev.blocks?.some((b) => b.type === 'file') || next.blocks?.some((b) => b.type === 'file')) return false
   if ((prev.taskId || '') !== (next.taskId || '')) return false
   if (prev.role === 'assistant') {
     // Proactive pushes (scheduled/event wakes) stand on their own and never merge across turns.
@@ -153,6 +157,13 @@ interface MessageStreamProps {
   onConfirmationDecide?: (cardId: string, approve: boolean) => void
   onMentionClick?: (mention: MentionRef) => void
   onOpenFile?: (pathOrUrl: string) => void
+  onRichCardOpen?: (target: string, title?: string) => void
+  onRichCardSubmit?: (payload: {
+    card_id: string
+    action_id?: string
+    label?: string
+    values?: Record<string, unknown>
+  }) => Promise<{ ok: boolean; error?: string }>
   onQuoteMessage?: (msg: ChatMessage) => void
 }
 
@@ -173,6 +184,8 @@ export function MessageStream({
   onConfirmationDecide,
   onMentionClick,
   onOpenFile,
+  onRichCardOpen,
+  onRichCardSubmit,
   onQuoteMessage,
 }: MessageStreamProps) {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
@@ -598,6 +611,33 @@ export function MessageStream({
   }
 
   const assistantGroup = (group: MessageGroup) => {
+    if (group.messages.length === 1 && group.messages[0]?.card) {
+      const msg = group.messages[0]
+      return (
+        <div
+          id={`msg-${msg.id}`}
+          className="group relative flex flex-col items-start pr-[88px]"
+          onMouseEnter={() => setHoveredMsgId(msg.id)}
+          onMouseLeave={() => setHoveredMsgId(null)}
+        >
+          {msg.at && (
+            <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+              {formatTime(msg.at)}
+            </span>
+          )}
+          <RichCard
+            card={msg.card!}
+            disabled={!connected}
+            highlighted={highlightedCardId === msg.id}
+            onOpenTarget={(target, title) => {
+              if (onRichCardOpen) onRichCardOpen(target, title)
+              else onOpenFile?.(target)
+            }}
+            onSubmitAction={onRichCardSubmit}
+          />
+        </div>
+      )
+    }
     const merged = group.messages.length > 1
     const hasCard = group.messages.some((msg) => msg.workCard || msg.confirmation)
     const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[group.messages.length - 1]

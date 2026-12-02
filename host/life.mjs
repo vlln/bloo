@@ -24,6 +24,7 @@ import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
+import { buildArtifactCard, createCardStore } from './protocol/cards.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
 import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
@@ -323,8 +324,9 @@ export function startLife(ctx, config) {
   })()
 
   let lastInboundChannel = 'web'
+  const cardStore = createCardStore(join(dir, 'cards.jsonl'))
 
-  async function appendOutbox(text, session, source, id, replyTo, blocks) {
+  async function appendOutbox(text, session, source, id, replyTo, blocks, card) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
     const envelope = {
       id: id ?? `ut_${randomUUID()}`,
@@ -339,6 +341,7 @@ export function startLife(ctx, config) {
       refs: [],
       ...(replyTo ? { replyTo } : {}),
       ...(Array.isArray(blocks) && blocks.length ? { blocks } : {}),
+      ...(card ? { card } : {}),
     }
     try {
       await appendJournal(outboxPath, envelope)
@@ -357,14 +360,22 @@ export function startLife(ctx, config) {
       pathOrUrl: rec.path,
       ...(rec.summary ? { caption: rec.summary } : {}),
     }
+    const card = cardStore.upsert(buildArtifactCard({
+      artifactId: rec.artifact_id || randomUUID(),
+      title: rec.title || rec.name || 'artifact',
+      summary: rec.summary,
+      path: rec.path,
+      goalTitle: rec.goal_title,
+      channelId: normalizeChannelId(lastInboundChannel || 'desktop'),
+    }))
     const line = rec.summary ? `已交付「${block.name}」：${rec.summary}` : `已交付「${block.name}」`
-    void appendOutbox(line, injectedHead?.currentSessionId || room, rec.goal_title || '', `art_${rec.artifact_id || randomUUID()}`, undefined, [block])
+    void appendOutbox(line, injectedHead?.currentSessionId || room, rec.goal_title || '', card.card_id, undefined, [block], card)
     debugBus.push({
       source: 'host',
       domain: 'goal',
       event: 'artifact:delivered',
       summary: `${block.name} -> ${rec.path}`,
-      data: { artifactId: rec.artifact_id, goalId: rec.goal_id, path: rec.path },
+      data: { artifactId: rec.artifact_id, cardId: card.card_id, goalId: rec.goal_id, path: rec.path },
     })
   })
 
@@ -1692,16 +1703,46 @@ export function startLife(ctx, config) {
                 if (parsed?.artifact_id && parsed?.path) {
                   const title = String(parsed.title || parsed.name || 'artifact')
                   const summary = String(parsed.summary || '').trim()
+                  const cardId = `art_${String(parsed.artifact_id).replace(/^art_/, '')}`
+                  const card = cardStore.get(cardId) ?? buildArtifactCard({
+                    artifactId: parsed.artifact_id,
+                    title,
+                    summary,
+                    path: parsed.path,
+                    goalTitle: parsed.goal_title,
+                  })
                   messages.push({
-                    id: `art_${parsed.artifact_id}`,
+                    id: card.card_id,
                     role: 'her',
                     text: summary ? `已交付「${title}」：${summary}` : `已交付「${title}」`,
-                    at: new Date(Number(event?.time) || Date.now()).toISOString(),
+                    at: card.created_at || new Date(Number(event?.time) || Date.now()).toISOString(),
                     proactive: !turnHasUser,
                     turnId: `t-${turnIndex}`,
                     blocks: [{ type: 'file', name: title, pathOrUrl: parsed.path, ...(summary ? { caption: summary } : {}) }],
+                    card,
                     images: [],
                   })
+                }
+              } catch {
+                // Ignore non-JSON tool results.
+              }
+            } else if (rawStr.includes('"card_id"')) {
+              try {
+                const parsed = JSON.parse(rawStr)
+                if (parsed?.card_id && parsed?.delivered !== false) {
+                  const card = cardStore.get(String(parsed.card_id))
+                  if (card && !messages.some((m) => m.id === card.card_id)) {
+                    messages.push({
+                      id: card.card_id,
+                      role: 'her',
+                      text: card.summary || card.title,
+                      at: card.created_at || new Date(Number(event?.time) || Date.now()).toISOString(),
+                      proactive: !turnHasUser,
+                      turnId: `t-${turnIndex}`,
+                      card,
+                      images: [],
+                    })
+                  }
                 }
               } catch {
                 // Ignore non-JSON tool results.
@@ -1929,6 +1970,79 @@ export function startLife(ctx, config) {
         }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({ ok: true, approvalId, resolved: Boolean(entry) }))
+        return
+      }
+      if (url.pathname === '/whale/cards') {
+        if (req.method === 'GET') {
+          const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 200)))
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: true, cards: cardStore.list(limit) }))
+          return
+        }
+        if (req.method === 'POST') {
+          let body = {}
+          try { body = await readJsonBody(req, 512 * 1024) } catch { body = {} }
+          try {
+            if (body?.op === 'update' && body?.card_id) {
+              const updated = cardStore.update(String(body.card_id), body.patch ?? body)
+              if (!updated) {
+                res.writeHead(404, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+                res.end(JSON.stringify({ ok: false, error: `card_not_found: ${body.card_id}` }))
+                return
+              }
+              res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+              res.end(JSON.stringify({ ok: true, card: updated }))
+              return
+            }
+            const created = cardStore.upsert(body?.card ?? body)
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+            res.end(JSON.stringify({ ok: true, card: created }))
+            return
+          } catch (err) {
+            res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+            res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err) }))
+            return
+          }
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/whale/card-action') {
+        let body = {}
+        try { body = await readJsonBody(req, 128 * 1024) } catch { body = {} }
+        const cardId = String(body?.card_id ?? body?.cardId ?? '').trim()
+        if (!cardId) {
+          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify({ ok: false, error: 'missing card_id' }))
+          return
+        }
+        const resolved = cardStore.resolve(cardId, {
+          actionId: body?.action_id ?? body?.actionId,
+          label: body?.label,
+          values: body?.values,
+          summary: body?.summary,
+        })
+        if (!resolved.ok) {
+          res.writeHead(resolved.alreadySettled ? 409 : 404, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(JSON.stringify(resolved))
+          return
+        }
+        const card = resolved.card
+        const lines = [
+          `[Card Action] 用户在卡片「${card.title}」(card_id=${card.card_id}) 上完成了操作：${card.resolved_summary || '已提交'}`,
+        ]
+        if (body?.values && typeof body.values === 'object' && Object.keys(body.values).length > 0) {
+          lines.push(`提交数据：${JSON.stringify(body.values)}`)
+        }
+        const targetSession = injectedHead?.currentSessionId || room
+        void injectInternalEvent(targetSession, lines.join('\n'), 'card_action')
+        debugBus.push({
+          source: 'client',
+          domain: 'gateway',
+          event: 'card:action',
+          summary: `${card.title} -> ${card.resolved_summary || card.status}`,
+          data: { cardId: card.card_id, actionId: body?.action_id ?? body?.actionId, values: body?.values },
+        })
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, card }))
         return
       }
       if (req.method === 'POST' && url.pathname === '/whale/hyperagent/inbound') {

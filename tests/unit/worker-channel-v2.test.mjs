@@ -92,7 +92,7 @@ test('resolveTargetChannel enforces single-exit routing priority and channel_* t
     },
   }).map((t) => [t.name, t]))
 
-  assert.deepEqual(Object.keys(tools), ['channel_list', 'channel_send', 'channel_action'])
+  assert.deepEqual(Object.keys(tools), ['channel_list', 'channel_send', 'channel_action', 'card_send', 'card_update'])
   const sent = await tools.channel_send.execute({ channel_id: 'im:feishu', text: '早报已整理', reply_to: 'm_0', attachments: ['/tmp/a.png'] })
   assert.equal(sent.channel_id, 'feishu')
   assert.equal(calls[0].req.replyTo, 'm_0')

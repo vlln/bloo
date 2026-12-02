@@ -26,6 +26,7 @@ import {
   submitCardAction,
   submitConfirmation,
   submitGatewayApproval,
+  submitRichCardAction,
   syncTrayDnd,
   updateGatewayPresence,
   type ArtifactRecord,
@@ -36,6 +37,7 @@ import {
   type OutboundRecord,
   type PresenceState,
   type ReplyRef,
+  type RichCardRecord,
 } from '@/lib/gateway'
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
@@ -43,11 +45,13 @@ import { cn } from '@/lib/utils'
 
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
   const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
+  const card = record.card ?? record.envelope?.card
   return {
     id: record.id || `out-${record.seq}`,
     role: 'assistant',
     text: record.text || '',
     blocks,
+    card,
     taskId: record.taskId ?? record.envelope?.taskId,
     form: record.form,
     at: record.at,
@@ -282,7 +286,16 @@ export function App() {
             seenIdsRef.current.add(msgId)
             setAwaitingReply(false)
             const msg = outboundToChatMessage(record)
-            setMessages((prev) => [...prev, msg])
+            setMessages((prev) => {
+              const cardId = msg.card?.card_id
+              if (cardId) {
+                const existingIdx = prev.findIndex((m) => m.id === cardId || m.card?.card_id === cardId)
+                if (existingIdx >= 0) {
+                  return prev.map((m, idx) => (idx === existingIdx ? { ...m, card: msg.card, text: msg.text || m.text } : m))
+                }
+              }
+              return [...prev, msg]
+            })
             bumpDataSync()
             // Mark unread when user is in another L1 view or window is hidden/unfocused.
             const away = primaryViewRef.current !== 'chat' || document.hidden || !document.hasFocus()
@@ -290,6 +303,27 @@ export function App() {
               setFirstUnreadId((cur) => cur ?? msgId)
               setUnreadCount((n) => n + 1)
             }
+          },
+          onCardUpsert: (card: RichCardRecord) => {
+            if (!card?.card_id) return
+            seenIdsRef.current.add(card.card_id)
+            setMessages((prev) => {
+              const idx = prev.findIndex((m) => m.id === card.card_id || m.card?.card_id === card.card_id)
+              if (idx >= 0) {
+                return prev.map((m, i) => (i === idx ? { ...m, card, text: card.summary || m.text } : m))
+              }
+              return [
+                ...prev,
+                {
+                  id: card.card_id,
+                  role: 'assistant',
+                  text: card.summary || card.title,
+                  at: card.created_at || new Date().toISOString(),
+                  card,
+                },
+              ]
+            })
+            bumpDataSync()
           },
           onSurfaceFocus: (focus) => {
             if (focus.target === 'main') {
@@ -618,14 +652,68 @@ export function App() {
     })
   }
 
-  const handleOpenPath = (pathOrUrl: string) => {
+  const handleOpenPath = (pathOrUrl: string, titleHint?: string) => {
     const isTextDoc = /\.(md|markdown|mdx|txt|json|csv|ya?ml)$/i.test(pathOrUrl)
     const matched = artifacts.find((a) => a.path === pathOrUrl)
     if (isTextDoc && (matched || !/^https?:\/\//i.test(pathOrUrl))) {
-      setPreviewArtifact({ path: pathOrUrl, title: matched?.title })
+      setPreviewArtifact({ path: pathOrUrl, title: titleHint || matched?.title })
       return
     }
     handleOpenExternalPath(pathOrUrl)
+  }
+
+  const handleRichCardOpen = (target: string, titleHint?: string) => {
+    if (target.startsWith('app://')) {
+      const route = target.slice('app://'.length).replace(/^\/+/, '')
+      if (route === 'settings/model') {
+        setModelAuthOpen(true)
+        return
+      }
+      if (route === 'settings/feishu' || route === 'settings/channels') {
+        setSettingsCategory('channels')
+        setPrimaryView('settings')
+        return
+      }
+      if (route.startsWith('settings')) {
+        setPrimaryView('settings')
+        return
+      }
+      if (route.startsWith('goals/')) {
+        const goalId = route.slice('goals/'.length).trim()
+        if (goalId) setSelectedGoalId(goalId)
+        setPrimaryView('goals')
+        return
+      }
+      if (route === 'goals') {
+        setPrimaryView('goals')
+        return
+      }
+      if (route === 'chat') {
+        setPrimaryView('chat')
+        return
+      }
+    }
+    handleOpenPath(target, titleHint)
+  }
+
+  const handleRichCardSubmit = async (payload: {
+    card_id: string
+    action_id?: string
+    label?: string
+    values?: Record<string, unknown>
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const res = await submitRichCardAction(payload)
+    if (res.card) {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === res.card!.card_id || m.card?.card_id === res.card!.card_id ? { ...m, card: res.card } : m)),
+      )
+    }
+    if (res.ok) {
+      setAwaitingReply(true)
+      bumpDataSync()
+      return { ok: true }
+    }
+    return { ok: false, error: res.error || (res.alreadySettled ? '这张卡片已经处理过了' : '提交失败，请重试') }
   }
 
   const handleSetWorkKey = (key: string) => {
@@ -716,6 +804,8 @@ export function App() {
               onCardAction={handleCardAction}
               onConfirmationDecide={handleConfirmation}
               onOpenFile={handleOpenPath}
+              onRichCardOpen={handleRichCardOpen}
+              onRichCardSubmit={handleRichCardSubmit}
               onQuoteMessage={(msg) => {
                 setQuoteTarget(msg)
                 inputRef.current?.focus()

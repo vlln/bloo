@@ -240,6 +240,8 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   const toolNames = scopedTools.definitions(scopeKey).map((spec) => spec.name).sort()
   assert.deepEqual(toolNames, [
     'artifact_deliver',
+    'card_send',
+    'card_update',
     'channel_action',
     'channel_list',
     'channel_send',

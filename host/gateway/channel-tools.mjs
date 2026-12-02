@@ -118,5 +118,141 @@ export function channelToolSpecs(gateway) {
         })
       },
     },
+    {
+      name: 'card_send',
+      description: 'Send a standalone rich interactive card (summary/artifact, list/digest, decision/form inputs, or progress steps). Always provide title and summary for cross-channel fallback. Follow with no_reply() when the card already delivers your full response.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Card title.' },
+          summary: { type: 'string', description: '1-2 sentence plain-text summary (used for weak-channel fallback and history).' },
+          mode: { type: 'string', enum: ['structured', 'html'], description: 'Default "structured".' },
+          channel: { type: 'string', description: 'Optional target channel id; defaults to active source channel.' },
+          fields: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { label: { type: 'string' }, value: { type: 'string' } },
+              required: ['label', 'value'],
+            },
+          },
+          markdown: { type: 'string', description: 'Optional concise markdown body.' },
+          items: {
+            type: 'array',
+            description: 'Compact list items (e.g. daily digest, search hits).',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                subtitle: { type: 'string' },
+                url: { type: 'string' },
+                thumbnail: { type: 'string' },
+              },
+              required: ['title'],
+            },
+          },
+          steps: {
+            type: 'array',
+            description: 'Progress timeline steps.',
+            items: {
+              type: 'object',
+              properties: {
+                label: { type: 'string' },
+                state: { type: 'string', enum: ['done', 'running', 'pending', 'failed'] },
+                detail: { type: 'string' },
+              },
+              required: ['label', 'state'],
+            },
+          },
+          file: {
+            type: 'object',
+            properties: { path: { type: 'string' }, name: { type: 'string' }, mime: { type: 'string' } },
+            required: ['path'],
+          },
+          inputs: {
+            type: 'array',
+            description: 'Lightweight interactive form controls.',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                label: { type: 'string' },
+                kind: { type: 'string', enum: ['single_select', 'multi_select', 'text'] },
+                options: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: { value: { type: 'string' }, label: { type: 'string' } },
+                    required: ['value', 'label'],
+                  },
+                },
+                placeholder: { type: 'string' },
+              },
+              required: ['name', 'label', 'kind'],
+            },
+          },
+          actions: {
+            type: 'array',
+            description: '1-3 action buttons (kind: "open" for file/url/app:// nav, "submit" to return decision to agent).',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                label: { type: 'string' },
+                style: { type: 'string', enum: ['primary', 'secondary', 'danger'] },
+                kind: { type: 'string', enum: ['open', 'submit', 'approve'] },
+                target: { type: 'string' },
+                payload: { type: 'object' },
+              },
+              required: ['label'],
+            },
+          },
+        },
+        required: ['title', 'summary'],
+        additionalProperties: false,
+      },
+      output: DEFAULT_OUTPUT,
+      async execute(args) {
+        const channel = args.channel ? normalizeChannelId(args.channel) : undefined
+        return gateway.sendCard({ ...args, ...(channel ? { channel } : {}) })
+      },
+    },
+    {
+      name: 'card_update',
+      description: 'Update an existing rich card in-place by card_id (e.g. refresh progress steps, mark resolved, or cancel an unanswered prompt card).',
+      parameters: {
+        type: 'object',
+        properties: {
+          card_id: { type: 'string', description: 'Card ID returned by card_send.' },
+          status: { type: 'string', enum: ['active', 'pending', 'resolved', 'cancelled'] },
+          title: { type: 'string' },
+          summary: { type: 'string' },
+          markdown: { type: 'string' },
+          steps: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                label: { type: 'string' },
+                state: { type: 'string', enum: ['done', 'running', 'pending', 'failed'] },
+                detail: { type: 'string' },
+              },
+              required: ['label', 'state'],
+            },
+          },
+          items: { type: 'array', items: { type: 'object' } },
+          actions: { type: 'array', items: { type: 'object' } },
+          resolved_summary: { type: 'string' },
+        },
+        required: ['card_id'],
+        additionalProperties: false,
+      },
+      output: DEFAULT_OUTPUT,
+      async execute({ card_id, ...patch }) {
+        const id = String(card_id || '').trim()
+        if (!id) throw new Error('card_update requires a non-empty card_id')
+        return gateway.updateCard({ card_id: id, patch })
+      },
+    },
   ]
 }

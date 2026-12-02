@@ -281,6 +281,7 @@ export function createOutboundEnvelope(raw = {}) {
     form,
     urgency,
     blocks: normalizeOutboundBlocks(raw),
+    ...(raw?.card && typeof raw.card === 'object' ? { card: raw.card } : {}),
     ...(refs?.length ? { refs } : {}),
     ...(replyTo ? { replyTo } : {}),
     ...(raw?.degradedFrom ? { degradedFrom: String(raw.degradedFrom) } : {}),

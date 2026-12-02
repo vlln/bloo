@@ -54,6 +54,16 @@ function createGatewayFallbackAdapter(ctx, home) {
       const data = await callHttp('/gateway/action', req)
       return data ?? { ok: false, reason: 'gateway_unavailable' }
     },
+    async sendCard(req) {
+      if (typeof gw?.sendCard === 'function') return gw.sendCard(req)
+      const data = await callHttp('/gateway/cards/send', req)
+      return data ?? { delivered: false, error: 'Gateway unavailable' }
+    },
+    async updateCard(req) {
+      if (typeof gw?.updateCard === 'function') return gw.updateCard(req)
+      const data = await callHttp('/gateway/cards/update', req)
+      return data ?? { ok: false, error: 'Gateway unavailable' }
+    },
   }
 }
 

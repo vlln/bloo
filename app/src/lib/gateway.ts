@@ -245,6 +245,62 @@ export interface InboundRecord {
   replyTo?: ReplyRef
 }
 
+export interface RichCardAction {
+  id: string
+  label: string
+  style?: 'primary' | 'secondary' | 'danger'
+  kind: 'open' | 'submit' | 'approve'
+  target?: string
+  payload?: Record<string, unknown>
+}
+
+export interface RichCardItem {
+  title: string
+  subtitle?: string
+  url?: string
+  thumbnail?: string
+  action?: RichCardAction
+}
+
+export interface RichCardStep {
+  label: string
+  state: 'done' | 'running' | 'pending' | 'failed'
+  detail?: string
+}
+
+export interface RichCardInput {
+  name: string
+  label: string
+  kind: 'single_select' | 'multi_select' | 'text'
+  options?: Array<{ value: string; label: string }>
+  default?: string | string[]
+  placeholder?: string
+}
+
+export interface RichCardRecord {
+  card_id: string
+  mode: 'structured' | 'html'
+  title: string
+  summary: string
+  status: 'active' | 'pending' | 'resolved' | 'expired' | 'cancelled'
+  channel_id?: string
+  fields?: Array<{ label: string; value: string }>
+  markdown?: string
+  items?: RichCardItem[]
+  steps?: RichCardStep[]
+  file?: { path: string; name?: string; mime?: string }
+  inputs?: RichCardInput[]
+  actions?: RichCardAction[]
+  html?: string
+  html_path?: string
+  height?: number
+  state?: Record<string, unknown>
+  resolved_summary?: string
+  resolved_payload?: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
 export interface OutboundRecord {
   seq: number
   id: string
@@ -258,11 +314,13 @@ export interface OutboundRecord {
   replyTo?: ReplyRef
   proactive?: boolean
   turnId?: string
+  card?: RichCardRecord
   envelope?: {
     id?: string
     taskId?: string
     form?: string
     blocks?: OutboundBlock[]
+    card?: RichCardRecord
     refs?: string[]
   }
 }
@@ -696,6 +754,34 @@ export async function submitCardAction(payload: {
   return res.json()
 }
 
+export async function submitRichCardAction(payload: {
+  card_id: string
+  action_id?: string
+  label?: string
+  values?: Record<string, unknown>
+  summary?: string
+}): Promise<{ ok: boolean; card?: RichCardRecord; alreadySettled?: boolean; error?: string; reason?: string }> {
+  const res = await fetch(apiUrl('/gateway/card-action'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean
+    card?: RichCardRecord
+    alreadySettled?: boolean
+    error?: string
+    reason?: string
+  }
+  return {
+    ok: Boolean(res.ok && body.ok),
+    card: body.card,
+    alreadySettled: body.alreadySettled,
+    error: body.error || body.reason,
+    reason: body.reason,
+  }
+}
+
 export function connectGatewayStream(handlers: {
   afterSeq?: number
   /** SSE 报的身份；桌面端必须传自己的 channelId（如 'desktop:pet'），
@@ -706,6 +792,7 @@ export function connectGatewayStream(handlers: {
   onOutbound?: (record: OutboundRecord) => void
   onPresence?: (presence: PresenceState) => void
   onCardAction?: (action: CardActionEvent) => void
+  onCardUpsert?: (card: RichCardRecord) => void
   onBodyCue?: (cue: BodyCuePayload) => void
   onBodyInteraction?: (interaction: BodyInteractionEvent) => void
   onSurfaceFocus?: (focus: SurfaceFocusEvent) => void
@@ -756,6 +843,15 @@ export function connectGatewayStream(handlers: {
       handlers.onCardAction?.(JSON.parse((ev as MessageEvent).data))
     } catch {
       // Ignore malformed card_action frame.
+    }
+  })
+
+  es.addEventListener('card_upsert', (ev) => {
+    try {
+      const parsed = JSON.parse((ev as MessageEvent).data) as { card?: RichCardRecord }
+      if (parsed?.card?.card_id) handlers.onCardUpsert?.(parsed.card)
+    } catch {
+      // Ignore malformed card_upsert frame.
     }
   })
 
