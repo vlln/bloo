@@ -1522,6 +1522,7 @@ export function startLife(ctx, config) {
         // check material; none of those is him speaking. Injected context that
         // arrives alongside his line is not speech either.
         let turnHasUser = false
+        let turnIndex = 0
         // 她问出口、还没被回答的问题：桌面至少要知道"她在等你"。
         let pendingQuestion = null
         // Same rule as delivery: of a scheduled run the panel shows the final reply only.
@@ -1559,6 +1560,7 @@ export function startLife(ctx, config) {
         for (const event of events) {
           if (event?.type === 'turn/start') {
             turnHasUser = false
+            turnIndex += 1
             continue
           }
           if (event?.type === 'user/message') {
@@ -1608,6 +1610,7 @@ export function startLife(ctx, config) {
             text,
             at: new Date(Number(event?.time) || Date.now()).toISOString(),
             proactive: !turnHasUser,
+            turnId: `t-${turnIndex}`,
             images: messageImages(event),
           })
         }

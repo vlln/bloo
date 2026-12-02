@@ -45,6 +45,8 @@ function outboundToChatMessage(record: OutboundRecord): ChatMessage {
     form: record.form,
     at: record.at,
     replyTo: record.replyTo,
+    proactive: record.proactive,
+    turnId: record.turnId,
   }
 }
 
@@ -98,12 +100,19 @@ export function App() {
   const [toasts, setToasts] = React.useState<ToastItem[]>([])
   const [reconnectTick, setReconnectTick] = React.useState(0)
   const [statusRefreshTick, setStatusRefreshTick] = React.useState(0)
+  const [dataSyncTick, setDataSyncTick] = React.useState(0)
 
   const seenIdsRef = React.useRef<Set<string>>(new Set())
   const lastSeqRef = React.useRef<number>(0)
+  const lastFocusSyncRef = React.useRef<number>(0)
+  const routinesSigRef = React.useRef<string>('')
   const inputRef = React.useRef<HTMLDivElement | null>(null)
   const primaryViewRef = React.useRef<PrimaryView>(primaryView)
   primaryViewRef.current = primaryView
+
+  const bumpDataSync = React.useCallback(() => {
+    setDataSyncTick((n) => n + 1)
+  }, [])
 
   React.useEffect(() => {
     void syncTrayDnd(dnd)
@@ -222,6 +231,7 @@ export function App() {
             setPresence((prev) => {
               if ((prev.busy || prev.running) && !next.busy && !next.running) {
                 setAwaitingReply(false)
+                bumpDataSync()
               }
               return next
             })
@@ -263,6 +273,7 @@ export function App() {
             setAwaitingReply(false)
             const msg = outboundToChatMessage(record)
             setMessages((prev) => [...prev, msg])
+            bumpDataSync()
             // Mark unread when user is in another L1 view or window is hidden/unfocused.
             const away = primaryViewRef.current !== 'chat' || document.hidden || !document.hasFocus()
             if (away) {
@@ -317,7 +328,16 @@ export function App() {
     const poll = async () => {
       try {
         const snap = await fetchGatewayStatus(controller.signal)
-        if (!controller.signal.aborted) setGatewayStatus(snap)
+        if (!controller.signal.aborted) {
+          setGatewayStatus(snap)
+          const sig = (snap.routines ?? [])
+            .map((r) => `${r.name}:${r.lastRunAt ?? ''}:${r.running ? '1' : '0'}`)
+            .join('|')
+          if (routinesSigRef.current && sig !== routinesSigRef.current) {
+            bumpDataSync()
+          }
+          routinesSigRef.current = sig
+        }
       } catch {
         // Keep last known status snapshot.
       } finally {
@@ -329,7 +349,25 @@ export function App() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [booted, connected, statusRefreshTick])
+  }, [booted, connected, statusRefreshTick, bumpDataSync])
+
+  // Silent auto-sync when window regains focus (replaces manual refresh buttons).
+  React.useEffect(() => {
+    if (!booted || !connected) return
+    const syncOnFocus = () => {
+      if (document.hidden) return
+      const now = Date.now()
+      if (now - lastFocusSyncRef.current < 3000) return
+      lastFocusSyncRef.current = now
+      bumpDataSync()
+    }
+    window.addEventListener('focus', syncOnFocus)
+    document.addEventListener('visibilitychange', syncOnFocus)
+    return () => {
+      window.removeEventListener('focus', syncOnFocus)
+      document.removeEventListener('visibilitychange', syncOnFocus)
+    }
+  }, [booted, connected, bumpDataSync])
 
   // Global macOS Shortcuts (⌘1, ⌘2, ⌘,, ⌘., Esc)
   React.useEffect(() => {
@@ -648,7 +686,7 @@ export function App() {
                 workers={gatewayStatus?.workers ?? []}
                 recentFiles={recentFiles}
                 onOpenFile={handleOpenPath}
-                refreshTick={statusRefreshTick}
+                refreshTick={dataSyncTick}
                 onToast={pushToast}
               />
             </div>
@@ -670,7 +708,7 @@ export function App() {
                   onToggleDnd={handleToggleDnd}
                   onClose={() => setInspectorOpen(false)}
                   workers={gatewayStatus?.workers ?? []}
-                  refreshTick={statusRefreshTick}
+                  refreshTick={dataSyncTick}
                   onToast={pushToast}
                 />
               </div>
@@ -684,6 +722,7 @@ export function App() {
             selectedGoalId={selectedGoalId}
             onSelectGoal={setSelectedGoalId}
             onOpenPath={handleOpenPath}
+            refreshTick={dataSyncTick}
             onToast={pushToast}
           />
         )}

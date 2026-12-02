@@ -1,3 +1,5 @@
+import type { BodyCuePayload, BodyInteractionEvent, SurfaceFocusEvent } from './pet-gateway'
+
 export type CoreAgentState = 'idle' | 'working' | 'waiting_user' | 'dnd'
 
 export interface PresenceState {
@@ -254,6 +256,8 @@ export interface OutboundRecord {
   text: string
   at: string
   replyTo?: ReplyRef
+  proactive?: boolean
+  turnId?: string
   envelope?: {
     id?: string
     taskId?: string
@@ -283,7 +287,7 @@ export function isTauriRuntime(): boolean {
   return typeof tauri?.invoke === 'function'
 }
 
-function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+export function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
   const tauri = (window as unknown as {
     __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
   }).__TAURI_INTERNALS__
@@ -355,7 +359,7 @@ export function resolveGatewayBaseUrl(): string {
   return ''
 }
 
-function apiUrl(path: string): string {
+export function apiUrl(path: string): string {
   const base = resolveGatewayBaseUrl()
   return `${base}${path}`
 }
@@ -692,91 +696,6 @@ export async function submitCardAction(payload: {
   return res.json()
 }
 
-export type CueCategory = 'greet' | 'ack' | 'alert' | 'celebrate' | 'emotion'
-
-export interface BodyCapabilities {
-  coreStates: CoreAgentState[]
-  extendedActivities?: string[]
-  supportedMoods?: string[]
-  supportsWhisper?: boolean
-  supportedCues?: Array<{
-    name: string
-    category: CueCategory
-    channel?: string
-    description?: string
-  }>
-  supportedInteractions?: string[]
-  interactionZones?: string[]
-}
-
-export interface BodyCuePayload {
-  id?: string
-  cue: string
-  resolvedCue?: string | null
-  category: CueCategory
-  fallbackCue?: string
-  whisper?: string
-  taskId?: string
-  priority?: 'low' | 'normal' | 'high'
-  durationMs?: number
-  params?: Record<string, unknown>
-  at?: string
-}
-
-export interface BodyInteractionEvent {
-  kind: 'activate' | 'bubble_click' | 'file_drop' | 'utterance' | 'tap' | 'pet' | 'poke' | string
-  tier: 'reflex' | 'surface' | 'agent'
-  surfaceId?: string
-  zone?: 'head' | 'body' | 'bubble' | string
-  count?: number
-  durationMs?: number
-  payload?: {
-    files?: string[]
-    text?: string
-    taskId?: string
-    ext?: Record<string, unknown>
-  }
-}
-
-export interface SurfaceFocusEvent {
-  target: string
-  taskId?: string | null
-  source?: string
-}
-
-export async function registerBodySurface(
-  surfaceId: string,
-  capabilities: BodyCapabilities,
-): Promise<{ ok: boolean }> {
-  const res = await fetch(apiUrl('/gateway/body/register'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ surfaceId, capabilities }),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
-}
-
-export async function sendBodyCue(cue: BodyCuePayload): Promise<{ ok: boolean; cue: BodyCuePayload }> {
-  const res = await fetch(apiUrl('/gateway/body/cue'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(cue),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
-}
-
-export async function sendBodyInteraction(event: BodyInteractionEvent): Promise<{ ok: boolean; handled?: string }> {
-  const res = await fetch(apiUrl('/gateway/body/interaction'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(event),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
-}
-
 export function connectGatewayStream(handlers: {
   afterSeq?: number
   /** SSE 报的身份；桌面端必须传自己的 channelId（如 'desktop:pet'），
@@ -921,14 +840,6 @@ export async function openExternalTarget(pathOrUrl: string): Promise<'opened' | 
   return openPathWithSystem(pathOrUrl)
 }
 
-export async function startWindowDragging(): Promise<boolean> {
-  try {
-    await tauriInvoke('start_dragging')
-    return true
-  } catch {
-    return false
-  }
-}
 
 export async function focusMainWindow(): Promise<boolean> {
   try {
@@ -947,31 +858,8 @@ export async function togglePetWindow(visible?: boolean): Promise<boolean> {
   }
 }
 
-/** CSS 逻辑像素矩形，原点在窗口内容区左上角；与 Rust HitRect 对应。 */
-export interface PetHitRect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
 
-/** 上报当前可交互区域；空列表 = 整窗点击穿透。 */
-export async function updatePetHitRegions(regions: PetHitRect[]): Promise<void> {
-  try {
-    await tauriInvoke('pet_hit_regions', { regions })
-  } catch {
-    // 非 Tauri 环境（pet-studio 的浏览器调试页）静默跳过。
-  }
-}
 
-/** 在 pet 窗口当前光标处弹原生右键菜单；`dnd`/`gaze` 仅用于刷新菜单项文案。 */
-export async function openPetContextMenu(dnd: boolean, gaze: boolean): Promise<void> {
-  try {
-    await tauriInvoke('pet_context_menu', { dnd, gaze })
-  } catch {
-    // 非 Tauri 环境静默跳过。
-  }
-}
 
 export async function openPetStudio(): Promise<void> {
   try {

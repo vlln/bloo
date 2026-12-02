@@ -29,6 +29,7 @@ interface GoalsViewProps {
   selectedGoalId: string | null
   onSelectGoal: (id: string | null) => void
   onOpenPath: (pathOrUrl: string) => void
+  refreshTick?: number
   onToast?: (label: string) => void
 }
 
@@ -125,6 +126,7 @@ export function GoalsView({
   selectedGoalId,
   onSelectGoal,
   onOpenPath,
+  refreshTick = 0,
   onToast,
 }: GoalsViewProps) {
   const [goals, setGoals] = React.useState<GoalItem[]>([])
@@ -135,6 +137,7 @@ export function GoalsView({
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
+  const hasLoadedRef = React.useRef(false)
   const [collapsedParents, setCollapsedParents] = React.useState<Record<string, boolean>>({})
   const [showEarlier, setShowEarlier] = React.useState(false)
   const [detail, setDetail] = React.useState<GoalDetail | null>(null)
@@ -153,12 +156,13 @@ export function GoalsView({
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    setLoading(true)
+    if (!hasLoadedRef.current) setLoading(true)
     void Promise.all([
       fetchGoals('all', controller.signal).then((res) => {
         if (!controller.signal.aborted) {
           setGoals(res.goals ?? [])
           setError(null)
+          hasLoadedRef.current = true
         }
       }).catch((err) => {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '无法读取目标列表')
@@ -172,7 +176,7 @@ export function GoalsView({
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [connected, reloadTick])
+  }, [connected, reloadTick, refreshTick])
 
   const activeGoals = React.useMemo(() => goals.filter((g) => g.status === 'active'), [goals])
   const doneGoals = React.useMemo(
@@ -206,7 +210,10 @@ export function GoalsView({
       return
     }
     const controller = new AbortController()
-    setDetailLoading(true)
+    setDetail((cur) => {
+      if (!cur || cur.goal_id !== activeGoalId) setDetailLoading(true)
+      return cur
+    })
     void fetchGoalDetail(activeGoalId, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
@@ -221,7 +228,7 @@ export function GoalsView({
         if (!controller.signal.aborted) setDetailLoading(false)
       })
     return () => controller.abort()
-  }, [connected, activeGoalId, reloadTick, goals])
+  }, [connected, activeGoalId, reloadTick, refreshTick, goals])
 
   const handleToggleGoalStatus = async (goal: GoalItem) => {
     if (togglingStatus) return

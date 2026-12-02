@@ -14,6 +14,8 @@ let formatScheduleRrule
 let resolveGoalSelection
 let SettingsView
 let MessageStream
+let groupMessages
+let shouldShowTimeDivider
 let SetupScreen
 
 before(async () => {
@@ -23,7 +25,7 @@ before(async () => {
   ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
   ;({ GoalsView, formatScheduleRrule, resolveGoalSelection } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
-  ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
+  ;({ MessageStream, groupMessages, shouldShowTimeDivider } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
   ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
 })
 
@@ -241,4 +243,39 @@ test('resolveGoalSelection satisfies 4-cell data truth table with zero dead-end 
   // (>0 active, >0 done) -> keeps valid done selection when user explicitly picks it, falls back if deleted
   assert.deepEqual(resolveGoalSelection([active, done], [], { kind: 'goal', id: 'g_d' }), { kind: 'goal', id: 'g_d' })
   assert.deepEqual(resolveGoalSelection([active, done], [], { kind: 'goal', id: 'deleted' }), { kind: 'goal', id: 'g_a' })
+})
+
+test('groupMessages isolates cross-turn, proactive, quoted, and cross-day messages while merging same-turn replies within 5m', () => {
+  const sameTurn = groupMessages([
+    { id: 'a1', role: 'assistant', text: '第一句', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
+    { id: 'a2', role: 'assistant', text: '第二句', at: '2026-12-02T10:02:00Z', turnId: 't-1' },
+  ])
+  assert.equal(sameTurn.length, 1)
+  assert.equal(sameTurn[0].messages.length, 2)
+
+  // Different turns within 1 minute must never merge
+  const crossTurn = groupMessages([
+    { id: 'a1', role: 'assistant', text: '上海天气晴', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
+    { id: 'a2', role: 'assistant', text: '欸，在呢', at: '2026-12-02T10:01:00Z', turnId: 't-2' },
+  ])
+  assert.equal(crossTurn.length, 2)
+
+  // Proactive scheduled/event messages always stand alone
+  const proactive = groupMessages([
+    { id: 'a1', role: 'assistant', text: '早报推送', at: '2026-12-02T10:00:00Z', proactive: true },
+    { id: 'a2', role: 'assistant', text: '另一条提醒', at: '2026-12-02T10:01:00Z', proactive: true },
+  ])
+  assert.equal(proactive.length, 2)
+
+  // Quoted replies break merges
+  const quoted = groupMessages([
+    { id: 'a1', role: 'assistant', text: '普通回复', at: '2026-12-02T10:00:00Z' },
+    { id: 'a2', role: 'assistant', text: '引用回复', at: '2026-12-02T10:01:00Z', replyTo: { envelopeId: 'u1' } },
+  ])
+  assert.equal(quoted.length, 2)
+
+  // Time divider triggers on >= 30m gap or cross-day even if < 30m
+  assert.equal(shouldShowTimeDivider('2026-12-02T10:00:00', '2026-12-02T10:29:00'), false)
+  assert.equal(shouldShowTimeDivider('2026-12-02T10:00:00', '2026-12-02T10:30:00'), true)
+  assert.equal(shouldShowTimeDivider('2026-12-01T23:55:00', '2026-12-02T00:05:00'), true)
 })

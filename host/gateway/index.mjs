@@ -1440,6 +1440,7 @@ export function createGateway(options = {}) {
                             text: String(m.text || ''),
                             at: m.at || new Date().toISOString(),
                             proactive: Boolean(m.proactive),
+                            ...(m.turnId ? { turnId: String(m.turnId) } : {}),
                           }
                   ))
                   sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head' })

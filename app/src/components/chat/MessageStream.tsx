@@ -23,6 +23,10 @@ export interface ChatMessage {
   at: string
   /** The envelope this message answers, when the host recorded one. */
   replyTo?: ReplyRef
+  /** True when the assistant spoke proactively (scheduled / event wake, no user line in turn). */
+  proactive?: boolean
+  /** Host turn identifier used to prevent merging replies across distinct turns. */
+  turnId?: string
   pendingCard?: boolean
   resolvedLabel?: string
   workCard?: 'delivery' | 'question'
@@ -41,16 +45,52 @@ function artifactLink(pathOrUrl: string) {
   }
 }
 
-/** Consecutive messages from one role closer than this render as one cluster. */
+/** Consecutive same-turn messages from one role closer than this render as one cluster. */
 export const GROUP_GAP_MS = 5 * 60 * 1000
+/** Minimum gap to insert a centered timestamp divider between clusters (or any cross-day boundary). */
+export const TIME_DIVIDER_GAP_MS = 30 * 60 * 1000
 
-interface MessageGroup {
+export interface MessageGroup {
   role: 'user' | 'assistant' | 'system'
   messages: ChatMessage[]
 }
 
-/** Split the stream into same-role runs; system notices always stand alone and break merges. */
-function groupMessages(messages: ChatMessage[]): MessageGroup[] {
+function isSameCalendarDay(aIso?: string, bIso?: string): boolean {
+  if (!aIso || !bIso) return true
+  const a = new Date(aIso)
+  const b = new Date(bIso)
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return true
+  return a.toDateString() === b.toDateString()
+}
+
+export function shouldShowTimeDivider(prevIso: string | undefined, currIso: string): boolean {
+  if (!prevIso) return false
+  const prevMs = new Date(prevIso).getTime()
+  const currMs = new Date(currIso).getTime()
+  if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return false
+  if (!isSameCalendarDay(prevIso, currIso)) return true
+  return Math.abs(currMs - prevMs) >= TIME_DIVIDER_GAP_MS
+}
+
+function canMergeMessages(prev: ChatMessage, next: ChatMessage): boolean {
+  if (prev.role !== next.role || prev.role === 'system') return false
+  if (!isSameCalendarDay(prev.at, next.at)) return false
+  const gap = Math.abs(new Date(next.at).getTime() - new Date(prev.at).getTime())
+  if (!Number.isFinite(gap) || gap > GROUP_GAP_MS) return false
+  // Explicit quote replies, interactive cards, or different tasks never merge.
+  if (prev.replyTo || next.replyTo) return false
+  if (prev.workCard || next.workCard || prev.confirmation || next.confirmation) return false
+  if ((prev.taskId || '') !== (next.taskId || '')) return false
+  if (prev.role === 'assistant') {
+    // Proactive pushes (scheduled/event wakes) stand on their own and never merge across turns.
+    if (prev.proactive || next.proactive) return false
+    if (prev.turnId && next.turnId && prev.turnId !== next.turnId) return false
+  }
+  return true
+}
+
+/** Split the stream into same-role clusters; system notices, cross-turn/proactive replies, quotes and cards break merges. */
+export function groupMessages(messages: ChatMessage[]): MessageGroup[] {
   const groups: MessageGroup[] = []
   for (const msg of messages) {
     if (msg.role === 'system') {
@@ -59,8 +99,7 @@ function groupMessages(messages: ChatMessage[]): MessageGroup[] {
     }
     const prev = groups[groups.length - 1]
     const prevMsg = prev?.messages[prev.messages.length - 1]
-    const gap = prevMsg ? Math.abs(new Date(msg.at).getTime() - new Date(prevMsg.at).getTime()) : Infinity
-    if (prev && prev.role === msg.role && gap <= GROUP_GAP_MS) prev.messages.push(msg)
+    if (prev && prevMsg && canMergeMessages(prevMsg, msg)) prev.messages.push(msg)
     else groups.push({ role: msg.role, messages: [msg] })
   }
   return groups
@@ -630,12 +669,11 @@ export function MessageStream({
             </div>
           ) : (
             groups.map((group, groupIndex) => {
-              // 跨天或间隔 >30 分钟插一条居中时间分隔（同天只给时刻）。
+              // 跨自然日或间隔 ≥ 30 分钟插一条居中时间分隔（同天只给时刻）。
               const prevGroup = groups[groupIndex - 1]
               const prevAt = prevGroup?.messages[prevGroup.messages.length - 1]?.at
               const firstAt = group.messages[0].at
-              const gapMs = prevAt ? Math.abs(new Date(firstAt).getTime() - new Date(prevAt).getTime()) : 0
-              const divider = groupIndex > 0 && gapMs > 30 * 60 * 1000 ? formatGapDivider(prevAt, firstAt) : ''
+              const divider = groupIndex > 0 && shouldShowTimeDivider(prevAt, firstAt) ? formatGapDivider(prevAt, firstAt) : ''
               const hasUnreadAnchor = Boolean(firstUnreadId && group.messages.some((m) => m.id === firstUnreadId))
               return (
               <div
