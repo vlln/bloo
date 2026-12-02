@@ -341,9 +341,15 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   assert.equal(semanticSess.agentPreset, 'whale-memory')
   assert.ok(root.memoryCqrs.listTopics().some((topic) => topic.slug === 'style'), 'memory:semantic must write topics/style.md')
 
-  // Cascade cleanup on goal close.
+  // Reversible pause/resume on goal close/reopen (schedules are paused, never silently deleted; manually paused schedules stay paused).
+  await root.whaleGoals.scheduleEdit({ id: createdSch.id, action: 'update', active: true })
   await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'done' })
-  assert.equal(schedules.size, 0)
+  assert.equal(schedules.size, 1)
+  assert.equal([...schedules.values()][0].status, 'paused')
+  await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'active' })
+  assert.equal([...schedules.values()][0].status, 'active')
+  await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'done' })
+  assert.equal([...schedules.values()][0].status, 'paused')
 
   // 4. Built-in Worker full lifecycle via real dsh-tools: spawn -> send (normal + interrupt) -> turn/end -> stop.
   const completedEvents = []
