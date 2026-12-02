@@ -93,7 +93,7 @@ export function SettingsView({
                 aria-current={selected ? 'page' : undefined}
                 onClick={() => onSelectCategory(id)}
                 className={cn(
-                  'w-full flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] transition-colors cursor-pointer',
+                  'w-full flex items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-[13px] transition-colors duration-150 cursor-pointer focus:outline-none',
                   selected
                     ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',

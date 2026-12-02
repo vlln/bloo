@@ -287,7 +287,7 @@ export function GoalsView({
           type="button"
           onClick={() => selectGoal(g.goal_id)}
           className={cn(
-            'w-full flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
+            'w-full flex items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
             selected
               ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
@@ -373,7 +373,7 @@ export function GoalsView({
                 type="button"
                 onClick={selectSchedules}
                 className={cn(
-                  'w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors cursor-pointer',
+                  'w-full flex items-center justify-between gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
                   viewingSchedules
                     ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
