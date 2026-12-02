@@ -1,8 +1,8 @@
 import type { DoingNow } from '@/lib/gateway'
-import { usageLocale, type UsageLocale } from '@/components/settings/usage-list-text'
+import { detectLocale, type UiLocale } from '@/lib/locale'
 
-export type DoingLocale = UsageLocale
-export const doingLocale = usageLocale
+export type DoingLocale = UiLocale
+export const doingLocale = detectLocale
 
 /** What the dot and the line agree on: she is busy, she waits on him, she is free, or nobody knows. */
 export type DoingTone = 'busy' | 'waiting' | 'idle' | 'dnd' | 'offline'

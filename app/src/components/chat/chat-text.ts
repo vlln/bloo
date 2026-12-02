@@ -1,7 +1,7 @@
-import { usageLocale, type UsageLocale } from '@/components/settings/usage-list-text'
+import { detectLocale, type UiLocale } from '@/lib/locale'
 
-export type ChatLocale = UsageLocale
-export const chatLocale = usageLocale
+export type ChatLocale = UiLocale
+export const chatLocale = detectLocale
 
 export const chatMessages = {
   zh: {

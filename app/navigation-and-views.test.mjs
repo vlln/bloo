@@ -232,50 +232,65 @@ test('resolveGoalSelection satisfies 4-cell data truth table with zero dead-end 
   const done = { goal_id: 'g_d', slug: 'd', title: 'D', status: 'done', schedule_count: 0 }
   const sch = [{ id: 's1', goal_id: 'g_r', goal_title: 'R' }]
 
-  // (0 active, 0 done, 0 schedules) -> null (full empty state)
-  assert.equal(resolveGoalSelection([], [], null), null)
-  // (0 active, >0 done) -> selects first done goal; schedules <-> done goal freely reversible
-  assert.deepEqual(resolveGoalSelection([done], [], null), { kind: 'goal', id: 'g_d' })
-  assert.deepEqual(resolveGoalSelection([done], [], { kind: 'schedules' }), { kind: 'schedules' })
-  assert.deepEqual(resolveGoalSelection([done], [], { kind: 'goal', id: 'g_d' }), { kind: 'goal', id: 'g_d' })
-  // (>0 active, 0 done) -> prefers routine active goal over plain active goal
-  assert.deepEqual(resolveGoalSelection([active, routine], sch, null), { kind: 'goal', id: 'g_r' })
-  // (>0 active, >0 done) -> keeps valid done selection when user explicitly picks it, falls back if deleted
-  assert.deepEqual(resolveGoalSelection([active, done], [], { kind: 'goal', id: 'g_d' }), { kind: 'goal', id: 'g_d' })
-  assert.deepEqual(resolveGoalSelection([active, done], [], { kind: 'goal', id: 'deleted' }), { kind: 'goal', id: 'g_a' })
+  const cases = [
+    { name: '0 active, 0 done, 0 schedules -> null', goals: [], schedules: [], current: null, want: null },
+    { name: '0 active, >0 done -> first done goal', goals: [done], schedules: [], current: null, want: { kind: 'goal', id: 'g_d' } },
+    { name: '0 active, >0 done -> schedules reversible', goals: [done], schedules: [], current: { kind: 'schedules' }, want: { kind: 'schedules' } },
+    { name: '0 active, >0 done -> back to done goal', goals: [done], schedules: [], current: { kind: 'goal', id: 'g_d' }, want: { kind: 'goal', id: 'g_d' } },
+    { name: '>0 active, 0 done -> prefers routine active', goals: [active, routine], schedules: sch, current: null, want: { kind: 'goal', id: 'g_r' } },
+    { name: '>0 active, >0 done -> keeps explicit done selection', goals: [active, done], schedules: [], current: { kind: 'goal', id: 'g_d' }, want: { kind: 'goal', id: 'g_d' } },
+    { name: '>0 active, >0 done -> deleted selection falls back to active', goals: [active, done], schedules: [], current: { kind: 'goal', id: 'deleted' }, want: { kind: 'goal', id: 'g_a' } },
+  ]
+  for (const tc of cases) {
+    assert.deepEqual(resolveGoalSelection(tc.goals, tc.schedules, tc.current), tc.want, tc.name)
+  }
 })
 
-test('groupMessages isolates cross-turn, proactive, quoted, and cross-day messages while merging same-turn replies within 5m', () => {
-  const sameTurn = groupMessages([
-    { id: 'a1', role: 'assistant', text: '第一句', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
-    { id: 'a2', role: 'assistant', text: '第二句', at: '2026-12-02T10:02:00Z', turnId: 't-1' },
-  ])
-  assert.equal(sameTurn.length, 1)
-  assert.equal(sameTurn[0].messages.length, 2)
+test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () => {
+  const groupCases = [
+    {
+      name: 'same-turn replies within 5m merge',
+      msgs: [
+        { id: 'a1', role: 'assistant', text: '第一句', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
+        { id: 'a2', role: 'assistant', text: '第二句', at: '2026-12-02T10:02:00Z', turnId: 't-1' },
+      ],
+      wantGroups: 1,
+    },
+    {
+      name: 'different turns within 1m stay separate',
+      msgs: [
+        { id: 'a1', role: 'assistant', text: '上海天气晴', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
+        { id: 'a2', role: 'assistant', text: '欸，在呢', at: '2026-12-02T10:01:00Z', turnId: 't-2' },
+      ],
+      wantGroups: 2,
+    },
+    {
+      name: 'proactive scheduled/event pushes always stand alone',
+      msgs: [
+        { id: 'a1', role: 'assistant', text: '早报推送', at: '2026-12-02T10:00:00Z', proactive: true },
+        { id: 'a2', role: 'assistant', text: '另一条提醒', at: '2026-12-02T10:01:00Z', proactive: true },
+      ],
+      wantGroups: 2,
+    },
+    {
+      name: 'quoted replies break merges',
+      msgs: [
+        { id: 'a1', role: 'assistant', text: '普通回复', at: '2026-12-02T10:00:00Z' },
+        { id: 'a2', role: 'assistant', text: '引用回复', at: '2026-12-02T10:01:00Z', replyTo: { envelopeId: 'u1' } },
+      ],
+      wantGroups: 2,
+    },
+  ]
+  for (const tc of groupCases) {
+    assert.equal(groupMessages(tc.msgs).length, tc.wantGroups, tc.name)
+  }
 
-  // Different turns within 1 minute must never merge
-  const crossTurn = groupMessages([
-    { id: 'a1', role: 'assistant', text: '上海天气晴', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
-    { id: 'a2', role: 'assistant', text: '欸，在呢', at: '2026-12-02T10:01:00Z', turnId: 't-2' },
-  ])
-  assert.equal(crossTurn.length, 2)
-
-  // Proactive scheduled/event messages always stand alone
-  const proactive = groupMessages([
-    { id: 'a1', role: 'assistant', text: '早报推送', at: '2026-12-02T10:00:00Z', proactive: true },
-    { id: 'a2', role: 'assistant', text: '另一条提醒', at: '2026-12-02T10:01:00Z', proactive: true },
-  ])
-  assert.equal(proactive.length, 2)
-
-  // Quoted replies break merges
-  const quoted = groupMessages([
-    { id: 'a1', role: 'assistant', text: '普通回复', at: '2026-12-02T10:00:00Z' },
-    { id: 'a2', role: 'assistant', text: '引用回复', at: '2026-12-02T10:01:00Z', replyTo: { envelopeId: 'u1' } },
-  ])
-  assert.equal(quoted.length, 2)
-
-  // Time divider triggers on >= 30m gap or cross-day even if < 30m
-  assert.equal(shouldShowTimeDivider('2026-12-02T10:00:00', '2026-12-02T10:29:00'), false)
-  assert.equal(shouldShowTimeDivider('2026-12-02T10:00:00', '2026-12-02T10:30:00'), true)
-  assert.equal(shouldShowTimeDivider('2026-12-01T23:55:00', '2026-12-02T00:05:00'), true)
+  const dividerCases = [
+    { name: '29m same day -> false', prev: '2026-12-02T10:00:00', curr: '2026-12-02T10:29:00', want: false },
+    { name: '30m same day -> true', prev: '2026-12-02T10:00:00', curr: '2026-12-02T10:30:00', want: true },
+    { name: '10m cross day -> true', prev: '2026-12-01T23:55:00', curr: '2026-12-02T00:05:00', want: true },
+  ]
+  for (const tc of dividerCases) {
+    assert.equal(shouldShowTimeDivider(tc.prev, tc.curr), tc.want, tc.name)
+  }
 })
