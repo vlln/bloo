@@ -5,16 +5,39 @@
 
 ---
 
-## 0. 第一性原理：最小 Bot 与可组合的内禀倾向
+## 0. 第一性原理：最小 Bot、内禀倾向与 Session-as-Actor
 
 > **Bot = 对外唯一身份的 Sessionless 前台大脑（`HEAD`） + 异步执行层（`Worker`） + 一组由事件/定时驱动的后台单目标 Agent（以可组合的后台心流模拟类人“内禀倾向”）。**
 
+### 0.1 最小 Bot 与可组合的内禀倾向
+
 - **最小 Bot 五特性**：对外表现为 **Sessionless**（用户不感知底层上下文窗口与换窗），以 **Session Agent 为原子单位**堆叠实现 **长期记忆**、**主动性**、**可学习** 与 **异步执行（Worker / Tools）**。
 - **用后台单目标 Agent 模拟“内禀倾向”**：人类的好奇、矛盾厌恶、损失厌恶与复盘倾向是非任务驱动的；与其在单一对话里塞满互相干扰的内禀指令，不如保持前台唯一身份专注用户当下诉求，把各类内禀动力拆成事件或定时触发的独立后台 Agent：
-  - **慢潜意识（事后 / 定时异步）**：挂载于 `ctx.routines`——记忆整理（`memory:capture / semantic`）、以及后续演进的做梦联想、Skill 提炼、损失厌恶驱动的自我优化与主动心跳；
+  - **慢潜意识（事后 / 定时异步）**：挂载于 `ctx.routines`——记忆整理（`memory:capture / semantic`），以及后续演进的做梦联想、Skill 提炼、损失厌恶驱动的自我优化与主动心跳；
   - **快潜意识（同轮旁路 · 远期预留）**：与前台并行响应同一条用户消息、但持有独立审视目标（如矛盾探测、隐性风险与意图对齐）的伴随 Advisor，向 `HEAD` 递纸条而不直接面向用户。
-- **Session-as-Actor 统一调度原语（M3 底座演进目标）**：记忆整理、做梦/学习、`HEAD` 主动心跳、`Goal` 归属定时与伴随 Advisor 在底层收敛为同一原语 **`Trigger → Run in Session (ephemeral | pointer) → Deliver to (self/null | target)`**——既可新建一次性 `ephemeral` Session 并将产出按地址投递给目标 Agent（如 `head`、`routine:<next>`），也可直接复用已有持久指针（如 `head` 心跳与 `schedule`，产出留给 `self` 由其决定开口或 `no_reply()`），避免为不同后台能力重复造调度与投递引擎。
 - **反熵增标尺**：凡能做成一个“独立单目标后台 Agent + 纯文本文件”的能力，就不往运行时底座硬编码重型状态机。
+
+### 0.2 统一调度原语（Session-as-Actor）
+
+系统内不区分“Routine 引擎 / Heartbeat 引擎 / Schedule 投递引擎 / Advisor 通道”，底层统一收敛为单一原语 **`Trigger → Run in Session (ephemeral | pointer) → Deliver to (self/null | target)`**；前台 `HEAD` 只是其中唯一绑定了外部通道（桌面 / 桌宠 / 飞书）与四份静态人设文件的特殊 Session 指针：
+
+| 场景 | 触发源（`trigger`） | 运行载体（`session`） | 产出投递（`deliver`） |
+|---|---|---|---|
+| **记忆整理**（`memory:capture / semantic`） | 事件 / 每日定时 | `ephemeral`（新建一次性） | `null`（只写文件） |
+| **做梦 / 学 Skill / 元优化** | 夜间定时 / 失败事件 | `ephemeral`（新建一次性） | `head`（有实质提议才递前台） |
+| **`HEAD` 主动心跳**（`heartbeat`） | 周期定时 | **`head`**（复用当前前台指针） | `self`（留在自己，开口或 `no_reply()`） |
+| **`Goal` 归属定时**（`schedule_*`） | RRULE / 单次定时 | **`head`**（复用当前前台指针） | `self`（自己处理 / 委派 / 开口） |
+| **常驻伴随 Advisor**（远期） | `event:user/inbound` | `ephemeral` 或持久指针 | `head`（同轮递纸条） |
+| **Agent 流水线**（远期） | 上游产出事件 | `ephemeral` | `routine:<next>`（接力下一个后台 Agent） |
+
+### 0.3 当前 M2 现状 vs M3 底座演进落点
+
+- **M2 已有实现（刻意克制）**：`ctx.routines` 目前仅提供单飞并发队列与进程内存台账；`memory:capture / semantic` 自行封装 `runMemorySession`、绑定静态 YAML Preset `whale-memory` 与 `setInterval`；`deliver` 仅作占位字段。
+- **M3 升级落点（接入第 3 个后台 Agent 前执行）**：
+  1. **Session Runner 下沉**：`ctx.routines` 统一包办建 Session、等 `turn/end`、超时清理与落盘台账，插件不再复制 `runMemorySession` 样板；
+  2. **通用动态 Preset + 声明式加载**：提供通用后台工作 Preset（运行时注入目标 Prompt 与工具白名单），支持代码注册或 `<DSH_HOME>/routines/<key>.md` 动态新增；
+  3. **统一触发器与地址化 `deliver` 路由**：统一绑定 Cordis 事件与持久化定时，按目标地址（`null` / `self` / `head` / `routine:<key>` / `session:<id>`）投递产出；
+  4. **动态管理与可观测面**：提供 `list / toggle / trigger / ledger / readOutput`，前端按元数据动态渲染与启停，不再硬编码 `memory:*` 名称。
 
 ---
 
