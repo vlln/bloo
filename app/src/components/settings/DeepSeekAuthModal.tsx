@@ -26,7 +26,7 @@ type AuthTab = 'account' | 'apikey'
 const PROTOCOLS: Array<{ value: ModelApiProtocol; label: string; placeholder: string }> = [
   { value: 'anthropic-messages', label: 'Anthropic', placeholder: 'https://api.deepseek.com/anthropic' },
   { value: 'openai-completions', label: 'OpenAI Chat', placeholder: 'https://api.deepseek.com/v1' },
-  { value: 'openai-responses', label: 'OpenAI Responses', placeholder: 'https://api.openai.com/v1' },
+  { value: 'openai-responses', label: 'OpenAI Responses', placeholder: 'https://api.deepseek.com/v1' },
 ]
 
 export function DeepSeekAuthModal({
@@ -189,13 +189,10 @@ export function DeepSeekAuthModal({
   }
 
   const hasSavedKeyForCurrentProto = Boolean(hasApiKey && snapshot?.apiKey.protocol === protocol)
-  const canFetchApiModels = Boolean(
-    (apiKeyInput.trim() || hasSavedKeyForCurrentProto)
-    && (protocol === 'anthropic-messages' || baseUrlInput.trim()),
-  )
+  const canFetchApiModels = Boolean(apiKeyInput.trim() || hasSavedKeyForCurrentProto)
   const canSaveApiKey = Boolean(
     (apiKeyInput.trim() || hasSavedKeyForCurrentProto)
-    && (protocol === 'anthropic-messages' || (baseUrlInput.trim() && apiModel.trim())),
+    && (protocol === 'anthropic-messages' || apiModel.trim()),
   )
 
   const handleFetchRemoteModels = async () => {
@@ -444,7 +441,7 @@ export function DeepSeekAuthModal({
 
               <div className="space-y-1.5">
                 <label className="text-[12px] text-[var(--text-secondary)] block">
-                  API Base URL{protocol === 'anthropic-messages' ? '（选填，留空走官方地址）' : '（必填）'}
+                  API Base URL（选填，留空走官方地址）
                 </label>
                 <Input
                   type="url"

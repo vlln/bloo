@@ -342,7 +342,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           return reply(200, await readModelAuthSnapshot())
         }
         // Non-Anthropic protocols (openai-completions / openai-responses) route through native dsh-llm-pi-ai.
-        if (!baseUrl) return reply(400, { ok: false, error: '使用该协议时请填写 API Base URL' })
+        const effectiveBaseUrl = baseUrl || 'https://api.deepseek.com/v1'
         if (!model) return reply(400, { ok: false, error: '请先拉取或填写模型 ID' })
         if (key) {
           if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
@@ -364,7 +364,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
               'whale-custom': {
                 displayName: '自定义 API',
                 api: protocol,
-                baseURL: baseUrl,
+                baseURL: effectiveBaseUrl,
                 apiKeyEnv: 'WHALE_CUSTOM_API_KEY',
                 models: [{ id: model, name: model }],
               },
