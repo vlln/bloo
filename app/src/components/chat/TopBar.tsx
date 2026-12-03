@@ -198,18 +198,18 @@ export function TopBar({
                 )}
               />
               <span>
-                {runningWorkers.length > 0 ? `${runningWorkers.length} 后台运行中` : '后台任务'}
+                {runningWorkers.length > 0 ? `${runningWorkers.length} 后台运行中` : '后台活动'}
               </span>
             </button>
 
             {workersOpen && (
               <div
                 role="dialog"
-                aria-label="后台任务运行状态"
+                aria-label="后台活动运行状态"
                 className="absolute right-0 top-9 z-40 w-[340px] max-h-[360px] overflow-y-auto rounded-[12px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-[var(--shadow-float)] p-2 select-text"
               >
                 <div className="flex items-center justify-between px-2 py-1.5">
-                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">后台任务</span>
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">后台活动</span>
                   <span className="text-[11px] text-[var(--text-muted)]">
                     {runningWorkers.length > 0 ? `${runningWorkers.length} 个运行中` : `最近 ${orderedWorkers.length} 条`}
                   </span>

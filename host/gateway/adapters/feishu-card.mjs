@@ -22,7 +22,7 @@ function evidenceLine(artifact) {
 
 export function feishuCard(card, status = 'open') {
   const question = card.kind === 'question'
-  const title = question ? '后台任务补问' : '后台任务交付'
+  const title = question ? '后台活动补问' : '后台活动交付'
   const details = [...(card.text ?? '')].slice(0, 3_000).join('')
   const artifacts = (card.artifactRefs ?? []).slice(0, 8).map(evidenceLine)
   const elements = []
