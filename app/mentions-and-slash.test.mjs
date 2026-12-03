@@ -83,3 +83,22 @@ test('/ panels summarize her runtime from existing data and render as a local-on
   assert.ok(html.includes(words.slashLocalOnly.replace(/'/g, '&#x27;').replace(/;/g, ';')))
   assert.match(html, /Runner/)
 })
+
+test('/usage and /context read HEAD token accounting; no data yet shows an empty state', () => {
+  const words = chatText.chatMessages[chatText.chatLocale()]
+  const ctx = {
+    ok: true, sessionId: 'whale-head-1', lastActiveAt: null, rotatedAt: '2026-12-03T00:00:00Z', windows: 1,
+    tokenUsage: { uncachedInputTokens: 1200, outputTokens: 300, cacheReadTokens: 9000, cacheWriteTokens: 0 },
+    contextPressure: { pressureTokens: 10200, projectedTokens: 12800, contextWindow: 128000 },
+    contextBreakdown: { systemTokens: 2000, toolsTokens: 3000, messageTokens: 5000 },
+  }
+  const usage = slash.usagePanel(words, ctx)
+  assert.equal(usage.rows.length, 4)
+  assert.equal(usage.rows[1].value, (9000).toLocaleString())
+  const context = slash.contextPanel(words, ctx)
+  assert.match(context.rows[0].value, /\(10%\)$/, 'occupancy uses the provider-anchored projection over the window')
+  assert.equal(context.rows.at(-1).value, 'whale-head-1')
+  const blank = { ...ctx, tokenUsage: null, contextPressure: null, contextBreakdown: null }
+  assert.equal(slash.usagePanel(words, blank).rows.length, 0)
+  assert.equal(slash.contextPanel(words, blank).rows.length, 0)
+})

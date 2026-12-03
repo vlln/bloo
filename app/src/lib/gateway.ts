@@ -1154,6 +1154,22 @@ export async function cancelWorker(workerId: string): Promise<{ ok: boolean; wor
   })
 }
 
+/** HEAD window token accounting from dsh's token meter (approximate composition; provider-anchored pressure). */
+export interface HeadContextSnapshot {
+  ok: boolean
+  sessionId: string | null
+  lastActiveAt: string | null
+  rotatedAt: string | null
+  windows: number
+  tokenUsage: { uncachedInputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | null
+  contextPressure: { pressureTokens?: number; projectedTokens?: number; contextWindow?: number } | null
+  contextBreakdown: { systemTokens: number; toolsTokens: number; messageTokens: number } | null
+}
+
+export async function fetchHeadContext(signal?: AbortSignal): Promise<HeadContextSnapshot> {
+  return fetchWork<HeadContextSnapshot>('/gateway/head/context', { signal })
+}
+
 export async function toggleRoutine(key: string, enabled: boolean): Promise<{ ok: boolean; key: string; enabled: boolean }> {
   return fetchWork<{ ok: boolean; key: string; enabled: boolean }>('/gateway/routines/toggle', {
     method: 'POST',

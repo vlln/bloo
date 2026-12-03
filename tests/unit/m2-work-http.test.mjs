@@ -391,3 +391,19 @@ test('M2 /whale/workers lists active workers and /whale/workers/cancel stops a r
   const missingRes = await call('POST', '/whale/workers/cancel', { worker_id: 'wrk_nope' })
   assert.equal(missingRes.status, 404)
 })
+
+test('/whale/head/context reports HEAD token usage and context pressure, and surfaces read failures', async () => {
+  const snapshot = {
+    sessionId: 'whale-head-1', lastActiveAt: '2026-12-03T08:00:00Z', rotatedAt: '2026-12-03T00:00:00Z', windows: 3,
+    tokenUsage: { uncachedInputTokens: 1200, outputTokens: 300, cacheReadTokens: 9000, cacheWriteTokens: 0 },
+    contextPressure: { pressureTokens: 10200, projectedTokens: 10500, contextWindow: 128000 },
+    contextBreakdown: { systemTokens: 2000, toolsTokens: 3000, messageTokens: 5000 },
+  }
+  const ok = await makeHarness({ readHeadContext: async () => snapshot })('GET', '/whale/head/context')
+  assert.equal(ok.status, 200)
+  assert.deepEqual(ok.json, { ok: true, ...snapshot })
+  const broken = await makeHarness({ readHeadContext: async () => { throw new Error('projections timed out') } })('GET', '/whale/head/context')
+  assert.equal(broken.status, 502)
+  assert.match(broken.json.error, /projections timed out/)
+  assert.equal((await makeHarness({})('GET', '/whale/head/context')).status, 503)
+})

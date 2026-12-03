@@ -1573,6 +1573,23 @@ export function startLife(ctx, config) {
             .map((s) => ({ id: s.name, name: s.name, description: String(s.description || '') }))
             .sort((a, b) => a.name.localeCompare(b.name))
         },
+        readHeadContext: async () => {
+          const sessionId = injectedHead?.currentSessionId || room
+          const head = injectedHead?.snapshot?.() ?? null
+          const projected = sessionId && typeof ctx.sessionController?.projections === 'function'
+            ? await ctx.sessionController.projections({ sessionId }, AbortSignal.timeout(5_000))
+            : null
+          const values = projected?.values ?? {}
+          return {
+            sessionId,
+            lastActiveAt: head?.lastActiveAt ?? null,
+            rotatedAt: head?.chain?.[0]?.createdAt ?? null,
+            windows: head?.chain?.length ?? 0,
+            tokenUsage: values.tokenUsage ?? null,
+            contextPressure: values.contextPressure ?? null,
+            contextBreakdown: values.contextBreakdown ?? null,
+          }
+        },
         doing: doingNow, usages: null, readBody: readJsonBody,
         modelAuth: {
           deepseekAccount: injectedDeepseekAccount,

@@ -19,6 +19,7 @@ import {
   fetchGatewayHistory,
   fetchGatewayStatus,
   fetchGlobalSchedules,
+  fetchHeadContext,
   fetchMemoryCqrs,
   fetchModelAuth,
   focusMainWindow,
@@ -48,7 +49,7 @@ import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { buildMentionCandidates, useMentionSources } from '@/components/chat/mention-candidates'
-import { activityPanel, memoryPanel, skillsPanel, type LocalPanel } from '@/components/chat/slash-commands'
+import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
@@ -750,6 +751,28 @@ export function App() {
       onExecute: () => {
         void fetchMemoryCqrs()
           .then((memory) => pushLocalPanel(memoryPanel(chatWords, gatewayStatus, memory)))
+          .catch(() => pushToast(chatWords.slashFailed))
+      },
+    },
+    {
+      id: 'usage',
+      kind: 'command',
+      label: 'usage',
+      detail: chatWords.slashUsage,
+      onExecute: () => {
+        void fetchHeadContext()
+          .then((ctx) => pushLocalPanel(usagePanel(chatWords, ctx)))
+          .catch(() => pushToast(chatWords.slashFailed))
+      },
+    },
+    {
+      id: 'context',
+      kind: 'command',
+      label: 'context',
+      detail: chatWords.slashContext,
+      onExecute: () => {
+        void fetchHeadContext()
+          .then((ctx) => pushLocalPanel(contextPanel(chatWords, ctx)))
           .catch(() => pushToast(chatWords.slashFailed))
       },
     },
