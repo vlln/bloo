@@ -570,6 +570,17 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       const input = await readBody(req, 512 * 1024)
       const target = resolveSafeMemPath(input?.path)
       if (!target || typeof input?.content !== 'string') return reply(400, { ok: false, error: 'Invalid memory file write' })
+      if (typeof input.baseHash === 'string') {
+        const current = target.rel === 'MEMORY.md'
+          ? memoryCqrs.readHotCache()
+          : (() => {
+              const content = existsSync(target.abs) ? readFileSync(target.abs, 'utf8') : ''
+              return { content, lines: content ? content.split('\n').length : 0, hash: createHash('sha256').update(content).digest('hex') }
+            })()
+        if (current.hash !== input.baseHash) {
+          return reply(409, { ok: false, conflict: true, error: 'Memory file changed since it was loaded', path: target.rel, content: current.content, lines: current.lines, hash: current.hash })
+        }
+      }
       if (target.rel === 'MEMORY.md') {
         const saved = memoryCqrs.writeHotCache(input.content)
         return reply(200, { ok: true, path: target.rel, content: saved?.content ?? input.content, lines: saved.lines, hash: saved.hash })

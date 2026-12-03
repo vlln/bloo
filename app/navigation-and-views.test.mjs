@@ -49,6 +49,7 @@ test('PrimaryNav renders L1 Chat, Goals, Settings and unread corner badge when a
   }))
   assert.match(html, /aria-label="对话"/)
   assert.match(html, /aria-label="目标" aria-current="page"/)
+  assert.match(html, /aria-label="资源库" title="资源库 \(⌘3\)"/)
   assert.match(html, /aria-label="设置"/)
   assert.match(html, /bg-\[var\(--accent-primary\)\]/)
 })
@@ -72,6 +73,23 @@ test('AgentInfoPanel hides running workers block when empty and renders Memory w
   }))
   assert.match(withWorker, /正在执行/)
   assert.match(withWorker, /Local Runner/)
+})
+
+test('AgentInfoPanel memory is a summary card that hands off to the Library with the last consolidation time', () => {
+  const recent = new Date(Date.now() - 5 * 60_000).toISOString()
+  const html = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
+    personaName: '鲸鱼娘',
+    connected: true,
+    onClose: () => {},
+    workers: [],
+    routines: [{ name: 'memory:capture', lastRunAt: recent }, { name: 'heartbeat', lastRunAt: new Date().toISOString() }],
+    onOpenLibrary: () => {},
+  }))
+  assert.match(html, /在资源库中查看/)
+  assert.match(html, /最近整理 5 分钟前/)
+  assert.doesNotMatch(html, /查看记忆库/)
+  const never = renderToStaticMarkup(React.createElement(AgentInfoPanel, { personaName: '鲸鱼娘', connected: true, onClose: () => {}, workers: [] }))
+  assert.doesNotMatch(never, /最近整理/)
 })
 
 test('GoalsView renders clean empty state when no goals exist', () => {

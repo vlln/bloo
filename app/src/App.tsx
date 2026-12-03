@@ -3,6 +3,7 @@ import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream, type ChatMessage } from '@/components/chat/MessageStream'
 import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
+import { DEFAULT_LIBRARY_SELECTION, LibraryView, libraryAddressToSelection, type LibrarySelection } from '@/components/library/LibraryView'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
 import { GoalsView } from '@/components/goals/GoalsView'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
@@ -78,6 +79,7 @@ export function App() {
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
   const [openWorkersSignal, setOpenWorkersSignal] = React.useState(0)
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
+  const [librarySelection, setLibrarySelection] = React.useState<LibrarySelection>(DEFAULT_LIBRARY_SELECTION)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
   const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
   const [inspectorWidth, setInspectorWidth] = React.useState(initialPrefs.inspectorWidth)
@@ -416,7 +418,7 @@ export function App() {
     }
   }, [booted, connected, bumpDataSync])
 
-  // Global macOS Shortcuts (⌘1, ⌘2, ⌘,, ⌘., Esc)
+  // Global macOS Shortcuts (⌘1, ⌘2, ⌘3, ⌘,, ⌘., Esc)
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey) {
@@ -428,6 +430,11 @@ export function App() {
         if (e.key === '2') {
           e.preventDefault()
           setPrimaryView('goals')
+          return
+        }
+        if (e.key === '3') {
+          e.preventDefault()
+          setPrimaryView('library')
           return
         }
         if (e.key === ',') {
@@ -682,6 +689,13 @@ export function App() {
       setOpenWorkersSignal((n) => n + 1)
       return true
     }
+    if (kind === 'library') {
+      const next = libraryAddressToSelection(address)
+      if (!next) return false
+      setLibrarySelection(next)
+      setPrimaryView('library')
+      return true
+    }
     if (kind === 'skill') {
       setSettingsCategory('capabilities')
       setPrimaryView('settings')
@@ -697,6 +711,11 @@ export function App() {
       return true
     }
     return false
+  }
+
+  const openLibraryHome = () => {
+    setLibrarySelection(DEFAULT_LIBRARY_SELECTION)
+    setPrimaryView('library')
   }
 
   const openWhaleUri = (uri: string) => {
@@ -885,6 +904,8 @@ export function App() {
                 onToggleDnd={handleToggleDnd}
                 onClose={() => setInspectorOpen(false)}
                 workers={gatewayStatus?.workers ?? []}
+                routines={gatewayStatus?.routines ?? []}
+                onOpenLibrary={openLibraryHome}
                 recentFiles={recentFiles}
                 onOpenFile={handleOpenPath}
                 refreshTick={dataSyncTick}
@@ -909,6 +930,8 @@ export function App() {
                   onToggleDnd={handleToggleDnd}
                   onClose={() => setInspectorOpen(false)}
                   workers={gatewayStatus?.workers ?? []}
+                  routines={gatewayStatus?.routines ?? []}
+                  onOpenLibrary={openLibraryHome}
                   refreshTick={dataSyncTick}
                   onToast={pushToast}
                 />
@@ -916,6 +939,22 @@ export function App() {
             </div>
           )}
         </div>
+
+        {primaryView === 'library' && (
+          <LibraryView
+            connected={connected}
+            personaName={personaName}
+            selection={librarySelection}
+            onSelect={setLibrarySelection}
+            onOpenExternal={handleOpenExternalPath}
+            onOpenGoal={(goalId) => {
+              setSelectedGoalId(goalId)
+              setPrimaryView('goals')
+            }}
+            refreshTick={dataSyncTick}
+            onToast={pushToast}
+          />
+        )}
 
         {primaryView === 'goals' && (
           <GoalsView

@@ -1236,11 +1236,12 @@ export async function fetchMemoryCqrsFile(relPath: string, signal?: AbortSignal)
   return fetchWork<MemoryCqrsFileResponse>(`/gateway/memory/cqrs/file?path=${encodeURIComponent(relPath)}`, { signal })
 }
 
-export async function saveMemoryCqrsFile(relPath: string, content: string): Promise<MemoryCqrsFileResponse> {
+/** `baseHash` makes the host refuse (409) a save over content she changed since it was loaded. */
+export async function saveMemoryCqrsFile(relPath: string, content: string, baseHash?: string): Promise<MemoryCqrsFileResponse> {
   return fetchWork<MemoryCqrsFileResponse>('/gateway/memory/cqrs/file', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: relPath, content }),
+    body: JSON.stringify({ path: relPath, content, ...(baseHash ? { baseHash } : {}) }),
   })
 }
 

@@ -62,6 +62,24 @@ test('M2 /whale/memory/cqrs/file reads and atomically writes MEMORY.md, notes, a
     })
     assert.equal(savedTopic.status, 200)
 
+    // A save based on a stale hash is refused with the latest content instead of overwriting her update.
+    const loaded = await call('GET', '/whale/memory/cqrs/file?path=notes%2F2026-11-29.md')
+    await call('POST', '/whale/memory/cqrs/file', { path: 'notes/2026-11-29.md', content: '# 2026-11-29\n\n- consolidated by her\n' })
+    const stale = await call('POST', '/whale/memory/cqrs/file', {
+      path: 'notes/2026-11-29.md', content: '# mine\n', baseHash: loaded.json.hash,
+    })
+    assert.equal(stale.status, 409)
+    assert.equal(stale.json.conflict, true)
+    assert.match(stale.json.content, /consolidated by her/)
+    const fresh = await call('POST', '/whale/memory/cqrs/file', {
+      path: 'notes/2026-11-29.md', content: '# mine\n', baseHash: stale.json.hash,
+    })
+    assert.equal(fresh.status, 200)
+    const hotNow = await call('GET', '/whale/memory/cqrs/file?path=MEMORY.md')
+    const staleHot = await call('POST', '/whale/memory/cqrs/file', { path: 'MEMORY.md', content: '# x\n', baseHash: 'not-the-hash' })
+    assert.equal(staleHot.status, 409)
+    assert.equal((await call('POST', '/whale/memory/cqrs/file', { path: 'MEMORY.md', content: hotNow.json.content, baseHash: hotNow.json.hash })).status, 200)
+
     // Snapshot lists them
     const snap = await call('GET', '/whale/memory/cqrs')
     assert.equal(snap.status, 200)

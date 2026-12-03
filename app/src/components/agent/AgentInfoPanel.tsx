@@ -3,12 +3,11 @@ import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { BookOpen, ChevronRight, Cpu, FileText, Image as ImageIcon, PanelRight, Pencil, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
-  fetchMemoryCqrsFile,
   fetchPersonaFiles,
-  saveMemoryCqrsFile,
   savePersonaFile,
   type GatewayStatusSnapshot,
   type MemoryCqrsSnapshot,
+  type RoutineSummary,
   type PersonaFileName,
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
@@ -37,6 +36,8 @@ interface AgentInfoPanelProps {
   onOpenFile?: (pathOrUrl: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
+  routines?: RoutineSummary[]
+  onOpenLibrary?: () => void
 }
 
 const PERSONA_TABS: Array<{ value: PersonaFileName; label: string; field: 'identity' | 'world' | 'values' | 'soul' }> = [
@@ -46,6 +47,15 @@ const PERSONA_TABS: Array<{ value: PersonaFileName; label: string; field: 'ident
   { value: 'SOUL.md', label: '风格', field: 'soul' },
 ]
 
+function formatRelativeTime(at: number, now = Date.now()): string {
+  const minutes = Math.floor((now - at) / 60_000)
+  if (minutes < 1) return '刚刚'
+  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时前`
+  const d = new Date(at)
+  return `${d.getMonth() + 1}月${d.getDate()}日`
+}
+
 function personaContentFor(snap: PersonaFilesSnapshot | null, tab: PersonaFileName): string {
   if (!snap) return ''
   const entry = PERSONA_TABS.find((t) => t.value === tab)
@@ -53,7 +63,7 @@ function personaContentFor(snap: PersonaFilesSnapshot | null, tab: PersonaFileNa
 }
 
 interface DocEditorState {
-  mode: 'memory' | 'persona'
+  mode: 'persona'
   path: string
   personaTab?: PersonaFileName
   title: string
@@ -75,6 +85,8 @@ export function AgentInfoPanel({
   onOpenFile,
   refreshTick = 0,
   onToast,
+  routines = [],
+  onOpenLibrary,
 }: AgentInfoPanelProps) {
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
   const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
@@ -111,31 +123,6 @@ export function AgentInfoPanel({
     })
     return () => controller.abort()
   }, [connected, refreshTick, reloadTick])
-
-  const openMemoryDoc = async (relPath: string, title: string, startEditing = false) => {
-    setEditor({
-      mode: 'memory',
-      path: relPath,
-      title,
-      original: '',
-      draft: '',
-      editing: startEditing,
-      loading: true,
-      saving: false,
-      error: null,
-      confirmDiscard: false,
-    })
-    try {
-      const res = await fetchMemoryCqrsFile(relPath)
-      setEditor((cur) => (cur && cur.mode === 'memory' && cur.path === relPath
-        ? { ...cur, original: res.content, draft: res.content, loading: false, error: null }
-        : cur))
-    } catch (err) {
-      setEditor((cur) => (cur && cur.mode === 'memory' && cur.path === relPath
-        ? { ...cur, loading: false, error: err instanceof Error ? err.message : '读取失败' }
-        : cur))
-    }
-  }
 
   const openPersonaDoc = async (tab: PersonaFileName = 'IDENTITY.md') => {
     const existing = persona
@@ -203,24 +190,15 @@ export function AgentInfoPanel({
     if (!editor || editor.saving) return
     setEditor((cur) => (cur ? { ...cur, saving: true, error: null } : cur))
     try {
-      if (editor.mode === 'persona') {
-        const targetFile: PersonaFileName = editor.personaTab || 'IDENTITY.md'
-        const saved = await savePersonaFile(targetFile, editor.draft)
-        const field = PERSONA_TABS.find((t) => t.value === targetFile)?.field ?? 'identity'
-        setPersona((prev) => (prev ? { ...prev, [field]: saved.content } : prev))
-        setEditor((cur) => (cur
-          ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
-          : cur))
-        setReloadTick((t) => t + 1)
-        onToast?.('已保存人设')
-      } else {
-        const saved = await saveMemoryCqrsFile(editor.path, editor.draft)
-        setEditor((cur) => (cur
-          ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
-          : cur))
-        setReloadTick((t) => t + 1)
-        onToast?.('已保存记忆')
-      }
+      const targetFile: PersonaFileName = editor.personaTab || 'IDENTITY.md'
+      const saved = await savePersonaFile(targetFile, editor.draft)
+      const field = PERSONA_TABS.find((t) => t.value === targetFile)?.field ?? 'identity'
+      setPersona((prev) => (prev ? { ...prev, [field]: saved.content } : prev))
+      setEditor((cur) => (cur
+        ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
+        : cur))
+      setReloadTick((t) => t + 1)
+      onToast?.('已保存人设')
     } catch (err) {
       setEditor((cur) => (cur
         ? { ...cur, saving: false, error: err instanceof Error ? err.message : '保存失败' }
@@ -289,10 +267,18 @@ export function AgentInfoPanel({
           .trim(),
       )
       .filter((line) => line && !line.startsWith('`topics/') && !line.startsWith('`notes/'))
-      .slice(0, 8)
+      .slice(0, 5)
   }, [memory?.hot?.content])
 
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
+
+  const lastConsolidatedAt = React.useMemo(() => {
+    const times = routines
+      .filter((r) => r.name.startsWith('memory:') && r.lastRunAt)
+      .map((r) => Date.parse(r.lastRunAt!))
+      .filter((t) => Number.isFinite(t))
+    return times.length ? Math.max(...times) : null
+  }, [routines])
 
   return (
     <>
@@ -366,11 +352,11 @@ export function AgentInfoPanel({
             </SectionPanel>
           )}
 
-          {/* 记忆（干净自然语言短句，Markdown 渲染；专题 Wiki 与每日笔记统一收进双栏记忆库浮层） */}
+          {/* 记忆摘要（完整浏览与编辑在 L1 资源库） */}
           <SectionPanel title="记忆">
             <button
               type="button"
-              onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆', false)}
+              onClick={() => onOpenLibrary?.()}
               className="w-full p-3.5 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer space-y-2"
             >
               {memoryItems.length > 0 ? (
@@ -390,12 +376,15 @@ export function AgentInfoPanel({
                   对话中的重要偏好与资料会沉淀在这里
                 </p>
               )}
-              <div className="pt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                <span className="inline-flex items-center gap-1">
+              <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1 min-w-0">
                   <BookOpen className="h-3 w-3 shrink-0" />
-                  <span>查看记忆库</span>
+                  <span className="truncate">在资源库中查看</span>
                 </span>
-                <ChevronRight className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  {lastConsolidatedAt !== null && <span>最近整理 {formatRelativeTime(lastConsolidatedAt)}</span>}
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
               </div>
             </button>
           </SectionPanel>
@@ -436,17 +425,13 @@ export function AgentInfoPanel({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full ${editor.mode === 'memory' ? 'max-w-[780px] h-[78vh]' : 'max-w-[680px] max-h-[78vh]'} glass-elevated rounded-[14px] flex flex-col overflow-hidden`}
+            className="w-full max-w-[680px] max-h-[78vh] glass-elevated rounded-[14px] flex flex-col overflow-hidden"
           >
             <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
-                {editor.mode === 'persona'
-                  ? <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-                  : <BookOpen className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />}
-                <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
-                  {editor.mode === 'persona' ? '助手人设' : editor.title}
-                </span>
-                {editor.mode === 'persona' && editor.personaTab && (
+                <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">助手人设</span>
+                {editor.personaTab && (
                   <SegmentedControl
                     aria-label="人设文件"
                     value={editor.personaTab}
@@ -517,84 +502,6 @@ export function AgentInfoPanel({
             )}
 
             <div className="flex-1 min-h-0 flex">
-              {editor.mode === 'memory' && (
-                <nav
-                  aria-label="记忆库目录"
-                  className="w-[196px] shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/60 scroll-hover overflow-y-auto p-2.5 space-y-4"
-                >
-                  <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => void openMemoryDoc('MEMORY.md', '核心记忆')}
-                      className={`w-full px-2.5 py-2 rounded-[8px] flex items-center gap-2 text-left text-[12.5px] transition-colors cursor-pointer ${
-                        editor.path === 'MEMORY.md'
-                          ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
-                          : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-                      }`}
-                    >
-                      <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">核心记忆</span>
-                    </button>
-                  </div>
-
-                  {(memory?.topics ?? []).length > 0 && (
-                    <div className="space-y-1">
-                      <div className="px-2.5 text-[11px] font-medium text-[var(--text-muted)]">专题</div>
-                      <div className="space-y-0.5">
-                        {(memory?.topics ?? []).map((topic) => {
-                          const target = `topics/${topic.name}`
-                          const label = topic.name.replace(/\.md$/i, '')
-                          const active = editor.path === target
-                          return (
-                            <button
-                              key={topic.slug}
-                              type="button"
-                              onClick={() => void openMemoryDoc(target, label)}
-                              title={label}
-                              className={`w-full px-2.5 py-1.5 rounded-[8px] flex items-center gap-2 text-left text-[12.5px] transition-colors cursor-pointer ${
-                                active
-                                  ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
-                                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-                              }`}
-                            >
-                              <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                              <span className="truncate">{label}</span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {(memory?.notes ?? []).length > 0 && (
-                    <div className="space-y-1">
-                      <div className="px-2.5 text-[11px] font-medium text-[var(--text-muted)]">每日笔记</div>
-                      <div className="space-y-0.5">
-                        {(memory?.notes ?? []).map((note) => {
-                          const target = `notes/${note.name}`
-                          const label = note.name.replace(/\.md$/i, '')
-                          const active = editor.path === target
-                          return (
-                            <button
-                              key={note.name}
-                              type="button"
-                              onClick={() => void openMemoryDoc(target, label)}
-                              className={`w-full px-2.5 py-1.5 rounded-[8px] flex items-center gap-2 text-left font-mono text-[12px] transition-colors cursor-pointer ${
-                                active
-                                  ? 'bg-[var(--bg-surface-solid)] text-[var(--accent-primary)] font-medium shadow-[var(--shadow-control)]'
-                                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-                              }`}
-                            >
-                              <span className="truncate">{label}</span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </nav>
-              )}
-
               <div className="scroll-hover flex-1 min-w-0 overflow-y-auto p-5">
                 {editor.loading ? (
                   <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在读取…</div>

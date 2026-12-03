@@ -1,7 +1,7 @@
-import { MessageCircle, Settings, Target } from 'lucide-react'
+import { Library, MessageCircle, Settings, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export type PrimaryView = 'chat' | 'goals' | 'settings'
+export type PrimaryView = 'chat' | 'goals' | 'library' | 'settings'
 
 interface PrimaryNavProps {
   active: PrimaryView
@@ -66,6 +66,7 @@ export function PrimaryNav({
           hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined,
         )}
         {navBtn('goals', '目标', '⌘2', <Target className="h-[18px] w-[18px]" />)}
+        {navBtn('library', '资源库', '⌘3', <Library className="h-[18px] w-[18px]" />)}
       </div>
 
       <div className="flex flex-col items-center gap-2">
