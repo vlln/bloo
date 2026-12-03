@@ -10,7 +10,8 @@
     "test:integration": "node scripts/dev-link.mjs && node --test tests/integration/*.test.mjs",
     "test:e2e": "node scripts/dev-link.mjs && node --test tests/e2e/*.test.mjs",
     "test:eval": "node scripts/dev-link.mjs && node --test tests/eval/*.test.mjs",
-    "test": "npm run test:unit && npm run test:integration"
+    "test": "npm run test:unit && npm run test:integration",
+    "build:app": "./scripts/build-app.sh"
   },
   "engines": {
     "node": ">=24.9.0"

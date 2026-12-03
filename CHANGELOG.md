@@ -3,6 +3,19 @@
 从 `AGENTS.md` 拆出来的部分：这里只写每个版本做了什么、踩了什么坑、实测到哪些数字。
 **现在仍然成立的硬约束与纪律在 [AGENTS.md](AGENTS.md)**，找规则不要去翻这里。
 
+## v0.8.0 (2026-12-03) — Milestone 2 封版
+
+- **核心架构与插件底座**
+  - 落地 `HEAD` 指针换窗、Rotate Handoff 与统一只读 `history_read`，以及 `no_reply()` 静默原语。
+  - 收敛独立插件底座：`plugins/goal`（目标与归属定时任务管理/换窗重绑/暂停恢复/删除）、`plugins/memory`（CQRS 读写分离 + 后台 `捕获` / `整理` 例行作业）、`plugins/worker`（内置 Worker 独立「后台任务」工作区 + 4 动作接口）、`ctx.routines` 单心流调度与 `ctx.approval` 审批透传。
+  - 统一上下文注入协议（`<system-reminder>` + 变更 diff 注入）、纯化系统提示词与 Skill 目录隔离；统一单出口路由与 SSE 按通道过滤，根治 `desktop` / `pet` 复读。
+- **桌面端产品化与富交互体验**
+  - 落地三栏主界面（对话 / 目标 / 设置 + L3 助手档案与记忆）、微信风格独立气泡下方引用与点击跳转、统一 64px 产物行高与外链系统浏览器打开。
+  - 新增对话顶栏 **Worker 运行态活跃胶囊 + Popover**（实时耗时与一键停止，不跳开发者后台）。
+  - 落地 **Rich Cards Phase 1 & 2**：统一 `CardRecord` / `CardStore`、Track A 原生结构化卡与 `artifact_deliver` 独立卡片化、Track B 严格沙箱 HTML Widget（`sandbox="allow-scripts"` + CSP + 亮/暗主题变量 + `window.whale` 双向桥 + 900px 展开浮层）。
+- **发布 Pipeline 与版本对齐**
+  - 统一 `host` / `app` / `tauri.conf.json` / `Cargo.toml` 四处版本号至 `0.8.0`，收口 `scripts/build-app.sh`（全量隔离测试 + SHA-256 强核验）与 `scripts/install-app.sh`（显式授权装机）。
+
 ## 产品化 0.7.x：Tauri app 接管整套运行栈（2026-11-23 实测）
 
 - **形态**：「鲸鱼娘.app」 = React 前端 + `src-tauri` 编排层 + 内嵌 `whale-girl-bot.tgz`。

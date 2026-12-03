@@ -1,60 +1,148 @@
 #!/bin/sh
-# 打「鲸鱼娘.app」：先按 release.sh 产插件 tarball，再把它作为 resource 打进了 Tauri 包。
+# 统一构建与发版 Pipeline：隔离测试 → 插件 tarball → 飞书 SDK vendor → Tauri 打包 → SHA-256 强核验。
+# 默认零工作区污染、零真实环境副作用（不改版本号、不安装到 /Applications）。
 #
-#   ./scripts/build-app.sh             # 完整跑：release.sh（含 verify）+ vite build + tauri build
-#   ./scripts/build-app.sh --skip-verify
-#
-# 产物：
-#   dist/whale-girl-bot-<ver>.tgz                          插件包（也可单独分发）
-#   dist/whale-girl-bot.tgz                              打进 app 的那份（固定名，resources 引用它）
-#   app/src-tauri/target/release/bundle/macos/鲸鱼娘.app
-#
-# 前置：本机装有 dsh、node、pnpm/npm、cargo + Tauri 依赖（app/node_modules）。
+# 用法：
+#   ./scripts/build-app.sh                        # 按当前版本完整构建与核验
+#   ./scripts/build-app.sh --bump patch           # 同步 4 处版本号 (patch/minor/major) 后构建
+#   ./scripts/build-app.sh --version 0.8.0        # 同步 4 处版本号到指定值后构建
+#   ./scripts/build-app.sh --dmg                  # 同时产出 macOS .dmg 分发镜像
+#   ./scripts/build-app.sh --skip-tests           # 跳过测试（仅限已刚跑过全量测试时）
 set -eu
 cd "$(dirname "$0")/.."
 
-SKIP=""
-for arg in "$@"; do
-    case "$arg" in
-        --skip-verify) SKIP=1 ;;
+SKIP_TESTS=""
+BUMP=""
+TARGET_VERSION=""
+BUNDLES="app"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --skip-tests|--skip-verify) SKIP_TESTS=1 ;;
+        --dmg) BUNDLES="app,dmg" ;;
+        --bump)
+            shift
+            BUMP="${1:-}"
+            [ -n "$BUMP" ] || { echo "--bump 需要 patch | minor | major" >&2; exit 1; }
+            ;;
+        --version)
+            shift
+            TARGET_VERSION="${1:-}"
+            [ -n "$TARGET_VERSION" ] || { echo "--version 需要 X.Y.Z" >&2; exit 1; }
+            ;;
+        *)
+            echo "未知参数：$1" >&2
+            exit 1
+            ;;
     esac
+    shift
 done
 
-echo "== 1/4 打插件 tarball"
-if [ -n "$SKIP" ]; then
-    ./scripts/release.sh --skip-verify
-else
-    ./scripts/release.sh
+if [ -n "$BUMP" ] && [ -n "$TARGET_VERSION" ]; then
+    echo "--bump 与 --version 不能同时指定" >&2
+    exit 1
 fi
 
-VERSION=$(python3 -c 'import json; print(json.load(open("host/package.json"))["version"])')
+if [ -n "$BUMP" ] || [ -n "$TARGET_VERSION" ]; then
+    echo "== 0/5 同步四处版本号"
+    node - "$BUMP" "$TARGET_VERSION" <<'NODE'
+const fs = require('node:fs');
+const [bump, explicit] = process.argv.slice(2);
+const hostPkgPath = 'host/package.json';
+const appPkgPath = 'app/package.json';
+const tauriConfPath = 'app/src-tauri/tauri.conf.json';
+const cargoPath = 'app/src-tauri/Cargo.toml';
+
+const hostPkg = JSON.parse(fs.readFileSync(hostPkgPath, 'utf8'));
+let next = explicit;
+if (!next) {
+  const m = String(hostPkg.version || '').match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) throw new Error(`Invalid current version: ${hostPkg.version}`);
+  let [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (bump === 'major') { maj += 1; min = 0; pat = 0; }
+  else if (bump === 'minor') { min += 1; pat = 0; }
+  else if (bump === 'patch') { pat += 1; }
+  else throw new Error(`Unsupported bump kind: ${bump}`);
+  next = `${maj}.${min}.${pat}`;
+}
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(next)) {
+  throw new Error(`Invalid SemVer target: ${next}`);
+}
+
+for (const p of [hostPkgPath, appPkgPath, tauriConfPath]) {
+  const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
+  obj.version = next;
+  fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+}
+const cargo = fs.readFileSync(cargoPath, 'utf8');
+const nextCargo = cargo.replace(/^version\s*=\s*"[^"]+"/m, `version = "${next}"`);
+if (nextCargo === cargo && !cargo.includes(`version = "${next}"`)) {
+  throw new Error('Failed to update version in Cargo.toml');
+}
+fs.writeFileSync(cargoPath, nextCargo, 'utf8');
+console.log(`Synced version -> ${next} (host/package.json, app/package.json, tauri.conf.json, Cargo.toml)`);
+NODE
+fi
+
+VERSION=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync("host/package.json", "utf8")).version)')
+echo "构建版本：${VERSION}（bundles: ${BUNDLES}）"
+
+if [ -z "$SKIP_TESTS" ]; then
+    echo "== 1/5 运行全量隔离测试"
+    npm run test:unit
+    npm run test:integration
+    (cd app && npm run build && node --test *.test.mjs)
+else
+    echo "== 1/5 跳过测试，仅构建前端"
+    (cd app && npm run build)
+fi
+
+echo "== 2/5 打包插件 tarball"
+mkdir -p dist
+rm -f dist/whale-girl-bot.tgz "dist/whale-girl-bot-$VERSION.tgz"
+npm pack ./host --cache "${TMPDIR:-/tmp}/wg-npm-cache" --pack-destination dist 2>&1 | tail -4
 SRC="dist/whale-girl-bot-$VERSION.tgz"
-[ -f "$SRC" ] || SRC=$(ls -t dist/whale-girl-bot-*.tgz | head -1)
-[ -f "$SRC" ] || { echo "没找到插件 tarball"; exit 1; }
+[ -f "$SRC" ] || { echo "未找到预期插件包：$SRC" >&2; exit 1; }
 cp "$SRC" dist/whale-girl-bot.tgz
-echo "内嵌：$SRC → dist/whale-girl-bot.tgz"
+echo "已生成：$SRC → dist/whale-girl-bot.tgz"
 
-echo "== 2/5 vendor 飞书 SDK"
-# tauri.conf.json 的 resources 把整个 host/gateway 打进 Resources/gateway/；
-# 飞书 SDK 是 optionalDependency，.app 里不会有 node_modules，先 vendor 进去。
+echo "== 3/5 Vendor 飞书 SDK"
 node scripts/vendor-lark-sdk.mjs
-[ -d "host/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo "vendor 缺 node-sdk"; exit 1; }
+[ -d "host/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo "vendor 缺 @larksuiteoapi/node-sdk" >&2; exit 1; }
 
-echo "== 3/5 构建前端"
-(cd app && npm run build)
+echo "== 4/5 构建 Tauri 安装包 ($BUNDLES)"
+(cd app && npx tauri build --bundles "$BUNDLES")
 
-echo "== 4/5 打 Tauri 包"
-(cd app && npx tauri build --bundles app)
+APP="app/src-tauri/target/release/bundle/macos/Whale Girl.app"
+[ -d "$APP" ] || APP=$(ls -d app/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1 || true)
+[ -d "$APP" ] || { echo "未找到构建出的 .app" >&2; exit 1; }
 
-APP=$(ls -d app/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1)
-echo "== 5/5 核验"
-[ -d "$APP" ] || { echo "没打出 .app"; exit 1; }
-tar -tzf dist/whale-girl-bot.tgz | grep -q "package/cordis.patch.yml" || { echo "tgz 缺 cordis.patch.yml"; exit 1; }
-[ -f "$APP/Contents/Resources/plugins/whale-girl-bot.tgz" ] || { echo ".app 里缺 plugins/whale-girl-bot.tgz"; exit 1; }
-[ -d "$APP/Contents/Resources/gateway" ] || { echo ".app 里缺 gateway/"; exit 1; }
-[ -d "$APP/Contents/Resources/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo ".app 里缺 gateway/vendor/@larksuiteoapi/node-sdk"; exit 1; }
+echo "== 5/5 强一致性核验（SHA-256 + 必需文件）"
+tar -tzf dist/whale-girl-bot.tgz | grep -q "^package/cordis.patch.yml$" || { echo "tgz 缺 cordis.patch.yml" >&2; exit 1; }
+TGZ_VER=$(tar -xOf dist/whale-girl-bot.tgz package/package.json | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(d.version)')
+[ "$TGZ_VER" = "$VERSION" ] || { echo "tgz 版本 ($TGZ_VER) 与 host/package.json ($VERSION) 不一致" >&2; exit 1; }
+
+APP_TGZ="$APP/Contents/Resources/plugins/whale-girl-bot.tgz"
+APP_GW="$APP/Contents/Resources/gateway/index.mjs"
+[ -f "$APP_TGZ" ] || { echo ".app 缺 plugins/whale-girl-bot.tgz" >&2; exit 1; }
+[ -f "$APP_GW" ] || { echo ".app 缺 gateway/index.mjs" >&2; exit 1; }
+[ -d "$APP/Contents/Resources/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo ".app 缺 gateway/vendor/@larksuiteoapi/node-sdk" >&2; exit 1; }
+
+HASH_DIST_TGZ=$(shasum -a 256 dist/whale-girl-bot.tgz | awk '{print $1}')
+HASH_APP_TGZ=$(shasum -a 256 "$APP_TGZ" | awk '{print $1}')
+[ "$HASH_DIST_TGZ" = "$HASH_APP_TGZ" ] || { echo "SHA-256 不一致：dist/whale-girl-bot.tgz != .app 内置包" >&2; exit 1; }
+
+HASH_SRC_GW=$(shasum -a 256 host/gateway/index.mjs | awk '{print $1}')
+HASH_APP_GW=$(shasum -a 256 "$APP_GW" | awk '{print $1}')
+[ "$HASH_SRC_GW" = "$HASH_APP_GW" ] || { echo "SHA-256 不一致：host/gateway/index.mjs != .app 内置 gateway" >&2; exit 1; }
 
 echo
-echo "完成：$APP"
-echo "体积：$(du -sh "$APP" | cut -f1)"
-echo "首次打开若被 Gatekeeper 拦：右键 → 打开；内测分发前可考虑 ad-hoc 签名或公证。"
+echo "构建与核验全部通过："
+echo "  版本：v${VERSION}"
+echo "  应用：${APP} ($(du -sh "$APP" | cut -f1))"
+echo "  插件：${SRC} (sha256:$(printf '%s' "$HASH_DIST_TGZ" | cut -c1-16)…)"
+if [ "$BUNDLES" = "app,dmg" ]; then
+    DMG=$(ls -t app/src-tauri/target/release/bundle/dmg/*.dmg 2>/dev/null | head -1 || true)
+    [ -n "$DMG" ] && echo "  镜像：${DMG} ($(du -sh "$DMG" | cut -f1))"
+fi
+echo "如需安装到 /Applications（需显式确认）：./scripts/install-app.sh"
