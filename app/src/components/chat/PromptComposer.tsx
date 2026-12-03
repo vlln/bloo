@@ -19,10 +19,18 @@ import { cn } from '@/lib/utils'
 
 export interface MentionRef {
   id: string
-  kind: 'task' | 'worker' | 'file' | 'skill' | 'command'
+  kind: 'goal' | 'worker' | 'file' | 'skill' | 'command'
   label: string
   detail?: string
+  /** Handle the model can use directly: a whale:// address for tool objects, an absolute path for files. */
+  target?: string
   onExecute?: () => void
+}
+
+/** Inline form sent to the model (docs/3-architecture/whale-uri.md §5). */
+export function formatMention(label: string, target?: string) {
+  const clean = label.replace(/[[\]]/g, '')
+  return target ? `@[${clean}](${target})` : `@${clean}`
 }
 
 interface AttachmentDraft {
@@ -44,7 +52,7 @@ interface PromptComposerProps {
 }
 
 const KIND_LABEL: Record<MentionRef['kind'], string> = {
-  task: 'Task',
+  goal: 'Goal',
   worker: 'Worker',
   file: 'File',
   skill: 'Skill',
@@ -58,7 +66,7 @@ export function MentionKindIcon({
   kind: MentionRef['kind']
   className?: string
 }) {
-  if (kind === 'task') {
+  if (kind === 'goal') {
     return <FolderKanban className={cn('h-3 w-3 text-[var(--accent-primary)]', className)} />
   }
   if (kind === 'worker') {
@@ -88,13 +96,14 @@ function serializeEditor(root: HTMLElement): { text: string; mentions: MentionRe
     const mentionId = el.dataset.mentionId
     const mentionKind = el.dataset.mentionKind as MentionRef['kind'] | undefined
     const mentionLabel = el.dataset.mentionLabel
+    const mentionTarget = el.dataset.mentionTarget || undefined
     if (mentionId && mentionKind && mentionLabel) {
       const key = `${mentionKind}:${mentionId}`
       if (!seen.has(key)) {
         seen.add(key)
-        mentions.push({ id: mentionId, kind: mentionKind, label: mentionLabel })
+        mentions.push({ id: mentionId, kind: mentionKind, label: mentionLabel, target: mentionTarget })
       }
-      parts.push(`@${mentionLabel}`)
+      parts.push(formatMention(mentionLabel, mentionTarget))
       return
     }
     if (el.tagName === 'BR') {
@@ -231,6 +240,7 @@ export function PromptComposer({
     chip.dataset.mentionId = item.id
     chip.dataset.mentionKind = item.kind
     chip.dataset.mentionLabel = item.label
+    if (item.target) chip.dataset.mentionTarget = item.target
     const iconWrap = document.createElement('span')
     iconWrap.className = 'inline-flex items-center shrink-0'
     iconWrap.innerHTML = renderToStaticMarkup(
@@ -266,9 +276,7 @@ export function PromptComposer({
     setHasContent(false)
     setFiles([])
     setTriggerMode(null)
-    // Strip duplicated @label prefix when mentions already carry structured refs.
-    const cleanText = mentions.reduce((acc, m) => acc.replaceAll(`@${m.label}`, '').trim(), text)
-    await onSend(cleanText, nextFiles, mentions, quoting?.ref)
+    await onSend(text, nextFiles, mentions, quoting?.ref)
   }
 
   const addFileList = (list: FileList | null) => {

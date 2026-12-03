@@ -18,6 +18,8 @@ import {
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
+  fetchGlobalSchedules,
+  fetchMemoryCqrs,
   fetchModelAuth,
   focusMainWindow,
   initGatewayDiscovery,
@@ -45,6 +47,9 @@ import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/th
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
+import { buildMentionCandidates, useMentionSources } from '@/components/chat/mention-candidates'
+import { activityPanel, memoryPanel, skillsPanel, type LocalPanel } from '@/components/chat/slash-commands'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
   const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
@@ -713,6 +718,50 @@ export function App() {
     return false
   }
 
+  const chatWords = chatMessages[chatLocale()]
+  const mentionSources = useMentionSources(connected, dataSyncTick, gatewayStatus)
+  const mentionCandidates = React.useMemo(
+    () => buildMentionCandidates(mentionSources, chatWords.hotMemory),
+    [mentionSources, chatWords.hotMemory],
+  )
+
+  const pushLocalPanel = (panel: LocalPanel) => {
+    setMessages((prev) => [...prev, { id: `local-${Date.now()}`, role: 'system', text: panel.title, at: new Date().toISOString(), panel }])
+  }
+
+  const slashCandidates: MentionRef[] = [
+    {
+      id: 'activity',
+      kind: 'command',
+      label: 'activity',
+      detail: chatWords.slashActivity,
+      onExecute: () => {
+        void fetchGlobalSchedules()
+          .then((res) => res.schedules ?? [])
+          .catch(() => [])
+          .then((schedules) => pushLocalPanel(activityPanel(chatWords, gatewayStatus, schedules)))
+      },
+    },
+    {
+      id: 'memory',
+      kind: 'command',
+      label: 'memory',
+      detail: chatWords.slashMemory,
+      onExecute: () => {
+        void fetchMemoryCqrs()
+          .then((memory) => pushLocalPanel(memoryPanel(chatWords, gatewayStatus, memory)))
+          .catch(() => pushToast(chatWords.slashFailed))
+      },
+    },
+    {
+      id: 'skills',
+      kind: 'command',
+      label: 'skills',
+      detail: chatWords.slashSkills,
+      onExecute: () => pushLocalPanel(skillsPanel(chatWords, gatewayStatus)),
+    },
+  ]
+
   const openLibraryHome = () => {
     setLibrarySelection(DEFAULT_LIBRARY_SELECTION)
     setPrimaryView('library')
@@ -815,7 +864,7 @@ export function App() {
   const personaName = presence.personaName || '鲸鱼娘'
 
   return (
-    <WhaleNavProvider value={openWhaleUri}>
+    <WhaleNavProvider value={(target) => handleRichCardOpen(target)}>
     <div className="h-screen w-screen overflow-hidden flex p-2.5 gap-2.5 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* L1 最左侧一级导航（落在 Z0 画布，无分割线） */}
       <PrimaryNav
@@ -881,6 +930,8 @@ export function App() {
               } : null}
               onCancelQuote={() => setQuoteTarget(null)}
               onSend={handleSend}
+              mentionCandidates={mentionCandidates}
+              slashCandidates={slashCandidates}
             />
           </main>
 

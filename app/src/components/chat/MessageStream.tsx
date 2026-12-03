@@ -7,6 +7,8 @@ import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
+import { MentionText } from '@/components/chat/MentionText'
+import type { LocalPanel } from '@/components/chat/slash-commands'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import type { ConfirmationState } from '@/components/work/confirmation-flow'
 import { useImeGuard } from '@/lib/ime'
@@ -36,6 +38,8 @@ export interface ChatMessage {
   card?: RichCardRecord
   /** True while optimistic send is in-flight or failed. */
   sendState?: 'sending' | 'failed'
+  /** Local-only `/` command result; rendered as a muted card, never sent or persisted. */
+  panel?: LocalPanel
 }
 
 function artifactLink(pathOrUrl: string) {
@@ -452,7 +456,7 @@ export function MessageStream({
               ))}
             </div>
           )}
-          {displayUserText}
+          <MentionText text={displayUserText} />
         </div>
         {displayQuote && (
           <QuoteFootnote
@@ -796,7 +800,9 @@ export function MessageStream({
                     <span className="h-px flex-1 bg-[var(--accent-primary)]/35" />
                   </div>
                 )}
-                {group.role === 'system' ? (
+                {group.role === 'system' && group.messages[0]?.panel ? (
+                  <LocalPanelCard panel={group.messages[0].panel} note={words.slashLocalOnly} />
+                ) : group.role === 'system' ? (
                   <p className="py-1 text-center text-[11px] text-[var(--text-muted)] select-none animate-fade-up">
                     {group.messages[0]?.text}
                   </p>
@@ -892,5 +898,31 @@ export function MessageStream({
         </div>
       )}
     </div>
+  )
+}
+
+function LocalPanelCard({ panel, note }: { panel: LocalPanel; note: string }) {
+  return (
+    <section
+      aria-label={panel.title}
+      className="my-2 max-w-[520px] rounded-[12px] border border-dashed border-[var(--border-subtle)] px-3.5 py-2.5 animate-fade-up"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-[12px] font-semibold text-[var(--text-primary)]">{panel.title}</h3>
+        <span className="text-[10.5px] text-[var(--text-muted)]">{note}</span>
+      </div>
+      {panel.rows.length === 0 ? (
+        <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">{panel.empty}</p>
+      ) : (
+        <dl className="mt-1.5 space-y-1">
+          {panel.rows.map((row, i) => (
+            <div key={i} className="flex items-baseline justify-between gap-3 text-[12px]">
+              <dt className="text-[var(--text-secondary)] truncate">{row.label}</dt>
+              <dd className="text-[var(--text-primary)] text-right truncate">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   )
 }
