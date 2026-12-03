@@ -80,6 +80,12 @@ test('M2 /whale/memory/cqrs/file reads and atomically writes MEMORY.md, notes, a
     assert.equal(staleHot.status, 409)
     assert.equal((await call('POST', '/whale/memory/cqrs/file', { path: 'MEMORY.md', content: hotNow.json.content, baseHash: hotNow.json.hash })).status, 200)
 
+    // The snapshot lists every daily note (the Library shows older ones behind a fold).
+    for (let d = 1; d <= 20; d += 1) {
+      await call('POST', '/whale/memory/cqrs/file', { path: `notes/2026-10-${String(d).padStart(2, '0')}.md`, content: '# n\n' })
+    }
+    assert.equal((await call('GET', '/whale/memory/cqrs')).json.notes.length, 21)
+
     // Snapshot lists them
     const snap = await call('GET', '/whale/memory/cqrs')
     assert.equal(snap.status, 200)

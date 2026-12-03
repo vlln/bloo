@@ -535,7 +535,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       return reply(200, {
         ok: true,
         hot: memoryCqrs.readHotCache(),
-        notes: memoryCqrs.listNotes(14),
+        notes: memoryCqrs.listNotes(Infinity),
         topics: memoryCqrs.listTopics(),
       })
     }
