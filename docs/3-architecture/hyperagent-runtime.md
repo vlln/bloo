@@ -96,7 +96,12 @@
 - **历史投影**：对话界面只投影用户原话与她发出的回复，以 `no_reply()` 结束的心跳回合天然不呈现；`history_read` 跳过非用户来源的消息与 `no_reply` 的调用和结果。
 - **开关**：设置页「后台活动」中可关闭；关闭后计时器停止。
 
-### 2.4 演进原则
+### 2.4 `HEAD` 上下文读数（`/usage`、`/context`）
+
+- `GET /whale/head/context`（Gateway 侧 `/gateway/head/context`）读取当前 `HEAD` 会话经 `sessionController.projections({ sessionId })` 得到的 `dsh-token-meter` 投影：`tokenUsage`（本窗口累计的未命中缓存输入、缓存读写与输出）、`contextPressure`（提供方锚定的提示大小、下一次请求预计大小与模型窗口）、`contextBreakdown`（系统提示 / 工具定义 / 对话内容的启发式构成，仅作近似），另附 `HEAD` 指针的会话 id、本窗口开始时间与窗口数。
+- 只读、不进入模型上下文；读取失败返回 502 并带原因。
+
+### 2.5 演进原则
 
 复用已有上下文的有名会话（`pinned:<key>`）、后台活动之间的接力、通用后台 Preset 与声明式加载（`<DSH_HOME>/routines/<key>.md`），在第一个真实使用方出现时再实现；届时 `pinned:<key>` 复用 `ctx.head` 的换窗与交接逻辑，不另起一套。
 
