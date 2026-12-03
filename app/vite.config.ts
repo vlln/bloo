@@ -12,6 +12,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // host/protocol is shared with the gateway (whale:// parser); allow serving it in dev.
+    fs: { allow: [resolve(__dirname, '..')] },
     proxy: {
       '/gateway': {
         target: process.env.VITE_GATEWAY_URL || 'http://127.0.0.1:3900',

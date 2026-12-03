@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { isWhaleUri, stripWhaleLinks } from './whale-uri.mjs'
 
 export const CARD_MODES = Object.freeze(['structured', 'html'])
 export const CARD_STATUSES = Object.freeze(['active', 'pending', 'resolved', 'expired', 'cancelled'])
@@ -256,7 +257,7 @@ const STEP_GLYPH = { done: '✓', running: '▸', pending: '·', failed: '✗' }
 
 /**
  * Deterministic progressive degradation for plain-text IM channels (WeChat, iMessage, etc.).
- * Strips `app://` actions, renders lists/steps/options cleanly, and preserves title + summary.
+ * Drops in-app `whale://` (and legacy `app://`) addresses and open actions, renders lists/steps/options cleanly, and preserves title + summary.
  * @param {ReturnType<typeof normalizeCardRecord>} card
  */
 export function degradeCardToText(card) {
@@ -265,7 +266,7 @@ export function degradeCardToText(card) {
   if (card.summary) lines.push(card.summary)
   if (card.status === 'resolved' && card.resolved_summary) {
     lines.push(card.resolved_summary)
-    return lines.join('\n')
+    return stripWhaleLinks(lines.join('\n'))
   }
   if (card.markdown) lines.push(card.markdown)
   if (Array.isArray(card.fields) && card.fields.length) {
@@ -274,7 +275,7 @@ export function degradeCardToText(card) {
   if (Array.isArray(card.items) && card.items.length) {
     card.items.forEach((it, idx) => {
       const head = `${idx + 1}. ${it.title}${it.subtitle ? ` — ${it.subtitle}` : ''}`
-      lines.push(it.url ? `${head}\n   ${it.url}` : head)
+      lines.push(it.url && !isWhaleUri(it.url) ? `${head}\n   ${it.url}` : head)
     })
   }
   if (Array.isArray(card.steps) && card.steps.length) {
@@ -297,7 +298,7 @@ export function degradeCardToText(card) {
   if (submitActions.length) {
     lines.push(`可选操作：${submitActions.map((a) => a.label).join(' / ')}（直接回复即可）`)
   }
-  return lines.join('\n')
+  return stripWhaleLinks(lines.join('\n'))
 }
 
 /**

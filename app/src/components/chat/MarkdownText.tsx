@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Check, Copy } from 'lucide-react'
 import { isTauriRuntime, openExternalTarget } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
+import { useWhaleNav } from '@/lib/whale-nav'
 
 function renderExternalAnchor(key: number, href: string, label: string) {
   return (
@@ -23,9 +24,27 @@ function renderExternalAnchor(key: number, href: string, label: string) {
   )
 }
 
+function WhaleAnchor({ href, label }: { href: string; label: string }) {
+  const openWhale = useWhaleNav()
+  if (!openWhale) return <>{label}</>
+  return (
+    <a
+      href={href}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        openWhale(href)
+      }}
+      className="text-[var(--accent-primary)] underline decoration-[var(--accent-soft)] underline-offset-2 hover:decoration-[var(--accent-primary)] cursor-pointer"
+    >
+      {label}
+    </a>
+  )
+}
+
 function renderInline(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = []
-  const regex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s<>()]+)/g
+  const regex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\((?:https?|whale|app):\/\/[^)]+\)|https?:\/\/[^\s<>()]+)/g
   let lastIndex = 0
   let match: RegExpExecArray | null
   let key = 0
@@ -51,8 +70,10 @@ function renderInline(text: string): React.ReactNode[] {
         </strong>,
       )
     } else if (token.startsWith('[')) {
-      const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(token)
-      if (linkMatch) {
+      const linkMatch = /^\[([^\]]+)\]\(((?:https?|whale|app):\/\/[^)]+)\)$/.exec(token)
+      if (linkMatch && /^(?:whale|app):/i.test(linkMatch[2])) {
+        parts.push(<WhaleAnchor key={key++} href={linkMatch[2]} label={linkMatch[1]} />)
+      } else if (linkMatch) {
         parts.push(renderExternalAnchor(key++, linkMatch[2], linkMatch[1]))
       } else {
         parts.push(token)

@@ -43,6 +43,7 @@ import {
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
+import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
   const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
@@ -75,6 +76,7 @@ export function App() {
 
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
+  const [openWorkersSignal, setOpenWorkersSignal] = React.useState(0)
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
   const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
@@ -663,36 +665,49 @@ export function App() {
     handleOpenExternalPath(pathOrUrl)
   }
 
-  const handleRichCardOpen = (target: string, titleHint?: string) => {
-    if (target.startsWith('app://')) {
-      const route = target.slice('app://'.length).replace(/^\/+/, '')
-      if (route === 'settings/model') {
+  const navigateWhale = (address: WhaleAddress): boolean => {
+    const { kind, id } = address
+    if (kind === 'chat') {
+      setPrimaryView('chat')
+      return true
+    }
+    if (kind === 'goal' || kind === 'schedule') {
+      if (kind === 'goal' && id) setSelectedGoalId(id)
+      setPrimaryView('goals')
+      return true
+    }
+    if (kind === 'worker') {
+      if (id && !(presence.workers ?? []).some((w) => w.worker_id === id)) return false
+      setPrimaryView('chat')
+      setOpenWorkersSignal((n) => n + 1)
+      return true
+    }
+    if (kind === 'skill') {
+      setSettingsCategory('capabilities')
+      setPrimaryView('settings')
+      return true
+    }
+    if (kind === 'settings') {
+      if (id === 'model') {
         setModelAuthOpen(true)
-        return
+        return true
       }
-      if (route === 'settings/feishu' || route === 'settings/channels') {
-        setSettingsCategory('channels')
-        setPrimaryView('settings')
-        return
-      }
-      if (route.startsWith('settings')) {
-        setPrimaryView('settings')
-        return
-      }
-      if (route.startsWith('goals/')) {
-        const goalId = route.slice('goals/'.length).trim()
-        if (goalId) setSelectedGoalId(goalId)
-        setPrimaryView('goals')
-        return
-      }
-      if (route === 'goals') {
-        setPrimaryView('goals')
-        return
-      }
-      if (route === 'chat') {
-        setPrimaryView('chat')
-        return
-      }
+      if (id === 'appearance' || id === 'channels' || id === 'capabilities') setSettingsCategory(id)
+      setPrimaryView('settings')
+      return true
+    }
+    return false
+  }
+
+  const openWhaleUri = (uri: string) => {
+    const address = parseWhaleUri(uri)
+    if (!address || !navigateWhale(address)) pushToast('找不到了')
+  }
+
+  const handleRichCardOpen = (target: string, titleHint?: string) => {
+    if (isWhaleUri(target)) {
+      openWhaleUri(target)
+      return
     }
     handleOpenPath(target, titleHint)
   }
@@ -781,6 +796,7 @@ export function App() {
   const personaName = presence.personaName || '鲸鱼娘'
 
   return (
+    <WhaleNavProvider value={openWhaleUri}>
     <div className="h-screen w-screen overflow-hidden flex p-2.5 gap-2.5 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* L1 最左侧一级导航（落在 Z0 画布，无分割线） */}
       <PrimaryNav
@@ -806,6 +822,7 @@ export function App() {
               inspectorOpen={inspectorOpen}
               onJumpToPending={handleJumpToPending}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
+              openWorkersSignal={openWorkersSignal}
             />
 
             <MessageStream
@@ -953,5 +970,6 @@ export function App() {
 
       <ToastStack items={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))} />
     </div>
+    </WhaleNavProvider>
   )
 }

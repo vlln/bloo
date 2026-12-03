@@ -1,5 +1,6 @@
 // Converged 4-action Worker tool surface (worker_spawn / worker_send / worker_list / worker_stop)
 // + normalized WorkerSummary + Cordis worker/completed event helper.
+import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
 export function normalizeWorkerStatus(rawStatus, running) {
   if (running === true) return 'running'
@@ -94,7 +95,7 @@ export function convergedWorkerToolSpecs(runtime) {
       },
       output: DEFAULT_OUTPUT,
       async execute({ id, worker_id, message = '', interrupt = false }) {
-        const ref = id ?? worker_id
+        const ref = whaleRefToId(id ?? worker_id, 'worker')
         const cleanMsg = String(message || '').trim()
         if (!cleanMsg && typeof runtime.resume === 'function') {
           const res = await runtime.resume({ id: ref, worker_id: ref })
@@ -132,7 +133,7 @@ export function convergedWorkerToolSpecs(runtime) {
       },
       output: DEFAULT_OUTPUT,
       async execute({ id, worker_id }) {
-        const ref = id ?? worker_id
+        const ref = whaleRefToId(id ?? worker_id, 'worker')
         const res = await runtime.stop({ id: ref, worker_id: ref })
         return { worker_id: res?.worker_id || ref, status: 'interrupted' }
       },

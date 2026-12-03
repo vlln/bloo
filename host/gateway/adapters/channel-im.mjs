@@ -1,5 +1,6 @@
 // Gateway ChannelAdapter bridging external IM channels (e.g. dsh-im Telegram / Feishu / Slack).
 import { createInboundEnvelope, extractPlainText } from '../../protocol/envelope.mjs'
+import { stripWhaleLinks } from '../../protocol/whale-uri.mjs'
 
 export function createImChannelAdapter({
   platform = 'telegram',
@@ -52,7 +53,7 @@ export function createImChannelAdapter({
     },
 
     async deliver(envelope) {
-      const text = extractPlainText(envelope)
+      const text = stripWhaleLinks(extractPlainText(envelope))
       const record = {
         channelId,
         platform,

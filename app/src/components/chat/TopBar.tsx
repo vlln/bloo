@@ -19,6 +19,8 @@ interface TopBarProps {
   inspectorOpen: boolean
   onJumpToPending: () => void
   onToggleInspector: () => void
+  /** Incremented to open the background-activity popover (whale://worker/<id>). */
+  openWorkersSignal?: number
 }
 
 function formatWorkerElapsed(createdAt?: string | null, completedAt?: string | null, nowMs?: number): string {
@@ -72,6 +74,7 @@ export function TopBar({
   inspectorOpen,
   onJumpToPending,
   onToggleInspector,
+  openWorkersSignal = 0,
 }: TopBarProps) {
   const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
   const tooltip = doing?.text || status?.label || personaName
@@ -79,6 +82,10 @@ export function TopBar({
   const [cancellingId, setCancellingId] = React.useState<string | null>(null)
   const [nowMs, setNowMs] = React.useState(() => Date.now())
   const popoverRef = React.useRef<HTMLDivElement | null>(null)
+
+  React.useEffect(() => {
+    if (openWorkersSignal > 0) setWorkersOpen(true)
+  }, [openWorkersSignal])
 
   const runningWorkers = React.useMemo(
     () => workers.filter((w) => w.running || w.status === 'running'),

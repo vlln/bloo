@@ -197,7 +197,7 @@ export function channelToolSpecs(gateway) {
           },
           actions: {
             type: 'array',
-            description: '1-3 action buttons (kind: "open" for file/url/app:// nav, "submit" to return decision to agent).',
+            description: '1-3 action buttons (kind: "open" for file/url/whale:// nav, "submit" to return decision to agent).',
             items: {
               type: 'object',
               properties: {

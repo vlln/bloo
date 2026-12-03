@@ -8,6 +8,7 @@ import { createLocalDshWorkerRuntime } from 'whale-girl-bot/plugins/worker/local
 import { convergedWorkerToolSpecs } from 'whale-girl-bot/plugins/worker/v2-tools'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
 import { loadPersonaText } from 'whale-girl-bot/plugins/persona-whale/agent'
+import { parseHistoryRef } from 'whale-girl-bot/plugins/history-read'
 
 test('persona files have zero unconsumed YAML frontmatter and assemble in IDENTITY -> WORLD -> VALUES -> SOUL order', () => {
   for (const name of ['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md']) {
@@ -81,6 +82,15 @@ test('goal_* and schedule_* accept simplified params and resolve by unique prefi
     assert.equal(schEdit.id, sch.id)
     assert.equal(schEdit.active, false)
 
+    // whale:// (and legacy app://) addresses resolve to the same objects as plain ids.
+    assert.equal((await tools.goal_get.execute({ id: `whale://goal/${created.goal_id}` })).goal_id, created.goal_id)
+    assert.equal((await tools.goal_get.execute({ id: `app://goals/${created.goal_id}` })).goal_id, created.goal_id)
+    assert.equal((await tools.schedule_view.execute({ id: `whale://schedule/${sch.id}` })).id, sch.id)
+    await assert.rejects(
+      () => tools.goal_get.execute({ id: `whale://worker/${created.goal_id}` }),
+      /whale:\/\/goal\/<id>/,
+    )
+
     // Actionable error lists active goals.
     await assert.rejects(
       () => tools.goal_get.execute({ id: 'nonexistent-xyz' }),
@@ -110,6 +120,8 @@ test('worker_* and channel_* expose simplified id/channel params and prefix matc
   const prefix = spawned.worker_id.slice(0, 7)
   const sent = await workerTools.worker_send.execute({ id: prefix, message: 'Focus on errors', interrupt: true })
   assert.equal(sent.worker_id, spawned.worker_id)
+  const viaUri = await workerTools.worker_send.execute({ id: `whale://worker/${spawned.worker_id}`, message: 'Also check warnings' })
+  assert.equal(viaUri.worker_id, spawned.worker_id)
   const stopped = await workerTools.worker_stop.execute({ id: prefix })
   assert.equal(stopped.worker_id, spawned.worker_id)
   assert.equal(stopped.status, 'interrupted')
@@ -124,4 +136,11 @@ test('worker_* and channel_* expose simplified id/channel params and prefix matc
   assert.deepEqual(channelTools.channel_action.parameters.required, ['channel', 'action'])
   await channelTools.channel_send.execute({ channel: 'feishu', text: 'hello' })
   assert.equal(sentChannel, 'feishu')
+})
+
+test('history_read refs accept whale://chat anchors alongside <id>#seq:<n>', () => {
+  assert.deepEqual(parseHistoryRef('whale://chat/s_019#seq:42'), { sessionId: 's_019', seq: 42 })
+  assert.deepEqual(parseHistoryRef('whale://chat/s_019'), { sessionId: 's_019', seq: null })
+  assert.deepEqual(parseHistoryRef('s_019#seq:42'), { sessionId: 's_019', seq: 42 })
+  assert.throws(() => parseHistoryRef('whale://goal/g_1'), /whale:\/\/chat\/<id>/)
 })

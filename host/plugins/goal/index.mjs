@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
 export const name = 'whale-goal'
 
@@ -108,7 +109,7 @@ export function createGoalService(options = {}) {
   }
 
   function resolveGoal(ref, { field = 'id' } = {}) {
-    const raw = String(ref || '').trim()
+    const raw = String(whaleRefToId(ref, 'goal') || '').trim()
     if (!raw) {
       const active = [...goals.values()].filter((g) => g.status === 'active')
       throw new Error(`Missing required ${field}. Active goals: ${formatGoalCandidates(active)}`)
@@ -137,7 +138,7 @@ export function createGoalService(options = {}) {
   }
 
   function resolveSchedule(ref) {
-    const raw = String(ref || '').trim()
+    const raw = String(whaleRefToId(ref, 'schedule') || '').trim()
     const owned = []
     for (const g of goals.values()) {
       for (const sid of Array.isArray(g.schedule_ids) ? g.schedule_ids : []) {

@@ -7,6 +7,7 @@
 // Filters out internal DSH noise (`<system-reminder>`, non-user injected messages, `step/*`,
 // `request/*`, `delivery-accepted`, etc.) and supports `<id>#seq:<n>` anchors, reverse `tail`,
 // forward/backward pagination, and cross-window `query`.
+import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
 export const name = 'whale-history-read'
 export const inject = ['tools']
@@ -53,7 +54,7 @@ function isInternalUserText(text) {
  * Parses `<id>`, `<id>#seq:<n>`, or legacy `session:<id>#seq:<n>` into `{ sessionId, seq }`.
  */
 export function parseHistoryRef(rawRef) {
-  let s = String(rawRef || '').trim()
+  let s = String(whaleRefToId(rawRef, 'chat') || '').trim()
   if (!s) return { sessionId: '', seq: null }
   if (s.startsWith('session:')) s = s.slice('session:'.length).trim()
   const match = /^([^#]+?)(?:#seq:(\d+))?$/.exec(s)
