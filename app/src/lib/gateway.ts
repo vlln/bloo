@@ -2,6 +2,18 @@ import type { BodyCuePayload, BodyInteractionEvent, SurfaceFocusEvent } from './
 
 export type CoreAgentState = 'idle' | 'working' | 'waiting_user' | 'dnd'
 
+export interface WorkerRunItem {
+  worker_id: string
+  status: 'running' | 'done' | 'failed' | 'interrupted' | string
+  running: boolean
+  driver?: string
+  owner?: { kind?: string; ref?: string }
+  created_at?: string | null
+  completed_at?: string | null
+  prompt_preview?: string
+  result_preview?: string | null
+}
+
 export interface PresenceState {
   personaName: string
   coreState?: CoreAgentState
@@ -14,6 +26,7 @@ export interface PresenceState {
   activeTasks: number
   motionSlot: string
   pausedAutonomous?: boolean
+  workers?: WorkerRunItem[]
 }
 
 /** What she is doing right now, as the host reads it off her own session and her Workers. */
@@ -783,6 +796,27 @@ export async function submitRichCardAction(payload: {
   }
 }
 
+export async function saveRichCardState(
+  cardId: string,
+  state: Record<string, unknown>,
+): Promise<{ ok: boolean; card?: RichCardRecord; error?: string }> {
+  const res = await fetch(apiUrl('/gateway/card-state'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ card_id: cardId, state }),
+  })
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean
+    card?: RichCardRecord
+    error?: string
+  }
+  return {
+    ok: Boolean(res.ok && body.ok),
+    card: body.card,
+    error: body.error,
+  }
+}
+
 export function connectGatewayStream(handlers: {
   afterSeq?: number
   /** SSE 报的身份；桌面端必须传自己的 channelId（如 'desktop:pet'），
@@ -1104,6 +1138,18 @@ export async function actOnSchedule(input: { id: string; action: 'toggle'; activ
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  })
+}
+
+export async function fetchWorkers(limit = 20, signal?: AbortSignal): Promise<{ ok: boolean; workers: WorkerRunItem[] }> {
+  return fetchWork<{ ok: boolean; workers: WorkerRunItem[] }>(`/gateway/workers?limit=${encodeURIComponent(String(limit))}`, { signal })
+}
+
+export async function cancelWorker(workerId: string): Promise<{ ok: boolean; worker_id: string; status: string }> {
+  return fetchWork<{ ok: boolean; worker_id: string; status: string }>('/gateway/workers/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ worker_id: workerId }),
   })
 }
 

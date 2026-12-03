@@ -179,11 +179,21 @@ export function normalizeCardRecord(raw = {}, { now = () => new Date().toISOStri
   const channelId = cleanStr(raw?.channel_id ?? raw?.channelId ?? raw?.channel, 80) || undefined
   const html = mode === 'html' ? cleanStr(raw?.html, 64000) || undefined : undefined
   const htmlPath = mode === 'html' ? cleanStr(raw?.html_path ?? raw?.htmlPath, 1000) || undefined : undefined
+  if (mode === 'html' && !html && !htmlPath) {
+    throw new Error('html card requires a non-empty html or html_path')
+  }
   const rawHeight = Number(raw?.height)
   const height = mode === 'html' && Number.isFinite(rawHeight)
     ? Math.max(120, Math.min(560, Math.round(rawHeight)))
-    : undefined
-  const state = raw?.state && typeof raw.state === 'object' && !Array.isArray(raw.state) ? raw.state : undefined
+    : (mode === 'html' ? 240 : undefined)
+  let state
+  if (raw?.state && typeof raw.state === 'object' && !Array.isArray(raw.state)) {
+    const serialized = JSON.stringify(raw.state)
+    if (serialized.length > 32768) {
+      throw new Error('card state exceeds 32KB limit')
+    }
+    state = raw.state
+  }
   const resolvedSummary = cleanStr(raw?.resolved_summary ?? raw?.resolvedSummary, 300) || undefined
   const resolvedPayload = raw?.resolved_payload && typeof raw.resolved_payload === 'object' ? raw.resolved_payload : undefined
 

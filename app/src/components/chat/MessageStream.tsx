@@ -184,6 +184,7 @@ interface MessageStreamProps {
     action_id?: string
     label?: string
     values?: Record<string, unknown>
+    summary?: string
   }) => Promise<{ ok: boolean; error?: string }>
   onQuoteMessage?: (msg: ChatMessage) => void
 }

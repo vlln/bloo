@@ -98,6 +98,8 @@ export function createDiscoveryBridge({
       updateModelAuth: (input) => requestWork('/model-auth', input),
       readSchedules: () => requestWork('/schedules'),
       actOnSchedule: (input) => requestWork('/schedules/action', input),
+      readWorkers: (limit = 20) => requestWork(`/workers?limit=${encodeURIComponent(String(limit))}`),
+      cancelWorker: (input) => requestWork('/workers/cancel', input),
       readSystemSummary: () => requestWork('/system-summary'),
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),

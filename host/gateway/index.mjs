@@ -128,7 +128,7 @@ export function createGateway(options = {}) {
   let lastPresenceSyncSignature = ''
   let lastInboundChannelId = null
   let lastBodyCue = null
-  const localCardStore = createCardStore()
+  const localCardStore = createCardStore(options.cardStorePath || (options.workspace ? join(options.workspace, 'cards.jsonl') : ''))
   let currentPresence = {
     personaName: '鲸鱼娘',
     coreState: 'idle',
@@ -270,6 +270,7 @@ export function createGateway(options = {}) {
         busy: Boolean(snapshot.busy),
         activity,
         doing,
+        ...(Array.isArray(snapshot.workers) ? { workers: snapshot.workers } : {}),
         ...(doing && Number.isSafeInteger(doing.activeTasks) ? { activeTasks: doing.activeTasks } : {}),
       }
       const signature = JSON.stringify(merged)
@@ -363,7 +364,7 @@ export function createGateway(options = {}) {
           : normId === 'feishu'
             ? ['react', 'reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update']
             : normId === 'desktop'
-              ? ['reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update', 'card:app_nav']
+              ? ['reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update', 'card:html', 'card:app_nav']
               : undefined
         const caps = Array.isArray(c.actionCapabilities)
           ? c.actionCapabilities
@@ -488,7 +489,22 @@ export function createGateway(options = {}) {
       }
       let card
       try {
-        const normalized = normalizeCardRecord({ ...rawSpec, channel_id: normRequested })
+        const preparedSpec = { ...rawSpec, channel_id: normRequested }
+        if (preparedSpec.mode === 'html' && !preparedSpec.html && typeof preparedSpec.html_path === 'string' && preparedSpec.html_path.trim()) {
+          const targetPath = preparedSpec.html_path.trim()
+          if (!/\.html?$/i.test(targetPath)) {
+            throw new Error('html_path must point to a .html or .htm file')
+          }
+          if (!existsSync(targetPath)) {
+            throw new Error(`html_path not found: ${targetPath}`)
+          }
+          const content = readFileSync(targetPath, 'utf8')
+          if (content.length > 64000) {
+            throw new Error('html_path content exceeds 64KB limit')
+          }
+          preparedSpec.html = content
+        }
+        const normalized = normalizeCardRecord(preparedSpec)
         if (typeof workBridge?.fetchWhale === 'function') {
           const res = await workBridge.fetchWhale('/whale/cards', {
             method: 'POST',
@@ -510,8 +526,8 @@ export function createGateway(options = {}) {
 
       const channelMeta = gateway.listChannelStates().find((c) => c.id === normRequested)
       const caps = Array.isArray(channelMeta?.capabilities) ? channelMeta.capabilities : []
-      const supportsStructured = caps.includes('card:structured')
-      const degraded = !supportsStructured
+      const supportsCard = card.mode === 'html' ? caps.includes('card:html') : caps.includes('card:structured')
+      const degraded = !supportsCard
       const fallbackText = degraded ? degradeCardToText(card) : card.summary
       const res = await deliverAndEmit(createOutboundEnvelope({
         id: card.card_id,
@@ -519,6 +535,7 @@ export function createGateway(options = {}) {
         form: 'card',
         urgency: 'now',
         text: fallbackText,
+        ...(degraded && card.mode === 'html' && card.html_path ? { attachments: [card.html_path] } : {}),
         card,
       }))
       emitEvent('card_upsert', { card })
@@ -1175,7 +1192,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1260,6 +1277,16 @@ export function createGateway(options = {}) {
             if (req.method === 'POST' && url.pathname === '/gateway/schedules/action') {
               if (!workBridge.actOnSchedule) return sendJson(res, 503, { ok: false, error: 'Schedules unavailable' })
               return sendJson(res, 200, await workBridge.actOnSchedule(await readJsonBody(req, 32 * 1024)))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/workers') {
+              if (!workBridge.readWorkers) return sendJson(res, 503, { ok: false, error: 'Workers unavailable' })
+              return sendJson(res, 200, await workBridge.readWorkers(Number(url.searchParams.get('limit') || 20)))
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/workers/cancel') {
+              if (!workBridge.cancelWorker) return sendJson(res, 503, { ok: false, error: 'Workers unavailable' })
+              const result = await workBridge.cancelWorker(await readJsonBody(req, 16 * 1024))
+              void syncHostPresence().catch(() => {})
+              return sendJson(res, 200, result)
             }
             if (req.method === 'GET' && url.pathname === '/gateway/goals') {
               if (!workBridge.readGoals) return sendJson(res, 503, { ok: false, error: 'Goals unavailable' })
@@ -1608,6 +1635,17 @@ export function createGateway(options = {}) {
             const body = await readJsonBody(req, 128 * 1024)
             const result = await gateway.handleCardAction(body)
             return sendJson(res, result?.ok ? 200 : (result?.alreadySettled ? 409 : 400), result)
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/card-state') {
+            const body = await readJsonBody(req, 64 * 1024)
+            const cardId = String(body?.card_id ?? body?.cardId ?? '').trim()
+            const state = body?.state
+            if (!cardId || !state || typeof state !== 'object' || Array.isArray(state)) {
+              return sendJson(res, 400, { ok: false, error: 'card_id and object state are required' })
+            }
+            const result = await gateway.updateCard({ card_id: cardId, patch: { state } })
+            return sendJson(res, result?.ok ? 200 : 400, result)
           }
 
           if (req.method === 'GET' && url.pathname === '/gateway/history') {

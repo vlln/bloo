@@ -309,3 +309,49 @@ test('handleWorkHttp /whale/model-auth syncs active HEAD session via onSelection
   assert.deepEqual(saved.at(-1), { provider: 'deepseek-official', model: 'deepseek-chat' })
   assert.deepEqual(synced.at(-1), { provider: 'deepseek-official', model: 'deepseek-chat' })
 })
+
+test('M2 /whale/workers lists active workers and /whale/workers/cancel stops a running worker', async () => {
+  const workers = [
+    {
+      worker_id: 'wrk_demo1',
+      status: 'running',
+      running: true,
+      driver: 'local',
+      owner: { kind: 'goal', ref: 'goal-1' },
+      created_at: '2026-12-03T00:00:00Z',
+      completed_at: null,
+      prompt_preview: '调研最新推理芯片价格',
+      result_preview: null,
+    },
+  ]
+  const localWorkers = {
+    list: () => workers,
+    stop: async ({ id }) => {
+      const target = workers.find((w) => w.worker_id === id)
+      if (!target) throw new Error(`Worker not found: ${id}`)
+      target.status = 'interrupted'
+      target.running = false
+      target.completed_at = '2026-12-03T00:01:00Z'
+      return { worker_id: target.worker_id, status: target.status }
+    },
+  }
+  const call = makeHarness({ localWorkers })
+
+  const listRes = await call('GET', '/whale/workers')
+  assert.equal(listRes.status, 200)
+  assert.equal(listRes.json.workers.length, 1)
+  assert.equal(listRes.json.workers[0].worker_id, 'wrk_demo1')
+  assert.equal(listRes.json.workers[0].running, true)
+  assert.equal(listRes.json.workers[0].prompt_preview, '调研最新推理芯片价格')
+
+  const cancelRes = await call('POST', '/whale/workers/cancel', { worker_id: 'wrk_demo1' })
+  assert.equal(cancelRes.status, 200)
+  assert.equal(cancelRes.json.status, 'interrupted')
+
+  const afterRes = await call('GET', '/whale/workers')
+  assert.equal(afterRes.json.workers[0].running, false)
+  assert.equal(afterRes.json.workers[0].status, 'interrupted')
+
+  const missingRes = await call('POST', '/whale/workers/cancel', { worker_id: 'wrk_nope' })
+  assert.equal(missingRes.status, 404)
+})

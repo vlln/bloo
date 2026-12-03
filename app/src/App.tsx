@@ -12,6 +12,7 @@ import { ToastStack, type ToastItem } from '@/components/ui/toast'
 import { ArtifactPreviewModal } from '@/components/ui/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
+  cancelWorker,
   connectGatewayStream,
   fetchArtifacts,
   fetchGatewayHistory,
@@ -701,6 +702,7 @@ export function App() {
     action_id?: string
     label?: string
     values?: Record<string, unknown>
+    summary?: string
   }): Promise<{ ok: boolean; error?: string }> => {
     const res = await submitRichCardAction(payload)
     if (res.card) {
@@ -747,11 +749,26 @@ export function App() {
     return () => window.clearTimeout(timer)
   }, [awaitingReply])
 
+  const handleCancelWorker = React.useCallback(async (workerId: string) => {
+    setPresence((prev) => ({
+      ...prev,
+      workers: (prev.workers || []).map((w) =>
+        w.worker_id === workerId ? { ...w, status: 'interrupted', running: false, completed_at: new Date().toISOString() } : w,
+      ),
+    }))
+    try {
+      await cancelWorker(workerId)
+    } catch {
+      // Presence poll will reconcile true host state on failure.
+    }
+  }, [])
+
   if (!booted) {
     return <SetupScreen onReady={() => setBooted(true)} />
   }
 
-  const effectiveBusy = Boolean(presence.busy || presence.running || awaitingReply)
+  const hasRunningWorker = Boolean(presence.workers?.some((w) => w.running || w.status === 'running'))
+  const effectiveBusy = Boolean(presence.running || awaitingReply || (presence.busy && !hasRunningWorker))
 
   const coreState: CoreAgentState = dnd
     ? 'dnd'
@@ -784,6 +801,8 @@ export function App() {
               coreState={coreState}
               activity={presence.activity}
               pendingCount={pendingCards.length}
+              workers={presence.workers ?? []}
+              onCancelWorker={handleCancelWorker}
               inspectorOpen={inspectorOpen}
               onJumpToPending={handleJumpToPending}
               onToggleInspector={() => setInspectorOpen((v) => !v)}

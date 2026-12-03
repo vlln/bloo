@@ -120,14 +120,18 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'card_send',
-      description: 'Send a standalone rich interactive card (summary/artifact, list/digest, decision/form inputs, or progress steps). Always provide title and summary for cross-channel fallback. Follow with no_reply() when the card already delivers your full response.',
+      description: 'Send a standalone rich interactive card. Default mode "structured" handles summaries, lists, forms, and progress steps; mode "html" renders a self-contained sandboxed HTML widget (interactive chart, checklist, timeline, comparison table) with theme CSS vars and window.whale.{submit,setState,open,resize}. Always provide title and summary for cross-channel fallback. Follow with no_reply() when the card already delivers your full response.',
       parameters: {
         type: 'object',
         properties: {
           title: { type: 'string', description: 'Card title.' },
           summary: { type: 'string', description: '1-2 sentence plain-text summary (used for weak-channel fallback and history).' },
-          mode: { type: 'string', enum: ['structured', 'html'], description: 'Default "structured".' },
+          mode: { type: 'string', enum: ['structured', 'html'], description: 'Default "structured". Use "html" for open-domain interactive widgets.' },
           channel: { type: 'string', description: 'Optional target channel id; defaults to active source channel.' },
+          html: { type: 'string', description: 'Self-contained HTML snippet (for mode="html", max 64KB; no external scripts).' },
+          html_path: { type: 'string', description: 'Local .html file path to inline into the sandboxed widget (alternative to html).' },
+          height: { type: 'number', description: 'Initial widget height in px (120-560, default 240, for mode="html").' },
+          state: { type: 'object', description: 'Optional initial persistent widget state restored across restarts.' },
           fields: {
             type: 'array',
             items: {
@@ -242,6 +246,7 @@ export function channelToolSpecs(gateway) {
           },
           items: { type: 'array', items: { type: 'object' } },
           actions: { type: 'array', items: { type: 'object' } },
+          state: { type: 'object', description: 'Incremental persistent state merged into card.state.' },
           resolved_summary: { type: 'string' },
         },
         required: ['card_id'],

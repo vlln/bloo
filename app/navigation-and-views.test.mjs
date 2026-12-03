@@ -17,6 +17,11 @@ let MessageStream
 let groupMessages
 let shouldShowTimeDivider
 let SetupScreen
+let TopBar
+let RichCard
+let buildWidgetSrcDoc
+let isAllowedWidgetOpenUri
+let clampWidgetHeight
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true } })
@@ -27,6 +32,9 @@ before(async () => {
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
   ;({ MessageStream, groupMessages, shouldShowTimeDivider } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
   ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
+  ;({ TopBar } = await vite.ssrLoadModule('/src/components/chat/TopBar.tsx'))
+  ;({ RichCard } = await vite.ssrLoadModule('/src/components/chat/RichCard.tsx'))
+  ;({ buildWidgetSrcDoc, isAllowedWidgetOpenUri, clampWidgetHeight } = await vite.ssrLoadModule('/src/components/chat/HtmlWidgetFrame.tsx'))
 })
 
 after(async () => { await vite?.close() })
@@ -289,4 +297,72 @@ test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () =>
   for (const tc of dividerCases) {
     assert.equal(shouldShowTimeDivider(tc.prev, tc.curr), tc.want, tc.name)
   }
+})
+
+test('TopBar shows running Worker capsule only when background workers are active', () => {
+  const idleHtml = renderToStaticMarkup(React.createElement(TopBar, {
+    personaName: '鲸鱼娘',
+    connected: true,
+    coreState: 'idle',
+    pendingCount: 0,
+    workers: [],
+    inspectorOpen: false,
+    onJumpToPending: () => {},
+    onToggleInspector: () => {},
+  }))
+  assert.doesNotMatch(idleHtml, /后台运行中/)
+
+  const runningHtml = renderToStaticMarkup(React.createElement(TopBar, {
+    personaName: '鲸鱼娘',
+    connected: true,
+    coreState: 'idle',
+    pendingCount: 0,
+    workers: [
+      { worker_id: 'wrk_1', status: 'running', running: true, prompt_preview: '整理周报' },
+      { worker_id: 'wrk_2', status: 'done', running: false, prompt_preview: '历史任务' },
+    ],
+    inspectorOpen: false,
+    onJumpToPending: () => {},
+    onToggleInspector: () => {},
+  }))
+  assert.match(runningHtml, /1 后台运行中/)
+})
+
+test('RichCard mode=html renders strict sandbox iframe without allow-same-origin and enforces widget security helpers', () => {
+  const html = renderToStaticMarkup(React.createElement(RichCard, {
+    card: {
+      card_id: 'card_html_1',
+      mode: 'html',
+      title: '交互式清单',
+      summary: '发布前检查项',
+      status: 'active',
+      html: '<button onclick="window.whale.submit({ ok: true })">Done</button>',
+      height: 320,
+      state: { done: false },
+      created_at: '2026-12-03T00:00:00Z',
+      updated_at: '2026-12-03T00:00:00Z',
+    },
+  }))
+  assert.match(html, /sandbox="allow-scripts"/)
+  assert.doesNotMatch(html, /allow-same-origin/)
+  assert.match(html, /referrerPolicy="no-referrer"|referrerpolicy="no-referrer"/i)
+  assert.match(html, /aria-label="展开视图"/)
+
+  const srcDoc = buildWidgetSrcDoc({
+    cardId: 'card_html_1',
+    html: '<p>Hello</p>',
+    initialState: { x: 1 },
+  })
+  assert.match(srcDoc, /Content-Security-Policy/)
+  assert.match(srcDoc, /default-src &#39;none&#39;|default-src 'none'/)
+  assert.match(srcDoc, /window\.whale\s*=/)
+  assert.match(srcDoc, /--bg-surface/)
+
+  assert.equal(isAllowedWidgetOpenUri('https://example.com'), true)
+  assert.equal(isAllowedWidgetOpenUri('app://goals/g1'), true)
+  assert.equal(isAllowedWidgetOpenUri('/tmp/report.md'), true)
+  assert.equal(isAllowedWidgetOpenUri('javascript:alert(1)'), false)
+  assert.equal(isAllowedWidgetOpenUri('data:text/html,hi'), false)
+  assert.equal(clampWidgetHeight(50), 120)
+  assert.equal(clampWidgetHeight(900), 560)
 })

@@ -1562,12 +1562,22 @@ export function startLife(ctx, config) {
       })) return
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.
-        const works = localWorkers?.list ? localWorkers.list({ limit: 20 }) : []
+        const works = localWorkers?.list ? localWorkers.list({ limit: 12 }) : []
+        const workers = works.map((w) => ({
+          worker_id: w.worker_id || w.id,
+          status: w.status || (w.running ? 'running' : 'done'),
+          running: Boolean(w.running || w.status === 'running'),
+          owner: w.owner || { kind: 'chat', ref: 'desktop' },
+          created_at: w.created_at || null,
+          completed_at: w.completed_at || null,
+          prompt_preview: w.prompt_preview || '',
+          result_preview: w.result_preview || null,
+        }))
         const doing = doingNow.snapshot({ tasks: [], works })
         const running = roomRunning.value
         const busy = running || ['tool', 'thinking', 'working'].includes(doing.state)
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing }))
+        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing, workers }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/outbox') {

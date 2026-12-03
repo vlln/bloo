@@ -9,13 +9,16 @@ import {
   FileText,
   List,
   Loader2,
+  Maximize2,
   Sparkles,
+  X,
   XCircle,
 } from 'lucide-react'
 import type { RichCardAction, RichCardInput, RichCardRecord } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { HtmlWidgetFrame } from '@/components/chat/HtmlWidgetFrame'
 import { cn } from '@/lib/utils'
 
 interface RichCardProps {
@@ -29,6 +32,7 @@ interface RichCardProps {
     action_id?: string
     label?: string
     values?: Record<string, unknown>
+    summary?: string
   }) => Promise<{ ok: boolean; error?: string }>
 }
 
@@ -73,8 +77,19 @@ export function RichCard({
   )
   const [submittingId, setSubmittingId] = React.useState<string | null>(null)
   const [errorText, setErrorText] = React.useState<string | null>(null)
+  const [expandedHtml, setExpandedHtml] = React.useState(false)
 
   const settled = card.status === 'resolved' || card.status === 'cancelled' || card.status === 'expired'
+  const isHtmlWidget = card.mode === 'html' && Boolean(card.html)
+
+  React.useEffect(() => {
+    if (!expandedHtml) return
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setExpandedHtml(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [expandedHtml])
 
   const handleAction = async (action: RichCardAction) => {
     if (action.kind === 'open') {
@@ -176,12 +191,40 @@ export function RichCard({
               待确认
             </Badge>
           )}
+          {isHtmlWidget && (
+            <button
+              type="button"
+              onClick={() => setExpandedHtml(true)}
+              aria-label="展开视图"
+              title="展开视图"
+              className="h-7 w-7 rounded-[8px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Summary & optional Markdown */}
       {card.summary && (
         <p className="text-[13px] leading-[1.6] text-[var(--text-secondary)]">{card.summary}</p>
+      )}
+
+      {/* Track B: Sandboxed HTML Widget */}
+      {isHtmlWidget && card.html && (
+        <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 p-1.5 overflow-hidden">
+          <HtmlWidgetFrame
+            cardId={card.card_id}
+            title={card.title}
+            html={card.html}
+            initialHeight={card.height}
+            state={card.state}
+            disabled={disabled || settled}
+            onOpenTarget={onOpenTarget}
+            onSubmitAction={onSubmitAction}
+            onError={setErrorText}
+          />
+        </div>
       )}
 
       {card.fields && card.fields.length > 1 && (
@@ -408,6 +451,50 @@ export function RichCard({
             </div>
           </div>
         )
+      )}
+
+      {expandedHtml && isHtmlWidget && card.html && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={card.title}
+          onClick={() => setExpandedHtml(false)}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-6"
+        >
+          <div
+            onClick={(ev) => ev.stopPropagation()}
+            className="w-[92vw] max-w-[900px] h-[80vh] rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-[var(--shadow-float)] flex flex-col overflow-hidden"
+          >
+            <div className="h-12 px-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <CardKindIcon card={card} />
+                <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpandedHtml(false)}
+                aria-label="关闭展开视图"
+                className="h-7 w-7 rounded-[8px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 p-3">
+              <HtmlWidgetFrame
+                cardId={card.card_id}
+                title={card.title}
+                html={card.html}
+                initialHeight={card.height}
+                state={card.state}
+                expanded
+                disabled={disabled || settled}
+                onOpenTarget={onOpenTarget}
+                onSubmitAction={onSubmitAction}
+                onError={setErrorText}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

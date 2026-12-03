@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -172,4 +172,79 @@ test('card_send, card_update & handleCardAction broadcast card_upsert SSE and de
   assert.equal(weak.delivered, true)
   assert.equal(weak.degraded, true)
   assert.match(delivered.at(-1)?.blocks?.[0]?.text || '', /【方案选择】/)
+})
+
+test('Rich Cards Phase 2: mode=html validates payload, loads html_path, merges state, and degrades on non-html channels', async () => {
+  assert.throws(
+    () => normalizeCardRecord({ title: 'Empty', summary: 'Missing html', mode: 'html' }),
+    /html or html_path/i,
+  )
+  const clamped = normalizeCardRecord({
+    title: 'Checklist',
+    summary: 'Interactive checklist',
+    mode: 'html',
+    html: '<div>ok</div>',
+    height: 9999,
+    state: { checked: ['a'] },
+  })
+  assert.equal(clamped.height, 560)
+  assert.deepEqual(clamped.state, { checked: ['a'] })
+
+  const dir = mkdtempSync(join(tmpdir(), 'whale-html-card-'))
+  try {
+    const htmlFile = join(dir, 'widget.html')
+    writeFileSync(htmlFile, '<div id="app">Widget Body</div>', 'utf8')
+    const storePath = join(dir, 'cards.jsonl')
+    const gw = createGateway({ cardStorePath: storePath })
+    const delivered = []
+    await gw.registerChannel({
+      id: 'web',
+      kind: 'local',
+      getState: () => ({ status: 'online', focused: true }),
+      deliver: async (env) => { delivered.push(env); return { delivered: true } },
+    })
+    await gw.registerChannel({
+      id: 'im:feishu',
+      kind: 'im',
+      getState: () => ({ status: 'online' }),
+      deliver: async (env) => { delivered.push(env); return { delivered: true } },
+    })
+
+    const tools = Object.fromEntries(channelToolSpecs(gw).map((t) => [t.name, t]))
+    const res = await tools.card_send.execute({
+      channel: 'desktop',
+      mode: 'html',
+      title: '对比表格',
+      summary: '三款机型参数对比',
+      html_path: htmlFile,
+      height: 300,
+      state: { selected: 'A' },
+    })
+    assert.equal(res.delivered, true)
+    assert.equal(res.degraded, undefined)
+    assert.equal(delivered.at(-1)?.card?.html, '<div id="app">Widget Body</div>')
+    assert.equal(delivered.at(-1)?.card?.height, 300)
+
+    // Incremental state persistence via updateCard merges with existing state and survives reload.
+    const stateRes = await gw.updateCard({ card_id: res.card_id, patch: { state: { checked: true } } })
+    assert.equal(stateRes.ok, true)
+    assert.deepEqual(stateRes.card.state, { selected: 'A', checked: true })
+
+    const reloaded = createCardStore(storePath)
+    assert.deepEqual(reloaded.get(res.card_id)?.state, { selected: 'A', checked: true })
+
+    // Channel without card:html degrades to text + html_path attachment.
+    const degradedRes = await tools.card_send.execute({
+      channel: 'feishu',
+      mode: 'html',
+      title: '对比表格',
+      summary: '三款机型参数对比',
+      html_path: htmlFile,
+    })
+    assert.equal(degradedRes.delivered, true)
+    assert.equal(degradedRes.degraded, true)
+    assert.match(delivered.at(-1)?.blocks?.[0]?.text || '', /【对比表格】/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

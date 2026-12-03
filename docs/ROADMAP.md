@@ -36,12 +36,12 @@
 - **核心场景 B · 随手“记一下”与长期记忆闭环（`plugins/memory`）**
   - 用户随口交代或转发信息，由独立无身份的 `memory:consolidate` 整理进无推测的 `notes/<DATE>.md` 与 `< 300` 行 `MEMORY.md`（Hot Cache + Index），`HyperAgent` 零写负担、0 跳/1 跳直达。
 - **核心能力落地（按演进顺序）**
-  1. **状态提示收口**：让主窗口状态严格且仅绑定真实活跃态（主助手推理或 `status === 'running'` 的 `Worker`），消除历史误报。
-  2. **极简单出口路由与 SSE 过滤**：统一通道命名（`desktop` / `pet` / `feishu`），落地单出口真值表与 SSE 按目标过滤，彻底根治 `desktop` / `pet` 复读；代码层通过 `AgentBridge` 解耦 `Gateway`。
-  3. **`HEAD` 指针换窗、Rotate Handoff 与精炼历史**：落地 `ctx.head` 服务（`HEAD -> current_session_id`、`head/rotated` 与交接摘要）、统一只读 `history_read`、纯粹 `user` 消息与 `no_reply()` 静默原语，详见 [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) 与 [Gateway 与通道架构](3-architecture/gateway-and-channels.md)。
-  4. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*` 换窗重绑）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 4 动作 `worker_*`（`worker/completed` 事件解耦）、`ctx.approval` 审批透传，废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
-  5. **三栏主界面与产品化收口**：落地「从左到右三栏树」与页面内部层级语法（`对话 / 目标 / 设置` + L3 助手档案与记忆）；精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
-  6. **系统性富交互卡片（统一 `CardRecord` 双轨体系）**：架构见 [富交互卡片系统架构](3-architecture/rich-cards.md)，按 Phase 1（底座 + 原生结构化卡 + `artifact_deliver` 独立卡片化，已完成）→ Phase 2（沙箱 HTML Widget）→ Phase 3（飞书原生交互卡对齐）在 M2 内收口落地。
+  1. **极简单出口路由与 SSE 过滤**：统一通道命名（`desktop` / `pet` / `feishu`），落地单出口真值表与 SSE 按目标过滤，彻底根治 `desktop` / `pet` 复读；代码层通过 `AgentBridge` 解耦 `Gateway`。
+  2. **`HEAD` 指针换窗、Rotate Handoff 与精炼历史**：落地 `ctx.head` 服务（`HEAD -> current_session_id`、`head/rotated` 与交接摘要）、统一只读 `history_read`、纯粹 `user` 消息与 `no_reply()` 静默原语，详见 [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) 与 [Gateway 与通道架构](3-architecture/gateway-and-channels.md)。
+  3. **独立插件底座收敛**：落地 `plugins/goal`（`goal_*` + 归属 `schedule_*` 换窗重绑）、`plugins/memory`（CQRS 读写分离）+ `ctx.routines` 后台单心流底座、统一 4 动作 `worker_*`（`worker/completed` 事件解耦）、`ctx.approval` 审批透传，废弃旧碎片工具，详见 [工具底座与能力边界规格](3-architecture/tools-spec.md)。
+  4. **三栏主界面与产品化收口**：落地「从左到右三栏树」与页面内部层级语法（`对话 / 目标 / 设置` + L3 助手档案与记忆）；精炼人格提示词并内化行为铁律；补齐应用图标（Dock）与 macOS 菜单栏单色托盘图标。
+  5. **Client 可观测 Worker 运行状态**：在桌面端对话顶栏以轻量活跃胶囊实时呈现后台运行中的 Worker（含任务摘要、归属、耗时），点击展开 Popover 查看列表并支持一键停止；不跳出到开发者后台，保持产品体验一致。
+  6. **系统性富交互卡片（统一 `CardRecord` 双轨体系 · Phase 1 & 2）**：架构见 [富交互卡片系统架构](3-architecture/rich-cards.md)，M2 内完成 Phase 1（底座 + 原生结构化卡 + `artifact_deliver` 独立卡片化，已完成）与 Phase 2（沙箱 HTML Widget）；飞书原生交互卡对齐（Phase 3）延后至 M3+。
 
 ---
 
@@ -55,7 +55,8 @@
 - **动态（Agent 朋友圈 · 异步低打扰拉取通道）**：作为主对话与 `no_reply()` 之间的中间态通道，承接 Agent 完成后台工作后的轻感想、空闲巡检发现与做梦反思点子；用户按需浏览、感兴趣时一键带入主对话深聊（天然落在 L1 左侧导航，多 Bot 时汇成统一动态流）。
 - **主动性、主动闲聊与“自我采访”式了解用户（Remento 风格）**：基于 `ctx.routines` 定时心跳 + 安静时段/冷却时间约束，周期性全局巡检活跃 `Goal`、`MEMORY.md` 与外部关注源，并支持 AI 定期复盘记忆后主动向用户发起轻访谈/闲聊提问，在自然对话中持续加深对用户的理解（无实质话题时 `no_reply()` 零打扰）。
 - **记忆解耦（Bot 自身记忆 vs 用户记忆）与 L1 记忆/笔记库**：评估并拆分“助手自身经历/成长记忆”与“关于用户的事实与偏好记忆”，并在 L1 层面探索结构化 Memory / Notes 独立浏览与检索库。
-- **Worker 执行过程透明化与多 Worker 支持**：支持查看后台 Worker 的实时执行轨迹与中间产物，并扩展接入更多外部/专长 Worker 驱动。
+- **飞书原生交互卡对齐（Rich Cards Phase 3）**：将统一 `CardRecord` 编译为飞书交互卡片 JSON（按钮/下拉/原地 `PATCH`），回调复用 `/gateway/card-action` 与桌面端双向同步折叠状态，HTML Widget 降级为摘要 + `.html` 附件。
+- **Worker 执行过程透明化与多 Worker 支持**：支持在应用内查看后台 Worker 的实时执行轨迹与中间产物，并扩展接入更多外部/专长 Worker 驱动。
 - **应用内统一 URI 定位系统（类 OMP）**：建立统一的 `app://` / 资源 URI 协议，贯通对话卡片、通知、目标、产物、记忆锚点与外部跳转的一跳直达。
 - **持续学习（经验与技能沉淀）**：在 `ctx.routines` 挂载独立学习作业，从已结案 `Goal` 与 `notes/` 中提炼高频流程为 `SKILL.md` 草稿（复用 `dsh-skill-filesystem` 与回滚机制）。
 - **做梦反思（Dreaming · 有推测的跨事实判断）**：与无推测的 `memory:consolidate` 物理隔离；夜间或深度闲置时跨 `notes/`、`topics/`、`Goal` 做有推测的联想与判断，写入独立反思区或轻声向 `HEAD` 提议，绝不污染无推测事实底座。
