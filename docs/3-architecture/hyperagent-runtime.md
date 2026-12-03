@@ -1,6 +1,6 @@
 # HyperAgent 内部运行时架构
 
-> 本文件定义 `HyperAgent` 主大脑的内部运行机制：`ctx.head` 懒换窗模型、三元执行模型（`Background Routines`）、纯粹 `user` 消息与 `dsh` 标准上下文注入、以及 `no_reply()` 静默原语。
+> 本文件定义 `HyperAgent` 主大脑的内部运行机制：`ctx.head` 懒换窗模型、后台活动统一模型（`Activity`）与心跳、纯粹 `user` 消息与 `dsh` 标准上下文注入、以及 `no_reply()` 静默原语。
 > 外部通道与路由见 [Gateway 与通道架构](gateway-and-channels.md)；全局工具索引见 [tools-spec.md](tools-spec.md)。
 
 ---
@@ -13,31 +13,32 @@
 
 - **最小 Bot 五特性**：对外表现为 **Sessionless**（用户不感知底层上下文窗口与换窗），以 **Session Agent 为原子单位**堆叠实现 **长期记忆**、**主动性**、**可学习** 与 **异步执行（Worker / Tools）**。
 - **用后台单目标 Agent 模拟“内禀倾向”**：人类的好奇、矛盾厌恶、损失厌恶与复盘倾向是非任务驱动的；与其在单一对话里塞满互相干扰的内禀指令，不如保持前台唯一身份专注用户当下诉求，把各类内禀动力拆成事件或定时触发的独立后台 Agent：
-  - **慢潜意识（事后 / 定时异步）**：挂载于 `ctx.routines`——记忆整理（`memory:capture / semantic`），以及后续演进的做梦联想、Skill 提炼、损失厌恶驱动的自我优化与主动心跳；
+  - **慢潜意识（事后 / 定时异步）**：作为例行活动登记于 `ctx.routines`——记忆整理（`memory:capture / semantic`）、主动心跳，以及后续演进的做梦联想、Skill 提炼与损失厌恶驱动的自我优化；
   - **快潜意识（同轮旁路 · 远期预留）**：与前台并行响应同一条用户消息、但持有独立审视目标（如矛盾探测、隐性风险与意图对齐）的伴随 Advisor，向 `HEAD` 递纸条而不直接面向用户。
 - **反熵增标尺**：凡能做成一个“独立单目标后台 Agent + 纯文本文件”的能力，就不往运行时底座硬编码重型状态机。
 
-### 0.2 统一调度原语（Session-as-Actor）
+### 0.2 后台活动统一模型（`Activity`）
 
-系统内不区分“Routine 引擎 / Heartbeat 引擎 / Schedule 投递引擎 / Advisor 通道”，底层统一收敛为单一原语 **`Trigger → Run in Session (ephemeral | pointer) → Deliver to (self/null | target)`**；前台 `HEAD` 只是其中唯一绑定了外部通道（桌面 / 桌宠 / 飞书）与四份静态人设文件的特殊 Session 指针：
+系统内所有不在用户当下对话回合中发生的工作，统一用**四个参数**描述（术语见 [术语表](../GLOSSARY.md)）；前台 `HEAD` 只是其中唯一绑定了外部通道（桌面 / 桌宠 / 飞书）与四份静态人设文件的特殊会话指针：
 
-| 场景 | 触发源（`trigger`） | 运行载体（`session`） | 产出投递（`deliver`） |
-|---|---|---|---|
-| **记忆整理**（`memory:capture / semantic`） | 事件 / 每日定时 | `ephemeral`（新建一次性） | `null`（只写文件） |
-| **做梦 / 学 Skill / 元优化** | 夜间定时 / 失败事件 | `ephemeral`（新建一次性） | `head`（有实质提议才递前台） |
-| **`HEAD` 主动心跳**（`heartbeat`） | 周期定时 | **`head`**（复用当前前台指针） | `self`（留在自己，开口或 `no_reply()`） |
-| **`Goal` 归属定时**（`schedule_*`） | RRULE / 单次定时 | **`head`**（复用当前前台指针） | `self`（自己处理 / 委派 / 开口） |
-| **常驻伴随 Advisor**（远期） | `event:user/inbound` | `ephemeral` 或持久指针 | `head`（同轮递纸条） |
-| **Agent 流水线**（远期） | 上游产出事件 | `ephemeral` | `routine:<next>`（接力下一个后台 Agent） |
+| 参数 | 取值 |
+|---|---|
+| **触发**（`trigger`） | 时间（周期 / 单次）、空闲（`HEAD` 自上一回合结束起的时长）、宿主事件（`head/rotated`、压缩前、`worker/completed` 等）、主助手派发 |
+| **执行体**（`runner`） | `ephemeral`（新建会话）、`head`（当前前台指针）、`pinned:<key>`（复用已有上下文的有名会话）、外部驱动（执行器的非 `dsh` 驱动） |
+| **输出去向**（`deliver`） | `self`（留在执行体自身；执行体为新会话时即只写文件 / 不输出）、`head`（递给主助手）、`session:<id>` / `activity:<key>`（递给另一个会话或后台活动） |
+| **执行次数**（`times`） | 有限次（含 1 次）或持续；每个实例另有一个由其归属方（`Goal` / 系统 / 用户）控制的开关 |
 
-### 0.3 当前 M2 现状 vs M3 底座演进落点
+| 后台活动 | 触发 | 执行体 | 输出去向 | 次数 | 归属 |
+|---|---|---|---|---|---|
+| **执行器**（`worker_*`） | 主助手派发 | `ephemeral` / 外部驱动 | `head`（`worker/completed` 自动回传） | 1 | 主助手 |
+| **定时任务**（`schedule_*`） | RRULE / 单次定时 | `head` | `self`（自己处理 / 委派 / 开口） | 持续 / 1 | `Goal` |
+| **心跳**（`heartbeat`） | 空闲 30 分钟 | `head` | `self`（开口、推进或 `no_reply()`） | 持续 | 系统（可关） |
+| **记忆整理**（`memory:capture / semantic`） | `head/rotated` · 压缩前 / 每日定时 | `ephemeral` | `self`（只写记忆文件） | 持续 | 系统 |
+| **做梦 / 学 Skill / 元优化**（远期） | 夜间定时 / 失败事件 | `ephemeral` 或 `pinned:<key>` | `head`（有实质提议才递前台） | 持续 | 系统 |
+| **常驻伴随 Advisor**（远期） | `event:user/inbound` | `ephemeral` 或 `pinned:<key>` | `head`（同轮递纸条） | 持续 | 系统 |
 
-- **M2 已有实现（刻意克制）**：`ctx.routines` 目前仅提供单飞并发队列与进程内存台账；`memory:capture / semantic` 自行封装 `runMemorySession`、绑定静态 YAML Preset `whale-memory` 与 `setInterval`；`deliver` 仅作占位字段。
-- **M3 升级落点（接入第 3 个后台 Agent 前执行）**：
-  1. **Session Runner 下沉**：`ctx.routines` 统一包办建 Session、等 `turn/end`、超时清理与落盘台账，插件不再复制 `runMemorySession` 样板；
-  2. **通用动态 Preset + 声明式加载**：提供通用后台工作 Preset（运行时注入目标 Prompt 与工具白名单），支持代码注册或 `<DSH_HOME>/routines/<key>.md` 动态新增；
-  3. **统一触发器与地址化 `deliver` 路由**：统一绑定 Cordis 事件与持久化定时，按目标地址（`null` / `self` / `head` / `routine:<key>` / `session:<id>`）投递产出；
-  4. **动态管理与可观测面**：提供 `list / toggle / trigger / ledger / readOutput`，前端按元数据动态渲染与启停，不再硬编码 `memory:*` 名称。
+- **定义约束（唯一一条防循环规则）**：后台活动的触发事件不得包含它自身运行产生的事件。该约束在定义时满足，运行时不设拦截与接力深度上限；输出递给 `HEAD` 后 `HEAD` 再作何决定，属于模型判断。
+- **概念统一，不强求实现统一**：各类后台活动沿用各自已有实现，只在确有真实需要时合并代码，见 [§2](#2-后台活动的实现对照)。
 
 ---
 
@@ -63,20 +64,39 @@
 
 ---
 
-## 2. 三元执行模型与后台单心流底座（`Background Routines`）
+## 2. 后台活动的实现对照
 
-为避免模型在同一上下文内频繁切换思维模式（对话/执行 vs 记忆整理 vs 元反思）导致注意力互相污染，运行时将所有 Session 明确分为三类单心流执行体：
+为避免模型在同一上下文内频繁切换思维模式（对话 / 执行 vs 记忆整理 vs 元反思）导致注意力互相污染，需要独立思考的后台工作放在独立执行体中；只需给主助手一次响应机会的后台活动（定时任务、心跳）直接投递 `HEAD`。
 
-| 类别 | 触发方 | 运行形态 | 前台可见性 | 典型职责 |
-|---|---|---|---|---|
-| **主大脑（`HyperAgent`）** | 用户发言 / 通道互动 / 归属 `Goal` 的 `schedule` | 当前唯一活跃 `HEAD` 工作窗（有 Persona） | 可见（对话流） | 交互沟通、目标推进、委派决策 |
-| **委派执行（`Worker`）** | `HyperAgent` 调 `worker_spawn` | 独立子会话（`dsh-subagent` / `codex` / `claude`） | 可见（标题栏“后台在做”+ 完成回传 `HEAD`） | 编码、深度调研等具体任务 |
-| **后台单心流作业（`Background Routine`）** | 内部事件（Cordis `ctx.on`）或定时（`dsh-schedule`） | 独立、一次性、无 Persona、极窄工具白名单的无头 `dsh` Session | **完全静默**（不进聊天流、不亮“后台在做”、对模型零工具暴露） | 记忆整理（`memory:capture` / `memory:semantic`）、未来元思维复盘等 |
+| 后台活动 | 实现位置 | 计时 / 触发 | 写入 `HEAD` 的方式 |
+|---|---|---|---|
+| 执行器 | `plugins/worker`（`worker_*`，多驱动） | 主助手调用 `worker_spawn` | `worker/completed` → 编排层 `injectInternalEvent` |
+| 定时任务 | `plugins/goal` 包装 `dsh-schedule`（见 [目标与归属定时规格](goal-and-schedule.md)） | `dsh-schedule` 原生持久化定时；`head/rotated` 时重绑到新 `HEAD` | `dsh-schedule` 原生投递 |
+| 例行活动 | `ctx.routines`（`plugins/routines`）：按 `key` 登记、单飞合并重复触发、运行台账、持久化开关 | 由登记方自行维护（事件订阅或进程内计时器） | 执行体为 `head` 时经 `injectInternalEvent` |
 
-宿主提供极薄的内部服务 `ctx.routines` 统一承载所有 `Background Routine`：
-- **声明式注册**：插件仅声明 `key`（唯一标识）、`triggers`（事件或定时）、`preset`（无 Persona + 窄工具白名单）与 `deliver`（默认 `silent`，必要时才以内部事件通知 `HEAD`）。
-- **四项公共底座能力**：① 按 `key` 自动单飞互斥锁；② 低优先级并发上限与失败退避；③ 静默隔离标记与优雅退出清理；④ 统一运行台账（触发源、耗时、token、状态）。
-- **演进原则**：v1 仅挂载 `plugins/memory` 作业跑通闭环；后续持续学习、做梦反思、元思维复盘与主动心跳作为独立插件即插即用，不改动底座与主大脑。
+### 2.1 写入 `HEAD` 的统一约束
+
+- 所有投给 `HEAD` 的宿主内部事件一律经 `injectInternalEvent` → `dsh` 原生 `agent.followup()`：消息进入下一回合收件箱并唤醒 agent；`HEAD` 空闲时立即开启回合，回合进行中则排在当前回合之后。不另建写入队列。
+- `dsh` 的 `agent.cancel()` 在未传 `keepInbox` 时会清空收件箱：中断 `HEAD` 回合将同时丢弃已排队的心跳与执行器回传，调用方须按需传 `keepInbox`。
+- 同一会话只允许当前宿主进程内的唯一 agent 写入；禁止另起客户端或进程续写 `HEAD` 会话。
+
+### 2.2 例行活动底座（`ctx.routines`）
+
+- **登记**：插件声明 `key` 与 `run()`；`run()` 自行决定执行体（新建会话，或调用 `injectInternalEvent` 投递 `HEAD`）。
+- **公共能力**：按 `key` 单飞并合并重复触发、运行台账（触发源、耗时、状态）、`list()` 供后台活动汇总清单读取，以及按 `key` 持久化的启用开关（关闭后触发直接跳过并记入台账）。
+- **汇总清单**：设置页「后台活动」与 `/activity` 读取同一份汇总，合并例行活动、执行器与定时任务三个来源，按归属分组。
+
+### 2.3 心跳（`heartbeat`）
+
+- **触发**：订阅 `HEAD` 的回合结束；每次回合结束（无论由用户消息、定时任务、执行器回传还是心跳本身引起）重置 30 分钟计时，到点即触发。正在进行的回合不会到点，故无需“忙则跳过”规则；心跳回合本身也会重置计时，不会连续触发。
+- **注入**：仅投递一条心跳事件（`source.kind = 'heartbeat'`），时间由 `dsh` 原生时间上下文提供，不附加其他事实。
+- **行为**：收到心跳时可以做什么、何时选择 `no_reply()`，写在静态人设 `VALUES.md` 中；代码不设上限、安静时段或冷却。勿扰开启时按 [提醒与打扰节律](../1-requirements/interface-and-experience.md#5-时间维度准则ui-时序与连续性) 静默写入，不冒桌宠气泡、不弹通知。
+- **历史投影**：以 `no_reply()` 结束的心跳回合不在对话界面呈现，`history_read` 默认跳过。
+- **开关**：设置页「后台活动」中可关闭；关闭后计时器停止。
+
+### 2.4 演进原则
+
+复用已有上下文的有名会话（`pinned:<key>`）、后台活动之间的接力、通用后台 Preset 与声明式加载（`<DSH_HOME>/routines/<key>.md`），在第一个真实使用方出现时再实现；届时 `pinned:<key>` 复用 `ctx.head` 的换窗与交接逻辑，不另起一套。
 
 ---
 
@@ -110,7 +130,7 @@
 | 唤醒源归属 | 路径 | 注入内容 | 预期行为 |
 |---|---|---|---|
 | **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`source.kind = 'user'`）**：纯粹用户原话 + 独立 `whale:turn` `<system-reminder>`<br>2. **通道轻互动（`source.kind = 'channel:event'`）**：如 `desktop:pet` 摸头/戳，统一 `<system-reminder kind="channel:event">` | 正常回复，或调用 `no_reply()` 静默收口 |
-| **宿主内部事件（不经 `Gateway`）** | `plugins/goal` 或 `plugins/worker` → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点（`rebindSession` 仅重绑 active 且目标变更的任务并传入 `actorSessionId`，不产生无意义 `[SCHEDULE CHANGE]`）<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要 | 唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/goal`、`plugins/worker` 或例行活动 → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点（`rebindSession` 仅重绑 active 且目标变更的任务并传入 `actorSessionId`，不产生无意义 `[SCHEDULE CHANGE]`）<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要<br>3. **心跳（`heartbeat`）**：仅一条心跳事件 | 唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
 
 ---
 

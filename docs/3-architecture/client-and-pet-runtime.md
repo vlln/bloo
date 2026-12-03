@@ -37,7 +37,7 @@
 
 | 领域 | 接口 | 用途 |
 |---|---|---|
-| **启动与健康** | `GET /gateway/health`、`GET /gateway/status` | 探活、在线通道、`Worker`、后台作业（`routines`）、已装配技能（`skills`）与宿主后台地址（`hostUrl`） |
+| **启动与健康** | `GET /gateway/health`、`GET /gateway/status` | 探活、在线通道、`Worker`、例行活动（`routines`）、已装配技能（`skills`）与宿主后台地址（`hostUrl`） |
 | **对话与实时流** | `GET /gateway/history`、`GET /gateway/stream`、`POST /gateway/inbound` | 历史消息回填（含桌宠系统轻提示）、SSE 实时推送与用户输入投递 |
 | **在场与勿扰** | `GET /gateway/state`、`POST /gateway/presence`、`POST /gateway/pause` | 读取运行态、同步勿扰/聚焦与暂停自主唤醒 |
 | **操作审批** | `POST /gateway/approval/:approvalId` | 响应 `ctx.approval` 审批卡的允许/拒绝决策 |

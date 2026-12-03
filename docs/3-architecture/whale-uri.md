@@ -1,0 +1,53 @@
+# `whale://` 应用内资源定位协议
+
+> 本文件定义应用内统一资源地址 `whale://` 的语法、类型清单、解析与安全边界，以及它在卡片、回复链接与 `@` 引用中的用法。
+> 术语见 [术语表](../GLOSSARY.md)；卡片按钮语义见 [富交互卡片系统架构](rich-cards.md)；前端路由与 Gateway 契约见 [Client 与 Pet 桌面运行时](client-and-pet-runtime.md)。
+
+---
+
+## 1. 原则
+
+- **只定义地址，不做路由框架**：`whale://` 是“应用内对象的稳定地址”与“引用的书写形式”，不承载动作或参数协议。
+- **单一解析，单一跳转**：语法解析位于 `host/protocol/`，由 Gateway 与 App 共用；跳转只在 App 的一处统一实现。
+- **地址用稳定 id，不用标题**：标题可改，地址不变。
+- **兼容别名**：`app://` 视为 `whale://` 的别名，解析结果相同（存量 `CardRecord` 中的 `app://` 无需迁移）；新产出一律写 `whale://`。
+
+## 2. 语法
+
+```text
+whale://<kind>[/<id>[/<sub>...]][#<anchor>]
+```
+
+- `kind` 为单数小写名词；`id` 与路径段按 URI 规则百分号编码；`anchor` 只用于类型自身定义的锚点。
+- 无 `id` 时表示该类型的列表或视图本身（如 `whale://goal` 打开目标视图）。
+
+## 3. 类型清单
+
+| 地址 | App 跳转 | 模型侧解析（只读） |
+|---|---|---|
+| `whale://chat` | 切到对话视图 | — |
+| `whale://chat/<sessionId>#seq:<n>` | 定位并高亮该条消息；不在已加载范围时向前补载，补载不到则弹出该条消息预览 | `history_read(ref="<sessionId>#seq:<n>")` |
+| `whale://goal[/<goalId>]` | 目标视图 / 目标详情 | `goal_get(id)` |
+| `whale://schedule[/<scheduleId>]` | 定时日程 / 所属目标下该定时 | `schedule_view(id)` |
+| `whale://worker/<workerId>` | 运行中打开后台活动面板；已结束打开结果摘要 | `worker_list` 中按 id 查看 |
+| `whale://library[/<source>[/<path>]]` | 资源库 / 来源分区 / 条目阅读视图 | 不经 `whale://`；`@` 时写本地路径，见 §5 |
+| `whale://skill/<name>` | 设置 → 能力与安全 → 技能 | 技能目录中按名读取 |
+| `whale://settings[/<category>[/<item>]]` | 设置对应分类与项（`category` ∈ `appearance` / `channels` / `capabilities`；`settings/model` 打开模型与授权） | — |
+
+- **资源库来源**（`<source>`）：`memory`（`<path>` 为记忆库根下的相对路径，如 `notes/2026-12-03.md`）、`artifacts`（`<path>` 为 `artifact_id`）；外部笔记库以 `vault:<name>` 作为来源接入，不新增类型。
+- 产物不单设类型，统一位于 `library/artifacts` 之下，资源库是唯一的文件浏览入口。
+
+## 4. 解析与安全
+
+- **路径越界禁止**：`library` 的路径段解码后只能落在已登记来源的根目录之内；含 `..`、绝对路径或符号链接越界的地址一律拒绝。`whale://` 不能成为访问任意本机文件的入口。
+- **无法解析即失败**：未知类型、对象不存在或越界时，以瞬时轻提示告知“找不到了”（提示出口见 [界面信息架构](../1-requirements/interface-and-experience.md#6-用户提示三出口准则)）；不回退为本地路径或外链打开。
+- **模型侧工具容错**：接收对象 id 的工具（`goal_*`、`schedule_*`、`worker_*`、`history_read`）同时接受对应的 `whale://` 地址，按 [AX 准则](agent-experience.md) 的前缀容错处理，不为此新增工具。
+
+## 5. 在消息中的书写形式
+
+- **主助手回复与卡片**：Markdown 链接 `[标题](whale://…)` 与卡片 `open` 按钮的 `target` 均可使用；App 将其渲染为应用内跳转。
+- **用户 `@` 引用**：发送时内联序列化为 `@[标题](<句柄>)`，不额外注入对象快照。**链接目标写模型能直接使用的句柄**：
+  - 工具域对象（目标、定时、执行器、技能、对话锚点）写 `whale://` 地址，主助手按 §3 的模型侧解析查看；
+  - 文件类条目（记忆文件、产物、外部笔记库文件）写本地绝对路径，主助手直接用文件工具读取。
+- **同一产物的两种地址各有用途**：本地路径供模型读取；`whale://library/artifacts/<artifact_id>` 供应用内定位到具体交付记录（同一文件可能多次交付）。
+- **外部通道降级**：飞书等外部通道只保留链接标题文本，去除 `whale://` 地址与按钮。

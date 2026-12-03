@@ -46,7 +46,7 @@
 | **归属定时（4）** | `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` | [goal-and-schedule.md](goal-and-schedule.md#3-归属定时工具规格schedule_4-动作对齐-dsh-tool-schedule-官方命名) |
 | **外部通道与富卡片（5）** | `channel_list`、`channel_send`、`channel_action`、`card_send`、`card_update` | [gateway-and-channels.md](gateway-and-channels.md#4-channel_-工具精确规格3-动作) · [rich-cards.md](rich-cards.md#3-工具精确规格新增-2-动作) |
 | **历史查阅与静默（2）** | `history_read`、`no_reply` | [hyperagent-runtime.md](hyperagent-runtime.md#4-静默收口原语no_reply) |
-| **个人记忆（0）** | 无专用工具（L1 `MEMORY.md` 经 `dsh` 标准上下文注入，L2 只读复用 `dsh-tool-fs`，写/改/删由后台单心流作业完成） | [memory.md](memory.md) |
+| **个人记忆（0）** | 无专用工具（L1 `MEMORY.md` 经 `dsh` 标准上下文注入，L2 只读复用 `dsh-tool-fs`，写/改/删由记忆整理例行活动完成） | [memory.md](memory.md) |
 
 ---
 

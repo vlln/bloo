@@ -74,7 +74,7 @@
 
 ## 3. 快/慢双周期整理流水线（挂载至 `ctx.routines`）
 
-`plugins/memory` 向宿主的 [后台单心流底座](hyperagent-runtime.md#2-三元执行模型与后台单心流底座background-routines) 注册两个独立单心流作业（自带单飞互斥锁、低优先级并发控制与运行台账）：
+`plugins/memory` 向宿主的 [例行活动底座](hyperagent-runtime.md#22-例行活动底座ctxroutines) 登记两个例行活动（自带单飞互斥锁、低优先级并发控制与运行台账）：
 
 ### 3.1 快整理（Episodic：`memory:capture`，被动无游标）
 - **触发时机（两个“上下文即将清空”的时刻）**：

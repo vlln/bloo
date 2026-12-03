@@ -75,7 +75,7 @@ interface CardAction {
   label: string
   style?: 'primary' | 'secondary' | 'danger'
   kind: 'open' | 'submit' | 'approve'          // 决定上行路径：纯本地 / 回传 Agent / 走 ctx.approval
-  target?: string                              // kind === 'open' 时：本地路径 | https:// | app:// 内部路由
+  target?: string                              // kind === 'open' 时：本地路径 | https:// | whale:// 应用内资源（app:// 为兼容别名）
   payload?: Record<string, unknown>            // kind === 'submit' 时附带的结构化数据
 }
 ```
@@ -106,7 +106,7 @@ interface CardAction {
 
 | `action.kind` | 触发场景 | 执行路径 | 是否唤醒 LLM |
 |---|---|---|---|
-| **`open`** | 「阅读全文」、打开文件、打开外链、`app://settings/model`、`app://goals/<id>` 内部跳转 | 纯客户端执行（680px 阅读浮层 / 系统打开 / 应用内路由切换） | **否（零延迟、零费用）** |
+| **`open`** | 「阅读全文」、打开文件、打开外链、`whale://settings/model`、`whale://goal/<id>` 内部跳转（见 [whale-uri.md](whale-uri.md)） | 纯客户端执行（680px 阅读浮层 / 系统打开 / 应用内路由切换） | **否（零延迟、零费用）** |
 | **`submit`** | 点击决策按钮、提交单选/多选/短文本表单、HTML Widget 调用 `window.whale.submit(payload)` | `POST /gateway/card-action` → Gateway 原子落盘 `5 态机`（`pending → submitting → resolved` 原地折叠 `resolved_summary`）→ 宿主通过 `agent.followup(..., source: { kind: 'card_action' })` 注入非 `user` 结构化事件唤醒 `HEAD` | **是（不污染 `user` 原始消息）** |
 | **`approve`** | 敏感操作审批 | 直走现有 `ctx.approval` answerer 通道 | **否（直接恢复工具执行）** |
 
@@ -121,7 +121,7 @@ interface CardAction {
 - `card:interactive`：支持按钮/选择/表单回调
 - `card:update`：支持按 `card_id` 原地更新
 - `card:html`：支持沙箱 HTML Widget
-- `card:app_nav`：支持 `app://` 客户端内导航
+- `card:app_nav`：支持 `whale://` 客户端内导航
 
 | 卡片要素 | `desktop`（全量） | `feishu` / `slack`（`structured + interactive + update`） | `telegram`（`structured + interactive + update`） | 纯文本 IM（微信 / iMessage） | `pet` |
 |---|---|---|---|---|---|
@@ -129,7 +129,7 @@ interface CardAction {
 | **按钮 / 表单卡** | 原生控件 + 5 态机 | 飞书按钮/下拉 + 共用 `/gateway/card-action` | Inline Keyboard 按钮 + 回调 | 文本列出编号选项，用户直接回复文字 | 同上 |
 | **进度卡 + `card_update`** | 原地刷新步骤条 | 原地 `PATCH` 飞书卡片 | 原地 `editMessageText` | **中间态静默不刷屏**，仅终态发 1 条汇总 | 仅终态轻提示 |
 | **HTML Widget** | 内嵌沙箱 `iframe` + 展开浮层 | 降级为 `title` + `summary` + `.html` 附件 | 同左 | 降级为 `title` + `summary` + `.html` 附件 | 1 句 `summary` 轻提示 |
-| **`app://` 导航按钮** | 客户端内跳转 | 自动省略 | 自动省略 | 自动省略 | 自动省略 |
+| **`whale://` 导航按钮** | 客户端内跳转 | 自动省略 | 自动省略 | 自动省略 | 自动省略 |
 
 - **桌面端无损总账本**：即使卡片是在弱通道触发并降级投递的，完整 `CardRecord` 仍保存在宿主机 `CardStore` 中；回到 `desktop` 打开主窗时永远看到 100% 完整卡片；任一端完成交互，其余端同步折叠收口。
 - **轻量通道感知**：`whale:turn` 动态尾部随 `channel=<id>` 附带简短能力提示（如是否支持 `card:html`），引导模型在弱通道优先使用 Track A 结构化卡。
@@ -152,6 +152,6 @@ interface CardAction {
 
 | 阶段 | 交付范围 | 验收线 |
 |---|---|---|
-| **Phase 1 · 底座 + Track A 原生卡** | 统一 `CardRecord` + `CardStore` 持久化；对话流强制独立成卡（**修好 `artifact_deliver` 产物卡渲染**）；`card_send`（Track A）+ `card_update`；`/gateway/card-action` 5 态机与 `source: { kind: 'card_action' }` 回传；`app://` 内导航；纯文本/`pet` 降级 | 发产物卡/快讯列表卡/决策选项卡独立呈现；点击提交折叠为已决摘要并唤醒 `HEAD`；重启 App 后卡片与已决态无损恢复 |
+| **Phase 1 · 底座 + Track A 原生卡** | 统一 `CardRecord` + `CardStore` 持久化；对话流强制独立成卡（**修好 `artifact_deliver` 产物卡渲染**）；`card_send`（Track A）+ `card_update`；`/gateway/card-action` 5 态机与 `source: { kind: 'card_action' }` 回传；`whale://` 内导航；纯文本/`pet` 降级 | 发产物卡/快讯列表卡/决策选项卡独立呈现；点击提交折叠为已决摘要并唤醒 `HEAD`；重启 App 后卡片与已决态无损恢复 |
 | **Phase 2 · Track B 沙箱 HTML Widget** | `card_send(mode='html')` 安全 `iframe` 沙箱、主题 CSS Token 注入、`window.whale` 双向桥、自适应高度与展开大浮层 | 沙箱内交互图表/清单可回传状态与动作；跨重启保留 `state`；沙箱无法访问宿主 Cookie/IPC |
 | **Phase 3 · 飞书原生交互卡对齐** | 飞书 Adapter 将 `CardRecord` 编译为飞书卡片 JSON（含按钮/下拉/原地 `PATCH`），回调复用 `/gateway/card-action` 与桌面端双向同步状态 | 飞书端操作后桌面端同一张卡同步折叠为已决，HTML Widget 自动降级为摘要 + `.html` 附件 |
