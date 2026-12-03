@@ -18,21 +18,16 @@ import {
   type BodyCuePayload,
   type PetHitRect,
   type PresenceState,
-} from '../../lib/gateway'
+} from '../../lib/pet-gateway'
 import { PetBodyCanvas } from './PetBodyCanvas'
+import { MOOD_EXPRESSIONS, PET_SUPPORTED_CUES } from './performance'
 
 const PET_BODY_CAPABILITIES: BodyCapabilities = {
   coreStates: ['idle', 'working', 'waiting_user', 'dnd'],
   extendedActivities: ['thinking', 'coding', 'browsing', 'sleeping'],
-  supportedMoods: ['calm', 'happy', 'concerned', 'tired'],
+  supportedMoods: Object.keys(MOOD_EXPRESSIONS),
   supportsWhisper: true,
-  supportedCues: [
-    { name: 'wave', category: 'greet', channel: 'body', description: '轻挥手打招呼' },
-    { name: 'ack', category: 'ack', channel: 'body', description: '捧起鲸鱼马克杯回应' },
-    { name: 'alert', category: 'alert', channel: 'body', description: '举起大喇叭轻声提醒' },
-    { name: 'celebrate', category: 'celebrate', channel: 'body', description: '挥动指挥棒庆祝' },
-    { name: 'happy_bounce', category: 'emotion', channel: 'face', description: '开心轻晃与微笑' },
-  ],
+  supportedCues: PET_SUPPORTED_CUES,
   supportedInteractions: ['activate', 'bubble_click', 'file_drop', 'utterance', 'tap', 'pet', 'poke'],
   interactionZones: ['head', 'body', 'bubble'],
 }

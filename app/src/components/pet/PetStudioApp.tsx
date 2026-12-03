@@ -7,7 +7,7 @@ import {
   sendBodyCue,
   type BodyCuePayload,
   type PresenceState,
-} from '../../lib/gateway'
+} from '../../lib/pet-gateway'
 import { Switch } from '../ui/switch'
 import {
   PetBodyCanvas,
@@ -18,6 +18,7 @@ import {
   type MouthShape,
   type PetDebugOverrides,
 } from './PetBodyCanvas'
+import { CUE_PERFORMANCES } from './performance'
 
 type StudioTab = 'parts' | 'compose' | 'actions'
 
@@ -81,12 +82,12 @@ const BASE_ACTIONS: Array<{ id: BaseAction; label: string; desc: string }> = [
   { id: 'tilt_listen', label: 'tilt_listen', desc: '歪头注视倾听' },
 ]
 
-const OVERLAY_CUES: Array<{ cue: string; category: BodyCuePayload['category']; label: string; whisper: string }> = [
-  { cue: 'wave', category: 'greet', label: 'wave · 挥手', whisper: '早安呀~' },
-  { cue: 'ack', category: 'ack', label: 'ack · 捧杯点头', whisper: '收到啦' },
-  { cue: 'alert', category: 'alert', label: 'alert · 举大喇叭', whisper: '注意这里！' },
-  { cue: 'celebrate', category: 'celebrate', label: 'celebrate · 挥指挥棒', whisper: '搞定啦！' },
-]
+const OVERLAY_CUES = Object.entries(CUE_PERFORMANCES).map(([cue, spec]) => ({
+  cue,
+  category: spec.category,
+  label: `${cue} · ${spec.description}`,
+  whisper: spec.description,
+}))
 
 export function PetStudioApp() {
   const [tab, setTab] = useState<StudioTab>('parts')
@@ -550,6 +551,7 @@ export function PetStudioApp() {
                           setDebugOverrides((d) => ({ ...d, soloPart: null }))
                           const payload: BodyCuePayload = {
                             cue: c.cue,
+                            resolvedCue: c.cue,
                             category: c.category,
                             whisper: c.whisper,
                             durationMs: 2800,

@@ -1,12 +1,23 @@
 import { useEffect, useRef } from 'react'
-import type { BodyCuePayload, PresenceState } from '../../lib/gateway'
+import type { BodyCuePayload, PresenceState } from '../../lib/pet-gateway'
 import { WebGLMeshRenderer } from './webglMesh'
+import {
+  EXPRESSION_META,
+  PRESET_RECIPES,
+  PROP_SRCS,
+  RIG_LAYERS,
+  SOLO_KEY_MAP,
+  type BaseAction,
+  type BrowShape,
+  type ExpressionKey,
+  type EyeShape,
+  type MouthShape,
+  type Rect,
+} from './rig-data'
+import { armAngle, resolvePerformance } from './performance'
 
-export type ExpressionKey = 'rest' | 'curious' | 'angry' | 'sad' | 'cry'
-export type BrowShape = 'flat_arch' | 'high_arch' | 'angled_down' | 'outer_drop'
-export type EyeShape = 'bright_open' | 'narrow_open' | 'happy_arc' | 'closed_line'
-export type MouthShape = 'gentle_smile' | 'wavy_closed' | 'open_oval' | 'wide_fang' | 'cry_wide'
-export type BaseAction = 'idle_breathe' | 'desk_work' | 'bed_rest' | 'tilt_listen'
+// 类型在 rig-data.ts 定义，此处 re-export 保持既有 import 路径（PetStudioApp 等）不破。
+export type { BaseAction, BrowShape, ExpressionKey, EyeShape, MouthShape } from './rig-data'
 
 export interface PetDebugOverrides {
   showCompanion?: boolean
@@ -34,99 +45,6 @@ interface PetBodyCanvasProps {
   onZoneMove: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneCancel?: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneDoubleClick: (zone: 'head' | 'body') => void
-}
-
-interface LayerSpec {
-  key: string
-  src: string
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-const RIG_LAYERS: LayerSpec[] = [
-  { key: 'back_hair', src: '/pet-assets/layers/01_back_hair.png', x: 127, y: 319, w: 758, h: 588 },
-  { key: 'legwear', src: '/pet-assets/layers/02_legwear.png', x: 383, y: 749, w: 265, h: 274 },
-  { key: 'footwear', src: '/pet-assets/layers/03_footwear.png', x: 384, y: 743, w: 262, h: 281 },
-  { key: 'arm_r', src: '/pet-assets/layers/04_arm_r.png', x: 257, y: 587, w: 206, h: 205 },
-  { key: 'arm_l', src: '/pet-assets/layers/05_arm_l.png', x: 567, y: 587, w: 206, h: 205 },
-  { key: 'neck', src: '/pet-assets/layers/06_neck.png', x: 480, y: 518, w: 72, h: 92 },
-  { key: 'dress', src: '/pet-assets/layers/07_dress.png', x: 280, y: 560, w: 473, h: 393 },
-  { key: 'face', src: '/pet-assets/layers/08_face.png', x: 323, y: 168, w: 386, h: 414 },
-  { key: 'brow_r', src: '/pet-assets/layers/15_brow_r.png', x: 383, y: 334, w: 78, h: 33 },
-  { key: 'headwear', src: '/pet-assets/layers/headband_only.png', x: 259, y: 63, w: 514, h: 269 },
-  { key: 'ear_fin', src: '/pet-assets/layers/ear_fin.png', x: 716, y: 344, w: 155, h: 130 },
-  { key: 'hairpin', src: '/pet-assets/layers/hairpin.png', x: 704, y: 294, w: 98, h: 106 },
-  { key: 'front_hair', src: '/pet-assets/layers/front_hair_no_ahoge.png', x: 267, y: 136, w: 497, h: 551 },
-  { key: 'ahoge', src: '/pet-assets/layers/ahoge.png', x: 361, y: 0, w: 164, h: 145 },
-  { key: 'tail', src: '/pet-assets/layers/tail.png', x: 600, y: 740, w: 290, h: 178 },
-  { key: 'companion', src: '/pet-assets/layers/companion.png', x: -120, y: 750, w: 235, h: 208 },
-]
-
-const PROP_SRCS: Record<string, string> = {
-  desk: '/pet-assets/props/desk.png',
-  bed: '/pet-assets/props/bed.png',
-  megaphone: '/pet-assets/props/megaphone.png',
-  mug: '/pet-assets/props/mug.png',
-  baton: '/pet-assets/props/baton.png',
-}
-
-type Rect = { x: number; y: number; w: number; h: number }
-
-const EXPRESSION_META: Record<ExpressionKey, Record<string, Rect>> = {
-  rest: {
-    brow_l: { h: 62, w: 103, x: 553, y: 351 },
-    brow_r: { h: 65, w: 108, x: 371, y: 344 },
-    eye_l: { h: 89, w: 111, x: 560, y: 404 },
-    eye_r: { h: 92, w: 111, x: 363, y: 402 },
-    iris_l: { h: 86, w: 83, x: 563, y: 405 },
-    iris_r: { h: 88, w: 82, x: 385, y: 404 },
-    lash_l: { h: 78, w: 128, x: 560, y: 388 },
-    lash_r: { h: 84, w: 129, x: 346, y: 385 },
-    mouth: { h: 29, w: 45, x: 493, y: 507 },
-  },
-  curious: {
-    brow_l: { h: 40, w: 104, x: 544, y: 336 },
-    brow_r: { h: 39, w: 96, x: 373, y: 333 },
-    eye_l: { h: 119, w: 103, x: 561, y: 385 },
-    eye_r: { h: 115, w: 107, x: 362, y: 386 },
-    iris_l: { h: 106, w: 84, x: 563, y: 396 },
-    iris_r: { h: 105, w: 82, x: 385, y: 396 },
-    lash_l: { h: 117, w: 129, x: 559, y: 370 },
-    lash_r: { h: 113, w: 124, x: 339, y: 370 },
-    mouth: { h: 66, w: 78, x: 476, y: 489 },
-  },
-  angry: {
-    brow_l: { h: 56, w: 101, x: 547, y: 346 },
-    brow_r: { h: 58, w: 103, x: 374, y: 340 },
-    eye_l: { h: 91, w: 106, x: 559, y: 404 },
-    eye_r: { h: 93, w: 110, x: 360, y: 401 },
-    iris_l: { h: 92, w: 83, x: 563, y: 403 },
-    iris_r: { h: 94, w: 82, x: 385, y: 402 },
-    lash_l: { h: 89, w: 129, x: 556, y: 389 },
-    lash_r: { h: 91, w: 131, x: 344, y: 387 },
-    mouth: { h: 81, w: 104, x: 464, y: 483 },
-  },
-  sad: {
-    brow_l: { h: 44, w: 81, x: 553, y: 351 },
-    brow_r: { h: 40, w: 81, x: 385, y: 351 },
-    eye_l: { h: 93, w: 101, x: 558, y: 397 },
-    eye_r: { h: 91, w: 103, x: 370, y: 398 },
-    iris_l: { h: 99, w: 90, x: 560, y: 401 },
-    iris_r: { h: 99, w: 94, x: 377, y: 399 },
-    lash_l: { h: 87, w: 120, x: 556, y: 384 },
-    lash_r: { h: 85, w: 118, x: 354, y: 384 },
-    mouth: { h: 28, w: 71, x: 479, y: 508 },
-  },
-  cry: {
-    brow_l: { h: 57, w: 101, x: 541, y: 347 },
-    brow_r: { h: 57, w: 77, x: 390, y: 351 },
-    lash_l: { h: 56, w: 85, x: 561, y: 416 },
-    lash_r: { h: 56, w: 85, x: 384, y: 416 },
-    mouth: { h: 97, w: 139, x: 446, y: 472 },
-    tears: { h: 313, w: 525, x: 253, y: 453 },
-  },
 }
 
 const SHADOW_SVG_SRC =
@@ -263,25 +181,7 @@ export function PetBodyCanvas({
       // Solo Part Inspection Mode (1:1 centered in screen space)
       if (dbg?.soloPart) {
         glRenderer!.beginFrame(targetW, targetH, 1, 1, 0, 0)
-        const soloKeyMap: Record<string, string> = {
-          brow_flat_arch: 'brow_r',
-          brow_high_arch: 'brow_r',
-          brow_angled_down: 'expr_angry_brow_r',
-          brow_outer_drop: 'expr_sad_brow_r',
-          eye_bright_open: 'expr_curious_eye_r',
-          iris_bright_open: 'expr_curious_iris_r',
-          lash_bright_open: 'expr_curious_lash_r',
-          eye_narrow_open: 'expr_angry_eye_r',
-          eye_happy_arc: 'expr_rest_happy_lash_r',
-          lash_closed_line: 'expr_cry_lash_r',
-          mouth_gentle_smile: 'expr_rest_smile_mouth',
-          mouth_wavy_closed: 'expr_sad_mouth',
-          mouth_open_oval: 'expr_curious_mouth',
-          mouth_wide_fang: 'expr_angry_mouth',
-          mouth_cry_wide: 'expr_cry_mouth',
-          tears_stream: 'expr_cry_tears',
-        }
-        const soloImg = imgs[soloKeyMap[dbg.soloPart] || dbg.soloPart]
+        const soloImg = imgs[SOLO_KEY_MAP[dbg.soloPart] || dbg.soloPart]
         if (soloImg) {
           const pad = 36 * dpr
           const maxW = Math.max(1, targetW - pad * 2)
@@ -301,27 +201,12 @@ export function PetBodyCanvas({
       }
 
       const forcedAction = dbg?.baseAction && dbg.baseAction !== 'auto' ? dbg.baseAction : null
-      const coreState = p.coreState || (p.dnd ? 'dnd' : p.busy ? 'working' : 'idle')
-      const cueName = cue?.resolvedCue || cue?.cue || ''
-      const isDnd = forcedAction ? forcedAction === 'bed_rest' : coreState === 'dnd' || Boolean(p.dnd)
-      const isWorking = forcedAction ? forcedAction === 'desk_work' : coreState === 'working' && !isDnd
-      const isWaiting = forcedAction ? forcedAction === 'tilt_listen' : coreState === 'waiting_user' && !isDnd
-      const isCoding = forcedAction ? forcedAction === 'desk_work' : isWorking && (p.activity === 'coding' || p.motionSlot === 'working')
-
+      const perf = resolvePerformance(p, cue, forcedAction)
       const forcedExpr = dbg?.forceExpression && dbg.forceExpression !== 'auto' ? dbg.forceExpression : null
-      const exprKey: ExpressionKey = forcedExpr
-        ? forcedExpr
-        : cueName === 'alert'
-          ? 'angry'
-          : cueName === 'celebrate' || cueName === 'ack' || cueName === 'greet' || isWaiting || p.mood === 'happy'
-            ? 'curious'
-            : p.mood === 'concerned' || p.mood === 'tired'
-              ? 'sad'
-              : 'rest'
-      const isSleepy = forcedAction ? forcedAction === 'bed_rest' : isDnd || p.activity === 'sleeping'
+      const exprKey: ExpressionKey = forcedExpr || perf.expression
+      const isSleepy = perf.eyesClosed
 
-      const speed = isDnd ? 0.65 : isWorking ? 1.3 : 1.0
-      sp.t += dt * speed
+      sp.t += dt * perf.speed
 
       sp.blinkTimer -= dt
       if (sp.blinkTimer <= 0) {
@@ -331,8 +216,8 @@ export function PetBodyCanvas({
       sp.blinkAlpha = lerp(sp.blinkAlpha, isSleepy || isBlinking ? 1 : 0, dt * 24)
 
       // Smooth damped springs + secondary hair inertia + idle eye micro-saccades
-      const targetYaw = Math.max(-1, Math.min(1, ptr.x + (isWaiting ? -0.25 : 0)))
-      const targetPitch = Math.max(-1, Math.min(1, ptr.y + (isSleepy ? 0.25 : 0)))
+      const targetYaw = Math.max(-1, Math.min(1, ptr.x + perf.look.yaw))
+      const targetPitch = Math.max(-1, Math.min(1, ptr.y + perf.look.pitch))
       const prevYaw = sp.yaw
       sp.yaw = lerp(sp.yaw, targetYaw, dt * 10)
       sp.pitch = lerp(sp.pitch, targetPitch, dt * 10)
@@ -355,7 +240,7 @@ export function PetBodyCanvas({
       sp.ahogeVel += ((targetAhoge - sp.ahogeRot) * 90 - 7 * sp.ahogeVel) * dt
       sp.ahogeRot += sp.ahogeVel * dt
 
-      const earExcited = cueName === 'greet' || cueName === 'celebrate' || exprKey === 'curious'
+      const earExcited = perf.earExcited || exprKey === 'curious'
       const targetEarWiggle = isSleepy
         ? -0.07
         : exprKey === 'sad' || exprKey === 'cry'
@@ -365,29 +250,17 @@ export function PetBodyCanvas({
             : Math.sin(sp.t * 1.9) * 0.02
       sp.earWiggle = lerp(sp.earWiggle, targetEarWiggle, dt * 9)
 
-      const targetHeadTilt = (isWaiting ? -0.075 : 0) + (isSleepy ? 0.04 : 0) + sp.yaw * 0.055
+      const targetHeadTilt = perf.headTilt + sp.yaw * 0.055
       sp.headTilt = lerp(sp.headTilt, targetHeadTilt, dt * 8)
 
-      const targetArmL =
-        cueName === 'greet' || cueName === 'celebrate'
-          ? -0.78 + Math.sin(sp.t * 7.5) * 0.22
-          : isCoding
-            ? -0.18 + Math.sin(sp.t * 8) * 0.05
-            : -0.04 + Math.sin(sp.t * 1.8) * 0.035
-      const targetArmR =
-        cueName === 'alert'
-          ? 0.56 + Math.sin(sp.t * 5) * 0.06
-          : cueName === 'ack'
-            ? 0.36
-            : isCoding
-              ? 0.18 + Math.cos(sp.t * 8) * 0.05
-              : 0.04 - Math.sin(sp.t * 1.8) * 0.035
+      const targetArmL = armAngle(perf.armL, 'l', sp.t)
+      const targetArmR = armAngle(perf.armR, 'r', sp.t)
       sp.armL = lerp(sp.armL, targetArmL, dt * 10)
       sp.armR = lerp(sp.armR, targetArmR, dt * 10)
 
       const targetTailWag = isSleepy
         ? Math.sin(sp.t * 1.1) * 0.04
-        : Math.sin(sp.t * (isWorking ? 3.2 : 2.1)) * (exprKey === 'curious' ? 0.14 : 0.08)
+        : Math.sin(sp.t * (perf.working ? 3.2 : 2.1)) * (exprKey === 'curious' ? 0.14 : 0.08)
       sp.tailWag = lerp(sp.tailWag, targetTailWag, dt * 10)
 
       sp.dragTilt = lerp(sp.dragTilt, dragging ? Math.sin(now * 0.012) * 0.06 : 0, dt * 10)
@@ -413,7 +286,7 @@ export function PetBodyCanvas({
       })
 
       // Optional DND bed
-      if (showProps && isSleepy && !cueName) {
+      if (showProps && perf.scene === 'bed') {
         glRenderer!.draw(imgs.prop_bed, {
           x: 175,
           y: 595,
@@ -553,7 +426,7 @@ export function PetBodyCanvas({
           pitch: sp.pitch,
           curve: 36,
         })
-        if (showProps && cueName === 'alert') {
+        if (showProps && perf.propR === 'megaphone') {
           glRenderer!.draw(imgs.prop_megaphone, {
             x: 260,
             y: 590,
@@ -569,7 +442,7 @@ export function PetBodyCanvas({
             pitch: sp.pitch,
             curve: 36,
           })
-        } else if (showProps && cueName === 'ack') {
+        } else if (showProps && perf.propR === 'mug') {
           glRenderer!.draw(imgs.prop_mug, {
             x: 300,
             y: 635,
@@ -605,7 +478,7 @@ export function PetBodyCanvas({
           pitch: sp.pitch,
           curve: 36,
         })
-        if (showProps && cueName === 'celebrate') {
+        if (showProps && perf.propL === 'baton') {
           glRenderer!.draw(imgs.prop_baton, {
             x: 630,
             y: 465,
@@ -691,23 +564,14 @@ export function PetBodyCanvas({
         })
       }
 
-      const presetRecipes: Record<ExpressionKey, { brow: BrowShape; eye: EyeShape; mouth: MouthShape; tears: boolean }> = {
-        rest: { brow: 'flat_arch', eye: 'bright_open', mouth: 'gentle_smile', tears: false },
-        curious: { brow: 'high_arch', eye: 'bright_open', mouth: 'open_oval', tears: false },
-        angry: { brow: 'angled_down', eye: 'narrow_open', mouth: 'wide_fang', tears: false },
-        sad: { brow: 'outer_drop', eye: 'narrow_open', mouth: 'wavy_closed', tears: false },
-        cry: { brow: 'outer_drop', eye: 'closed_line', mouth: 'cry_wide', tears: true },
-      }
-      const baseRecipe = presetRecipes[exprKey]
+      const baseRecipe = PRESET_RECIPES[exprKey]
       const browShape: BrowShape = dbg?.brow && dbg.brow !== 'auto' ? dbg.brow : baseRecipe.brow
       const eyeShape: EyeShape =
         dbg?.eye && dbg.eye !== 'auto'
           ? dbg.eye
           : isSleepy || sp.blinkAlpha > 0.65
             ? 'closed_line'
-            : cueName === 'celebrate' || cueName === 'ack' || cueName === 'happy_bounce'
-              ? 'happy_arc'
-              : baseRecipe.eye
+            : perf.eye ?? baseRecipe.eye
       const mouthShape: MouthShape = dbg?.mouth && dbg.mouth !== 'auto' ? dbg.mouth : baseRecipe.mouth
       const showTears = typeof dbg?.tears === 'boolean' ? dbg.tears : baseRecipe.tears
 
@@ -891,7 +755,7 @@ export function PetBodyCanvas({
       }
 
       // Foreground desk when coding
-      if (showProps && isCoding && !cueName) {
+      if (showProps && perf.scene === 'desk') {
         glRenderer!.draw(imgs.prop_desk, {
           x: 255,
           y: 680,
