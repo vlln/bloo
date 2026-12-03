@@ -854,3 +854,39 @@ test('BodySurface protocol supports capability registration, cue fallback resolu
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('history projected from the HEAD chain keeps each message anchored to its session event', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-history-ref-'))
+  const gw = createGateway({
+    workspace,
+    workBridge: {
+      async fetchWhale(path) {
+        assert.match(path, /^\/whale\/talk\/recent\?limit=/)
+        return {
+          ok: true,
+          async json() {
+            return {
+              messages: [
+                { id: 'u1', role: 'user', text: '早', at: '2026-12-03T00:00:00Z', ref: { sessionId: 'whale-head-1', seq: 12 } },
+                { id: 'a1', role: 'her', text: '早呀', at: '2026-12-03T00:00:01Z', ref: { sessionId: 'whale-head-1', seq: 15 } },
+                { id: 'a2', role: 'her', text: '无锚点', at: '2026-12-03T00:00:02Z', ref: { sessionId: 'x', seq: 'bad' } },
+              ],
+            }
+          },
+        }
+      },
+    },
+  })
+  const srv = await gw.startServer({ port: 0, dataDir: workspace })
+  try {
+    const history = await fetch(`${srv.url}/gateway/history`).then((r) => r.json())
+    assert.equal(history.source, 'dsh_head')
+    const by = Object.fromEntries(history.items.map((i) => [i.id, i]))
+    assert.deepEqual([by.u1.kind, by.u1.ref], ['inbound', { sessionId: 'whale-head-1', seq: 12 }])
+    assert.deepEqual([by.a1.kind, by.a1.ref], ['outbound', { sessionId: 'whale-head-1', seq: 15 }])
+    assert.equal(by.a2.ref, undefined, 'malformed anchors are dropped rather than passed through')
+  } finally {
+    await srv.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

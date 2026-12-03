@@ -102,3 +102,12 @@ test('/usage and /context read HEAD token accounting; no data yet shows an empty
   assert.equal(slash.usagePanel(words, blank).rows.length, 0)
   assert.equal(slash.contextPanel(words, blank).rows.length, 0)
 })
+
+test('whale://chat anchors resolve to the last loaded message at or before that seq in the same session', () => {
+  const m = (id, sessionId, seq) => ({ id, role: 'user', text: id, at: '', ref: { sessionId, seq } })
+  const messages = [m('u1', 's1', 10), m('a1', 's1', 14), m('u2', 's2', 3), { id: 'live', role: 'assistant', text: '', at: '' }]
+  assert.equal(stream.findAnchoredMessage(messages, 's1', 14).id, 'a1')
+  assert.equal(stream.findAnchoredMessage(messages, 's1', 13).id, 'u1', 'a tool event between messages lands on the message before it')
+  assert.equal(stream.findAnchoredMessage(messages, 's1', 9), null)
+  assert.equal(stream.findAnchoredMessage(messages, 's9', 99), null)
+})

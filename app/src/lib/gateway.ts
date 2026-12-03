@@ -257,6 +257,7 @@ export interface InboundRecord {
   text: string
   at: string
   replyTo?: ReplyRef
+  ref?: { sessionId: string; seq: number }
 }
 
 export interface RichCardAction {
@@ -316,6 +317,8 @@ export interface RichCardRecord {
 }
 
 export interface OutboundRecord {
+  /** Source event in the HEAD session chain (history projection only). */
+  ref?: { sessionId: string; seq: number }
   seq: number
   id: string
   channelId: string

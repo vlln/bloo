@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { TopBar } from '@/components/chat/TopBar'
-import { MessageStream, type ChatMessage } from '@/components/chat/MessageStream'
+import { findAnchoredMessage, MessageStream, type ChatMessage } from '@/components/chat/MessageStream'
 import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { DEFAULT_LIBRARY_SELECTION, LibraryView, libraryAddressToSelection, type LibrarySelection } from '@/components/library/LibraryView'
@@ -67,6 +67,7 @@ function outboundToChatMessage(record: OutboundRecord): ChatMessage {
     replyTo: record.replyTo,
     proactive: record.proactive,
     turnId: record.turnId,
+    ref: record.ref,
   }
 }
 
@@ -84,6 +85,7 @@ export function App() {
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
   const [openWorkersSignal, setOpenWorkersSignal] = React.useState(0)
+  const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
   const [librarySelection, setLibrarySelection] = React.useState<LibrarySelection>(DEFAULT_LIBRARY_SELECTION)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
@@ -203,6 +205,7 @@ export function App() {
               role: 'system',
               text: item.text,
               at: item.at,
+              ref: item.ref,
             })
           } else if (item.kind === 'inbound') {
             hydrated.push({
@@ -211,6 +214,7 @@ export function App() {
               text: item.text,
               at: item.at,
               replyTo: item.replyTo,
+              ref: item.ref,
             })
           } else {
             hydrated.push(outboundToChatMessage(item))
@@ -682,6 +686,12 @@ export function App() {
     const { kind, id } = address
     if (kind === 'chat') {
       setPrimaryView('chat')
+      const seq = address.anchor ? Number(address.anchor.slice('seq:'.length)) : NaN
+      if (id && Number.isSafeInteger(seq)) {
+        const hit = findAnchoredMessage(messages, id, seq)
+        if (hit) setChatJump({ id: hit.id, nonce: Date.now() })
+        else pushToast('这条消息不在最近的对话里')
+      }
       return true
     }
     if (kind === 'goal' || kind === 'schedule') {
@@ -922,6 +932,7 @@ export function App() {
               busy={effectiveBusy}
               personaName={personaName}
               highlightedCardId={highlightedCardId}
+              jumpRequest={chatJump}
               sentTick={sentTick}
               firstUnreadId={firstUnreadId}
               unreadCount={unreadCount}

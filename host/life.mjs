@@ -1677,10 +1677,14 @@ export function startLife(ctx, config) {
           : []
         const sessionIds = chainIds.length ? chainIds : [injectedHead?.currentSessionId || room].filter(Boolean)
         const events = []
+        // Anchor every projected message to its source event so whale://chat/<sid>#seq:<n> can find it.
+        const sessionOf = new Map()
         for (const sid of sessionIds) {
           const evs = (await readSession(sid).catch(() => undefined))?.events ?? []
+          for (const ev of evs) sessionOf.set(ev, sid)
           events.push(...evs)
         }
+        const refOf = (event) => (sessionOf.has(event) && Number.isSafeInteger(event?.seq) ? { sessionId: sessionOf.get(event), seq: event.seq } : undefined)
         const messages = []
         // Proactive means: this turn carried no words the user typed. A turn
         // can start from a background-job notice, a settled subagent, or her own
@@ -1739,6 +1743,7 @@ export function startLife(ctx, config) {
                 role: 'system',
                 text: bodyMatch[1] === 'pet' ? `你摸了摸${name}` : `你戳了戳${name}`,
                 at: new Date(Number(event?.time) || Date.now()).toISOString(),
+                ref: refOf(event),
               })
               continue
             }
@@ -1762,6 +1767,7 @@ export function startLife(ctx, config) {
               at: new Date(Number(event?.time) || Date.now()).toISOString(),
               proactive: false,
               images,
+              ref: refOf(event),
             })
             continue
           }
@@ -1798,6 +1804,7 @@ export function startLife(ctx, config) {
                     blocks: [{ type: 'file', name: title, pathOrUrl: parsed.path, ...(summary ? { caption: summary } : {}) }],
                     card,
                     images: [],
+                    ref: refOf(event),
                   })
                 }
               } catch {
@@ -1818,6 +1825,7 @@ export function startLife(ctx, config) {
                       turnId: `t-${turnIndex}`,
                       card,
                       images: [],
+                      ref: refOf(event),
                     })
                   }
                 }
@@ -1840,6 +1848,7 @@ export function startLife(ctx, config) {
             proactive: !turnHasUser,
             turnId: `t-${turnIndex}`,
             images: messageImages(event),
+            ref: refOf(event),
           })
         }
         const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50)))

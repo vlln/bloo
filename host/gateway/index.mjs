@@ -1663,7 +1663,10 @@ export function createGateway(options = {}) {
                 const upstream = await workBridge.fetchWhale(`/whale/talk/recent?limit=${encodeURIComponent(limit)}`)
                 if (upstream.ok) {
                   const data = await upstream.json()
-                  const projected = (Array.isArray(data?.messages) ? data.messages : []).map((m, idx) => (
+                  const anchor = (m) => (m?.ref && typeof m.ref.sessionId === 'string' && Number.isSafeInteger(m.ref.seq)
+                    ? { ref: { sessionId: m.ref.sessionId, seq: m.ref.seq } }
+                    : {})
+                  const projected = (Array.isArray(data?.messages) ? data.messages : []).map((m, idx) => ({ ...(
                     m.role === 'system'
                       ? {
                           kind: 'system',
@@ -1692,7 +1695,7 @@ export function createGateway(options = {}) {
                             ...(Array.isArray(m.blocks) && m.blocks.length ? { envelope: { blocks: m.blocks } } : {}),
                             ...(m.card ? { card: m.card } : {}),
                           }
-                  ))
+                  ), ...anchor(m) }))
                   sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head' })
                   return
                 }

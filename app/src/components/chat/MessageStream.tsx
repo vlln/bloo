@@ -40,6 +40,23 @@ export interface ChatMessage {
   sendState?: 'sending' | 'failed'
   /** Local-only `/` command result; rendered as a muted card, never sent or persisted. */
   panel?: LocalPanel
+  /** Source event in her HEAD session chain, for whale://chat/<sessionId>#seq:<n> anchors. */
+  ref?: MessageRef
+}
+
+export interface MessageRef {
+  sessionId: string
+  seq: number
+}
+
+/** The loaded message an anchor points at: same session, the last message at or before that seq. */
+export function findAnchoredMessage(messages: ChatMessage[], sessionId: string, seq: number): ChatMessage | null {
+  let best: ChatMessage | null = null
+  for (const m of messages) {
+    if (m.ref?.sessionId !== sessionId || m.ref.seq > seq) continue
+    if (!best || (best.ref && m.ref.seq > best.ref.seq)) best = m
+  }
+  return best
 }
 
 function artifactLink(pathOrUrl: string) {
@@ -163,6 +180,8 @@ function QuoteFootnote({
 }
 
 interface MessageStreamProps {
+  /** Scroll to and briefly highlight a message (whale://chat anchors); `nonce` re-triggers the same id. */
+  jumpRequest?: { id: string; nonce: number } | null
   messages: ChatMessage[]
   connected: boolean
   busy?: boolean
@@ -200,6 +219,7 @@ export function MessageStream({
   doingText,
   personaName,
   highlightedCardId,
+  jumpRequest = null,
   sentTick = 0,
   firstUnreadId = null,
   unreadCount = 0,
@@ -238,6 +258,14 @@ export function MessageStream({
   React.useEffect(() => () => {
     if (jumpTimerRef.current) window.clearTimeout(jumpTimerRef.current)
   }, [])
+
+  React.useEffect(() => {
+    if (!jumpRequest) return
+    const timer = window.setTimeout(() => {
+      if (scrollToMessage(jumpRequest.id)) handleJumpHighlight(jumpRequest.id)
+    }, 30)
+    return () => window.clearTimeout(timer)
+  }, [jumpRequest, handleJumpHighlight])
 
   const byId = React.useMemo(() => new Map(messages.map((msg) => [msg.id, msg])), [messages])
   const groups = React.useMemo(() => groupMessages(messages), [messages])
