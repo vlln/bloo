@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
 			const ids = Array.isArray(snapshot.ids) ? snapshot.ids : Object.keys(snapshot.byId);
 			const tagged = ids.find((id) => {
 				const entry = snapshot.byId[id];
-				return typeof entry?.title === "string" && entry.title.startsWith("🐋");
+				return typeof entry?.title === "string" && (entry.title.startsWith("🐳") || entry.title.startsWith("🐋"));
 			});
 			if (tagged) return tagged;
 			const headPrefixed = ids.find((id) => id.startsWith("whale-head-"));

@@ -244,8 +244,11 @@ async function runMemorySession({
   let workspaceId = ''
   if (typeof wsRegistry?.create === 'function') {
     try {
-      const entity = await wsRegistry.create(memoryRoot, '记忆整理')
+      const entity = await wsRegistry.create(memoryRoot, '记忆')
       workspaceId = entity?.id || ''
+      if (workspaceId && entity?.name && entity.name !== '记忆' && typeof wsRegistry.rename === 'function') {
+        await wsRegistry.rename(workspaceId, '记忆').catch(() => {})
+      }
     } catch {
       workspaceId = ''
     }
@@ -356,7 +359,7 @@ export function createDefaultMemoryRunners({
         getWorkspaceRegistry,
         memoryRoot: memory.rootDir,
         kind: 'capture',
-        title: `记忆捕获 · ${today} ${hhmm}`,
+        title: `捕获 · ${today} ${hhmm}`,
         prompt,
       })
     },
@@ -385,7 +388,7 @@ export function createDefaultMemoryRunners({
         getWorkspaceRegistry,
         memoryRoot: memory.rootDir,
         kind: 'semantic',
-        title: `语义整理 · ${today}`,
+        title: `整理 · ${today}`,
         prompt,
       })
     },

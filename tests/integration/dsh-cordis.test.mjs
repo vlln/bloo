@@ -326,7 +326,7 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   )
   // Wait briefly for the async memory:capture routine triggered by head/rotated to finish.
   await new Promise((r) => setTimeout(r, 80))
-  assert.ok(createdWorkspaces.some((w) => w.name === '记忆整理' && w.path === root.memoryCqrs.rootDir), 'memory routine must register dedicated 记忆整理 workspace')
+  assert.ok(createdWorkspaces.some((w) => w.name === '记忆' && w.path === root.memoryCqrs.rootDir), 'memory routine must register dedicated 记忆 workspace')
   const captureSess = memorySessions.find((s) => s.sessionId.startsWith('whale-memory-capture-'))
   assert.ok(captureSess, 'head/rotated must create an independent whale-memory-capture-* DSH session')
   assert.equal(captureSess.agentPreset, 'whale-memory', 'memory routine session must use dedicated whale-memory preset')

@@ -49,9 +49,12 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
         throw new Error('Local DSH sessionController is unavailable')
       }
 
-      const suffix = randomBytes(5).toString('hex')
+      const now = new Date()
+      const pad = (n) => String(n).padStart(2, '0')
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+      const suffix = randomBytes(3).toString('hex')
       const workerId = `wrk_${suffix}`
-      const sessionId = `whale-worker-${suffix}`
+      const sessionId = `whale-worker-${stamp}-${suffix}`
       const workspaceId = workspace ? '' : await getWorkspaceId().catch(() => '')
 
       await ctx.sessionController.create(
@@ -61,7 +64,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       )
       try {
         const titlePreview = cleanPrompt.replace(/\s+/g, ' ').slice(0, 32)
-        await ctx.sessionController.rename?.({ sessionId, title: `🔧 ${titlePreview}` })
+        await ctx.sessionController.rename?.({ sessionId, title: titlePreview })
       } catch {
         // Cosmetic title rename is best-effort.
       }

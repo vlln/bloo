@@ -225,9 +225,24 @@ function daysBetween(a, b) {
 }
 
 /** Her own DSH workspace: created on first use, reused afterwards. */
+function formatSessionStamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+}
+
 async function ownWorkspaceId(ctx, path) {
   try {
     const entity = await ctx.workspaceRegistry.create(path, '鲸鱼娘')
+    return entity?.id ?? ''
+  } catch {
+    return ''
+  }
+}
+
+async function workerWorkspaceId(ctx, path) {
+  try {
+    await mkdir(path, { recursive: true })
+    const entity = await ctx.workspaceRegistry.create(path, '后台任务')
     return entity?.id ?? ''
   } catch {
     return ''
@@ -515,7 +530,7 @@ export function startLife(ctx, config) {
       await ctx.workspaceRegistry?.pinSession?.(nextSessionId)
     } catch {}
     try {
-      await ctx.sessionController?.rename?.({ sessionId: nextSessionId, title: `🐋 ${HER_NAME}` })
+      await ctx.sessionController?.rename?.({ sessionId: nextSessionId, title: `🐳 ${HER_NAME}` })
     } catch {}
   }
 
@@ -523,7 +538,7 @@ export function startLife(ctx, config) {
     if (injectedHead?.ensureReady) {
       const res = await injectedHead.ensureReady({
         createSession: async () => {
-          const nextId = `whale-head-${Date.now().toString(36)}`
+          const nextId = `whale-head-${formatSessionStamp()}`
           await ensureSession(nextId)
           return nextId
         },
@@ -552,10 +567,11 @@ export function startLife(ctx, config) {
   })
 
   // Built-in in-process DSH Worker runtime (default zero-config driver for worker_* tools).
+  const workersRoot = join(dirname(workspace), 'workers')
   const localWorkers = createLocalDshWorkerRuntime({
     ctx,
-    defaultCwd: workspace,
-    getWorkspaceId: () => ownWorkspaceId(ctx, workspace),
+    defaultCwd: workersRoot,
+    getWorkspaceId: () => workerWorkspaceId(ctx, workersRoot),
   })
   life.localWorkers = localWorkers
   if (typeof ctx.provide === 'function') ctx.provide('localWorkers', localWorkers)
@@ -2290,7 +2306,7 @@ export function startLife(ctx, config) {
       return await injectedHead.rotate({
         reason,
         createSession: async () => {
-          const nextId = `whale-head-${Date.now().toString(36)}-${randomUUID().slice(0, 4)}`
+          const nextId = `whale-head-${formatSessionStamp()}-${randomUUID().slice(0, 4)}`
           await ensureSession(nextId)
           return nextId
         },
