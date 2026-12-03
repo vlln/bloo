@@ -1096,6 +1096,7 @@ export interface GlobalScheduleItem extends GoalScheduleItem {
 
 export interface RoutineSummary {
   name: string
+  enabled?: boolean
   running?: boolean
   lastStatus?: string
   lastRunAt?: string
@@ -1150,6 +1151,14 @@ export async function cancelWorker(workerId: string): Promise<{ ok: boolean; wor
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ worker_id: workerId }),
+  })
+}
+
+export async function toggleRoutine(key: string, enabled: boolean): Promise<{ ok: boolean; key: string; enabled: boolean }> {
+  return fetchWork<{ ok: boolean; key: string; enabled: boolean }>('/gateway/routines/toggle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, enabled }),
   })
 }
 

@@ -238,7 +238,8 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     onSelectPalette: () => {},
     onSetWorkKey: () => {},
   }))
-  assert.match(caps, /后台维护/)
+  assert.match(caps, /后台活动/)
+  assert.match(caps, /aria-label="记忆即时沉淀开关"/)
   assert.match(caps, /记忆即时沉淀/)
   assert.match(caps, /已装配 1 项技能/)
   assert.match(caps, /DSH 后台控制台/)

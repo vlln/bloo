@@ -8,6 +8,8 @@
 // `request/*`, `delivery-accepted`, etc.) and supports `<id>#seq:<n>` anchors, reverse `tail`,
 // forward/backward pagination, and cross-window `query`.
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'
+// Silent-turn tool owned by plugins/head; its calls carry no history worth reading back.
+const NO_REPLY_TOOL_NAME = 'no_reply'
 
 export const name = 'whale-history-read'
 export const inject = ['tools']
@@ -102,6 +104,7 @@ export function extractRefinedEntries(
 
     if (ev?.type === 'tool/call') {
       const toolName = String(ev?.data?.name || 'tool').trim()
+      if (toolName === NO_REPLY_TOOL_NAME) continue
       const args = oneLine(ev?.data?.arguments ?? '', maxToolChars)
       entries.push({
         seq,
@@ -114,6 +117,7 @@ export function extractRefinedEntries(
 
     if (ev?.type === 'tool/result') {
       const toolName = String(ev?.data?.message?.toolName || ev?.data?.message?.name || '').trim()
+      if (toolName === NO_REPLY_TOOL_NAME) continue
       const err = ev?.data?.error
       let summary = ''
       if (err) {

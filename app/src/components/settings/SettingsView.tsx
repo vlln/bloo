@@ -3,6 +3,7 @@ import { Activity, Cpu, ExternalLink, Globe, KeyRound, Monitor, Palette, Shield,
 import {
   openExternalTarget,
   togglePetWindow,
+  toggleRoutine,
   workKey,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
@@ -16,6 +17,7 @@ import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { cn } from '@/lib/utils'
+import { useOptimisticMap } from '@/lib/use-optimistic'
 
 export type SettingsCategory = 'appearance' | 'channels' | 'capabilities'
 export type ColorMode = 'light' | 'dark' | 'system'
@@ -70,6 +72,11 @@ export function SettingsView({
   const petOnline = petChannel?.status === 'online'
   const workers = gatewayStatus?.workers ?? []
   const routines = gatewayStatus?.routines ?? []
+  const routineEnabled = React.useMemo(
+    () => Object.fromEntries(routines.map((r) => [r.name, r.enabled !== false])) as Record<string, boolean>,
+    [routines],
+  )
+  const routineToggles = useOptimisticMap<string, boolean>(routineEnabled)
   const skills = gatewayStatus?.skills ?? []
   const hostUrl = gatewayStatus?.hostUrl
 
@@ -305,26 +312,41 @@ export function SettingsView({
                 </SettingsGroup>
 
                 {routines.length > 0 && (
-                  <SettingsGroup title="后台维护">
+                  <SettingsGroup title="后台活动">
+                    {routineToggles.error && <p role="alert" className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{routineToggles.error}</p>}
                     {routines.map((rt) => {
                       const routineLabel =
                         rt.name === 'memory:capture'
                           ? '记忆即时沉淀'
                           : rt.name === 'memory:semantic'
                             ? '记忆每日整理'
-                            : rt.name
+                            : rt.name === 'heartbeat'
+                              ? '心跳'
+                              : rt.name
+                      const enabled = routineToggles.values[rt.name] ?? rt.enabled !== false
+                      const lastRun = rt.lastRunAt ? `上次 ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'
                       return (
                         <SettingsRow
                           key={rt.name}
                           icon={<span className={tile}><Activity aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                           title={routineLabel}
-                          subtitle={rt.lastRunAt ? `上次 ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'}
+                          subtitle={rt.name === 'heartbeat' ? `安静半小时后给她一次自主响应的机会 · ${lastRun}` : lastRun}
                           control={
-                            rt.running ? (
-                              <Badge tone="accent">运行中</Badge>
-                            ) : rt.lastStatus === 'error' ? (
-                              <Badge tone="danger">异常</Badge>
-                            ) : undefined
+                            <span className="inline-flex items-center gap-2">
+                              {rt.running ? (
+                                <Badge tone="accent">运行中</Badge>
+                              ) : rt.lastStatus === 'failed' ? (
+                                <Badge tone="danger">异常</Badge>
+                              ) : null}
+                              <Switch
+                                checked={enabled}
+                                aria-label={`${routineLabel}开关`}
+                                disabled={!connected}
+                                onCheckedChange={(next) => void routineToggles.commit(rt.name, next, async (value) => {
+                                  await toggleRoutine(rt.name, value)
+                                })}
+                              />
+                            </span>
                           }
                         />
                       )

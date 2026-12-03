@@ -10,6 +10,7 @@
     ".": "./index.mjs",
     "./client": "./lib/client.js",
     "./lib/work-http": "./lib/work-http.mjs",
+    "./lib/heartbeat": "./lib/heartbeat.mjs",
     "./gateway": "./gateway/index.mjs",
     "./gateway/*": "./gateway/*.mjs",
     "./protocol/*": "./protocol/*.mjs",

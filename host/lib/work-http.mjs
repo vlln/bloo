@@ -76,11 +76,12 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const scheduleActionPath = req.method === 'POST' && url.pathname === '/whale/schedules/action'
   const workersListPath = req.method === 'GET' && url.pathname === '/whale/workers'
   const workerCancelPath = req.method === 'POST' && url.pathname === '/whale/workers/cancel'
+  const routineTogglePath = req.method === 'POST' && url.pathname === '/whale/routines/toggle'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -90,7 +91,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -470,6 +471,17 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         : []
       return reply(200, { ok: true, workers: items })
     }
+    if (routineTogglePath) {
+      if (!routines?.setEnabled) return reply(503, { ok: false, error: 'Routine service unavailable' })
+      const input = await readBody(req, 4 * 1024)
+      const key = String(input?.key || '').trim()
+      if (!key || typeof input?.enabled !== 'boolean') return reply(400, { ok: false, error: 'Missing routine key or boolean enabled flag' })
+      try {
+        return reply(200, { ok: true, ...routines.setEnabled(key, input.enabled) })
+      } catch (err) {
+        return reply(404, { ok: false, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
     if (workerCancelPath) {
       if (!localWorkers?.stop) return reply(503, { ok: false, error: 'Worker runtime unavailable' })
       const input = await readBody(req, 16 * 1024)
@@ -489,16 +501,17 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         const recent = routines.ledger ? routines.ledger(50) : []
         const latestByKey = new Map()
         for (const entry of recent) {
-          if (entry?.key && !latestByKey.has(entry.key)) latestByKey.set(entry.key, entry)
+          if (entry?.key && entry.status !== 'disabled' && !latestByKey.has(entry.key)) latestByKey.set(entry.key, entry)
         }
         routineList = routines.list().map((item) => {
           const last = latestByKey.get(item.key)
           return {
             name: item.key,
+            enabled: item.enabled !== false,
             running: Boolean(item.running),
             queued: Boolean(item.queued),
             lastStatus: last?.status || 'idle',
-            lastRunAt: last?.endedAt || last?.at || null,
+            lastRunAt: last?.finishedAt || last?.startedAt || null,
           }
         })
       } else if (routines?.snapshot) {

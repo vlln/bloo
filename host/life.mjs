@@ -32,6 +32,7 @@ import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
+import { createHeartbeat, DEFAULT_HEARTBEAT_IDLE_MS, HEARTBEAT_SOURCE_KIND } from './lib/heartbeat.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
 
@@ -1304,7 +1305,11 @@ export function startLife(ctx, config) {
     }
     const id = header?.id
     const isHead = isHeadSessionId(id)
-    if (isHead) roomRunning.value = payload.status === 'running'
+    if (isHead) {
+      roomRunning.value = payload.status === 'running'
+      if (payload.status === 'running') heartbeat?.onHeadRunning()
+      else if (payload.status === 'idle') heartbeat?.onHeadIdle()
+    }
     doingNow.status(isHead ? room : id, payload.status)
     const preset = presetOf(payload.agent)
     const hers = !!id && preset === c.roomPreset && (header?.delegationDepth ?? 0) === 0
@@ -1375,6 +1380,7 @@ export function startLife(ctx, config) {
   let injectedGoals = null
   let injectedHead = null
   let injectedRoutines = null
+  let heartbeat = null
   let injectedAgents = null
   let injectedExtensions = null
   let injectedPersistentAgent = null
@@ -1441,7 +1447,17 @@ export function startLife(ctx, config) {
     })
     ctx.inject(['routines'], (scoped) => {
       injectedRoutines = scoped.routines
-      return () => { injectedRoutines = null }
+      const idleMs = Number(process.env.WHALE_HEARTBEAT_IDLE_MS) || DEFAULT_HEARTBEAT_IDLE_MS
+      heartbeat = createHeartbeat({
+        routines: scoped.routines,
+        idleMs,
+        deliver: (text) => injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND, { proactive: true }),
+      })
+      return () => {
+        heartbeat?.dispose()
+        heartbeat = null
+        injectedRoutines = null
+      }
     })
     ctx.inject(['agents'], (scoped) => {
       injectedAgents = scoped.agents

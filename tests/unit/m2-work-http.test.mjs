@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createMemoryCqrsService } from 'whale-girl-bot/plugins/memory'
 import { createGoalService } from 'whale-girl-bot/plugins/goal'
 import { handleWorkHttp } from 'whale-girl-bot/lib/work-http'
+import { createRoutinesService } from 'whale-girl-bot/plugins/routines'
 
 function makeHarness(deps) {
   return async (method, pathAndQuery, body) => {
@@ -217,10 +218,9 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
 test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/system-summary lists routines, workers & skills', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-m2-persona-'))
   try {
-    const routines = {
-      list: () => [{ key: 'memory:capture', deliver: 'silent', running: false, queued: false }],
-      ledger: () => [{ key: 'memory:capture', status: 'ok', endedAt: '2026-11-29T00:00:00Z' }],
-    }
+    const routines = createRoutinesService({ statePath: join(dir, 'routines.json') })
+    routines.register({ key: 'memory:capture', run: async () => 'ok' })
+    await routines.trigger('memory:capture', {}, 'head/rotated')
     const localWorkers = {
       list: () => [{ worker_id: 'wrk_1', label: 'Search Worker', status: 'running', task: 'Fetch AI news' }],
     }
@@ -261,7 +261,19 @@ test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/
     assert.equal(sysRes.status, 200)
     assert.equal(sysRes.json.routines.length, 1)
     assert.equal(sysRes.json.routines[0].name, 'memory:capture')
-    assert.equal(sysRes.json.routines[0].lastStatus, 'ok')
+    assert.equal(sysRes.json.routines[0].lastStatus, 'done')
+    assert.equal(sysRes.json.routines[0].enabled, true)
+    assert.match(sysRes.json.routines[0].lastRunAt, /^\d{4}-\d{2}-\d{2}T/)
+
+    const off = await call('POST', '/whale/routines/toggle', { key: 'memory:capture', enabled: false })
+    assert.equal(off.status, 200)
+    assert.deepEqual([off.json.key, off.json.enabled], ['memory:capture', false])
+    await routines.trigger('memory:capture')
+    const afterOff = await call('GET', '/whale/system-summary')
+    assert.equal(afterOff.json.routines[0].enabled, false)
+    assert.equal(afterOff.json.routines[0].lastStatus, 'done', 'skipped triggers do not count as runs')
+    assert.equal((await call('POST', '/whale/routines/toggle', { key: 'nope', enabled: true })).status, 404)
+    assert.equal((await call('POST', '/whale/routines/toggle', { key: 'memory:capture' })).status, 400)
     assert.equal(sysRes.json.workers.length, 1)
     assert.equal(sysRes.json.workers[0].id, 'wrk_1')
     assert.equal(sysRes.json.workers[0].status, 'running')

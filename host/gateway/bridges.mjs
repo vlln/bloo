@@ -100,6 +100,7 @@ export function createDiscoveryBridge({
       actOnSchedule: (input) => requestWork('/schedules/action', input),
       readWorkers: (limit = 20) => requestWork(`/workers?limit=${encodeURIComponent(String(limit))}`),
       cancelWorker: (input) => requestWork('/workers/cancel', input),
+      toggleRoutine: (input) => requestWork('/routines/toggle', input),
       readSystemSummary: () => requestWork('/system-summary'),
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),

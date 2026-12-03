@@ -2,6 +2,10 @@
 // Hosts silent headless background sessions (memory:capture, memory:semantic, future learning/dream/meta)
 // with per-key single-flight dedupe, low-priority concurrency cap, timeout guard, and run ledger.
 
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+
 export const name = 'whale-routines'
 const DEFAULT_MAX_CONCURRENCY = 1
 const DEFAULT_TIMEOUT_MS = 120_000
@@ -19,6 +23,9 @@ export function createRoutinesService(options = {}) {
   const ledger = [] // recent run records
   let activeCount = 0
   let disposed = false
+  const statePath = options.statePath || null
+  const disabled = new Set(readDisabled(statePath))
+  const toggleListeners = new Set()
 
   function recordLedger(entry) {
     ledger.unshift(entry)
@@ -128,6 +135,10 @@ export function createRoutinesService(options = {}) {
       if (disposed || !registry.has(key)) {
         return Promise.resolve({ ok: false, key, status: 'missing' })
       }
+      if (disabled.has(key)) {
+        recordLedger({ key, trigger, status: 'disabled', startedAt: iso(), finishedAt: iso(), durationMs: 0 })
+        return Promise.resolve({ ok: false, key, status: 'disabled' })
+      }
       return new Promise((resolve) => {
         const existing = pendingByKey.get(key)
         if (existing) {
@@ -147,9 +158,29 @@ export function createRoutinesService(options = {}) {
       return [...registry.values()].map((s) => ({
         key: s.key,
         deliver: s.deliver,
+        enabled: !disabled.has(s.key),
         running: runningKeys.has(s.key),
         queued: pendingByKey.has(s.key),
       }))
+    },
+    isEnabled(key) {
+      return !disabled.has(key)
+    },
+    /** Persisted user switch; a disabled routine skips every trigger (recorded in the ledger). */
+    setEnabled(key, enabled) {
+      if (!registry.has(key)) throw new Error(`Unknown routine "${key}". Registered: ${[...registry.keys()].join(', ') || '(none)'}`)
+      const was = !disabled.has(key)
+      if (enabled) disabled.delete(key)
+      else disabled.add(key)
+      if (was !== Boolean(enabled)) {
+        writeDisabled(statePath, disabled)
+        for (const fn of toggleListeners) fn(key, Boolean(enabled))
+      }
+      return { key, enabled: Boolean(enabled) }
+    },
+    onToggle(fn) {
+      toggleListeners.add(fn)
+      return () => toggleListeners.delete(fn)
     },
     ledger(limit = 20) {
       return ledger.slice(0, Math.max(0, limit))
@@ -165,8 +196,27 @@ export function createRoutinesService(options = {}) {
   }
 }
 
+function readDisabled(path) {
+  if (!path || !existsSync(path)) return []
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8'))
+    return Array.isArray(raw?.disabled) ? raw.disabled.filter((k) => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeDisabled(path, disabled) {
+  if (!path) return
+  mkdirSync(dirname(path), { recursive: true })
+  const tmp = `${path}.${process.pid}.tmp`
+  writeFileSync(tmp, `${JSON.stringify({ disabled: [...disabled].sort() }, null, 2)}\n`, 'utf8')
+  renameSync(tmp, path)
+}
+
 export function apply(ctx, config = {}) {
-  const service = createRoutinesService(config)
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
+  const service = createRoutinesService({ statePath: join(dshHome, 'routines.json'), ...config })
   if (typeof ctx.provide === 'function') ctx.provide('routines', service)
   else ctx.routines = service
   ctx.on?.('dispose', () => service.dispose())
