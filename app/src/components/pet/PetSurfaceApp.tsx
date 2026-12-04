@@ -313,6 +313,7 @@ export function PetSurfaceApp() {
         onOutbound: (record) => {
           const target = record.targetChannel || record.channelId
           if (target && target !== 'desktop:pet' && target !== 'pet') return
+          if (presenceRef.current.dnd) return
           if (record.text) {
             showWhisper(record.text, record.taskId, 4800)
           }
