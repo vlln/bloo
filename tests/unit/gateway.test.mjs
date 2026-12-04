@@ -890,3 +890,124 @@ test('history projected from the HEAD chain keeps each message anchored to its s
     await rm(workspace, { recursive: true, force: true })
   }
 })
+
+test('requestWork retries transient host failures with backoff and succeeds once the host finishes starting', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-bridge-retry-'))
+  let hits = 0
+  const hostServer = createServer((req, res) => {
+    hits += 1
+    if (hits < 3) {
+      res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '1' })
+      res.end(JSON.stringify({ ok: false, error: 'host-starting' }))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ ok: true, persona: 'whale' }))
+  })
+  try {
+    await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
+    const origin = `http://127.0.0.1:${hostServer.address().port}`
+    const bridge = createDiscoveryBridge({ baseUrl: origin, secret: 's' })
+    const result = await bridge.work.readPersona()
+    assert.equal(result.ok, true)
+    assert.equal(result.persona, 'whale')
+    // Two 503s then success: exactly 3 attempts, backoff 300ms + 800ms between them.
+    assert.equal(hits, 3)
+  } finally {
+    await new Promise((resolve) => hostServer.close(() => resolve()))
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('requestWork gives small-budget polling calls a single attempt only', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-bridge-budget-'))
+  let hits = 0
+  const hostServer = createServer((req, res) => {
+    hits += 1
+    res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '2' })
+    res.end(JSON.stringify({ ok: false, error: 'host-starting' }))
+  })
+  try {
+    await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
+    const origin = `http://127.0.0.1:${hostServer.address().port}`
+    const bridge = createDiscoveryBridge({ baseUrl: origin, secret: 's' })
+    // readReplies carries a 2s budget: it must not climb the retry ladder.
+    const started = Date.now()
+    await assert.rejects(
+      bridge.hyperAgent.readReplies(0),
+      (error) => {
+        assert.equal(error.code, 'host_starting')
+        assert.equal(error.statusCode, 502)
+        assert.equal(error.retryAfter, 2)
+        return true
+      },
+    )
+    assert.equal(hits, 1)
+    assert.ok(Date.now() - started < 1500, 'single-attempt budget must not include backoff sleeps')
+  } finally {
+    await new Promise((resolve) => hostServer.close(() => resolve()))
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('requestWork classifies unreachable hosts, SPA fallback and permanent errors distinctly', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-bridge-classify-'))
+  let mode = 'spa'
+  let hits = 0
+  const hostServer = createServer((req, res) => {
+    hits += 1
+    if (mode === 'spa') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end('<html><body>spa</body></html>')
+      return
+    }
+    if (mode === '404') {
+      res.writeHead(404, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: false, error: 'unknown-route' }))
+      return
+    }
+    res.writeHead(500, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ ok: false, error: 'boom' }))
+  })
+  try {
+    await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
+    const origin = `http://127.0.0.1:${hostServer.address().port}`
+    const bridge = createDiscoveryBridge({ baseUrl: origin, secret: 's', timeoutMs: 3_000 })
+
+    // 200 HTML = SPA fallback while the plugin is not mounted -> host_starting.
+    await assert.rejects(bridge.work.readPersona(), (error) => {
+      assert.equal(error.code, 'host_starting')
+      return true
+    })
+    assert.equal(hits, 1)
+
+    // 404 is permanent: original statusCode survives, no retry.
+    mode = '404'
+    hits = 0
+    await assert.rejects(bridge.work.readPersona(), (error) => {
+      assert.equal(error.statusCode, 404)
+      assert.equal(error.code, undefined)
+      assert.match(error.message, /unknown-route/)
+      return true
+    })
+    assert.equal(hits, 1)
+
+    // Unreachable host (no ui.json/baseUrl at all) -> host_unreachable.
+    const noTarget = createDiscoveryBridge({ dataDir: join(dir, 'missing'), timeoutMs: 3_000 })
+    await assert.rejects(noTarget.work.readPersona(), (error) => {
+      assert.equal(error.code, 'host_unreachable')
+      assert.equal(error.statusCode, 502)
+      return true
+    })
+
+    // Connection refused on a dead port -> host_unreachable as well.
+    const dead = createDiscoveryBridge({ baseUrl: 'http://127.0.0.1:9', timeoutMs: 3_000 })
+    await assert.rejects(dead.work.readPersona(), (error) => {
+      assert.equal(error.code, 'host_unreachable')
+      return true
+    })
+  } finally {
+    await new Promise((resolve) => hostServer.close(() => resolve()))
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -981,11 +981,50 @@ export function createGateway(options = {}) {
       const entry = {
         surfaceId: id,
         capabilities: normalized,
+        implicit: false,
         updatedAt: new Date().toISOString(),
       }
       bodySurfaces.set(id, entry)
       emitEvent('body_surface', { surface: entry })
       return entry
+    },
+
+    /**
+     * Implicit registration: a desktop stream client connecting without prior explicit
+     * registration is accepted and recorded with minimal default capabilities.
+     * Registration is a capability report, not a hard prerequisite — an explicit
+     * registerBodySurface() call later replaces this entry and its metadata wins.
+     * Gateway restarts wipe the in-memory map, so rejecting unknown surfaces here
+     * would strand SSE clients (EventSource does not reconnect after HTTP errors).
+     */
+    ensureImplicitBodySurface(surfaceId) {
+      const id = String(surfaceId || '').trim()
+      if (!id) return null
+      const existing = bodySurfaces.get(id)
+      if (existing) {
+        return existing
+      }
+      const entry = {
+        surfaceId: id,
+        capabilities: {
+          coreStates: ['idle', 'working', 'waiting_user', 'dnd'],
+          extendedActivities: [],
+          supportedMoods: [],
+          supportsWhisper: false,
+          supportedCues: [],
+          supportedInteractions: [],
+          interactionZones: [],
+        },
+        implicit: true,
+        updatedAt: new Date().toISOString(),
+      }
+      bodySurfaces.set(id, entry)
+      emitEvent('body_surface', { surface: entry })
+      return entry
+    },
+
+    isDesktopConnected(id) {
+      return desktopConnected(id)
     },
 
     getBodyCapabilities() {
@@ -1562,7 +1601,13 @@ export function createGateway(options = {}) {
               ...item,
               targetChannel: item?.targetChannel || item?.channelId || 'web',
             })
-            if (desktop && !channels.has(channelId) && !bodySurfaces.has(channelId)) return sendJson(res, 400, { error: 'Unknown desktop surface' })
+            if (desktop && !channels.has(channelId) && !bodySurfaces.has(channelId)) {
+              // Unknown desktop surface: accept the stream as implicit registration
+              // (capability report is no longer a hard prerequisite). The client is
+              // expected to follow up with an explicit /gateway/body/register call
+              // whose richer metadata then replaces this minimal entry.
+              gateway.ensureImplicitBodySurface(channelId)
+            }
             if (desktop) desktopConnections.set(channelId, (desktopConnections.get(channelId) ?? 0) + 1)
             res.writeHead(200, {
               ...CORS_HEADERS,

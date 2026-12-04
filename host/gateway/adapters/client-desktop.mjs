@@ -87,6 +87,9 @@ export function createDesktopClientAdapter({
   sharedState,
   onDeliver,
   onPresence,
+  /** Optional probe () => boolean telling whether any desktop client holds this
+   *  surface's SSE stream/poll alive; drives listChannelStates() online status. */
+  isConnected,
 } = {}) {
   const isPanel = surface === 'panel'
   const adapterId = id || (isPanel ? 'desktop:panel' : 'desktop:pet')
@@ -102,6 +105,14 @@ export function createDesktopClientAdapter({
   const adapter = {
     id: adapterId,
     capabilities,
+
+    getState() {
+      // Status must reflect real client connectivity, not mere adapter existence:
+      // the adapter is always registered, so 'online' without this probe was a lie.
+      return {
+        status: typeof isConnected === 'function' && isConnected() ? 'online' : 'offline',
+      }
+    },
 
     async start(onInbound) {
       inboundHandler = onInbound
@@ -228,11 +239,15 @@ export async function registerDesktopChannels(gateway, options = {}) {
     pendingQuestion: null,
     presence: { running: false, activeTasks: 0, motionSlot: 'idle', busy: false },
   }
-  const pet = createDesktopClientAdapter({ ...options, surface: 'pet', sharedState })
+  const probe = typeof gateway?.isDesktopConnected === 'function'
+    ? (surfaceId) => gateway.isDesktopConnected(surfaceId)
+    : undefined
+  const pet = createDesktopClientAdapter({ ...options, surface: 'pet', sharedState, isConnected: probe ? () => probe('desktop:pet') : undefined })
   const panel = createDesktopClientAdapter({
     ...options,
     surface: 'panel',
     sharedState,
+    isConnected: probe ? () => probe('desktop:panel') : undefined,
     // Share HTTP routes via pet adapter so routes handle once cleanly.
   })
   panel.handleHttpRequest = undefined

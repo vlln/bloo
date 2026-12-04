@@ -26,7 +26,18 @@ test('desktop registration is offline; streams track multiple clients and legacy
   await streams[1].body.cancel().catch(() => {})
   for (let i = 0; i < 100 && await status('desktop:panel') !== 'offline'; i++) await new Promise((resolve) => setTimeout(resolve, 5))
   assert.equal(await status('desktop:panel'), 'offline')
-  assert.equal((await fetch(`${server.url}/gateway/stream?channelId=desktop:unknown`)).status, 400)
+  // Unknown desktop surfaces are no longer rejected with 400: the stream itself
+  // counts as implicit registration (capability reporting is advisory).
+  {
+    const unknownAbort = new AbortController()
+    t.after(() => unknownAbort.abort())
+    const unknownStream = await fetch(`${server.url}/gateway/stream?channelId=desktop:unknown`, { signal: unknownAbort.signal })
+    assert.equal(unknownStream.status, 200)
+    assert.equal(await status('desktop:unknown'), 'online')
+    unknownAbort.abort()
+    await unknownStream.body.cancel().catch(() => {})
+    assert.ok((await gateway.getBodyCapabilities()).some((surface) => surface.surfaceId === 'desktop:unknown'))
+  }
   assert.equal((await fetch(`${server.url}/whale/presence`)).status, 403)
   assert.equal(await status('desktop:pet'), 'offline')
   await fetch(`${server.url}/whale/presence`, { headers: { 'x-whale-secret': 'test-only' } })

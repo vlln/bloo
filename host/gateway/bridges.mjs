@@ -42,30 +42,83 @@ export function createDiscoveryBridge({
     }
   }
 
+  // Machine-readable failure classification for the host round-trip.
+  // `code` is the stable contract (frontends translate by code); `message`
+  // stays an english diagnostic string and must never be treated as user copy.
+  const makeHostError = (code, message, extra = {}) => Object.assign(
+    new Error(message),
+    { code, statusCode: 502, ...extra },
+  )
+
+  // Exponential backoff schedule between attempts (~300ms/800ms/2s/4s after
+  // the first try). Jitter is deliberately absent: polling callers must keep
+  // a predictable cadence.
+  const RETRY_DELAYS = [300, 800, 2000, 4000]
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
   async function requestWork(path, body, budget = timeoutMs) {
-    let res
-    try {
-      const target = resolveTarget()
-      res = await fetch(`${target.origin}${path}`, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: { ...target.headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(budget),
-        redirect: 'error',
-      })
-    } catch {
-      throw Object.assign(new Error('Task host unavailable'), { statusCode: 502 })
-    }
-    if (!res.ok) {
-      const status = [400, 404, 409, 413].includes(res.status) ? res.status : 502
+    // Callers with a small budget (readReplies / readEvidence / presence
+    // polling) cannot afford a multi-second retry ladder; give them a single
+    // attempt so their cadence stays intact. Larger budgets retry transient
+    // host failures.
+    const maxAttempts = budget <= 5_000 ? 1 : RETRY_DELAYS.length + 1
+
+    const attempt = async () => {
+      let res
+      try {
+        const target = resolveTarget()
+        res = await fetch(`${target.origin}${path}`, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: { ...target.headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          signal: AbortSignal.timeout(budget),
+          redirect: 'error',
+        })
+      } catch {
+        // resolveTarget failure (ui.json missing), connection refused, or an
+        // aborted/timed-out fetch: the host process is not answering at all.
+        throw makeHostError('host_unreachable', 'Task host unreachable')
+      }
       const data = await res.json().catch(() => null)
-      throw Object.assign(new Error(status === 502 ? 'Task host unavailable' : data?.error || 'Work action failed'), {
-        statusCode: status,
-      })
+      if (!res.ok) {
+        if (res.status === 503) {
+          // The host answers but its services are not mounted yet (or the
+          // target service failed while the host was still starting).
+          const retryAfter = Number(res.headers.get('retry-after'))
+          throw makeHostError('host_starting', 'Task host is still starting', {
+            ...(Number.isFinite(retryAfter) && retryAfter >= 0 ? { retryAfter } : {}),
+            ...(typeof data?.error === 'string' && data.error ? { hostError: data.error } : {}),
+          })
+        }
+        if (typeof data?.error === 'string' && /starting|boot/i.test(data.error)) {
+          throw makeHostError('host_starting', 'Task host is still starting', { hostError: data.error })
+        }
+        if ([400, 404, 409, 413].includes(res.status)) {
+          throw Object.assign(new Error(data?.error || 'Work action failed'), { statusCode: res.status })
+        }
+        throw makeHostError('host_unreachable', 'Task host unreachable')
+      }
+      if (data === null) {
+        // HTTP 200 with a non-JSON body is the webServer SPA fallback, meaning
+        // the whale plugin routes are not mounted yet: the host is starting.
+        throw makeHostError('host_starting', 'Task host is still starting')
+      }
+      return data
     }
-    return res.json().catch(() => {
-      throw Object.assign(new Error('Task host unavailable'), { statusCode: 502 })
-    })
+
+    let lastError
+    for (let i = 0; i < maxAttempts; i++) {
+      try {
+        return await attempt()
+      } catch (error) {
+        lastError = error
+        if (!['host_starting', 'host_unreachable'].includes(error?.code)) throw error
+        if (i + 1 >= maxAttempts) break
+        await sleep(RETRY_DELAYS[Math.min(i, RETRY_DELAYS.length - 1)])
+      }
+    }
+    throw lastError
   }
 
   return {

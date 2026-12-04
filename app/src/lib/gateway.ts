@@ -477,8 +477,11 @@ async function fetchWork<T>(path: string, init: RequestInit = {}, _showServerErr
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
+    const code = typeof body?.code === 'string' ? body.code
+      : typeof body?.error?.code === 'string' ? body.error.code
+      : undefined
     if (typeof body?.error === 'string' && body.error.trim()) {
-      throw Object.assign(new Error(body.error.trim()), { status: res.status })
+      throw Object.assign(new Error(body.error.trim()), { status: res.status, ...(code ? { code } : {}) })
     }
     throw Object.assign(new Error(res.status === 409 ? '状态已变更，请重试'
       : res.status === 403 ? '访问密钥无效'
