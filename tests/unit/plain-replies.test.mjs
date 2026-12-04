@@ -226,7 +226,7 @@ test('owner outbox pages keep the reply display fields the Gateway delivers: quo
   }
   await writeFile(path, `${JSON.stringify(full)}\n${JSON.stringify({ id: 'ut_2', seq: 2, kind: 'say', audience: 'owner', text: '只有字' })}\n`)
   const [rich, plain] = (await life.readOwnerOutbox(path)).entries
-  assert.equal(rich.sourceChannel, undefined, 'routing stays on the Gateway fallback chain')
+  assert.equal(rich.sourceChannel, undefined, 'replies carry no routing hint; where they go is the agent\'s call')
   assert.deepEqual(rich.replyTo, full.replyTo)
   assert.deepEqual(rich.blocks, full.blocks)
   assert.deepEqual(rich.card, full.card)

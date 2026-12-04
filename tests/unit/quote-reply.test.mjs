@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findQuotedMessage, formatMarkdownQuote, formatTurnContext } from 'whale-girl-bot/protocol/quote-reply'
+import { findQuotedMessage, formatMarkdownQuote } from 'whale-girl-bot/protocol/quote-reply'
 import { createGateway } from 'whale-girl-bot/gateway'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
 
@@ -35,10 +35,7 @@ test('findQuotedMessage resolves most-recent match, role filter, whitespace norm
   assert.equal(findQuotedMessage(timeline, '   '), null)
 })
 
-test('formatMarkdownQuote and formatTurnContext use standard Markdown quote with zero message IDs', () => {
-  assert.equal(formatTurnContext(null), '')
-  assert.equal(formatTurnContext({}), '')
-  assert.equal(formatTurnContext({ channel: 'desktop' }), 'Active inbound channel: desktop')
+test('formatMarkdownQuote uses standard Markdown quote with zero message IDs', () => {
   assert.equal(
     formatMarkdownQuote('帮我看看\n部署脚本', '我引用了什么'),
     '> 帮我看看 部署脚本\n\n我引用了什么',
@@ -88,8 +85,9 @@ test('channel_send & channel_action resolve quote by content and fail cleanly on
 
   const tools = Object.fromEntries(channelToolSpecs(gw).map((t) => [t.name, t]))
 
-  // 1. Omit channel -> defaults to active source channel (desktop/web), quote assistant's own message.
+  // 1. Explicit channel, quoting the assistant's own message.
   const sent = await tools.channel_send.execute({
+    channel: 'desktop',
     text: '补充一下细节',
     quote: '记住了部署脚本',
     quote_role: 'assistant',
@@ -103,6 +101,7 @@ test('channel_send & channel_action resolve quote by content and fail cleanly on
   // 2. Miss on channel_send returns structured error without sending.
   const beforeCount = delivered.length
   const missed = await tools.channel_send.execute({
+    channel: 'desktop',
     text: '这条不该发出去',
     quote: '完全不存在的历史内容',
   })

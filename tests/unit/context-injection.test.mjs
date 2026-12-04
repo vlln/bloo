@@ -5,7 +5,10 @@ import {
   escapeReminderBody,
   computeUnifiedDiff,
   registerContextInjector,
+  markInboundMessages,
 } from 'whale-girl-bot/protocol/context-injection'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { apply as applyHeadAgent } from 'whale-girl-bot/plugins/head/agent'
 
 test('wrapSystemReminder escapes closing tags and formats attributes cleanly', () => {
   const escaped = escapeReminderBody('hello </system-reminder> world </SYSTEM-REMINDER>')
@@ -99,4 +102,40 @@ test('registerContextInjector emits baseline -> no-op -> diff -> compaction re-b
   assert.equal(m4.length, 1)
   assert.equal(m4[0].source.mode, 'baseline')
   assert.ok(m4[0].content[0].text.includes('line 1: memory content'))
+})
+
+const userMessage = (text, rpcId) => createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user', rpcId } })
+
+test('markInboundMessages puts a separate source marker before each user message and leaves its words untouched', () => {
+  const web = userMessage('在吗', 'gw-1')
+  const feishu = userMessage('帮我看下日程', 'gw-2')
+  const unknown = userMessage('没有登记来源', 'other-3')
+  const channels = { 'gw-1': 'desktop', 'gw-2': 'feishu' }
+  const out = markInboundMessages([web, feishu, unknown], (id) => channels[id] ?? null)
+  assert.equal(out.length, 5)
+  assert.deepEqual(out.map((m) => m.source.kind), ['whale:inbound', 'user', 'whale:inbound', 'user', 'user'])
+  assert.equal(out[1], web, 'the user message object itself is not rewritten')
+  assert.match(out[0].content[0].text, /^<system-reminder kind="whale:inbound" channel="desktop">/)
+  assert.match(out[2].content[0].text, /channel="feishu"/)
+  assert.equal(out[2].source.channel, 'feishu')
+  assert.ok(!out[1].content[0].text.includes('system-reminder'))
+  const none = [userMessage('x', 'nope')]
+  assert.equal(markInboundMessages(none, () => null), none, 'nothing to mark returns the same batch')
+})
+
+test('the head agent marks each admitted message with the channel noted for its request id, once', async () => {
+  const listeners = []
+  const noted = new Map([['gw-a', 'pet'], ['gw-b', 'feishu']])
+  const ctx = {
+    on(event, fn) { if (event === 'agent/pre-step') listeners.push(fn); return () => {} },
+    tools: { register: () => () => {} },
+    head: { takeInbound(id) { const c = noted.get(id) ?? null; noted.delete(id); return c } },
+  }
+  applyHeadAgent(ctx)
+  const inbound = listeners.at(-1)
+  const batch = [userMessage('摸摸', 'gw-a'), userMessage('飞书来的', 'gw-b')]
+  const decision = await inbound({ agent: {}, signal: undefined }, async () => ({ kind: 'enter', messages: batch }))
+  assert.deepEqual(decision.messages.map((m) => m.source.channel ?? m.source.kind), ['pet', 'user', 'feishu', 'user'])
+  const again = await inbound({ agent: {}, signal: undefined }, async () => ({ kind: 'enter', messages: batch }))
+  assert.equal(again.messages.length, 2, 'markers are consumed at admission, not repeated')
 })

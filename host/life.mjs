@@ -251,7 +251,6 @@ async function workerWorkspaceId(ctx, path) {
 }
 
 // Display fields the Gateway reads off a host reply (gateway/index.mjs syncHostReplies).
-// sourceChannel is deliberately not passed: it would change which channel each reply is routed to.
 const OUTBOX_DELIVERY_FIELDS = ['replyTo', 'blocks', 'card', 'ref']
 
 export async function readOwnerOutbox(path, after = 0) {
@@ -348,7 +347,6 @@ export function startLife(ctx, config) {
     outboxReady = true
   })()
 
-  let lastInboundChannel = 'web'
   const cardStore = createCardStore(join(dir, 'cards.jsonl'))
 
   async function appendOutbox(text, session, source, id, replyTo, blocks, card, ref) {
@@ -361,7 +359,6 @@ export function startLife(ctx, config) {
       kind: 'say',
       text,
       source: source || '',
-      sourceChannel: lastInboundChannel || 'web',
       audience: 'owner',
       refs: [],
       ...(replyTo ? { replyTo } : {}),
@@ -392,7 +389,7 @@ export function startLife(ctx, config) {
       summary: rec.summary,
       path: rec.path,
       goalTitle: rec.goal_title,
-      channelId: normalizeChannelId(lastInboundChannel || 'desktop'),
+      channelId: 'desktop',
     }))
     const line = rec.summary ? `已交付「${block.name}」：${rec.summary}` : `已交付「${block.name}」`
     void appendOutbox(line, injectedHead?.currentSessionId || room, rec.goal_title || '', card.card_id, undefined, [block], card)
@@ -643,10 +640,8 @@ export function startLife(ctx, config) {
   })
   // Inject a non-user internal event into HEAD via agent.followup(..., source: { kind })
   // so user chat history stays 100% pure (never forged as a user message).
-  async function injectInternalEvent(targetSession, eventText, sourceKind = 'system_event', { proactive = false } = {}) {
+  async function injectInternalEvent(targetSession, eventText, sourceKind = 'system_event') {
     if (!targetSession || !eventText) return false
-    if (proactive) lastInboundChannel = null
-    injectedHead?.setTurnContext?.(null)
     await ensureSession(targetSession)
     let agent = injectedAgents?.get?.(targetSession)
     if (!agent && typeof ctx.sessionController?.resume === 'function') {
@@ -741,7 +736,6 @@ export function startLife(ctx, config) {
         targetSession,
         `[Event:worker_done id=${workerId} status=${status}] ${summary}\n（如有需要请向用户汇报结果，否则调用 no_reply() 静默结束。）`,
         'worker_done',
-        { proactive: true },
       )
     } catch {
       // Best-effort delivery to HEAD.
@@ -804,7 +798,7 @@ export function startLife(ctx, config) {
     await ensureSession(targetSession)
     const turn = watchTurn(targetSession, 180_000)
     try {
-      const injected = await injectInternalEvent(targetSession, text, 'system_wake', { proactive: true })
+      const injected = await injectInternalEvent(targetSession, text, 'system_wake')
       if (!injected) {
         // Fallback only for headless unit tests without ctx.agents.
         await ctx.sessionController.prompt(
@@ -1416,7 +1410,7 @@ export function startLife(ctx, config) {
         '可按需用 goal_list / schedule_list 核对现状；若有值得告知用户的进展或提醒请简明说明，无需打扰则直接调用 no_reply() 静默结束。',
       ].join('\n')
       const targetSession = injectedHead?.currentSessionId || room
-      const injected = await injectInternalEvent(targetSession, text, 'promise_wake', { proactive: true })
+      const injected = await injectInternalEvent(targetSession, text, 'promise_wake')
       if (injected) return true
       const receipt = await ctx.sessionController.prompt({
         sessionId: targetSession, requestId: id, mode: 'queue', content: [{ type: 'text', text }],
@@ -1461,7 +1455,7 @@ export function startLife(ctx, config) {
       heartbeat = createHeartbeat({
         routines: scoped.routines,
         idleMs,
-        deliver: (text) => injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND, { proactive: true }),
+        deliver: (text) => injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND),
       })
       return () => {
         heartbeat?.dispose()
@@ -1917,9 +1911,6 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ accepted: false, error: 'bad-images' }))
           return
         }
-        if (typeof body?.channelId === 'string' && body.channelId.trim()) {
-          lastInboundChannel = body.channelId.trim()
-        }
         debugBus.push({
           source: body?.triggerType === 'event' || body?.layer === 'event' ? 'client' : 'gateway',
           domain: body?.channelId === 'pet' || body?.layer === 'event' ? 'pet' : 'gateway',
@@ -2170,9 +2161,6 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ ok: true, accepted: true, reply }))
           return
         }
-        if (typeof body?.channelId === 'string' && body.channelId.trim()) {
-          lastInboundChannel = body.channelId.trim()
-        }
         debugBus.push({
           source: body?.triggerType === 'event' || body?.layer === 'event' ? 'client' : 'gateway',
           domain: body?.channelId === 'pet' || body?.layer === 'event' ? 'pet' : 'gateway',
@@ -2232,15 +2220,14 @@ export function startLife(ctx, config) {
         const promptText = body?.replyTo?.excerpt
           ? formatMarkdownQuote(body.replyTo.excerpt, text)
           : text
-        injectedHead?.setTurnContext?.({
-          ...(turnChannel ? { channel: turnChannel } : {}),
-        })
         try {
           const activeSessionId = await ensureHeadSession()
+          const requestId = body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`
+          injectedHead?.noteInbound?.(requestId, turnChannel)
           await ctx.sessionController.prompt(
             {
               sessionId: activeSessionId,
-              requestId: body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`,
+              requestId,
               mode: steering ? 'steer' : 'queue',
               content: talkContent(promptText, images.parts),
             },

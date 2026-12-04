@@ -1,5 +1,5 @@
 // Gateway Channel tool specs (channel_list / channel_send / channel_action)
-// + single-exit targetChannel routing helper + AgentBridge factory for Relay decoupling.
+// + AgentBridge factory for Relay decoupling.
 
 export function normalizeChannelId(id) {
   const raw = String(id || '').trim()
@@ -7,31 +7,6 @@ export function normalizeChannelId(id) {
   if (raw === 'desktop:pet') return 'pet'
   if (raw === 'im:feishu') return 'feishu'
   return raw
-}
-
-/**
- * Computes the unique targetChannel for an outbound reply (single-exit, zero-echo rule):
- * 1. Explicit tool override -> channelId
- * 2. Passive reply -> sourceChannel
- * 3. Proactive/scheduled (sourceChannel === null) -> desktop(focused) > pet(online) > feishu(online) > desktop
- */
-export function resolveTargetChannel({ sourceChannel = null, explicitChannel = null, adapters = [] } = {}) {
-  if (explicitChannel) return normalizeChannelId(explicitChannel)
-  if (sourceChannel) return normalizeChannelId(sourceChannel)
-
-  const list = adapters.map((a) => ({
-    id: normalizeChannelId(a.id),
-    kind: a.kind,
-    state: typeof a.getState === 'function' ? a.getState() : { status: 'offline' },
-  }))
-  const desktopFocused = list.find((a) => a.id === 'desktop' && a.state.status === 'online' && a.state.focused)
-  if (desktopFocused) return 'desktop'
-  const petOnline = list.find((a) => a.id === 'pet' && a.state.status === 'online')
-  if (petOnline) return 'pet'
-  const feishuOnline = list.find((a) => a.id === 'feishu' && a.state.status === 'online')
-  if (feishuOnline) return 'feishu'
-  const anyOnline = list.find((a) => a.state.status === 'online')
-  return anyOnline ? anyOnline.id : 'desktop'
 }
 
 /**
@@ -66,26 +41,27 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_send',
-      description: 'Send a message explicitly to a channel (cross-channel forwarding or quoting a specific past message). Omit channel to use the active source channel. Ordinary replies are delivered automatically from your response text; follow with no_reply() if this tool already delivered your reply.',
+      description: 'Send a message to a channel: "desktop" (the main window), "pet" (a bubble above the desktop pet) or "feishu" (the owner\'s Feishu chat). Your plain response text stays in the conversation in the main window and reaches no other channel; a message that should arrive somewhere else goes through this tool. Follow with no_reply() when this tool already carried your whole reply.',
       parameters: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'Message text to send.' },
-          channel: { type: 'string', description: 'Optional target channel id, e.g. "desktop", "feishu", "pet". Defaults to the active source channel.' },
+          channel: { type: 'string', description: 'Target channel id: "desktop", "pet" or "feishu" (see channel_list).' },
           quote: { type: 'string', description: 'Optional exact excerpt from a past user or assistant message to quote (most recent match wins).' },
           quote_role: { type: 'string', enum: ['user', 'assistant'], description: 'Optional role filter ("user" or "assistant") to disambiguate quote matching.' },
           attachments: { type: 'array', items: { type: 'string' } },
         },
-        required: ['text'],
+        required: ['channel', 'text'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
       async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments }) {
         const target = normalizeChannelId(channel ?? channel_id ?? '')
+        if (!target) throw new Error('channel_send requires a channel: "desktop", "pet" or "feishu"')
         const cleanText = String(text || '').trim()
         if (!cleanText) throw new Error('channel_send requires non-empty text')
         return gateway.sendToChannel({
-          ...(target ? { channelId: target } : {}),
+          channelId: target,
           text: cleanText,
           ...(typeof quote === 'string' && quote.trim() ? { quote: quote.trim() } : {}),
           ...(quote_role ? { quoteRole: quote_role } : {}),
@@ -127,7 +103,7 @@ export function channelToolSpecs(gateway) {
           title: { type: 'string', description: 'Card title.' },
           summary: { type: 'string', description: '1-2 sentence plain-text summary (used for weak-channel fallback and history).' },
           mode: { type: 'string', enum: ['structured', 'html'], description: 'Default "structured". Use "html" for open-domain interactive widgets.' },
-          channel: { type: 'string', description: 'Optional target channel id; defaults to active source channel.' },
+          channel: { type: 'string', description: 'Optional target channel id; omitted means the conversation in the main window.' },
           html: { type: 'string', description: 'Self-contained HTML snippet (for mode="html", max 64KB; no external scripts).' },
           html_path: { type: 'string', description: 'Local .html file path to inline into the sandboxed widget (alternative to html).' },
           height: { type: 'number', description: 'Initial widget height in px (120-560, default 240, for mode="html").' },

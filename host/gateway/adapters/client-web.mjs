@@ -7,7 +7,6 @@ export const WEB_CLIENT_CAPABILITIES = Object.freeze({
   canAsk: true,
   canInterrupt: false,
   streaming: true,
-  quietHoursAware: false,
 })
 
 export function createWebClientAdapter({ id = 'web', onDeliver, onPresence, maxRecords = 1000 } = {}) {

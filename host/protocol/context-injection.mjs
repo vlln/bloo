@@ -182,6 +182,33 @@ function findLatestVisibleInjection(agent, kind) {
 }
 
 /**
+ * Put a `whale:inbound` source marker right before every admitted user message whose
+ * request id maps to a channel. The user's own words stay untouched; the marker is a
+ * separate context message, so each message carries its own source even when several
+ * arrive in one step.
+ *
+ * @param {Array<object>} messages Admitted user batch of one pre-step decision
+ * @param {(requestId: string) => string | null} channelFor Lookup by DSH `source.rpcId`
+ */
+export function markInboundMessages(messages, channelFor) {
+  const out = []
+  let marked = false
+  for (const message of Array.isArray(messages) ? messages : []) {
+    const rpcId = message?.source?.kind === 'user' ? message.source.rpcId : undefined
+    const channel = rpcId ? channelFor(String(rpcId)) : null
+    if (channel) {
+      marked = true
+      out.push(createUserMessage({
+        content: [{ type: 'text', text: wrapSystemReminder({ kind: 'whale:inbound', attrs: { channel }, body: `The next user message arrived via ${channel}.` }) }],
+        source: { kind: 'whale:inbound', form: 'context', channel },
+      }))
+    }
+    out.push(message)
+  }
+  return marked ? out : messages
+}
+
+/**
  * Register an independent `agent/pre-step` context injector on `ctx`.
  *
  * @param {object} ctx Cordis agent-scoped context

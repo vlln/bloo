@@ -1,4 +1,4 @@
-// Content-addressed quote resolution & semantic turn-context formatting.
+// Content-addressed quote resolution.
 // Zero message IDs are injected into prompts; agent quote actions resolve
 // target messages by matching an exact excerpt against recent timeline entries.
 
@@ -69,15 +69,3 @@ export function formatMarkdownQuote(excerpt, text) {
   return `> ${cleanExcerpt}\n\n${cleanText}`
 }
 
-/**
- * Format semantic per-turn dynamic context for `whale:turn` `<system-reminder>`.
- * Never includes internal message IDs.
- *
- * @param {{ channel?: string } | null | undefined} turn
- * @returns {string}
- */
-export function formatTurnContext(turn) {
-  if (!turn || typeof turn !== 'object') return ''
-  const channel = typeof turn.channel === 'string' ? turn.channel.trim() : ''
-  return channel ? `Active inbound channel: ${channel}` : ''
-}

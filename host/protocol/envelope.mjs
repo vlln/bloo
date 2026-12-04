@@ -314,7 +314,6 @@ export function normalizeChannelCapabilities(raw = {}) {
     canAsk: Boolean(raw?.canAsk),
     canInterrupt: Boolean(raw?.canInterrupt),
     streaming: Boolean(raw?.streaming),
-    quietHoursAware: raw?.quietHoursAware !== undefined ? Boolean(raw.quietHoursAware) : true,
   })
 }
 

@@ -31,7 +31,6 @@ export const DESKTOP_PET_CAPABILITIES = Object.freeze({
   canAsk: true,
   canInterrupt: true,
   streaming: false,
-  quietHoursAware: true,
   body: DESKTOP_PET_BODY_CAPABILITIES,
 })
 
@@ -41,7 +40,6 @@ export const DESKTOP_PANEL_CAPABILITIES = Object.freeze({
   canAsk: true,
   canInterrupt: true,
   streaming: true,
-  quietHoursAware: true,
 })
 
 function sendJson(res, status, payload) {

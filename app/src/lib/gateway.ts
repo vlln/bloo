@@ -199,7 +199,6 @@ export interface WorkModeState {
     workers?: WorkerSummary[]
     presence: PresenceState
     outboxSeq: number
-    heldRemaining: number
     pausedAutonomous: boolean
   }
 }

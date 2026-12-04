@@ -16,7 +16,6 @@ export function createImChannelAdapter({
     canAsk: Boolean(capabilities.canAsk ?? false),
     canInterrupt: capabilities.canInterrupt ?? true,
     streaming: Boolean(capabilities.streaming ?? false),
-    quietHoursAware: capabilities.quietHoursAware ?? true,
   })
 
   const sent = []

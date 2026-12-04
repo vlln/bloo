@@ -72,9 +72,6 @@ export function createGateway(options = {}) {
     new GatewayOutbox({
       workspace: options.workspace || '',
       storagePrefix: 'gateway-',
-      fallbackChain: options.fallbackChain,
-      quietFrom: options.quietFrom ?? 23,
-      quietTo: options.quietTo ?? 8,
       nowFn: options.nowFn,
     })
 
@@ -126,7 +123,6 @@ export function createGateway(options = {}) {
   let replySync = null
   let presenceSync = null
   let lastPresenceSyncSignature = ''
-  let lastInboundChannelId = null
   let lastBodyCue = null
   const localCardStore = createCardStore(options.cardStorePath || (options.workspace ? join(options.workspace, 'cards.jsonl') : ''))
   let currentPresence = {
@@ -197,8 +193,8 @@ export function createGateway(options = {}) {
     }
   }
 
-  async function deliverAndEmit(rawOutbound, deliverOptions = {}) {
-    const result = await outbox.deliver(rawOutbound, channels, deliverOptions)
+  async function deliverAndEmit(rawOutbound) {
+    const result = await outbox.deliver(rawOutbound, channels)
     if (result?.delivered && typeof result.seq === 'number') {
       const record = outbox.records.find((r) => r.seq === result.seq)
       if (record) {
@@ -228,7 +224,6 @@ export function createGateway(options = {}) {
           || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')
         const result = await deliverAndEmit({
           id: `host:${entry.id}`,
-          sourceChannelId: entry.sourceChannel || 'web',
           form: entry.card ? 'card' : 'line',
           urgency: 'now',
           text: entry.text,
@@ -384,7 +379,8 @@ export function createGateway(options = {}) {
     },
 
     async sendToChannel({ channelId, text, quote, quoteRole, replyTo, attachments } = {}) {
-      const requested = String(channelId || lastInboundChannelId || 'desktop').trim()
+      const requested = String(channelId || '').trim()
+      if (!requested) return { delivered: false, error: 'channel is required' }
       const normRequested = requested === 'web' ? 'desktop' : requested === 'desktop:pet' ? 'pet' : requested === 'im:feishu' ? 'feishu' : requested
       const candidates = [
         requested,
@@ -477,7 +473,7 @@ export function createGateway(options = {}) {
     },
 
     async sendCard(rawSpec = {}) {
-      const requested = String(rawSpec.channel || rawSpec.channelId || lastInboundChannelId || 'desktop').trim()
+      const requested = String(rawSpec.channel || rawSpec.channelId || 'desktop').trim()
       const normRequested = requested === 'web' ? 'desktop' : requested === 'desktop:pet' ? 'pet' : requested === 'im:feishu' ? 'feishu' : requested
       const candidates = [
         requested,
@@ -657,7 +653,6 @@ export function createGateway(options = {}) {
         }
       }
       if (inboundText && envelope.triggerType === 'message' && !isCardActionReply) {
-        if (envelope.channelId) lastInboundChannelId = envelope.channelId
         const inboundRecord = {
           kind: 'inbound',
           id: envelope.id,
@@ -722,8 +717,8 @@ export function createGateway(options = {}) {
       return workerRouter.subscribe(target, onEvent)
     },
 
-    async publishOutbound(rawOutbound, deliverOptions = {}) {
-      return deliverAndEmit(rawOutbound, deliverOptions)
+    async publishOutbound(rawOutbound) {
+      return deliverAndEmit(rawOutbound)
     },
 
     /** Northbound Cron trigger ingress: converts scheduled trigger into a standardized InboundEnvelope. */
@@ -850,16 +845,6 @@ export function createGateway(options = {}) {
       return { ok: true, action, ...(forwarded ? { forwarded } : {}) }
     },
 
-    async flushHeld(now) {
-      const res = await outbox.flushHeld(channels, now)
-      for (const item of res.flushed || []) {
-        if (typeof item?.seq === 'number') {
-          const record = outbox.records.find((r) => r.seq === item.seq)
-          if (record) emitEvent('outbound', { item: record })
-        }
-      }
-      return res
-    },
 
     async syncPresence(state = {}) {
       const merged = { ...currentPresence, ...state }
@@ -900,7 +885,6 @@ export function createGateway(options = {}) {
               channels: gateway.listChannels(),
               presence: gateway.getPresence(),
               outboxSeq: outbox.seq,
-              heldRemaining: outbox.heldQueue.length,
               pausedAutonomous,
               ...(provided.runtime || {}),
             },
@@ -958,7 +942,6 @@ export function createGateway(options = {}) {
           workers,
           presence: gateway.getPresence(),
           outboxSeq: outbox.seq,
-          heldRemaining: outbox.heldQueue.length,
           pausedAutonomous,
         },
       }

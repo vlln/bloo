@@ -132,7 +132,7 @@ test('worker_* and channel_* expose simplified id/channel params and prefix matc
     async sendToChannel(req) { sentChannel = req.channelId; return { delivered: true, channel_id: req.channelId } },
     async performChannelAction(req) { return { ok: true, channel: req.channelId } },
   }).map((t) => [t.name, t]))
-  assert.deepEqual(channelTools.channel_send.parameters.required, ['text'])
+  assert.deepEqual(channelTools.channel_send.parameters.required, ['channel', 'text'])
   assert.deepEqual(channelTools.channel_action.parameters.required, ['channel', 'action'])
   await channelTools.channel_send.execute({ channel: 'feishu', text: 'hello' })
   assert.equal(sentChannel, 'feishu')

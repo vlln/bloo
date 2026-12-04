@@ -120,7 +120,9 @@ export function createHeadService(options = {}) {
     return { prevSessionId, nextSessionId, rotated: Boolean(prevSessionId), reason, handoff: state.handoff }
   }
 
-  let turnContext = null
+  // requestId (DSH `source.rpcId`) -> inbound channel, so each admitted user message
+  // can carry its own source marker. Bounded: entries are consumed at admission.
+  const inboundChannels = new Map()
 
   return {
     get currentSessionId() {
@@ -128,11 +130,15 @@ export function createHeadService(options = {}) {
     },
     snapshot,
     withTurnLock,
-    setTurnContext(next) {
-      turnContext = next && typeof next === 'object' ? { ...next } : null
+    noteInbound(requestId, channel) {
+      if (!requestId || !channel) return
+      inboundChannels.set(String(requestId), String(channel))
+      while (inboundChannels.size > 200) inboundChannels.delete(inboundChannels.keys().next().value)
     },
-    getTurnContext() {
-      return turnContext ? { ...turnContext } : null
+    takeInbound(requestId) {
+      const channel = inboundChannels.get(String(requestId))
+      if (channel) inboundChannels.delete(String(requestId))
+      return channel ?? null
     },
     /**
      * Lazy rotation check before a new turn enters HEAD:

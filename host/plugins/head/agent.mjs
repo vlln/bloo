@@ -1,9 +1,8 @@
 // Agent-scope plugin for `plugins/head`:
 // 1. Registers the zero-argument `no_reply()` silence primitive.
-// 2. Injects `whale:continuity` (once per rotated HEAD session) and `whale:turn`
-//    (per-turn channel metadata) as independent `agent/pre-step` `<system-reminder>` events.
-import { registerContextInjector } from '../../protocol/context-injection.mjs'
-import { formatTurnContext } from '../../protocol/quote-reply.mjs'
+// 2. Injects `whale:continuity` (once per rotated HEAD session) as an `agent/pre-step`
+//    `<system-reminder>`, and a `whale:inbound` source marker before each user message.
+import { markInboundMessages, registerContextInjector } from '../../protocol/context-injection.mjs'
 import { createSilenceTracker, noReplyToolSpec } from './silence.mjs'
 
 export const name = 'whale-head-agent'
@@ -46,12 +45,15 @@ export function apply(ctx) {
   })
   if (typeof continuityDispose === 'function') disposers.push(continuityDispose)
 
-  const turnDispose = registerContextInjector(ctx, {
-    kind: 'whale:turn',
-    mode: 'snapshot',
-    read: () => formatTurnContext(ctx.head?.getTurnContext?.()),
-  })
-  if (typeof turnDispose === 'function') disposers.push(turnDispose)
+  if (typeof ctx.on === 'function') {
+    const inboundDispose = ctx.on('agent/pre-step', async (_event, next) => {
+      const decision = await next()
+      if (!decision || decision.kind !== 'enter' || typeof ctx.head?.takeInbound !== 'function') return decision
+      const messages = markInboundMessages(decision.messages, (id) => ctx.head.takeInbound(id))
+      return messages === decision.messages ? decision : { ...decision, messages }
+    })
+    if (typeof inboundDispose === 'function') disposers.push(inboundDispose)
+  }
 
   const dispose = () => {
     for (const fn of disposers) fn()

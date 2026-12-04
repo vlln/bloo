@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { convergedWorkerToolSpecs, emitWorkerCompleted } from 'whale-girl-bot/plugins/worker/v2-tools'
-import { channelToolSpecs, resolveTargetChannel } from 'whale-girl-bot/gateway/channel-tools'
+import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
 
 test('converged 4-action worker_* tools handle spawn, send, empty-message resume, list, stop, and worker/completed event', async () => {
   const state = new Map()
@@ -63,20 +63,7 @@ test('converged 4-action worker_* tools handle spawn, send, empty-message resume
   assert.equal(emitted[0].data.summary, '已完成分析')
 })
 
-test('resolveTargetChannel enforces single-exit routing priority and channel_* tools work cleanly', async () => {
-  const adapters = [
-    { id: 'desktop', kind: 'local', getState: () => ({ status: 'online', focused: false }) },
-    { id: 'pet', kind: 'local', getState: () => ({ status: 'online' }) },
-    { id: 'feishu', kind: 'im', getState: () => ({ status: 'online' }) },
-  ]
-  // Passive reply returns to sourceChannel.
-  assert.equal(resolveTargetChannel({ sourceChannel: 'im:feishu', adapters }), 'feishu')
-  // Proactive when desktop unfocused but pet online -> pet.
-  assert.equal(resolveTargetChannel({ sourceChannel: null, adapters }), 'pet')
-  // Proactive when desktop focused -> desktop.
-  adapters[0].getState = () => ({ status: 'online', focused: true })
-  assert.equal(resolveTargetChannel({ sourceChannel: null, adapters }), 'desktop')
-
+test('channel_* tools leave the target to the agent: channel_send needs an explicit channel', async () => {
   const calls = []
   const tools = Object.fromEntries(channelToolSpecs({
     async listChannelStates() {
@@ -96,6 +83,9 @@ test('resolveTargetChannel enforces single-exit routing priority and channel_* t
   const sent = await tools.channel_send.execute({ channel_id: 'im:feishu', text: '早报已整理', reply_to: 'm_0', attachments: ['/tmp/a.png'] })
   assert.equal(sent.channel_id, 'feishu')
   assert.equal(calls[0].req.replyTo, 'm_0')
+
+  await assert.rejects(tools.channel_send.execute({ text: '没写发到哪' }), /requires a channel/)
+  assert.equal(calls.length, 1, 'no default target is guessed')
 
   const reacted = await tools.channel_action.execute({ channel_id: 'feishu', action: 'react', params: { message_id: 'm_0', emoji: '👍' } })
   assert.equal(reacted.ok, true)

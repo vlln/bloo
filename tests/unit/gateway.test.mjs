@@ -89,77 +89,51 @@ test('protocol/envelope constructs envelopes and degrades question + rich blocks
   assert.match(plain, /2\. 取消 \[no\]/)
 })
 
-test('GatewayOutbox deduplicates globally, enforces quiet hours, routes source-first, and uses fallback chain', async () => {
+test('GatewayOutbox keeps untargeted envelopes in the conversation, delivers named targets only, and deduplicates globally', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'whale-outbox-test-'))
   try {
-    let currentTime = new Date(2026, 10, 14, 23, 45, 0) // quiet hours (23:45)
-    const outbox = new GatewayOutbox({
-      workspace,
-      fallbackChain: ['desktop:pet', 'im:telegram', 'web'],
-      quietFrom: 23,
-      quietTo: 8,
-      nowFn: () => currentTime,
-    })
-
+    const outbox = new GatewayOutbox({ workspace })
     const channels = new Map()
     const web = createWebClientAdapter()
     const im = createImChannelAdapter({ platform: 'telegram' })
     channels.set(im.id, im)
     channels.set(web.id, web)
 
-    // 1. Proactive `when-free` notification during quiet hours -> held.
-    const heldRes = await outbox.deliver(
-      { id: 'env-held-1', form: 'line', urgency: 'when-free', text: '夜间巡检摘要' },
+    // 1. No target -> the conversation (web), even when the envelope names a source channel.
+    const plain = await outbox.deliver(
+      { id: 'env-plain-1', sourceChannelId: 'im:telegram', form: 'line', urgency: 'when-free', text: '晚上好' },
       channels,
     )
-    assert.equal(heldRes.delivered, false)
-    assert.equal(heldRes.heldForQuietHours, true)
-    assert.equal(im.sent.length, 0)
+    assert.equal(plain.delivered, true)
+    assert.equal(plain.channelId, 'web')
+    assert.equal(im.sent.length, 0, 'the source channel is not echoed to')
 
-    // 2. Direct reply (`sourceChannelId`) during quiet hours -> delivers immediately to source channel.
-    const replyRes = await outbox.deliver(
-      { id: 'env-reply-1', sourceChannelId: 'im:telegram', form: 'line', urgency: 'when-free', text: '晚上好' },
+    // 2. Named target -> exactly that channel, with capability degradation.
+    const targeted = await outbox.deliver(
+      { id: 'env-target-1', targetChannelId: 'im:telegram', form: 'question', urgency: 'now', text: '需要确认', actions: [{ id: 'ok', label: '好的' }] },
       channels,
     )
-    assert.equal(replyRes.delivered, true)
-    assert.equal(replyRes.channelId, 'im:telegram')
+    assert.equal(targeted.delivered, true)
+    assert.equal(targeted.channelId, 'im:telegram')
+    assert.equal(targeted.envelope.degradedFrom, 'question')
     assert.equal(im.sent.length, 1)
 
-    // 3. Urgent (`now`) notification during quiet hours -> falls back from missing desktop:pet to im:telegram.
-    const urgentRes = await outbox.deliver(
-      { id: 'env-urgent-1', form: 'question', urgency: 'now', text: '需要确认', actions: [{ id: 'ok', label: '好的' }] },
-      channels,
-    )
-    assert.equal(urgentRes.delivered, true)
-    assert.equal(urgentRes.channelId, 'im:telegram')
-    assert.equal(urgentRes.envelope.degradedFrom, 'question')
+    // 3. A target that is not connected fails instead of falling back elsewhere.
+    const missing = await outbox.deliver({ id: 'env-missing-1', targetChannelId: 'desktop:pet', form: 'line', urgency: 'now', text: '在吗' }, channels)
+    assert.equal(missing.delivered, false)
+    assert.equal(web.delivered.length, 1)
 
     // 4. Duplicate id -> ignored globally.
-    const dupRes = await outbox.deliver(
-      { id: 'env-urgent-1', targetChannelId: 'web', form: 'line', urgency: 'now', text: '重复' },
-      channels,
-    )
-    assert.equal(dupRes.delivered, false)
+    const dupRes = await outbox.deliver({ id: 'env-target-1', targetChannelId: 'web', form: 'line', urgency: 'now', text: '重复' }, channels)
     assert.equal(dupRes.deduplicated, true)
-    assert.equal(web.delivered.length, 0)
+    assert.equal(web.delivered.length, 1)
 
-    // 5. After quiet hours end -> flushHeld delivers env-held-1.
-    currentTime = new Date(2026, 10, 14, 9, 30, 0)
-    const flushed = await outbox.flushHeld(channels)
-    assert.equal(flushed.flushed.length, 1)
-    assert.equal(flushed.heldRemaining, 0)
-    assert.equal(im.sent.some((m) => m.envelopeId === 'env-held-1'), true)
-
-    // 6. Reloading from workspace restores monotonic seq and deliveredIds.
+    // 5. Reloading from workspace restores monotonic seq and deliveredIds.
     const reloaded = new GatewayOutbox({ workspace })
     const after0 = reloaded.readAfter(0)
-    assert.equal(after0.seq, 3)
-    assert.equal(after0.items.length, 3)
-    const afterReloadDup = await reloaded.deliver(
-      { id: 'env-held-1', form: 'line', urgency: 'now', text: 'replay' },
-      channels,
-    )
-    assert.equal(afterReloadDup.deduplicated, true)
+    assert.equal(after0.seq, 2)
+    assert.equal(after0.items.length, 2)
+    assert.equal((await reloaded.deliver({ id: 'env-plain-1', form: 'line', urgency: 'now', text: 'replay' }, channels)).deduplicated, true)
   } finally {
     await rm(workspace, { recursive: true, force: true })
   }
@@ -321,7 +295,7 @@ test('host presence poll maps busy/running/activity/doing into presence without 
   }
 })
 
-test('Gateway handles Path A (HyperAgent source routing) and Path B (Worker direct bypass) over adapters and HTTP', async () => {
+test('Gateway handles Path A (HyperAgent replies stay in the conversation) and Path B (Worker direct bypass) over adapters and HTTP', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-test-'))
   const hyperAgentCalls = []
   const workerSendCalls = []
@@ -367,19 +341,22 @@ test('Gateway handles Path A (HyperAgent source routing) and Path B (Worker dire
   await gateway.registerChannel(web)
   await gateway.registerChannel(im)
 
-  // Path A via Desktop Pet -> delivers back to desktop:pet only.
+  // Path A via Desktop Pet -> HEAD sees the source; the plain reply stays in the conversation (web).
   await pet.sendSay({ text: '汇报一下状态' })
   assert.equal(hyperAgentCalls.length, 1)
-  assert.equal(pet.deliveredEnvelopes.length, 1)
-  assert.match(pet.deliveredEnvelopes[0].blocks[0].text, /主助手回复\(desktop:pet\)/)
+  assert.equal(pet.deliveredEnvelopes.length, 0, 'no automatic echo back to the pet')
+  assert.match(web.delivered.at(-1).blocks[0].text, /主助手回复\(desktop:pet\)/)
   assert.equal(im.sent.length, 0)
 
-  // Path A via Telegram IM asking for question -> delivers back to im:telegram with degradation.
+  // Path A via Telegram IM -> also stays in the conversation; reaching IM is channel_send's job.
   await im.receiveExternalMessage({ senderId: 'u-tg', text: 'ask-me please' })
   assert.equal(hyperAgentCalls.length, 2)
+  assert.equal(hyperAgentCalls[1].channelId, 'im:telegram')
+  assert.equal(im.sent.length, 0)
+  assert.equal(web.delivered.at(-1).form, 'question')
+  const sent = await gateway.sendToChannel({ channelId: 'im:telegram', text: '要继续部署吗？' })
+  assert.equal(sent.delivered, true)
   assert.equal(im.sent.length, 1)
-  assert.equal(im.sent[0].envelope.degradedFrom, 'question')
-  assert.match(im.sent[0].text, /1\. 立即部署 \[deploy\]/)
 
   // Path B via Web adapter targeting specific Worker -> bypasses HyperAgent completely.
   const bypassRes = await web.sendToWorker({
@@ -442,8 +419,8 @@ test('Gateway handles Path A (HyperAgent source routing) and Path B (Worker dire
 
     const recentRes = await fetch(`${srv.url}/whale/talk/recent?k=gw-secret-1`)
     assert.equal(recentRes.status, 200)
-    const recent = await recentRes.json()
-    assert.ok(recent.messages.some((m) => m.role === 'her' && m.text.includes('HTTP桌面发言')))
+    assert.ok(Array.isArray((await recentRes.json()).messages))
+    assert.ok(web.delivered.some((e) => e.blocks?.[0]?.text?.includes('HTTP桌面发言')), 'the reply landed in the conversation')
   } finally {
     await srv.close()
     await assert.rejects(() => readFile(join(workspace, 'gateway.json'), 'utf8'))
@@ -612,8 +589,8 @@ test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves 
     }).then((r) => r.json())
     assert.equal(sayRes.accepted, true)
 
-    const recent = await fetch(`${info.url}/whale/talk/recent?k=cli-sec-9`).then((r) => r.json())
-    assert.ok(recent.messages.some((m) => m.text === 'CLI收到'))
+    const history = await fetch(`${info.url}/gateway/history?k=cli-sec-9`).then((r) => r.json())
+    assert.ok(history.items.some((m) => m.kind === 'outbound' && m.text === 'CLI收到'), 'the reply lives in the conversation, not on the pet')
 
     const imgRes = await fetch(`${info.url}/whale/talk/image?path=test.png&k=cli-sec-9`)
     assert.equal(imgRes.status, 200)
