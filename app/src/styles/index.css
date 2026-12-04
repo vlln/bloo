@@ -42,6 +42,15 @@
     box-shadow: 0 0 0 2px var(--accent-soft);
   }
 
+  /* Scrollable without a visible scrollbar (settings pane: content is expected to fit). */
+  .scroll-none {
+    scrollbar-width: none;
+  }
+
+  .scroll-none::-webkit-scrollbar {
+    display: none;
+  }
+
   .scroll-hover {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;

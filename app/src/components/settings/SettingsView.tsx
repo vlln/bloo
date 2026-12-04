@@ -76,12 +76,49 @@ export function SettingsView({
   const petChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
   const petOnline = petChannel?.status === 'online'
   const workers = gatewayStatus?.workers ?? []
-  const activities = (activityList ?? []).filter((a) => a.kind !== 'worker' || a.status === 'running')
+  const systemActivities = (activityList ?? []).filter((a) => a.kind === 'routine' || (a.kind === 'worker' && a.status === 'running'))
+  const scheduleActivities = (activityList ?? []).filter((a) => a.kind === 'schedule')
   const activityEnabled = React.useMemo(
     () => Object.fromEntries((activityList ?? []).map((a) => [a.id, a.enabled])) as Record<string, boolean>,
     [activityList],
   )
   const activityToggles = useOptimisticMap<string, boolean>(activityEnabled)
+  const renderActivity = (act: ActivityItem) => {
+    const enabled = activityToggles.values[act.id] ?? act.enabled
+    const owner = act.owner.kind === 'goal' ? `目标：${act.owner.title || act.owner.id}` : act.kind === 'worker' ? '她派出的执行器' : ''
+    const when = act.nextRunAt
+      ? `下次 ${new Date(act.nextRunAt).toLocaleString()}`
+      : act.lastRunAt ? `上次 ${new Date(act.lastRunAt).toLocaleString()}` : '待触发'
+    const Icon = act.kind === 'schedule' ? CalendarClock : act.kind === 'worker' ? Cpu : Activity
+    return (
+      <SettingsRow
+        key={act.id}
+        icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+        title={act.title}
+        subtitle={[act.description, owner, when].filter(Boolean).join(' · ')}
+        control={
+          <span className="inline-flex items-center gap-2">
+            {act.status === 'running' ? (
+              <Badge tone="accent">运行中</Badge>
+            ) : act.status === 'failed' ? (
+              <Badge tone="danger">异常</Badge>
+            ) : null}
+            {(act.toggle === 'routine' || act.toggle === 'schedule') && (
+              <Switch
+                checked={enabled}
+                aria-label={`${act.title}开关`}
+                disabled={!connected}
+                onCheckedChange={(next) => void activityToggles.commit(act.id, next, async (value) => {
+                  if (act.toggle === 'routine') await toggleRoutine(act.key, value)
+                  else await actOnSchedule({ id: act.key, action: 'toggle', active: value })
+                })}
+              />
+            )}
+          </span>
+        }
+      />
+    )
+  }
   const skills = gatewayStatus?.skills ?? []
   const hostUrl = gatewayStatus?.hostUrl
 
@@ -120,7 +157,7 @@ export function SettingsView({
       </aside>
 
       {/* 右 Z1 抬升面板：macOS Grouped Inset List */}
-      <div className="elevated-panel flex-1 min-w-0 h-full overflow-y-auto scroll-hover px-6 py-6">
+      <div className="elevated-panel flex-1 min-w-0 h-full overflow-y-auto scroll-none px-6 py-6">
         <div className="mx-auto max-w-[620px] space-y-5">
             {!connected && category !== 'appearance' && (
               <StatusBanner message="本地服务暂未连接，连接恢复后将自动同步状态" />
@@ -316,45 +353,19 @@ export function SettingsView({
                   )}
                 </SettingsGroup>
 
-                {activities.length > 0 && (
+                {(systemActivities.length > 0 || scheduleActivities.length > 0) && (
                   <SettingsGroup title="后台活动">
                     {activityToggles.error && <p role="alert" className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{activityToggles.error}</p>}
-                    {activities.map((act) => {
-                      const enabled = activityToggles.values[act.id] ?? act.enabled
-                      const owner = act.owner.kind === 'goal' ? `目标：${act.owner.title || act.owner.id}` : act.kind === 'worker' ? '她派出的执行器' : ''
-                      const when = act.nextRunAt
-                        ? `下次 ${new Date(act.nextRunAt).toLocaleString()}`
-                        : act.lastRunAt ? `上次 ${new Date(act.lastRunAt).toLocaleString()}` : '待触发'
-                      const Icon = act.kind === 'schedule' ? CalendarClock : act.kind === 'worker' ? Cpu : Activity
-                      return (
-                        <SettingsRow
-                          key={act.id}
-                          icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                          title={act.title}
-                          subtitle={[act.description, owner, when].filter(Boolean).join(' · ')}
-                          control={
-                            <span className="inline-flex items-center gap-2">
-                              {act.status === 'running' ? (
-                                <Badge tone="accent">运行中</Badge>
-                              ) : act.status === 'failed' ? (
-                                <Badge tone="danger">异常</Badge>
-                              ) : null}
-                              {(act.toggle === 'routine' || act.toggle === 'schedule') && (
-                                <Switch
-                                  checked={enabled}
-                                  aria-label={`${act.title}开关`}
-                                  disabled={!connected}
-                                  onCheckedChange={(next) => void activityToggles.commit(act.id, next, async (value) => {
-                                    if (act.toggle === 'routine') await toggleRoutine(act.key, value)
-                                    else await actOnSchedule({ id: act.key, action: 'toggle', active: value })
-                                  })}
-                                />
-                              )}
-                            </span>
-                          }
-                        />
-                      )
-                    })}
+                    {systemActivities.map(renderActivity)}
+                    {scheduleActivities.length > 0 && (
+                      <SettingsDisclosureRow
+                        icon={<span className={tile}><CalendarClock aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                        title={`定时任务 ${scheduleActivities.length} 项`}
+                        subtitle="归属各目标，可在这里开关"
+                      >
+                        {scheduleActivities.map(renderActivity)}
+                      </SettingsDisclosureRow>
+                    )}
                   </SettingsGroup>
                 )}
 

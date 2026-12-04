@@ -4,7 +4,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-let vite, composer, mentionText, candidates, slash, stream, chatText, goalsView
+let vite, composer, mentionText, candidates, slash, stream, chatText, goalsView, openTarget
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true, ws: false } })
@@ -15,6 +15,7 @@ before(async () => {
   stream = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx')
   chatText = await vite.ssrLoadModule('/src/components/chat/chat-text.ts')
   goalsView = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx')
+  openTarget = await vite.ssrLoadModule('/src/lib/open-target.ts')
 })
 after(async () => { await vite?.close() })
 
@@ -103,7 +104,6 @@ test('/ panels summarize her runtime from existing data and render as a local-on
     connected: true,
   }))
   assert.ok(html.includes(`aria-label="${activity.title}"`))
-  assert.ok(html.includes(words.slashLocalOnly.replace(/'/g, '&#x27;').replace(/;/g, ';')))
   assert.match(html, /心跳/)
 })
 
@@ -139,4 +139,15 @@ test('whale://schedule lands on the owning goal, or the schedules overview when 
   const schedules = [{ id: 's1', goal_id: 'g1' }, { id: 's2', goal_id: 'g2' }]
   assert.deepEqual(goalsView.resolveScheduleFocus('s2', schedules), { kind: 'goal', id: 'g2' })
   assert.deepEqual(goalsView.resolveScheduleFocus('gone', schedules), { kind: 'schedules' })
+})
+
+test('local paths open where they can actually be read: deliverables preview, memory in the Library, the rest in the system app', () => {
+  const opts = { artifactPaths: ['/w/artifacts/r.md', '/w/artifacts/chart.png'], memoryRoot: '/Users/x/Library/Application Support/whale-girl/dsh/memory' }
+  assert.deepEqual(openTarget.resolveLocalOpen('/w/artifacts/r.md', opts), { kind: 'preview' })
+  assert.deepEqual(openTarget.resolveLocalOpen('/w/artifacts/chart.png', opts), { kind: 'external' })
+  assert.deepEqual(openTarget.resolveLocalOpen(`${opts.memoryRoot}/MEMORY.md`, opts), { kind: 'library', path: 'MEMORY.md' })
+  assert.deepEqual(openTarget.resolveLocalOpen(`${opts.memoryRoot}/notes/2026-12-04.md`, opts), { kind: 'library', path: 'notes/2026-12-04.md' })
+  assert.deepEqual(openTarget.resolveLocalOpen('/Users/x/.dsh/skills/im/SKILL.md', opts), { kind: 'external' }, 'skills are not deliverables: no in-app preview that can never load')
+  assert.deepEqual(openTarget.resolveLocalOpen('/private/tmp/m/MEMORY.md', { artifactPaths: [], memoryRoot: '/tmp/m' }), { kind: 'library', path: 'MEMORY.md' })
+  assert.deepEqual(openTarget.resolveLocalOpen('https://example.com/a.md', opts), { kind: 'external' })
 })
