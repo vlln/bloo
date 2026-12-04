@@ -4,7 +4,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-let vite, composer, mentionText, candidates, slash, stream, chatText
+let vite, composer, mentionText, candidates, slash, stream, chatText, goalsView
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true, ws: false } })
@@ -14,6 +14,7 @@ before(async () => {
   slash = await vite.ssrLoadModule('/src/components/chat/slash-commands.ts')
   stream = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx')
   chatText = await vite.ssrLoadModule('/src/components/chat/chat-text.ts')
+  goalsView = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx')
 })
 after(async () => { await vite?.close() })
 
@@ -132,4 +133,10 @@ test('whale://chat anchors resolve to the last loaded message at or before that 
   assert.equal(stream.findAnchoredMessage(messages, 's1', 13).id, 'u1', 'a tool event between messages lands on the message before it')
   assert.equal(stream.findAnchoredMessage(messages, 's1', 9), null)
   assert.equal(stream.findAnchoredMessage(messages, 's9', 99), null)
+})
+
+test('whale://schedule lands on the owning goal, or the schedules overview when that goal is not listed', () => {
+  const schedules = [{ id: 's1', goal_id: 'g1' }, { id: 's2', goal_id: 'g2' }]
+  assert.deepEqual(goalsView.resolveScheduleFocus('s2', schedules), { kind: 'goal', id: 'g2' })
+  assert.deepEqual(goalsView.resolveScheduleFocus('gone', schedules), { kind: 'schedules' })
 })

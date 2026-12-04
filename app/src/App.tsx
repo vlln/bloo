@@ -87,6 +87,12 @@ export function App() {
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
   const [openWorkersSignal, setOpenWorkersSignal] = React.useState(0)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
+  const [scheduleFocus, setScheduleFocus] = React.useState<{ id: string; nonce: number } | null>(null)
+  // One-shot navigation requests: once the user leaves that view, a later remount must not replay them.
+  React.useEffect(() => {
+    if (primaryView !== 'goals') setScheduleFocus(null)
+    if (primaryView !== 'chat') setChatJump(null)
+  }, [primaryView])
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
   const [librarySelection, setLibrarySelection] = React.useState<LibrarySelection>(DEFAULT_LIBRARY_SELECTION)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
@@ -727,6 +733,7 @@ export function App() {
     }
     if (kind === 'goal' || kind === 'schedule') {
       if (kind === 'goal' && id) setSelectedGoalId(id)
+      if (kind === 'schedule' && id) setScheduleFocus({ id, nonce: Date.now() })
       setPrimaryView('goals')
       return true
     }
@@ -1081,6 +1088,7 @@ export function App() {
             onOpenPath={handleOpenPath}
             refreshTick={dataSyncTick}
             onToast={pushToast}
+            focusSchedule={scheduleFocus}
           />
         )}
 

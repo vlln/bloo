@@ -39,6 +39,14 @@ interface GoalsViewProps {
   onOpenPath: (pathOrUrl: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
+  /** whale://schedule/<id>: select the owning goal and pulse that schedule row; `nonce` re-triggers. */
+  focusSchedule?: { id: string; nonce: number } | null
+}
+
+/** Where a schedule address lands: its owning goal when that goal is listed, else the schedules overview. */
+export function resolveScheduleFocus(scheduleId: string, schedules: Pick<GlobalScheduleItem, 'id' | 'goal_id'>[]): GoalSelection {
+  const owner = schedules.find((s) => s.id === scheduleId)?.goal_id
+  return owner ? { kind: 'goal', id: owner } : { kind: 'schedules' }
 }
 
 export type GoalSelection = { kind: 'schedules' } | { kind: 'goal'; id: string } | null
@@ -136,6 +144,7 @@ export function GoalsView({
   onOpenPath,
   refreshTick = 0,
   onToast,
+  focusSchedule = null,
 }: GoalsViewProps) {
   const words = goalsMessages[goalsLocale()]
   const [goals, setGoals] = React.useState<GoalItem[]>([])
@@ -153,6 +162,7 @@ export function GoalsView({
   const [detail, setDetail] = React.useState<GoalDetail | null>(null)
   const [detailLoading, setDetailLoading] = React.useState(false)
   const [togglingStatus, setTogglingStatus] = React.useState(false)
+  const [pulseScheduleId, setPulseScheduleId] = React.useState<string | null>(null)
 
   const selectSchedules = React.useCallback(() => {
     setSelection({ kind: 'schedules' })
@@ -219,6 +229,23 @@ export function GoalsView({
       onSelectGoal(nextGoalId)
     }
   }, [loaded, error, effectiveSelection, selection, selectedGoalId, onSelectGoal])
+
+  React.useEffect(() => {
+    if (!focusSchedule || !loaded) return
+    const next = resolveScheduleFocus(focusSchedule.id, schedules)
+    if (next?.kind === 'goal') selectGoal(next.id)
+    else selectSchedules()
+    setPulseScheduleId(focusSchedule.id)
+    const scroll = window.setTimeout(() => {
+      document.getElementById(`schedule-${focusSchedule.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 120)
+    const clear = window.setTimeout(() => setPulseScheduleId(null), 1600)
+    return () => {
+      window.clearTimeout(scroll)
+      window.clearTimeout(clear)
+    }
+    // Re-run only for a new focus request (or once its data arrives), not on every list refresh.
+  }, [focusSchedule, loaded])
 
   // Automatic retry with exponential backoff while the backend is still warming
   // up; manual retry resets the counter. Gives up after MAX_AUTO_RETRIES.
@@ -591,7 +618,7 @@ export function GoalsView({
                       const busy = Boolean(busyScheduleIds[sch.id])
                       const confirmingDelete = confirmDeleteScheduleId === sch.id
                       return (
-                        <div key={`${sch.goal_id}-${sch.id}`} className="group px-4 py-3 flex items-center justify-between gap-3">
+                        <div key={`${sch.goal_id}-${sch.id}`} id={`schedule-${sch.id}`} className={cn('group px-4 py-3 flex items-center justify-between gap-3', pulseScheduleId === sch.id && 'animate-card-pulse')}>
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-2">
                               <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
@@ -808,7 +835,7 @@ export function GoalsView({
                       const busy = Boolean(busyScheduleIds[sch.id])
                       const confirmingDelete = confirmDeleteScheduleId === sch.id
                       return (
-                        <div key={sch.id} className="group px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
+                        <div key={sch.id} id={`schedule-${sch.id}`} className={cn('group px-4 py-3 flex items-center justify-between gap-3 text-[13px]', pulseScheduleId === sch.id && 'animate-card-pulse')}>
                           <div className="flex items-center gap-2 min-w-0">
                             <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                             <div className="min-w-0">
