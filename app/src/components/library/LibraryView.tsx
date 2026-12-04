@@ -19,6 +19,12 @@ import { humanizeError, isRetryableError } from '@/lib/humanize-error'
 
 const MAX_AUTO_RETRIES = 5
 
+/**
+ * Unsaved memory drafts survive the view unmounting (switching L1 views); keyed by path. The saved
+ * `hash` is the version the edit started from, so a later save still detects her concurrent update.
+ */
+const draftCache = new Map<string, { original: string; draft: string; hash: string }>()
+
 export type LibrarySelection = { kind: 'memory'; path: string } | { kind: 'artifact'; id: string }
 
 export const DEFAULT_LIBRARY_SELECTION: LibrarySelection = { kind: 'memory', path: 'MEMORY.md' }
@@ -153,6 +159,12 @@ export function LibraryView({
   const memoryPath = selection.kind === 'memory' ? selection.path : null
   const loadDoc = React.useCallback(async (path: string) => {
     setDoc({ path, original: '', draft: '', hash: '', editing: false, loading: true, saving: false, error: null })
+    const parked = draftCache.get(path)
+    if (parked) {
+      draftCache.delete(path)
+      setDoc({ path, ...parked, editing: true, loading: false, saving: false, error: null })
+      return
+    }
     try {
       const res = await fetchMemoryCqrsFile(path)
       setDoc((cur) => (cur?.path === path ? { ...cur, original: res.content, draft: res.content, hash: res.hash, loading: false } : cur))
@@ -170,6 +182,10 @@ export function LibraryView({
   // Background sync silently refreshes the reading copy; a draft being edited is never replaced.
   const docRef = React.useRef(doc)
   docRef.current = doc
+  React.useEffect(() => () => {
+    const cur = docRef.current
+    if (cur?.editing && cur.draft !== cur.original) draftCache.set(cur.path, { original: cur.original, draft: cur.draft, hash: cur.hash })
+  }, [])
   React.useEffect(() => {
     const path = docRef.current?.path
     if (!refreshTick || !path) return
