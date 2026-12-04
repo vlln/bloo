@@ -185,6 +185,8 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
 
   unsubs.push(routines.register({
     key: 'memory:capture',
+    title: '记忆即时沉淀',
+    description: '换窗或压缩前，把对话里的新事实整理进每日笔记与核心记忆',
     deliver: 'silent',
     async run({ trigger, payload }) {
       if (typeof handlers.runCapture === 'function') {
@@ -197,6 +199,8 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
 
   unsubs.push(routines.register({
     key: 'memory:semantic',
+    title: '记忆每日整理',
+    description: '每天归并近期笔记、更新专题，并让核心记忆保持精简',
     deliver: 'silent',
     async run({ trigger, payload }) {
       if (typeof handlers.runSemantic === 'function') {

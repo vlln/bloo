@@ -1570,7 +1570,7 @@ export function startLife(ctx, config) {
           const list = Array.isArray(snap?.skills) ? snap.skills : []
           return list
             .filter((s) => s && s.disableModelInvocation !== true && s.name)
-            .map((s) => ({ id: s.name, name: s.name, description: String(s.description || '') }))
+            .map((s) => ({ id: s.name, name: s.name, description: String(s.description || ''), ...(typeof s.path === 'string' && s.path ? { path: s.path } : {}) }))
             .sort((a, b) => a.name.localeCompare(b.name))
         },
         readHeadContext: async () => {

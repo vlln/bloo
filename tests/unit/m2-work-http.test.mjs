@@ -194,6 +194,20 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
     assert.equal(resumed.status, 200)
     assert.equal(store.get(sch.id).status, 'active')
 
+    // One background-activity list: routines carry registration metadata, schedules carry their goal owner.
+    const routines = createRoutinesService()
+    routines.register({ key: 'heartbeat', title: '心跳', description: '安静半小时后给她一次自主响应的机会', run: async () => 'ok' })
+    routines.register({ key: 'memory:capture', run: async () => 'ok' })
+    routines.setEnabled('memory:capture', false)
+    const acts = await makeHarness({ goals, routines })('GET', '/whale/activities')
+    assert.equal(acts.status, 200)
+    const by = Object.fromEntries(acts.json.activities.map((a) => [a.id, a]))
+    assert.deepEqual([by['routine:heartbeat'].title, by['routine:heartbeat'].enabled, by['routine:heartbeat'].toggle], ['心跳', true, 'routine'])
+    assert.equal(by['routine:memory:capture'].title, 'memory:capture', 'unlabelled routines fall back to their key, never disappear')
+    assert.equal(by['routine:memory:capture'].enabled, false)
+    const schAct = by[`schedule:${sch.id}`]
+    assert.deepEqual([schAct.kind, schAct.owner.kind, schAct.owner.id, schAct.title, schAct.toggle], ['schedule', 'goal', g.goal_id, '17:00 Brief', 'schedule'])
+
     const removed = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'delete' })
     assert.equal(removed.status, 200)
     assert.equal(store.has(sch.id), false)

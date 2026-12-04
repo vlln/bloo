@@ -155,6 +155,7 @@ export function createDiscoveryBridge({
       cancelWorker: (input) => requestWork('/workers/cancel', input),
       toggleRoutine: (input) => requestWork('/routines/toggle', input),
       readHeadContext: () => requestWork('/head/context'),
+      readActivities: () => requestWork('/activities'),
       readSystemSummary: () => requestWork('/system-summary'),
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),

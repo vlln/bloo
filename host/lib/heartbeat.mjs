@@ -34,6 +34,8 @@ export function createHeartbeat({
 
   const unregister = routines.register({
     key: HEARTBEAT_KEY,
+    title: '心跳',
+    description: '安静半小时后给她一次自主响应的机会',
     deliver: 'self',
     timeoutMs: 30_000,
     async run() {

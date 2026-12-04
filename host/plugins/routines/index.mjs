@@ -157,6 +157,8 @@ export function createRoutinesService(options = {}) {
     list() {
       return [...registry.values()].map((s) => ({
         key: s.key,
+        title: s.title || s.key,
+        description: s.description || '',
         deliver: s.deliver,
         enabled: !disabled.has(s.key),
         running: runningKeys.has(s.key),

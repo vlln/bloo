@@ -1,4 +1,4 @@
-import type { GatewayStatusSnapshot, GlobalScheduleItem, HeadContextSnapshot, MemoryCqrsSnapshot } from '@/lib/gateway'
+import type { ActivityItem, GatewayStatusSnapshot, HeadContextSnapshot, MemoryCqrsSnapshot } from '@/lib/gateway'
 import type { chatMessages } from './chat-text'
 
 type Words = (typeof chatMessages)[keyof typeof chatMessages]
@@ -12,17 +12,18 @@ export interface LocalPanel {
 
 const when = (at?: string | null) => (at ? new Date(at).toLocaleString() : '')
 
-export function activityPanel(words: Words, status: GatewayStatusSnapshot | null, schedules: GlobalScheduleItem[]): LocalPanel {
-  const rows: LocalPanel['rows'] = []
-  for (const w of status?.workers ?? []) {
-    rows.push({ label: `${words.slashWorker} · ${w.name || w.id}`, value: [w.status, w.currentTask].filter(Boolean).join(' · ') })
-  }
-  for (const r of status?.routines ?? []) {
-    rows.push({ label: `${words.slashRoutine} · ${r.name}`, value: r.running ? words.slashRunning : [r.lastStatus, when(r.lastRunAt)].filter(Boolean).join(' · ') })
-  }
-  for (const s of schedules.filter((x) => x.active ?? x.enabled ?? true)) {
-    rows.push({ label: `${words.slashSchedule} · ${s.title || s.name || s.id}`, value: [s.goal_title, when(s.nextRunAt || s.next_run_at)].filter(Boolean).join(' · ') })
-  }
+export function activityPanel(words: Words, activities: ActivityItem[]): LocalPanel {
+  const label = { routine: words.slashRoutine, schedule: words.slashSchedule, worker: words.slashWorker } as const
+  const rows = activities
+    .filter((a) => a.kind !== 'worker' || a.status === 'running')
+    .map((a) => ({
+      label: `${label[a.kind]} · ${a.title}`,
+      value: !a.enabled
+        ? words.slashOff
+        : a.status === 'running'
+          ? words.slashRunning
+          : [a.owner.kind === 'goal' ? a.owner.title : '', when(a.nextRunAt || a.lastRunAt)].filter(Boolean).join(' · '),
+    }))
   return { title: words.slashActivityTitle, rows, empty: words.slashActivityEmpty }
 }
 

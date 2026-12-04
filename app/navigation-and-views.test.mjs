@@ -239,10 +239,19 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     palette: 'arctic',
     onSelectPalette: () => {},
     onSetWorkKey: () => {},
+    activities: [
+      { id: 'routine:memory:capture', kind: 'routine', key: 'memory:capture', owner: { kind: 'system' }, title: '记忆即时沉淀', description: '', enabled: true, toggle: 'routine', status: 'idle', lastRunAt: null, nextRunAt: null },
+      { id: 'routine:heartbeat', kind: 'routine', key: 'heartbeat', owner: { kind: 'system' }, title: '心跳', description: '安静半小时后给她一次自主响应的机会', enabled: false, toggle: 'routine', status: 'idle', lastRunAt: null, nextRunAt: null },
+      { id: 'schedule:s1', kind: 'schedule', key: 's1', owner: { kind: 'goal', id: 'g1', title: '周报' }, title: '晨报', description: 'FREQ=DAILY', enabled: true, toggle: 'schedule', status: 'idle', lastRunAt: null, nextRunAt: '2026-12-04T00:00:00Z' },
+      { id: 'worker:w0', kind: 'worker', key: 'w0', owner: { kind: 'head' }, title: '已结束的执行器', description: '', enabled: true, toggle: null, status: 'done', lastRunAt: null, nextRunAt: null },
+    ],
   }))
   assert.match(caps, /后台活动/)
   assert.match(caps, /aria-label="记忆即时沉淀开关"/)
-  assert.match(caps, /记忆即时沉淀/)
+  assert.match(caps, /aria-label="心跳开关"/, 'titles come from host registration metadata, not a frontend name map')
+  assert.match(caps, /aria-label="晨报开关"/)
+  assert.match(caps, /目标：周报/)
+  assert.doesNotMatch(caps, /已结束的执行器/)
   assert.match(caps, /已装配 1 项技能/)
   assert.match(caps, /DSH 后台控制台/)
   assert.equal(

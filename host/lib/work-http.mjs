@@ -45,13 +45,74 @@ function listInstalledSkills(extraDir) {
         const fm = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] || ''
         const name = fm.match(/^name:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || fallbackId
         const description = fm.match(/^description:\s*(.+)$/m)?.[1]?.trim()?.replace(/^["']|["']$/g, '') || ''
-        seen.set(name, { id: fallbackId, name, description })
+        seen.set(name, { id: fallbackId, name, description, path: skillFile })
       } catch {
         // Skip unreadable skill file.
       }
     }
   }
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Schedules owned by active goals, soonest first. */
+async function collectSchedules(goals) {
+  const items = []
+  for (const g of goals.list({ status: 'active' }).goals || []) {
+    try {
+      const detail = await goals.get({ goal_id: g.goal_id })
+      for (const sch of detail?.schedules || []) items.push({ ...sch, goal_id: g.goal_id, goal_title: g.title || g.slug })
+    } catch {
+      // Skip unavailable goal detail.
+    }
+  }
+  return items.sort((a, b) => String(a.nextRunAt || a.next_run_at || '9999').localeCompare(String(b.nextRunAt || b.next_run_at || '9999')))
+}
+
+/**
+ * The single background-activity list (docs/3-architecture/hyperagent-runtime.md §2.2): routines, goal
+ * schedules and workers in one shape, so Settings and /activity never assemble their own partial views.
+ */
+export async function collectActivities({ routines, goals, localWorkers }) {
+  const out = []
+  if (routines?.list) {
+    const lastRun = new Map()
+    for (const entry of routines.ledger ? routines.ledger(100) : []) {
+      if (entry?.key && entry.status !== 'disabled' && !lastRun.has(entry.key)) lastRun.set(entry.key, entry)
+    }
+    for (const r of routines.list()) {
+      const last = lastRun.get(r.key)
+      out.push({
+        id: `routine:${r.key}`, kind: 'routine', key: r.key, owner: { kind: 'system' },
+        title: r.title || r.key, description: r.description || '',
+        enabled: r.enabled !== false, toggle: 'routine',
+        status: r.running ? 'running' : (last?.status || 'idle'),
+        lastRunAt: last?.finishedAt || last?.startedAt || null, nextRunAt: null,
+      })
+    }
+  }
+  if (goals?.list && goals?.get) {
+    for (const s of await collectSchedules(goals)) {
+      out.push({
+        id: `schedule:${s.id}`, kind: 'schedule', key: s.id, owner: { kind: 'goal', id: s.goal_id, title: s.goal_title },
+        title: s.title || s.name || s.id, description: s.rrule || s.cron || s.expr || '',
+        enabled: (s.active ?? s.enabled ?? true) !== false, toggle: 'schedule',
+        status: 'idle', lastRunAt: null, nextRunAt: s.nextRunAt || s.next_run_at || null,
+      })
+    }
+  }
+  if (localWorkers?.list) {
+    for (const w of localWorkers.list({ limit: 20 })) {
+      const running = Boolean(w.running || w.status === 'running')
+      out.push({
+        id: `worker:${w.worker_id || w.id}`, kind: 'worker', key: w.worker_id || w.id, owner: { kind: 'head' },
+        title: w.label || w.prompt_preview || w.task || w.worker_id || w.id, description: w.result_preview || '',
+        enabled: true, toggle: running ? 'stop' : null,
+        status: running ? 'running' : (w.status || 'done'),
+        lastRunAt: w.completed_at || w.created_at || null, nextRunAt: null,
+      })
+    }
+  }
+  return out
 }
 
 export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, listLiveSkills, readHeadContext, doing, usages, readBody, modelAuth }) {
@@ -78,11 +139,12 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const workerCancelPath = req.method === 'POST' && url.pathname === '/whale/workers/cancel'
   const routineTogglePath = req.method === 'POST' && url.pathname === '/whale/routines/toggle'
   const headContextPath = req.method === 'GET' && url.pathname === '/whale/head/context'
+  const activitiesPath = req.method === 'GET' && url.pathname === '/whale/activities'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -92,7 +154,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -417,24 +479,10 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
     }
     if (schedulesPath) {
       if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
-      const active = goals.list({ status: 'active' }).goals || []
-      const items = []
-      for (const g of active) {
-        try {
-          const detail = await goals.get({ goal_id: g.goal_id })
-          for (const sch of detail?.schedules || []) {
-            items.push({
-              ...sch,
-              goal_id: g.goal_id,
-              goal_title: g.title || g.slug,
-            })
-          }
-        } catch {
-          // Skip unavailable goal detail.
-        }
-      }
-      items.sort((a, b) => String(a.nextRunAt || a.next_run_at || '9999').localeCompare(String(b.nextRunAt || b.next_run_at || '9999')))
-      return reply(200, { ok: true, schedules: items })
+      return reply(200, { ok: true, schedules: await collectSchedules(goals) })
+    }
+    if (activitiesPath) {
+      return reply(200, { ok: true, activities: await collectActivities({ routines, goals, localWorkers }) })
     }
     if (scheduleActionPath) {
       if (!goals?.scheduleEdit) return reply(503, { ok: false, error: 'Goal schedule service unavailable' })

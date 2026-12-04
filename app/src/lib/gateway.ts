@@ -1113,6 +1113,8 @@ export interface SkillSummary {
   id: string
   name: string
   description: string
+  /** Absolute SKILL.md path when the provider supplies one; absent for virtual skills. */
+  path?: string
 }
 
 export interface GatewayStatusSnapshot {
@@ -1158,6 +1160,26 @@ export async function cancelWorker(workerId: string): Promise<{ ok: boolean; wor
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ worker_id: workerId }),
   })
+}
+
+/** One entry of the host's unified background-activity list (GET /gateway/activities). */
+export interface ActivityItem {
+  id: string
+  kind: 'routine' | 'schedule' | 'worker'
+  key: string
+  owner: { kind: 'system' } | { kind: 'head' } | { kind: 'goal'; id: string; title?: string }
+  title: string
+  description: string
+  enabled: boolean
+  /** How the user can switch it: routine/schedule toggles, stopping a running worker, or not at all. */
+  toggle: 'routine' | 'schedule' | 'stop' | null
+  status: string
+  lastRunAt: string | null
+  nextRunAt: string | null
+}
+
+export async function fetchActivities(signal?: AbortSignal): Promise<{ ok: boolean; activities: ActivityItem[] }> {
+  return fetchWork<{ ok: boolean; activities: ActivityItem[] }>('/gateway/activities', { signal })
 }
 
 /** HEAD window token accounting from dsh's token meter (approximate composition; provider-anchored pressure). */

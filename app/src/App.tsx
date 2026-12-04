@@ -18,7 +18,7 @@ import {
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
-  fetchGlobalSchedules,
+  fetchActivities,
   fetchHeadContext,
   fetchMemoryCqrs,
   fetchModelAuth,
@@ -47,6 +47,7 @@ import {
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
+import { useActivities } from '@/lib/use-activities'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { buildMentionCandidates, useMentionSources } from '@/components/chat/mention-candidates'
 import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
@@ -760,6 +761,7 @@ export function App() {
   }
 
   const chatWords = chatMessages[chatLocale()]
+  const { activities } = useActivities(connected, dataSyncTick + statusRefreshTick)
   const mentionSources = useMentionSources(connected, dataSyncTick, gatewayStatus)
   const mentionCandidates = React.useMemo(
     () => buildMentionCandidates(mentionSources, chatWords.hotMemory),
@@ -777,10 +779,9 @@ export function App() {
       label: 'activity',
       detail: chatWords.slashActivity,
       onExecute: () => {
-        void fetchGlobalSchedules()
-          .then((res) => res.schedules ?? [])
-          .catch(() => [])
-          .then((schedules) => pushLocalPanel(activityPanel(chatWords, gatewayStatus, schedules)))
+        void fetchActivities()
+          .then((res) => pushLocalPanel(activityPanel(chatWords, res.activities ?? [])))
+          .catch(() => pushToast(chatWords.slashFailed))
       },
     },
     {
@@ -1096,6 +1097,7 @@ export function App() {
             palette={palette}
             onSelectPalette={setPalette}
             onSetWorkKey={handleSetWorkKey}
+            activities={activities}
             dnd={dnd}
             onToggleDnd={handleToggleDnd}
           />

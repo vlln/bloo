@@ -1,9 +1,11 @@
 import * as React from 'react'
-import { Activity, Cpu, ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
+import { Activity, CalendarClock, Cpu, ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
 import {
   openExternalTarget,
   togglePetWindow,
+  actOnSchedule,
   toggleRoutine,
+  type ActivityItem,
   workKey,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
@@ -36,6 +38,8 @@ interface SettingsViewProps {
   onSetWorkKey: (key: string) => void
   dnd?: boolean
   onToggleDnd?: () => void
+  /** Unified background-activity list from the host. */
+  activities?: ActivityItem[]
 }
 
 const CATEGORIES: Array<{ id: SettingsCategory; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -60,6 +64,7 @@ export function SettingsView({
   onSetWorkKey,
   dnd = false,
   onToggleDnd,
+  activities: activityList,
 }: SettingsViewProps) {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
   const [gazeEnabled, setGazeEnabled] = React.useState(() => {
@@ -71,12 +76,12 @@ export function SettingsView({
   const petChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
   const petOnline = petChannel?.status === 'online'
   const workers = gatewayStatus?.workers ?? []
-  const routines = gatewayStatus?.routines ?? []
-  const routineEnabled = React.useMemo(
-    () => Object.fromEntries(routines.map((r) => [r.name, r.enabled !== false])) as Record<string, boolean>,
-    [routines],
+  const activities = (activityList ?? []).filter((a) => a.kind !== 'worker' || a.status === 'running')
+  const activityEnabled = React.useMemo(
+    () => Object.fromEntries((activityList ?? []).map((a) => [a.id, a.enabled])) as Record<string, boolean>,
+    [activityList],
   )
-  const routineToggles = useOptimisticMap<string, boolean>(routineEnabled)
+  const activityToggles = useOptimisticMap<string, boolean>(activityEnabled)
   const skills = gatewayStatus?.skills ?? []
   const hostUrl = gatewayStatus?.hostUrl
 
@@ -311,41 +316,40 @@ export function SettingsView({
                   )}
                 </SettingsGroup>
 
-                {routines.length > 0 && (
+                {activities.length > 0 && (
                   <SettingsGroup title="后台活动">
-                    {routineToggles.error && <p role="alert" className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{routineToggles.error}</p>}
-                    {routines.map((rt) => {
-                      const routineLabel =
-                        rt.name === 'memory:capture'
-                          ? '记忆即时沉淀'
-                          : rt.name === 'memory:semantic'
-                            ? '记忆每日整理'
-                            : rt.name === 'heartbeat'
-                              ? '心跳'
-                              : rt.name
-                      const enabled = routineToggles.values[rt.name] ?? rt.enabled !== false
-                      const lastRun = rt.lastRunAt ? `上次 ${new Date(rt.lastRunAt).toLocaleString()}` : '待触发'
+                    {activityToggles.error && <p role="alert" className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{activityToggles.error}</p>}
+                    {activities.map((act) => {
+                      const enabled = activityToggles.values[act.id] ?? act.enabled
+                      const owner = act.owner.kind === 'goal' ? `目标：${act.owner.title || act.owner.id}` : act.kind === 'worker' ? '她派出的执行器' : ''
+                      const when = act.nextRunAt
+                        ? `下次 ${new Date(act.nextRunAt).toLocaleString()}`
+                        : act.lastRunAt ? `上次 ${new Date(act.lastRunAt).toLocaleString()}` : '待触发'
+                      const Icon = act.kind === 'schedule' ? CalendarClock : act.kind === 'worker' ? Cpu : Activity
                       return (
                         <SettingsRow
-                          key={rt.name}
-                          icon={<span className={tile}><Activity aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                          title={routineLabel}
-                          subtitle={rt.name === 'heartbeat' ? `安静半小时后给她一次自主响应的机会 · ${lastRun}` : lastRun}
+                          key={act.id}
+                          icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                          title={act.title}
+                          subtitle={[act.description, owner, when].filter(Boolean).join(' · ')}
                           control={
                             <span className="inline-flex items-center gap-2">
-                              {rt.running ? (
+                              {act.status === 'running' ? (
                                 <Badge tone="accent">运行中</Badge>
-                              ) : rt.lastStatus === 'failed' ? (
+                              ) : act.status === 'failed' ? (
                                 <Badge tone="danger">异常</Badge>
                               ) : null}
-                              <Switch
-                                checked={enabled}
-                                aria-label={`${routineLabel}开关`}
-                                disabled={!connected}
-                                onCheckedChange={(next) => void routineToggles.commit(rt.name, next, async (value) => {
-                                  await toggleRoutine(rt.name, value)
-                                })}
-                              />
+                              {(act.toggle === 'routine' || act.toggle === 'schedule') && (
+                                <Switch
+                                  checked={enabled}
+                                  aria-label={`${act.title}开关`}
+                                  disabled={!connected}
+                                  onCheckedChange={(next) => void activityToggles.commit(act.id, next, async (value) => {
+                                    if (act.toggle === 'routine') await toggleRoutine(act.key, value)
+                                    else await actOnSchedule({ id: act.key, action: 'toggle', active: value })
+                                  })}
+                                />
+                              )}
                             </span>
                           }
                         />
