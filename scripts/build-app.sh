@@ -87,6 +87,8 @@ fi
 VERSION=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync("host/package.json", "utf8")).version)')
 echo "构建版本：${VERSION}（bundles: ${BUNDLES}）"
 
+node scripts/sync-pet-assets.mjs --check
+
 if [ -z "$SKIP_TESTS" ]; then
     echo "== 1/5 运行全量隔离测试"
     npm run test:unit

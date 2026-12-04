@@ -4,10 +4,10 @@
 > 本目录保留为分层素材与动作档案，不再随包分发、不再由部署脚本启动。
 > `pet.py`/`run.sh` 如需本机试跑仍可手动执行，但不是产品入口。
 
-> 文档角色：桌面前台的局部说明，含历史机制描述；不是产品全貌或本次验收报告。定位先读[产品基准](../../docs/product-baseline.md)，职责见[工程地图](../../docs/project-layout.md)。
+> 文档角色：桌面前台的局部说明，含历史机制描述；不是产品全貌或本次验收报告。定位先读[产品基准](../docs/product-baseline.md)，职责见[工程地图](../docs/project-layout.md)。
 > 桌宠只呈现同一主助手的对话和工作事实，不独立维护任务、人格或调度。下文是源码机制说明，不替代隔离真窗口验收。
 
-桌角的置顶小窗承担日常入口，旁边的气泡呈现消息。普通文字气泡按主题配置和文字长度定时关闭；展开内容或显示图片时不启动该关闭计时，见[气泡实现](archive/pet.py#L2389-L2400)。这与[桌面体验方案](../../docs/history/PRODUCT.md)中“不自动消失”的目标存在差异，不能把方案当作已实现行为。
+桌角的置顶小窗承担日常入口，旁边的气泡呈现消息。普通文字气泡按主题配置和文字长度定时关闭；展开内容或显示图片时不启动该关闭计时，见[气泡实现](archive/pet.py#L2389-L2400)。这与[桌面体验方案](../docs.bak/history/PRODUCT.md)中“不自动消失”的目标存在差异，不能把方案当作已实现行为。
 
 ## 它怎么知道她说话了
 
@@ -215,10 +215,10 @@ brow_r brow_l  lash_r lash_l  eye_r eye_l  iris_r iris_l  mouth  (+ 可选的 te
 | 表情 | 来源 | 说明 |
 |---|---|---|
 | `rest` 默认 | 视频 Ghost-逆夜 42s 特写 | 主图的虹膜偏淡、和整体配色不搭，默认脸改用它 |
-| `cry` 大哭 | `desktop/pet/archive/art-ref/6.jpg` 右下格 | 闭眼嚎哭；睫毛和眼泪都出自这一格（原来用 26s 视频帧，糊） |
-| `angry` 生气 | `desktop/pet/archive/art-ref/6.jpg` | 瞪眼 + 张嘴 |
-| `sad` 委屈 | `desktop/pet/archive/art-ref/6.jpg` | 八字眉 + 泪珠 |
-| `curious` 好奇 | `desktop/pet/archive/art-ref/6.jpg` | 圆眼 + 小 o 嘴 |
+| `cry` 大哭 | `pet/archive/art-ref/6.jpg` 右下格 | 闭眼嚎哭；睫毛和眼泪都出自这一格（原来用 26s 视频帧，糊） |
+| `angry` 生气 | `pet/archive/art-ref/6.jpg` | 瞪眼 + 张嘴 |
+| `sad` 委屈 | `pet/archive/art-ref/6.jpg` | 八字眉 + 泪珠 |
+| `curious` 好奇 | `pet/archive/art-ref/6.jpg` | 圆眼 + 小 o 嘴 |
 
 ```sh
 V=$SEETHROUGH_HOME/venv/bin/python          # See-through 的 python，位置见项目根 AGENTS.local.md
@@ -277,8 +277,8 @@ window.petRig.setExpression('angry')   // rest / angry / sad / curious / cry / n
 她的动作是**数据**，代码和数据分开放（`DESIGN-FILES.md` §1）：
 
 ```
-desktop/pet/archive/motion/engine.py      状态机 + 槽位 + 优先级 + 分层混合（只在加槽位时改）
-desktop/pet/archive/motion/verify.py      校验：片段 / pack / front-matter
+pet/archive/motion/engine.py      状态机 + 槽位 + 优先级 + 分层混合（只在加槽位时改）
+pet/archive/motion/verify.py      校验：片段 / pack / front-matter
 
 personas/motions/<id>/            出厂动作库（只读）
   rig.json                        身体分区：整身 / 尾巴 / 眼睛的矩形与枢轴
@@ -293,7 +293,7 @@ $WHALE_DATA/workspace/motion/clips/   她自己长出来的动作（可以不存
 她家的坏片段只丢那一条并写日志，其余照常。
 
 片段契约：`schema: "clip/1"` + `version`，`id` 必须等于文件名，`slot` 必须在 17 个槽位里。
-改完跑 `python3 desktop/pet/archive/motion/verify.py`，任何一条不过就非零退出。
+改完跑 `python3 pet/archive/motion/verify.py`，任何一条不过就非零退出。
 
 `pet.py` 只做三件事：把事实（宿主在不在、静音没有、有没有活在跑、鼠标在哪）喂给引擎，
 拿回"每一层现在该画成什么样"，照着画。**它不认识任何具体动作**——没有"忙的时候埋头"这种 if。

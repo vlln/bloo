@@ -35,9 +35,11 @@
 
 - `app/src/`：React 产品前端（IM 主态 + 工作模式）；`app/src-tauri/`：Rust 进程编排。
 - `app/lib/` 不存在——前端直接复用 `host/protocol/`（经 `src/lib/gateway.ts` 桥接）。
-- `desktop/pet/`：旧 PyObjC 桌宠，**已退役**为档案，不再分发；目录只有
-  `rig/`（分层资产）、`archive/`（代码与素材）、`README.md`（档案说明）。产品桌宠前台是
-  `app/` 的 Tauri `pet` 窗口（WebGL 身体）。
+- `pet/`：桌宠的一切——`assets/`（运行时素材唯一可信源，经 `scripts/sync-pet-assets.mjs`
+  单向同步进 `app/public/pet-assets/`）、`rig/`（分层生成物档案）、`archive/`（已退役的
+  PyObjC 版代码与素材）。产品桌宠前台是 `app/` 的 Tauri `pet` 窗口（WebGL 身体），
+  渲染数据在 `app/src/components/pet/rig-data.ts`，状态与 cue 到表现的映射在同目录
+  `performance.ts`。详见 pet/README.md。
 - `host/lib/client.js`：DSH 的 `dsh.client` web half（插件语境的「客户端」），与 `app/` 是两个不同的客户端概念，别混。
 
 ## 操作入口与副作用

@@ -35,7 +35,7 @@ dsh --profile whale-day --port 0
 工程结构与维护约束见 [工程说明](docs/project-layout.md)；Tauri 壳的 UI/组件/验收约束见 [app/AGENTS.md](app/AGENTS.md)。
 
 桌角那只是 Tauri 客户端的 `pet` 窗口（WebGL 身体），随 app 一起出现，可在托盘菜单显示 / 隐藏。
-旧的 PyObjC 桌宠已退役，源码与分层素材留在 `desktop/pet/` 作档案，见[其说明](desktop/pet/README.md)。
+桌宠素材与分层档案集中在 `pet/`（含已退役的 PyObjC 旧版），见[其说明](pet/README.md)。
 
 - 点她 = 展开原生桌面对话面板；右键「打开对话」进入网页房间，见[客户端实现](app/src/components/pet/PetSurfaceApp.tsx)。
 - 她说话时头顶冒气泡（最多两行 + 半句来源），气泡里能直接回一句（回车发送，Esc 关掉）。
