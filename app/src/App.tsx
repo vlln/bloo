@@ -27,6 +27,7 @@ import {
   isTauriRuntime,
   openPathWithSystem,
   saveWorkKey,
+  postReaction,
   sendInboundMessage,
   submitCardAction,
   submitConfirmation,
@@ -1001,6 +1002,13 @@ export function App() {
               onQuoteMessage={(msg) => {
                 setQuoteTarget(msg)
                 inputRef.current?.focus()
+              }}
+              onReactMessage={(msg, emoji) => {
+                // Fire-and-report: the gateway records the visible system line and forwards
+                // the emotional signal to the agent as a channel event, not a message.
+                const excerpt = (msg.text || '').replace(/\s+/g, ' ').trim().slice(0, 120)
+                void postReaction({ emoji, excerpt, role: msg.role === 'assistant' ? 'assistant' : 'user' })
+                  .catch(() => {})
               }}
             />
 

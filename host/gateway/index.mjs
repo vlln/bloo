@@ -1601,6 +1601,39 @@ export function createGateway(options = {}) {
             return
           }
 
+          if (req.method === 'POST' && url.pathname === '/gateway/react') {
+            // Owner's emoji reaction from the Client: one emotional signal on a message.
+            // Same discipline as pet interactions — a system record in the timeline for
+            // visible feedback, plus a channel event to the agent that is punctuation,
+            // never a user message. The excerpt is correlation evidence, not content.
+            const body = await readJsonBody(req, 16 * 1024)
+            const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
+            const excerpt = typeof body?.excerpt === 'string' ? body.excerpt.trim().slice(0, 120) : ''
+            const role = body?.role === 'assistant' ? 'assistant' : 'user'
+            if (!emoji) {
+              sendJson(res, 400, { ok: false, error: 'emoji is required' })
+              return
+            }
+            const targetDesc = excerpt ? ` the ${role === 'assistant' ? 'assistant' : 'user'} message "${excerpt}"` : ' a message'
+            emitEvent('inbound', {
+              record: {
+                id: `sys-react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                kind: 'system',
+                channelId: 'desktop',
+                text: `你贴了 ${emoji}`,
+                at: new Date().toISOString(),
+              },
+            })
+            const summary = `<system-reminder kind="channel:event" channel="desktop" event="reaction" emoji="${emoji.replace(/"/g, '')}" action="added"${excerpt ? ` excerpt="${excerpt.replace(/"/g, "'")}"` : ''} role="${role}">\nThe owner reacted with ${emoji} on${targetDesc}.\n</system-reminder>`
+            const inboundResult = await gateway.handleInbound({
+              channelId: 'desktop',
+              triggerType: 'event',
+              content: [{ type: 'text', text: summary }],
+            })
+            sendJson(res, 200, { ok: true, inbound: inboundResult })
+            return
+          }
+
           if (req.method === 'POST' && url.pathname === '/gateway/observe') {
             // Host-side projection of user messages that bypassed the gateway
             // (backend GUI direct session writes). Never routes to the agent.

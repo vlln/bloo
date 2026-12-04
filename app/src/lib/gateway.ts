@@ -688,6 +688,20 @@ export async function updateGatewayPresence(
   return res.json()
 }
 
+export async function postReaction(payload: {
+  emoji: string
+  excerpt?: string
+  role?: 'user' | 'assistant'
+}): Promise<{ ok: boolean }> {
+  const res = await fetch(apiUrl('/gateway/react'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+
 export async function sendInboundMessage(payload: {
   text: string
   files?: Array<{ name: string; pathOrUrl: string }>

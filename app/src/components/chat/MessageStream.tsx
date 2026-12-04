@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
@@ -70,6 +70,9 @@ function artifactLink(pathOrUrl: string) {
 }
 
 /** Consecutive same-turn messages from one role closer than this render as one cluster. */
+// The fixed reaction strip: common emotional signals, same discipline as IM reactions.
+export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
+
 export const GROUP_GAP_MS = 5 * 60 * 1000
 /** Minimum gap to insert a centered timestamp divider between clusters (or any cross-day boundary). */
 export const TIME_DIVIDER_GAP_MS = 30 * 60 * 1000
@@ -213,6 +216,7 @@ interface MessageStreamProps {
     summary?: string
   }) => Promise<{ ok: boolean; error?: string }>
   onQuoteMessage?: (msg: ChatMessage) => void
+  onReactMessage?: (msg: ChatMessage, emoji: string) => void
 }
 
 export function MessageStream({
@@ -237,6 +241,7 @@ export function MessageStream({
   onRichCardOpen,
   onRichCardSubmit,
   onQuoteMessage,
+  onReactMessage,
 }: MessageStreamProps) {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const [atBottom, setAtBottom] = React.useState(true)
@@ -247,6 +252,7 @@ export function MessageStream({
   const [commentDraft, setCommentDraft] = React.useState('')
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null)
   const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null)
+  const [reactionPickerFor, setReactionPickerFor] = React.useState<string | null>(null)
   const [jumpedMsgId, setJumpedMsgId] = React.useState<string | null>(null)
   const jumpTimerRef = React.useRef<number | null>(null)
   const prevLenRef = React.useRef(messages.length)
@@ -425,6 +431,40 @@ export function MessageStream({
           >
             <Quote className="h-3 w-3" />
           </button>
+        )}
+        {onReactMessage && copyText && !msg.confirmation && (
+          <span className="relative inline-flex items-center">
+            <button
+              type="button"
+              onClick={() => setReactionPickerFor(reactionPickerFor === msg.id ? null : msg.id)}
+              aria-label={words.react}
+              title={words.react}
+              className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+            >
+              <SmilePlus className="h-3 w-3" />
+            </button>
+            {reactionPickerFor === msg.id && (
+              <span
+                className="absolute bottom-full mb-1 left-0 z-20 flex items-center gap-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1 shadow-[var(--shadow-panel)]"
+                onMouseLeave={() => setReactionPickerFor(null)}
+              >
+                {REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={emoji}
+                    onClick={() => {
+                      setReactionPickerFor(null)
+                      onReactMessage(msg, emoji)
+                    }}
+                    className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-transform hover:scale-125 active:scale-95"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </span>
+            )}
+          </span>
         )}
       </div>
     )

@@ -1137,3 +1137,46 @@ test('sendToChannel sticker: unknown id errors, known id produces a served image
     await serving.close()
   }
 })
+
+test('/gateway/react: records a system line and forwards a channel event, never a user message', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-react-'))
+  const hyperAgentCalls = []
+  const gateway = createGateway({
+    workspace,
+    hyperAgent: {
+      async submitInput(envelope) {
+        hyperAgentCalls.push(envelope)
+        return { form: 'line', urgency: 'now', text: 'ok' }
+      },
+    },
+  })
+  const web = createWebClientAdapter()
+  await gateway.registerChannel(web)
+  const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+  try {
+    const res = await fetch(`${serving.url}/gateway/react`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ emoji: '👍', excerpt: '早报已整理好', role: 'assistant' }),
+    })
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.ok, true)
+    // exactly one agent-bound envelope, as an event with the system-reminder payload
+    assert.equal(hyperAgentCalls.length, 1)
+    assert.equal(hyperAgentCalls[0].triggerType, 'event')
+    const text = hyperAgentCalls[0].content?.[0]?.text ?? ''
+    assert.match(text, /kind="channel:event"/)
+    assert.match(text, /event="reaction"/)
+    assert.match(text, /excerpt="早报已整理好"/)
+    // missing emoji is a hard 400, not a silent drop
+    const bad = await fetch(`${serving.url}/gateway/react`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ excerpt: 'x' }),
+    })
+    assert.equal(bad.status, 400)
+  } finally {
+    await serving.close()
+  }
+})
