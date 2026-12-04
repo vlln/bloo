@@ -2,7 +2,7 @@
 // and verifies real end-to-end runtime behavior with ZERO static config grep anti-patterns.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -301,6 +301,17 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(anchored, '@ mention reaches HEAD verbatim')
   assert.equal(anchored.ref?.sessionId, headNow, 'history anchors the message to its HEAD session')
   assert.ok(Number.isSafeInteger(anchored.ref?.seq), 'history anchors the message to its event seq')
+  // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.
+  const headLog = join(root, 'dsh', 'sessions', `-${encodedWs}--`, headNow, 'session.v4.jsonl.zstd')
+  const userEvents = execFileSync('zstd', ['-dcq', headLog]).toString('utf8').split('\n').filter(Boolean)
+    .map((line) => { try { return JSON.parse(line) } catch { return null } })
+    .filter((ev) => ev?.type === 'user/message')
+  const at = userEvents.findIndex((ev) => ev.data?.content?.some?.((c) => c.text === mention))
+  assert.ok(at > 0, 'the mention is persisted as a user message')
+  assert.equal(userEvents[at].data.source.kind, 'user')
+  assert.equal(userEvents[at - 1].data.source.kind, 'whale:inbound', 'a source marker precedes the message')
+  assert.equal(userEvents[at - 1].data.source.channel, 'desktop')
+  assert.match(userEvents[at - 1].data.content[0].text, /<system-reminder kind="whale:inbound" channel="desktop">/)
 
   let beat = null
   for (let i = 0; i < 90 && !beat; i += 1) {
