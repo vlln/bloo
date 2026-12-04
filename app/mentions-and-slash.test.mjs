@@ -41,6 +41,30 @@ test('sent mentions render as chips, not raw link syntax', () => {
   assert.doesNotMatch(spaced, /@\[/)
 })
 
+test('@ candidate rows and read-only viewers ellipsize the long description, never the name itself', async () => {
+  // `.truncate` implies overflow:hidden, which zeroes a flex item's automatic minimum size;
+  // two truncating siblings shrink proportionally, so a long detail crushed the skill name
+  // (two-letter names like "im" collapsed to "i") in both the candidate row and the viewer header.
+  // The contract: the description span carries the extra flex-shrink, the name never does.
+  const { readFileSync } = await import('node:fs')
+  const composerSrc = readFileSync(new URL('./src/components/chat/PromptComposer.tsx', import.meta.url), 'utf8')
+  const labelSpan = composerSrc.match(/<span className="([^"]*text-\[12px\][^"]*)">\s*\{item\.label\}/)
+  const detailSpan = composerSrc.match(/<span className="([^"]*text-\[11px\][^"]*)">\s*\{item\.detail\}/)
+  assert.ok(labelSpan, 'candidate rows render the label span')
+  // shrink-0 is the strict contract: proportional shrinking (even 1:100) still crushes
+  // two-letter names when the container is narrow — the label must never shrink at all.
+  assert.match(labelSpan[1], /shrink-0/, 'the label must be shrink-0, never the shrinking sibling')
+  assert.ok(detailSpan, 'candidate rows render the detail span')
+  assert.match(detailSpan[1], /min-w-0/, 'the detail span must absorb shrinking via min-w-0')
+  const modalSrc = readFileSync(new URL('./src/components/ui/reading-modal.tsx', import.meta.url), 'utf8')
+  const titleSpan = modalSrc.match(/<span className="([^"]*text-\[13px\][^"]*)">\{title\}<\/span>/)
+  assert.ok(titleSpan, 'the viewer renders a title span')
+  assert.match(titleSpan[1], /shrink-0/, 'the viewer title must be shrink-0')
+  const subtitleSpan = modalSrc.match(/<span className="([^"]*text-\[11px\][^"]*)">· \{subtitle\}<\/span>/)
+  assert.ok(subtitleSpan, 'the viewer renders a subtitle span')
+  assert.match(subtitleSpan[1], /min-w-0/, 'the viewer subtitle must absorb shrinking via min-w-0')
+})
+
 test('@ candidates give tool objects whale:// handles and files absolute paths', () => {
   const list = candidates.buildMentionCandidates({
     goals: [
