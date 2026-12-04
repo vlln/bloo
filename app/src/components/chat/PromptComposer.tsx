@@ -37,6 +37,13 @@ export function formatMention(label: string, target?: string) {
 const isChip = (node: Node | null | undefined): node is HTMLElement =>
   node?.nodeType === Node.ELEMENT_NODE && Boolean((node as HTMLElement).dataset?.mentionId)
 
+/** Range.insertNode splits text nodes and leaves empty ones behind; look past them. */
+const prevVisible = (node: Node | null | undefined): Node | null => {
+  let cur = node?.previousSibling ?? null
+  while (cur && cur.nodeType === Node.TEXT_NODE && (cur as Text).data === '') cur = cur.previousSibling
+  return cur
+}
+
 /**
  * Backspace right after a chip (or after the spacer inserted behind it) removes chip and spacer
  * in one keystroke. Returns whether it handled the key.
@@ -49,16 +56,24 @@ export function removeChipBeforeCaret(root: HTMLElement, sel: Selection | null):
   let spacer: { text: Text; at: number } | null = null
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node as Text
-    if (offset === 0) chip = text.previousSibling
-    else if (offset === 1 && text.data[0] === '\u00A0' && isChip(text.previousSibling)) {
-      chip = text.previousSibling
+    if (offset === 0) {
+      const p = prevVisible(text)
+      if (isChip(p)) chip = p
+      else if (p?.nodeType === Node.TEXT_NODE && (p as Text).data === '\u00A0' && isChip(prevVisible(p))) {
+        chip = prevVisible(p)
+        spacer = { text: p as Text, at: 0 }
+      }
+    } else if (offset === 1 && text.data[0] === '\u00A0' && isChip(prevVisible(text))) {
+      chip = prevVisible(text)
       spacer = { text, at: 0 }
     }
   } else if (offset > 0) {
-    const before = node.childNodes[offset - 1]
+    let i = offset - 1
+    while (i >= 0 && node.childNodes[i]?.nodeType === Node.TEXT_NODE && (node.childNodes[i] as Text).data === '') i -= 1
+    const before = node.childNodes[i]
     if (isChip(before)) chip = before
-    else if (before?.nodeType === Node.TEXT_NODE && (before as Text).data === '\u00A0' && isChip(before.previousSibling)) {
-      chip = before.previousSibling
+    else if (before?.nodeType === Node.TEXT_NODE && (before as Text).data === '\u00A0' && isChip(prevVisible(before))) {
+      chip = prevVisible(before)
       spacer = { text: before as Text, at: 0 }
     }
   }
