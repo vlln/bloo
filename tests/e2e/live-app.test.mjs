@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,6 +11,9 @@ import { zstdDecompressSync } from 'node:zlib'
 
 const REPO = resolve(new URL('../..', import.meta.url).pathname)
 const APP_BIN = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app/Contents/MacOS/whale-girl-client')
+const APP_TGZ = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app/Contents/Resources/plugins/whale-girl-bot.tgz')
+// Short idle window so the heartbeat routine fires within the test (production default: 30 min).
+const E2E_ENV = { WHALE_HEARTBEAT_IDLE_MS: '15000' }
 
 async function waitForFile(path, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs
@@ -43,7 +47,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
 
   const root = mkdtempSync(join(tmpdir(), 'whale-e2e-live-'))
   const child = spawn(APP_BIN, [], {
-    env: { ...process.env, WHALE_ROOT: root },
+    env: { ...process.env, ...E2E_ENV, WHALE_ROOT: root },
     stdio: 'ignore',
     detached: true,
   })
@@ -267,6 +271,56 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(wsAfterRotate.global.pinnedSessionIds.includes(rotatedHeadId), 'rotated HEAD must be pinned in workspace.json')
   assert.ok(!wsAfterRotate.global.pinnedSessionIds.includes(prevHeadId), 'previous HEAD must be unpinned after rotation')
 
+  // 5.9 M3 surfaces on the real stack: activity list + routine switch, HEAD context read, @ mention anchors, heartbeat.
+  const gPost = (path, body) => fetch(`${gw.origin}${path}`, {
+    method: 'POST', headers: { ...gHeaders, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const acts = await expect200('gw /gateway/activities', `${gw.origin}/gateway/activities`, gHeaders)
+  const actTitles = Object.fromEntries(acts.activities.filter((a) => a.kind === 'routine').map((a) => [a.key, a.title]))
+  assert.deepEqual(actTitles, { 'memory:capture': '记忆即时沉淀', 'memory:semantic': '记忆每日整理', heartbeat: '心跳' }, 'routine titles come from host registration')
+  assert.equal((await gPost('/gateway/routines/toggle', { key: 'memory:semantic', enabled: false })).status, 200)
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'dsh', 'routines.json'), 'utf8')).disabled, ['memory:semantic'], 'routine switch persists under DSH_HOME')
+  const actsOff = await expect200('gw /gateway/activities (off)', `${gw.origin}/gateway/activities`, gHeaders)
+  assert.equal(actsOff.activities.find((a) => a.key === 'memory:semantic').enabled, false)
+  assert.equal((await gPost('/gateway/routines/toggle', { key: 'memory:semantic', enabled: true })).status, 200)
+  assert.equal((await gPost('/gateway/routines/toggle', { key: 'nope', enabled: true })).status, 404)
+
+  const headNow = JSON.parse(readFileSync(join(root, 'dsh', 'head.json'), 'utf8')).currentSessionId
+  const ctxRead = await expect200('gw /gateway/head/context', `${gw.origin}/gateway/head/context`, gHeaders)
+  assert.equal(ctxRead.sessionId, headNow, '/gateway/head/context reads the current HEAD session')
+  assert.equal(typeof ctxRead.tokenUsage?.outputTokens, 'number', 'token meter projection reached through sessionController.projections')
+
+  const mention = '看下 @[E2E 目标](whale://goal/g_e2e) 和 @[核心记忆](</tmp/with space/MEMORY.md>)'
+  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: mention })).status, 200)
+  let anchored = null
+  for (let i = 0; i < 30 && !anchored; i += 1) {
+    const h = await expect200('gw /gateway/history (mention)', `${gw.origin}/gateway/history`, gHeaders)
+    anchored = (h.items || []).find((it) => it.kind === 'inbound' && it.text === mention)
+    if (!anchored) await new Promise((r) => setTimeout(r, 500))
+  }
+  assert.ok(anchored, '@ mention reaches HEAD verbatim')
+  assert.equal(anchored.ref?.sessionId, headNow, 'history anchors the message to its HEAD session')
+  assert.ok(Number.isSafeInteger(anchored.ref?.seq), 'history anchors the message to its event seq')
+
+  let beat = null
+  for (let i = 0; i < 90 && !beat; i += 1) {
+    const a = await expect200('gw /gateway/activities (heartbeat)', `${gw.origin}/gateway/activities`, gHeaders)
+    beat = a.activities.find((x) => x.key === 'heartbeat' && x.status === 'done' && x.lastRunAt)
+    if (!beat) await new Promise((r) => setTimeout(r, 1000))
+  }
+  assert.ok(beat, 'heartbeat fires after HEAD stays idle for the configured window and is delivered to HEAD')
+  const histBeat = await expect200('gw /gateway/history (heartbeat)', `${gw.origin}/gateway/history`, gHeaders)
+  assert.equal((histBeat.items || []).some((it) => String(it.text).includes('[Event:heartbeat]')), false, 'heartbeat events never show in history')
+
+  // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
+  const profileDir = join(root, 'dsh', 'profiles', 'whale-day')
+  const bundledHash = createHash('sha256').update(readFileSync(APP_TGZ)).digest('hex')
+  assert.equal(readFileSync(join(profileDir, '.whale-girl-bot.tgz.sha256'), 'utf8').trim(), bundledHash)
+  // Simulate an older same-version install (no marker, missing new file): the next boot must reinstall.
+  const heartbeatFile = join(profileDir, 'node_modules', 'whale-girl-bot', 'lib', 'heartbeat.mjs')
+  rmSync(join(profileDir, '.whale-girl-bot.tgz.sha256'))
+  rmSync(heartbeatFile)
+
   // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
   // Must reuse the exact latest rotated whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
   const firstHeadId = rotatedHeadId
@@ -276,7 +330,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   rmSync(join(root, 'home', 'gateway.json'), { force: true })
 
   const child2 = spawn(APP_BIN, [], {
-    env: { ...process.env, WHALE_ROOT: root },
+    env: { ...process.env, ...E2E_ENV, WHALE_ROOT: root },
     stdio: 'ignore',
     detached: true,
   })
@@ -297,6 +351,8 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const hist2 = await expect200('restarted gw /gateway/history', `${gw2.origin}/gateway/history`, gHeaders2)
   assert.equal(hist2.source, 'dsh_head', 'restarted /gateway/history must still project from dsh_head')
   assert.ok(ui2.origin, 'restarted host origin must be ready')
+  assert.ok(existsSync(heartbeatFile), 'same-version boot with a missing/different tarball hash must reinstall the plugin')
+  assert.equal(readFileSync(join(profileDir, '.whale-girl-bot.tgz.sha256'), 'utf8').trim(), bundledHash)
 
   // 7. Both host.log and gateway.log have zero errors and zero pending/inactive plugin warnings.
   for (const logName of ['host.log', 'gateway.log']) {
