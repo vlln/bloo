@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Bell, Cpu, Globe, Sparkles } from 'lucide-react'
+import { Bell, Cpu, FileText, Globe, PackageCheck, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -8,6 +8,9 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { CollapsibleSectionRow, PanelRow, SectionPanel } from '@/components/ui/section-panel'
 import { Badge } from '@/components/ui/badge'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
+import { RichCard } from '@/components/chat/RichCard'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { applyThemePalette, THEME_PALETTES, type ThemePalette } from '@/lib/theme'
 
 /**
@@ -162,8 +165,83 @@ export function UiShowcase() {
             </CollapsibleSectionRow>
           </SectionPanel>
 
+          <SectionPanel title="4. Ticket vs Bubble（票据 vs 气泡分层对照）">
+            <TicketLayerDemo narrow={narrow} />
+          </SectionPanel>
+
           <StatusBanner message="后台正在准备，稍候自动恢复。" />
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Ticket-vs-bubble layering demo (dev only): speech bubbles sit next to mechanism tickets
+ *  (confirmation card, work/delivery card, file delivery chip, routine progress card),
+ *  reproducing the exact containers MessageStream renders. */
+function TicketLayerDemo({ narrow }: { narrow?: boolean }) {
+  const words = chatMessages[chatLocale()]
+  const demoConfirmation = {
+    card: {
+      cardId: 'demo-grant',
+      tool: 'capability_register',
+      summary: { key: 'confirmation.capability.grant', text: 'Docs MCP' },
+      detail: JSON.stringify({ id: 'docs', kind: 'connector', name: 'Docs MCP', description: 'Search team docs', transport: 'mcp',
+        entrypoint: 'npx docs-mcp', permissions: ['docs:read'], riskLevel: 'grants-capability',
+        scope: { type: 'task', taskId: 'demo-task' }, expiresAt: '2026-12-01T02:00:00.000Z' }),
+    },
+    status: 'pending' as const,
+  }
+  const demoRichCard = {
+    card_id: 'demo-routine',
+    mode: 'structured' as const,
+    title: words.showcaseRoutine,
+    summary: '',
+    status: 'active' as const,
+    steps: [
+      { label: 'Collect notes', state: 'done' as const },
+      { label: 'Consolidate into memory', state: 'running' as const },
+      { label: 'Archive', state: 'pending' as const },
+    ],
+    created_at: '2026-12-01T02:00:00.000Z',
+    updated_at: '2026-12-01T02:00:00.000Z',
+  }
+  return (
+    <div className="flex flex-col gap-4 px-4 py-4">
+      {/* 对照：她说的话 —— 圆角气泡 */}
+      <div className="flex flex-col items-start">
+        <div className="glass-surface w-fit max-w-[86%] rounded-[16px] px-3.5 py-2 text-[14px] leading-[1.6] text-[var(--text-primary)]">
+          {words.showcaseBubbleDemo}
+        </div>
+      </div>
+      {/* 票据：机制状态 —— 直角、强描边、独立面板、无气泡尾部 */}
+      <div className="w-full max-w-[560px]">
+        <HostConfirmationCard state={demoConfirmation} at="09:41" onDecide={() => {}} />
+      </div>
+      <div className={narrow ? 'w-full' : 'w-full max-w-[560px]'}>
+        <div className="ticket-surface w-full px-4 py-3">
+          <header className="flex items-center gap-2.5">
+            <span className="h-7 w-7 shrink-0 rounded-[8px] flex items-center justify-center border border-[var(--border-hairline)] bg-[var(--bg-pill)] text-[var(--text-secondary)]">
+              <PackageCheck className="h-3.5 w-3.5" />
+            </span>
+            <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">{words.cardDelivery}</h3>
+            <Badge tone="warning" className="shrink-0">{words.cardAwaitReview}</Badge>
+          </header>
+          <p className="mt-2.5 text-[13px] leading-[1.6] text-[var(--text-body)]">{words.showcaseTicketDemo}</p>
+          <button
+            type="button"
+            className="mt-2.5 w-full px-3 py-2 rounded-[8px] bg-[var(--bg-pill)] border border-dashed border-[var(--border-ticket)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-default transition-colors"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <FileText className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+              <span className="block font-medium text-[var(--text-primary)] truncate">{words.showcaseReport}</span>
+            </span>
+            <span className="text-[11px] text-[var(--text-secondary)] shrink-0">{words.showcaseFileDelivery}</span>
+          </button>
+        </div>
+      </div>
+      <div className="w-full max-w-[560px]">
+        <RichCard card={demoRichCard} />
       </div>
     </div>
   )

@@ -64,22 +64,22 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
       data-confirmation-status={status}
       className={cn(
         'w-full overflow-hidden',
-        embedded ? '' : 'max-w-[540px] glass-surface rounded-[16px] rounded-bl-[6px]',
+        embedded ? '' : 'max-w-[540px] ticket-surface',
         'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
-        open && !embedded && 'ring-1 ring-[var(--accent-soft)]',
+        open && !embedded && 'border-[var(--border-ticket)]',
         highlighted && !embedded && 'animate-card-pulse',
       )}
     >
       <header className="flex items-center gap-2.5 px-4 pt-3.5">
         <span className={cn(
-          'h-8 w-8 shrink-0 rounded-[10px] flex items-center justify-center border border-[var(--border-hairline)]',
-          open ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]' : 'bg-[var(--bg-pill)] text-[var(--text-secondary)]',
+          'h-8 w-8 shrink-0 rounded-[8px] flex items-center justify-center border border-[var(--border-hairline)]',
+          open ? 'bg-[var(--bg-pill)] text-[var(--text-body)]' : 'bg-[var(--bg-pill)] text-[var(--text-secondary)]',
         )}>
           <Icon className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[14px] font-semibold leading-tight text-[var(--text-primary)]">{info.title}</h3>
-          {at && <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">{at}</p>}
+          <h3 className="text-[13px] font-semibold leading-tight text-[var(--text-primary)]">{info.title}</h3>
+          {at && <p className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{at}</p>}
         </div>
         {decided
           ? <Badge tone={decided.tone}><decided.Icon className="h-3 w-3" />{decided.label}</Badge>
@@ -87,17 +87,17 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
       </header>
 
       <div className="px-4 pt-3 pb-3.5 space-y-3">
-        <p className="text-[14px] leading-[1.6] text-[var(--text-primary)] break-words">{info.request}</p>
+        <p className="text-[13px] leading-[1.6] text-[var(--text-body)] break-words">{info.request}</p>
         {info.quote && (
-          <blockquote className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 py-2 text-[13px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words">
+          <blockquote className="rounded-[8px] border border-dashed border-[var(--border-ticket)] bg-[var(--bg-pill)] px-3 py-2 text-[12.5px] leading-[1.6] text-[var(--text-body)] whitespace-pre-wrap break-words">
             {info.quote}
           </blockquote>
         )}
-        <dl className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-[12.5px] leading-[1.55]', !open && 'opacity-80')}>
+        <dl className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-[12px] leading-[1.55]', !open && 'opacity-80')}>
           {rows.map(([label, value, mono]) => (
             <div key={label} className="contents">
               <dt className="whitespace-nowrap text-[var(--text-secondary)]">{label}</dt>
-              <dd className={cn('min-w-0 break-words text-[var(--text-primary)]', mono && 'font-mono text-[12px]')}>{value}</dd>
+              <dd className={cn('min-w-0 break-words text-[var(--text-body)]', mono && 'font-mono text-[12px]')}>{value}</dd>
             </div>
           ))}
         </dl>
@@ -106,11 +106,11 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
             <ChevronRight aria-hidden="true" className="h-3 w-3 transition-transform group-open/raw:rotate-90" />
             {messages['confirmation.details']}
           </summary>
-          <pre className="scroll-hover mt-1.5 max-h-36 overflow-auto rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 py-2 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap break-all">{card.detail}</pre>
+          <pre className="scroll-hover mt-1.5 max-h-36 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 py-2 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap break-all">{card.detail}</pre>
         </details>
       </div>
 
-      <footer className="px-4 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-pill)]/40">
+      <footer className="ticket-divider px-4 py-2.5 bg-[var(--bg-pill)]/40">
         {open ? (
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             <p role={error ? 'alert' : undefined} className={cn('mr-auto min-w-0 text-[11.5px] leading-snug',

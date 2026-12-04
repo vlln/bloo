@@ -28,7 +28,7 @@ export function Switch({
         'transition-all duration-150 ease-[var(--ease-panel)]',
         'disabled:opacity-45 disabled:pointer-events-none',
         checked
-          ? 'btn-primary-surface'
+          ? 'bg-[var(--accent-primary)] border border-transparent'
           : 'bg-[var(--bg-track)] border border-[var(--border-hairline)]',
         className,
       )}

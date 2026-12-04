@@ -50,10 +50,13 @@ export function SegmentedControl<T extends string = string>({
             disabled={disabled}
             onClick={() => onValueChange(opt.value)}
             className={cn(
-              'h-6 px-2.5 rounded-[7px] text-[12px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer',
+              // 未选中态必须有「透明 1px 边框」占位：否则选中态切换瞬间 border 宽度
+              // 从 0 跳到 1px，颜色从 currentColor（文字色，深/黑色）闪出一条黑边——
+              // 暗色模式下尤其刺眼。边框只换色、不换宽度，过渡才干净。
+              'h-6 px-2.5 rounded-[7px] text-[12px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer border',
               selected
                 ? 'control-white-surface text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
             )}
           >
             {opt.label}

@@ -26,7 +26,6 @@ interface RichCardProps {
   card: RichCardRecord
   disabled?: boolean
   highlighted?: boolean
-  radiusClass?: string
   onOpenTarget?: (target: string, title?: string) => void
   onSubmitAction?: (payload: {
     card_id: string
@@ -59,17 +58,16 @@ function basenameOf(pathStr: string): string {
 }
 
 function CardKindIcon({ card }: { card: RichCardRecord }) {
-  if (card.file) return <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-  if (card.steps?.length) return <Activity className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-  if (card.items?.length) return <List className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-  return <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+  if (card.file) return <FileText className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+  if (card.steps?.length) return <Activity className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+  if (card.items?.length) return <List className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+  return <Sparkles className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
 }
 
 export function RichCard({
   card,
   disabled = false,
   highlighted = false,
-  radiusClass = 'rounded-[16px]',
   onOpenTarget,
   onSubmitAction,
 }: RichCardProps) {
@@ -131,8 +129,7 @@ export function RichCard({
     return (
       <div
         className={cn(
-          'w-full max-w-[560px] glass-surface px-4 py-3 text-[13px]',
-          radiusClass,
+          'w-full max-w-[560px] ticket-surface px-4 py-3 text-[13px]',
           highlighted && 'animate-card-pulse',
         )}
         data-card-id={card.card_id}
@@ -169,8 +166,7 @@ export function RichCard({
   return (
     <div
       className={cn(
-        'w-full max-w-[560px] glass-surface px-4 py-3.5 flex flex-col gap-3 animate-fade-up',
-        radiusClass,
+        'w-full max-w-[560px] ticket-surface px-4 py-3.5 flex flex-col gap-3 animate-fade-up',
         highlighted && 'animate-card-pulse',
       )}
       data-card-id={card.card_id}
@@ -180,7 +176,7 @@ export function RichCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <CardKindIcon card={card} />
-          <div className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
+          <div className="truncate text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
             {card.title}
           </div>
         </div>
@@ -295,9 +291,9 @@ export function RichCard({
             <div key={`${step.label}-${idx}`} className="flex items-start gap-2.5 text-[13px]">
               <div className="mt-0.5 shrink-0">
                 {step.state === 'done' ? (
-                  <CheckCircle2 className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <CheckCircle2 className="h-4 w-4 text-[var(--status-success)]" />
                 ) : step.state === 'running' ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-primary)]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--text-secondary)]" />
                 ) : step.state === 'failed' ? (
                   <XCircle className="h-4 w-4 text-[var(--status-danger)]" />
                 ) : (
@@ -330,7 +326,7 @@ export function RichCard({
           className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
             <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
               {fileLeafName}
             </span>

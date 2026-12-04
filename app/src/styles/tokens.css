@@ -55,10 +55,19 @@
   --status-danger: #b34b54;
   --status-danger-soft: rgba(179, 75, 84, 0.1);
 
+  /* Mechanism tickets (confirmation/work/delivery/routine cards): flat matte panel,
+     clearly stronger edge than speech bubbles, no personality color wash */
+  --bg-ticket: #fcfcfd;
+  --border-ticket: rgba(20, 23, 30, 0.17);
+  --shadow-ticket:
+    0 1px 2px rgba(15, 18, 24, 0.05),
+    0 5px 14px -7px rgba(15, 18, 24, 0.12);
+
   /* Shape & Motion */
   --radius-window: 16px;
   --radius-panel: 14px;
   --radius-card: 12px;
+  --radius-ticket: 8px;
   --radius-composer: 16px;
   --radius-control: 8px;
   --ease-panel: cubic-bezier(0.2, 0, 0, 1);
@@ -110,6 +119,12 @@
     0 1px 2px rgba(0, 0, 0, 0.28),
     0 3px 8px -3px rgba(0, 0, 0, 0.32);
   --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.28);
+
+  --bg-ticket: #20232a;
+  --border-ticket: rgba(255, 255, 255, 0.16);
+  --shadow-ticket:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 7px 18px -8px rgba(0, 0, 0, 0.46);
 
   --accent-primary: #7f9ec4;
   --accent-soft: rgba(127, 158, 196, 0.13);

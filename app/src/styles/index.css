@@ -115,6 +115,22 @@
   box-shadow: var(--highlight-rim), var(--shadow-elevated);
 }
 
+/* Mechanism ticket: independent flat panel for system-reported state (confirmation
+   cards, work delivery/question cards, file delivery, routine results). Deliberately
+   squarer, stronger-edged and slightly more elevated than the rounded speech bubbles,
+   so a ticket never reads as her voice. No bubble tail, no accent color wash. */
+.ticket-surface {
+  background: var(--bg-ticket);
+  border: 1px solid var(--border-ticket);
+  border-radius: var(--radius-ticket);
+  box-shadow: var(--shadow-ticket);
+}
+
+/* Perforated stub divider inside tickets: dashed separator instead of a solid hairline. */
+.ticket-divider {
+  border-top: 1px dashed var(--border-ticket);
+}
+
 .btn-primary-surface {
   background: var(--bg-btn-primary);
   color: var(--accent-primary);

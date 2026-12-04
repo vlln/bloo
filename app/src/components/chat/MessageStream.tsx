@@ -598,8 +598,8 @@ export function MessageStream({
         {msg.workCard && (
           <header className="flex items-center gap-2.5">
             <span className={cn(
-              'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center border border-[var(--border-hairline)]',
-              msg.resolvedLabel ? 'bg-[var(--bg-pill)] text-[var(--text-secondary)]' : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
+              'h-7 w-7 shrink-0 rounded-[8px] flex items-center justify-center border border-[var(--border-hairline)]',
+              'bg-[var(--bg-pill)] text-[var(--text-secondary)]',
             )}>
               {msg.workCard === 'delivery' ? <PackageCheck className="h-3.5 w-3.5" /> : <CircleHelp className="h-3.5 w-3.5" />}
             </span>
@@ -610,7 +610,7 @@ export function MessageStream({
           </header>
         )}
 
-        {bodyText && <MarkdownText text={bodyText} />}
+        {bodyText && <MarkdownText text={bodyText} className={msg.workCard ? 'text-[13px] text-[var(--text-body)]' : ''} />}
 
         {codeBlocks.map((block, bIdx) => (
           <MarkdownText
@@ -660,10 +660,10 @@ export function MessageStream({
                 })
               }
             }}
-            className="w-full px-3 py-2 rounded-[10px] bg-[var(--bg-pill)] border border-[var(--border-hairline)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
+            className="w-full px-3 py-2 rounded-[8px] bg-[var(--bg-pill)] border border-dashed border-[var(--border-ticket)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
           >
             <span className="flex items-center gap-2 min-w-0">
-              <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+              <FileText className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
               <span className="min-w-0 text-left">
                 <span className="block font-medium text-[var(--text-primary)] truncate">{block.name || block.pathOrUrl}</span>
                 {block.caption && <span className="block text-[11px] text-[var(--text-secondary)]">{block.caption}</span>}
@@ -747,7 +747,6 @@ export function MessageStream({
                   card={msg.card}
                   disabled={!connected}
                   highlighted={highlightedCardId === msg.id}
-                  radiusClass={radiusClass}
                   onOpenTarget={(target, title) => {
                     if (onRichCardOpen) onRichCardOpen(target, title)
                     else onOpenFile?.(target)
@@ -759,12 +758,13 @@ export function MessageStream({
           }
           const hasCard = Boolean(msg.workCard || msg.confirmation)
           const assistantQuote = quotedFor(msg)
+          // 票据与气泡分层：机制状态卡（确认卡、交付/提问卡）是独立的哑光票据面板——
+          // 直角、强描边、无气泡尾部；只有她说的话才套圆角玻璃气泡。
           return (
             <div key={msg.id} className={cn('flex flex-col items-start', hasCard ? 'w-full max-w-[560px]' : 'max-w-[86%] sm:max-w-[560px]')}>
               <div
                 className={cn(
-                  'glass-surface',
-                  radiusClass,
+                  hasCard ? 'ticket-surface' : cn('glass-surface', radiusClass),
                   hasCard ? 'w-full' : 'w-fit max-w-full',
                   'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
                   highlightedCardId === msg.id && 'animate-card-pulse',

@@ -275,7 +275,6 @@ export function LibraryView({
       <button
         key={key}
         type="button"
-        title={label}
         onClick={() => requestSelect(target)}
         className={cn(
           'w-full flex items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
