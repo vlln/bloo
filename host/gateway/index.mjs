@@ -162,6 +162,11 @@ export function createGateway(options = {}) {
 
   function emitEvent(type, payload) {
     const event = { type, ...payload, at: payload?.at || new Date().toISOString() }
+    if (type === 'card_upsert' && payload?.card) {
+      for (const channel of channels.values()) {
+        void channel.syncCard?.(payload.card)?.catch?.(() => {})
+      }
+    }
     for (const listener of subscribers) {
       try {
         listener(event)
@@ -315,6 +320,7 @@ export function createGateway(options = {}) {
         deliver: (envelope) => adapter.deliver(envelope),
         performAction: typeof adapter.performAction === 'function' ? (action, params) => adapter.performAction(action, params) : undefined,
         presentApproval: typeof adapter.presentApproval === 'function' ? (req) => adapter.presentApproval(req) : undefined,
+        syncCard: typeof adapter.syncCard === 'function' ? (card) => adapter.syncCard(card) : undefined,
         stop: typeof adapter.stop === 'function' ? () => adapter.stop() : undefined,
         syncPresence: typeof adapter.syncPresence === 'function' ? (state) => adapter.syncPresence(state) : undefined,
         handleHttpRequest:
@@ -327,7 +333,9 @@ export function createGateway(options = {}) {
       }
       channels.set(id, wrapped)
       if (typeof adapter.start === 'function') {
-        await adapter.start((rawEnvelope) => gateway.handleInbound(rawEnvelope))
+        await adapter.start((rawEnvelope) => gateway.handleInbound(rawEnvelope), {
+          handleCardAction: (input) => gateway.handleCardAction(input),
+        })
       }
       return () => gateway.unregisterChannel(id)
     },

@@ -46,7 +46,7 @@ interface ChannelAdapter {
   // 3. 投递出站消息（仅当出站信封点名本通道时由 Gateway 调用；支持可选 replyTo / attachments）
   deliver(msg: OutboundMessage): Promise<{ messageId?: string }>
 
-  // 4. 可选：执行通道轻交互动作（如桌宠表情动作 cue）
+  // 4. 可选：执行通道轻交互动作（如飞书贴表情 react、桌宠表情动作 cue）
   performAction?(action: string, params: Record<string, unknown>): Promise<{ ok: boolean; reason?: string }>
 
   // 5. 可选：透传 dsh ctx.approval 审批卡片（桌面弹确认 / 飞书发交互卡片）
@@ -89,7 +89,7 @@ interface ChannelAdapter {
 |---|---|---|---|
 | `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean, capabilities?: string[] }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）、当前在线/活跃态与支持的轻动作能力。 |
 | `channel_send` | `channel`: `string`（必填，`'desktop'` / `'pet'` / `'feishu'`）<br>`text`: `string`（必填）<br>`quote`: `string`（可选，被引用消息的原文片段；宿主按最近优先倒序内容寻址，同时覆盖 `user` 与 `assistant` 消息，失配时返回错误供自愈）<br>`quote_role`: `'user' \| 'assistant'`（可选，配合 `quote` 消歧）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string, error?: string }` | 把话送到某个通道：桌宠气泡、飞书私聊，或在主窗口引用某条历史消息回复。直接输出的文字只留在主窗口对话里，送到别处必须用本工具；已经送达、无需再补充时紧接 `no_reply()`。引用飞书里的某条消息时，飞书侧以回复该消息的形式出现。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
-| `channel_action` | `channel`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ quote, quote_role?, emoji }` 或 `{ mood }`；`quote` 走与 `channel_send` 一致的倒序原文内容寻址，失配返回错误） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（当前只有桌宠表情动作 `cue`；飞书只声明 `reply_to`，不支持贴表情）；只做动作不说话时紧接调用 `no_reply()`；不支持的通道返回 `unsupported`。 |
+| `channel_action` | `channel`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ quote, quote_role?, emoji }` 或 `{ mood }`；`quote` 走与 `channel_send` 一致的倒序原文内容寻址，失配返回错误） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作：桌宠表情动作 `cue`；飞书 `react` 给被引用的飞书消息贴表情（`emoji` 可写 👍 或飞书 `emoji_type` 如 `THUMBSUP`，必须带 `quote` 指向一条飞书消息）；只做动作不说话时紧接调用 `no_reply()`；不支持的通道返回 `unsupported`。 |
 
 ---
 

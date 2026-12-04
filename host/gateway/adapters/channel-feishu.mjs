@@ -3,11 +3,15 @@
 // (channel `im:feishu`), queued durably until the Gateway accepts them.
 // Outbound: only what the agent sends here (channel_send / card_send) reaches Feishu;
 // a reply to a quoted Feishu message threads under it, anything else is a new message.
+// Cards render natively; their buttons call back as the same card action the desktop
+// sends, and every later change to the CardRecord re-renders the Feishu copy in place.
+// Reactions (channel_action react) add an emoji to a quoted Feishu message.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInboundEnvelope, extractPlainText } from '../../protocol/envelope.mjs'
 import { stripWhaleLinks } from '../../protocol/whale-uri.mjs'
+import { feishuCardFromRecord } from './feishu-card.mjs'
 
 export const FEISHU_CHANNEL_ID = 'im:feishu'
 const SEEN_LIMIT = 500
@@ -15,6 +19,17 @@ const identifier = (value, prefix) => typeof value === 'string' && value.startsW
   && /^[\w-]{1,128}$/.test(value)
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 const sameOwner = (a, b) => a?.openId === b.openId && a?.tenantKey === b.tenantKey
+const toast = (content, type = 'info') => ({ toast: { type, content } })
+const feishuMessageId = (envelopeId) => /^feishu:(om_[\w-]+)$/.exec(String(envelopeId ?? ''))?.[1]
+/** Common emoji to Feishu `emoji_type`; an `emoji_type` name itself (e.g. "THUMBSUP") passes through. */
+const EMOJI_TYPES = {
+  '👍': 'THUMBSUP', '👌': 'OK', '🙏': 'THANKS', '👏': 'APPLAUSE', '✅': 'DONE', '😊': 'SMILE', '😄': 'SMILE',
+  '😂': 'LAUGH', '💪': 'MUSCLE', '🤔': 'THINKING', '😭': 'SOB', '👋': 'WAVE', '❤️': 'FINGERHEART', '❤': 'FINGERHEART',
+}
+const emojiType = (value) => {
+  const raw = String(value ?? '').trim()
+  return EMOJI_TYPES[raw] ?? (/^[A-Za-z]{2,32}$/.test(raw) ? raw.toUpperCase() : null)
+}
 
 function payload(event, appId) {
   if ((event?.header?.app_id ?? event?.app_id) !== appId) return null
@@ -33,7 +48,8 @@ function loadState(dir, appId) {
   }
   if (state.appId !== appId) throw new Error('Feishu app does not match the existing channel state')
   // Older states also kept /task jobs and work cards; only the owner binding carries over.
-  state = { appId, owner: state.owner ?? null, seen: Array.isArray(state.seen) ? state.seen : [], pending: state.pending ?? {} }
+  state = { appId, owner: state.owner ?? null, seen: Array.isArray(state.seen) ? state.seen : [], pending: state.pending ?? {},
+    cards: state.cards && typeof state.cards === 'object' && !Array.isArray(state.cards) && Object.values(state.cards).every((c) => typeof c?.messageId === 'string') ? state.cards : {} }
   return {
     get current() { return state },
     change(change) {
@@ -61,7 +77,41 @@ export function createFeishuChannelAdapter({
   let pairDigest = pairCode && Buffer.from(hash(pairCode), 'hex')
   let pairExpiresAt = pairCode ? Infinity : 0
   const db = loadState(dataDir, appId)
-  let onInbound, timer, flushing
+  let onInbound, onCardAction, timer, flushing
+  const liveCards = new Map()
+
+  function rememberCard(card, messageId) {
+    liveCards.set(card.card_id, card)
+    const rendered = JSON.stringify(feishuCardFromRecord(card))
+    db.change((next) => {
+      next.cards[card.card_id] = { messageId, rendered }
+      const ids = Object.keys(next.cards)
+      for (const id of ids.slice(0, Math.max(0, ids.length - 200))) delete next.cards[id]
+    })
+  }
+
+  async function onAction(raw) {
+    const event = payload(raw, appId)
+    const { operator, context, action } = event ?? {}
+    const cardId = action?.value?.card_id
+    const actionId = action?.value?.action_id
+    const sent = typeof cardId === 'string' && Object.hasOwn(db.current.cards, cardId) ? db.current.cards[cardId] : null
+    if (!sent || !db.current.owner || operator?.open_id !== db.current.owner.openId || operator?.tenant_key !== db.current.owner.tenantKey
+      || context?.open_message_id !== sent.messageId || typeof actionId !== 'string' || !onCardAction) {
+      return toast('无权操作这张卡片', 'error')
+    }
+    const label = liveCards.get(cardId)?.actions?.find((a) => a.id === actionId)?.label
+    const values = action.form_value && typeof action.form_value === 'object'
+      ? Object.fromEntries(Object.entries(action.form_value).filter(([k]) => !k.startsWith('submit_')))
+      : undefined
+    try {
+      const result = await onCardAction({ card_id: cardId, action_id: actionId, ...(label ? { label } : {}), ...(values && Object.keys(values).length ? { values } : {}) })
+      if (result?.ok) return toast('已提交', 'success')
+      return toast(result?.alreadySettled ? '这张卡片已经处理过了' : '提交失败，请重试', result?.alreadySettled ? 'info' : 'error')
+    } catch {
+      return toast('提交失败，请重试', 'error')
+    }
+  }
 
   async function confirm(messageId, text) {
     try {
@@ -130,9 +180,9 @@ export function createFeishuChannelAdapter({
   return {
     id: FEISHU_CHANNEL_ID,
     platform: 'feishu',
-    capabilities: { forms: ['line'], blocks: ['text'], canAsk: false, canInterrupt: true, streaming: false },
-    // What channel_list tells her this channel can do: text, optionally as a reply to a quoted message.
-    actionCapabilities: ['reply_to'],
+    capabilities: { forms: ['line', 'card'], blocks: ['text'], canAsk: false, canInterrupt: true, streaming: false },
+    // What channel_list tells her this channel can do.
+    actionCapabilities: ['reply_to', 'react', 'card:structured', 'card:interactive', 'card:update'],
     setupStatus() {
       return {
         messageReceived: Boolean(db.current.owner),
@@ -157,15 +207,38 @@ export function createFeishuChannelAdapter({
       const text = stripWhaleLinks(extractPlainText(envelope)).trim()
       if (!owner || !text) return { delivered: false }
       const id = hash(`${appId}:out:${envelope.id}`).slice(0, 48)
-      const quoted = /^feishu:(om_[\w-]+)$/.exec(String(envelope.replyTo?.envelopeId ?? ''))?.[1]
+      const card = envelope.card?.card_id && envelope.card.mode !== 'html' ? envelope.card : null
+      const content = card ? { card: feishuCardFromRecord(card) } : { text }
+      const quoted = feishuMessageId(envelope.replyTo?.envelopeId)
       const sent = quoted
-        ? await transport.reply({ rootId: quoted, group: false, id, text })
-        : await transport.send({ openId: owner.openId, id, text })
+        ? await transport.reply({ rootId: quoted, group: false, id, ...content })
+        : await transport.send({ openId: owner.openId, id, ...content })
+      if (card) rememberCard(card, sent.externalId)
       return { delivered: true, externalId: sent.externalId }
     },
-    async start(handler) {
+    /** Re-render a card this channel sent whenever its CardRecord changes (e.g. settled on the desktop). */
+    async syncCard(card) {
+      const sent = card?.card_id ? db.current.cards[card.card_id] : null
+      if (!sent) return
+      const rendered = JSON.stringify(feishuCardFromRecord(card))
+      liveCards.set(card.card_id, card)
+      if (rendered === sent.rendered) return
+      await transport.update(sent.messageId, JSON.parse(rendered))
+      db.change((next) => { next.cards[card.card_id].rendered = rendered })
+    },
+    async performAction(action, params = {}) {
+      if (action !== 'react') return { ok: false, reason: 'unsupported' }
+      const messageId = feishuMessageId(params.message_id) ?? (identifier(params.message_id, 'om_') ? params.message_id : null)
+      if (!messageId) return { ok: false, reason: 'react needs quote (or message_id) pointing at a Feishu message' }
+      const type = emojiType(params.emoji ?? params.emoji_type)
+      if (!type) return { ok: false, reason: 'unknown emoji; use one like 👍 or a Feishu emoji_type such as THUMBSUP' }
+      await transport.react(messageId, type)
+      return { ok: true }
+    },
+    async start(handler, context = {}) {
       onInbound = handler
-      await transport.start({ onMessage })
+      onCardAction = context.handleCardAction
+      await transport.start({ onMessage, onAction })
       if (retryMs > 0) {
         timer = setInterval(() => {
           if (Object.keys(db.current.pending).length) void flush()
@@ -177,6 +250,7 @@ export function createFeishuChannelAdapter({
     async stop() {
       clearInterval(timer)
       onInbound = undefined
+      onCardAction = undefined
       await transport.stop()
       await flushing
     },

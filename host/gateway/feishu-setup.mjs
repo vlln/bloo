@@ -128,8 +128,9 @@ export function createFeishuSetup({ dataDir, registerChannel, createTransport = 
         ...(appId ? { appId } : { createOnly: true, appPreset: { name: '{user} 的鲸鱼娘', desc: '你的常驻个人助手，私聊就能对话。' } }),
         addons: {
           preset: false,
-          scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly'] },
+          scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly', 'im:message.reactions:write_only'] },
           events: { items: { tenant: ['im.message.receive_v1'] } },
+          callbacks: { items: ['card.action.trigger'] },
         },
         onQRCodeReady({ url, expireIn }) {
           if (controller.signal.aborted) return

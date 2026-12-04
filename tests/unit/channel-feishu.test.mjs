@@ -17,7 +17,7 @@ const header = (type, id) => ({ schema: '2.0', header: { event_type: type, event
 /** Feishu Open API stand-in at the HTTP level: token, bot info, reply and new-message endpoints. */
 function feishuMock() {
   let events
-  const messages = [], attempts = new Map()
+  const messages = [], attempts = new Map(), patches = [], reactions = []
   const mock = createFeishuHttp({
     appId, appSecret: 'not-a-real-secret',
     async fetchImpl(url, request) {
@@ -26,15 +26,28 @@ function feishuMock() {
       if (pathname.endsWith('/tenant_access_token/internal')) return Response.json({ code: 0, tenant_access_token: 'mock-token', expire: 7_200 })
       assert.equal(request.headers.authorization, 'Bearer mock-token')
       if (pathname === '/open-apis/bot/v3/info') return Response.json({ code: 0, bot: { open_id: 'ou_bot' } })
+      const patched = /^\/open-apis\/im\/v1\/messages\/(om_[\w-]+)$/.exec(pathname)
+      if (patched) {
+        assert.equal(request.method, 'PATCH')
+        patches.push({ id: patched[1], card: JSON.parse(payload.content) })
+        return Response.json({ code: 0 })
+      }
+      const reacted = /^\/open-apis\/im\/v1\/messages\/(om_[\w-]+)\/reactions$/.exec(pathname)
+      if (reacted) {
+        reactions.push({ id: reacted[1], emoji: payload.reaction_type.emoji_type })
+        return Response.json({ code: 0, data: { reaction_id: `r_${reactions.length}` } })
+      }
       assert.equal(request.method, 'POST')
       assert.match(payload.uuid, /^[0-9a-f]{48}$/)
-      assert.equal(payload.msg_type, 'text')
+      assert.ok(['text', 'interactive'].includes(payload.msg_type))
       const prior = attempts.get(payload.uuid)
       if (prior) return Response.json({ code: 0, data: { message_id: prior.id } })
       const reply = /\/im\/v1\/messages\/(om_[\w-]+)\/reply$/.exec(pathname)
+      const body = JSON.parse(payload.content)
+      const content = payload.msg_type === 'interactive' ? { card: body } : { text: body.text }
       const message = reply
-        ? { id: `om_bot_${messages.length + 1}`, parent: reply[1], text: JSON.parse(payload.content).text }
-        : { id: `om_bot_${messages.length + 1}`, to: payload.receive_id, text: JSON.parse(payload.content).text }
+        ? { id: `om_bot_${messages.length + 1}`, parent: reply[1], ...content }
+        : { id: `om_bot_${messages.length + 1}`, to: payload.receive_id, ...content }
       if (!reply) {
         assert.equal(pathname, '/open-apis/im/v1/messages')
         assert.equal(searchParams.get('receive_id_type'), 'open_id')
@@ -45,10 +58,18 @@ function feishuMock() {
     },
   })
   return {
-    ...mock, messages,
+    ...mock, messages, patches, reactions,
     connectionState: () => events ? 'connected' : 'idle',
-    start({ onMessage }) {
-      events = new EventDispatcher({ logger: { debug() {}, info() {}, warn() {}, error() {} } }).register({ 'im.message.receive_v1': onMessage })
+    start({ onMessage, onAction }) {
+      events = new EventDispatcher({ logger: { debug() {}, info() {}, warn() {}, error() {} } })
+        .register({ 'im.message.receive_v1': onMessage, ...(onAction ? { 'card.action.trigger': onAction } : {}) })
+    },
+    action(messageId, value, id, { formValue, openId = owner.openId, tenantKey = owner.tenantKey } = {}) {
+      return events.invoke({ ...header('card.action.trigger', id), event: {
+        operator: { open_id: openId, tenant_key: tenantKey },
+        context: { open_message_id: messageId, open_chat_id: 'oc_dm' },
+        action: { tag: 'button', value, ...(formValue ? { form_value: formValue } : {}) },
+      } }, { needCheck: false })
     },
     stop() { events = undefined },
     event(text, id, { openId = owner.openId, tenantKey = owner.tenantKey, group = false, chat = 'oc_dm', senderType = 'user' } = {}) {
@@ -60,7 +81,7 @@ function feishuMock() {
   }
 }
 
-test('Feishu long connection bounds a stalled handshake, reconnects, and only subscribes to messages', async () => {
+test('Feishu long connection bounds a stalled handshake, reconnects, and subscribes to messages and card callbacks', async () => {
   let options, handlers, socketState = 'idle'
   const observed = []
   const transport = await createFeishuTransport({
@@ -77,10 +98,11 @@ test('Feishu long connection bounds a stalled handshake, reconnects, and only su
     }),
   })
   const onMessage = () => 'dm'
-  await transport.start({ onMessage })
+  const onAction = () => 'callback'
+  await transport.start({ onMessage, onAction })
   assert.equal(options.handshakeTimeoutMs, 8_000)
   assert.equal(options.wsConfig.pingTimeout, 10)
-  assert.deepEqual(handlers, { 'im.message.receive_v1': onMessage })
+  assert.deepEqual(handlers, { 'im.message.receive_v1': onMessage, 'card.action.trigger': onAction })
   assert.equal(transport.connectionState(), 'connected')
   socketState = 'reconnecting'
   options.onReconnecting()
@@ -155,8 +177,7 @@ test('only channel_send reaches Feishu: a new message in the owner chat, or a th
 
   const tools = Object.fromEntries(channelToolSpecs(gateway).map((tool) => [tool.name, tool]))
   const listed = (await tools.channel_list.execute()).channels.find((c) => c.id === 'feishu')
-  assert.deepEqual(listed.capabilities, ['reply_to'], 'she is not told Feishu can react or render cards')
-  assert.equal((await tools.channel_action.execute({ channel: 'feishu', action: 'react', params: { emoji: '👍' } })).ok, false)
+  assert.deepEqual(listed.capabilities, ['reply_to', 'react', 'card:structured', 'card:interactive', 'card:update'])
   const fresh = await tools.channel_send.execute({ channel: 'feishu', text: '周五下午三点有评审 whale://goal/g_1' })
   assert.equal(fresh.delivered, true)
   assert.deepEqual(wire.messages.at(-1), { id: 'om_bot_1', to: owner.openId, text: '周五下午三点有评审' }, 'new message to the owner, internal links stripped')
@@ -202,8 +223,8 @@ test('official Feishu authorization links target the right app and bind only the
   assert.equal(setup.startScan({ mode: 'create' }).scan.phase, 'starting')
   assert.equal(pending.options.createOnly, true)
   assert.deepEqual(pending.options.addons, {
-    preset: false, scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly'] },
-    events: { items: { tenant: ['im.message.receive_v1'] } },
+    preset: false, scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly', 'im:message.reactions:write_only'] },
+    events: { items: { tenant: ['im.message.receive_v1'] } }, callbacks: { items: ['card.action.trigger'] },
   })
   pending.options.onQRCodeReady({ url: link('createOnly=true'), expireIn: 60 })
   assert.ok(setup.status().scan.url)
@@ -287,4 +308,71 @@ test('Feishu setup retains newly authorized credentials when the app is not read
     configured: true, identityAuthorized: false, connection: 'waiting', messageReceived: false, scan: { phase: 'authorized' },
   })
   assert.equal((await stat(join(dataDir, 'feishu-credentials.json'))).mode & 0o777, 0o600)
+})
+
+test('Feishu cards render natively, settle through the shared card action, re-render in place, and reactions land on quoted messages', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'wg-feishu-cards-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const wire = feishuMock()
+  const gateway = createGateway({ hyperAgent: { async submitInput() { return { accepted: true } } } })
+  const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, authorizedOpenId: owner.openId, retryMs: 0, warn() {} })
+  await gateway.registerChannel(adapter)
+  t.after(() => adapter.stop())
+  await wire.event('周末去哪', 'ask')
+  const tools = Object.fromEntries(channelToolSpecs(gateway).map((tool) => [tool.name, tool]))
+
+  // Reaction on the quoted Feishu message.
+  assert.equal((await tools.channel_action.execute({ channel: 'feishu', action: 'react', params: { quote: '周末去哪', quote_role: 'user', emoji: '👍' } })).ok, true)
+  assert.deepEqual(wire.reactions, [{ id: 'om_ask', emoji: 'THUMBSUP' }])
+  assert.equal((await tools.channel_action.execute({ channel: 'feishu', action: 'react', params: { emoji: '👍' } })).ok, false, 'a reaction needs a target')
+
+  // Interactive card: native buttons that call back with the card and action ids.
+  const sent = await tools.card_send.execute({
+    channel: 'feishu', title: '周末行程', summary: '选一个 whale://goal/g_1',
+    items: [{ title: '攻略', url: 'https://example.com/guide' }, { title: '应用内', url: 'whale://goal/g_1' }],
+    actions: [{ id: 'hike', label: '去爬山', kind: 'submit' }, { id: 'stay', label: '在家', kind: 'submit', style: 'secondary' }, { id: 'doc', label: '打开', kind: 'open', target: '/tmp/a.md' }],
+  })
+  assert.equal(sent.delivered, true)
+  assert.equal(sent.degraded, undefined, 'Feishu renders structured cards natively')
+  const posted = wire.messages.at(-1)
+  assert.equal(posted.to, owner.openId)
+  assert.equal(posted.card.schema, '2.0')
+  assert.equal(posted.card.config.update_multi, true)
+  assert.equal(posted.card.header.title.content, '周末行程')
+  const text = JSON.stringify(posted.card)
+  assert.doesNotMatch(text, /whale:\/\/|\/tmp\/a\.md/, 'in-app targets are left out')
+  assert.match(text, /\[攻略\]\(https:\/\/example\.com\/guide\)/)
+  const buttons = posted.card.body.elements.filter((e) => e.tag === 'button')
+  assert.deepEqual(buttons.map((b) => [b.text.content, b.behaviors[0].value.action_id]), [['去爬山', 'hike'], ['在家', 'stay']])
+
+  // Only the owner, on that very message, may act.
+  assert.equal((await wire.action(posted.id, buttons[0].behaviors[0].value, 'intruder', { openId: 'ou_other' })).toast.type, 'error')
+  assert.equal((await wire.action('om_elsewhere', buttons[0].behaviors[0].value, 'wrong-msg')).toast.type, 'error')
+  const ok = await wire.action(posted.id, buttons[0].behaviors[0].value, 'click')
+  assert.equal(ok.toast.type, 'success')
+  for (let i = 0; i < 50 && !wire.patches.length; i += 1) await new Promise((r) => setTimeout(r, 10))
+  const settled = wire.patches.at(-1)
+  assert.equal(settled.id, posted.id, 'the same Feishu message is re-rendered in place')
+  assert.equal(settled.card.header.template, 'grey')
+  assert.match(JSON.stringify(settled.card), /去爬山/)
+  assert.equal(settled.card.body.elements.some((e) => e.tag === 'button'), false, 'no more buttons once settled')
+  assert.equal((await wire.action(posted.id, buttons[1].behaviors[0].value, 'again')).toast.content, '这张卡片已经处理过了')
+
+  // Form card: inputs become a native form, values flow back.
+  await tools.card_send.execute({ channel: 'feishu', title: '记一下', summary: '要记什么', inputs: [{ name: 'note', label: '内容', kind: 'text' }, { name: 'when', label: '时间', options: ['今天', '明天'] }], actions: [{ id: 'save', label: '记下', kind: 'submit' }] })
+  const form = wire.messages.at(-1).card.body.elements.find((e) => e.tag === 'form')
+  assert.deepEqual(form.elements.map((e) => e.tag), ['input', 'select_static', 'button'])
+  assert.equal(form.elements[2].form_action_type, 'submit')
+  const formReply = await wire.action(wire.messages.at(-1).id, form.elements[2].behaviors[0].value, 'form', { formValue: { note: '买牛奶', when: '明天', submit_save: '' } })
+  assert.equal(formReply.toast.type, 'success')
+  for (let i = 0; i < 50 && wire.patches.length < 2; i += 1) await new Promise((r) => setTimeout(r, 10))
+  assert.match(JSON.stringify(wire.patches.at(-1).card), /买牛奶/)
+
+  // Settling from the desktop re-renders the Feishu copy too.
+  const third = await tools.card_send.execute({ channel: 'feishu', title: '确认', summary: '要继续吗', actions: [{ id: 'yes', label: '继续', kind: 'submit' }] })
+  const before = wire.patches.length
+  await gateway.handleCardAction({ card_id: third.card_id, action_id: 'yes', label: '继续' })
+  for (let i = 0; i < 50 && wire.patches.length === before; i += 1) await new Promise((r) => setTimeout(r, 10))
+  assert.equal(wire.patches.length, before + 1)
+  assert.equal(wire.patches.at(-1).card.header.template, 'grey')
 })

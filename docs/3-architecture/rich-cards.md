@@ -125,10 +125,10 @@ interface CardAction {
 
 | 卡片要素 | `desktop`（全量） | `feishu` / `slack`（`structured + interactive + update`） | `telegram`（`structured + interactive + update`） | 纯文本 IM（微信 / iMessage） | `pet` |
 |---|---|---|---|---|---|
-| **产物 / 列表卡** | 独立哑光卡 + 「阅读全文」680px 浮层 | 飞书图文/列表卡 + 附件 | Markdown 列表 + 附件 | `title` + 编号要点 + 外链 + 附件 | 1 句 `summary` 轻提示，点击唤起主窗 |
-| **按钮 / 表单卡** | 原生控件 + 5 态机 | 飞书按钮/下拉 + 共用 `/gateway/card-action` | Inline Keyboard 按钮 + 回调 | 文本列出编号选项，用户直接回复文字 | 同上 |
-| **进度卡 + `card_update`** | 原地刷新步骤条 | 原地 `PATCH` 飞书卡片 | 原地 `editMessageText` | **中间态静默不刷屏**，仅终态发 1 条汇总 | 仅终态轻提示 |
-| **HTML Widget** | 内嵌沙箱 `iframe` + 展开浮层 | 降级为 `title` + `summary` + `.html` 附件 | 同左 | 降级为 `title` + `summary` + `.html` 附件 | 1 句 `summary` 轻提示 |
+| **产物 / 列表卡** | 独立哑光卡 + 「阅读全文」680px 浮层 | 飞书卡片（JSON 2.0）：Markdown 要点与外链；本机文件只标注名字，在桌面端打开 | Markdown 列表 + 附件 | `title` + 编号要点 + 外链 + 附件 | 1 句 `summary` 轻提示，点击唤起主窗 |
+| **按钮 / 表单卡** | 原生控件 + 5 态机 | 飞书按钮、下拉、文本输入（表单）；回调只认主人在原消息上的操作，复用 `/gateway/card-action` | Inline Keyboard 按钮 + 回调 | 文本列出编号选项，用户直接回复文字 | 同上 |
+| **进度卡 + `card_update`** | 原地刷新步骤条 | `CardRecord` 任一端变更后原地 `PATCH` 同一条飞书消息 | 原地 `editMessageText` | **中间态静默不刷屏**，仅终态发 1 条汇总 | 仅终态轻提示 |
+| **HTML Widget** | 内嵌沙箱 `iframe` + 展开浮层 | 降级为 `title` + `summary` 文本 | 降级为 `title` + `summary` + `.html` 附件 | 降级为 `title` + `summary` + `.html` 附件 | 1 句 `summary` 轻提示 |
 | **`whale://` 导航按钮** | 客户端内跳转 | 自动省略 | 自动省略 | 自动省略 | 自动省略 |
 
 - **桌面端无损总账本**：即使卡片是在弱通道触发并降级投递的，完整 `CardRecord` 仍保存在宿主机 `CardStore` 中；回到 `desktop` 打开主窗时永远看到 100% 完整卡片；任一端完成交互，其余端同步折叠收口。
@@ -154,4 +154,4 @@ interface CardAction {
 |---|---|---|
 | **Phase 1 · 底座 + Track A 原生卡** | 统一 `CardRecord` + `CardStore` 持久化；对话流强制独立成卡（**修好 `artifact_deliver` 产物卡渲染**）；`card_send`（Track A）+ `card_update`；`/gateway/card-action` 5 态机与 `source: { kind: 'card_action' }` 回传；`whale://` 内导航；纯文本/`pet` 降级 | 发产物卡/快讯列表卡/决策选项卡独立呈现；点击提交折叠为已决摘要并唤醒 `HEAD`；重启 App 后卡片与已决态无损恢复 |
 | **Phase 2 · Track B 沙箱 HTML Widget** | `card_send(mode='html')` 安全 `iframe` 沙箱、主题 CSS Token 注入、`window.whale` 双向桥、自适应高度与展开大浮层 | 沙箱内交互图表/清单可回传状态与动作；跨重启保留 `state`；沙箱无法访问宿主 Cookie/IPC |
-| **Phase 3 · 飞书原生交互卡对齐** | 飞书 Adapter 将 `CardRecord` 编译为飞书卡片 JSON（含按钮/下拉/原地 `PATCH`），回调复用 `/gateway/card-action` 与桌面端双向同步状态 | 飞书端操作后桌面端同一张卡同步折叠为已决，HTML Widget 自动降级为摘要 + `.html` 附件 |
+| **Phase 3 · 飞书原生交互卡对齐** | `gateway/adapters/feishu-card.mjs` 将 `CardRecord` 编译为飞书卡片 JSON 2.0（按钮/下拉/文本表单、外链按钮，省略 `whale://` 与本机路径）；回调经 `card.action.trigger` 长连接复用 `/gateway/card-action`；`CardRecord` 变更后原地 `PATCH` | 飞书端操作后桌面端同一张卡同步折叠为已决，反之亦然；HTML Widget 降级为摘要文本 |

@@ -51,10 +51,10 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
       const result = await authenticated('/bot/v3/info', 'GET')
       return result.bot?.open_id
     },
-    async reply({ rootId, group, id, text }) {
+    async reply({ rootId, group, id, text, card }) {
       const result = await authenticated(`/im/v1/messages/${encodeURIComponent(rootId)}/reply`, 'POST', {
-        msg_type: 'text',
-        content: JSON.stringify({ text }),
+        msg_type: card ? 'interactive' : 'text',
+        content: JSON.stringify(card ?? { text }),
         reply_in_thread: group,
         uuid: id,
       })
@@ -63,16 +63,26 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
       return { externalId: messageId }
     },
     /** Start a new message in the owner's private chat (no message to reply to). */
-    async send({ openId, id, text }) {
+    async send({ openId, id, text, card }) {
       const result = await authenticated('/im/v1/messages?receive_id_type=open_id', 'POST', {
         receive_id: openId,
-        msg_type: 'text',
-        content: JSON.stringify({ text }),
+        msg_type: card ? 'interactive' : 'text',
+        content: JSON.stringify(card ?? { text }),
         uuid: id,
       })
       const messageId = result.data?.message_id
       if (!/^om_[\w-]+$/.test(messageId ?? '')) throw new Error('Feishu did not confirm a message ID')
       return { externalId: messageId }
+    },
+    /** Re-render a card sent earlier (it must carry config.update_multi). */
+    async update(messageId, card) {
+      await authenticated(`/im/v1/messages/${encodeURIComponent(messageId)}`, 'PATCH', { content: JSON.stringify(card) })
+    },
+    async react(messageId, emojiType) {
+      const result = await authenticated(`/im/v1/messages/${encodeURIComponent(messageId)}/reactions`, 'POST', {
+        reaction_type: { emoji_type: emojiType },
+      })
+      return { reactionId: result.data?.reaction_id }
     },
   }
 }
@@ -85,9 +95,10 @@ export async function createFeishuTransport({ appId, appSecret, warn = console.w
   return {
     ...createFeishuHttp({ appId, appSecret }),
     connectionState: () => client?.getConnectionStatus()?.state ?? 'idle',
-    async start({ onMessage }) {
+    async start({ onMessage, onAction }) {
       const eventDispatcher = new EventDispatcher({ logger }).register({
         'im.message.receive_v1': onMessage,
+        ...(onAction ? { 'card.action.trigger': onAction } : {}),
       })
       client = new WSClient({ appId, appSecret, domain: Domain.Feishu, logger,
         handshakeTimeoutMs: 8_000, wsConfig: { pingTimeout: 10 },
