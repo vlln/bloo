@@ -461,9 +461,12 @@ export function DeepSeekAuthModal({
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder={hasSavedKeyForCurrentProto ? '留空保持当前密钥，或输入新密钥替换' : 'sk-...'}
+                  placeholder="sk-..."
                   autoComplete="off"
                 />
+                {hasSavedKeyForCurrentProto && (
+                  <p className="mt-1.5 text-[12px] text-[var(--text-muted)]">留空保持当前密钥</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -483,7 +486,7 @@ export function DeepSeekAuthModal({
                   type="text"
                   value={apiModel}
                   onChange={(e) => setApiModel(e.target.value)}
-                  placeholder="填好上方信息后点击拉取，或手动输入模型 ID"
+                  placeholder="deepseek-chat"
                   autoComplete="off"
                 />
                 {apiFetchedModels.length > 0 && (

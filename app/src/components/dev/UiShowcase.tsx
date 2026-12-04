@@ -162,7 +162,7 @@ export function UiShowcase() {
             </CollapsibleSectionRow>
           </SectionPanel>
 
-          <StatusBanner message="服务暂不可用：本地宿主尚未启动，恢复后会自动重连。" />
+          <StatusBanner message="后台正在准备，稍候自动恢复。" />
         </div>
       </div>
     </div>

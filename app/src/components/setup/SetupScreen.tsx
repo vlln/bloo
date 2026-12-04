@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 const STAGES: Array<{ id: BootStage; label: string }> = [
   { id: 'dsh', label: '检查 DeepSeek Harness' },
   { id: 'plugin', label: '准备插件' },
-  { id: 'host', label: '启动宿主' },
+  { id: 'host', label: '启动后台服务' },
   { id: 'gateway', label: '启动网关' },
 ]
 
@@ -145,7 +145,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
           <div className="w-full max-w-[380px] animate-fade-up">
             <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">正在准备鲸鱼娘</h1>
             <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-              首次启动需要拉起本地宿主与网关，稍等片刻。
+              正在准备，第一次会慢一点。
             </p>
 
             <div className="mt-5 rounded-2xl glass-surface px-4 py-3">
@@ -245,10 +245,9 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                   className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
                   onClick={() => void openExternalTarget(status.hostUrl || status.hostOrigin!)}
                 >
-                  打开宿主后台（配置模型 API Key）
+                  打开后台配置模型 Key
                   <ExternalLink className="h-3 w-3" />
                 </button>
-                <span className="ml-1">— 首次使用需要在后台配置大模型 Key。</span>
               </div>
             )}
           </div>

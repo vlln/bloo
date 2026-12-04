@@ -26,9 +26,9 @@ test('her own turn reads as what she is doing, with the tool and what it is abou
   assert.equal(line(search, 'en').text, 'Searching the web: 东京 明天 天气')
   assert.equal(line({ ...idle, state: 'tool', tool: 'bash' }).text, '在跑命令')
   assert.equal(line({ ...idle, state: 'tool', tool: 'terminal_send' }, 'en').text, 'Running a command')
-  // A tool this page has no word for is still named rather than hidden.
-  assert.equal(line({ ...idle, state: 'tool', tool: 'office_render' }).text, '在用 office_render')
-  assert.equal(line({ ...idle, state: 'tool', tool: 'office_render' }, 'en').text, 'Using office_render')
+  // A tool this page has no word for falls back to the busy line; the raw tool name stays off screen.
+  assert.equal(line({ ...idle, state: 'tool', tool: 'office_render' }).text, '在忙')
+  assert.equal(line({ ...idle, state: 'tool', tool: 'office_render' }, 'en').text, 'Busy')
   // Asking him something is a call in flight too, but it is him she is waiting on.
   assert.deepEqual(line({ ...idle, state: 'tool', tool: 'ask_user' }), { tone: 'waiting', text: '在等你回答', opensTasks: false })
 

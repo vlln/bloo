@@ -30,7 +30,6 @@ export const doingMessages = {
     waiting: (title: string) => title ? `等你处理：${title}` : '等你处理',
     more: (extra: number) => ` 等 ${extra + 1} 件`,
     about: (label: string, subject: string) => `${label}：${subject}`,
-    using: (tool: string) => `在用 ${tool}`,
     tools: {
       search: '在搜索网页', fetch: '在看网页', read: '在看文件', write: '在写文件', shell: '在跑命令',
       remember: '在记下来', recall: '在回想', notes: '在翻笔记', usage: '在看用法', tidy: '在整理',
@@ -54,7 +53,6 @@ export const doingMessages = {
     waiting: (title: string) => title ? `Waiting on you: ${title}` : 'Waiting on you',
     more: (extra: number) => ` +${extra} more`,
     about: (label: string, subject: string) => `${label}: ${subject}`,
-    using: (tool: string) => `Using ${tool}`,
     tools: {
       search: 'Searching the web', fetch: 'Reading a web page', read: 'Reading files', write: 'Writing a file', shell: 'Running a command',
       remember: 'Saving a memory', recall: 'Recalling', notes: 'In her notes', usage: 'Checking a usage', tidy: 'Tidying up',
@@ -106,7 +104,7 @@ export function describeDoing(
   const state = now?.state ?? 'idle'
   if (now && state === 'tool') {
     const kind = toolKind(now.tool ?? '')
-    const label = kind ? text.tools[kind] : text.using(now.tool || '?')
+    const label = kind ? text.tools[kind] : text.busy
     const head = now.subject ? text.about(label, now.subject) : label
     return line(kind === 'ask' ? 'waiting' : 'busy', now.cause === 'trigger' && now.usage ? `${head} · ${text.usage(now.usageName ?? now.usage)}` : head)
   }
