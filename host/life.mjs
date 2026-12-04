@@ -1219,6 +1219,34 @@ export function startLife(ctx, config) {
     return agent?.session?.header?.agentPreset
   }
 
+  // Backend-typed user messages reach the session without touching the gateway;
+  // mirror them into the gateway timeline so surfaces render complete conversations.
+  const observedRpcIds = new Set()
+  const observeExternalUserMessage = async (rpcId, text, event) => {
+    if (observedRpcIds.has(rpcId)) return
+    observedRpcIds.add(rpcId)
+    if (observedRpcIds.size > 500) {
+      // FIFO-trim: this is a dedupe cache, not a journal.
+      const first = observedRpcIds.values().next().value
+      observedRpcIds.delete(first)
+    }
+    try {
+      const gwFile = join(dir, 'gateway.json')
+      if (!existsSync(gwFile)) return
+      const gw = JSON.parse(await readFile(gwFile, 'utf8'))
+      const at = new Date(Number(event?.time) || Date.now()).toISOString()
+      await fetch(`${gw.origin}/gateway/observe`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${gw.secret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ id: `backend:${rpcId}`, text, at, channelId: 'backend' }),
+        signal: AbortSignal.timeout(4_000),
+      })
+    } catch {
+      // Gateway down: the observation is lost, her reply still lands — the
+      // lesser evil; do not block the flush pipeline on it.
+    }
+  }
+
   const flushing = new Map()
   const flushSession = (sessionId, headerHint, presetHint) => {
     if (!sessionId) return Promise.resolve()
@@ -1258,6 +1286,22 @@ export function startLife(ctx, config) {
           const said = messageText(event).replace(/\s+/g, ' ').trim()
           if (said && !isWakeMark(said) && !/^(Current runtime context|Time sampled|<system-reminder)/.test(said)) {
             void appendInbox('user', said, { consume: true })
+          }
+          // A user line that never passed through the gateway (typed into the dsh
+          // backend GUI straight into the session, rpcId without the gw-in_/gw-feishu
+          // prefixes) is invisible to every surface: the Client renders only the
+          // gateway timeline, so her reply would show up orphaned. Project these
+          // as observations — timeline-only, never re-submitted to the agent.
+          const rpcId = event?.data?.source?.rpcId
+          if (
+            event?.data?.source?.kind === 'user'
+            && typeof rpcId === 'string'
+            && !rpcId.startsWith('gw-in_')
+            && !rpcId.startsWith('gw-feishu:')
+            && !rpcId.startsWith('whale-promise-')
+            && said
+          ) {
+            void observeExternalUserMessage(rpcId, said, event)
           }
           continue
         }

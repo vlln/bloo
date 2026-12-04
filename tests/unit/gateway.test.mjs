@@ -1032,3 +1032,52 @@ test('channel_action on pet maps agent params onto the body cue contract', async
   const unknown = await gw.performChannelAction({ channelId: 'pet', action: 'cue', params: { cue: 'hug', category: 'celebrate' } })
   assert.equal(unknown.cue.resolvedCue, 'celebrate')
 })
+
+test('POST /gateway/observe records a backend-typed user message without waking the agent', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-observe-'))
+  try {
+    let agentCalls = 0
+    const gateway = createGateway({
+      workspace,
+      hyperAgent: {
+        async submitInput() {
+          agentCalls += 1
+          return { form: 'line', urgency: 'now', text: '不应触发' }
+        },
+      },
+    })
+    const web = createWebClientAdapter()
+    await gateway.registerChannel(web)
+    const srv = await gateway.startServer({ port: 0, dataDir: workspace, replyPollMs: 50 })
+    try {
+      // Observation: the message lands in the timeline and SSE, but the agent is never invoked.
+      const res = await fetch(`${srv.url}/gateway/observe`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: 'backend:rpc-1', text: '记下就行', at: new Date().toISOString(), channelId: 'backend' }),
+      }).then((r) => r.json())
+      assert.equal(res.ok, true)
+      assert.equal(res.observed, true)
+      assert.equal(agentCalls, 0, 'observe must never submit to the agent')
+
+      const history = await fetch(`${srv.url}/gateway/history`).then((r) => r.json())
+      const item = history.items.find((it) => it.id === 'backend:rpc-1')
+      assert.ok(item, 'observed message must appear in history')
+      assert.equal(item.kind, 'inbound')
+      assert.equal(item.text, '记下就行')
+
+      // Empty observations are rejected without polluting the timeline.
+      const empty = await fetch(`${srv.url}/gateway/observe`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: 'backend:rpc-empty', text: '   ' }),
+      }).then((r) => r.json())
+      assert.equal(empty.observed, false)
+      assert.equal(history.items.length, (await fetch(`${srv.url}/gateway/history`).then((r) => r.json())).items.length)
+    } finally {
+      await srv.close()
+    }
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

@@ -1,7 +1,7 @@
 // Standalone lightweight Gateway process: unified multi-channel/client ingress,
 // dual-path routing (Path A -> HyperAgent, Path B -> Worker bypass), Outbox & HTTP server.
 import { createServer } from 'node:http'
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -770,6 +770,30 @@ export function createGateway(options = {}) {
       })
     },
 
+    /**
+     * Record a user message that reached the agent OUTSIDE the gateway (e.g. typed
+     * into the dsh backend GUI directly into the session) into the local timeline,
+     * so every surface sees complete conversations instead of orphaned replies.
+     * Observation only: the message is recorded and broadcast, never re-submitted
+     * to the agent — the host already delivered it.
+     */
+    async observeInbound({ id, text, at, channelId = 'backend', replyTo } = {}) {
+      const cleanText = String(text || '').trim()
+      if (!cleanText) return { observed: false, reason: 'empty' }
+      const record = {
+        kind: 'inbound',
+        id: String(id || `obs_${randomUUID()}`),
+        text: cleanText,
+        at: at || new Date().toISOString(),
+        channelId: String(channelId),
+        observed: true,
+        ...(replyTo ? { replyTo } : {}),
+      }
+      recordTimeline(record)
+      emitEvent('inbound', { item: record })
+      return { observed: true, id: record.id }
+    },
+
     /** Push async Task progress/artifacts back to the originating conversation channel via Outbox. */
     async pushTaskProgress({
       id,
@@ -1518,6 +1542,15 @@ export function createGateway(options = {}) {
           if (req.method === 'POST' && url.pathname === '/gateway/inbound') {
             const body = await readJsonBody(req)
             const result = await gateway.handleInbound(body)
+            sendJson(res, 200, { ok: true, ...result })
+            return
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/observe') {
+            // Host-side projection of user messages that bypassed the gateway
+            // (backend GUI direct session writes). Never routes to the agent.
+            const body = await readJsonBody(req)
+            const result = await gateway.observeInbound(body)
             sendJson(res, 200, { ok: true, ...result })
             return
           }
