@@ -1,57 +1,103 @@
 # 工程职责地图
 
-这是一份现有结构说明，不是目录重组计划；不搬业务代码、不改包入口或安装渠道。
-产品定位见[产品基准](product-baseline.md)，文档角色见[文档导航](README.md)。本地图不证明任务闭环或目标架构已实现；桌面是呈现层，不能根据现有文件布局反推产品仅是宠物或聊天助手。
-工程约束见 `../AGENTS.md`，本机路径与部署参数见 `../AGENTS.local.md`；产品说明见 `../README.md`。
+仓库里每个目录放什么、改什么去哪里、哪些入口有副作用。只描述结构，不证明某个功能已闭环；
+产品定位见[产品基准](product-baseline.md)，文档分工见[文档导航](README.md)，工程约束见 `../AGENTS.md`，
+本机路径与部署参数见不提交的 `../AGENTS.local.md`。
 
-## 顶层结构（两个域）
+## 顶层
 
-| 位置 | 域 | 职责 |
+| 位置 | 是什么 | 产出 |
 |---|---|---|
-| `host/` | 宿主插件包 | 装进 dsh profile 的 npm 包：`index.mjs` 宿主入口、`agent.mjs` Agent 入口、`life.mjs` 生命周期、`plugins/` 子能力、`protocol/` 信封、`gateway/` 独立进程、`lib/` 宿主模块、`personas/` `workspace/` `skills/` `locale/` 出厂内容、`cordis.patch.yml` 装配清单 |
-| `app/` | Tauri 产品壳 | `src/` React 前端 + `src-tauri/` Rust 编排壳；构建出「鲸鱼娘.app」，不打进 npm 包 |
-| `desktop/` | 桌宠档案 | PyObjC 版已退役；`pet/rig/` 分层资产 + `pet/archive/` 代码与素材 |
-| `docs/` | 工程文档 | 本文件、产品基准、架构对照等 |
-| `tests/` `evals/` `scripts/` | 质量与运维 | 测试、评测、发布/部署/迁移脚本 |
+| `host/` | 宿主插件包 `whale-girl-bot`：装进 dsh `whale-day` profile 的 npm 包，含主助手的全部后端能力与独立 gateway 进程 | `npm pack ./host` → `dist/whale-girl-bot.tgz` |
+| `app/` | Tauri 产品壳：React 前端 + Rust 进程编排，内嵌插件包与 gateway | 「鲸鱼娘.app」（`app/src-tauri/target/release/bundle/macos/`） |
+| `pet/` | 桌宠素材唯一可信源、分层生成档案、桌宠协议与表现规格、退役的 PyObjC 版 | 素材经同步脚本进入 `app/public/pet-assets/` |
+| `docs/` | 产品、需求、设计、架构、运维五类文档 | — |
+| `tests/` | 单元、真宿主集成、真全栈 E2E、记忆金标四层测试 | — |
+| `evals/` | 主助手回放评测的用例与评分细则 | `evals/results/` 存评测结果 |
+| `scripts/` | 构建、安装、同步、评测、压测与数据迁移脚本 | 见下文「操作入口」 |
+| `verify.sh` | 退役 PyObjC 桌宠档案的检查 + 桌宠素材同步检查 | — |
+| `CHANGELOG.md` | 每个版本的用户可见变化 | — |
+| `docs.bak/` | 旧文档与设计稿的历史档案，只读，不再更新 | — |
+| `reference/` | 外部只读参考（gitignore），不是源码 | — |
+| `dist/` | 构建产物（gitignore） | — |
 
-## 入口与职责（host/ 内）
+## host/：宿主插件包
 
 | 位置 | 职责 | 边界 |
 |---|---|---|
-| `host/package.json` | 包入口、exports、分发白名单与 dsh 能力声明 | 是打包契约，不是部署状态表 |
-| `host/index.mjs` | Cordis 宿主入口，启动生命周期并在 Agent 作用域注册工具 | 同包也被 preset 引用，不把每次挂载都当一次新的生命周期 |
-| `host/life.mjs` | 生命周期、定时检查、工作区与记忆、对话及桌面接口 | 运行时数据写内容家，不写回源码模板；计时器保持单例 |
-| `host/cordis.patch.yml` | 组合宿主行与鲸鱼娘 preset，声明工具、人设及自引用 | preset 决定 Agent 看见什么；不在宿主全局泄漏人格 |
-| `host/lib/` | Web 客户端与宿主辅助模块 | 不是另一个应用家，不存 profile 或用户数据 |
-| `host/personas/` | 出厂角色、语言、动作、种子与 pack 选择素材 | 是可分发内容，不是用户的实时记忆 |
-| `host/workspace/` | 随包分发的工作区操作规则模板 | 仓库规则与这里的 Agent 运行规则不是同一层；真实工作区在内容家 |
-| `host/skills/` | 随产品提供的技能材料 | 不等于宿主插件实现 |
-| `host/locale/` | 包元数据的语言文案 | 与客户端 UI 行为分开 |
-| `host/gateway/` | 独立 gateway 进程 | 由宿主或 Tauri 编排拉起，不是 web 后台 |
-| `host/protocol/` | 信封、schema、channel 契约 | gateway/host/app 三方共享 |
-| `host/plugins/` | 宿主子能力包 | `plugins/*/index.mjs` 宿主入口，`plugins/*/agent.mjs` Agent 入口 |
+| `package.json` | 包入口、exports、`files` 分发白名单与 dsh 能力声明 | 是打包契约，不是部署状态表 |
+| `cordis.patch.yml` | 装配宿主行与鲸鱼娘 preset，声明工具、人设与自引用 | preset 决定 Agent 看见什么；不在宿主全局泄漏人格 |
+| `index.mjs` | Cordis 宿主入口：启动生命周期，在 Agent 作用域注册工具 | 同包也被 preset 引用，不把每次挂载都当一次新的生命周期 |
+| `life.mjs` | 进程级生命周期：`HEAD`、例行活动、心跳、出站、桌面接口的装配点 | 计时器与 store 保持单例；运行时数据写内容家，不写回源码 |
+| `plugins/` | 子能力，每个一目录：`index.mjs` 宿主入口，`agent.mjs` Agent 工具 | 插件之间不互相 import，经注入的服务协作 |
+| `lib/` | 宿主辅助模块：工作面 HTTP（`work-http`）、心跳、产物、调试总线、`dsh.client` web half（`client.js`） | `client.js` 是 dsh 网页后台的客户端，与 `app/` 是两个概念 |
+| `protocol/` | 纯协议：信封、卡片、确认、上下文注入、`whale://` 解析等 | 不 import Cordis 或宿主服务；gateway、宿主、App 三方共享 |
+| `gateway/` | 独立 gateway 进程：通道适配器（`adapters/`）、单出口路由、SSE、outbox、宿主桥接 | 由 Tauri 编排拉起；`vendor/` 是构建时 vendor 的飞书 SDK |
+| `personas/` | 出厂人设（`IDENTITY / WORLD / VALUES / SOUL`）与动作素材 | 可分发内容，不是用户的实时记忆 |
+| `workspace/` | 随包分发的工作区操作规则模板 | 真实工作区在内容家 |
+| `skills/` | 随产品提供的技能 | 安装后会被重装覆盖，不在安装目录里手改 |
+| `locale/` | 包元数据文案 | 与 App 界面文案分开 |
 
-## app/ 与桌面
+`plugins/` 各子能力：
 
-- `app/src/`：React 产品前端（IM 主态 + 工作模式）；`app/src-tauri/`：Rust 进程编排。
-- `app/lib/` 不存在——前端直接复用 `host/protocol/`（经 `src/lib/gateway.ts` 桥接）。
-- `pet/`：桌宠的一切——`assets/`（运行时素材唯一可信源，经 `scripts/sync-pet-assets.mjs`
-  单向同步进 `app/public/pet-assets/`）、`rig/`（分层生成物档案）、`archive/`（已退役的
-  PyObjC 版代码与素材）。产品桌宠前台是 `app/` 的 Tauri `pet` 窗口（WebGL 身体），
-  渲染数据在 `app/src/components/pet/rig-data.ts`，状态与 cue 到表现的映射在同目录
-  `performance.ts`。详见 pet/README.md。
-- `host/lib/client.js`：DSH 的 `dsh.client` web half（插件语境的「客户端」），与 `app/` 是两个不同的客户端概念，别混。
+| 插件 | 做什么 | 架构文档 |
+|---|---|---|
+| `head` | `HEAD` 指针、换窗交接、`no_reply()` 静默 | [HyperAgent 运行时](3-architecture/hyperagent-runtime.md) |
+| `goal` | 目标与归属定时任务（`goal_*`、`schedule_*`） | [目标与定时](3-architecture/goal-and-schedule.md) |
+| `worker` | 后台执行器（`worker_*`）与 `worker/completed` 回传 | [执行层](3-architecture/worker.md) |
+| `memory` | 用户记忆 CQRS：读接口与后台捕获、整理 | [个人记忆](3-architecture/memory.md) |
+| `routines` | `ctx.routines` 例行活动底座（记忆整理、心跳）与开关 | [HyperAgent 运行时](3-architecture/hyperagent-runtime.md) |
+| `history-read` | 只读历史查询 `history_read` | [工具规格](3-architecture/tools-spec.md) |
+| `persona-whale` | 人设注入 | [人设规格](3-architecture/persona.md) |
+
+## app/：Tauri 产品壳
+
+| 位置 | 职责 |
+|---|---|
+| `src-tauri/src/lib.rs` | 进程编排：找 dsh/node、建隔离 `DSH_HOME`、按版本与 SHA-256 装插件、拉起宿主与 gateway、托盘与窗口 |
+| `src-tauri/tauri.conf.json` | 窗口定义（main 960×700、pet 240×320）与打包资源 |
+| `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `pet-studio`、`showcase`），主窗口状态与 L1 视图 |
+| `src/lib/` | 数据访问（`gateway.ts`、`pet-gateway.ts`）、`whale://` 导航、本地路径打开规则、乐观更新、locale、主题 |
+| `src/components/ui/` | 无业务原语：按钮、开关、选择、面板、阅读浮层、提示条、toast |
+| `src/components/<域>/` | 业务组件，按 L1 视图与区域分：`chat` 对话、`goals` 目标、`library` 资源库、`settings` 设置、`agent` 右栏、`work` 执行器与确认、`skills` 技能预览、`setup` 启动引导、`nav` 导航、`pet` 桌宠渲染 |
+| `src/styles/` | 视觉令牌（`tokens.css`）与全局样式 |
+| `public/pet-assets/` | 桌宠运行时素材，**由 `pet/assets/` 同步生成，不手改** |
+| `scripts/check-ui-guardrails.mjs` | UI 静态守卫，`npm run build` 自动执行 |
+| `*.test.mjs` | SSR 渲染与纯逻辑测试 |
+
+各域文案在同目录的 `*-text.ts`；视觉、组件与验收约束见 [app/AGENTS.md](../app/AGENTS.md)。
+
+## pet/：桌宠
+
+现役素材在 `pet/assets/`，代码在 `app/src/components/pet/`；`pet/rig/`、`pet/archive/` 冻结，只供查来源。
+目录说明、素材流向与独立开发方式见 [pet/README.md](../pet/README.md)，宿主与桌宠的接口契约见 [pet/docs/protocol.md](../pet/docs/protocol.md)。
+
+## tests/
+
+| 位置 | 层级 |
+|---|---|
+| `tests/unit/` | 单元测试，文件按所测内容命名（如 `work-http`、`heartbeat`、`whale-uri`） |
+| `tests/integration/` | 真 dsh 宿主装载插件的集成测试 |
+| `tests/e2e/` | 启动真实 `.app` 的全栈 E2E（数据全在临时目录） |
+| `tests/eval/` | 记忆整理金标测试 |
+
+分层边界与反模式见[测试体系规范](4-operations/testing.md)。
 
 ## 操作入口与副作用
 
-| 入口 | 做什么 | 执行前的限制 |
+| 入口 | 做什么 | 副作用 |
 |---|---|---|
-| `verify.sh` | 语法、渲染、真窗口交互、动作与内容校验 | 默认读取真实内容家；窗口子项隔离不等于整套隔离，需逐项核对数据入口 |
-| `scripts/release.sh` | 默认先验证，然后改版本并打包到 `dist/` | 不是只读检查；迁移阶段禁止直接执行 |
-| `scripts/deploy.sh` | 将包安装进应用 profile，并重启宿主、探测接口 | 会读连接凭据并触及真实服务；迁移阶段禁止直接执行 |
-| `scripts/build-app.sh` | 打「鲸鱼娘.app」：release.sh 产包 → 嵌进 Tauri resources → vite build + tauri build | 产物在 `app/src-tauri/target/release/bundle/`；不签名时分发要过 Gatekeeper |
-| `scripts/move-home.mjs` | 迁移内容家、会话及工作区路径关联 | 属于数据迁移，不由代码检出搬迁隐式触发 |
-| `scripts/bind-im.mjs` | 修改渠道的工作区、preset 与会话绑定 | 会写应用状态，不作为普通文档或代码验证步骤 |
+| `npm test` | 单元 + 集成测试（先跑 `scripts/dev-link.mjs`） | 只写临时目录 |
+| `scripts/build-app.sh` | 素材同步检查 → 全量隔离测试 → 打插件包 → vendor 飞书 SDK → Tauri 打包 → SHA-256 核验；`--version` / `--bump` 同步四处版本号 | 写 `dist/` 与 `app/src-tauri/target/`；带版本参数时改版本文件 |
+| `scripts/install-app.sh` | 把构建好的 `.app` 原子替换到 `/Applications` | 改系统应用目录；需明确授权 |
+| `scripts/sync-pet-assets.mjs` | `pet/assets/` → `app/public/pet-assets/` 单向同步；`--check` 只校验 | 写 `app/public/pet-assets/` |
+| `scripts/vendor-lark-sdk.mjs` | 把飞书 SDK 及依赖拷进 `host/gateway/vendor/` | 写 vendor 目录 |
+| `scripts/dev-link.mjs` | 把 `node_modules/whale-girl-bot` 链到 `host/` | 幂等 |
+| `scripts/eval*.mjs` | 主助手回放评测与结果导入、导出、重评分 | 起隔离实例、调用真实模型，见[评测手册](4-operations/evals.md) |
+| `scripts/soak*.mjs` | Real DSH 长程压测 | 见[压测手册](4-operations/soak.md) |
+| `scripts/persona-gate.mjs`、`skill-gate.mjs` | 人工抽查她改过的人设或技能 | 只读 |
+| `scripts/move-home.mjs` | 迁移内容家、会话与工作区路径 | 数据迁移，需明确授权 |
+| `scripts/bind-im.mjs` | 把已配好的 IM 机器人绑到她的工作区与 preset | 写应用状态，需明确授权 |
+| `scripts/release.sh`、`scripts/deploy.sh` | `.app` 之前的旧链路：跑 `verify.sh`、升版本打 tgz，再装进 `~/.whale-girl` 并重启宿主 | 触及真实服务；`.app` 发布改用 `build-app.sh` + `install-app.sh` |
 
-迁移阶段只允许经授权的隔离数据测试，不启动真实服务；
-本次仅整理文档，不运行以上入口、不执行 SDK link 配方、不修改版本或数据。
+发布流程以[版本协定与发布流程](4-operations/release.md)为准。
