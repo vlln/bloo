@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { changeMemoryEntry, fetchMemoryEntries, type MemoryEntry, type MemoryVersion } from '@/lib/gateway'
+import { humanizeError } from '@/lib/humanize-error'
 import { Button } from '@/components/ui/button'
 
 const SOURCE = { user: '用户', agent: '助手', legacy: '旧版导入', user_said: '用户', agent_inferred: '助手推断', web: '网页', worker: 'Worker' }
@@ -42,7 +43,9 @@ export function MemoryEntries({ refresh, locate }: {
     fetchMemoryEntries(abort.signal).then(({ entries }) => {
       if (!abort.signal.aborted) setEntries(entries)
     }).catch((error) => {
-      if (!abort.signal.aborted) setError(error.message)
+      if (abort.signal.aborted) return
+      console.debug('memory entries fetch failed', error)
+      setError(humanizeError(error))
     }).finally(() => {
       if (!abort.signal.aborted) setLoading(false)
     })
@@ -60,7 +63,8 @@ export function MemoryEntries({ refresh, locate }: {
       setEdit(null)
       setRevoke(null)
     } catch (error) {
-      setError(error instanceof Error ? error.message : '未能保存')
+      console.debug('memory entry save failed', error)
+      setError(humanizeError(error))
       setEdit(null)
       setRevoke(null)
     } finally {

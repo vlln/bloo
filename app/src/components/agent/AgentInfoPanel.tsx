@@ -17,6 +17,8 @@ import { SectionPanel } from '@/components/ui/section-panel'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { humanizeError } from '@/lib/humanize-error'
+import { agentLocale, agentMessages } from './agent-text'
 
 export interface RecentArtifactItem {
   id: string
@@ -88,6 +90,7 @@ export function AgentInfoPanel({
   routines = [],
   onOpenLibrary,
 }: AgentInfoPanelProps) {
+  const words = agentMessages[agentLocale()]
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
   const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
   const [, setMemLoading] = React.useState(false)
@@ -111,7 +114,9 @@ export function AgentInfoPanel({
           setMemError(null)
         }
       }).catch((err) => {
-        if (!controller.signal.aborted) setMemError(err instanceof Error ? err.message : '记忆暂不可用')
+        if (controller.signal.aborted) return
+        console.debug('memory snapshot fetch failed', err)
+        setMemError(humanizeError(err))
       }),
       fetchPersonaFiles(controller.signal).then((snap) => {
         if (!controller.signal.aborted) setPersona(snap)
@@ -164,8 +169,9 @@ export function AgentInfoPanel({
         ? { ...cur, original: text, draft: text, loading: false, error: null }
         : cur))
     } catch (err) {
+      console.debug('persona files fetch failed', err)
       setEditor((cur) => (cur && cur.mode === 'persona'
-        ? { ...cur, loading: false, error: err instanceof Error ? err.message : '读取人设失败' }
+        ? { ...cur, loading: false, error: humanizeError(err) }
         : cur))
     }
   }
@@ -200,8 +206,9 @@ export function AgentInfoPanel({
       setReloadTick((t) => t + 1)
       onToast?.('已保存人设')
     } catch (err) {
+      console.debug('persona file save failed', err)
       setEditor((cur) => (cur
-        ? { ...cur, saving: false, error: err instanceof Error ? err.message : '保存失败' }
+        ? { ...cur, saving: false, error: humanizeError(err) }
         : cur))
     }
   }, [editor, onToast])
@@ -302,7 +309,7 @@ export function AgentInfoPanel({
           {memError && (
             <StatusBanner
               message={memError}
-              action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>重试</Button>}
+              action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>{words.retry}</Button>}
             />
           )}
 
@@ -372,9 +379,7 @@ export function AgentInfoPanel({
                   <MarkdownText text={hotPreview} />
                 </div>
               ) : (
-                <p className="text-[12px] text-[var(--text-muted)]">
-                  对话中的重要偏好与资料会沉淀在这里
-                </p>
+                <p className="text-[12px] text-[var(--text-muted)]">{words.memoryEmpty}</p>
               )}
               <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                 <span className="inline-flex items-center gap-1 min-w-0">

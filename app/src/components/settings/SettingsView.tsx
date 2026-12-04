@@ -83,7 +83,7 @@ export function SettingsView({
   return (
     <div className="flex-1 min-w-0 h-full flex gap-2.5">
       {/* 左 Z1 抬升面板 204px：三大系统设置分类 */}
-      <aside className="elevated-panel-side w-[204px] shrink-0 h-full flex flex-col overflow-hidden">
+      <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
         <header
           data-tauri-drag-region="deep"
           className="h-12 shrink-0 px-4 flex items-center select-none"

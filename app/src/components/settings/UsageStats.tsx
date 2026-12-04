@@ -22,7 +22,7 @@ export function UsageStats({ tasks }: { tasks: TaskSummary[] }) {
       </dl>
       <div className="px-4 py-3 space-y-2">
         <h3 className="font-medium text-[var(--text-primary)]">DSH 已报告的用量</h3>
-        {!stats.tokens.length ? <p className="text-[var(--text-secondary)]">暂无 token 数据</p> : (
+        {!stats.tokens.length ? <></> : (
           <>
             {stats.partial && <p className="text-[var(--text-secondary)]">只有部分用量记录（{stats.accountedRuns}/{stats.runs} 个工单有记录）。</p>}
             <dl className="grid grid-cols-2 gap-3">

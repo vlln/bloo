@@ -27,6 +27,10 @@ import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
+import { humanizeError, isRetryableError } from '@/lib/humanize-error'
+import { goalsLocale, goalsMessages } from './goals-text'
+
+const MAX_AUTO_RETRIES = 5
 
 interface GoalsViewProps {
   connected: boolean
@@ -133,15 +137,17 @@ export function GoalsView({
   refreshTick = 0,
   onToast,
 }: GoalsViewProps) {
+  const words = goalsMessages[goalsLocale()]
   const [goals, setGoals] = React.useState<GoalItem[]>([])
   const [schedules, setSchedules] = React.useState<GlobalScheduleItem[]>([])
   const [selection, setSelection] = React.useState<GoalSelection>(
     selectedGoalId ? { kind: 'goal', id: selectedGoalId } : null,
   )
-  const [loading, setLoading] = React.useState(false)
+  const [loaded, setLoaded] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
-  const hasLoadedRef = React.useRef(false)
+  const retryCountRef = React.useRef(0)
+  const retryableRef = React.useRef(false)
   const [collapsedParents, setCollapsedParents] = React.useState<Record<string, boolean>>({})
   const [showEarlier, setShowEarlier] = React.useState(false)
   const [detail, setDetail] = React.useState<GoalDetail | null>(null)
@@ -160,24 +166,27 @@ export function GoalsView({
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    if (!hasLoadedRef.current) setLoading(true)
+    // Both fetches settle before any state is written, so the view never renders
+    // a half-loaded mix (schedules in, goals still empty) that would flip the selection.
     void Promise.all([
-      fetchGoals('all', controller.signal).then((res) => {
-        if (!controller.signal.aborted) {
-          setGoals(res.goals ?? [])
-          setError(null)
-          hasLoadedRef.current = true
-        }
-      }).catch((err) => {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '无法读取目标列表')
+      fetchGoals('all', controller.signal),
+      fetchGlobalSchedules(controller.signal).catch((schedulesErr) => {
+        // Schedules list is best-effort: a goals success still renders, just without it.
+        console.debug('schedules fetch failed', schedulesErr)
+        return { ok: false, schedules: [] as GlobalScheduleItem[] }
       }),
-      fetchGlobalSchedules(controller.signal).then((res) => {
-        if (!controller.signal.aborted) setSchedules(res.schedules ?? [])
-      }).catch(() => {
-        // Schedules list is best-effort.
-      }),
-    ]).finally(() => {
-      if (!controller.signal.aborted) setLoading(false)
+    ]).then(([goalsRes, schedulesRes]) => {
+      if (controller.signal.aborted) return
+      setGoals(goalsRes.goals ?? [])
+      setSchedules(schedulesRes.schedules ?? [])
+      setError(null)
+      setLoaded(true)
+    }).catch((err) => {
+      if (controller.signal.aborted) return
+      console.debug('goals fetch failed', err)
+      retryableRef.current = isRetryableError(err)
+      setError(humanizeError(err))
+      setLoaded(true)
     })
     return () => controller.abort()
   }, [connected, reloadTick, refreshTick])
@@ -198,7 +207,10 @@ export function GoalsView({
   const viewingSchedules = effectiveSelection?.kind === 'schedules'
   const activeGoalId = effectiveSelection?.kind === 'goal' ? effectiveSelection.id : null
 
+  // Selection fallback only applies once real data is in; before that the view
+  // never overrides the user's (or parent's) selection with a load-phase artifact.
   React.useEffect(() => {
+    if (!loaded || error) return
     if (effectiveSelection !== selection) {
       setSelection(effectiveSelection)
     }
@@ -206,7 +218,25 @@ export function GoalsView({
     if (nextGoalId !== selectedGoalId) {
       onSelectGoal(nextGoalId)
     }
-  }, [effectiveSelection, selection, selectedGoalId, onSelectGoal])
+  }, [loaded, error, effectiveSelection, selection, selectedGoalId, onSelectGoal])
+
+  // Automatic retry with exponential backoff while the backend is still warming
+  // up; manual retry resets the counter. Gives up after MAX_AUTO_RETRIES.
+  React.useEffect(() => {
+    if (!error) {
+      retryCountRef.current = 0
+      retryableRef.current = false
+      return
+    }
+    if (!retryableRef.current) return
+    if (retryCountRef.current >= MAX_AUTO_RETRIES) return
+    const delay = Math.min(1000 * 2 ** retryCountRef.current, 8000)
+    const timer = window.setTimeout(() => {
+      retryCountRef.current += 1
+      setReloadTick((t) => t + 1)
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [error])
 
   React.useEffect(() => {
     if (!connected || !activeGoalId) {
@@ -243,7 +273,8 @@ export function GoalsView({
       setReloadTick((t) => t + 1)
       onToast?.(nextStatus === 'done' ? '已标为完成' : '已重新打开')
     } catch (err) {
-      onToast?.(err instanceof Error ? err.message : '状态更新失败')
+      console.debug('updateGoalStatus failed', err)
+      onToast?.(humanizeError(err) || words.toastStatusFailed)
     } finally {
       setTogglingStatus(false)
     }
@@ -263,11 +294,12 @@ export function GoalsView({
       : prev))
     try {
       await actOnSchedule({ id: scheduleId, action: 'toggle', active: nextActive })
-      onToast?.(nextActive ? '已恢复定时任务' : '已暂停定时任务')
+      onToast?.(nextActive ? words.toastScheduleResumed : words.toastSchedulePaused)
     } catch (err) {
+      console.debug('toggle schedule failed', err)
       setSchedules(prevSchedules)
       setDetail(prevDetail)
-      onToast?.(err instanceof Error ? err.message : '定时状态更新失败')
+      onToast?.(humanizeError(err) || words.toastScheduleToggleFailed)
     } finally {
       setBusyScheduleIds((prev) => {
         const next = { ...prev }
@@ -290,11 +322,12 @@ export function GoalsView({
     try {
       await actOnSchedule({ id: scheduleId, action: 'delete' })
       setReloadTick((t) => t + 1)
-      onToast?.('已删除定时任务')
+      onToast?.(words.toastScheduleDeleted)
     } catch (err) {
+      console.debug('delete schedule failed', err)
       setSchedules(prevSchedules)
       setDetail(prevDetail)
-      onToast?.(err instanceof Error ? err.message : '删除定时任务失败')
+      onToast?.(humanizeError(err) || words.toastScheduleDeleteFailed)
     } finally {
       setBusyScheduleIds((prev) => {
         const next = { ...prev }
@@ -385,7 +418,7 @@ export function GoalsView({
 
   return (
     <div className="flex-1 min-w-0 h-full flex gap-2.5">
-      {goals.length === 0 && schedules.length === 0 && !loading ? (
+      {!loaded || error || (goals.length === 0 && schedules.length === 0) ? (
         <div className="elevated-panel flex-1 flex flex-col overflow-hidden">
           <header
             data-tauri-drag-region="deep"
@@ -397,7 +430,7 @@ export function GoalsView({
             <div className="px-5 pt-2">
               <StatusBanner
                 message={error}
-                action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>重试</Button>}
+                action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>}
               />
             </div>
           )}
@@ -405,16 +438,17 @@ export function GoalsView({
             <span className="h-10 w-10 rounded-[12px] glass-surface flex items-center justify-center text-[var(--accent-primary)] mb-3">
               <Target className="h-5 w-5" />
             </span>
-            <div className="text-[14px] font-medium text-[var(--text-primary)]">暂无目标</div>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)] max-w-[340px] text-balance leading-relaxed">
-              在对话中交办长期事项，目标与定时会自动汇集到这里
-            </p>
+            {!loaded ? (
+              <div role="status" className="text-[13px] text-[var(--text-secondary)]">{words.loading}</div>
+            ) : error ? null : (
+              <div className="text-[14px] font-medium text-[var(--text-primary)]">{words.emptyTitle}</div>
+            )}
           </div>
         </div>
       ) : (
         <>
           {/* 左 Z1 抬升面板 248px：定时日程 + 例行 + 进行中目标 + 按日归档 */}
-          <aside className="elevated-panel-side w-[248px] shrink-0 h-full flex flex-col overflow-hidden">
+          <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
             <header
               data-tauri-drag-region="deep"
               className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
@@ -534,7 +568,7 @@ export function GoalsView({
               <div className="px-6 pt-1 pb-2">
                 <StatusBanner
                   message={error}
-                  action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>重试</Button>}
+                  action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>}
                 />
               </div>
             )}
@@ -548,11 +582,7 @@ export function GoalsView({
                     {schedules.length} 项活跃
                   </span>
                 </div>
-                {schedules.length === 0 ? (
-                  <div className="glass-surface rounded-[14px] p-6 text-center text-[12px] text-[var(--text-muted)]">
-                    暂无定时任务
-                  </div>
-                ) : (
+                {schedules.length === 0 ? null : (
                   <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
                     {schedules.map((sch) => {
                       const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
@@ -634,7 +664,7 @@ export function GoalsView({
               <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在加载详情…</div>
             ) : !detail ? (
               <div className="py-16 text-center text-[12px] text-[var(--text-muted)]">
-                选择左侧目标查看详情
+                {words.selectHint}
               </div>
             ) : (
               <div className="mx-auto max-w-[720px] space-y-5">
@@ -852,11 +882,7 @@ export function GoalsView({
                         </div>
                       </div>
                     ))
-                  ) : (
-                    <div className="px-4 py-3 text-[12px] text-[var(--text-muted)]">
-                      暂无时间线记录
-                    </div>
-                  )}
+                  ) : null}
                 </SectionPanel>
               </div>
             )}

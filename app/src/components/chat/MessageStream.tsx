@@ -195,6 +195,8 @@ interface MessageStreamProps {
   firstUnreadId?: string | null
   unreadCount?: number
   onClearUnread?: () => void
+  /** Fired when the user actually views the unread region (at bottom, divider visible). */
+  onUnreadSeen?: () => void
   onRetrySend?: (msg: ChatMessage) => void
   onRetryConnect: () => void
   onCardAction: (msg: ChatMessage, actionId: string, label: string, comment?: string) => void
@@ -224,6 +226,7 @@ export function MessageStream({
   firstUnreadId = null,
   unreadCount = 0,
   onClearUnread,
+  onUnreadSeen,
   onRetrySend,
   onRetryConnect,
   onCardAction,
@@ -379,12 +382,13 @@ export function MessageStream({
     }
   }
 
-  // Auto-fade the unread divider after staying at bottom for 1.5s.
+  // The divider does not fade on a timer: report once the user has actually
+  // viewed the unread region (scrolled to bottom with the divider rendered);
+  // the parent clears it only after the user leaves the surface again.
   React.useEffect(() => {
-    if (!firstUnreadId || !atBottom || !onClearUnread) return
-    const timer = window.setTimeout(() => onClearUnread(), 1500)
-    return () => window.clearTimeout(timer)
-  }, [firstUnreadId, atBottom, onClearUnread])
+    if (!firstUnreadId || !atBottom || !onUnreadSeen) return
+    onUnreadSeen()
+  }, [firstUnreadId, atBottom, onUnreadSeen])
 
   const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => {
     const visible = hoveredMsgId === msg.id
@@ -939,9 +943,7 @@ function LocalPanelCard({ panel, note }: { panel: LocalPanel; note: string }) {
         <h3 className="text-[12px] font-semibold text-[var(--text-primary)]">{panel.title}</h3>
         <span className="text-[10.5px] text-[var(--text-muted)]">{note}</span>
       </div>
-      {panel.rows.length === 0 ? (
-        <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">{panel.empty}</p>
-      ) : (
+      {panel.rows.length === 0 ? null : (
         <dl className="mt-1.5 space-y-1">
           {panel.rows.map((row, i) => (
             <div key={i} className="flex items-baseline justify-between gap-3 text-[12px]">

@@ -15,6 +15,9 @@ import { Button } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { libraryLocale, libraryMessages } from './library-text'
+import { humanizeError, isRetryableError } from '@/lib/humanize-error'
+
+const MAX_AUTO_RETRIES = 5
 
 export type LibrarySelection = { kind: 'memory'; path: string } | { kind: 'artifact'; id: string }
 
@@ -93,6 +96,8 @@ export function LibraryView({
   const [loaded, setLoaded] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
+  const retryCountRef = React.useRef(0)
+  const retryableRef = React.useRef(false)
   const [showEarlierNotes, setShowEarlierNotes] = React.useState(false)
   const [doc, setDoc] = React.useState<MemoryDoc | null>(null)
   const [pending, setPending] = React.useState<LibrarySelection | null>(null)
@@ -110,10 +115,32 @@ export function LibraryView({
         setLoaded(true)
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : words.unavailable)
+        if (controller.signal.aborted) return
+        console.debug('library fetch failed', err)
+        retryableRef.current = isRetryableError(err)
+        setError(humanizeError(err))
+        setLoaded(true)
       })
     return () => controller.abort()
   }, [connected, refreshTick, reloadTick, words.unavailable])
+
+  // Automatic retry with exponential backoff while the backend is still warming
+  // up; manual retry resets the counter. Gives up after MAX_AUTO_RETRIES.
+  React.useEffect(() => {
+    if (!error) {
+      retryCountRef.current = 0
+      retryableRef.current = false
+      return
+    }
+    if (!retryableRef.current) return
+    if (retryCountRef.current >= MAX_AUTO_RETRIES) return
+    const delay = Math.min(1000 * 2 ** retryCountRef.current, 8000)
+    const timer = window.setTimeout(() => {
+      retryCountRef.current += 1
+      setReloadTick((t) => t + 1)
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [error])
 
   React.useEffect(() => {
     if (!loaded) return
@@ -130,7 +157,8 @@ export function LibraryView({
       const res = await fetchMemoryCqrsFile(path)
       setDoc((cur) => (cur?.path === path ? { ...cur, original: res.content, draft: res.content, hash: res.hash, loading: false } : cur))
     } catch (err) {
-      setDoc((cur) => (cur?.path === path ? { ...cur, loading: false, error: err instanceof Error ? err.message : words.unavailable } : cur))
+      console.debug('memory file fetch failed', err)
+      setDoc((cur) => (cur?.path === path ? { ...cur, loading: false, error: humanizeError(err) } : cur))
     }
   }, [words.unavailable])
 
@@ -200,7 +228,8 @@ export function LibraryView({
         await loadDoc(path)
         return
       }
-      setDoc((cur) => (cur ? { ...cur, saving: false, error: err instanceof Error ? err.message : words.saveFailed } : cur))
+      console.debug('memory file save failed', err)
+      setDoc((cur) => (cur ? { ...cur, saving: false, error: humanizeError(err) } : cur))
     }
   }, [doc, loadDoc, onToast, words.conflict, words.saveFailed, words.saved])
 
@@ -260,7 +289,7 @@ export function LibraryView({
 
   return (
     <div className="flex-1 min-w-0 h-full flex gap-2.5">
-      <aside className="elevated-panel-side w-[248px] shrink-0 h-full flex flex-col overflow-hidden">
+      <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
         <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-4 flex items-center select-none">
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.title}</h1>
         </header>
@@ -343,7 +372,7 @@ export function LibraryView({
 
         {error && (
           <div className="px-6 pt-1 pb-2">
-            <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>{words.retry}</Button>} />
+            <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>} />
           </div>
         )}
 
@@ -380,9 +409,7 @@ export function LibraryView({
                   <MarkdownText text={doc.original} />
                 </div>
               ) : (
-                <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">
-                  {doc.path === 'MEMORY.md' ? words.hotEmpty : words.empty}
-                </div>
+                <div className="py-12" />
               )
             ) : selectedArtifact ? (
               <div className="space-y-4">

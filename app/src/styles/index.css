@@ -87,6 +87,7 @@
 }
 
 .elevated-panel-side {
+  width: var(--l2-sidebar-width, 240px);
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);

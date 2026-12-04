@@ -115,6 +115,9 @@ export function App() {
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [firstUnreadId, setFirstUnreadId] = React.useState<string | null>(null)
   const [unreadCount, setUnreadCount] = React.useState(0)
+  // True once the user has actually viewed the unread region (chat view, focused,
+  // scrolled to it). The divider survives until they leave again afterwards.
+  const unreadSeenRef = React.useRef(false)
   const [toasts, setToasts] = React.useState<ToastItem[]>([])
   const [reconnectTick, setReconnectTick] = React.useState(0)
   const [statusRefreshTick, setStatusRefreshTick] = React.useState(0)
@@ -179,9 +182,36 @@ export function App() {
   }, [])
 
   const clearUnread = React.useCallback(() => {
+    unreadSeenRef.current = false
     setFirstUnreadId(null)
     setUnreadCount(0)
   }, [])
+
+  const markUnreadSeen = React.useCallback(() => {
+    unreadSeenRef.current = true
+  }, [])
+
+  // Once the user has read up to the divider, clear it when they leave the
+  // chat surface again (switch view or the window loses focus/visibility).
+  React.useEffect(() => {
+    if (!firstUnreadId) return
+    const clearIfSeenAndAway = () => {
+      if (!unreadSeenRef.current) return
+      if (primaryViewRef.current !== 'chat' || document.hidden || !document.hasFocus()) {
+        clearUnread()
+      }
+    }
+    const onVis = () => clearIfSeenAndAway()
+    const onBlur = () => clearIfSeenAndAway()
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('blur', onBlur)
+    const timer = window.setInterval(clearIfSeenAndAway, 1000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('blur', onBlur)
+      window.clearInterval(timer)
+    }
+  }, [firstUnreadId, clearUnread])
 
   // Gateway History + SSE Stream
   React.useEffect(() => {
@@ -937,6 +967,7 @@ export function App() {
               firstUnreadId={firstUnreadId}
               unreadCount={unreadCount}
               onClearUnread={clearUnread}
+              onUnreadSeen={markUnreadSeen}
               onRetrySend={handleRetrySend}
               onRetryConnect={() => setReconnectTick((t) => t + 1)}
               onCardAction={handleCardAction}

@@ -69,6 +69,7 @@ export function PetSurfaceApp() {
 
   const cueTimerRef = useRef<number | null>(null)
   const whisperTimerRef = useRef<number | null>(null)
+  const regTimerRef = useRef<number | null>(null)
   const tapTimesRef = useRef<number[]>([])
   const dragOriginRef = useRef<{ x: number; y: number; started: boolean } | null>(null)
   const petStrokeRef = useRef<{ startAt: number; distance: number; lastCooldownAt: number }>({
@@ -263,19 +264,42 @@ export function PetSurfaceApp() {
         // Offline tolerance: Gateway SSE will reconnect when available.
       }
 
-      // 先注册 body surface 再开流：/gateway/stream?channelId=desktop:pet
-      // 对未知 desktop 表面直接 400。
-      try {
-        await registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES)
-      } catch {
-        // 注册失败也只是缺身体能力上报，不挡事件流。
+      // body surface 注册：失败不能静默吞——注册只上报身体能力，不上报则
+      // 服务端只有隐式注册的空壳能力记录。指数退避重试，成功后停止。
+      let regAttempt = 0
+      const scheduleRegister = (delayMs: number) => {
+        if (disposed) return
+        if (regTimerRef.current) window.clearTimeout(regTimerRef.current)
+        regTimerRef.current = window.setTimeout(runRegister, delayMs)
       }
+      const runRegister = async () => {
+        if (disposed) return
+        try {
+          await registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES)
+          regAttempt = 0
+        } catch (err) {
+          regAttempt += 1
+          console.warn('[pet] body surface register failed, retrying', { attempt: regAttempt, error: err })
+          scheduleRegister(Math.min(30_000, 1000 * 2 ** Math.min(regAttempt, 5)))
+        }
+      }
+      void runRegister()
       if (disposed) return
 
       stopStream = connectGatewayStream({
         // desktop:pet 身份计数在线状态；缺省 'web' 会让桌宠显示离线。
         channelId: 'desktop:pet',
+        onError: () => {
+          // 事件流断开后重连成功时服务端 bodySurfaces 可能已被重启清空；
+          // 借 onReady 重新上报能力。这里 onError 触发时先排一次注册尝试，
+          // 失败会自行退避重试。
+          console.warn('[pet] gateway stream error, re-registering body surface')
+          void runRegister()
+        },
         onReady: (data) => {
+          // 每次（重）连成功后补一次能力上报：隐式注册只有空壳能力，
+          // 不覆盖则 supportedCues 等恒为空，cue 解析退化为无动作。
+          void runRegister()
           if (data.presence) setPresence(data.presence)
         },
         onPresence: (next) => {
@@ -318,6 +342,7 @@ export function PetSurfaceApp() {
       unlistenDrop?.()
       if (cueTimerRef.current) window.clearTimeout(cueTimerRef.current)
       if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current)
+      if (regTimerRef.current) window.clearTimeout(regTimerRef.current)
     }
   }, [showWhisper, triggerCue])
 

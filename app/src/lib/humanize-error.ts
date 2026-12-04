@@ -1,0 +1,91 @@
+import { detectLocale, type UiLocale } from './locale'
+
+/**
+ * Translate raw errors (network failures, HTTP statuses, structured backend
+ * codes) into short user-facing sentences. Never surfaces the raw English
+ * message: anything unrecognized falls back to a generic sentence, and the
+ * original error stays available for `console.debug` at the call site.
+ */
+
+const copy: Record<UiLocale, {
+  starting: string
+  unreachable: string
+  notFound: string
+  offline: string
+  generic: string
+}> = {
+  zh: {
+    starting: '后台正在准备，稍候自动恢复',
+    unreachable: '后台服务暂时连不上',
+    notFound: '没有这个内容',
+    offline: '连接不上后台服务',
+    generic: '出了点问题，稍候再试',
+  },
+  en: {
+    starting: 'Getting ready — will recover shortly',
+    unreachable: 'The service is temporarily unreachable',
+    notFound: 'This content does not exist',
+    offline: 'Cannot reach the service',
+    generic: 'Something went wrong, please try again later',
+  },
+}
+
+interface ErrorLike {
+  status?: number
+  statusCode?: number
+  code?: string
+  message?: string
+}
+
+function asErrorLike(err: unknown): ErrorLike {
+  if (err && typeof err === 'object') return err as ErrorLike
+  return { message: typeof err === 'string' ? err : '' }
+}
+
+function statusOf(err: ErrorLike): number | null {
+  const s = err.status ?? err.statusCode
+  return typeof s === 'number' && Number.isFinite(s) ? s : null
+}
+
+function messageOf(err: ErrorLike): string {
+  return String(err.message ?? '').toLowerCase()
+}
+
+/** Backend is still warming up (503 / host_starting / unavailable / starting). */
+function isStartingError(err: ErrorLike): boolean {
+  if (statusOf(err) === 503) return true
+  if (err.code === 'host_starting') return true
+  const msg = messageOf(err)
+  return msg.includes('unavailable') || msg.includes('starting')
+}
+
+/** Backend process is down or refusing connections (502 / host_unreachable / ECONNREFUSED). */
+function isUnreachableError(err: ErrorLike): boolean {
+  if (statusOf(err) === 502) return true
+  if (err.code === 'host_unreachable') return true
+  const msg = messageOf(err)
+  return msg.includes('unreachable') || msg.includes('econnrefused')
+}
+
+function isNetworkFailure(err: unknown): boolean {
+  // fetch() rejects with a bare TypeError when the connection itself fails.
+  return err instanceof TypeError && !(err instanceof RangeError)
+}
+
+/** True when the failure is transient — warming up or unreachable — and worth an automatic retry. */
+export function isRetryableError(err: unknown): boolean {
+  if (isNetworkFailure(err)) return true
+  const e = asErrorLike(err)
+  return isStartingError(e) || isUnreachableError(e)
+}
+
+/** User-facing sentence for any thrown error; never the raw English message. */
+export function humanizeError(err: unknown, locale: UiLocale = detectLocale()): string {
+  const words = copy[locale] ?? copy.zh
+  const e = asErrorLike(err)
+  if (isNetworkFailure(err)) return words.offline
+  if (isStartingError(e)) return words.starting
+  if (isUnreachableError(e)) return words.unreachable
+  if (statusOf(e) === 404) return words.notFound
+  return words.generic
+}

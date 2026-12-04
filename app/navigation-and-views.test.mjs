@@ -99,8 +99,10 @@ test('GoalsView renders clean empty state when no goals exist', () => {
     onSelectGoal: () => {},
     onOpenPath: () => {},
   }))
-  assert.match(html, /暂无目标/)
-  assert.match(html, /目标与定时会自动汇集到这里/)
+  // 首帧永远是加载态：数据未返回前不得渲染空态标题或引导文案，只能有「正在读取…」。
+  assert.doesNotMatch(html, /暂无目标|No goals yet/)
+  assert.doesNotMatch(html, /目标与定时会自动汇集到这里/)
+  assert.match(html, /正在读取…|Loading…/)
 })
 
 test('SettingsView renders 3 plain-language categories without 0.x legacy clutter', () => {
