@@ -37,7 +37,7 @@
 1. `mkdir <root>`、`<root>/home`
 2. `find_dsh`：`WHALE_DSH_BIN` → PATH → `~/.local/bin/dsh`，候选要 `dsh --version` 真跑通
    （GUI PATH 没有 node，探活和所有子进程走 `augmented_path()` 增补）
-3. `ensure_plugin`：资源目录 `plugins/whale-girl-bot.tgz` → 比对安装版本 →
+3. `ensure_plugin`：资源目录 `plugins/whale-girl-bot.tgz` → 比对安装版本，版本相同时再比对 tgz 的 SHA-256 与 profile 内标记 `.whale-girl-bot.tgz.sha256`（同版本号的开发构建内容变了也会重装）→
    `dsh plugin remove/add`（profile 首次先 `--from-default-profile web --dump-config` 建）→
    `ensure_profile_bundle` 幂等写回 `dsh.profile.bundles`
 4. `spawn_host`：`node <dsh> --profile whale-day --no-open --port 0`，

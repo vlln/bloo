@@ -31,7 +31,7 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 | `whale://schedule[/<scheduleId>]` | 定时日程 / 所属目标下该定时 | `schedule_view(id)` |
 | `whale://worker/<workerId>` | 运行中打开后台活动面板；已结束打开结果摘要 | `worker_list` 中按 id 查看 |
 | `whale://library[/<source>[/<path>]]` | 资源库 / 来源分区 / 条目阅读视图 | 不经 `whale://`；`@` 时写本地路径，见 §5 |
-| `whale://skill/<name>` | 设置 → 能力与安全 → 技能 | 技能目录中按名读取 |
+| `whale://skill/<name>` | 设置 → 能力与安全 → 技能 | 不经 `whale://`；`@` 时写 `SKILL.md` 绝对路径，见 §5 |
 | `whale://settings[/<category>[/<item>]]` | 设置对应分类与项（`category` ∈ `appearance` / `channels` / `capabilities`；`settings/model` 打开模型与授权） | — |
 
 - **资源库来源**（`<source>`）：`memory`（`<path>` 为记忆库根下的相对路径，如 `notes/2026-12-03.md`）、`artifacts`（`<path>` 为 `artifact_id`）；外部笔记库以 `vault:<name>` 作为来源接入，不新增类型。
@@ -47,7 +47,9 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 
 - **主助手回复与卡片**：Markdown 链接 `[标题](whale://…)` 与卡片 `open` 按钮的 `target` 均可使用；App 将其渲染为应用内跳转。
 - **用户 `@` 引用**：发送时内联序列化为 `@[标题](<句柄>)`，不额外注入对象快照。**链接目标写模型能直接使用的句柄**：
-  - 工具域对象（目标、定时、执行器、技能、对话锚点）写 `whale://` 地址，主助手按 §3 的模型侧解析查看；
-  - 文件类条目（记忆文件、产物、外部笔记库文件）写本地绝对路径，主助手直接用文件工具读取。
+  - 工具域对象（目标、定时、执行器、对话锚点）写 `whale://` 地址，主助手按 §3 的模型侧解析查看；
+  - 文件类条目（记忆文件、产物、外部笔记库文件）与技能（其 `SKILL.md`）写本地绝对路径，主助手直接用文件工具读取；没有文件的虚拟技能退回纯文本 `@名称`；
+  - 句柄含空白或括号时按 CommonMark 写成 `@[标题](<句柄>)`，渲染端两种写法都识别。
+- **`whale://` 只在 App 内可点**：DSH 后台等外部界面不认识该协议，其中的 `whale://` 链接点击无效；系统级协议注册（deep link）留待 M4。
 - **同一产物的两种地址各有用途**：本地路径供模型读取；`whale://library/artifacts/<artifact_id>` 供应用内定位到具体交付记录（同一文件可能多次交付）。
 - **外部通道降级**：飞书等外部通道只保留链接标题文本，去除 `whale://` 地址与按钮。

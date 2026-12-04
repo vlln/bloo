@@ -85,7 +85,8 @@
 - **登记**：插件声明 `key` 与 `run()`；`run()` 自行决定执行体（新建会话，或调用 `injectInternalEvent` 投递 `HEAD`）。
 - **公共能力**：按 `key` 单飞并合并重复触发、运行台账（触发源、起止时间、耗时、状态）、`list()` 供后台活动汇总清单读取，以及按 `key` 持久化的启用开关（`setEnabled / isEnabled / onToggle`，状态存于 `<DSH_HOME>/routines.json`；关闭后触发直接跳过并以 `disabled` 记入台账，不计为一次运行）。
 - **开关入口**：`POST /whale/routines/toggle`（Gateway 侧 `/gateway/routines/toggle`），请求体 `{ key, enabled }`；未登记的 `key` 返回 404。
-- **汇总清单**：设置页「后台活动」与 `/activity` 读取同一份汇总，合并例行活动、执行器与定时任务三个来源，按归属分组。
+- **登记元数据**：`register()` 同时声明 `title` 与 `description`，界面只显示登记方给出的名称；未提供时回退为 `key`，不会因前端缺少映射而消失。
+- **汇总清单**：`GET /whale/activities`（Gateway 侧 `/gateway/activities`）由宿主统一拼出例行活动、定时任务与执行器三个来源，每项形如 `{ id, kind, key, owner, title, description, enabled, toggle, status, lastRunAt, nextRunAt }`（`owner` 为 `system` / `goal` / `head`；`toggle` 指明可用操作：`routine` / `schedule` 开关、`stop` 停止运行中的执行器或 `null`）。设置页「后台活动」与 `/activity` 只读这一份清单，不再各自拼装或硬编码名称。
 
 ### 2.3 心跳（`heartbeat`）
 
