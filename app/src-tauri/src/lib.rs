@@ -884,6 +884,27 @@ fn installed_plugin_version(profile_dir: &Path) -> Option<String> {
     None
 }
 
+/// SHA-256 of the plugin tarball (macOS `shasum`); None when it cannot be computed.
+fn tgz_sha256(tgz: &Path) -> Option<String> {
+    let out = Command::new("/usr/bin/shasum")
+        .args(["-a", "256"])
+        .arg(tgz)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let hash = text.split_whitespace().next()?.to_ascii_lowercase();
+    (hash.len() == 64).then_some(hash)
+}
+
+/// Marker recording which tarball the installed plugin came from: same-version
+/// development builds must still reinstall when their contents change.
+fn plugin_marker(profile_dir: &Path) -> PathBuf {
+    profile_dir.join(".whale-girl-bot.tgz.sha256")
+}
+
 fn run_dsh(dsh: &Path, root: &Path, args: &[&str]) -> Result<(), String> {
     let out = Command::new(dsh)
         .args(args)
@@ -993,12 +1014,20 @@ fn ensure_plugin(app: &tauri::AppHandle, root: &Path, dsh: &Path) -> Result<(), 
 
     let bundled = bundled_plugin_version(&tgz);
     let installed = installed_plugin_version(&profile_dir);
+    let bundled_hash = tgz_sha256(&tgz);
+    let installed_hash = fs::read_to_string(plugin_marker(&profile_dir))
+        .ok()
+        .map(|s| s.trim().to_ascii_lowercase());
     let needs_install = match (&installed, &bundled) {
         (None, _) => true,
-        (Some(i), Some(b)) => i != b,
-        // Bundled version undeterminable (unnamed resource tgz with no readable
-        // package.json): leave an existing install alone.
-        (Some(_), None) => false,
+        (Some(i), Some(b)) if i != b => true,
+        // Same (or undeterminable) version: reinstall only when the tarball
+        // contents provably differ from what was installed last time.
+        _ => match (&bundled_hash, &installed_hash) {
+            (Some(b), Some(i)) => b != i,
+            (Some(_), None) => true,
+            (None, _) => false,
+        },
     };
 
     if needs_install {
@@ -1029,6 +1058,10 @@ fn ensure_plugin(app: &tauri::AppHandle, root: &Path, dsh: &Path) -> Result<(), 
                 "plugin add did not install {} correctly (installed={:?}, bundled={:?})",
                 PLUGIN_NAME, now_installed, bundled
             ));
+        }
+        if let Some(hash) = &bundled_hash {
+            fs::write(plugin_marker(&profile_dir), format!("{hash}\n"))
+                .map_err(|e| format!("write plugin marker: {e}"))?;
         }
     }
     if profile_pkg.is_file() {
