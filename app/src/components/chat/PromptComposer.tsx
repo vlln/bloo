@@ -27,10 +27,51 @@ export interface MentionRef {
   onExecute?: () => void
 }
 
-/** Inline form sent to the model (docs/3-architecture/whale-uri.md §5). */
+/** Inline form sent to the model (docs/3-architecture/whale-uri.md §5); targets with spaces or parens use CommonMark `<…>`. */
 export function formatMention(label: string, target?: string) {
   const clean = label.replace(/[[\]]/g, '')
-  return target ? `@[${clean}](${target})` : `@${clean}`
+  if (!target) return `@${clean}`
+  return /[\s()]/.test(target) ? `@[${clean}](<${target.replace(/[<>]/g, '')}>)` : `@[${clean}](${target})`
+}
+
+const isChip = (node: Node | null | undefined): node is HTMLElement =>
+  node?.nodeType === Node.ELEMENT_NODE && Boolean((node as HTMLElement).dataset?.mentionId)
+
+/**
+ * Backspace right after a chip (or after the spacer inserted behind it) removes chip and spacer
+ * in one keystroke. Returns whether it handled the key.
+ */
+export function removeChipBeforeCaret(root: HTMLElement, sel: Selection | null): boolean {
+  if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false
+  const { startContainer: node, startOffset: offset } = sel.getRangeAt(0)
+  if (!root.contains(node)) return false
+  let chip: Node | null = null
+  let spacer: { text: Text; at: number } | null = null
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node as Text
+    if (offset === 0) chip = text.previousSibling
+    else if (offset === 1 && text.data[0] === '\u00A0' && isChip(text.previousSibling)) {
+      chip = text.previousSibling
+      spacer = { text, at: 0 }
+    }
+  } else if (offset > 0) {
+    const before = node.childNodes[offset - 1]
+    if (isChip(before)) chip = before
+    else if (before?.nodeType === Node.TEXT_NODE && (before as Text).data === '\u00A0' && isChip(before.previousSibling)) {
+      chip = before.previousSibling
+      spacer = { text: before as Text, at: 0 }
+    }
+  }
+  if (!isChip(chip)) return false
+  const anchor = document.createRange()
+  anchor.setStartBefore(chip)
+  anchor.collapse(true)
+  if (spacer) spacer.text.deleteData(spacer.at, 1)
+  if (spacer && spacer.text.data === '') spacer.text.remove()
+  chip.remove()
+  sel.removeAllRanges()
+  sel.addRange(anchor)
+  return true
 }
 
 interface AttachmentDraft {
@@ -446,6 +487,11 @@ export function PromptComposer({
                   setTriggerMode(null)
                   return
                 }
+              }
+              if (e.key === 'Backspace' && editorRef.current && removeChipBeforeCaret(editorRef.current, window.getSelection())) {
+                e.preventDefault()
+                syncEditorState()
+                return
               }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()

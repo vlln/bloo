@@ -2,10 +2,11 @@ import * as React from 'react'
 import { isWhaleUri, parseWhaleUri, useWhaleNav } from '@/lib/whale-nav'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
 
-const MENTION = /@\[([^\]]+)\]\(([^)\s]+)\)/g
+// `@[title](handle)` or, for handles with spaces/parens, CommonMark `@[title](<handle>)`.
+const MENTION = /@\[([^\]]+)\]\((?:<([^>]+)>|([^)\s]+))\)/g
 
 function kindOf(target: string): MentionRef['kind'] {
-  if (!isWhaleUri(target)) return 'file'
+  if (!isWhaleUri(target)) return /(^|\/)SKILL\.md$/.test(target) ? 'skill' : 'file'
   const kind = parseWhaleUri(target)?.kind
   return kind === 'goal' || kind === 'worker' || kind === 'skill' ? kind : 'file'
 }
@@ -16,7 +17,8 @@ export function MentionText({ text }: { text: string }) {
   const parts: React.ReactNode[] = []
   let last = 0
   for (const match of text.matchAll(MENTION)) {
-    const [token, label, target] = match
+    const [token, label, bracketed, bare] = match
+    const target = bracketed ?? bare
     if (match.index > last) parts.push(text.slice(last, match.index))
     parts.push(
       <button

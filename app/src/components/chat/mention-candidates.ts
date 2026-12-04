@@ -31,7 +31,8 @@ export function buildMentionCandidates({ goals, memory, artifacts, workers, skil
     out.push({ id: w.id, kind: 'worker', label: w.name || w.id, detail: w.currentTask, target: formatWhaleUri('worker', [w.id]) })
   }
   for (const s of skills) {
-    out.push({ id: s.id, kind: 'skill', label: s.name, detail: s.description, target: formatWhaleUri('skill', [s.name]) })
+    // Skills are files the model reads directly; virtual skills without a path stay a plain @name.
+    out.push({ id: s.id, kind: 'skill', label: s.name, detail: s.description, ...(s.path ? { target: s.path } : {}) })
   }
   if (memory?.hot?.path) out.push({ id: 'memory:hot', kind: 'file', label: hotLabel, target: memory.hot.path })
   for (const t of memory?.topics ?? []) {

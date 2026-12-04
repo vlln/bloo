@@ -21,6 +21,9 @@ test('mentions serialize inline as @[title](handle), dropping brackets that woul
   assert.equal(composer.formatMention('周报', 'whale://goal/g_1'), '@[周报](whale://goal/g_1)')
   assert.equal(composer.formatMention('[草稿] 方案', '/tmp/a.md'), '@[草稿 方案](/tmp/a.md)')
   assert.equal(composer.formatMention('无句柄'), '@无句柄')
+  const spaced = '/Users/x/Library/Application Support/whale-girl/dsh/memory/MEMORY.md'
+  assert.equal(composer.formatMention('核心记忆', spaced), `@[核心记忆](<${spaced}>)`, 'spaces need CommonMark angle brackets')
+  assert.equal(composer.formatMention('a', '/tmp/x (1).md'), '@[a](</tmp/x (1).md>)')
 })
 
 test('sent mentions render as chips, not raw link syntax', () => {
@@ -28,6 +31,12 @@ test('sent mentions render as chips, not raw link syntax', () => {
   assert.match(html, /看下 <button[^>]*title="whale:\/\/goal\/g_1"[^>]*>.*周报<\/button>/)
   assert.match(html, /title="\/tmp\/a.md"/)
   assert.doesNotMatch(html, /@\[/)
+  const spaced = renderToStaticMarkup(React.createElement(mentionText.MentionText, {
+    text: '@[核心记忆](</Users/x/Library/Application Support/MEMORY.md>) 和 @[im](/Users/x/.dsh/skills/im/SKILL.md)',
+  }))
+  assert.match(spaced, /title="\/Users\/x\/Library\/Application Support\/MEMORY.md"/)
+  assert.match(spaced, /lucide-sparkles[\s\S]*im<\/button>/, 'SKILL.md paths render with the skill icon')
+  assert.doesNotMatch(spaced, /@\[/)
 })
 
 test('@ candidates give tool objects whale:// handles and files absolute paths', () => {
@@ -44,13 +53,17 @@ test('@ candidates give tool objects whale:// handles and files absolute paths',
     },
     artifacts: [{ artifact_id: 'a_1', path: '/w/artifacts/r.md', name: 'r.md', title: '调研', goal_title: '周报', created_at: '' }],
     workers: [{ id: 'w_1', name: 'Runner', status: 'running' }],
-    skills: [{ id: 's1', name: 'deep-research', description: '调研' }],
+    skills: [
+      { id: 's1', name: 'deep-research', description: '调研', path: '/s/deep-research/SKILL.md' },
+      { id: 's2', name: 'virtual', description: '无文件' },
+    ],
   }, '核心记忆')
   const by = (label) => list.find((c) => c.label === label)
   assert.equal(list[0].id, 'g_1', 'active goals come before finished ones')
   assert.equal(by('周报').target, 'whale://goal/g_1')
   assert.equal(by('Runner').target, 'whale://worker/w_1')
-  assert.equal(by('deep-research').target, 'whale://skill/deep-research')
+  assert.equal(by('deep-research').target, '/s/deep-research/SKILL.md', 'skills are files the model reads directly')
+  assert.equal(by('virtual').target, undefined, 'virtual skills stay a plain @name')
   assert.equal(by('核心记忆').target, '/m/MEMORY.md')
   assert.equal(by('fe').target, '/m/topics/fe.md')
   assert.equal(by('调研').target, '/w/artifacts/r.md')
@@ -66,10 +79,19 @@ test('/ panels summarize her runtime from existing data and render as a local-on
     routines: [{ name: 'memory:capture', lastStatus: 'ok', lastRunAt: '2026-12-03T01:00:00Z' }, { name: 'heartbeat', running: true }],
     skills: [],
   }
-  const activity = slash.activityPanel(words, status, [{ id: 's1', title: '晨报', goal_id: 'g', goal_title: '周报', active: true, nextRunAt: '2026-12-04T00:00:00Z' }])
-  assert.equal(activity.rows.length, 4)
-  assert.ok(activity.rows[2].value === words.slashRunning)
-  assert.equal(slash.activityPanel(words, { ok: true, channels: [], workers: [] }, []).rows.length, 0)
+  const act = (over) => ({ id: 'x', kind: 'routine', key: 'k', owner: { kind: 'system' }, title: 't', description: '', enabled: true, toggle: 'routine', status: 'idle', lastRunAt: null, nextRunAt: null, ...over })
+  const activity = slash.activityPanel(words, [
+    act({ id: 'routine:heartbeat', title: '心跳', status: 'running' }),
+    act({ id: 'routine:memory:capture', title: '记忆即时沉淀', enabled: false }),
+    act({ id: 'schedule:s1', kind: 'schedule', title: '晨报', owner: { kind: 'goal', id: 'g', title: '周报' }, nextRunAt: '2026-12-04T00:00:00Z' }),
+    act({ id: 'worker:w1', kind: 'worker', title: 'Runner', status: 'running', toggle: 'stop' }),
+    act({ id: 'worker:w0', kind: 'worker', title: 'old', status: 'done', toggle: null }),
+  ])
+  assert.equal(activity.rows.length, 4, 'finished workers are left out')
+  assert.equal(activity.rows[0].value, words.slashRunning)
+  assert.equal(activity.rows[1].value, words.slashOff)
+  assert.match(activity.rows[2].value, /^周报 · /)
+  assert.equal(slash.activityPanel(words, []).rows.length, 0)
   const memory = slash.memoryPanel(words, status, { ok: true, hot: { rootDir: '', path: '', content: '', lines: 42, overLimit: false, hash: '' }, notes: [], topics: [] })
   assert.deepEqual(memory.rows.map((r) => r.label), ['memory:capture', words.slashHotLines, words.slashNotes, words.slashTopics])
   assert.equal(slash.skillsPanel(words, status).rows.length, 0)
@@ -81,7 +103,7 @@ test('/ panels summarize her runtime from existing data and render as a local-on
   }))
   assert.ok(html.includes(`aria-label="${activity.title}"`))
   assert.ok(html.includes(words.slashLocalOnly.replace(/'/g, '&#x27;').replace(/;/g, ';')))
-  assert.match(html, /Runner/)
+  assert.match(html, /心跳/)
 })
 
 test('/usage and /context read HEAD token accounting; no data yet shows an empty state', () => {
