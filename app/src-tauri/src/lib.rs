@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::json;
 use tauri::{
@@ -21,7 +21,7 @@ use tauri::{
 
 const PROFILE_NAME: &str = "whale-day";
 const PLUGIN_NAME: &str = "whale-girl-bot";
-const HOST_READY_TIMEOUT: Duration = Duration::from_secs(60);
+const HOST_READY_TIMEOUT: Duration = Duration::from_secs(90);
 const GATEWAY_READY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Env prefixes stripped from spawned children so the product stack does not
@@ -378,6 +378,63 @@ fn is_url_reachable(raw_url: &str) -> bool {
     false
 }
 
+/// Minimal loopback HTTP/1.x probe: GET `path` on `origin` (http:// only)
+/// and return (status, content-type). Reads at most the response headers —
+/// bodies are irrelevant for readiness probing. Any transport/parse failure
+/// yields None, which callers must treat as "not ready yet", never as fatal.
+fn probe_http_status(origin: &str, path: &str) -> Option<(u16, String)> {
+    let base = origin.trim().trim_end_matches('/');
+    let stripped = base.strip_prefix("http://")?;
+    let host_port = stripped.split('/').next()?;
+    if host_port.is_empty() {
+        return None;
+    }
+    let addr: SocketAddr = host_port.parse().ok()?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(800)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
+    let target = if path.is_empty() { "/" } else { path };
+    let req = format!(
+        "GET {target} HTTP/1.1\r\nHost: {host_port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).ok()?;
+    let mut buf = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 2048];
+    // Accumulate until the header terminator appears; cap at 32 KiB in case a
+    // non-compliant server streams a body without closing.
+    while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.len() > 32 * 1024 {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&buf);
+    let mut lines = text.split("\r\n");
+    let status_line = lines.next()?;
+    if !status_line.starts_with("HTTP/") {
+        return None;
+    }
+    let status: u16 = status_line.split_whitespace().nth(1)?.parse().ok()?;
+    let mut content_type = String::new();
+    for line in lines {
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            if name.trim().eq_ignore_ascii_case("content-type") {
+                content_type = value.trim().to_ascii_lowercase();
+            }
+        }
+    }
+    Some((status, content_type))
+}
+
 fn normalize_url(raw: &str) -> String {
     raw.trim().trim_end_matches('/').to_string()
 }
@@ -547,6 +604,13 @@ where
             }
         }
     });
+}
+
+fn log_line(log: &Arc<Mutex<fs::File>>, line: &str) {
+    if let Ok(mut f) = log.lock() {
+        let _ = writeln!(f, "{}", redact_token_query(line));
+        let _ = f.flush();
+    }
 }
 
 fn log_tail(path: &Path, max: usize) -> String {
@@ -1024,15 +1088,45 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
     }
 
     let ui_path = home.join("ui.json");
+    // ui.json is shared mutable state: a previous host (or a stray debug
+    // instance) keeps re-writing it with ITS origin. Only writes newer than
+    // this child's spawn can belong to this child — capture the baseline
+    // before spawning and trust nothing older.
+    let ui_baseline_mtime = fs::metadata(&ui_path)
+        .and_then(|m| m.modified())
+        .unwrap_or(SystemTime::UNIX_EPOCH);
     let deadline = Instant::now() + HOST_READY_TIMEOUT;
+    let mut origin_seen: Option<String> = None;
     loop {
-        if let Some(origin) = read_json_str(&ui_path, "origin") {
-            if !origin.trim().is_empty() {
-                if let Ok(mut guard) = managed.host.lock() {
-                    HOST_PID.store(child.id(), Ordering::Relaxed);
-                    *guard = Some(child);
+        if origin_seen.is_none() {
+            let fresh_enough = fs::metadata(&ui_path)
+                .and_then(|m| m.modified())
+                .map(|t| t > ui_baseline_mtime)
+                .unwrap_or(false);
+            if fresh_enough {
+                if let Some(origin) = read_json_str(&ui_path, "origin") {
+                    if !origin.trim().is_empty() {
+                        origin_seen = Some(normalize_url(&origin));
+                    }
                 }
-                return Ok(());
+            }
+        }
+        if let Some(origin) = origin_seen.as_ref() {
+            // ui.json only proves the web server socket is up; the whale
+            // plugin routes mount later. dsh's webServer SPA-fallback never
+            // answers 403, so a bare 403 from /whale/presence means the auth
+            // gate of the mounted plugin rejected our credential-less probe —
+            // i.e. the plugin is up. A 200 with a JSON body is accepted too
+            // (the route answered without gating); a 200 HTML document is the
+            // SPA fallback and means the plugin is NOT mounted yet.
+            if let Some((status, content_type)) = probe_http_status(origin, "/whale/presence") {
+                if status == 403 || (status == 200 && content_type.contains("json")) {
+                    if let Ok(mut guard) = managed.host.lock() {
+                        HOST_PID.store(child.id(), Ordering::Relaxed);
+                        *guard = Some(child);
+                    }
+                    return Ok(());
+                }
             }
         }
         match child.try_wait() {
@@ -1049,11 +1143,29 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
             }
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
-            let tail = log_tail(&log_path, 1500);
-            return Err(format!("host did not write ui.json within 60s: {tail}"));
+            // Readiness timeout degrades to a warning instead of a hard
+            // failure: in degraded environments (offline first run, slow
+            // plugin install, unexpected auth config) the host may still
+            // become usable moments later, and boot_status keeps reporting
+            // the real state.
+            if origin_seen.is_none() {
+                log_line(&log, "[whale-app] warning: host did not write ui.json within 90s; continuing boot anyway");
+            } else {
+                log_line(&log, "[whale-app] warning: /whale/presence not ready within 90s; continuing boot anyway");
+            }
+            if let Ok(mut guard) = managed.host.lock() {
+                HOST_PID.store(child.id(), Ordering::Relaxed);
+                *guard = Some(child);
+            }
+            return Ok(());
         }
-        thread::sleep(Duration::from_millis(150));
+        // Coarser poll once ui.json exists: each plugin probe is a real TCP
+        // round-trip, no need to hammer a starting host.
+        thread::sleep(if origin_seen.is_some() {
+            Duration::from_millis(1000)
+        } else {
+            Duration::from_millis(150)
+        });
     }
 }
 
@@ -1307,7 +1419,7 @@ fn ensure_boot(app: &tauri::AppHandle, managed: &ManagedGateway) -> Option<Strin
 #[tauri::command]
 fn discover_gateway_url(
     app: tauri::AppHandle,
-    state: tauri::State<'_, ManagedGateway>,
+    state: tauri::State<'_, Arc<ManagedGateway>>,
 ) -> Option<String> {
     ensure_boot(&app, state.inner())
 }
@@ -1356,7 +1468,7 @@ fn boot_status() -> serde_json::Value {
 #[tauri::command]
 fn retry_boot(
     app: tauri::AppHandle,
-    state: tauri::State<'_, ManagedGateway>,
+    state: tauri::State<'_, Arc<ManagedGateway>>,
 ) -> serde_json::Value {
     if let Ok(mut g) = BOOT_STATE.lock() {
         g.state = "not_started";
@@ -1666,11 +1778,11 @@ pub fn run() {
     #[cfg(unix)]
     install_signal_handlers();
     let app = tauri::Builder::default()
-        .manage(ManagedGateway {
+        .manage(Arc::new(ManagedGateway {
             host: Mutex::new(None),
             gateway: Mutex::new(None),
             url: Mutex::new(None),
-        })
+        }))
         .manage(TrayDndItem(Mutex::new(None)))
         .on_menu_event(|app, event| match event.id.as_ref() {
             // 桌宠右键菜单项（pet_context_menu 弹出）。窗口操作直接执行；
@@ -1696,6 +1808,18 @@ pub fn run() {
             _ => {}
         })
         .setup(|app| {
+            // Boot the host + gateway stack immediately instead of waiting for
+            // the pet surface frontend to first invoke discover_gateway_url.
+            // ensure_boot is idempotent (BOOT_LOCK serialization plus the
+            // cached/gateway.json probes), so later frontend calls join the
+            // same boot or reuse its result.
+            {
+                let boot_app = app.handle().clone();
+                let boot_managed = app.handle().state::<Arc<ManagedGateway>>().inner().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = ensure_boot(&boot_app, &boot_managed);
+                });
+            }
             let saved = shell_state().snapshot();
             // 恢复主窗口尺寸与位置（校验在已连接显示器内，防止外接屏拔除后窗口落到屏外）。
             if let Some(main_win) = app.get_webview_window("main") {
@@ -1776,7 +1900,7 @@ pub fn run() {
                         }
                     }
                     "quit" => {
-                        terminate_children(app.state::<ManagedGateway>().inner());
+                        terminate_children(app.state::<Arc<ManagedGateway>>().inner());
                         app.exit(0);
                     }
                     _ => {}
@@ -1862,7 +1986,7 @@ pub fn run() {
 
     app.run(|handle, event| match event {
         RunEvent::Exit => {
-            terminate_children(handle.state::<ManagedGateway>().inner());
+            terminate_children(handle.state::<Arc<ManagedGateway>>().inner());
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
