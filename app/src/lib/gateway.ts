@@ -476,7 +476,6 @@ export interface FeishuSetupStatus {
   botUrl?: string
   consoleUrl?: string
   messageReceived: boolean
-  callbackReceived: boolean
   pairExpiresAt: number | null
   scan: {
     phase: 'idle' | 'starting' | 'waiting' | 'saving' | 'authorized' | 'expired' | 'cancelled' | 'denied' | 'failed'

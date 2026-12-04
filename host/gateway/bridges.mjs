@@ -179,11 +179,6 @@ export function createDiscoveryBridge({
           signal: signal || AbortSignal.timeout(timeoutMs),
         })
       },
-      feishu: {
-        dispatch: (input) => requestWork('/work/feishu/dispatch', input),
-        cards: (owner) => requestWork('/work/feishu/cards', owner),
-        act: (input) => requestWork('/work/feishu/actions', input),
-      },
     },
     hyperAgent: {
       readReplies: (after) => requestWork(`/outbox?after=${encodeURIComponent(after)}&ack=${encodeURIComponent(after)}`, undefined, Math.min(timeoutMs, 2_000)),

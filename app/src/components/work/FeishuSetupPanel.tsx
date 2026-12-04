@@ -152,7 +152,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                 </form>}
               </div>
             )}
-            {!scanActive && state.configured && !state.callbackReceived && (
+            {!scanActive && state.configured && !state.messageReceived && !state.identityAuthorized && (
               <Button size="sm" variant="secondary" disabled={busy} tooltip={t.reauthTip} onClick={() => startScan('existing')}>{t.reauth}</Button>
             )}
             {!scanActive && (
@@ -220,7 +220,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                   )}
                 </div>
               )}
-              {!state.callbackReceived && (
+              {!state.messageReceived && (
                 <div className="-mx-4 border-t border-[var(--border-hairline)]/60">
                   <CollapsibleSectionRow title={t.troubleshoot}>
                     <p className="leading-relaxed text-[var(--text-secondary)]">

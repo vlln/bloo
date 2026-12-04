@@ -22,7 +22,7 @@ export const feishuMessages = {
     connection: (state: string) => `连接状态 · ${state}`, online: '在线', connectFailed: '连接失败', connecting: '连接中', reconnect: '重连',
     openBot: '打开飞书机器人', chatReady: '可直接私聊对话', authReady: '授权完成，可直接私聊发消息', needPair: '需先配对绑定',
     regenerate: '重新生成', generatePair: '生成配对码',
-    troubleshoot: '排查指引', troubleBefore: '在', troubleLink: '飞书后台', troubleMid: '确认权限', troubleAfter: '，事件与回调均选长连接后发布版本。',
+    troubleshoot: '排查指引', troubleBefore: '在', troubleLink: '飞书后台', troubleMid: '确认权限', troubleAfter: '，事件选长连接后发布版本。',
   },
   en: {
     scanStarting: 'Requesting an authorization link from Feishu…', scanWaiting: 'Waiting for you to confirm in Feishu',
@@ -43,6 +43,6 @@ export const feishuMessages = {
     connection: (state: string) => `Connection · ${state}`, online: 'Online', connectFailed: 'Failed', connecting: 'Connecting', reconnect: 'Reconnect',
     openBot: 'Open the Feishu bot', chatReady: 'Ready for direct messages', authReady: 'Authorized; you can message her directly', needPair: 'Pair first',
     regenerate: 'Regenerate', generatePair: 'Generate pairing code',
-    troubleshoot: 'Troubleshooting', troubleBefore: 'In the ', troubleLink: 'Feishu console', troubleMid: ', check the permissions', troubleAfter: ', choose long connection for events and callbacks, then publish a version.',
+    troubleshoot: 'Troubleshooting', troubleBefore: 'In the ', troubleLink: 'Feishu console', troubleMid: ', check the permissions', troubleAfter: ', choose long connection for events, then publish a version.',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

@@ -35,8 +35,8 @@ function safeLauncher(value, appId) {
   return url.href
 }
 
-export function createFeishuSetup({ dataDir, workBridge, registerChannel, createTransport = createFeishuTransport,
-  registerApp = registerFeishuApp, groupIds = [], adapterOptions = {}, warn = console.warn } = {}) {
+export function createFeishuSetup({ dataDir, registerChannel, createTransport = createFeishuTransport,
+  registerApp = registerFeishuApp, adapterOptions = {}, warn = console.warn } = {}) {
   const path = join(dataDir, 'feishu-credentials.json')
   let adapter, transport, close, saved, busy, failed, scan
 
@@ -50,7 +50,7 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
       } : {}),
       identityAuthorized: false,
       connection: state === 'connected' ? 'connected' : failed || state === 'failed' ? 'failed' : saved ? 'waiting' : 'idle',
-      messageReceived: false, callbackReceived: false, pairExpiresAt: null,
+      messageReceived: false, pairExpiresAt: null,
       ...adapter?.setupStatus(),
       scan: scan ? {
         phase: scan.phase,
@@ -87,7 +87,7 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
       close = undefined
       const channel = createFeishuChannelAdapter({
         ...adapterOptions, appId: credentials.appId, dataDir, transport: next,
-        workBridge, verifySetup: true, authorizedOpenId: credentials.authorizedOpenId, groupIds,
+        authorizedOpenId: credentials.authorizedOpenId,
       })
       transport = next
       adapter = channel
@@ -125,13 +125,11 @@ export function createFeishuSetup({ dataDir, workBridge, registerChannel, create
     try {
       const result = await registerApp({
         domain: 'accounts.feishu.cn', source: 'whale-girl-bot', signal: controller.signal,
-        ...(appId ? { appId } : { createOnly: true, appPreset: { name: '{user} 的鲸鱼娘', desc: '在飞书交办、跟进和验收任务。' } }),
+        ...(appId ? { appId } : { createOnly: true, appPreset: { name: '{user} 的鲸鱼娘', desc: '你的常驻个人助手，私聊就能对话。' } }),
         addons: {
           preset: false,
-          scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly',
-            ...(groupIds.length ? ['im:message.group_at_msg:readonly'] : [])] },
+          scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly'] },
           events: { items: { tenant: ['im.message.receive_v1'] } },
-          callbacks: { items: ['card.action.trigger'] },
         },
         onQRCodeReady({ url, expireIn }) {
           if (controller.signal.aborted) return

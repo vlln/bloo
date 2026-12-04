@@ -1876,9 +1876,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await gw.registerChannel(createWebClientAdapter({ id: 'web' }))
   const appId = process.env.WHALE_FEISHU_APP_ID
   const appSecret = process.env.WHALE_FEISHU_APP_SECRET
-  const groupIds = (process.env.WHALE_FEISHU_GROUP_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean)
   const feishuSetup = !appId && !appSecret && dataDir && bridge && secret && ['127.0.0.1', '::1', 'localhost'].includes(host)
-    ? createFeishuSetup({ dataDir: join(dataDir, 'channels'), workBridge: bridge.work, registerChannel: gw.registerChannel, groupIds })
+    ? createFeishuSetup({ dataDir: join(dataDir, 'channels'), registerChannel: gw.registerChannel })
     : undefined
   let stopFeishu
   if (appId || appSecret) {
@@ -1887,9 +1886,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     const transport = await createFeishuTransport({ appId, appSecret })
     stopFeishu = await gw.registerChannel(createFeishuChannelAdapter({
-      appId, dataDir: join(dataDir, 'channels'), transport, workBridge: bridge.work,
+      appId, dataDir: join(dataDir, 'channels'), transport,
       pairCode: process.env.WHALE_FEISHU_PAIR_CODE,
-      groupIds,
     }))
   }
   await feishuSetup?.restore()

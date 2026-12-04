@@ -7,18 +7,6 @@ import { isConfirmationRule, prepareMemoryChange } from '../protocol/memory.mjs'
 import { activityId, activityPage } from '../protocol/activity.mjs'
 import { readActivityImage } from './work-artifact.mjs'
 
-function feishuChannel(input, scope) {
-  const { appId, tenantKey, openId, chatId, messageId, rootId, group } = input ?? {}
-  const id = (value, pattern) => typeof value === 'string' && pattern.test(value)
-  if (!id(appId, /^cli_[\w-]{1,120}$/) || !id(tenantKey, /^[\w-]{1,120}$/) || !id(openId, /^ou_[\w-]{1,120}$/)
-    || (scope !== 'owner' && !id(chatId, /^oc_[\w-]{1,120}$/))
-    || (scope === 'origin' && (!id(messageId, /^om_[\w-]{1,120}$/) || !id(rootId, /^om_[\w-]{1,120}$/)
-      || typeof group !== 'boolean'))) {
-    throw Object.assign(new Error('Invalid Feishu identity or message route'), { statusCode: 400 })
-  }
-  return { id: 'im:feishu', appId, tenantKey, openId, ...(scope !== 'owner' ? { chatId } : {}),
-    ...(scope === 'origin' ? { messageId, rootId, group } : {}) }
-}
 
 const BUILTIN_SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
 const BUILTIN_PERSONAS_DIR = fileURLToPath(new URL('../personas', import.meta.url))
@@ -156,9 +144,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const skillReadPath = req.method === 'GET' && url.pathname === '/whale/skills/read'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
-  const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
-    ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !skillReadPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !skillReadPath && !systemSummaryPath && !files) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -822,22 +808,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       return reply(200, { ok: true })
     }
     if (settings) return reply(200, { ok: true, confirmations: await setConfirmationSetting(memory, input) })
-    if (feishu === 'cards') return reply(200, { ok: true, events: await tasks.readChannelWork(feishuChannel(input, 'owner')) })
-    if (feishu === 'actions') {
-      const { replayed, ...decision } = await tasks.actOnWorkCard(input, feishuChannel(input.channel, 'chat'), { reportReplay: true })
-      return reply(200, { ok: true, decision, ...(replayed && { replayed }) })
-    }
-    if (feishu === 'dispatch') {
-      const sourceChannel = feishuChannel(input.channel, 'origin')
-      const text = typeof input.text === 'string' ? input.text.trim() : ''
-      if (!text || text.length > 8_000) return reply(400, { ok: false, error: 'Invalid task text' })
-      if (!workers) return reply(503, { ok: false, error: 'Worker service unavailable' })
-      const key = createHash('sha256').update(JSON.stringify([sourceChannel.appId, sourceChannel.tenantKey, sourceChannel.messageId])).digest('hex')
-      const result = await workers.dispatch({ driver: 'dsh', goal: [...text].slice(0, 120).join(''), text, sourceChannel,
-        requestId: `feishu:${key}`, requireDurable: true })
-      return reply(200, { ok: true, taskId: result.taskId, accepted: result.accepted === true,
-        ...(result.queued ? { queued: true } : {}) })
-    }
     if (receiving) return reply(200, { ok: true, fulfilled: await tasks.receiveDeliveries(input.receipts) })
     if (memoryPath) {
       if (isConfirmationRule(input.name) || memory.facts.records().some((entry) => entry.id === input.id && isConfirmationRule(entry.name))) {
