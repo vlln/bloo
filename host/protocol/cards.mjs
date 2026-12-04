@@ -159,7 +159,11 @@ export function normalizeCardRecord(raw = {}, { now = () => new Date().toISOStri
   if (!title) throw new Error('card requires a non-empty title')
   if (!summary) throw new Error('card requires a non-empty summary')
 
-  const mode = VALID_MODES.has(raw?.mode) ? raw.mode : 'structured'
+  // mode 推断：调用方给了 html/html_path 却漏写 mode 是高频模型失误（2026-12-04 实证：
+  // 「泡泡场」交互卡被静默降级成空壳 structured 卡）。载荷里有 html 内容却按
+  // structured 归一化等于把卡的核心扔掉，比报错更糟——此处显式推断为 html。
+  const declared = VALID_MODES.has(raw?.mode) ? raw.mode : undefined
+  const mode = declared ?? (cleanStr(raw?.html, 64) || cleanStr(raw?.html_path ?? raw?.htmlPath, 1000) ? 'html' : 'structured')
   const fields = normalizeFields(raw?.fields)
   const markdown = cleanStr(raw?.markdown, 12000) || undefined
   const items = normalizeItems(raw?.items)

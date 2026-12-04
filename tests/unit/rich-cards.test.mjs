@@ -92,6 +92,33 @@ test('buildArtifactCard & degradeCardToText enforce title/summary fallback and o
       { id: 'stop', label: '提前结束', kind: 'submit' },
     ],
   })
+  // 回归（2026-12-04）：模型给 html/html_path 却漏写 mode 时必须推断为 html，
+  // 否则 html 被 structured 归一化静默丢弃，交互卡退化成空壳。
+  const inferred = normalizeCardRecord({
+    title: '泡泡场',
+    summary: '交互演示',
+    height: 380,
+    html: '<!doctype html><html><body>hi</body></html>',
+  })
+  assert.equal(inferred.mode, 'html')
+  assert.ok(inferred.html?.includes('<!doctype html>'), 'html payload survives normalization')
+  assert.equal(inferred.height, 380)
+  const inferredPath = normalizeCardRecord({
+    title: '文件卡',
+    summary: '来自文件',
+    html_path: '/tmp/widget.html',
+  })
+  assert.equal(inferredPath.mode, 'html')
+  // 显式 mode 仍然优先：显式 structured 不应被 html 字段翻案
+  const explicit = normalizeCardRecord({
+    title: '显式',
+    summary: '显式 structured',
+    mode: 'structured',
+    html: '<p>ignored</p>',
+  })
+  assert.equal(explicit.mode, 'structured')
+  assert.equal(explicit.html, undefined)
+
   const plain = degradeCardToText(mixed)
   assert.match(plain, /【调研进展】/)
   assert.match(plain, /✓ 检索近 24h 论文/)
