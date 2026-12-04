@@ -81,6 +81,8 @@ export function SettingsView({
 
   const petChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
   const petOnline = petChannel?.status === 'online'
+  const feishuChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'feishu' || c.rawId === 'im:feishu')
+  const feishuOnline = feishuChannel?.status === 'online'
   const workers = gatewayStatus?.workers ?? []
   const systemActivities = (activityList ?? []).filter((a) => a.kind === 'routine' || (a.kind === 'worker' && a.status === 'running'))
   const scheduleActivities = (activityList ?? []).filter((a) => a.kind === 'schedule')
@@ -278,7 +280,6 @@ export function SettingsView({
                     title={t.pet}
                     subtitle={t.petSubtitle}
                     trailing={<Badge tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</Badge>}
-                    defaultOpen
                   >
                     <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
                       {isTauri && (
@@ -324,6 +325,7 @@ export function SettingsView({
                     icon={<span className={tile}><Globe aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.feishu}
                     subtitle={t.feishuSubtitle}
+                    trailing={<Badge tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</Badge>}
                     defaultOpen={false}
                   >
                     <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
