@@ -3,7 +3,7 @@
   "version": "0.9.0",
   "private": true,
   "type": "module",
-  "description": "Whale Girl: a pet-like personal assistant mode for DeepSeek Harness.",
+  "description": "Whale Girl: a persistent personal assistant with a stable persona for DeepSeek Harness.",
   "icon": "./icon.svg",
   "main": "./index.mjs",
   "exports": {
