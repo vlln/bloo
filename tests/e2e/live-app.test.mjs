@@ -97,7 +97,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   )
 
   const headJson = await waitForFile(join(root, 'dsh', 'head.json'), 10_000)
-  assert.ok(headJson.currentSessionId?.startsWith('whale-head-'), `Expected whale-head-* session, got ${headJson.currentSessionId}`)
+  assert.match(String(headJson.currentSessionId || ''), /^whale-(?:head-)?\d{8}-\d{6}/, `Expected whale-<stamp> session, got ${headJson.currentSessionId}`)
   const wsJson = JSON.parse(readFileSync(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
   assert.ok(wsJson.global.pinnedSessionIds.includes(headJson.currentSessionId), 'HEAD session must be pinned in workspace.json')
 
@@ -264,7 +264,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const prevHeadId = headJson.currentSessionId
   const rotRes = await dbgAction('head.rotate', { reason: 'e2e_test' })
   const rotatedHeadId = rotRes.result?.nextSessionId
-  assert.match(String(rotatedHeadId || ''), /^whale-head-/, 'head.rotate must create a new whale-head-* session')
+  assert.match(String(rotatedHeadId || ''), /^whale-\d{8}-\d{6}-[0-9a-f]{4}$/, 'head.rotate must create a new whale-<stamp>-<suffix> session')
   assert.notEqual(rotatedHeadId, prevHeadId, 'head.rotate must advance to a new sessionId')
   await new Promise((r) => setTimeout(r, 400))
   const wsAfterRotate = JSON.parse(readFileSync(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
@@ -333,7 +333,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   rmSync(heartbeatFile)
 
   // 6. Cold-restart recovery: stop and relaunch Whale Girl.app on the SAME WHALE_ROOT.
-  // Must reuse the exact latest rotated whale-head-* session, keep it pinned, keep dsh_head history, and emit zero errors.
+  // Must reuse the exact latest rotated whale-* head session, keep it pinned, keep dsh_head history, and emit zero errors.
   const firstHeadId = rotatedHeadId
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   await new Promise((r) => setTimeout(r, 1500))
@@ -356,7 +356,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   await expect200('restarted gw /gateway/status', `${gw2.origin}/gateway/status`, gHeaders2)
 
   const headJson2 = await waitForFile(join(root, 'dsh', 'head.json'), 10_000)
-  assert.equal(headJson2.currentSessionId, firstHeadId, 'cold restart must reuse existing whale-head-* session without duplicating')
+  assert.equal(headJson2.currentSessionId, firstHeadId, 'cold restart must reuse existing whale-* head session without duplicating')
   const wsJson2 = JSON.parse(readFileSync(join(root, 'dsh', 'storages', 'workspace.json'), 'utf8'))
   assert.ok(wsJson2.global.pinnedSessionIds.includes(firstHeadId), 'restarted HEAD session must remain pinned')
   const hist2 = await expect200('restarted gw /gateway/history', `${gw2.origin}/gateway/history`, gHeaders2)

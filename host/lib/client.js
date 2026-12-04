@@ -33,7 +33,11 @@ window.__ModuleLoader__.load({
 				return typeof entry?.title === "string" && (entry.title.startsWith("🐳") || entry.title.startsWith("🐋"));
 			});
 			if (tagged) return tagged;
-			const headPrefixed = ids.find((id) => id.startsWith("whale-head-"));
+			// HEAD sessions are whale-<yyyymmdd>-<hhmmss>.
+			// COMPAT: legacy installs used whale-head-<stamp>. 死亡条件同 host/life.mjs 的
+			// HEAD_SESSION_ID_RE 注释——两处必须同时移除。
+			// The timestamp shape keeps whale-memory-* / wrk_* sessions from matching.
+			const headPrefixed = ids.find((id) => /^whale-(?:head-)?\d{8}-\d{6}/.test(id));
 			return headPrefixed || "";
 		};
 		/** Required services: session list for existence, workspace navigation for the jump. */

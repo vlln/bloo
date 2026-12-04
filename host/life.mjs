@@ -231,6 +231,24 @@ function formatSessionStamp(date = new Date()) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
 }
 
+// HEAD windows rotate and recreate one session after another; they are all the same her.
+// Naming starts with plain `whale-` (no `head` inside) so the session list reads as one entity.
+// COMPAT: legacy `whale-head-<stamp>-*` ids (pre-0.9.x installs, before the 2026-12-04
+// rename to whale-<date>-<time>) stay recognized as head sessions.
+// 死亡条件：当 0.9 之前的会话存档不再可能被 resume（用户数据完成一轮全量轮换，或 1.0 主版本升级时重审本行）——届时删除 `(?:head-)?` 分支与本注释。
+const HEAD_SESSION_ID_RE = /^whale-(?:head-)?\d{8}-\d{6}/
+
+/** Head sessions are `whale-<yyyymmdd>-<hhmmss>` (legacy: `whale-head-<stamp>`); anything else is not hers. */
+export function isWhaleHeadSessionId(sid) {
+  return HEAD_SESSION_ID_RE.test(String(sid || ''))
+}
+
+/** One naming scheme for every rotation point (`ensureReady` createSession and debug `head.rotate`). */
+export function newHeadSessionId({ uniqueSuffix = false } = {}) {
+  const stamp = formatSessionStamp()
+  return uniqueSuffix ? `whale-${stamp}-${randomUUID().slice(0, 4)}` : `whale-${stamp}`
+}
+
 async function ownWorkspaceId(ctx, path) {
   try {
     const entity = await ctx.workspaceRegistry.create(path, '鲸鱼娘')
@@ -545,7 +563,7 @@ export function startLife(ctx, config) {
     if (injectedHead?.ensureReady) {
       const res = await injectedHead.ensureReady({
         createSession: async () => {
-          const nextId = `whale-head-${formatSessionStamp()}`
+          const nextId = newHeadSessionId()
           await ensureSession(nextId)
           return nextId
         },
@@ -587,7 +605,7 @@ export function startLife(ctx, config) {
   // stale idle event from before the prompt cannot end the wait early.
   const turnWaiters = new Map()
   const roomRunning = { value: false }
-  const isHeadSessionId = (sid) => Boolean(sid && (sid === room || sid === injectedHead?.currentSessionId || /^whale-head-/.test(sid)))
+  const isHeadSessionId = (sid) => Boolean(sid && (sid === room || sid === injectedHead?.currentSessionId || isWhaleHeadSessionId(sid)))
   // What the page shows under her name: the room's turn and the tool call it is waiting on.
   const doingNow = createDoingNow({ room })
   ctx.on('session/event', (session, event) => {
@@ -2359,7 +2377,7 @@ export function startLife(ctx, config) {
       return await injectedHead.rotate({
         reason,
         createSession: async () => {
-          const nextId = `whale-head-${formatSessionStamp()}-${randomUUID().slice(0, 4)}`
+          const nextId = newHeadSessionId({ uniqueSuffix: true })
           await ensureSession(nextId)
           return nextId
         },
