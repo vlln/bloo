@@ -77,7 +77,7 @@
 ### 2.1 写入 `HEAD` 的统一约束
 
 - 所有投给 `HEAD` 的宿主内部事件一律经 `injectInternalEvent` → `dsh` 原生 `agent.followup()`：消息进入下一回合收件箱并唤醒 agent；`HEAD` 空闲时立即开启回合，回合进行中则排在当前回合之后。不另建写入队列。
-- `dsh` 的 `agent.cancel()` 在未传 `keepInbox` 时会清空收件箱，而 `sessionController.cancel({ sessionId })` 不提供该选项：经它中断 `HEAD` 回合会同时丢弃已排队的心跳与执行器回传。宿主唯一的 `HEAD` 取消点是唤醒回合超时（180 秒）兜底；心跳会在下一次空闲后重新计时，执行器回传则不会重投。
+- 中断 `HEAD` 回合不丢失排队事件：`dsh` 的 `agent.cancel()` 默认清空收件箱，但宿主唯一的取消点（唤醒回合 180 秒超时兜底）经 `sessionController.cancel({ sessionId })`，其实现固定传 `keepInbox: true`，已排队的心跳与执行器回传会在下一回合照常处理。新增取消点须同样保留收件箱。
 - 同一会话只允许当前宿主进程内的唯一 agent 写入；禁止另起客户端或进程续写 `HEAD` 会话。
 
 ### 2.2 例行活动底座（`ctx.routines`）
