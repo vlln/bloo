@@ -14,7 +14,14 @@ let formatScheduleRrule
 let resolveGoalSelection
 let SettingsView
 let MessageStream
+const esc = (text) => new RegExp(String(text).replace(/&/g, '&amp;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
 let groupMessages
+let settingsText
+let goalsText
+let aw
+let nw
+let sw
+let cw
 let shouldShowTimeDivider
 let SetupScreen
 let TopBar
@@ -30,6 +37,12 @@ before(async () => {
   ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
   ;({ GoalsView, formatScheduleRrule, resolveGoalSelection } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
+  settingsText = await vite.ssrLoadModule('/src/components/settings/settings-text.ts')
+  goalsText = await vite.ssrLoadModule('/src/components/goals/goals-text.ts')
+  { const m = await vite.ssrLoadModule('/src/components/agent/agent-text.ts'); aw = m.agentMessages[m.agentLocale()] }
+  { const m = await vite.ssrLoadModule('/src/components/chat/chat-text.ts'); cw = m.chatMessages[m.chatLocale()] }
+  { const m = await vite.ssrLoadModule('/src/components/nav/nav-text.ts'); nw = m.navMessages[m.navLocale()] }
+  { const m = await vite.ssrLoadModule('/src/components/setup/setup-text.ts'); sw = m.setupMessages[m.setupLocale()] }
   ;({ MessageStream, groupMessages, shouldShowTimeDivider } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
   ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
   ;({ TopBar } = await vite.ssrLoadModule('/src/components/chat/TopBar.tsx'))
@@ -47,10 +60,10 @@ test('PrimaryNav renders L1 Chat, Goals, Settings and unread corner badge when a
     hasPendingApproval: false,
     isTauri: true,
   }))
-  assert.match(html, /aria-label="对话"/)
-  assert.match(html, /aria-label="目标" aria-current="page"/)
-  assert.match(html, /aria-label="资源库" title="资源库 \(⌘3\)"/)
-  assert.match(html, /aria-label="设置"/)
+  assert.match(html, esc(`aria-label="${nw.chat}"`))
+  assert.match(html, esc(`aria-label="${nw.goals}" aria-current="page"`))
+  assert.match(html, esc(`aria-label="${nw.library}" title="${nw.library} (⌘3)"`))
+  assert.match(html, esc(`aria-label="${nw.settings}"`))
   assert.match(html, /bg-\[var\(--accent-primary\)\]/)
 })
 
@@ -62,8 +75,8 @@ test('AgentInfoPanel hides running workers block when empty and renders Memory w
     workers: [],
   }))
   assert.doesNotMatch(emptyWorkers, /勿扰模式/)
-  assert.match(emptyWorkers, /aria-label="记忆"/)
-  assert.doesNotMatch(emptyWorkers, /正在执行/)
+  assert.match(emptyWorkers, esc(`aria-label="${aw.memory}"`))
+  assert.doesNotMatch(emptyWorkers, esc(aw.running))
 
   const withWorker = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
     personaName: '鲸鱼娘',
@@ -71,7 +84,7 @@ test('AgentInfoPanel hides running workers block when empty and renders Memory w
     onClose: () => {},
     workers: [{ id: 'w1', name: 'Local Runner', status: 'running', currentTask: 'Running tests' }],
   }))
-  assert.match(withWorker, /正在执行/)
+  assert.match(withWorker, esc(aw.running))
   assert.match(withWorker, /Local Runner/)
 })
 
@@ -85,11 +98,11 @@ test('AgentInfoPanel memory is a summary card that hands off to the Library with
     routines: [{ name: 'memory:capture', lastRunAt: recent }, { name: 'heartbeat', lastRunAt: new Date().toISOString() }],
     onOpenLibrary: () => {},
   }))
-  assert.match(html, /在资源库中查看/)
-  assert.match(html, /最近整理 5 分钟前/)
+  assert.match(html, esc(aw.openLibrary))
+  assert.match(html, esc(aw.lastConsolidated(aw.minutesAgo(5))))
   assert.doesNotMatch(html, /查看记忆库/)
   const never = renderToStaticMarkup(React.createElement(AgentInfoPanel, { personaName: '鲸鱼娘', connected: true, onClose: () => {}, workers: [] }))
-  assert.doesNotMatch(never, /最近整理/)
+  assert.doesNotMatch(never, esc(aw.lastConsolidated('').trim()))
 })
 
 test('GoalsView renders clean empty state when no goals exist', () => {
@@ -117,10 +130,8 @@ test('SettingsView renders 3 plain-language categories without 0.x legacy clutte
     onSelectPalette: () => {},
     onSetWorkKey: () => {},
   }))
-  assert.match(appearance, /通用与外观/)
-  assert.match(appearance, /通道/)
-  assert.match(appearance, /能力与安全/)
-  assert.match(appearance, /跟随系统/)
+  const t = settingsText.settingsMessages[settingsText.settingsLocale()]
+  for (const label of [t.catAppearance, t.catChannels, t.catCapabilities, t.system]) assert.match(appearance, esc(label))
   assert.doesNotMatch(appearance, /夜间整理|宿主配对|还没有用法/)
 
   const channels = renderToStaticMarkup(React.createElement(SettingsView, {
@@ -134,9 +145,7 @@ test('SettingsView renders 3 plain-language categories without 0.x legacy clutte
     onSelectPalette: () => {},
     onSetWorkKey: () => {},
   }))
-  assert.match(channels, /桌面通道/)
-  assert.match(channels, /桌宠/)
-  assert.match(channels, /飞书/)
+  for (const label of [t.desktopChannels, t.pet, t.feishu]) assert.match(channels, esc(label))
 })
 
 test('MessageStream renders unread divider and minimal breathing bubble when busy', () => {
@@ -175,7 +184,7 @@ test('MessageStream renders inline retry button on failed user bubble and SetupS
 
   const setup = renderToStaticMarkup(React.createElement(SetupScreen, {}))
   assert.match(setup, /h-screen w-screen/)
-  assert.match(setup, /正在准备鲸鱼娘/)
+  assert.match(setup, esc(sw.title))
 })
 
 test('MessageStream renders centered system interaction notice and breaks assistant bubble merge', () => {
@@ -204,8 +213,8 @@ test('App renders without hook-order violations before early boot return', () =>
   assert.doesNotMatch(afterBootReturn, /\b(?:React\.)?use(?:State|Effect|Memo|Callback|Ref|LayoutEffect|Reducer)\s*\(/,
     'No React hooks may appear after early return in App.tsx')
   const html = renderToStaticMarkup(React.createElement(App, {}))
-  assert.match(html, /aria-label="主导航"/)
-  assert.match(html, /鲸鱼娘/)
+  assert.match(html, esc(`aria-label="${nw.primary}"`))
+  assert.match(html, esc(cw.defaultPersonaName))
 })
 
 test('AgentInfoPanel renders persona card & recentFiles, and SettingsView renders routines/skills/hostUrl', async () => {
@@ -218,8 +227,8 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     workers: [],
     recentFiles: [{ id: 'f1', name: 'report.md', pathOrUrl: '/tmp/report.md', kind: 'file' }],
   }))
-  assert.match(panel, /人设/)
-  assert.match(panel, /近期文件/)
+  assert.match(panel, esc(aw.persona))
+  assert.match(panel, esc(aw.recentFiles))
   assert.match(panel, /report\.md/)
 
   const caps = renderToStaticMarkup(React.createElement(SettingsView, {
@@ -247,13 +256,14 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
       { id: 'worker:w0', kind: 'worker', key: 'w0', owner: { kind: 'head' }, title: '已结束的执行器', description: '', enabled: true, toggle: null, status: 'done', lastRunAt: null, nextRunAt: null },
     ],
   }))
-  assert.match(caps, /后台活动/)
-  assert.match(caps, /aria-label="记忆即时沉淀开关"/)
-  assert.match(caps, /aria-label="心跳开关"/, 'titles come from host registration metadata, not a frontend name map')
-  assert.match(caps, /定时任务 1 项/, 'goal-owned schedules fold into one row so the page stays short')
+  const t = settingsText.settingsMessages[settingsText.settingsLocale()]
+  assert.match(caps, esc(t.activities))
+  assert.match(caps, esc(`aria-label="${t.toggleLabel('记忆即时沉淀')}"`))
+  assert.match(caps, esc(`aria-label="${t.toggleLabel('心跳')}"`), 'titles come from host registration metadata, not a frontend name map')
+  assert.match(caps, esc(t.schedulesTitle(1)), 'goal-owned schedules fold into one row so the page stays short')
   assert.doesNotMatch(caps, /已结束的执行器/)
-  assert.match(caps, /已装配 1 项技能/)
-  assert.match(caps, /aria-label="查看技能 im"/)
+  assert.match(caps, esc(t.skillsTitle(1)))
+  assert.match(caps, esc(`aria-label="${t.viewSkill('im')}"`))
   const { ReadingModal } = await vite.ssrLoadModule('/src/components/ui/reading-modal.tsx')
   const skillHtml = renderToStaticMarkup(React.createElement(ReadingModal, {
     title: 'im', subtitle: 'Send IM messages', loading: false, loadingText: '…', content: '# IM\n\nRead one reference.', markdown: true, emptyText: '空', onClose: () => {},
@@ -261,10 +271,10 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
   assert.match(skillHtml, /role="dialog"[^>]*aria-label="im"/)
   assert.match(skillHtml, /Read one reference/)
   assert.doesNotMatch(skillHtml, /textarea|编辑/, 'skill preview is read-only')
-  assert.match(caps, /DSH 后台控制台/)
+  assert.match(caps, esc(t.dshConsole))
   assert.equal(
     formatScheduleRrule('DTSTART;TZID=America/Los_Angeles:20261130T080000\nRRULE:FREQ=DAILY'),
-    '每天 08:00',
+    `${goalsText.goalsMessages[goalsText.goalsLocale()].everyDay(1)} 08:00`,
   )
 })
 
@@ -348,7 +358,7 @@ test('TopBar shows running Worker capsule only when background workers are activ
     onJumpToPending: () => {},
     onToggleInspector: () => {},
   }))
-  assert.doesNotMatch(idleHtml, /后台运行中/)
+  assert.doesNotMatch(idleHtml, esc(cw.activitiesRunning(1)))
 
   const runningHtml = renderToStaticMarkup(React.createElement(TopBar, {
     personaName: '鲸鱼娘',
@@ -363,7 +373,7 @@ test('TopBar shows running Worker capsule only when background workers are activ
     onJumpToPending: () => {},
     onToggleInspector: () => {},
   }))
-  assert.match(runningHtml, /1 后台运行中/)
+  assert.match(runningHtml, esc(cw.activitiesRunning(1)))
 })
 
 test('RichCard mode=html renders strict sandbox iframe without allow-same-origin and enforces widget security helpers', () => {
@@ -384,7 +394,7 @@ test('RichCard mode=html renders strict sandbox iframe without allow-same-origin
   assert.match(html, /sandbox="allow-scripts"/)
   assert.doesNotMatch(html, /allow-same-origin/)
   assert.match(html, /referrerPolicy="no-referrer"|referrerpolicy="no-referrer"/i)
-  assert.match(html, /aria-label="展开视图"/)
+  assert.match(html, esc(`aria-label="${cw.cardExpand}"`))
 
   const srcDoc = buildWidgetSrcDoc({
     cardId: 'card_html_1',

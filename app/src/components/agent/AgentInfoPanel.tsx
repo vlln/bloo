@@ -42,20 +42,21 @@ interface AgentInfoPanelProps {
   onOpenLibrary?: () => void
 }
 
-const PERSONA_TABS: Array<{ value: PersonaFileName; label: string; field: 'identity' | 'world' | 'values' | 'soul' }> = [
-  { value: 'IDENTITY.md', label: '身份', field: 'identity' },
-  { value: 'WORLD.md', label: '世界', field: 'world' },
-  { value: 'VALUES.md', label: '价值', field: 'values' },
-  { value: 'SOUL.md', label: '风格', field: 'soul' },
+const PERSONA_TABS: Array<{ value: PersonaFileName; label: 'tabIdentity' | 'tabWorld' | 'tabValues' | 'tabSoul'; field: 'identity' | 'world' | 'values' | 'soul' }> = [
+  { value: 'IDENTITY.md', label: 'tabIdentity', field: 'identity' },
+  { value: 'WORLD.md', label: 'tabWorld', field: 'world' },
+  { value: 'VALUES.md', label: 'tabValues', field: 'values' },
+  { value: 'SOUL.md', label: 'tabSoul', field: 'soul' },
 ]
 
 function formatRelativeTime(at: number, now = Date.now()): string {
   const minutes = Math.floor((now - at) / 60_000)
-  if (minutes < 1) return '刚刚'
-  if (minutes < 60) return `${minutes} 分钟前`
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时前`
+  const words = agentMessages[agentLocale()]
+  if (minutes < 1) return words.justNow
+  if (minutes < 60) return words.minutesAgo(minutes)
+  if (minutes < 24 * 60) return words.hoursAgo(Math.floor(minutes / 60))
   const d = new Date(at)
-  return `${d.getMonth() + 1}月${d.getDate()}日`
+  return words.monthDay(d.getMonth() + 1, d.getDate())
 }
 
 function personaContentFor(snap: PersonaFilesSnapshot | null, tab: PersonaFileName): string {
@@ -137,7 +138,7 @@ export function AgentInfoPanel({
         mode: 'persona',
         path: tab,
         personaTab: tab,
-        title: `人设 · ${tab}`,
+        title: words.personaTab(tab),
         original: text,
         draft: text,
         editing: false,
@@ -152,7 +153,7 @@ export function AgentInfoPanel({
       mode: 'persona',
       path: tab,
       personaTab: tab,
-      title: `人设 · ${tab}`,
+      title: words.personaTab(tab),
       original: '',
       draft: '',
       editing: false,
@@ -183,7 +184,7 @@ export function AgentInfoPanel({
       ...editor,
       path: nextTab,
       personaTab: nextTab,
-      title: `人设 · ${nextTab}`,
+      title: words.personaTab(nextTab),
       original: text,
       draft: text,
       editing: false,
@@ -204,7 +205,7 @@ export function AgentInfoPanel({
         ? { ...cur, original: saved.content, draft: saved.content, saving: false, editing: false, confirmDiscard: false }
         : cur))
       setReloadTick((t) => t + 1)
-      onToast?.('已保存人设')
+      onToast?.(words.personaSaved)
     } catch (err) {
       console.debug('persona file save failed', err)
       setEditor((cur) => (cur
@@ -295,11 +296,11 @@ export function AgentInfoPanel({
           className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">助手信息</span>
-            {!connected && <Badge tone="warning">离线</Badge>}
+            <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{words.title}</span>
+            {!connected && <Badge tone="warning">{words.offline}</Badge>}
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="收起助手信息" title="收起 (⌘.)">
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label={words.collapse} title={words.collapseHint}>
               <PanelRight className="h-4 w-4" />
             </Button>
           </div>
@@ -325,19 +326,19 @@ export function AgentInfoPanel({
               <div className="min-w-0">
                 <div className="text-[14px] font-semibold text-[var(--text-primary)] truncate">{personaName}</div>
                 <div className="text-[12px] text-[var(--text-secondary)] truncate">
-                  {persona?.summary || '常驻个人助手'}
+                  {persona?.summary || words.defaultSummary}
                 </div>
               </div>
             </div>
             <Button size="sm" variant="secondary" onClick={() => void openPersonaDoc('IDENTITY.md')}>
               <Sparkles className="h-3.5 w-3.5" />
-              人设
+              {words.persona}
             </Button>
           </div>
 
           {/* 分组 2：正在执行（按需出现） */}
           {runningWorkers.length > 0 && (
-            <SectionPanel title="正在执行">
+            <SectionPanel title={words.running}>
               {runningWorkers.map((worker) => (
                 <div key={worker.id} className="px-4 py-3 flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
@@ -353,14 +354,14 @@ export function AgentInfoPanel({
                       )}
                     </div>
                   </div>
-                  <Badge tone="accent">运行中</Badge>
+                  <Badge tone="accent">{words.runningBadge}</Badge>
                 </div>
               ))}
             </SectionPanel>
           )}
 
           {/* 记忆摘要（完整浏览与编辑在 L1 资源库） */}
-          <SectionPanel title="记忆">
+          <SectionPanel title={words.memory}>
             <button
               type="button"
               onClick={() => onOpenLibrary?.()}
@@ -384,10 +385,10 @@ export function AgentInfoPanel({
               <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                 <span className="inline-flex items-center gap-1 min-w-0">
                   <BookOpen className="h-3 w-3 shrink-0" />
-                  <span className="truncate">在资源库中查看</span>
+                  <span className="truncate">{words.openLibrary}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 shrink-0">
-                  {lastConsolidatedAt !== null && <span>最近整理 {formatRelativeTime(lastConsolidatedAt)}</span>}
+                  {lastConsolidatedAt !== null && <span>{words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}</span>}
                   <ChevronRight className="h-3.5 w-3.5" />
                 </span>
               </div>
@@ -396,7 +397,7 @@ export function AgentInfoPanel({
 
           {/* 近期文件（按需出现） */}
           {recentFiles.length > 0 && (
-            <SectionPanel title="近期文件">
+            <SectionPanel title={words.recentFiles}>
               {recentFiles.slice(0, 5).map((item) => (
                 <button
                   key={item.id}
@@ -435,17 +436,17 @@ export function AgentInfoPanel({
             <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-                <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">助手人设</span>
+                <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{words.personaEditor}</span>
                 {editor.personaTab && (
                   <SegmentedControl
-                    aria-label="人设文件"
+                    aria-label={words.personaFiles}
                     value={editor.personaTab}
-                    options={PERSONA_TABS.map(({ value, label }) => ({ value, label }))}
+                    options={PERSONA_TABS.map(({ value, label }) => ({ value, label: words[label] }))}
                     onValueChange={(next) => switchPersonaTab(next as PersonaFileName)}
                   />
                 )}
                 {isDirty && (
-                  <span aria-label="未保存" className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
+                  <span aria-label={words.unsaved} className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -457,7 +458,7 @@ export function AgentInfoPanel({
                       disabled={editor.saving}
                       onClick={() => setEditor((cur) => (cur ? { ...cur, draft: cur.original, editing: false, confirmDiscard: false } : cur))}
                     >
-                      取消
+                      {words.cancel}
                     </Button>
                     <Button
                       size="sm"
@@ -466,7 +467,7 @@ export function AgentInfoPanel({
                       onClick={() => void handleSaveEditor()}
                     >
                       <Save className="h-3.5 w-3.5" />
-                      {editor.saving ? '保存中' : '保存'}
+                      {editor.saving ? words.saving : words.save}
                     </Button>
                   </>
                 ) : (
@@ -477,10 +478,10 @@ export function AgentInfoPanel({
                     onClick={() => setEditor((cur) => (cur ? { ...cur, editing: true } : cur))}
                   >
                     <Pencil className="h-3.5 w-3.5" />
-                    编辑
+                    {words.edit}
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" onClick={requestCloseEditor} aria-label="关闭">
+                <Button variant="ghost" size="icon" onClick={requestCloseEditor} aria-label={words.close}>
                   <X className="h-4 w-4" />
                 </Button>
               </div>
@@ -488,13 +489,13 @@ export function AgentInfoPanel({
 
             {editor.confirmDiscard && (
               <div className="px-4 py-2.5 bg-[var(--status-warning-soft)] border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[12px]">
-                <span className="text-[var(--text-primary)]">有尚未保存的修改，确定放弃？</span>
+                <span className="text-[var(--text-primary)]">{words.discardPrompt}</span>
                 <div className="flex items-center gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setEditor((cur) => (cur ? { ...cur, confirmDiscard: false } : cur))}>
-                    继续编辑
+                    {words.keepEditing}
                   </Button>
                   <Button size="sm" variant="destructive" onClick={() => setEditor(null)}>
-                    放弃修改
+                    {words.discard}
                   </Button>
                 </div>
               </div>
@@ -509,7 +510,7 @@ export function AgentInfoPanel({
             <div className="flex-1 min-h-0 flex">
               <div className="scroll-hover flex-1 min-w-0 overflow-y-auto p-5">
                 {editor.loading ? (
-                  <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在读取…</div>
+                  <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</div>
                 ) : editor.editing ? (
                   <textarea
                     value={editor.draft}
@@ -523,7 +524,7 @@ export function AgentInfoPanel({
                     <MarkdownText text={editor.original} />
                   </div>
                 ) : (
-                  <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">内容为空</div>
+                  <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">{words.empty}</div>
                 )}
               </div>
             </div>

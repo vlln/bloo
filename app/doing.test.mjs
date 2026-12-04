@@ -4,11 +4,12 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-let vite, TopBar, text
+let vite, TopBar, text, cw
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom' })
   ;({ TopBar } = await vite.ssrLoadModule('/src/components/chat/TopBar.tsx'))
   text = await vite.ssrLoadModule('/src/components/chat/doing-text.ts')
+  { const m = await vite.ssrLoadModule('/src/components/chat/chat-text.ts'); cw = m.chatMessages[m.chatLocale()] }
 })
 after(async () => { await vite?.close() })
 
@@ -91,8 +92,8 @@ test('Chinese and English say the same things', () => {
 test('centered macOS header shows subtle status subtitle under her name when active, and hides it when idle', () => {
   const plain = bar(line({ ...idle, state: 'tool', tool: 'web_search', subject: '东京天气' }), { coreState: 'working', activity: 'browsing' })
   assert.match(plain, /title="在搜索网页：东京天气"/)
-  assert.match(plain, /鲸鱼娘<\/span><span role="status" data-doing="busy"[^>]*>努力工作中<\/span>/)
+  assert.match(plain, new RegExp(`鲸鱼娘<\\/span><span role="status" data-doing="busy"[^>]*>${cw.statusWorking}<\/span>`))
   const waiting = bar(line({ state: 'waiting', task: { title: '订会议室' }, activeTasks: 0, waitingTasks: 1 }), { coreState: 'waiting_user' })
-  assert.match(waiting, /<span role="status" data-doing="waiting"[^>]*>等你确认<\/span>/)
+  assert.match(waiting, new RegExp(`<span role="status" data-doing="waiting"[^>]*>${cw.statusWaiting}<\/span>`))
   assert.doesNotMatch(bar(undefined), /role="status"/)
 })

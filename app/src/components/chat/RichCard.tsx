@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { HtmlWidgetFrame } from '@/components/chat/HtmlWidgetFrame'
 import { cn } from '@/lib/utils'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 interface RichCardProps {
   card: RichCardRecord
@@ -72,6 +73,7 @@ export function RichCard({
   onOpenTarget,
   onSubmitAction,
 }: RichCardProps) {
+  const cw = chatMessages[chatLocale()]
   const [values, setValues] = React.useState<Record<string, string | string[]>>(() =>
     initialValuesOf(card.inputs),
   )
@@ -112,10 +114,10 @@ export function RichCard({
         ...(Object.keys(mergedValues).length ? { values: mergedValues } : {}),
       })
       if (res && !res.ok) {
-        setErrorText(res.error || '提交失败，请重试')
+        setErrorText(res.error || cw.submitFailed)
       }
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '提交失败，请重试')
+      setErrorText(err instanceof Error ? err.message : cw.submitFailed)
     } finally {
       setSubmittingId(null)
     }
@@ -125,7 +127,7 @@ export function RichCard({
   if (settled) {
     const label =
       card.resolved_summary
-      || (card.status === 'cancelled' ? '已取消' : card.status === 'expired' ? '已过期' : '已处理')
+      || (card.status === 'cancelled' ? cw.cardCancelled : card.status === 'expired' ? cw.cardExpired : cw.cardHandled)
     return (
       <div
         className={cn(
@@ -142,7 +144,7 @@ export function RichCard({
             <span className="truncate font-medium text-[var(--text-primary)]">{card.title}</span>
           </div>
           <Badge tone="neutral" className="shrink-0">
-            {card.status === 'cancelled' ? '已取消' : card.status === 'expired' ? '已过期' : '已完成'}
+            {card.status === 'cancelled' ? cw.cardCancelled : card.status === 'expired' ? cw.cardExpired : cw.cardCompleted}
           </Badge>
         </div>
         <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">{label}</p>
@@ -188,15 +190,15 @@ export function RichCard({
           )}
           {card.status === 'pending' && (
             <Badge tone="accent" className="shrink-0">
-              待确认
+              {cw.cardPending}
             </Badge>
           )}
           {isHtmlWidget && (
             <button
               type="button"
               onClick={() => setExpandedHtml(true)}
-              aria-label="展开视图"
-              title="展开视图"
+              aria-label={cw.cardExpand}
+              title={cw.cardExpand}
               className="h-7 w-7 rounded-[8px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
             >
               <Maximize2 className="h-3.5 w-3.5" />
@@ -349,7 +351,7 @@ export function RichCard({
                   <input
                     type="text"
                     value={typeof current === 'string' ? current : ''}
-                    placeholder={inp.placeholder || '请输入…'}
+                    placeholder={inp.placeholder || cw.cardInputPlaceholder}
                     disabled={disabled || Boolean(submittingId)}
                     onChange={(e) => setValues((prev) => ({ ...prev, [inp.name]: e.target.value }))}
                     className="w-full rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-pill)] px-3 py-1.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -421,7 +423,7 @@ export function RichCard({
                   submittingId === act.id && 'border-[var(--accent-primary)] bg-[var(--accent-soft)]/50',
                 )}
               >
-                {submittingId === act.id ? '提交中…' : act.label}
+                {submittingId === act.id ? cw.cardSubmitting : act.label}
               </button>
             ))}
           </div>
@@ -445,7 +447,7 @@ export function RichCard({
                   disabled={(act.kind !== 'open' && disabled) || Boolean(submittingId)}
                   onClick={() => void handleAction(act)}
                 >
-                  {submittingId === act.id ? '提交中…' : act.label}
+                  {submittingId === act.id ? cw.cardSubmitting : act.label}
                 </Button>
               ))}
             </div>
@@ -473,7 +475,7 @@ export function RichCard({
               <button
                 type="button"
                 onClick={() => setExpandedHtml(false)}
-                aria-label="关闭展开视图"
+                aria-label={cw.cardCollapse}
                 className="h-7 w-7 rounded-[8px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
               >
                 <X className="h-4 w-4" />

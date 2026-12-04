@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
+import { settingsLocale, settingsMessages } from './settings-text'
 
 interface DeepSeekAuthModalProps {
   snapshot: ModelAuthSnapshot | null
@@ -35,6 +36,7 @@ export function DeepSeekAuthModal({
   onClose,
   onToast,
 }: DeepSeekAuthModalProps) {
+  const t = settingsMessages[settingsLocale()]
   const signedIn = snapshot?.account.status === 'credential-stored'
   const hasApiKey = Boolean(snapshot?.apiKey.configured)
   const initialTab: AuthTab = hasApiKey && !signedIn
@@ -115,7 +117,7 @@ export function DeepSeekAuthModal({
           }
           onUpdated(finalSnap)
           await focusMainWindow()
-          onToast?.('已登录 DeepSeek 账号')
+          onToast?.(t.authSignedIn)
           onClose()
           return
         }
@@ -149,7 +151,7 @@ export function DeepSeekAuthModal({
         void openExternalTarget(next.account.attempt.authorizeUrl)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发起登录失败')
+      setError(err instanceof Error ? err.message : t.authSignInFailed)
     } finally {
       setBusy(false)
     }
@@ -172,9 +174,9 @@ export function DeepSeekAuthModal({
     try {
       const next = await updateModelAuth({ action: 'sign_out' })
       onUpdated(next)
-      onToast?.('已退出 DeepSeek 账号')
+      onToast?.(t.authSignedOut)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '退出失败')
+      setError(err instanceof Error ? err.message : t.authSignOutFailed)
     } finally {
       setBusy(false)
     }
@@ -214,9 +216,9 @@ export function DeepSeekAuthModal({
       if (list.length > 0 && !list.some((m) => m.id === apiModel)) {
         setApiModel(list[0].id)
       }
-      if (list.length === 0) setError('未返回可用模型，请手动填写模型 ID')
+      if (list.length === 0) setError(t.authNoModels)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '拉取模型失败')
+      setError(err instanceof Error ? err.message : t.authFetchFailed)
     } finally {
       setFetchingModels(false)
     }
@@ -240,10 +242,10 @@ export function DeepSeekAuthModal({
       })
       onUpdated(next)
       setApiKeyInput('')
-      onToast?.('已保存模型配置')
+      onToast?.(t.authSaved)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败')
+      setError(err instanceof Error ? err.message : t.authSaveFailed)
     } finally {
       setBusy(false)
     }
@@ -257,9 +259,9 @@ export function DeepSeekAuthModal({
       onUpdated(next)
       setApiFetchedModels([])
       setApiModel('')
-      onToast?.('已清除 API Key')
+      onToast?.(t.authKeyCleared)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '清除失败')
+      setError(err instanceof Error ? err.message : t.authClearFailed)
     } finally {
       setBusy(false)
     }
@@ -270,9 +272,9 @@ export function DeepSeekAuthModal({
     try {
       const next = await updateModelAuth({ action: 'select_model', provider: 'deepseek-account', model })
       onUpdated(next)
-      onToast?.(`已切换模型：${model}`)
+      onToast?.(t.authSwitched(model))
     } catch (err) {
-      setError(err instanceof Error ? err.message : '切换模型失败')
+      setError(err instanceof Error ? err.message : t.authSwitchFailed)
     }
   }
 
@@ -282,7 +284,7 @@ export function DeepSeekAuthModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="模型接入"
+      aria-label={t.authDialog}
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-fade-up"
     >
@@ -292,28 +294,28 @@ export function DeepSeekAuthModal({
       >
         <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img src={whaleLogoMarkUrl} alt="鲸鱼娘" className="h-10 w-10 rounded-[10px] object-contain shrink-0" />
+            <img src={whaleLogoMarkUrl} alt={t.authLogoAlt} className="h-10 w-10 rounded-[10px] object-contain shrink-0" />
             <div className="min-w-0">
               <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                {snapshot?.ready ? '模型接入配置' : '接入模型开始使用'}
+                {snapshot?.ready ? t.authTitleReady : t.authTitleSetup}
               </h2>
               <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">
-                登录 DeepSeek 账号或填写自定义 API Key，完成后即可对话
+                {t.authIntro}
               </p>
             </div>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t.close}>
             <X className="h-4 w-4" />
           </Button>
         </div>
 
         <div className="px-5 pb-5 space-y-4">
           <SegmentedControl
-            aria-label="接入方式"
+            aria-label={t.authMethod}
             value={tab}
             options={[
-              { value: 'account', label: '登录 DeepSeek' },
-              { value: 'apikey', label: '填写 API Key' },
+              { value: 'account', label: t.authAccount },
+              { value: 'apikey', label: t.authApiKey },
             ]}
             onValueChange={(v) => {
               setTab(v as AuthTab)
@@ -334,17 +336,17 @@ export function DeepSeekAuthModal({
                   <div className="p-3.5 rounded-[10px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
                       <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] shrink-0" />
-                      <span className="text-[13px] font-medium text-[var(--text-primary)]">已登录 DeepSeek 账号</span>
+                      <span className="text-[13px] font-medium text-[var(--text-primary)]">{t.authSignedIn}</span>
                     </div>
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleSignOut()}>
                       <LogOut className="h-3.5 w-3.5" />
-                      退出
+                      {t.authSignOut}
                     </Button>
                   </div>
 
                   {accountModels.length > 0 && (
                     <div className="space-y-1.5">
-                      <span className="text-[12px] text-[var(--text-secondary)] block">可用模型</span>
+                      <span className="text-[12px] text-[var(--text-secondary)] block">{t.authModels}</span>
                       <div className="grid grid-cols-2 gap-2">
                         {accountModels.map((opt) => {
                           const active = accountModel === opt.id
@@ -373,16 +375,16 @@ export function DeepSeekAuthModal({
                 </>
               ) : waitingBrowser ? (
                 <div className="p-3.5 rounded-[10px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] space-y-2.5">
-                  <p className="text-[13px] text-[var(--text-primary)]">正在等待浏览器完成 DeepSeek 授权，完成后会自动返回应用…</p>
+                  <p className="text-[13px] text-[var(--text-primary)]">{t.authWaiting}</p>
                   <div className="flex items-center gap-2">
                     {attempt?.authorizeUrl && (
                       <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(attempt.authorizeUrl!)}>
                         <ExternalLink className="h-3.5 w-3.5" />
-                        重新打开授权页
+                        {t.authReopen}
                       </Button>
                     )}
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleCancelSignIn()}>
-                      取消
+                      {t.cancel}
                     </Button>
                   </div>
                 </div>
@@ -395,10 +397,10 @@ export function DeepSeekAuthModal({
                     onClick={() => void handleStartSignIn()}
                   >
                     <LogIn className="h-4 w-4" />
-                    {snapshot?.account.available === false ? '当前环境暂不支持账号登录，请使用 API Key' : '在浏览器中登录 DeepSeek'}
+                    {snapshot?.account.available === false ? t.authUnavailable : t.authSignInBrowser}
                   </Button>
                   <p className="text-[11.5px] text-[var(--text-muted)] text-center">
-                    登录成功后将自动加载可用模型并返回应用
+                    {t.authAfterSignIn}
                   </p>
                 </div>
               )}
@@ -408,17 +410,17 @@ export function DeepSeekAuthModal({
               {hasApiKey && (
                 <div className="px-3 py-2 rounded-[9px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[12px]">
                   <span className="text-[var(--text-secondary)] truncate">
-                    当前已配置：{snapshot?.apiKey.preview || '已保存（脱敏）'}
+                    {t.authCurrentKey(snapshot?.apiKey.preview || t.authKeyMasked)}
                   </span>
                   <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleClearApiKey()}>
-                    清除
+                    {t.authClear}
                   </Button>
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <span className="text-[12px] text-[var(--text-secondary)] block">接口协议</span>
-                <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="接口协议">
+                <span className="text-[12px] text-[var(--text-secondary)] block">{t.authProtocol}</span>
+                <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t.authProtocol}>
                   {PROTOCOLS.map((item) => {
                     const active = protocol === item.value
                     return (
@@ -444,7 +446,7 @@ export function DeepSeekAuthModal({
 
               <div className="space-y-1.5">
                 <label className="text-[12px] text-[var(--text-secondary)] block">
-                  API Base URL（选填，留空走官方地址）
+                  {t.authBaseUrl}
                 </label>
                 <Input
                   type="url"
@@ -465,13 +467,13 @@ export function DeepSeekAuthModal({
                   autoComplete="off"
                 />
                 {hasSavedKeyForCurrentProto && (
-                  <p className="mt-1.5 text-[12px] text-[var(--text-muted)]">留空保持当前密钥</p>
+                  <p className="mt-1.5 text-[12px] text-[var(--text-muted)]">{t.authKeepKey}</p>
                 )}
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-[12px] text-[var(--text-secondary)]">默认模型</label>
+                  <label className="text-[12px] text-[var(--text-secondary)]">{t.authDefaultModel}</label>
                   <button
                     type="button"
                     disabled={fetchingModels || !canFetchApiModels}
@@ -479,7 +481,7 @@ export function DeepSeekAuthModal({
                     className="inline-flex items-center gap-1 text-[11.5px] text-[var(--accent-primary)] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
                   >
                     <RefreshCw className={cn('h-3 w-3', fetchingModels && 'animate-spin')} />
-                    {fetchingModels ? '拉取中…' : '拉取模型'}
+                    {fetchingModels ? t.authFetching : t.authFetch}
                   </button>
                 </div>
                 <Input
@@ -515,7 +517,7 @@ export function DeepSeekAuthModal({
 
               <Button type="submit" variant="primary" className="w-full" disabled={busy || !canSaveApiKey}>
                 <KeyRound className="h-4 w-4" />
-                {busy ? '保存中…' : '保存并启用'}
+                {busy ? t.authSaving : t.authSaveEnable}
               </Button>
             </form>
           )}

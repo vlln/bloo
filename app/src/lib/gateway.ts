@@ -512,6 +512,9 @@ export interface FeishuSetupStatus {
 }
 
 const feishuSetupPath = '/gateway/channels/feishu/setup'
+/** Error text the Gateway returns when the work key is wrong (host/gateway/index.mjs). */
+export const HOST_INVALID_KEY_ERROR = '工作面板访问密钥无效'
+
 export function fetchFeishuSetup(signal?: AbortSignal) {
   return fetchWork<FeishuSetupStatus>(feishuSetupPath, { signal }, true)
 }

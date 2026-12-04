@@ -21,6 +21,7 @@ import {
 } from '../../lib/pet-gateway'
 import { PetBodyCanvas } from './PetBodyCanvas'
 import { MOOD_EXPRESSIONS, PET_SUPPORTED_CUES } from './performance'
+import { petLocale, petMessages } from './pet-text'
 
 const PET_BODY_CAPABILITIES: BodyCapabilities = {
   coreStates: ['idle', 'working', 'waiting_user', 'dnd'],
@@ -33,8 +34,9 @@ const PET_BODY_CAPABILITIES: BodyCapabilities = {
 }
 
 export function PetSurfaceApp() {
+  const t = petMessages[petLocale()]
   const [presence, setPresence] = useState<PresenceState>({
-    personaName: '鲸鱼娘',
+    personaName: t.defaultPersonaName,
     coreState: 'idle',
     busy: false,
     running: false,
@@ -516,7 +518,7 @@ export function PetSurfaceApp() {
             type="button"
             onClick={handleBubbleClick}
             className="absolute bottom-[90%] left-1/2 z-20 w-[204px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
-            title="点击回到主窗口"
+            title={t.bubbleHint}
           >
             <p className="line-clamp-2">{whisper.text}</p>
           </button>
@@ -563,12 +565,12 @@ export function PetSurfaceApp() {
               e.preventDefault()
             }
           }}
-          placeholder="轻声说一句…"
+          placeholder={t.inputPlaceholder}
           className="min-w-0 flex-1 bg-transparent text-[11px] text-[#1c2b40] placeholder:text-[#7c8ca3] focus:outline-none"
         />
         <button
           type="submit"
-          aria-label="发送"
+          aria-label={t.send}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#3d78c2] text-white transition hover:bg-[#2f66ab]"
         >
           <Send className="h-2.5 w-2.5" />

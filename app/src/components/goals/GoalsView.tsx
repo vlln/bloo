@@ -82,17 +82,18 @@ export function formatScheduleRrule(rrule?: string): string {
   const timeMatch = rrule.match(/DTSTART[^:]*:\d{8}T(\d{2})(\d{2})/)
   const hhmm = timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : ''
   const interval = intervalMatch ? Number(intervalMatch[1]) : 1
+  const words = goalsMessages[goalsLocale()]
   const freq = freqMatch?.[1]?.toUpperCase()
   const unitLabel = freq === 'DAILY'
-    ? (interval > 1 ? `每 ${interval} 天` : '每天')
+    ? words.everyDay(interval)
     : freq === 'WEEKLY'
-      ? (interval > 1 ? `每 ${interval} 周` : '每周')
+      ? words.everyWeek(interval)
       : freq === 'MONTHLY'
-        ? (interval > 1 ? `每 ${interval} 个月` : '每月')
+        ? words.everyMonth(interval)
         : freq === 'HOURLY'
-          ? (interval > 1 ? `每 ${interval} 小时` : '每小时')
+          ? words.everyHour(interval)
           : freq === 'YEARLY'
-            ? '每年'
+            ? words.everyYear
             : ''
   return [unitLabel, hhmm].filter(Boolean).join(' ')
 }
@@ -101,7 +102,7 @@ function formatZhDateTime(iso?: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleString('zh-CN', {
+  return d.toLocaleString(goalsLocale() === 'en' ? 'en-US' : 'zh-CN', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -113,14 +114,15 @@ function formatZhDateTime(iso?: string | null): string {
 
 function localizeTimelineText(raw: string): string {
   const trimmed = raw.trim()
+  const words = goalsMessages[goalsLocale()]
   if (/^Goal created:\s*/i.test(trimmed)) {
-    return `已创建目标 · ${trimmed.replace(/^Goal created:\s*/i, '')}`
+    return words.timelineCreated(trimmed.replace(/^Goal created:\s*/i, ''))
   }
   if (/^Status changed:\s*active\s*->\s*done$/i.test(trimmed) || /^Goal completed\b/i.test(trimmed)) {
-    return '标为已完结'
+    return words.timelineDone
   }
   if (/^Status changed:\s*done\s*->\s*active$/i.test(trimmed) || /^Goal reopened\b/i.test(trimmed)) {
-    return '重新打开目标'
+    return words.timelineReopened
   }
   return trimmed
 }
@@ -298,7 +300,7 @@ export function GoalsView({
     try {
       await updateGoalStatus(goal.goal_id, nextStatus)
       setReloadTick((t) => t + 1)
-      onToast?.(nextStatus === 'done' ? '已标为完成' : '已重新打开')
+      onToast?.(nextStatus === 'done' ? words.toastDone : words.toastReopen)
     } catch (err) {
       console.debug('updateGoalStatus failed', err)
       onToast?.(humanizeError(err) || words.toastStatusFailed)
@@ -451,7 +453,7 @@ export function GoalsView({
             data-tauri-drag-region="deep"
             className="h-12 shrink-0 px-5 flex items-center select-none"
           >
-            <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">目标</h1>
+            <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.title}</h1>
           </header>
           {error && (
             <div className="px-5 pt-2">
@@ -480,10 +482,10 @@ export function GoalsView({
               data-tauri-drag-region="deep"
               className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
             >
-              <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">目标</h1>
+              <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.title}</h1>
               {activeGoals.length > 0 && (
                 <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
-                  {activeGoals.length} 项
+                  {words.count(activeGoals.length)}
                 </span>
               )}
             </header>
@@ -500,7 +502,7 @@ export function GoalsView({
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <CalendarClock className={cn('h-4 w-4 shrink-0', viewingSchedules && 'text-[var(--accent-primary)]')} />
-                  <span className="text-[13px] truncate">定时日程</span>
+                  <span className="text-[13px] truncate">{words.schedules}</span>
                 </span>
                 {schedules.length > 0 && (
                   <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] shrink-0">
@@ -516,7 +518,7 @@ export function GoalsView({
                   <>
                     {routineRoots.length > 0 && (
                       <div className="space-y-1">
-                        <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">例行</div>
+                        <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{words.routine}</div>
                         {routineRoots.map((root) => {
                           const children = activeTree.childrenByParent.get(root.goal_id) ?? []
                           return (
@@ -530,7 +532,7 @@ export function GoalsView({
                     )}
                     {plainRoots.length > 0 && (
                       <div className="space-y-1">
-                        <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">进行中</div>
+                        <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{words.active}</div>
                         {plainRoots.map((root) => {
                           const children = activeTree.childrenByParent.get(root.goal_id) ?? []
                           return (
@@ -550,14 +552,14 @@ export function GoalsView({
                 <div className="space-y-3 pt-1">
                   {doneByBucket.today.length > 0 && (
                     <div className="space-y-1">
-                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">今天完成</div>
+                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{words.doneToday}</div>
                       {doneByBucket.today.map((g) => renderGoalRow(g))}
                     </div>
                   )}
 
                   {doneByBucket.yesterday.length > 0 && (
                     <div className="space-y-1">
-                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">昨天</div>
+                      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{words.doneYesterday}</div>
                       {doneByBucket.yesterday.map((g) => renderGoalRow(g))}
                     </div>
                   )}
@@ -570,7 +572,7 @@ export function GoalsView({
                         className="w-full px-2 py-1 flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         {showEarlier ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                        <span>更早的 {doneByBucket.earlier.length} 项</span>
+                        <span>{words.doneEarlier(doneByBucket.earlier.length)}</span>
                       </button>
                       {showEarlier && doneByBucket.earlier.map((g) => renderGoalRow(g))}
                     </div>
@@ -587,7 +589,7 @@ export function GoalsView({
               className="h-12 shrink-0 px-5 flex items-center select-none"
             >
               <span className="text-[12px] text-[var(--text-secondary)]">
-                {viewingSchedules ? '定时日程' : (detail?.schedules?.length ? '例行' : '目标')}
+                {viewingSchedules ? words.schedules : (detail?.schedules?.length ? words.routine : words.title)}
               </span>
             </header>
 
@@ -604,9 +606,9 @@ export function GoalsView({
               {viewingSchedules ? (
                 <div className="mx-auto max-w-[720px] space-y-4">
                 <div className="flex items-baseline justify-between">
-                  <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">定时日程</h2>
+                  <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">{words.schedules}</h2>
                   <span className="text-[12px] font-mono tabular-nums text-[var(--text-muted)]">
-                    {schedules.length} 项活跃
+                    {words.activeCount(schedules.length)}
                   </span>
                 </div>
                 {schedules.length === 0 ? null : (
@@ -623,20 +625,20 @@ export function GoalsView({
                             <div className="flex items-center gap-2">
                               <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                               <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                                {sch.title || sch.name || cycle || '定时任务'}
+                                {sch.title || sch.name || cycle || words.schedule}
                               </span>
                             </div>
                             <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
                               {cycle && <span className="font-mono">{cycle}</span>}
                               {cycle && nextAt && <span>·</span>}
-                              {nextAt && <span className="font-mono text-[var(--text-muted)]">下次 {nextAt}</span>}
+                              {nextAt && <span className="font-mono text-[var(--text-muted)]">{words.nextAt(nextAt)}</span>}
                               {(cycle || nextAt) && <span>·</span>}
                               <button
                                 type="button"
                                 onClick={() => selectGoal(sch.goal_id)}
                                 className="text-[var(--accent-primary)] hover:underline cursor-pointer"
                               >
-                                所属目标：{sch.goal_title}
+                                {words.ownerGoal(sch.goal_title)}
                               </button>
                             </div>
                           </div>
@@ -649,7 +651,7 @@ export function GoalsView({
                                   disabled={busy}
                                   onClick={() => void handleDeleteSchedule(sch.id)}
                                 >
-                                  确认删除
+                                  {words.confirmDelete}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -657,7 +659,7 @@ export function GoalsView({
                                   disabled={busy}
                                   onClick={() => setConfirmDeleteScheduleId(null)}
                                 >
-                                  取消
+                                  {words.cancel}
                                 </Button>
                               </div>
                             ) : (
@@ -666,8 +668,8 @@ export function GoalsView({
                                   type="button"
                                   disabled={busy || !connected}
                                   onClick={() => setConfirmDeleteScheduleId(sch.id)}
-                                  title="删除定时任务"
-                                  aria-label="删除定时任务"
+                                  title={words.deleteSchedule}
+                                  aria-label={words.deleteSchedule}
                                   className="p-1.5 rounded-[8px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] transition-all cursor-pointer disabled:opacity-40"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -675,7 +677,7 @@ export function GoalsView({
                                 <Switch
                                   checked={isActive}
                                   disabled={busy || !connected}
-                                  aria-label={isActive ? '暂停定时任务' : '恢复定时任务'}
+                                  aria-label={isActive ? words.pauseSchedule : words.resumeSchedule}
                                   onCheckedChange={(checked) => void handleToggleSchedule(sch.id, checked)}
                                 />
                               </>
@@ -688,7 +690,7 @@ export function GoalsView({
                 )}
               </div>
             ) : detailLoading && !detail ? (
-              <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">正在加载详情…</div>
+              <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loadingDetail}</div>
             ) : !detail ? (
               <div className="py-16 text-center text-[12px] text-[var(--text-muted)]">
                 {words.selectHint}
@@ -703,12 +705,12 @@ export function GoalsView({
                         {detail.title || detail.slug}
                       </h2>
                       <Badge tone={detail.status === 'done' ? 'success' : 'accent'}>
-                        {detail.status === 'done' ? '已完结' : '进行中'}
+                        {detail.status === 'done' ? words.statusDone : words.statusActive}
                       </Badge>
                     </div>
                     {detail.updated_at && (
                       <div className="text-[11px] font-mono text-[var(--text-muted)]">
-                        最近更新 · {new Date(detail.updated_at).toLocaleString()}
+                        {words.updatedAt(new Date(detail.updated_at).toLocaleString())}
                       </div>
                     )}
                   </div>
@@ -720,14 +722,14 @@ export function GoalsView({
                     onClick={() => void handleToggleGoalStatus(detail)}
                   >
                     {detail.status === 'active'
-                      ? <><CheckCircle2 className="h-3.5 w-3.5" />完成</>
-                      : <><RotateCcw className="h-3.5 w-3.5" />重开</>}
+                      ? <><CheckCircle2 className="h-3.5 w-3.5" />{words.complete}</>
+                      : <><RotateCcw className="h-3.5 w-3.5" />{words.reopen}</>}
                   </Button>
                 </div>
 
                 {/* 2. 当前现状（标准分组，Markdown 渲染） */}
                 {detail.current_state && (
-                  <SectionPanel title="当前现状">
+                  <SectionPanel title={words.current}>
                     <div className="p-4 text-[14px] leading-relaxed text-[var(--text-primary)]">
                       <MarkdownText text={detail.current_state} />
                     </div>
@@ -736,7 +738,7 @@ export function GoalsView({
 
                 {/* 2a. 产出（归属该目标的交付产物，统一固定行高，点击在应用内 680px 浮层预览） */}
                 {detail.artifacts && detail.artifacts.length > 0 && (
-                  <SectionPanel title="产出">
+                  <SectionPanel title={words.outputs}>
                     {detail.artifacts.map((art) => (
                       <button
                         key={art.artifact_id}
@@ -774,7 +776,7 @@ export function GoalsView({
                 {/* 2b. 子目标（有子项时显示真实完成比与跳转列表） */}
                 {detail.children && detail.children.length > 0 && (
                   <SectionPanel
-                    title={`子目标（${detail.children.filter((c) => c.status === 'done').length}/${detail.children.length}）`}
+                    title={words.children(detail.children.filter((c) => c.status === 'done').length, detail.children.length)}
                   >
                     {detail.children.map((child) => (
                       <button
@@ -806,13 +808,13 @@ export function GoalsView({
 
                 {/* 3a. 关联路径（独立分组，禁止卡内嵌套子标题） */}
                 {detail.paths && detail.paths.length > 0 && (
-                  <SectionPanel title="关联路径">
+                  <SectionPanel title={words.paths}>
                     {detail.paths.map((p) => (
                       <button
                         key={p}
                         type="button"
                         onClick={() => onOpenPath(p)}
-                        title={`打开 ${p}`}
+                        title={words.openPath(p)}
                         className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2 min-w-0">
@@ -827,7 +829,7 @@ export function GoalsView({
 
                 {/* 3b. 定时任务（独立分组，支持暂停/恢复与删除，变更自动同步至 HEAD 下一轮） */}
                 {detail.schedules && detail.schedules.length > 0 && (
-                  <SectionPanel title="定时任务">
+                  <SectionPanel title={words.schedule}>
                     {detail.schedules.map((sch) => {
                       const cycle = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
                       const nextAt = formatZhDateTime(sch.nextRunAt || sch.next_run_at)
@@ -840,11 +842,11 @@ export function GoalsView({
                             <CalendarClock className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                             <div className="min-w-0">
                               <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                                {sch.title || sch.name || cycle || '定时任务'}
+                                {sch.title || sch.name || cycle || words.schedule}
                               </div>
                               {(cycle || nextAt) && (
                                 <div className="text-[11px] font-mono text-[var(--text-secondary)]">
-                                  {[cycle, nextAt ? `下次 ${nextAt}` : ''].filter(Boolean).join(' · ')}
+                                  {[cycle, nextAt ? words.nextAt(nextAt) : ''].filter(Boolean).join(' · ')}
                                 </div>
                               )}
                             </div>
@@ -858,7 +860,7 @@ export function GoalsView({
                                   disabled={busy}
                                   onClick={() => void handleDeleteSchedule(sch.id)}
                                 >
-                                  确认删除
+                                  {words.confirmDelete}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -866,7 +868,7 @@ export function GoalsView({
                                   disabled={busy}
                                   onClick={() => setConfirmDeleteScheduleId(null)}
                                 >
-                                  取消
+                                  {words.cancel}
                                 </Button>
                               </div>
                             ) : (
@@ -875,8 +877,8 @@ export function GoalsView({
                                   type="button"
                                   disabled={busy || !connected}
                                   onClick={() => setConfirmDeleteScheduleId(sch.id)}
-                                  title="删除定时任务"
-                                  aria-label="删除定时任务"
+                                  title={words.deleteSchedule}
+                                  aria-label={words.deleteSchedule}
                                   className="p-1.5 rounded-[8px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] transition-all cursor-pointer disabled:opacity-40"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -884,7 +886,7 @@ export function GoalsView({
                                 <Switch
                                   checked={isActive}
                                   disabled={busy || !connected}
-                                  aria-label={isActive ? '暂停定时任务' : '恢复定时任务'}
+                                  aria-label={isActive ? words.pauseSchedule : words.resumeSchedule}
                                   onCheckedChange={(checked) => void handleToggleSchedule(sch.id, checked)}
                                 />
                               </>
@@ -897,7 +899,7 @@ export function GoalsView({
                 )}
 
                 {/* 4. 推进时间线（标准分组，中文时间与自然文案） */}
-                <SectionPanel title="推进时间线">
+                <SectionPanel title={words.timeline}>
                   {detail.timeline && detail.timeline.length > 0 ? (
                     [...detail.timeline].reverse().map((item, idx) => (
                       <div key={`${item.at}-${idx}`} className="px-4 py-3 space-y-1">

@@ -1,4 +1,5 @@
 import { Button } from './button'
+import { uiLocale, uiMessages } from './ui-text'
 
 export interface ToastItem {
   id: string
@@ -13,6 +14,7 @@ export function ToastStack({
   items: ToastItem[]
   onDismiss: (id: string) => void
 }) {
+  const t = uiMessages[uiLocale()]
   if (items.length === 0) return null
 
   const visible = items.slice(-2)
@@ -35,7 +37,7 @@ export function ToastStack({
                 onDismiss(item.id)
               }}
             >
-              撤销
+              {t.undo}
             </Button>
           )}
         </div>

@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { saveRichCardState } from '@/lib/gateway'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 export interface WidgetThemeTokens {
   bgSurface: string
@@ -242,6 +243,7 @@ export function HtmlWidgetFrame({
   onSubmitAction,
   onError,
 }: HtmlWidgetFrameProps) {
+  const cw = chatMessages[chatLocale()]
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null)
   const [height, setHeight] = React.useState<number>(() => clampWidgetHeight(initialHeight))
   const stateBufferRef = React.useRef<Record<string, unknown>>({})
@@ -335,9 +337,9 @@ export function HtmlWidgetFrame({
           ...(msg.summary ? { label: msg.summary, summary: msg.summary } : {}),
           ...(msg.payload ? { values: msg.payload } : {}),
         }).then((res) => {
-          if (res && !res.ok) onError?.(res.error || '提交失败，请重试')
+          if (res && !res.ok) onError?.(res.error || cw.submitFailed)
         }).catch((err) => {
-          onError?.(err instanceof Error ? err.message : '提交失败，请重试')
+          onError?.(err instanceof Error ? err.message : cw.submitFailed)
         })
       }
     }

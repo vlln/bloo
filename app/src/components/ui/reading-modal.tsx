@@ -2,6 +2,7 @@ import * as React from 'react'
 import { FileText, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { uiLocale, uiMessages } from './ui-text'
 
 /** The single read-only document overlay (680px): deliverables, skills. Callers own loading and actions. */
 export function ReadingModal({
@@ -31,6 +32,7 @@ export function ReadingModal({
   actions?: React.ReactNode
   onClose: () => void
 }) {
+  const t = uiMessages[uiLocale()]
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -59,7 +61,7 @@ export function ReadingModal({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {actions}
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭">
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t.close}>
               <X className="h-4 w-4" />
             </Button>
           </div>

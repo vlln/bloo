@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { uiLocale, uiMessages } from './ui-text'
 
 export interface SelectOption<T extends string = string> {
   value: T
@@ -24,7 +25,7 @@ export function Select<T extends string = string>({
   value,
   options,
   onValueChange,
-  placeholder = '请选择',
+  placeholder = uiMessages[uiLocale()].selectPlaceholder,
   disabled = false,
   'aria-label': ariaLabel,
   className,

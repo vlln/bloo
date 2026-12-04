@@ -1,0 +1,48 @@
+import { detectLocale, type UiLocale } from '@/lib/locale'
+
+export const feishuLocale = detectLocale
+
+export const feishuMessages = {
+  zh: {
+    scanStarting: '正在向飞书申请授权链接…', scanWaiting: '等待在飞书确认授权',
+    scanSaving: '授权已确认，正在连接机器人…', scanAuthorized: '飞书授权已完成',
+    scanExpired: '授权链接已过期，请重新生成', scanCancelled: '已取消授权',
+    scanDenied: '飞书授权未获批准', scanFailed: '未能完成飞书授权，请重试或使用手动接入',
+    section: '飞书连接', workKey: '工作面板访问密钥', unlock: '解锁', loading: '读取连接状态…',
+    qrAlt: '飞书授权二维码', openAuth: '打开授权', openAuthTip: '在默认浏览器中打开飞书确认授权',
+    copyLink: '复制链接', copyLinkTip: '复制授权链接到剪贴板', copied: '已复制', copy: '复制',
+    scanHint: (time: string) => `用飞书扫码或打开链接确认，${time} 过期`, cancelAuth: '取消授权',
+    createAuth: '新建授权', createAuthTip: '自动创建并授权飞书机器人应用',
+    existingApp: '已有应用', existingAppTip: '绑定已有的飞书应用 App ID', existingAppId: '已有应用的 App ID',
+    generateLink: '生成链接', generateLinkTip: '为该应用生成飞书授权链接',
+    reauth: '重新授权', reauthTip: '为当前已绑定的飞书应用重新授权',
+    manualConfig: '手动配置', manualConnect: '手动接入', updateCredentials: '更新凭证',
+    manualBefore: '在', manualLink: '飞书开发者后台', manualAfter: '选择自建应用，启用机器人并发布，再填入「凭证与基础信息」里的凭证。凭证保存在本机 Gateway，不会回显。',
+    connect: '连接', connectTip: '校验凭证并建立连接', cancel: '取消',
+    connection: (state: string) => `连接状态 · ${state}`, online: '在线', connectFailed: '连接失败', connecting: '连接中', reconnect: '重连',
+    openBot: '打开飞书机器人', chatReady: '可直接私聊对话', authReady: '授权完成，可直接私聊发消息', needPair: '需先配对绑定',
+    regenerate: '重新生成', generatePair: '生成配对码',
+    troubleshoot: '排查指引', troubleBefore: '在', troubleLink: '飞书后台', troubleMid: '确认权限', troubleAfter: '，事件与回调均选长连接后发布版本。',
+  },
+  en: {
+    scanStarting: 'Requesting an authorization link from Feishu…', scanWaiting: 'Waiting for you to confirm in Feishu',
+    scanSaving: 'Authorized, connecting the bot…', scanAuthorized: 'Feishu authorized',
+    scanExpired: 'The link expired; generate a new one', scanCancelled: 'Authorization cancelled',
+    scanDenied: 'Feishu did not approve the authorization', scanFailed: 'Could not finish Feishu authorization; retry or connect manually',
+    section: 'Feishu connection', workKey: 'Work panel access key', unlock: 'Unlock', loading: 'Reading connection status…',
+    qrAlt: 'Feishu authorization QR code', openAuth: 'Open authorization', openAuthTip: 'Confirm in Feishu in your default browser',
+    copyLink: 'Copy link', copyLinkTip: 'Copy the authorization link', copied: 'Copied', copy: 'Copy',
+    scanHint: (time: string) => `Scan with Feishu or open the link; expires at ${time}`, cancelAuth: 'Cancel authorization',
+    createAuth: 'New bot', createAuthTip: 'Create and authorize a Feishu bot app',
+    existingApp: 'Existing app', existingAppTip: 'Use an existing Feishu app ID', existingAppId: 'App ID of the existing app',
+    generateLink: 'Generate link', generateLinkTip: 'Generate an authorization link for this app',
+    reauth: 'Re-authorize', reauthTip: 'Authorize the bound Feishu app again',
+    manualConfig: 'Manual setup', manualConnect: 'Connect manually', updateCredentials: 'Update credentials',
+    manualBefore: 'In the ', manualLink: 'Feishu developer console', manualAfter: ', pick your custom app, enable the bot and publish, then enter the credentials from "Credentials & Basic Info". They stay in the local Gateway and are never shown again.',
+    connect: 'Connect', connectTip: 'Check the credentials and connect', cancel: 'Cancel',
+    connection: (state: string) => `Connection · ${state}`, online: 'Online', connectFailed: 'Failed', connecting: 'Connecting', reconnect: 'Reconnect',
+    openBot: 'Open the Feishu bot', chatReady: 'Ready for direct messages', authReady: 'Authorized; you can message her directly', needPair: 'Pair first',
+    regenerate: 'Regenerate', generatePair: 'Generate pairing code',
+    troubleshoot: 'Troubleshooting', troubleBefore: 'In the ', troubleLink: 'Feishu console', troubleMid: ', check the permissions', troubleAfter: ', choose long connection for events and callbacks, then publish a version.',
+  },
+} satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

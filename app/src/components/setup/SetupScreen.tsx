@@ -11,12 +11,13 @@ import {
   type BootStatus,
 } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
+import { setupLocale, setupMessages } from './setup-text'
 
-const STAGES: Array<{ id: BootStage; label: string }> = [
-  { id: 'dsh', label: '检查 DeepSeek Harness' },
-  { id: 'plugin', label: '准备插件' },
-  { id: 'host', label: '启动后台服务' },
-  { id: 'gateway', label: '启动网关' },
+const STAGES: Array<{ id: BootStage; label: 'stageDsh' | 'stagePlugin' | 'stageHost' | 'stageGateway' }> = [
+  { id: 'dsh', label: 'stageDsh' },
+  { id: 'plugin', label: 'stagePlugin' },
+  { id: 'host', label: 'stageHost' },
+  { id: 'gateway', label: 'stageGateway' },
 ]
 
 const STAGE_ORDER = STAGES.map((s) => s.id)
@@ -55,6 +56,7 @@ function RowIcon({ state }: { state: RowState }) {
 }
 
 export function SetupScreen({ onReady }: { onReady?: () => void }) {
+  const t = setupMessages[setupLocale()]
   const [status, setStatus] = React.useState<BootStatus | null>(null)
   const [probeFailed, setProbeFailed] = React.useState(false)
   const [retrying, setRetrying] = React.useState(false)
@@ -143,9 +145,9 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
       <div className="flex-1 overflow-y-auto scroll-hover">
         <div className="min-h-full flex items-center justify-center px-6 py-10">
           <div className="w-full max-w-[380px] animate-fade-up">
-            <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">正在准备鲸鱼娘</h1>
+            <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>
             <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-              正在准备，第一次会慢一点。
+              {t.subtitle}
             </p>
 
             <div className="mt-5 rounded-2xl glass-surface px-4 py-3">
@@ -165,7 +167,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                         state === 'failed' && 'text-[var(--status-danger)]',
                       )}
                     >
-                      {stage.label}
+                      {t[stage.label]}
                     </span>
                   </div>
                 )
@@ -175,14 +177,14 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
             {status?.state === 'ready' && (
               <div className="mt-3 flex items-center gap-2 text-[12px] text-[var(--status-success)] animate-fade-up">
                 <Check className="h-3.5 w-3.5" />
-                已就绪，正在进入…
+                {t.ready}
               </div>
             )}
 
             {status?.state === 'error' && (
               <div className="mt-3 rounded-2xl px-4 py-3 text-[12px] leading-relaxed animate-fade-up
                 bg-[var(--status-danger-soft)] text-[var(--status-danger)]">
-                {errorText || '启动失败'}
+                {errorText || t.failed}
               </div>
             )}
 
@@ -190,10 +192,10 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
               <div className="mt-3 rounded-2xl glass-surface px-4 py-3 animate-fade-up">
                 <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
                   <Terminal className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  需要先安装 DeepSeek Harness CLI
+                  {t.needDsh}
                 </div>
                 <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
-                  在终端中运行以下命令完成安装：
+                  {t.installHint}
                 </p>
                 <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-pill)] px-3 py-2">
                   <code className="font-mono text-[12px] text-[var(--text-primary)] select-all truncate">
@@ -202,8 +204,8 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                   <Button
                     size="icon"
                     variant="ghost"
-                    aria-label="复制命令"
-                    title="复制命令"
+                    aria-label={t.copyCommand}
+                    title={t.copyCommand}
                     onClick={() => {
                       void navigator.clipboard?.writeText('npm install -g @deepseek-ai/dsh').then(() => {
                         setCopiedCmd(true)
@@ -228,11 +230,11 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                   {retrying
                     ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                     : <RefreshCw className="h-3.5 w-3.5" />}
-                  {dshMissing ? '我已安装，重试' : '重试'}
+                  {dshMissing ? t.retryInstalled : t.retry}
                 </Button>
                 {probeFailed && status?.state !== 'error' && (
                   <span className="text-[12px] text-[var(--text-muted)]">
-                    暂时读不到启动状态，仍在等待后端就绪。
+                    {t.statusUnknown}
                   </span>
                 )}
               </div>
@@ -245,7 +247,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                   className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
                   onClick={() => void openExternalTarget(status.hostUrl || status.hostOrigin!)}
                 >
-                  打开后台配置模型 Key
+                  {t.openConsole}
                   <ExternalLink className="h-3 w-3" />
                 </button>
               </div>

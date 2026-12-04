@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react'
 import { isTauriRuntime, openExternalTarget } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 import { useWhaleNav } from '@/lib/whale-nav'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 function renderExternalAnchor(key: number, href: string, label: string) {
   return (
@@ -93,6 +94,7 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 function CodeBlock({ language, code }: { language?: string; code: string }) {
+  const cw = chatMessages[chatLocale()]
   const [copied, setCopied] = React.useState(false)
 
   const handleCopy = async () => {
@@ -115,7 +117,7 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
           className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-colors"
         >
           {copied ? <Check className="h-3 w-3 text-[var(--status-success)]" /> : <Copy className="h-3 w-3" />}
-          <span>{copied ? '已复制' : '复制'}</span>
+          <span>{copied ? cw.copied : cw.copy}</span>
         </button>
       </div>
       <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)] m-0">

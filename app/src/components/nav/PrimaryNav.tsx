@@ -1,5 +1,6 @@
 import { Library, MessageCircle, Settings, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { navLocale, navMessages } from './nav-text'
 
 export type PrimaryView = 'chat' | 'goals' | 'library' | 'settings'
 
@@ -18,6 +19,7 @@ export function PrimaryNav({
   hasPendingApproval = false,
   isTauri = false,
 }: PrimaryNavProps) {
+  const t = navMessages[navLocale()]
   const navBtn = (view: PrimaryView, label: string, shortcut: string, icon: React.ReactNode, badgeTone?: 'accent' | 'warning') => {
     const selected = active === view
     return (
@@ -50,7 +52,7 @@ export function PrimaryNav({
 
   return (
     <nav
-      aria-label="主导航"
+      aria-label={t.primary}
       data-tauri-drag-region="deep"
       className={cn(
         'w-[60px] shrink-0 h-full flex flex-col items-center justify-between pb-2 select-none z-20',
@@ -60,17 +62,17 @@ export function PrimaryNav({
       <div className="flex flex-col items-center gap-2">
         {navBtn(
           'chat',
-          '对话',
+          t.chat,
           '⌘1',
           <MessageCircle className="h-[18px] w-[18px]" />,
           hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined,
         )}
-        {navBtn('goals', '目标', '⌘2', <Target className="h-[18px] w-[18px]" />)}
-        {navBtn('library', '资源库', '⌘3', <Library className="h-[18px] w-[18px]" />)}
+        {navBtn('goals', t.goals, '⌘2', <Target className="h-[18px] w-[18px]" />)}
+        {navBtn('library', t.library, '⌘3', <Library className="h-[18px] w-[18px]" />)}
       </div>
 
       <div className="flex flex-col items-center gap-2">
-        {navBtn('settings', '设置', '⌘,', <Settings className="h-[18px] w-[18px]" />)}
+        {navBtn('settings', t.settings, '⌘,', <Settings className="h-[18px] w-[18px]" />)}
       </div>
     </nav>
   )

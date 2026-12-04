@@ -5,6 +5,7 @@ import type { CoreAgentState, WorkerRunItem } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 interface TopBarProps {
   personaName: string
@@ -38,11 +39,12 @@ function formatWorkerElapsed(createdAt?: string | null, completedAt?: string | n
 }
 
 function workerStatusMeta(status: string, running: boolean): { label: string; dotClass: string } {
-  if (running || status === 'running') return { label: '运行中', dotClass: 'bg-[var(--accent)] animate-pulse' }
-  if (status === 'done') return { label: '已完成', dotClass: 'bg-[var(--status-success)]' }
-  if (status === 'failed') return { label: '失败', dotClass: 'bg-[var(--status-danger)]' }
-  if (status === 'interrupted') return { label: '已停止', dotClass: 'bg-[var(--text-muted)]' }
-  return { label: status || '空闲', dotClass: 'bg-[var(--text-muted)]' }
+  const cw = chatMessages[chatLocale()]
+  if (running || status === 'running') return { label: cw.workerRunning, dotClass: 'bg-[var(--accent)] animate-pulse' }
+  if (status === 'done') return { label: cw.workerDone, dotClass: 'bg-[var(--status-success)]' }
+  if (status === 'failed') return { label: cw.workerFailed, dotClass: 'bg-[var(--status-danger)]' }
+  if (status === 'interrupted') return { label: cw.workerStopped, dotClass: 'bg-[var(--text-muted)]' }
+  return { label: status || cw.workerIdle, dotClass: 'bg-[var(--text-muted)]' }
 }
 
 function resolveStatusSubtitle(
@@ -51,14 +53,15 @@ function resolveStatusSubtitle(
   activity?: string,
   doingText?: string,
 ): { label: string; tone: 'danger' | 'warning' | 'accent' | 'muted' } | null {
-  if (!connected) return { label: '已离线', tone: 'danger' }
-  if (coreState === 'waiting_user') return { label: '等你确认', tone: 'warning' }
+  const cw = chatMessages[chatLocale()]
+  if (!connected) return { label: cw.statusOffline, tone: 'danger' }
+  if (coreState === 'waiting_user') return { label: cw.statusWaiting, tone: 'warning' }
   if (coreState === 'working' || (activity && activity !== 'idle')) {
     const act = (activity || '').toLowerCase()
-    if (act.includes('think') || act.includes('reason')) return { label: '思考中', tone: 'accent' }
-    return { label: doingText ? '努力工作中' : '思考中', tone: 'accent' }
+    if (act.includes('think') || act.includes('reason')) return { label: cw.statusThinking, tone: 'accent' }
+    return { label: doingText ? cw.statusWorking : cw.statusThinking, tone: 'accent' }
   }
-  if (coreState === 'dnd') return { label: '勿扰中', tone: 'muted' }
+  if (coreState === 'dnd') return { label: cw.statusDnd, tone: 'muted' }
   return null
 }
 
@@ -76,6 +79,7 @@ export function TopBar({
   onToggleInspector,
   openWorkersSignal = 0,
 }: TopBarProps) {
+  const cw = chatMessages[chatLocale()]
   const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
   const tooltip = doing?.text || status?.label || personaName
   const [workersOpen, setWorkersOpen] = React.useState(false)
@@ -205,20 +209,20 @@ export function TopBar({
                 )}
               />
               <span>
-                {runningWorkers.length > 0 ? `${runningWorkers.length} 后台运行中` : '后台活动'}
+                {runningWorkers.length > 0 ? cw.activitiesRunning(runningWorkers.length) : cw.activities}
               </span>
             </button>
 
             {workersOpen && (
               <div
                 role="dialog"
-                aria-label="后台活动运行状态"
+                aria-label={cw.activitiesStatus}
                 className="absolute right-0 top-9 z-40 w-[340px] max-h-[360px] overflow-y-auto rounded-[12px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-[var(--shadow-float)] p-2 select-text"
               >
                 <div className="flex items-center justify-between px-2 py-1.5">
-                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">后台活动</span>
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">{cw.activities}</span>
                   <span className="text-[11px] text-[var(--text-muted)]">
-                    {runningWorkers.length > 0 ? `${runningWorkers.length} 个运行中` : `最近 ${orderedWorkers.length} 条`}
+                    {runningWorkers.length > 0 ? cw.activitiesRunningCount(runningWorkers.length) : cw.activitiesRecent(orderedWorkers.length)}
                   </span>
                 </div>
 
@@ -227,7 +231,7 @@ export function TopBar({
                     const isRunning = Boolean(w.running || w.status === 'running')
                     const meta = workerStatusMeta(w.status, isRunning)
                     const elapsed = formatWorkerElapsed(w.created_at, isRunning ? null : w.completed_at, nowMs)
-                    const ownerLabel = w.owner?.kind === 'goal' ? '目标' : '对话'
+                    const ownerLabel = w.owner?.kind === 'goal' ? cw.ownerGoal : cw.ownerChat
                     const stopping = cancellingId === w.worker_id
                     return (
                       <div
@@ -249,7 +253,7 @@ export function TopBar({
                               className="shrink-0 h-6 px-2 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface-hover)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--status-danger)] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 focus:outline-none transition-colors"
                             >
                               <Square className="h-2.5 w-2.5 fill-current" />
-                              <span>{stopping ? '停止中' : '停止'}</span>
+                              <span>{stopping ? cw.stopping : cw.stop}</span>
                             </button>
                           )}
                         </div>
@@ -280,7 +284,7 @@ export function TopBar({
             className="btn-glass-surface border border-transparent h-7 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-transform duration-[var(--duration-press)] active:scale-[0.985] focus:outline-none"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-warning)]" />
-            <span>{pendingCount} 待确认</span>
+            <span>{cw.pendingConfirm(pendingCount)}</span>
           </button>
         )}
 
@@ -289,9 +293,9 @@ export function TopBar({
             variant="ghost"
             size="icon"
             onClick={onToggleInspector}
-            aria-label="助手信息"
+            aria-label={cw.assistantInfo}
             aria-pressed={false}
-            title="助手信息 (⌘.)"
+            title={cw.assistantInfoHint}
           >
             <PanelRight className="h-4 w-4" />
           </Button>

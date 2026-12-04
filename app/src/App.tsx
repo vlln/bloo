@@ -110,7 +110,7 @@ export function App() {
   const [connected, setConnected] = React.useState(false)
   const [dnd, setDnd] = React.useState(false)
   const [presence, setPresence] = React.useState<PresenceState>({
-    personaName: '鲸鱼娘',
+    personaName: chatMessages[chatLocale()].defaultPersonaName,
     busy: false,
     running: false,
     activeTasks: 0,
@@ -395,7 +395,7 @@ export function App() {
             const card: ConfirmationCard = {
               cardId: `approval:${req.id}`,
               tool: req.tool || 'approval',
-              detail: req.summary || req.reason || '该操作需要你的确认',
+              detail: req.summary || req.reason || chatMessages[chatLocale()].approvalDetail,
               raisedAt: at,
             }
             setMessages((prev) => [...prev, confirmationMessage(card, msgId, at)])
@@ -580,7 +580,7 @@ export function App() {
           out.push({ id: `${msg.id}-${out.length}`, name: blk.name || blk.pathOrUrl, pathOrUrl: blk.pathOrUrl, kind: 'file' })
         } else if (blk.type === 'image' && blk.pathOrUrl && !seen.has(blk.pathOrUrl)) {
           seen.add(blk.pathOrUrl)
-          out.push({ id: `${msg.id}-${out.length}`, name: blk.caption || blk.pathOrUrl.split('/').pop() || '图片', pathOrUrl: blk.pathOrUrl, kind: 'image' })
+          out.push({ id: `${msg.id}-${out.length}`, name: blk.caption || blk.pathOrUrl.split('/').pop() || chatMessages[chatLocale()].image, pathOrUrl: blk.pathOrUrl, kind: 'image' })
         }
         if (out.length >= 6) break
       }
@@ -626,7 +626,7 @@ export function App() {
     } catch {
       setAwaitingReply(false)
       setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, sendState: 'failed' } : msg)))
-      pushToast('发送失败')
+      pushToast(chatMessages[chatLocale()].sendFailed)
     } finally {
       setSending(false)
     }
@@ -676,7 +676,7 @@ export function App() {
       const status = (error as { status?: number }).status
       setMessages((prev) => setConfirmationStatus(prev, cardId, status === 409
         ? { status: 'gone', decidedAt: new Date().toISOString() }
-        : { status: 'pending', error: error instanceof Error ? error.message : '操作未同步' }))
+        : { status: 'pending', error: error instanceof Error ? error.message : chatMessages[chatLocale()].notSynced }))
     }
   }
 
@@ -693,7 +693,7 @@ export function App() {
       setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, resolvedLabel: label } : m)))
       pushToast(label)
     } catch {
-      pushToast('操作未同步')
+      pushToast(chatMessages[chatLocale()].notSynced)
     }
   }
 
@@ -702,13 +702,13 @@ export function App() {
     setDnd(next)
     void updateGatewayPresence({ dnd: next }).catch(() => {
       setDnd(!next)
-      pushToast('勿扰切换失败')
+      pushToast(chatMessages[chatLocale()].dndFailed)
     })
   }
 
   const handleOpenExternalPath = (pathOrUrl: string) => {
     void openPathWithSystem(pathOrUrl).then((outcome) => {
-      if (outcome === 'copied') pushToast('已复制路径')
+      if (outcome === 'copied') pushToast(chatMessages[chatLocale()].pathCopied)
     })
   }
 
@@ -742,7 +742,7 @@ export function App() {
       if (id && Number.isSafeInteger(seq)) {
         const hit = findAnchoredMessage(messages, id, seq)
         if (hit) setChatJump({ id: hit.id, nonce: Date.now() })
-        else pushToast('这条消息不在最近的对话里')
+        else pushToast(chatMessages[chatLocale()].anchorMissing)
       }
       return true
     }
@@ -855,7 +855,7 @@ export function App() {
 
   const openWhaleUri = (uri: string) => {
     const address = parseWhaleUri(uri)
-    if (!address || !navigateWhale(address)) pushToast('找不到了')
+    if (!address || !navigateWhale(address)) pushToast(chatMessages[chatLocale()].targetMissing)
   }
 
   const handleRichCardOpen = (target: string, titleHint?: string) => {
@@ -884,7 +884,7 @@ export function App() {
       bumpDataSync()
       return { ok: true }
     }
-    return { ok: false, error: res.error || (res.alreadySettled ? '这张卡片已经处理过了' : '提交失败，请重试') }
+    return { ok: false, error: res.error || (res.alreadySettled ? chatWords.cardSettled : chatWords.submitFailed) }
   }
 
   const handleSetWorkKey = (key: string) => {
@@ -947,7 +947,7 @@ export function App() {
         ? 'working'
         : presence.coreState || 'idle'
 
-  const personaName = presence.personaName || '鲸鱼娘'
+  const personaName = presence.personaName || chatWords.defaultPersonaName
 
   return (
     <WhaleNavProvider value={(target) => handleRichCardOpen(target)}>
@@ -1013,7 +1013,7 @@ export function App() {
                   envelopeId: quoteTarget.id,
                   excerpt: (quoteTarget.card?.summary || quoteTarget.card?.title || quoteTarget.text || '').replace(/\s+/g, ' ').trim().slice(0, 200),
                 },
-                sender: quoteTarget.role === 'user' ? '你' : personaName,
+                sender: quoteTarget.role === 'user' ? chatWords.you : personaName,
                 text: quoteTarget.card?.title || quoteTarget.text,
               } : null}
               onCancelQuote={() => setQuoteTarget(null)}
@@ -1029,7 +1029,7 @@ export function App() {
               <div
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="调整右侧栏宽度"
+                aria-label={chatWords.resizeSidebar}
                 onPointerDown={startInspectorResize}
                 className={cn(
                   'absolute left-0 top-0 bottom-0 w-1.5 -translate-x-1/2 z-20 cursor-col-resize hover:bg-[var(--accent-soft)]/50 transition-colors',

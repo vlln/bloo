@@ -589,7 +589,7 @@ export function MessageStream({
                     setCommentDraft('')
                   }}
                 >
-                  {needsComment && isCommenting ? '提交' : act.label}
+                  {needsComment && isCommenting ? words.cardSubmit : act.label}
                 </Button>
               )
             })}
@@ -604,9 +604,9 @@ export function MessageStream({
               {msg.workCard === 'delivery' ? <PackageCheck className="h-3.5 w-3.5" /> : <CircleHelp className="h-3.5 w-3.5" />}
             </span>
             <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">
-              {msg.workCard === 'delivery' ? '交付结果' : '需要你回答'}
+              {msg.workCard === 'delivery' ? words.cardDelivery : words.cardQuestion}
             </h3>
-            {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? '待验收' : '待回答'}</Badge>}
+            {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? words.cardAwaitReview : words.cardAwaitAnswer}</Badge>}
           </header>
         )}
 
@@ -687,14 +687,14 @@ export function MessageStream({
                   type="text"
                   autoFocus
                   value={commentDraft}
-                  placeholder={msg.workCard === 'question' ? '输入答复…' : '补充修改意见…'}
+                  placeholder={msg.workCard === 'question' ? words.cardAnswerPlaceholder : words.cardRevisePlaceholder}
                   onChange={(e) => setCommentDraft(e.target.value)}
                   onCompositionStart={commentIme.onCompositionStart}
                   onCompositionEnd={commentIme.onCompositionEnd}
                   onKeyDown={(e) => {
                     if (commentIme.guard(e.nativeEvent)) return
                     if (e.key === 'Enter' && commentDraft.trim()) {
-                      onCardAction(msg, commentAction, msg.workCard === 'question' ? '回答' : '打回', commentDraft.trim())
+                      onCardAction(msg, commentAction, msg.workCard === 'question' ? words.cardAnswer : words.cardSendBack, commentDraft.trim())
                       setCommentCardId(null)
                       setCommentDraft('')
                     } else if (e.key === 'Escape') {
