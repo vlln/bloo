@@ -49,6 +49,7 @@ import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
 import { useActivities } from '@/lib/use-activities'
 import { resolveLocalOpen } from '@/lib/open-target'
+import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { buildMentionCandidates, useMentionSources } from '@/components/chat/mention-candidates'
 import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
@@ -89,6 +90,7 @@ export function App() {
   const [openWorkersSignal, setOpenWorkersSignal] = React.useState(0)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [scheduleFocus, setScheduleFocus] = React.useState<{ id: string; nonce: number } | null>(null)
+  const [skillPreview, setSkillPreview] = React.useState<string | null>(null)
   // One-shot navigation requests: once the user leaves that view, a later remount must not replay them.
   React.useEffect(() => {
     if (primaryView !== 'goals') setScheduleFocus(null)
@@ -714,7 +716,12 @@ export function App() {
     const route = resolveLocalOpen(pathOrUrl, {
       artifactPaths: [...artifacts.map((a) => a.path), ...mentionSources.artifacts.map((a) => a.path)],
       memoryRoot: mentionSources.memory?.hot?.rootDir,
+      skills: gatewayStatus?.skills ?? [],
     })
+    if (route.kind === 'skill') {
+      setSkillPreview(route.name)
+      return
+    }
     if (route.kind === 'preview') {
       setPreviewArtifact({ path: pathOrUrl, title: titleHint || artifacts.find((a) => a.path === pathOrUrl)?.title })
       return
@@ -1114,6 +1121,7 @@ export function App() {
             onSelectPalette={setPalette}
             onSetWorkKey={handleSetWorkKey}
             activities={activities}
+            onOpenSkill={setSkillPreview}
             dnd={dnd}
             onToggleDnd={handleToggleDnd}
           />
@@ -1138,6 +1146,14 @@ export function App() {
           title={previewArtifact.title}
           onClose={() => setPreviewArtifact(null)}
           onOpenExternal={(p) => handleOpenExternalPath(p)}
+        />
+      )}
+
+      {skillPreview && (
+        <SkillPreviewModal
+          name={skillPreview}
+          onClose={() => setSkillPreview(null)}
+          onRevealFolder={(dir) => handleOpenExternalPath(dir)}
         />
       )}
 

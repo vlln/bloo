@@ -1232,7 +1232,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/activities', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/activities', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1321,6 +1321,10 @@ export function createGateway(options = {}) {
             if (req.method === 'GET' && url.pathname === '/gateway/workers') {
               if (!workBridge.readWorkers) return sendJson(res, 503, { ok: false, error: 'Workers unavailable' })
               return sendJson(res, 200, await workBridge.readWorkers(Number(url.searchParams.get('limit') || 20)))
+            }
+            if (req.method === 'GET' && url.pathname === '/gateway/skills/read') {
+              if (!workBridge.readSkill) return sendJson(res, 503, { ok: false, error: 'Skills unavailable' })
+              return sendJson(res, 200, await workBridge.readSkill(url.searchParams.get('name') || ''))
             }
             if (req.method === 'GET' && url.pathname === '/gateway/activities') {
               if (!workBridge.readActivities) return sendJson(res, 503, { ok: false, error: 'Activities unavailable' })

@@ -147,7 +147,9 @@ test('local paths open where they can actually be read: deliverables preview, me
   assert.deepEqual(openTarget.resolveLocalOpen('/w/artifacts/chart.png', opts), { kind: 'external' })
   assert.deepEqual(openTarget.resolveLocalOpen(`${opts.memoryRoot}/MEMORY.md`, opts), { kind: 'library', path: 'MEMORY.md' })
   assert.deepEqual(openTarget.resolveLocalOpen(`${opts.memoryRoot}/notes/2026-12-04.md`, opts), { kind: 'library', path: 'notes/2026-12-04.md' })
-  assert.deepEqual(openTarget.resolveLocalOpen('/Users/x/.dsh/skills/im/SKILL.md', opts), { kind: 'external' }, 'skills are not deliverables: no in-app preview that can never load')
+  assert.deepEqual(openTarget.resolveLocalOpen('/Users/x/.dsh/skills/im/SKILL.md', opts), { kind: 'external' }, 'unknown skill files are not deliverables')
+  const withSkills = { ...opts, skills: [{ name: 'im', path: '/private/tmp/p/skills/im/SKILL.md' }, { name: 'virtual' }] }
+  assert.deepEqual(openTarget.resolveLocalOpen('/tmp/p/skills/im/SKILL.md', withSkills), { kind: 'skill', name: 'im' }, 'loaded skills open read-only by name')
   assert.deepEqual(openTarget.resolveLocalOpen('/private/tmp/m/MEMORY.md', { artifactPaths: [], memoryRoot: '/tmp/m' }), { kind: 'library', path: 'MEMORY.md' })
   assert.deepEqual(openTarget.resolveLocalOpen('https://example.com/a.md', opts), { kind: 'external' })
 })

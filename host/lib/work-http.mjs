@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { confirmationSettings, decideConfirmation, decidedConfirmations, pendingConfirmations, setConfirmationSetting } from '../protocol/confirmation.mjs'
@@ -52,6 +52,19 @@ function listInstalledSkills(extraDir) {
     }
   }
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Loaded skills: the live dsh catalog when available, else a scan of bundled + DSH_HOME skill folders. */
+async function resolveSkills({ listLiveSkills, personaDir }) {
+  if (typeof listLiveSkills === 'function') {
+    try {
+      const live = await listLiveSkills()
+      if (Array.isArray(live) && live.length > 0) return live
+    } catch {
+      // Fall back to filesystem scan below.
+    }
+  }
+  return listInstalledSkills(personaDir ? join(dirname(personaDir), 'skills') : null)
 }
 
 /** Schedules owned by active goals, soonest first. */
@@ -140,11 +153,12 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const routineTogglePath = req.method === 'POST' && url.pathname === '/whale/routines/toggle'
   const headContextPath = req.method === 'GET' && url.pathname === '/whale/head/context'
   const activitiesPath = req.method === 'GET' && url.pathname === '/whale/activities'
+  const skillReadPath = req.method === 'GET' && url.pathname === '/whale/skills/read'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
   const feishu = req.method === 'POST' && /^\/whale\/work\/feishu\/(?:dispatch|cards|actions)$/.test(url.pathname)
     ? url.pathname.split('/').at(-1) : null
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !systemSummaryPath && !files && !feishu) return false
+  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !skillReadPath && !systemSummaryPath && !files && !feishu) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -154,7 +168,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !activitiesPath && !skillReadPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -481,6 +495,24 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
       return reply(200, { ok: true, schedules: await collectSchedules(goals) })
     }
+    if (skillReadPath) {
+      const name = String(url.searchParams.get('name') || '').trim()
+      if (!name) return reply(400, { ok: false, error: 'Missing skill name' })
+      const skills = await resolveSkills({ listLiveSkills, personaDir })
+      const skill = skills.find((s) => s.name === name)
+      if (!skill) return reply(404, { ok: false, error: `Skill "${name}" is not loaded. Loaded: ${skills.map((s) => s.name).join(', ') || '(none)'}` })
+      if (!skill.path) return reply(404, { ok: false, error: `Skill "${name}" has no instruction file (virtual skill)` })
+      if (!existsSync(skill.path)) return reply(404, { ok: false, error: `Skill file no longer exists: ${skill.path}` })
+      if (statSync(skill.path).size > 512 * 1024) return reply(413, { ok: false, error: 'Skill file exceeds 512KB inline preview limit' })
+      const raw = readFileSync(skill.path, 'utf8')
+      return reply(200, {
+        ok: true,
+        name: skill.name,
+        description: skill.description || '',
+        path: skill.path,
+        content: raw.replace(/^---\n[\s\S]*?\n---\n?/, '').trimStart(),
+      })
+    }
     if (activitiesPath) {
       return reply(200, { ok: true, activities: await collectActivities({ routines, goals, localWorkers }) })
     }
@@ -585,19 +617,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             startedAt: w.created_at || w.started_at || w.startedAt || null,
           }))
         : []
-      let skills = []
-      if (typeof listLiveSkills === 'function') {
-        try {
-          const live = await listLiveSkills()
-          if (Array.isArray(live) && live.length > 0) skills = live
-        } catch {
-          // Fall back to filesystem scan below.
-        }
-      }
-      if (skills.length === 0) {
-        const dshSkillsDir = personaDir ? join(dirname(personaDir), 'skills') : null
-        skills = listInstalledSkills(dshSkillsDir)
-      }
+      const skills = await resolveSkills({ listLiveSkills, personaDir })
       return reply(200, { ok: true, routines: routineList, workers: workerList, skills })
     }
     if (memoryCqrsPath) {

@@ -158,6 +158,7 @@ export function createDiscoveryBridge({
       toggleRoutine: (input) => requestWork('/routines/toggle', input),
       readHeadContext: () => requestWork('/head/context'),
       readActivities: () => requestWork('/activities'),
+      readSkill: (name) => requestWork(`/skills/read?name=${encodeURIComponent(name)}`),
       readSystemSummary: () => requestWork('/system-summary'),
       changeMemory: (input) => requestWork('/work/memory', input),
       readFiles: () => requestWork('/work/files'),

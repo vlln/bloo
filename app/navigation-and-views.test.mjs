@@ -208,7 +208,7 @@ test('App renders without hook-order violations before early boot return', () =>
   assert.match(html, /鲸鱼娘/)
 })
 
-test('AgentInfoPanel renders persona card & recentFiles, and SettingsView renders routines/skills/hostUrl', () => {
+test('AgentInfoPanel renders persona card & recentFiles, and SettingsView renders routines/skills/hostUrl', async () => {
   const panel = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
     personaName: '鲸鱼娘',
     connected: true,
@@ -231,7 +231,7 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
       channels: [],
       workers: [],
       routines: [{ name: 'memory:capture', running: false, lastStatus: 'ok' }],
-      skills: [{ id: 'im', name: 'im', description: 'Send IM messages' }],
+      skills: [{ id: 'im', name: 'im', description: 'Send IM messages', path: '/p/skills/im/SKILL.md' }],
       hostUrl: 'http://127.0.0.1:54380/?token=test',
     },
     colorMode: 'system',
@@ -239,6 +239,7 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     palette: 'arctic',
     onSelectPalette: () => {},
     onSetWorkKey: () => {},
+    onOpenSkill: () => {},
     activities: [
       { id: 'routine:memory:capture', kind: 'routine', key: 'memory:capture', owner: { kind: 'system' }, title: '记忆即时沉淀', description: '', enabled: true, toggle: 'routine', status: 'idle', lastRunAt: null, nextRunAt: null },
       { id: 'routine:heartbeat', kind: 'routine', key: 'heartbeat', owner: { kind: 'system' }, title: '心跳', description: '安静半小时后给她一次自主响应的机会', enabled: false, toggle: 'routine', status: 'idle', lastRunAt: null, nextRunAt: null },
@@ -252,6 +253,14 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
   assert.match(caps, /定时任务 1 项/, 'goal-owned schedules fold into one row so the page stays short')
   assert.doesNotMatch(caps, /已结束的执行器/)
   assert.match(caps, /已装配 1 项技能/)
+  assert.match(caps, /aria-label="查看技能 im"/)
+  const { ReadingModal } = await vite.ssrLoadModule('/src/components/ui/reading-modal.tsx')
+  const skillHtml = renderToStaticMarkup(React.createElement(ReadingModal, {
+    title: 'im', subtitle: 'Send IM messages', loading: false, loadingText: '…', content: '# IM\n\nRead one reference.', markdown: true, emptyText: '空', onClose: () => {},
+  }))
+  assert.match(skillHtml, /role="dialog"[^>]*aria-label="im"/)
+  assert.match(skillHtml, /Read one reference/)
+  assert.doesNotMatch(skillHtml, /textarea|编辑/, 'skill preview is read-only')
   assert.match(caps, /DSH 后台控制台/)
   assert.equal(
     formatScheduleRrule('DTSTART;TZID=America/Los_Angeles:20261130T080000\nRRULE:FREQ=DAILY'),

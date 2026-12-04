@@ -1,9 +1,10 @@
 /**
- * Where a local path opens in the App. The in-app preview only reads registered deliverables, so
- * memory files go to the Library and every other file (e.g. a skill's SKILL.md) to the system app.
+ * Where a local path opens in the App. The deliverable preview only reads registered artifacts, so
+ * loaded skills open read-only by name, memory files go to the Library, and anything else to the system app.
  */
 export type LocalOpen =
   | { kind: 'preview' }
+  | { kind: 'skill'; name: string }
   | { kind: 'library'; path: string }
   | { kind: 'external' }
 
@@ -13,9 +14,14 @@ const MEMORY_FILE = /^(MEMORY\.md|(notes|topics)\/[^/\\]+\.md)$/
 // macOS reports /tmp and /var through /private; compare both spellings.
 const canonical = (p: string) => p.replace(/^\/private(?=\/(?:tmp|var)\/)/, '').replace(/\/+$/, '')
 
-export function resolveLocalOpen(path: string, opts: { artifactPaths: string[]; memoryRoot?: string | null }): LocalOpen {
+export function resolveLocalOpen(
+  path: string,
+  opts: { artifactPaths: string[]; memoryRoot?: string | null; skills?: Array<{ name: string; path?: string }> },
+): LocalOpen {
   if (/^https?:\/\//i.test(path)) return { kind: 'external' }
   const target = canonical(path)
+  const skill = opts.skills?.find((s) => s.path && canonical(s.path) === target)
+  if (skill) return { kind: 'skill', name: skill.name }
   if (opts.artifactPaths.some((p) => canonical(p) === target)) return TEXT_DOC.test(path) ? { kind: 'preview' } : { kind: 'external' }
   const root = opts.memoryRoot ? canonical(opts.memoryRoot) : ''
   if (root && target.startsWith(`${root}/`)) {

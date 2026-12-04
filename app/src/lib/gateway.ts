@@ -1178,6 +1178,19 @@ export interface ActivityItem {
   nextRunAt: string | null
 }
 
+export interface SkillContentResponse {
+  ok: boolean
+  name: string
+  description: string
+  path: string
+  /** SKILL.md body with its frontmatter removed. */
+  content: string
+}
+
+export async function readSkill(name: string, signal?: AbortSignal): Promise<SkillContentResponse> {
+  return fetchWork<SkillContentResponse>(`/gateway/skills/read?name=${encodeURIComponent(name)}`, { signal })
+}
+
 export async function fetchActivities(signal?: AbortSignal): Promise<{ ok: boolean; activities: ActivityItem[] }> {
   return fetchWork<{ ok: boolean; activities: ActivityItem[] }>('/gateway/activities', { signal })
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createMemoryCqrsService } from 'whale-girl-bot/plugins/memory'
@@ -420,4 +420,24 @@ test('/whale/head/context reports HEAD token usage and context pressure, and sur
   assert.equal(broken.status, 502)
   assert.match(broken.json.error, /projections timed out/)
   assert.equal((await makeHarness({})('GET', '/whale/head/context')).status, 503)
+})
+
+test('/whale/skills/read serves a loaded skill read-only by name, never an arbitrary path', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-skill-read-'))
+  try {
+    const skillFile = join(dir, 'SKILL.md')
+    writeFileSync(skillFile, '---\nname: im\ndescription: Send IM messages\n---\n# IM\n\nRead one reference file.\n')
+    const call = makeHarness({ listLiveSkills: async () => [{ id: 'im', name: 'im', description: 'Send IM messages', path: skillFile }, { id: 'v', name: 'virtual', description: '' }] })
+    const ok = await call('GET', '/whale/skills/read?name=im')
+    assert.equal(ok.status, 200)
+    assert.deepEqual([ok.json.name, ok.json.description, ok.json.path], ['im', 'Send IM messages', skillFile])
+    assert.equal(ok.json.content, '# IM\n\nRead one reference file.\n', 'frontmatter is stripped; name and description come separately')
+    const unknown = await call('GET', `/whale/skills/read?name=${encodeURIComponent('../../etc/passwd')}`)
+    assert.equal(unknown.status, 404)
+    assert.match(unknown.json.error, /Loaded: im, virtual/)
+    assert.equal((await call('GET', '/whale/skills/read?name=virtual')).status, 404)
+    assert.equal((await call('GET', '/whale/skills/read')).status, 400)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

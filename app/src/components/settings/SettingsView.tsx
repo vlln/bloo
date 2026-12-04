@@ -40,6 +40,8 @@ interface SettingsViewProps {
   onToggleDnd?: () => void
   /** Unified background-activity list from the host. */
   activities?: ActivityItem[]
+  /** Open a loaded skill read-only. */
+  onOpenSkill?: (name: string) => void
 }
 
 const CATEGORIES: Array<{ id: SettingsCategory; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -65,6 +67,7 @@ export function SettingsView({
   dnd = false,
   onToggleDnd,
   activities: activityList,
+  onOpenSkill,
 }: SettingsViewProps) {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
   const [gazeEnabled, setGazeEnabled] = React.useState(() => {
@@ -383,6 +386,11 @@ export function SettingsView({
                             key={sk.id}
                             title={sk.name}
                             subtitle={sk.description || undefined}
+                            control={sk.path && onOpenSkill ? (
+                              <Button size="sm" variant="ghost" aria-label={`查看技能 ${sk.name}`} onClick={() => onOpenSkill(sk.name)}>
+                                查看
+                              </Button>
+                            ) : undefined}
                           />
                         ))}
                       </div>
