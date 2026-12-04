@@ -1,6 +1,6 @@
 # Gateway 与通道架构（`Gateway` & `Channel`）
 
-> 本文件定义外部通道抽象（`ChannelAdapter`）、`Gateway` 解耦边界（`AgentBridge`）、单出口路由真值表、本地 HTTP/SSE 协议、`ctx.approval` 审批透传与 `channel_*`（3 动作）工具规格。
+> 本文件定义外部通道抽象（`ChannelAdapter`）、`Gateway` 解耦边界（`AgentBridge`）、入站来源标记与出站投递规则、本地 HTTP/SSE 协议、`ctx.approval` 审批透传与 `channel_*`（3 动作）工具规格。
 > 主大脑内部运行时见 [HyperAgent 内部运行时架构](hyperagent-runtime.md)；全局工具索引见 [tools-spec.md](tools-spec.md)。
 
 ---
@@ -29,7 +29,7 @@ interface ChannelAdapter {
   readonly kind: 'local' | 'im'
   readonly capabilities?: string[]       // 如 ['react', 'reply_to', 'attachments'] | ['cue']
 
-  // 1. 状态与聚焦态（供主动路由择一 & channel_list）
+  // 1. 在线状态（供 channel_list）
   getState(): {
     status: 'online' | 'idle' | 'offline'
     focused?: boolean
@@ -43,7 +43,7 @@ interface ChannelAdapter {
   }): Promise<void>
   stop(): Promise<void>
 
-  // 3. 投递出站消息（仅当 targetChannel === this.id 时由 Gateway 调用；支持可选 replyTo / attachments）
+  // 3. 投递出站消息（仅当出站信封点名本通道时由 Gateway 调用；支持可选 replyTo / attachments）
   deliver(msg: OutboundMessage): Promise<{ messageId?: string }>
 
   // 4. 可选：执行通道轻交互动作（如飞书点赞 react、桌宠表情动作 cue）
@@ -58,28 +58,26 @@ interface ChannelAdapter {
 
 - 审批机制复用 `dsh` 原生 `dsh-user-approval`（`ctx.approval`），用于拦截越出沙箱的本机高危操作或未来对外不可逆动作（如给第三方/群聊发消息）。
 - **主人私聊免审批**：发往主人自己绑定的通道（`desktop` / `pet` / 本人 `feishu` 私聊）默认直接放行。
-- **审批出口跟随活跃通道**：`Gateway` 注册为 `ctx.approval` answerer，将审批卡片透传到当前活跃且实现了 `presentApproval` 的通道，任一端确认即生效。
+- **审批出口**：`Gateway` 注册为 `ctx.approval` answerer，将审批卡片透传到实现了 `presentApproval` 的通道，任一端确认即生效。
 
 ---
 
-## 3. 单出口路由真值表与本地 HTTP/SSE 协议
+## 3. 入站带标记，出站由她决定
 
-Gateway 对每一条出站回复计算**唯一**的 `targetChannel`（彻底根治多表面同步复读）：
+`HEAD` 是所有通道唯一的读者。`Gateway` 只负责把消息带进来、把她点名要发的东西送出去，不替她决定回复去哪里。
 
-| 触发场景 | `sourceChannel` | 计算出的唯一 `targetChannel` | 其余表面的处理 |
-|---|---|---|---|
-| 用户在主窗口发言 | `desktop` | `desktop` | `pet` **不弹气泡**；`feishu` 不推送 |
-| 用户在桌宠快捷输入 / 摸头回应 | `pet` | `pet` | `desktop` 静默同步历史（不抢焦点）；`feishu` 不推送 |
-| 用户在飞书私聊发言 / 点赞回应 | `feishu` | `feishu` | `desktop` 静默同步历史；`pet` **不弹气泡** |
-| 定时 / `Worker` 主动提醒（无来源） | `null` | 按当前活跃态择一：<br>1. `desktop` 在线且聚焦 → `desktop`<br>2. 否则 `pet` 在线 → `pet`<br>3. 否则 `feishu` 在线 → `feishu` | 仅选中的唯一出口提醒；`desktop` 静默同步历史 |
-| 主助手显式调用 `channel_send` | 任意 | 工具指定的 `channel_id` | 仅发往指定通道 |
+- **入站来源标记**：每条用户消息进入 `HEAD` 时，`plugins/head` 按这条消息的请求 id（DSH `source.rpcId`）查到它的来源通道，在它前面单独插一条 `<system-reminder kind="whale:inbound" channel="desktop|pet|feishu">`。标记是独立的上下文消息，不改写用户原话；同一步里收到多条不同来源的消息时，每条各带自己的标记。
+- **普通文字留在对话里**：她直接输出的文字只写进 `HEAD` 对话，投递到主窗口（`web`），不会自动出现在桌宠或飞书。
+- **其他通道由她点名**：要让桌宠冒气泡、把话送到飞书，她调用 `channel_send(channel, text)`；卡片同理用 `card_send(channel)`。点名的通道没有连接时直接返回失败，不改投别处。
+- **主窗口看得到全部出站**：发往任何通道的消息都记入 `Gateway` 的出站记录，主窗口的事件流接收全部记录，所以她发到飞书或桌宠的话在主窗口时间线里也看得到。
+- **不做的事**：没有回退链、没有按来源通道自动回送、没有安静时段扣留。何时说、在哪说，由她按 `VALUES.md` 的分寸自行判断。
 
 ### 本地 HTTP / SSE 协议（面向 `desktop` 与 `pet`）
 
-- `GET /gateway/stream?channel=desktop|pet`：SSE 实时流，服务端按 `channel` 过滤——`pet` 仅接收 `targetChannel === 'pet'` 的出站气泡与 `body_cue`，彻底根治复读；`desktop` 接收全部对话记录保持时间线完整，但仅在 `targetChannel === 'desktop'` 时触发前台提醒。
+- `GET /gateway/stream?channel=desktop|pet`：SSE 实时流。`pet` 只接收点名发给桌宠的出站气泡与 `body_cue`；`desktop` 接收全部对话记录，保持时间线完整。
 - `POST /gateway/inbound`：提交用户消息（含可选引用/附件）或 `channel_event`。
 - `GET /gateway/history?limit=50&before=<id>`：经 `AgentBridge` 沿 `HEAD` 链从 `dsh` session 投影连续聊天历史。
-- `POST /gateway/presence`：上报 `desktop` / `pet` 在线与聚焦态（`focused`）。
+- `POST /gateway/presence`：上报 `desktop` / `pet` 在线态。
 - `POST /gateway/approval/:id`：提交审批决定。
 - `GET /gateway/status`：返回通道在线态与运行中 `Worker` 列表（标题栏“后台在做”唯一真相源）。
 
@@ -90,7 +88,7 @@ Gateway 对每一条出站回复计算**唯一**的 `targetChannel`（彻底根�
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
 | `channel_list` | 无参数 | `{ channels: Array<{ id: string, kind: 'local'\|'im', status: 'online'\|'idle'\|'offline', focused?: boolean, capabilities?: string[] }> }` | 列出已接入通道（如 `desktop`、`pet`、`feishu`）、当前在线/活跃态与支持的轻动作能力。 |
-| `channel_send` | `text`: `string`（必填）<br>`channel`: `string`（可选，如 `'desktop'` / `'feishu'`；省略时默认当前活跃来源通道）<br>`quote`: `string`（可选，被引用消息的原文片段；宿主按最近优先倒序内容寻址，同时覆盖 `user` 与 `assistant` 消息，失配时返回错误供自愈）<br>`quote_role`: `'user' \| 'assistant'`（可选，配合 `quote` 消歧）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string, error?: string }` | 用于显式引用某条历史消息回复或跨通道发送（如在桌面被要求发一份到飞书）；普通回复直接输出文字即可，调用本工具完成回复后若无需补充文字紧接 `no_reply()`。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
+| `channel_send` | `channel`: `string`（必填，`'desktop'` / `'pet'` / `'feishu'`）<br>`text`: `string`（必填）<br>`quote`: `string`（可选，被引用消息的原文片段；宿主按最近优先倒序内容寻址，同时覆盖 `user` 与 `assistant` 消息，失配时返回错误供自愈）<br>`quote_role`: `'user' \| 'assistant'`（可选，配合 `quote` 消歧）<br>`attachments`: `string[]`（可选，本地文件路径列表） | `{ delivered: boolean, channel_id: string, message_id?: string, error?: string }` | 把话送到某个通道：桌宠气泡、飞书私聊，或在主窗口引用某条历史消息回复。直接输出的文字只留在主窗口对话里，送到别处必须用本工具；已经送达、无需再补充时紧接 `no_reply()`。引用飞书里的某条消息时，飞书侧以回复该消息的形式出现。发往主人私聊默认放行，发往第三方/群聊走 `ctx.approval`。 |
 | `channel_action` | `channel`: `string`（必填）<br>`action`: `string`（必填，如 `'react'` / `'cue'`）<br>`params`: `object`（可选，如 `{ quote, quote_role?, emoji }` 或 `{ mood }`；`quote` 走与 `channel_send` 一致的倒序原文内容寻址，失配返回错误） | `{ ok: boolean, reason?: string }` | 执行目标通道声明支持的轻交互动作（如飞书贴表情点赞、桌宠表情动作）；仅点赞不说话时紧接调用 `no_reply()`；不支持的通道返回 `unsupported`。 |
 
 ---
@@ -106,27 +104,29 @@ sequenceDiagram
     participant DESK as 主窗口 (desktop)
     participant IM as 飞书 (feishu)
 
-    Note over U,IM: 场景 A：主窗口被动回复（零复读）
+    Note over U,IM: 场景 A：主窗口发言，直接回复
     U->>DESK: 发送消息
-    DESK->>GW: POST /gateway/inbound (channel=desktop)
-    GW->>HA: 纯粹 user 消息 + dsh context(channel=desktop)
-    HA-->>GW: 返回普通文字回复
-    GW-->>DESK: SSE outbound (target=desktop)
-    Note right of PET: target != pet，桌宠静默不弹气泡
+    DESK->>GW: POST /gateway/inbound (channel=web)
+    GW->>HA: whale:inbound(channel=desktop) + 用户原话
+    HA-->>GW: 普通文字回复
+    GW-->>DESK: SSE outbound（对话）
+    Note right of PET: 没有被点名，桌宠不冒气泡
 
-    Note over U,IM: 场景 B：宿主内部定时触发（不经 Gateway 入站）-> 无新变化 -> 静默
-    Note over HA: plugins/goal 直接经 dsh context 注入 schedule 事件到 HEAD
-    HA->>HA: 检查目标，无实质变化
-    HA-->>HA: 调用 no_reply()
-    Note over DESK,IM: Gateway 与前台零动静
+    Note over U,IM: 场景 B：飞书私聊发言，她决定回到飞书
+    U->>IM: 私聊消息
+    IM->>GW: 适配器入站 (channel=im:feishu)
+    GW->>HA: whale:inbound(channel=feishu) + 用户原话
+    HA->>GW: channel_send(channel=feishu, quote=原话)
+    GW-->>IM: 回复该消息
+    GW-->>DESK: SSE outbound（时间线可见）
+    HA-->>HA: no_reply()
 
-    Note over U,IM: 场景 C：宿主内部定时触发 -> 有重要提醒 -> 经 Gateway 选唯一出口
-    HA-->>GW: 产出提醒文字 (sourceChannel=null)
-    alt 主窗口未聚焦且桌宠在线
-        GW-->>PET: SSE outbound (target=pet) 弹气泡
-        GW-->>DESK: 静默同步历史
-    else 用户不在电脑前
-        GW-->>IM: 推送飞书私聊消息
-        GW-->>DESK: 静默同步历史
+    Note over U,IM: 场景 C：心跳或定时唤醒，她决定要不要开口、在哪开口
+    Note over HA: 宿主直接向 HEAD 注入事件，不经 Gateway 入站
+    alt 无实质变化
+        HA-->>HA: no_reply()
+    else 想在桌宠轻声说一句
+        HA->>GW: channel_send(channel=pet)
+        GW-->>PET: SSE outbound 弹气泡
     end
 ```

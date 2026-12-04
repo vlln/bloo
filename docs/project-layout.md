@@ -32,7 +32,7 @@
 | `plugins/` | 子能力，每个一目录：`index.mjs` 宿主入口，`agent.mjs` Agent 工具 | 插件之间不互相 import，经注入的服务协作 |
 | `lib/` | 宿主辅助模块：工作面 HTTP（`work-http`）、心跳、产物、调试总线、`dsh.client` web half（`client.js`） | `client.js` 是 dsh 网页后台的客户端，与 `app/` 是两个概念 |
 | `protocol/` | 纯协议：信封、卡片、确认、上下文注入、`whale://` 解析等 | 不 import Cordis 或宿主服务；gateway、宿主、App 三方共享 |
-| `gateway/` | 独立 gateway 进程：通道适配器（`adapters/`）、单出口路由、SSE、outbox、宿主桥接 | 由 Tauri 编排拉起；`vendor/` 是构建时 vendor 的飞书 SDK |
+| `gateway/` | 独立 gateway 进程：通道适配器（`adapters/`）、按她点名的通道投递、SSE、outbox、宿主桥接 | 由 Tauri 编排拉起；`vendor/` 是构建时 vendor 的飞书 SDK |
 | `personas/` | 出厂人设（`IDENTITY / WORLD / VALUES / SOUL`）与动作素材 | 可分发内容，不是用户的实时记忆 |
 | `workspace/` | 随包分发的工作区操作规则模板 | 真实工作区在内容家 |
 | `skills/` | 随产品提供的技能 | 安装后会被重装覆盖，不在安装目录里手改 |

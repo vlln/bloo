@@ -128,7 +128,7 @@
     - `whale:memory`（`plugins/memory/context`）：会话首次全量注入 `MEMORY.md`（`mode="baseline"`）；后续内容变更时计算 unified diff 并以 `mode="diff"` 增量注入（若 diff 体积超过全文 70% 或经 compaction 丢失基线则自动回退为新 `baseline`）；内容未变零注入。
     - `whale:goals`（`plugins/goal/agent`）：活跃顶层 `Goal` 摘要（严格 1 行/条，最多 15 条），仅在摘要变化时注入轻量 `mode="snapshot"`。
     - `whale:continuity`（`plugins/head/agent`）：HEAD 换窗交接摘录，仅在新会话首轮注入一次（`mode="once"`）。
-    - `whale:turn`（`plugins/head/agent`）：本轮来源通道等极简语义元信息，独立更新（`mode="snapshot"`），不牵连 `whale:memory` 重发。
+    - `whale:inbound`（`plugins/head/agent`）：每条用户消息的来源通道，作为独立上下文消息插在该消息之前（`channel="desktop|pet|feishu"`），按请求 id 对应，不改写用户原话；规则见 [Gateway 与通道架构 §3](gateway-and-channels.md#3-入站带标记出站由她决定)。
   - **Skill 与工作区指令边界**：`skill-filesystem` 设置 `includeDefaultRoots: false`，仅扫描随包 `bundledSkillDir` 与 `$DSH_HOME/skills`（不扫描本机全局 `~/.agents/skills`），且 `/whale/system-summary` 与模型侧共享同一真实技能清单；`agent-instructions` 保留默认全局 `~/.agents/AGENTS.md` 与工作区 `AGENTS.md`。
 - **`user` 消息与 `assistant` 正文保持 100% 纯粹**：
   - `user` role 消息（`source.kind === 'user'`）只包含用户原话（含可选 Markdown `>` 引用块）与附件，**不拼接 `[from: ...]` / `[msg: ...]` 等机器前缀**；
@@ -137,8 +137,8 @@
 
 | 唤醒源归属 | 路径 | 注入内容 | 预期行为 |
 |---|---|---|---|
-| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`source.kind = 'user'`）**：纯粹用户原话 + 独立 `whale:turn` `<system-reminder>`<br>2. **通道轻互动（`source.kind = 'channel:event'`）**：如 `desktop:pet` 摸头/戳，统一 `<system-reminder kind="channel:event">` | 正常回复，或调用 `no_reply()` 静默收口 |
-| **宿主内部事件（不经 `Gateway`）** | `plugins/goal`、`plugins/worker` 或例行活动 → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点（`rebindSession` 仅重绑 active 且目标变更的任务并传入 `actorSessionId`，不产生无意义 `[SCHEDULE CHANGE]`）<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要<br>3. **心跳（`heartbeat`）**：仅一条心跳事件 | 唤醒 `HEAD`；仅当产出需告知用户的回复时，再经 `Gateway` 择一出口投递；无需打扰则调 `no_reply()` |
+| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`source.kind = 'user'`）**：纯粹用户原话，前面一条独立的 `whale:inbound` `<system-reminder>`<br>2. **通道轻互动（`source.kind = 'channel:event'`）**：如 `desktop:pet` 摸头/戳，统一 `<system-reminder kind="channel:event">` | 正常回复，或调用 `no_reply()` 静默收口 |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/goal`、`plugins/worker` 或例行活动 → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点（`rebindSession` 仅重绑 active 且目标变更的任务并传入 `actorSessionId`，不产生无意义 `[SCHEDULE CHANGE]`）<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要<br>3. **心跳（`heartbeat`）**：仅一条心跳事件 | 唤醒 `HEAD`；要告诉用户时，普通文字留在主窗口对话，送到桌宠或飞书由她调用 `channel_send`；无需打扰则调 `no_reply()` |
 
 ---
 

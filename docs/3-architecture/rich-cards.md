@@ -29,7 +29,7 @@ interface CardRecord {
   title: string                                // 必填：卡片主标题
   summary: string                              // 必填：1~2 句纯文本摘要（用于弱通道降级、pet 提示、已决兜底）
   status: 'active' | 'pending' | 'resolved' | 'expired' | 'cancelled'
-  channel_id?: string                          // 目标投递通道（默认当前活跃来源通道）
+  channel_id?: string                          // 目标投递通道（省略时留在主窗口对话）
 
   // Track A：原生结构化内容（均可选，按需组合）
   fields?: Array<{ label: string; value: string }>
@@ -90,7 +90,7 @@ interface CardAction {
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `card_send` | `title`: `string`（必填）<br>`summary`: `string`（必填，弱通道与历史兜底）<br>`mode`: `'structured' \| 'html'`（可选，默认 `'structured'`）<br>`channel`: `string`（可选，省略默认当前活跃来源通道）<br>`fields` / `markdown` / `items` / `steps` / `file` / `inputs` / `actions`（可选，Track A 字段）<br>`html` / `html_path` / `height` / `state`（可选，Track B 字段） | `{ card_id: string, delivered: boolean, channel_id: string, degraded?: boolean, error?: string }` | 发送一张独立富交互卡片（快讯列表、决策选择、轻表单、进度条或沙箱 HTML Widget）。若卡片已完整表达本轮回复，紧接调用 `no_reply()` 不重复刷文本。 |
+| `card_send` | `title`: `string`（必填）<br>`summary`: `string`（必填，弱通道与历史兜底）<br>`mode`: `'structured' \| 'html'`（可选，默认 `'structured'`）<br>`channel`: `string`（可选，省略时留在主窗口对话）<br>`fields` / `markdown` / `items` / `steps` / `file` / `inputs` / `actions`（可选，Track A 字段）<br>`html` / `html_path` / `height` / `state`（可选，Track B 字段） | `{ card_id: string, delivered: boolean, channel_id: string, degraded?: boolean, error?: string }` | 发送一张独立富交互卡片（快讯列表、决策选择、轻表单、进度条或沙箱 HTML Widget）。若卡片已完整表达本轮回复，紧接调用 `no_reply()` 不重复刷文本。 |
 | `card_update` | `card_id`: `string`（必填）<br>`status`: `'active' \| 'pending' \| 'resolved' \| 'cancelled'`（可选）<br>`title` / `summary` / `markdown` / `steps` / `items` / `actions` / `state` / `resolved_summary`（可选，增量合并） | `{ ok: boolean, card_id: string, status: string, error?: string }` | 按 `card_id` 原地刷新进度步骤、更新状态或取消未决提问卡（支持跨通道同步原地 patch，不刷屏发新消息）。 |
 
 ---
@@ -132,7 +132,7 @@ interface CardAction {
 | **`whale://` 导航按钮** | 客户端内跳转 | 自动省略 | 自动省略 | 自动省略 | 自动省略 |
 
 - **桌面端无损总账本**：即使卡片是在弱通道触发并降级投递的，完整 `CardRecord` 仍保存在宿主机 `CardStore` 中；回到 `desktop` 打开主窗时永远看到 100% 完整卡片；任一端完成交互，其余端同步折叠收口。
-- **轻量通道感知**：`whale:turn` 动态尾部随 `channel=<id>` 附带简短能力提示（如是否支持 `card:html`），引导模型在弱通道优先使用 Track A 结构化卡。
+- **轻量通道感知**：每条用户消息前的 `whale:inbound` 标明来源通道；各通道支持的卡片形态由 `channel_list` 的能力声明给出，她据此在弱通道优先使用 Track A 结构化卡。
 
 ---
 

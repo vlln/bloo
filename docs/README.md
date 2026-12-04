@@ -23,7 +23,7 @@
 
 | 文档 | 覆盖范围 |
 |---|---|
-| [对话与外部通道行为](1-requirements/conversations-and-channels.md) | 连续对话、双向引用、桌宠轻陪伴、外部渠道行为与默认单出口 |
+| [对话与外部通道行为](1-requirements/conversations-and-channels.md) | 连续对话、双向引用、桌宠轻陪伴、外部渠道行为与回复去向 |
 | [任务推进与委派闭环](1-requirements/tasks-and-delegation.md) | 交办并行、中途改要求、阻塞追问、交付核验与完成归档 |
 | [记忆、偏好与自我成长](1-requirements/memory-and-growth.md) | 三类信息、语气偏好 vs 办事流程边界、升级保留与一键撤回 |
 | [自动化、权限与安全](1-requirements/automation-and-safety.md) | 定时/事件触发、安静时段、敏感操作确认与本地脱敏 |
@@ -46,7 +46,7 @@
 | [工具底座与能力边界总览](3-architecture/tools-spec.md) | 纯全局索引：三层能力边界、`HyperAgent` 全部工具速查总表、旧工具废弃清单与顶层原则 |
 | [Agent 身份与人设规格](3-architecture/persona.md) | 独立 `plugins/persona-whale`（`IDENTITY / WORLD / VALUES / SOUL` 四文件正交分层）、覆盖策略与 KV Cache 静态前缀注入 |
 | [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) | 单大脑 `HEAD` 懒换窗、后台活动四参数统一模型与实现对照、心跳、纯粹 `user` 上下文注入与 `no_reply` |
-| [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、单出口路由、SSE 过滤、`ctx.approval` 与 `channel_*` 规格 |
+| [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、入站来源标记与出站规则、SSE、`ctx.approval` 与 `channel_*` 规格 |
 | [富交互卡片系统架构](3-architecture/rich-cards.md) | 统一 `CardRecord` 双轨架构（原生结构化卡 + 沙箱 HTML Widget）、`card_send / card_update`、5 态机双向回传与跨通道渐进降级 |
 | [目标与归属定时规格](3-architecture/goal-and-schedule.md) | 独立插件 `plugins/goal`：2 态 1 层嵌套状态机、本机路径解耦、`goal_*`（5 动作）+ `schedule_*`（4 动作） |
 | [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |

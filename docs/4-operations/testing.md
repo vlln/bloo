@@ -8,7 +8,7 @@
 
 1. **测行为与契约，不测实现字面量**：测试验证的是系统对外契约与真实协作结果，而非源码/配置文件的文本正则。
 2. **两类测试资产显式分层（反 Mock、防重构绑死）**：
-   - **第一类 · Spec 契约与不变量（定海神针）**：从需求/架构 Spec 推导公开接口契约与核心不变量（如状态机真值表、可逆性、单出口路由优先级、零单向门），由人验收、与内部实现彻底解耦；只要 Spec 不变，重构实现时一字不改。
+   - **第一类 · Spec 契约与不变量（定海神针）**：从需求/架构 Spec 推导公开接口契约与核心不变量（如状态机真值表、可逆性、出站只投递到点名通道、零单向门），由人验收、与内部实现彻底解耦；只要 Spec 不变，重构实现时一字不改。
    - **第二类 · 边界与防粗心探针（表格驱动）**：覆盖空值、越界、跨日、并发竞态、路径穿越等边界；**强制收拢为紧凑的表格驱动数据表（`for (const tc of cases)`）**，禁止每修一个 Bug 就堆一个孤立的 `test_bug_xxx()` 导致测试腐烂。
    - **静态类型优先吃掉低级边界**：能靠 TypeScript 严格模式、联合类型或 Schema 校验在编译期让非法状态无法表达的，不写运行时单测重复兜底。
 3. **零“已知失败”**：主门禁套件（`test:unit`、`test:integration`、`test:e2e` 及 `app` SSR 测试）必须 100% 绿色通过；禁止长期保留依赖本机时区、写死当前日期或已废弃 0.x 功能的坏用例。
@@ -22,7 +22,7 @@
 
 | 层级 | 目录与命令 | 应该覆盖什么（测什么） | 严禁反模式（写错 / 无意义测试） |
 |---|---|---|---|
-| **1. 单元测试（Unit）** | `tests/unit/`<br>`npm run test:unit` | **单个模块内部逻辑、状态机与不变量**：`head` 换窗判定、`routines` 单飞/并发/超时、`goal` 状态机与嵌套、`memory` 行数上限与原子读写、`gateway` 路由真值表、内置 `Worker` 状态流转、前端纯状态逻辑（`app/*.test.mjs`）。 | - **严禁用 Mock 伪造 `dsh` SDK 去测插件能否在宿主挂载/调用**<br>- 严禁正则匹配源码或 YAML 字面量<br>- 严禁依赖真实当前日期（未注入 `now`）、本机时区或本机路径 |
+| **1. 单元测试（Unit）** | `tests/unit/`<br>`npm run test:unit` | **单个模块内部逻辑、状态机与不变量**：`head` 换窗判定、`routines` 单飞/并发/超时、`goal` 状态机与嵌套、`memory` 行数上限与原子读写、`gateway` 出站投递规则、内置 `Worker` 状态流转、前端纯状态逻辑（`app/*.test.mjs`）。 | - **严禁用 Mock 伪造 `dsh` SDK 去测插件能否在宿主挂载/调用**<br>- 严禁正则匹配源码或 YAML 字面量<br>- 严禁依赖真实当前日期（未注入 `now`）、本机时区或本机路径 |
 | **2. 集成测试（Integration）** | `tests/integration/`<br>`npm run test:integration` | **相互协作的真实模块之间的契约与交互**（加载真实 `dsh` Cordis 底座与已安装 SDK）：<br>- 插件真实激活（0 pending、0 strict `inject`、0 schema 报错）<br>- `memory ↔ 真实 sessionPersistence`（在写锁被持有状态下走只读 `open(id, 'read')` 读盘）<br>- `debug-http ↔ 真实 routines / goals / memory / head`（验证真实方法名、返回字段与账本更新）<br>- 跨插件真闭环：`head/rotated` 重绑 `dsh-schedule`、`goal done` 可逆暂停定时、`Goal.paths` 授权 `sandboxPolicy`、内置 `Worker` 完成发 `worker/completed`、`approval/request` 双向决议 | - **严禁手写假替身替代本可加载的真实 DSH SDK**<br>- **严禁通过测试专用传参走捷径绕过真实读写链路**（如传内存 `visibleContext` 绕过 `readVisibleContext`）<br>- 不重复穷举 Unit 已测过的纯算法分支 |
 | **3. 端到端测试（E2E）** | `tests/e2e/`<br>`npm run test:e2e` | **用户视角的完整产品主流程**（隔离 `Whale Girl.app`：Tauri + `dsh` + `Gateway`）：<br>- 冷启动就绪 → `HEAD` 自动创建/置顶且 `agentPreset === 'whale'`<br>- 核心用户动作闭环与真实副作用：写入笔记/触发 Routine 验证账本增量、创建/完成 Goal 验证 `grantedPaths` 放行、发送/决断测试审批验证跨进程 `source === 'gateway'` 事件到达<br>- `/gateway/history` 从 `dsh_head` 投影、桌宠轻交互零污染、冷重启恢复同一 `HEAD` 且会话不锁死<br>- `host.log` 与 `gateway.log` 零错误、零 pending 插件警告 | - **严禁只做 HTTP 200 / `ok: true` 探活而不断言真实副作用与用户可见产物**<br>- 严禁做静态配置文件文本 grep 检查<br>- 无 API Key 的 E2E 不测模型自然语言质量 |
 | **4. 真实模型评测（Eval，按需）** | `tests/eval/`<br>`npm run test:eval` | **依赖真实模型推理的质量与格式契约**（需 API Key）：`memory:capture` / `memory:semantic` 的真实 JSON 输出与 `maxTokens` 预算、`no_reply()` 防打扰收口、复杂任务合理委派。 | - 不测底层基础设施（端口/鉴权/文件锁）<br>- 不做脆弱的逐字精确匹配，只做结构化行为断言 |
