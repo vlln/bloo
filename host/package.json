@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Whale Girl: a persistent personal assistant with a stable persona for DeepSeek Harness.",
+  "license": "AGPL-3.0-only",
+  "author": "vlln",
   "icon": "./icon.svg",
   "main": "./index.mjs",
   "exports": {

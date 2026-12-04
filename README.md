@@ -85,4 +85,4 @@ cd app && npm run dev                     # 前端开发服务器（桌宠调试
 
 ## 许可
 
-MIT。正式发布前需补根目录 LICENSE，并确认与包许可证一致。
+[GNU AGPL v3.0](https://www.gnu.org/licenses/agpl-3.0.html)（`AGPL-3.0-only`），作者 vlln。

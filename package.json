@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Whale Girl repo: host plugin under host/, Tauri product app under app/.",
+  "license": "AGPL-3.0-only",
+  "author": "vlln",
   "scripts": {
     "pretest": "node scripts/dev-link.mjs",
     "test:unit": "node scripts/dev-link.mjs && node --test tests/unit/*.test.mjs",
