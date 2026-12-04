@@ -154,6 +154,9 @@ test('only channel_send reaches Feishu: a new message in the owner chat, or a th
   assert.equal(wire.messages.length, 0, 'her plain reply stays in the conversation')
 
   const tools = Object.fromEntries(channelToolSpecs(gateway).map((tool) => [tool.name, tool]))
+  const listed = (await tools.channel_list.execute()).channels.find((c) => c.id === 'feishu')
+  assert.deepEqual(listed.capabilities, ['reply_to'], 'she is not told Feishu can react or render cards')
+  assert.equal((await tools.channel_action.execute({ channel: 'feishu', action: 'react', params: { emoji: '👍' } })).ok, false)
   const fresh = await tools.channel_send.execute({ channel: 'feishu', text: '周五下午三点有评审 whale://goal/g_1' })
   assert.equal(fresh.delivered, true)
   assert.deepEqual(wire.messages.at(-1), { id: 'om_bot_1', to: owner.openId, text: '周五下午三点有评审' }, 'new message to the owner, internal links stripped')

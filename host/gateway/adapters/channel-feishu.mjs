@@ -131,6 +131,8 @@ export function createFeishuChannelAdapter({
     id: FEISHU_CHANNEL_ID,
     platform: 'feishu',
     capabilities: { forms: ['line'], blocks: ['text'], canAsk: false, canInterrupt: true, streaming: false },
+    // What channel_list tells her this channel can do: text, optionally as a reply to a quoted message.
+    actionCapabilities: ['reply_to'],
     setupStatus() {
       return {
         messageReceived: Boolean(db.current.owner),
