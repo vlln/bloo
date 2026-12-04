@@ -210,3 +210,27 @@ test('live host replies keep their session anchor through the Gateway outbox so 
   assert.deepEqual(good.ref, { sessionId: 'whale-head-1', seq: 15 })
   assert.equal(bad.ref, undefined, 'malformed anchors are dropped, not forwarded')
 })
+
+test('owner outbox pages keep the reply display fields the Gateway delivers: quote, blocks, card and anchor', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'whale-outbox-fields-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'outbox.jsonl')
+  const full = {
+    id: 'ut_1', seq: 1, at: '2026-12-04T00:00:00Z', session: 'whale-head-1', kind: 'say', audience: 'owner',
+    text: '做好了', source: 'turn', sourceChannel: 'feishu', refs: [],
+    replyTo: { envelopeId: 'in_9', excerpt: '帮我看下' },
+    blocks: [{ type: 'markdown', text: '**结论**' }],
+    card: { id: 'card_1', kind: 'artifact', title: '报告', summary: '一页' },
+    ref: { sessionId: 'whale-head-1', seq: 40 },
+    internal: 'not for the gateway',
+  }
+  await writeFile(path, `${JSON.stringify(full)}\n${JSON.stringify({ id: 'ut_2', seq: 2, kind: 'say', audience: 'owner', text: '只有字' })}\n`)
+  const [rich, plain] = (await life.readOwnerOutbox(path)).entries
+  assert.equal(rich.sourceChannel, undefined, 'routing stays on the Gateway fallback chain')
+  assert.deepEqual(rich.replyTo, full.replyTo)
+  assert.deepEqual(rich.blocks, full.blocks)
+  assert.deepEqual(rich.card, full.card)
+  assert.deepEqual(rich.ref, full.ref)
+  assert.equal(rich.internal, undefined, 'only delivery fields leave the host')
+  assert.deepEqual(Object.keys(plain).sort(), ['at', 'id', 'seq', 'text'], 'absent fields stay absent')
+})

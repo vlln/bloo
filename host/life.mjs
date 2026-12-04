@@ -250,6 +250,10 @@ async function workerWorkspaceId(ctx, path) {
   }
 }
 
+// Display fields the Gateway reads off a host reply (gateway/index.mjs syncHostReplies).
+// sourceChannel is deliberately not passed: it would change which channel each reply is routed to.
+const OUTBOX_DELIVERY_FIELDS = ['replyTo', 'blocks', 'card', 'ref']
+
 export async function readOwnerOutbox(path, after = 0) {
   if (!Number.isSafeInteger(after) || after < 0) throw new TypeError('Invalid outbox cursor')
   let raw
@@ -267,7 +271,11 @@ export async function readOwnerOutbox(path, after = 0) {
   const entries = parsed
     .filter((entry) => entry.kind === 'say' && entry.audience === 'owner' && Number.isSafeInteger(entry.seq)
       && entry.seq > after && typeof entry.id === 'string' && typeof entry.text === 'string' && entry.text.trim())
-    .slice(0, 200).map(({ id, seq, text, at, ref }) => ({ id, seq, text, at, ...(ref ? { ref } : {}) }))
+    .slice(0, 200).map((entry) => {
+      const page = { id: entry.id, seq: entry.seq, text: entry.text, at: entry.at }
+      for (const key of OUTBOX_DELIVERY_FIELDS) if (entry[key] != null) page[key] = entry[key]
+      return page
+    })
   return { after: entries.at(-1)?.seq ?? after, maxSeq, entries }
 }
 
