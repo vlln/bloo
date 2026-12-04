@@ -192,3 +192,21 @@ test('Gateway automatically rewinds stale .host-reply-cursor.json when host outb
   assert.equal(web.delivered.length, 1)
   assert.match(JSON.stringify(web.delivered[0]), /reset-recovery-reply/)
 })
+
+test('live host replies keep their session anchor through the Gateway outbox so whale://chat can find them', async (t) => {
+  const home = await homeFor(t)
+  const outboxPath = join(home, 'outbox.jsonl')
+  await writeFile(outboxPath, [
+    JSON.stringify(line(1, '早呀', { ref: { sessionId: 'whale-head-1', seq: 15 } })),
+    JSON.stringify(line(2, '坏锚点', { ref: { sessionId: 'whale-head-1', seq: 'x' } })),
+  ].join('\n') + '\n')
+  const web = createWebClientAdapter()
+  const gateway = createGateway({ workspace: home, hyperAgent: { readReplies: (after) => life.readOwnerOutbox(outboxPath, after) } })
+  await gateway.registerChannel(web)
+  const server = await gateway.startServer({ port: 0, host: '127.0.0.1', secret: 's' })
+  t.after(() => server.close())
+  for (let i = 0; i < 40 && gateway.outbox.records.length < 2; i++) await new Promise((r) => setTimeout(r, 25))
+  const [good, bad] = gateway.outbox.records
+  assert.deepEqual(good.ref, { sessionId: 'whale-head-1', seq: 15 })
+  assert.equal(bad.ref, undefined, 'malformed anchors are dropped, not forwarded')
+})

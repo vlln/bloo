@@ -233,6 +233,7 @@ export function createGateway(options = {}) {
           urgency: 'now',
           text: entry.text,
           ...(entry.replyTo ? { replyTo: entry.replyTo } : {}),
+          ...(entry.ref ? { ref: entry.ref } : {}),
           ...(Array.isArray(entry.blocks) && entry.blocks.length ? { blocks: entry.blocks } : {}),
           ...(entry.card ? { card: entry.card } : {}),
         })

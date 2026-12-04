@@ -267,7 +267,7 @@ export async function readOwnerOutbox(path, after = 0) {
   const entries = parsed
     .filter((entry) => entry.kind === 'say' && entry.audience === 'owner' && Number.isSafeInteger(entry.seq)
       && entry.seq > after && typeof entry.id === 'string' && typeof entry.text === 'string' && entry.text.trim())
-    .slice(0, 200).map(({ id, seq, text, at }) => ({ id, seq, text, at }))
+    .slice(0, 200).map(({ id, seq, text, at, ref }) => ({ id, seq, text, at, ...(ref ? { ref } : {}) }))
   return { after: entries.at(-1)?.seq ?? after, maxSeq, entries }
 }
 
@@ -343,7 +343,7 @@ export function startLife(ctx, config) {
   let lastInboundChannel = 'web'
   const cardStore = createCardStore(join(dir, 'cards.jsonl'))
 
-  async function appendOutbox(text, session, source, id, replyTo, blocks, card) {
+  async function appendOutbox(text, session, source, id, replyTo, blocks, card, ref) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
     const envelope = {
       id: id ?? `ut_${randomUUID()}`,
@@ -359,6 +359,7 @@ export function startLife(ctx, config) {
       ...(replyTo ? { replyTo } : {}),
       ...(Array.isArray(blocks) && blocks.length ? { blocks } : {}),
       ...(card ? { card } : {}),
+      ...(ref ? { ref } : {}),
     }
     try {
       await appendJournal(outboxPath, envelope)
@@ -1195,7 +1196,8 @@ export function startLife(ctx, config) {
         ? lastCheck.headline
         : ''
     const id = createHash('sha256').update(`${sessionId}\u0000${event.data?.message?.id ?? event.seq}`).digest('hex')
-    return appendOutbox(text, sessionId, source, `ut_${id}`)
+    const ref = Number.isSafeInteger(event?.seq) ? { sessionId, seq: event.seq } : undefined
+    return appendOutbox(text, sessionId, source, `ut_${id}`, undefined, undefined, undefined, ref)
   }
 
   const presetOf = (agent) => {

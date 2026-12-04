@@ -270,8 +270,16 @@ function normalizeOutboundReplyTo(raw) {
   }
 }
 
+/** Source event of a reply in her HEAD session chain (`whale://chat/<sessionId>#seq:<n>` anchors). */
+export function normalizeMessageRef(raw) {
+  return raw && typeof raw.sessionId === 'string' && raw.sessionId && Number.isSafeInteger(raw.seq)
+    ? { sessionId: raw.sessionId, seq: raw.seq }
+    : undefined
+}
+
 /** Construct and normalize an OutboundEnvelope. */
 export function createOutboundEnvelope(raw = {}) {
+  const ref = normalizeMessageRef(raw?.ref)
   const form = VALID_FORMS.has(raw?.form) ? raw.form : 'line'
   const urgency = VALID_URGENCIES.has(raw?.urgency) ? raw.urgency : 'when-free'
   const refs = Array.isArray(raw?.refs) ? raw.refs.map((r) => String(r)).filter(Boolean) : undefined
@@ -288,6 +296,7 @@ export function createOutboundEnvelope(raw = {}) {
     ...(raw?.card && typeof raw.card === 'object' ? { card: raw.card } : {}),
     ...(refs?.length ? { refs } : {}),
     ...(replyTo ? { replyTo } : {}),
+    ...(ref ? { ref } : {}),
     ...(raw?.degradedFrom ? { degradedFrom: String(raw.degradedFrom) } : {}),
   }
 }
