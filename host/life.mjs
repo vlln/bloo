@@ -33,6 +33,7 @@ import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } 
 import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
 import { createHeartbeat, DEFAULT_HEARTBEAT_IDLE_MS, HEARTBEAT_SOURCE_KIND } from './lib/heartbeat.mjs'
+import { formatInternalEvent, wrapSystemReminder } from './protocol/context-injection.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
 
@@ -658,6 +659,8 @@ export function startLife(ctx, config) {
   })
   // Inject a non-user internal event into HEAD via agent.followup(..., source: { kind })
   // so user chat history stays 100% pure (never forged as a user message).
+  // Contract (hyperagent-runtime.md §3): every injection wears one `<system-reminder>`
+  // envelope; the wrapper lives here at the funnel so no call site can bypass it.
   async function injectInternalEvent(targetSession, eventText, sourceKind = 'system_event') {
     if (!targetSession || !eventText) return false
     await ensureSession(targetSession)
@@ -668,7 +671,7 @@ export function startLife(ctx, config) {
     }
     if (agent && typeof agent.followup === 'function') {
       agent.followup(createUserMessage({
-        content: [{ type: 'text', text: eventText }],
+        content: [{ type: 'text', text: formatInternalEvent(sourceKind, eventText) }],
         source: { kind: sourceKind },
       }))
       return true
@@ -818,13 +821,13 @@ export function startLife(ctx, config) {
     try {
       const injected = await injectInternalEvent(targetSession, text, 'system_wake')
       if (!injected) {
-        // Fallback only for headless unit tests without ctx.agents.
+        // Fallback only for headless unit tests without ctx.agents; same envelope contract.
         await ctx.sessionController.prompt(
           {
             sessionId: targetSession,
             requestId: `${targetSession}-wake-${Date.now()}`,
             mode: 'queue',
-            content: [{ type: 'text', text }],
+            content: [{ type: 'text', text: formatInternalEvent('system_wake', text) }],
           },
           new AbortController().signal,
         )
@@ -1431,7 +1434,7 @@ export function startLife(ctx, config) {
       const injected = await injectInternalEvent(targetSession, text, 'promise_wake')
       if (injected) return true
       const receipt = await ctx.sessionController.prompt({
-        sessionId: targetSession, requestId: id, mode: 'queue', content: [{ type: 'text', text }],
+        sessionId: targetSession, requestId: id, mode: 'queue', content: [{ type: 'text', text: formatInternalEvent('promise_wake', text) }],
       }, AbortSignal.timeout(30_000))
       return receipt?.accepted === true
     },
@@ -1955,7 +1958,7 @@ export function startLife(ctx, config) {
                 const channelId = String(body?.channelId || 'desktop:pet')
                 const wrappedText = eventText.startsWith('<system-reminder')
                   ? eventText
-                  : `<system-reminder kind="channel:event" channel="${channelId}">\n${eventText}\n</system-reminder>`
+                  : wrapSystemReminder({ kind: 'channel:event', attrs: { channel: channelId }, body: eventText })
                 agent.followup(createUserMessage({
                   content: [{ type: 'text', text: wrappedText }],
                   source: { kind: 'channel:event', channelId },
@@ -2205,7 +2208,7 @@ export function startLife(ctx, config) {
                 const channelId = String(body?.channelId || 'desktop:pet')
                 const wrappedText = eventText.startsWith('<system-reminder')
                   ? eventText
-                  : `<system-reminder kind="channel:event" channel="${channelId}">\n${eventText}\n</system-reminder>`
+                  : wrapSystemReminder({ kind: 'channel:event', attrs: { channel: channelId }, body: eventText })
                 agent.followup(createUserMessage({
                   content: [{ type: 'text', text: wrappedText }],
                   source: { kind: 'channel:event', channelId },

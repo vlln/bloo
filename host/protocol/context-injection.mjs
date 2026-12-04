@@ -32,6 +32,16 @@ function escapeAttr(value) {
   return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+/**
+ * Host-internal events (heartbeat, wakes, worker_done, card_action, …) reach HEAD through
+ * `injectInternalEvent` in life.mjs. The injection contract (hyperagent-runtime.md §3) requires
+ * every injected context message to wear the `<system-reminder>` envelope; this is the single
+ * formatter for those texts so no call site can ship a bare `[Event:...]` line again.
+ */
+export function formatInternalEvent(sourceKind, body) {
+  return wrapSystemReminder({ kind: `whale:${String(sourceKind || 'system_event')}`, body })
+}
+
 export function digestText(text) {
   return createHash('sha1').update(String(text ?? ''), 'utf8').digest('hex')
 }
