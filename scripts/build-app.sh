@@ -129,6 +129,9 @@ APP_GW="$APP/Contents/Resources/gateway/index.mjs"
 [ -f "$APP_TGZ" ] || { echo ".app 缺 plugins/whale-girl-bot.tgz" >&2; exit 1; }
 [ -f "$APP_GW" ] || { echo ".app 缺 gateway/index.mjs" >&2; exit 1; }
 [ -d "$APP/Contents/Resources/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo ".app 缺 gateway/vendor/@larksuiteoapi/node-sdk" >&2; exit 1; }
+# 贴纸集在 .app 布局里必须落在 Resources/gateway/assets/stickers（gateway 以自身为根解析）；
+# 2026-12-04 曾误放 host/assets，repo 内单测全绿但 .app 里解析不到——包内布局断言防回归。
+[ -f "$APP/Contents/Resources/gateway/assets/stickers/manifest.json" ] || { echo ".app 缺 gateway/assets/stickers/manifest.json" >&2; exit 1; }
 
 HASH_DIST_TGZ=$(shasum -a 256 dist/whale-girl-bot.tgz | awk '{print $1}')
 HASH_APP_TGZ=$(shasum -a 256 "$APP_TGZ" | awk '{print $1}')

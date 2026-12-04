@@ -1,6 +1,6 @@
 {
   "name": "whale-girl-bot",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "private": true,
   "type": "module",
   "description": "Whale Girl: a persistent personal assistant with a stable persona for DeepSeek Harness.",
@@ -37,7 +37,6 @@
     "gateway",
     "lib",
     "cordis.patch.yml",
-    "assets",
     "icon.svg",
     "README.md",
     "locale/*.json",

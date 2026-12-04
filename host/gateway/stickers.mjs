@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const STICKER_DIR = join(here, '..', 'assets', 'stickers')
+const STICKER_DIR = join(here, 'assets', 'stickers')
 
 let cache = null
 

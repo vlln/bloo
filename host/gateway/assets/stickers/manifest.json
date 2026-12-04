@@ -1,0 +1,62 @@
+[
+  {
+    "id": "laugh",
+    "file": "01-laugh.png",
+    "label": "开心",
+    "keywords": ["哈哈", "笑", "开心", "高兴", "笑死"]
+  },
+  {
+    "id": "cry",
+    "file": "02-cry.png",
+    "label": "哭哭",
+    "keywords": ["哭", "呜呜", "伤心", "难过", "委屈"]
+  },
+  {
+    "id": "angry",
+    "file": "03-angry.png",
+    "label": "生气",
+    "keywords": ["生气", "哼", "气死", "怒", "讨厌"]
+  },
+  {
+    "id": "confused",
+    "file": "04-confused.png",
+    "label": "疑问",
+    "keywords": ["疑问", "什么", "为什么", "问号", "啊？"]
+  },
+  {
+    "id": "goodnight",
+    "file": "05-goodnight.png",
+    "label": "晚安",
+    "keywords": ["晚安", "睡觉", "困", "睡了", "好梦"]
+  },
+  {
+    "id": "thumbsup",
+    "file": "06-thumbsup.png",
+    "label": "点赞",
+    "keywords": ["赞", "点赞", "好棒", "厉害", "不错"]
+  },
+  {
+    "id": "love",
+    "file": "07-love.png",
+    "label": "喜欢",
+    "keywords": ["喜欢", "爱", "爱你", "心动", "可爱"]
+  },
+  {
+    "id": "surprised",
+    "file": "08-surprised.png",
+    "label": "惊讶",
+    "keywords": ["惊讶", "震惊", "天啊", "我去", "不会吧"]
+  },
+  {
+    "id": "speechless",
+    "file": "09-speechless.png",
+    "label": "无语",
+    "keywords": ["无语", "汗颜", "尴尬", "呃", "流汗"]
+  },
+  {
+    "id": "cheer",
+    "file": "10-cheer.png",
+    "label": "加油",
+    "keywords": ["加油", "冲鸭", "打气", "努力", "fighting"]
+  }
+]
