@@ -42,9 +42,10 @@
 - 数据访问只在 `src/lib/gateway.ts`：所有 `/gateway/*` 调用、work key 存取、URL 解析
   集中在这；组件不直接 `fetch` / `EventSource`（WorkerActivityPanel 对**外部**证据
   URL 的直连是唯一例外，带 https/loopback 白名单）。
-- 文案：用户可见字符串集中放域内的 `*-text.ts`，zh/en 键一一对应，locale 由
-  `*Locale()` 助手（`navigator.language` 推导，SSR 默认 zh）给出；组件里不出现
+- 文案：用户可见字符串集中放域内的 `*-text.ts`，zh/en 键一一对应（`copy.test.mjs` 检查），
+  locale 由 `*Locale()` 助手（`navigator.language` 推导）给出；组件里不出现
   硬编码的中英文字面量。新增可见文案 = 加键，不是写死在 JSX。
+  SSR 测试跑在 Node 下，`navigator.language` 通常是英文：断言读文案表，不写死中文。
 
 ## 已知坑（改之前先看）
 
@@ -66,7 +67,7 @@
 
 - **六类标准原语**：业务界面（`settings/`、`chat/`、`work/`、`setup/`）统一复用 `src/components/ui/` 下的 `Button`（支持 `tooltip`，文案 1~2 词）、`Input`/`Textarea`、`Switch`、`Select`、`SegmentedControl`、`SectionPanel`/`PanelRow`/`CollapsibleSectionRow`，禁止手写裸开关与原生 `<select>`。
 - **乐观更新协议**：所有开关类异步写操作必须走 `src/lib/use-optimistic.ts`（或同类乐观更新模式），点击瞬间切换状态，禁止全组 disabled 灰化闪烁或卡片高度抖动，仅失败时回滚并提示。
-- **静态守卫与 Dev Showcase**：`npm run lint:ui`（`scripts/check-ui-guardrails.mjs`，已接入 `npm run build`）自动拦截硬编码颜色、非 4px 网格间距与违规原生控件；开发态访问 `?surface=showcase` 可在常规/窄宽与 4 套主题下核对全部原语。
+- **静态守卫与 Dev Showcase**：`npm run lint:ui`（`scripts/check-ui-guardrails.mjs`，已接入 `npm run build`）自动拦截硬编码颜色、非 4px 网格间距、违规原生控件，以及组件里写死的中文文案（开发态工具与无引用旧组件在豁免名单里）；开发态访问 `?surface=showcase` 可在常规/窄宽与 4 套主题下核对全部原语。
 
 ## 验收口径（本域「做完」= ）
 

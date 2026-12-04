@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 静态 UI 守卫（Guardrail Lint）：
- * 拦截业务界面中的低级 UI 漂移（硬编码颜色、非 4px 网格随意像素间距、手写开关/下拉框）。
+ * 拦截业务界面中的低级 UI 漂移（硬编码颜色、非 4px 网格随意像素间距、手写开关/下拉框、写死的界面文案）。
  * 详见 docs/2-design/ui-design-system.md 与 app/AGENTS.md。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -82,6 +82,30 @@ for (const relDir of TARGET_DIRS) {
       }
     })
   }
+}
+
+// 5. 界面文案集中在各域 *-text.ts：组件里不得写死中文（注释与正则字面量除外）
+const COPY_ROOTS = ['src/App.tsx', 'src/components']
+const COPY_EXEMPT = new Set([
+  'src/components/pet/PetStudioApp.tsx', // 开发态调试工具
+  'src/components/dev/UiShowcase.tsx', // 开发态组件陈列
+  'src/components/settings/UsageStats.tsx', // 无引用的旧组件
+  'src/components/work/MemoryEntries.tsx', // 无引用的旧组件
+])
+const copyFiles = COPY_ROOTS.flatMap((p) => (p.endsWith('.tsx') ? [join(ROOT, p)] : walk(join(ROOT, p))))
+for (const file of copyFiles) {
+  const rel = relative(ROOT, file)
+  if (COPY_EXEMPT.has(rel)) continue
+  const code = readFileSync(file, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .split('\n')
+  code.forEach((raw, idx) => {
+    if (raw.includes('ui-guardrail: ignore')) return
+    const line = raw
+      .replace(/(^|[^:])\/\/.*$/, '$1')
+      .replace(/([(,=!&|?:]\s*)\/(?:\\.|[^/\n])+\/[a-z]*/g, '$1')
+    if (/[\u4e00-\u9fff]/.test(line)) errors.push(`${rel}:${idx + 1} 写死的界面文案，请放进本域 *-text.ts`)
+  })
 }
 
 if (warnings.length > 0) {
