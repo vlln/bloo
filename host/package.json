@@ -37,6 +37,7 @@
     "gateway",
     "lib",
     "cordis.patch.yml",
+    "assets",
     "icon.svg",
     "README.md",
     "locale/*.json",

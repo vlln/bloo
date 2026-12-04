@@ -1,6 +1,8 @@
 // Gateway Channel tool specs (channel_list / channel_send / channel_action)
 // + AgentBridge factory for Relay decoupling.
 
+import { listStickers } from './stickers.mjs'
+
 export function normalizeChannelId(id) {
   const raw = String(id || '').trim()
   if (raw === 'web') return 'desktop'
@@ -50,16 +52,18 @@ export function channelToolSpecs(gateway) {
           quote: { type: 'string', description: 'Optional exact excerpt from a past user or assistant message to quote (most recent match wins).' },
           quote_role: { type: 'string', enum: ['user', 'assistant'], description: 'Optional role filter ("user" or "assistant") to disambiguate quote matching.' },
           attachments: { type: 'array', items: { type: 'string' } },
+          sticker: { type: 'string', description: 'Optional sticker id/label/keyword from sticker_list — sends the sticker image instead of plain text. Text then serves as an optional short caption.' },
         },
-        required: ['channel', 'text'],
+        required: ['channel'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments }) {
+      async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments, sticker }) {
         const target = normalizeChannelId(channel ?? channel_id ?? '')
         if (!target) throw new Error('channel_send requires a channel: "desktop", "pet" or "feishu"')
         const cleanText = String(text || '').trim()
-        if (!cleanText) throw new Error('channel_send requires non-empty text')
+        const stickerQuery = typeof sticker === 'string' ? sticker.trim() : ''
+        if (!cleanText && !stickerQuery) throw new Error('channel_send requires non-empty text (or a sticker)')
         return gateway.sendToChannel({
           channelId: target,
           text: cleanText,
@@ -67,7 +71,17 @@ export function channelToolSpecs(gateway) {
           ...(quote_role ? { quoteRole: quote_role } : {}),
           ...(reply_to ? { replyTo: reply_to } : {}),
           ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
+          ...(stickerQuery ? { sticker: stickerQuery } : {}),
         })
+      },
+    },
+    {
+      name: 'sticker_list',
+      description: 'List the sticker set she can send (id, label, trigger keywords). Send one with channel_send(..., sticker). Stickers are her visual expression layer — punctuation for feelings, never a replacement for sentences that need saying.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      output: DEFAULT_OUTPUT,
+      async execute() {
+        return { stickers: listStickers() }
       },
     },
     {

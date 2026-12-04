@@ -60,15 +60,22 @@ function feishuMock() {
   return {
     ...mock, messages, patches, reactions,
     connectionState: () => events ? 'connected' : 'idle',
-    start({ onMessage, onAction }) {
+    start({ onMessage, onAction, onReaction }) {
       events = new EventDispatcher({ logger: { debug() {}, info() {}, warn() {}, error() {} } })
-        .register({ 'im.message.receive_v1': onMessage, ...(onAction ? { 'card.action.trigger': onAction } : {}) })
+        .register({ 'im.message.receive_v1': onMessage, ...(onAction ? { 'card.action.trigger': onAction } : {}), ...(onReaction ? { 'im.message.reaction.created_v1': onReaction, 'im.message.reaction.deleted_v1': onReaction } : {}) })
     },
     action(messageId, value, id, { formValue, openId = owner.openId, tenantKey = owner.tenantKey } = {}) {
       return events.invoke({ ...header('card.action.trigger', id), event: {
         operator: { open_id: openId, tenant_key: tenantKey },
         context: { open_message_id: messageId, open_chat_id: 'oc_dm' },
         action: { tag: 'button', value, ...(formValue ? { form_value: formValue } : {}) },
+      } }, { needCheck: false })
+    },
+    reaction(messageId, emoji, id, { openId = owner.openId, tenantKey = owner.tenantKey, removed = false } = {}) {
+      return events.invoke({ ...header(removed ? 'im.message.reaction.deleted_v1' : 'im.message.reaction.created_v1', id), event: {
+        message_id: messageId,
+        reaction_type: { emoji_type: emoji },
+        operator: { open_id: openId, tenant_key: tenantKey },
       } }, { needCheck: false })
     },
     stop() { events = undefined },
@@ -223,8 +230,8 @@ test('official Feishu authorization links target the right app and bind only the
   assert.equal(setup.startScan({ mode: 'create' }).scan.phase, 'starting')
   assert.equal(pending.options.createOnly, true)
   assert.deepEqual(pending.options.addons, {
-    preset: false, scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly', 'im:message.reactions:write_only'] },
-    events: { items: { tenant: ['im.message.receive_v1'] } }, callbacks: { items: ['card.action.trigger'] },
+    preset: false, scopes: { tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly', 'im:message.reactions:write_only', 'im:resource', 'im:message.reactions:read'] },
+    events: { items: { tenant: ['im.message.receive_v1', 'im.message.reaction.created_v1', 'im.message.reaction.deleted_v1'] } }, callbacks: { items: ['card.action.trigger'] },
   })
   pending.options.onQRCodeReady({ url: link('createOnly=true'), expireIn: 60 })
   assert.ok(setup.status().scan.url)
@@ -375,4 +382,45 @@ test('Feishu cards render natively, settle through the shared card action, re-re
   for (let i = 0; i < 50 && wire.patches.length === before; i += 1) await new Promise((r) => setTimeout(r, 10))
   assert.equal(wire.patches.length, before + 1)
   assert.equal(wire.patches.at(-1).card.header.template, 'grey')
+})
+
+test("owner reactions reach HEAD as channel events; strangers' reactions do not", async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'wg-feishu-reactions-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const wire = feishuMock()
+  const inbound = []
+  const gateway = createGateway({ hyperAgent: { async submitInput(envelope) {
+    inbound.push(envelope)
+    return { accepted: true }
+  } } })
+  const pairCode = 'test-only-pairing-code-123456789'
+  const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, pairCode, retryMs: 0, warn() {} })
+  await gateway.registerChannel(adapter)
+  t.after(() => adapter.stop())
+
+  await wire.event(`/bind ${pairCode}`, 'bind')
+  assert.equal(adapter.setupStatus().messageReceived, true)
+
+  // owner adds a reaction → channel-event envelope with the system-reminder payload
+  await wire.reaction('om_bot_1', 'THUMBSUP', 'r1')
+  const reactionEvent = inbound.find((e) => e.triggerType === 'event')
+  assert.ok(reactionEvent, 'owner reaction must arrive as a channel event')
+  const text = reactionEvent.content?.[0]?.text ?? ''
+  assert.match(text, /<system-reminder kind="channel:event"/)
+  assert.match(text, /event="reaction"/)
+  assert.match(text, /emoji="THUMBSUP"/)
+  assert.match(text, /action="added"/)
+  assert.match(text, /messageId="om_bot_1"/)
+
+  // removal events say removed
+  const before = inbound.length
+  await wire.reaction('om_bot_1', 'THUMBSUP', 'r2', { removed: true })
+  const removal = inbound.slice(before).find((e) => e.triggerType === 'event')
+  assert.ok(removal)
+  assert.match(removal.content[0].text, /action="removed"/)
+
+  // a stranger's reaction is dropped silently
+  const strangerBefore = inbound.length
+  await wire.reaction('om_bot_1', 'THUMBSUP', 'r3', { openId: 'ou_stranger', tenantKey: 'tenant_other' })
+  assert.equal(inbound.length, strangerBefore, 'stranger reactions must not reach the agent')
 })

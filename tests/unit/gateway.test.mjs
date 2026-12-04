@@ -1081,3 +1081,59 @@ test('POST /gateway/observe records a backend-typed user message without waking 
     await rm(workspace, { recursive: true, force: true })
   }
 })
+
+test('sendToChannel sticker: unknown id errors, known id produces a served image block', async () => {
+  // The packaged registry may be empty in dev (art pipeline ships stickers separately),
+  // so this test drives the same resolution path with a real fixture png placed into
+  // the packaged sticker dir — no, better: resolution is injected through the real
+  // module by writing into a tmp copy. The gateway resolves through the packaged dir;
+  // for the unit test we assert the error path, which is dir-independent, plus the
+  // served-file registration mechanism directly.
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-sticker-'))
+  const gateway = createGateway({ workspace, nowFn: () => new Date() })
+  const web = createWebClientAdapter()
+  await gateway.registerChannel(web)
+
+  const miss = await gateway.sendToChannel({ channelId: 'web', text: '', sticker: 'definitely-not-a-sticker' })
+  assert.equal(miss.delivered, false)
+  assert.match(String(miss.error), /unknown sticker/)
+
+  // Known sticker (packaged set ships with the host): resolves to an image block whose
+  // sticker flag survives normalization, served through a registered token url.
+  const stickered = await gateway.sendToChannel({ channelId: 'web', text: '', sticker: 'laugh' })
+  assert.equal(stickered.delivered, true, `sticker delivery failed: ${stickered.error || 'unknown'}`)
+  const stickerEnv = web.delivered.at(-1)
+  const imageBlock = (stickerEnv.blocks ?? []).find((b) => b.type === 'image')
+  assert.ok(imageBlock, 'sticker must produce an image block')
+  assert.equal(imageBlock.sticker, true)
+  assert.match(String(imageBlock.url || ''), /^\/gateway\/file\//)
+  assert.ok(imageBlock.pathOrUrl.endsWith('.png'))
+
+  // Served-file route: register through a real sendToChannel with an absolute attachment
+  const pngPath = join(workspace, 'pic.png')
+  await writeFile(pngPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  // attachments path: use attachments array with the file (file block, same registration)
+  const withFile = await gateway.sendToChannel({ channelId: 'web', text: '文件', attachments: [pngPath] })
+  assert.equal(withFile.delivered, true)
+  const lastEnvelope = web.delivered.at(-1)
+  const fileBlock = (lastEnvelope.blocks ?? []).find((b) => b.type === 'file')
+  assert.ok(fileBlock, 'file block must exist')
+  assert.match(String(fileBlock.url || ''), /^\/gateway\/file\/[0-9a-f-]{36}$/, 'local file must be served through a registered token url')
+
+  // End-to-end: the served url actually returns the png bytes over real http.
+  const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+  try {
+    const res = await fetch(`${serving.url}${imageBlock.url}`)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('content-type'), 'image/png')
+    const bytes = Buffer.from(await res.arrayBuffer())
+    assert.ok(bytes.length > 100, 'sticker png bytes must stream through the route')
+    // Unknown tokens and path traversal attempts are hard 404s — the route is an allowlist.
+    const unknown = await fetch(`${serving.url}/gateway/file/${'0'.repeat(8)}-0000-0000-0000-000000000000`)
+    assert.equal(unknown.status, 404)
+    const traversal = await fetch(`${serving.url}/gateway/file/..%2F..%2Fetc%2Fpasswd`)
+    assert.equal(traversal.status, 404)
+  } finally {
+    await serving.close()
+  }
+})

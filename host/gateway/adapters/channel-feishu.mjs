@@ -113,6 +113,32 @@ export function createFeishuChannelAdapter({
     }
   }
 
+  // Inbound reaction events (im.message.reaction.created_v1 / deleted_v1) are the owner's
+  // non-verbal feedback channel. Only the owner's reactions count (same trust discipline as
+  // card actions); they reach HEAD as channel events, never as user messages — a reaction is
+  // punctuation, not a sentence. The event carries no message body: Feishu does not include it
+  // and fetching would need another scope; correlation by message id is enough for the agent.
+  async function onReaction(raw) {
+    const event = payload(raw, appId)
+    if (!event || !db.current.owner) return
+    const operator = event.operator ?? event.user_id
+    if (operator?.open_id !== db.current.owner.openId || operator?.tenant_key !== db.current.owner.tenantKey) return
+    const messageId = typeof event.message_id === 'string' ? event.message_id : null
+    const emoji = event.reaction_type?.emoji_type
+    if (!messageId || !emoji || !onInbound) return
+    const added = (raw?.header?.event_type ?? raw?.event_type) !== 'im.message.reaction.deleted_v1'
+    const summary = `<system-reminder kind="channel:event" channel="im:feishu" event="reaction" emoji="${emoji}" action="${added ? 'added' : 'removed'}" messageId="${messageId}">\nThe owner ${added ? 'added' : 'removed'} the reaction ${emoji} on Feishu message ${messageId}.\n</system-reminder>`
+    try {
+      await onInbound({
+        channelId: FEISHU_CHANNEL_ID,
+        triggerType: 'event',
+        content: [{ type: 'text', text: summary }],
+      })
+    } catch {
+      warn('Feishu reaction event was not accepted')
+    }
+  }
+
   async function confirm(messageId, text) {
     try {
       await transport.reply({ rootId: messageId, group: false, id: hash(`${appId}:notice:${messageId}`).slice(0, 48), text })
@@ -205,16 +231,41 @@ export function createFeishuChannelAdapter({
     async deliver(envelope) {
       const owner = db.current.owner
       const text = stripWhaleLinks(extractPlainText(envelope)).trim()
-      if (!owner || !text) return { delivered: false }
+      const imageBlocks = (envelope.blocks ?? []).filter((b) => b.type === 'image' && typeof b.pathOrUrl === 'string')
+      if (!owner || (!text && imageBlocks.length === 0)) return { delivered: false }
       const id = hash(`${appId}:out:${envelope.id}`).slice(0, 48)
       const card = envelope.card?.card_id && envelope.card.mode !== 'html' ? envelope.card : null
-      const content = card ? { card: feishuCardFromRecord(card) } : { text }
       const quoted = feishuMessageId(envelope.replyTo?.envelopeId)
-      const sent = quoted
-        ? await transport.reply({ rootId: quoted, group: false, id, ...content })
-        : await transport.send({ openId: owner.openId, id, ...content })
-      if (card) rememberCard(card, sent.externalId)
-      return { delivered: true, externalId: sent.externalId }
+      let lastExternalId = null
+      // Text/card first — unchanged behavior; sticker-only envelopes skip this leg.
+      if (text || card) {
+        const content = card ? { card: feishuCardFromRecord(card) } : { text }
+        const sent = quoted
+          ? await transport.reply({ rootId: quoted, group: false, id, ...content })
+          : await transport.send({ openId: owner.openId, id, ...content })
+        if (card) rememberCard(card, sent.externalId)
+        lastExternalId = sent.externalId
+      }
+      // Images (stickers) upload and send as native image messages — the cross-channel
+      // honest rendering; Feishu's own sticker store cannot hold custom images.
+      for (const [index, block] of imageBlocks.entries()) {
+        let bytes
+        try {
+          bytes = readFileSync(block.pathOrUrl)
+        } catch {
+          warn(`Feishu image skipped: unreadable ${block.pathOrUrl}`)
+          continue
+        }
+        const imageKey = await transport.uploadImage(bytes, block.pathOrUrl.split('/').pop() || 'image.png')
+        const sent = await transport.sendImage({
+          openId: owner.openId,
+          rootId: quoted && index === 0 && !text ? quoted : undefined,
+          id: hash(`${appId}:out:${envelope.id}:img${index}`).slice(0, 48),
+          imageKey,
+        })
+        lastExternalId = sent.externalId
+      }
+      return { delivered: Boolean(lastExternalId), externalId: lastExternalId ?? undefined }
     },
     /** Re-render a card this channel sent whenever its CardRecord changes (e.g. settled on the desktop). */
     async syncCard(card) {
@@ -238,7 +289,7 @@ export function createFeishuChannelAdapter({
     async start(handler, context = {}) {
       onInbound = handler
       onCardAction = context.handleCardAction
-      await transport.start({ onMessage, onAction })
+      await transport.start({ onMessage, onAction, onReaction })
       if (retryMs > 0) {
         timer = setInterval(() => {
           if (Object.keys(db.current.pending).length) void flush()

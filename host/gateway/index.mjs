@@ -19,6 +19,7 @@ import {
 } from '../protocol/envelope.mjs'
 import { findQuotedMessage } from '../protocol/quote-reply.mjs'
 import { createCardStore, degradeCardToText, normalizeCardRecord } from '../protocol/cards.mjs'
+import { resolveSticker } from './stickers.mjs'
 import { GatewayOutbox } from './outbox.mjs'
 
 function readJsonBody(req, limitBytes = 2 * 1024 * 1024) {
@@ -80,6 +81,20 @@ export function createGateway(options = {}) {
   let stateProvider = options.stateProvider || null
   let pausedAutonomous = false
   const channels = new Map()
+  // Registered-file serving: image/file blocks with absolute local paths get a random
+  // token mapped to that path; local clients render `/gateway/file/<token>` (loopback,
+  // same trust posture as /gateway/history). Tokens are unguessable, the map is the
+  // allowlist — no arbitrary path can ever be served through this route.
+  const servedFiles = new Map()
+  const registerServedFile = (absPath) => {
+    for (const [token, entry] of servedFiles) {
+      if (entry.path === absPath) return token
+    }
+    const token = randomUUID()
+    servedFiles.set(token, { path: absPath })
+    return token
+  }
+
   const bodySurfaces = new Map()
   const subscribers = new Set()
   const desktopConnections = new Map()
@@ -386,7 +401,7 @@ export function createGateway(options = {}) {
       })
     },
 
-    async sendToChannel({ channelId, text, quote, quoteRole, replyTo, attachments } = {}) {
+    async sendToChannel({ channelId, text, quote, quoteRole, replyTo, attachments, sticker } = {}) {
       const requested = String(channelId || '').trim()
       if (!requested) return { delivered: false, error: 'channel is required' }
       const normRequested = requested === 'web' ? 'desktop' : requested === 'desktop:pet' ? 'pet' : requested === 'im:feishu' ? 'feishu' : requested
@@ -413,18 +428,37 @@ export function createGateway(options = {}) {
         }
         resolvedReplyTo = { envelopeId: match.envelopeId, excerpt: match.excerpt }
       }
-      const blocks = [{ type: 'text', text }]
+      let stickerPath = null
+      if (typeof sticker === 'string' && sticker.trim()) {
+        stickerPath = resolveSticker(sticker)
+        if (!stickerPath) {
+          return {
+            delivered: false,
+            channel_id: normRequested,
+            error: `unknown sticker: ${sticker} (see sticker_list)`,
+          }
+        }
+      }
+      const blocks = []
+      if (text) blocks.push({ type: 'text', text })
+      if (stickerPath) blocks.push({ type: 'image', pathOrUrl: stickerPath, caption: text || undefined, sticker: true })
       for (const p of Array.isArray(attachments) ? attachments : []) {
         if (typeof p === 'string' && p.trim()) {
           blocks.push({ type: 'file', pathOrUrl: p.trim(), name: p.trim().split('/').pop() || 'file' })
         }
       }
+      for (const b of blocks) {
+        if ((b.type === 'image' || b.type === 'file') && typeof b.pathOrUrl === 'string' && b.pathOrUrl.startsWith('/') && !b.url) {
+          b.url = `/gateway/file/${registerServedFile(b.pathOrUrl)}`
+        }
+      }
+      const hasRichBlocks = blocks.some((b) => b.type !== 'text') || blocks.length > 1
       const res = await deliverAndEmit(createOutboundEnvelope({
         targetChannelId: resolvedId,
-        form: blocks.length > 1 ? 'card' : 'line',
+        form: hasRichBlocks ? 'card' : 'line',
         urgency: 'now',
-        text,
-        ...(blocks.length > 1 ? { blocks } : {}),
+        text: text || '',
+        ...(hasRichBlocks ? { blocks } : {}),
         ...(resolvedReplyTo ? { replyTo: resolvedReplyTo } : {}),
       }))
       return {
@@ -1216,6 +1250,27 @@ export function createGateway(options = {}) {
 
           if (req.method === 'GET' && url.pathname === '/whale/talk/image' && typeof onWhaleImage === 'function') {
             await onWhaleImage(req, res, url)
+            return
+          }
+
+          if (req.method === 'GET' && url.pathname.startsWith('/gateway/file/')) {
+            const token = decodeURIComponent(url.pathname.slice('/gateway/file/'.length))
+            const entry = /^[0-9a-f-]{36}$/.test(token) ? servedFiles.get(token) : null
+            if (!entry || !existsSync(entry.path)) {
+              res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+              res.end('not found')
+              return
+            }
+            const ext = entry.path.toLowerCase().split('.').pop()
+            const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }[ext] || 'application/octet-stream'
+            const data = readFileSync(entry.path)
+            res.writeHead(200, {
+              ...CORS_HEADERS,
+              'content-type': mime,
+              'cache-control': 'public, max-age=86400, immutable',
+              'content-length': String(data.length),
+            })
+            res.end(data)
             return
           }
 

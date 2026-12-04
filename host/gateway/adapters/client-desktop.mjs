@@ -125,7 +125,7 @@ export function createDesktopClientAdapter({
       const text = extractPlainText(envelope)
       const images = (envelope.blocks ?? [])
         .filter((b) => b.type === 'image')
-        .map((b) => ({ url: b.pathOrUrl, caption: b.caption }))
+        .map((b) => ({ url: b.url || b.pathOrUrl, caption: b.caption }))
       state.messages.push({
         id: envelope.id,
         role: 'her',

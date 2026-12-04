@@ -78,6 +78,35 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
     async update(messageId, card) {
       await authenticated(`/im/v1/messages/${encodeURIComponent(messageId)}`, 'PATCH', { content: JSON.stringify(card) })
     },
+    /** Upload a local image buffer as a Feishu image resource; returns image_key. */
+    async uploadImage(bytes, filename = 'image.png') {
+      const form = new FormData()
+      form.append('image_type', 'message')
+      form.append('image', new Blob([bytes]), filename)
+      const response = await fetchImpl(origin + '/open-apis/im/v1/images', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await getToken()}` },
+        body: form,
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
+      })
+      const payload = await response.json()
+      if (!response.ok || payload?.code !== 0 || !payload?.data?.image_key) {
+        const code = Number.isSafeInteger(payload?.code) ? payload.code : response.status
+        throw Object.assign(new Error(`Feishu image upload failed (${code})`), { code, status: response.status })
+      }
+      return payload.data.image_key
+    },
+    /** Send (or reply) a pure image message. Falls back through the same uuid discipline as text. */
+    async sendImage({ openId, rootId, id, imageKey }) {
+      const body = { msg_type: 'image', content: JSON.stringify({ image_key: imageKey }), uuid: id }
+      const result = rootId
+        ? await authenticated(`/im/v1/messages/${encodeURIComponent(rootId)}/reply`, 'POST', { ...body, reply_in_thread: false })
+        : await authenticated('/im/v1/messages?receive_id_type=open_id', 'POST', { ...body, receive_id: openId })
+      const messageId = result.data?.message_id
+      if (!/^om_[\w-]+$/.test(messageId ?? '')) throw new Error('Feishu did not confirm a message ID')
+      return { externalId: messageId }
+    },
     async react(messageId, emojiType) {
       const result = await authenticated(`/im/v1/messages/${encodeURIComponent(messageId)}/reactions`, 'POST', {
         reaction_type: { emoji_type: emojiType },
@@ -95,10 +124,11 @@ export async function createFeishuTransport({ appId, appSecret, warn = console.w
   return {
     ...createFeishuHttp({ appId, appSecret }),
     connectionState: () => client?.getConnectionStatus()?.state ?? 'idle',
-    async start({ onMessage, onAction }) {
+    async start({ onMessage, onAction, onReaction }) {
       const eventDispatcher = new EventDispatcher({ logger }).register({
         'im.message.receive_v1': onMessage,
         ...(onAction ? { 'card.action.trigger': onAction } : {}),
+        ...(onReaction ? { 'im.message.reaction.created_v1': onReaction, 'im.message.reaction.deleted_v1': onReaction } : {}),
       })
       client = new WSClient({ appId, appSecret, domain: Domain.Feishu, logger,
         handshakeTimeoutMs: 8_000, wsConfig: { pingTimeout: 10 },

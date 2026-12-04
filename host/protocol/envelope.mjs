@@ -190,6 +190,10 @@ function normalizeOutboundBlocks(raw) {
             type: 'image',
             pathOrUrl,
             ...(block.caption ? { caption: String(block.caption) } : {}),
+            // url: the gateway-served rendering address (distinct from the local path),
+            // sticker: visual-expression semantics channels may special-case.
+            ...(typeof block.url === 'string' && block.url !== pathOrUrl ? { url: block.url } : {}),
+            ...(block.sticker === true ? { sticker: true } : {}),
           })
         }
       } else if (block.type === 'file') {
@@ -199,6 +203,8 @@ function normalizeOutboundBlocks(raw) {
             type: 'file',
             pathOrUrl,
             name: String(block.name || 'file'),
+            ...(typeof block.url === 'string' && block.url !== pathOrUrl ? { url: block.url } : {}),
+            ...(block.caption ? { caption: String(block.caption) } : {}),
           })
         }
       } else if (block.type === 'action_group' && Array.isArray(block.actions)) {
@@ -382,7 +388,11 @@ export function degradeEnvelopeForChannel(rawEnvelope, rawCapabilities) {
         blockDegraded = true
         nextBlocks.push({
           type: 'text',
-          text: `[图片] ${block.caption ? `${block.caption} (${block.pathOrUrl})` : block.pathOrUrl}`,
+          // stickers degrade to their meaning, not a local path the user cannot open;
+          // ordinary images keep the path as the best available reference.
+          text: block.sticker
+            ? `[贴纸]${block.caption ? ` ${block.caption}` : ''}`
+            : `[图片] ${block.caption ? `${block.caption} (${block.pathOrUrl})` : block.pathOrUrl}`,
         })
       }
       continue

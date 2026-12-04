@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
+import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -620,19 +621,27 @@ export function MessageStream({
           />
         ))}
 
-        {imageBlocks.map((block, bIdx) => (
+        {imageBlocks.map((block, bIdx) => {
+          // Served gateway urls (e.g. /gateway/file/<token>) render directly; bare
+          // absolute paths cannot load inside the webview and fall back to the file row.
+          const servedSrc = typeof (block as { url?: string }).url === 'string' && (block as { url?: string }).url!.startsWith('/')
+            ? apiUrl((block as { url?: string }).url!)
+            : null
+          const src = servedSrc || block.pathOrUrl || null
+          const isHttp = !!src && /^(https?:)?\//.test(src)
+          return (
           <figure
             key={bIdx}
             className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-hairline)] max-w-[360px]"
           >
-            {block.pathOrUrl && (
+            {src && isHttp && (
               <button
                 type="button"
-                onClick={() => setLightboxSrc(block.pathOrUrl || null)}
+                onClick={() => setLightboxSrc(src)}
                 className="block cursor-zoom-in"
               >
                 <img
-                  src={block.pathOrUrl}
+                  src={src}
                   alt={block.caption || ''}
                   className="block max-h-[260px] w-auto object-cover transition-transform duration-150 hover:scale-[1.01]"
                 />
@@ -644,7 +653,8 @@ export function MessageStream({
               </figcaption>
             )}
           </figure>
-        ))}
+          )
+        })}
 
         {fileBlocks.map((block, bIdx) => (
           <button
