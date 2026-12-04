@@ -96,7 +96,7 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_action',
-      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react emoji with params { quote, quote_role?, emoji }, or pet mood cue with { mood }). Follow with no_reply() when no text reply is needed.',
+      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react emoji with params { quote, quote_role?, emoji }, or pet body cue with params { cue?, category?, mood?, text? }; cues and categories are listed in pet capabilities.body.supportedCues). Follow with no_reply() when no text reply is needed.',
       parameters: {
         type: 'object',
         properties: {

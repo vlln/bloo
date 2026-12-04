@@ -18,6 +18,7 @@ import { createDiscoveryBridge } from '../../host/gateway/bridges.mjs'
 import {
   createDesktopClientAdapter,
   registerDesktopChannels,
+  DESKTOP_PET_CAPABILITIES,
 } from '../../host/gateway/adapters/client-desktop.mjs'
 import { createWebClientAdapter } from '../../host/gateway/adapters/client-web.mjs'
 import { createImChannelAdapter } from '../../host/gateway/adapters/channel-im.mjs'
@@ -1033,4 +1034,24 @@ test('requestWork passes host refusals (403) straight through without retrying t
   } finally {
     await new Promise((resolve) => hostServer.close(() => resolve()))
   }
+})
+
+test('channel_action on pet maps agent params onto the body cue contract', async () => {
+  const gw = createGateway({ hyperAgent: { async submitInput() { return { text: '' } } } })
+  await registerDesktopChannels(gw)
+  gw.registerBodySurface({ surfaceId: 'desktop:pet', capabilities: DESKTOP_PET_CAPABILITIES.body })
+
+  const byMood = await gw.performChannelAction({ channelId: 'pet', action: 'cue', params: { mood: 'happy', text: '做完啦' } })
+  assert.equal(byMood.ok, true)
+  assert.equal(byMood.cue.category, 'emotion')
+  assert.equal(byMood.cue.resolvedCue, 'happy_bounce')
+  assert.equal(byMood.cue.whisper, '做完啦')
+  assert.equal(byMood.cue.params.mood, 'happy')
+
+  const named = await gw.performChannelAction({ channelId: 'desktop:pet', action: 'cue', params: { cue: 'wave', whisper: '早安' } })
+  assert.equal(named.cue.resolvedCue, 'wave')
+  assert.equal(named.cue.whisper, '早安')
+
+  const unknown = await gw.performChannelAction({ channelId: 'pet', action: 'cue', params: { cue: 'hug', category: 'celebrate' } })
+  assert.equal(unknown.cue.resolvedCue, 'celebrate')
 })

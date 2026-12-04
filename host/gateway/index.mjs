@@ -462,12 +462,14 @@ export function createGateway(options = {}) {
         return adapter.performAction(action, resolvedParams)
       }
       if (normId === 'pet' && action === 'cue') {
+        const { cue: name, category, mood, text, whisper, durationMs, priority } = resolvedParams
         const cue = await gateway.dispatchBodyCue({
-          surfaceId: 'desktop:pet',
-          mood: resolvedParams?.mood || resolvedParams?.cue || 'happy',
-          motionSlot: resolvedParams?.motionSlot || 'nudge',
-          ...(resolvedParams?.text ? { text: resolvedParams.text } : {}),
-          ...(resolvedParams?.durationMs ? { durationMs: resolvedParams.durationMs } : {}),
+          cue: name,
+          category: category || 'emotion',
+          whisper: whisper || text,
+          durationMs,
+          priority,
+          ...(mood ? { params: { mood } } : {}),
         })
         return { ok: true, cue }
       }
@@ -1048,7 +1050,7 @@ export function createGateway(options = {}) {
       const fallbackCue = rawCue?.fallbackCue ? String(rawCue.fallbackCue).trim() : undefined
       const surfaces = gateway.getBodyCapabilities()
       let resolvedCue = cue || null
-      if (surfaces.length > 0 && cue) {
+      if (surfaces.length > 0) {
         const allCues = surfaces.flatMap((s) => s.capabilities?.supportedCues || [])
         if (allCues.length > 0) {
           const exact = allCues.find((c) => c.name === cue)
