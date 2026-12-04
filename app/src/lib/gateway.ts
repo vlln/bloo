@@ -49,29 +49,6 @@ export type ArtifactEvidence =
   | { kind: 'patch'; files: number; added: number; removed: number }
   | { kind: 'test' | 'recording'; passed: number; failed: number; skipped: number }
 
-export interface MemoryVersion {
-  name: string
-  description: string
-  revision: number
-  updatedAt: string
-  status: 'active' | 'revoked'
-  source: { kind: 'user' | 'agent' | 'legacy' | 'user_said' | 'agent_inferred' | 'web' | 'worker'; ref?: string; sessionId?: string }
-  confidence: 'low' | 'medium' | 'high'
-  text: string
-  scope: string
-  kind: 'preference' | 'rule' | 'fact'
-  added: string
-  last_used: string
-  sources: MemoryVersion['source'][]
-  evidence?: { taskId: string; cardId: string; artifactPath?: string }
-}
-
-export interface MemoryEntry extends MemoryVersion {
-  id: string
-  scopeId: string
-  history: MemoryVersion[]
-}
-
 export interface TaskSummary {
   id: string
   title: string
@@ -639,16 +616,6 @@ export function undoPersonaChange(id: number) {
   }, true)
 }
 
-export function fetchMemoryEntries(signal?: AbortSignal) {
-  return fetchWork<{ entries: MemoryEntry[] }>('/gateway/work/memory', { signal })
-}
-
-export function changeMemoryEntry(input: { op: 'correct' | 'revoke'; id: string; revision: number; name?: string; description?: string }) {
-  return fetchWork<{ entry: MemoryEntry }>('/gateway/work/memory', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
-  })
-}
-
 export function submitWorkAction(payload: { taskId: string; cardId: string; actionId: string; comment?: string }) {
   return fetchWork<{ decision: WorkDecision }>('/gateway/work/actions', {
     method: 'POST',
@@ -670,23 +637,6 @@ export function pairDshHost(url: string) {
   return fetchWork<{ ok: boolean }>('/gateway/work/connections', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pair', url }),
   }, true)
-}
-
-export async function fetchWorkerActivity<T>(
-  query: URLSearchParams,
-  signal: AbortSignal,
-  artifact = false,
-  errors?: { httpsRequired: string; keyRequired: string; unavailable: string },
-): Promise<T> {
-  const url = new URL(`${resolveGatewayBaseUrl()}/gateway/work/activity${artifact ? '/artifact' : ''}?${query}`, window.location.origin)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) {
-    throw new Error(errors?.httpsRequired || 'HTTPS required')
-  }
-  const key = workKey()
-  if (!key) throw new Error(errors?.keyRequired || 'Work key required')
-  const response = await fetch(url, { signal, redirect: 'error', cache: 'no-store', headers: { authorization: `Bearer ${key}` } })
-  if (!response.ok) throw new Error(`${errors?.unavailable || 'Unavailable'} (${response.status})`)
-  return response.json()
 }
 
 export async function checkGatewayHealth(): Promise<{

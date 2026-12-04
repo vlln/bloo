@@ -89,8 +89,6 @@ const COPY_ROOTS = ['src/App.tsx', 'src/components']
 const COPY_EXEMPT = new Set([
   'src/components/pet/PetStudioApp.tsx', // 开发态调试工具
   'src/components/dev/UiShowcase.tsx', // 开发态组件陈列
-  'src/components/settings/UsageStats.tsx', // 无引用的旧组件
-  'src/components/work/MemoryEntries.tsx', // 无引用的旧组件
 ])
 const copyFiles = COPY_ROOTS.flatMap((p) => (p.endsWith('.tsx') ? [join(ROOT, p)] : walk(join(ROOT, p))))
 for (const file of copyFiles) {
