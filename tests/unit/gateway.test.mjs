@@ -1011,3 +1011,26 @@ test('requestWork classifies unreachable hosts, SPA fallback and permanent error
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('requestWork passes host refusals (403) straight through without retrying them as unreachable', async () => {
+  let hits = 0
+  const hostServer = createServer((req, res) => {
+    hits += 1
+    res.writeHead(403, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ ok: false, error: 'Artifact is not registered' }))
+  })
+  try {
+    await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
+    const bridge = createDiscoveryBridge({ baseUrl: `http://127.0.0.1:${hostServer.address().port}`, secret: 's' })
+    const started = Date.now()
+    await assert.rejects(bridge.work.readArtifactContent('/tmp/not-an-artifact.md'), (error) => {
+      assert.equal(error.statusCode, 403)
+      assert.match(error.message, /not registered/)
+      return true
+    })
+    assert.equal(hits, 1)
+    assert.ok(Date.now() - started < 1500)
+  } finally {
+    await new Promise((resolve) => hostServer.close(() => resolve()))
+  }
+})

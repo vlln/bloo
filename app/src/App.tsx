@@ -48,6 +48,7 @@ import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/th
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
 import { useActivities } from '@/lib/use-activities'
+import { resolveLocalOpen } from '@/lib/open-target'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { buildMentionCandidates, useMentionSources } from '@/components/chat/mention-candidates'
 import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
@@ -710,10 +711,17 @@ export function App() {
   }
 
   const handleOpenPath = (pathOrUrl: string, titleHint?: string) => {
-    const isTextDoc = /\.(md|markdown|mdx|txt|json|csv|ya?ml)$/i.test(pathOrUrl)
-    const matched = artifacts.find((a) => a.path === pathOrUrl)
-    if (isTextDoc && (matched || !/^https?:\/\//i.test(pathOrUrl))) {
-      setPreviewArtifact({ path: pathOrUrl, title: titleHint || matched?.title })
+    const route = resolveLocalOpen(pathOrUrl, {
+      artifactPaths: [...artifacts.map((a) => a.path), ...mentionSources.artifacts.map((a) => a.path)],
+      memoryRoot: mentionSources.memory?.hot?.rootDir,
+    })
+    if (route.kind === 'preview') {
+      setPreviewArtifact({ path: pathOrUrl, title: titleHint || artifacts.find((a) => a.path === pathOrUrl)?.title })
+      return
+    }
+    if (route.kind === 'library') {
+      setLibrarySelection({ kind: 'memory', path: route.path })
+      setPrimaryView('library')
       return
     }
     handleOpenExternalPath(pathOrUrl)

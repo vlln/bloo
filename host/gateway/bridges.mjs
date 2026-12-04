@@ -94,7 +94,9 @@ export function createDiscoveryBridge({
         if (typeof data?.error === 'string' && /starting|boot/i.test(data.error)) {
           throw makeHostError('host_starting', 'Task host is still starting', { hostError: data.error })
         }
-        if ([400, 404, 409, 413].includes(res.status)) {
+        // Any other 4xx is the host answering "no" (bad input, forbidden, not found, conflict):
+        // pass it through unchanged and never retry it as if the host were unreachable.
+        if (res.status >= 400 && res.status < 500) {
           throw Object.assign(new Error(data?.error || 'Work action failed'), { statusCode: res.status })
         }
         throw makeHostError('host_unreachable', 'Task host unreachable')
