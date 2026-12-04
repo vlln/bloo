@@ -3,17 +3,14 @@
 // 2. Injects `whale:continuity` (once per rotated HEAD session) as an `agent/pre-step`
 //    `<system-reminder>`, and a `whale:inbound` source marker before each user message.
 import { markInboundMessages, registerContextInjector } from '../../protocol/context-injection.mjs'
-import { createSilenceTracker, noReplyToolSpec } from './silence.mjs'
+import { noReplyToolSpec } from './silence.mjs'
 
 export const name = 'whale-head-agent'
 export const inject = ['tools', 'head']
 
 export function apply(ctx) {
-  const tracker = ctx.head?.silenceTracker ?? createSilenceTracker()
-  if (ctx.head && !ctx.head.silenceTracker) ctx.head.silenceTracker = tracker
-
   const disposers = []
-  const noReplyDispose = ctx.tools.register(noReplyToolSpec(tracker))
+  const noReplyDispose = ctx.tools.register(noReplyToolSpec())
   if (typeof noReplyDispose === 'function') disposers.push(noReplyDispose)
 
   const continuityDispose = registerContextInjector(ctx, {

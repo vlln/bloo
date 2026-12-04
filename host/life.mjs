@@ -45,14 +45,6 @@ function timeKey(date = new Date()) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-export function isSilentOutput(text) {
-  const clean = String(text ?? '').replace(/[\s\u200b-\u200d\ufeff]/g, '')
-  if (!clean) return true
-  const parts = clean.match(/（[^（）]*）|\([^()]*\)|\*[^*]*\*/g)
-  return !!parts && parts.join('') === clean && parts.every((part) =>
-    /^(?:无事|沉默|无回复|不回复|无输出|保持安静|安静|不说话|不做声|silent|silence|noreply|noresponse)[。.!！]?$/i.test(part.slice(1, -1)))
-}
-
 /**
  * 宿主认 realpath：/tmp 在 macOS 上是 /private/tmp 的软链。她的家统一成 canonical 拼写，
  * 否则工作区记录（realpath 过）和会话头（原样写）会对不上，会话就被过滤掉。
@@ -1203,13 +1195,7 @@ export function startLife(ctx, config) {
   let lastCheck = { commitment: '', headline: '' }
 
   const say = async (event, text, sessionId) => {
-    if (
-      injectedHead?.silenceTracker?.consume(sessionId)
-      || injectedHead?.silenceTracker?.consume('default')
-      || isSilentOutput(text)
-    ) {
-      return
-    }
+    if (!text || !String(text).trim()) return
     dayState.said += 1
     void writeState()
     if (await mutedToday()) return

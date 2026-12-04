@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHeadService } from 'whale-girl-bot/plugins/head'
-import { createSilenceTracker, noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
+import { noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
 import { createRoutinesService } from 'whale-girl-bot/plugins/routines'
 
 test('ctx.head initializes, persists head.json, and lazily rotates after idle when no jobs are active', async (t) => {
@@ -92,14 +92,19 @@ test('ctx.routines enforces single-flight coalescing, concurrency cap, and recor
   assert.equal(routines.ledger()[0].status, 'done')
 })
 
-test('no_reply() marks current turn silent and consumes cleanly', async () => {
-  const tracker = createSilenceTracker()
-  const tool = noReplyToolSpec(tracker)
+test('no_reply() concludes the turn through the runtime control-flow API', async () => {
+  const tool = noReplyToolSpec()
   assert.equal(tool.name, 'no_reply')
-  assert.equal(tracker.isSilent('turn-1'), false)
-  const out = await tool.execute({}, { turnId: 'turn-1' })
-  assert.deepEqual(out, { ok: true, ended: true })
-  assert.equal(tracker.isSilent('turn-1'), true)
-  assert.equal(tracker.consume('turn-1'), true)
-  assert.equal(tracker.isSilent('turn-1'), false)
+  // 2026-12-04 重写：结束本轮靠 exec.concludeTurn()（runtime 一等公民控制流），
+  // 不再靠 tracker 标记或返回文案里的自然语言指令——后者没有读者，
+  // 因为 concludeTurn 之后本轮不会再有 completion。
+  let concluded = false
+  const out = await tool.execute({}, { concludeTurn() { concluded = true } })
+  assert.equal(concluded, true, 'execute must invoke exec.concludeTurn()')
+  assert.equal(out.ok, true)
+  assert.equal(out.silent, true)
+  assert.equal(out.instruction, undefined, 'no natural-language instruction: it has no reader')
+  // 无 exec（或旧 runtime 缺少该 API）时不得抛错——退化为纯记录。
+  const degraded = await tool.execute({}, undefined)
+  assert.equal(degraded.ok, true)
 })

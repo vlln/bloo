@@ -456,12 +456,11 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
   const listedAfterResume = await listTool.execute({})
   assert.ok(listedAfterResume.active.some((w) => w.worker_id === spawned2.worker_id && w.status === 'running'))
 
-  // 5. no_reply() silence primitive via real dsh-tools is one-shot and suppresses outbound speech.
+  // 5. no_reply() silence primitive via real dsh-tools: concludes the turn through
+  // the runtime control-flow API rather than tracker marks (2026-12-04 rewrite).
   const noReplyRes = await noReplyTool.execute({})
   assert.equal(noReplyRes.ok, true)
-  assert.equal(noReplyRes.ended, true)
-  assert.equal(root.head.silenceTracker.consume('default'), true, 'no_reply() must mark current turn silent')
-  assert.equal(root.head.silenceTracker.consume('default'), false, 'silence flag must be one-shot')
+  assert.equal(noReplyRes.silent, true)
 })
 
 test('real dsh-user-approval waterfall <-> live Gateway SSE bidirectional approval roundtrip', async (t) => {
