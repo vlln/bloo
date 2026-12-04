@@ -32,7 +32,7 @@ import * as gatewayAgentPlugin from 'whale-girl-bot/gateway/agent'
 import { createLocalDshWorkerRuntime } from 'whale-girl-bot/plugins/worker/local-runtime'
 import { createGateway } from 'whale-girl-bot/gateway'
 
-test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture/semantic via dsh-llm stream, built-in worker_spawn, and dsh-schedule contract', async (t) => {
+test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture/semantic via dsh-llm stream, built-in worker_spawn, and dsh-schedule contract', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-int-cordis-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -255,6 +255,7 @@ test('real Cordis integration: 16 tools, persona/memory assembly, memory:capture
     'schedule_edit',
     'schedule_list',
     'schedule_view',
+    'sticker_list',
     'worker_list',
     'worker_send',
     'worker_spawn',
