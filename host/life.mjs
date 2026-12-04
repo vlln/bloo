@@ -9,7 +9,7 @@
 // bootstrap is owned by persistent-agent.
 
 import { mkdir, readFile, appendFile, writeFile, rename, rm } from 'node:fs/promises'
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -2303,6 +2303,20 @@ export function startLife(ctx, config) {
         // response already gone
       }
     })
+  }
+
+  // 孤儿自收割：客户端退出时宿主偶尔漏杀（ppid 变 1 被 launchd 收养），孤儿带着旧版
+  // 插件继续活着、每 30s 抢写 ui.json，冒充在役宿主制造"路由 404"幻象。仅当宿主由
+  // app 壳拉起（WHALE_REAP_WHEN_ORPHANED=1）时启用；手工 nohup 调试实例不受影响的
+  // 原因正是它们不带这个变量。
+  if (process.env.WHALE_REAP_WHEN_ORPHANED === '1' && typeof process.ppid === 'number') {
+    const reaper = setInterval(() => {
+      if (process.ppid <= 1) {
+        try { appendFileSync(join(dir, 'route-debug.log'), `${new Date().toISOString()} orphaned (ppid=${process.ppid}); self-reaping\n`) } catch { /* best effort */ }
+        process.exit(0)
+      }
+    }, 10_000)
+    reaper.unref?.()
   }
 
   // The pet needs an addressed page to open; the connection service can sign

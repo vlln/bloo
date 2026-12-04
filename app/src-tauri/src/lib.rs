@@ -1104,6 +1104,10 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         .env("WHALE_HOME", &home)
         .env("WHALE_DATA", root)
         .env("DSH_PERMISSION_MODE", "danger-full-access")
+        // 宿主被我们拉起：允许它在变成孤儿（ppid 1）时自我收割。手工调试实例
+        // 不带此变量，不受影响。孤儿宿主持旧版插件抢写 ui.json，曾制造出
+        // 「路由运行中消失」的幻象故障（2026-12-04 实证）。
+        .env("WHALE_REAP_WHEN_ORPHANED", "1")
         .env("NODE_OPTIONS", &node_options)
         .env("PATH", augmented_path())
         .current_dir(&workspace)
