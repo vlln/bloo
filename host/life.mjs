@@ -34,6 +34,7 @@ import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
 import { createHeartbeat, DEFAULT_HEARTBEAT_IDLE_MS, HEARTBEAT_SOURCE_KIND } from './lib/heartbeat.mjs'
 import { formatInternalEvent, wrapSystemReminder } from './protocol/context-injection.mjs'
+import { composeReactionInjection, reduceReactionEvents, reactionPresent } from './protocol/reactions.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
 
@@ -1687,6 +1688,62 @@ export function startLife(ctx, config) {
           },
         },
       })) return
+      // Reaction state lives nowhere but the session stream (2026-12-05 ruling):
+      // attrs of kind="channel:reaction" reminders are the complete truth for machine
+      // replay and her perception alike. Reading = folding the head chain's events;
+      // writing = injecting the structured reminder. There is no journal and no cache.
+      const loadReactionEvents = async () => {
+        const chainIds = injectedHead?.snapshot
+          ? [...new Set((injectedHead.snapshot().chain || []).slice(0, 5).map((e) => e.sessionId).filter(Boolean))].reverse()
+          : []
+        const sessionIds = chainIds.length ? chainIds : [injectedHead?.currentSessionId || room].filter(Boolean)
+        const events = []
+        for (const sid of sessionIds) {
+          events.push(...((await readSession(sid).catch(() => undefined))?.events ?? []))
+        }
+        return events
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/reactions') {
+        const events = await loadReactionEvents()
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, reactions: reduceReactionEvents(events) }))
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/whale/react') {
+        const body = await readJsonBody(req, 16 * 1024)
+        const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
+        const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 300) : ''
+        if (!emoji || !target) {
+          res.writeHead(400, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ ok: false, error: 'emoji and target are required' }))
+          return
+        }
+        // Toggle against the stream truth, never against memory: after a restart the
+        // only correct answer to "is it there" comes from folding the events.
+        const events = await loadReactionEvents()
+        const action = reactionPresent(events, target, emoji) ? 'removed' : 'added'
+        const injection = composeReactionInjection({ target, emoji, action })
+        const targetSession = injectedHead?.currentSessionId || room
+        try {
+          await ensureSession(targetSession)
+          let agent = injectedAgents?.get?.(targetSession)
+          if (!agent && typeof ctx.sessionController?.resume === 'function') {
+            await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
+            agent = injectedAgents?.get?.(targetSession)
+          }
+          if (agent && typeof agent.followup === 'function') {
+            agent.followup(createUserMessage({
+              content: [{ type: 'text', text: injection }],
+              source: { kind: 'channel:reaction', channelId: String(body?.channelId || 'desktop') },
+            }))
+          }
+        } catch {
+          // injection failure must not block the state reply — the next write retries
+        }
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: true, target, emoji, action }))
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.
         const works = localWorkers?.list ? localWorkers.list({ limit: 12 }) : []

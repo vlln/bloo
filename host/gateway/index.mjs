@@ -97,39 +97,10 @@ export function createGateway(options = {}) {
   }
 
   const bodySurfaces = new Map()
-  // Owner emoji reactions keyed `${target}|${emoji}` — UI state hydrated by clients
-  // via /gateway/reactions and kept live by SSE 'reaction' events.
-  //
-  // ARCHITECTURAL STATUS (owner ruling 2026-12-05): the DSH session log is the single
-  // source of truth — every reaction enters it as an event the moment it happens.
-  // This map and its JSONL journal are a PROJECTION CACHE of that truth for display,
-  // never a second truth: deleting the journal loses nothing recoverable, and if it
-  // ever disagrees with the log, the log wins. Reactions are emotionally momentary
-  // signals — even total projection loss is acceptable by owner's explicit ruling,
-  // so no derivation-from-log rebuild (the fully correct end state) is scheduled.
-  const reactions = new Map()
-  const reactionsPath = options.workspace ? join(options.workspace, 'reactions.jsonl') : ''
-  if (reactionsPath && existsSync(reactionsPath)) {
-    try {
-      for (const line of readFileSync(reactionsPath, 'utf8').split('\n')) {
-        if (!line.trim()) continue
-        const ev = JSON.parse(line)
-        const key = `${ev.target}|${ev.emoji}`
-        if (ev.action === 'added') reactions.set(key, { target: ev.target, emoji: ev.emoji, at: ev.at })
-        else reactions.delete(key)
-      }
-    } catch {
-      // A torn final line must not cost the journal — replay what parses, keep going.
-    }
-  }
-  const persistReaction = (ev) => {
-    if (!reactionsPath) return
-    try {
-      appendFileSync(reactionsPath, JSON.stringify(ev) + '\n')
-    } catch {
-      // Persistence failure degrades to memory-only, never blocks the interaction.
-    }
-  }
+  // Reaction state lives ONLY in the session stream as kind="channel:reaction"
+  // reminder attrs (2026-12-05 final ruling): the host folds the chain to answer
+  // /whale/reactions, so this process keeps neither journal nor memory copy —
+  // a second store is a second truth, and the toggle decision must never race one.
   const subscribers = new Set()
   const desktopConnections = new Map()
   const desktopPolls = new Map()
@@ -1731,60 +1702,51 @@ export function createGateway(options = {}) {
           }
 
           if (req.method === 'GET' && url.pathname === '/gateway/reactions') {
-            // Owner reactions are UI state, not just events: clients hydrate the map so
-            // a reaction survives restart and agrees across surfaces.
-            sendJson(res, 200, { reactions: Object.fromEntries(reactions) })
+            // Pure proxy: the host folds the session chain — the only truth — into
+            // reaction state. This process is a pipe, not a store (§1.1).
+            if (typeof workBridge?.fetchWhale === 'function') {
+              try {
+                const upstream = await workBridge.fetchWhale('/whale/reactions')
+                if (upstream.ok) {
+                  sendJson(res, 200, await upstream.json())
+                  return
+                }
+              } catch {
+                // fall through to empty
+              }
+            }
+            sendJson(res, 200, { reactions: {} })
             return
           }
 
           if (req.method === 'POST' && url.pathname === '/gateway/react') {
-            // Owner's emoji reaction from the Client: one emotional signal on a message.
-            // State first (the message bears it visibly), then the channel event to the
-            // agent as punctuation. Toggling the same emoji removes it.
+            // Pipe, not store: the toggle decision and the injection both belong to the
+            // host, which folds the session stream for the current state. The gateway
+            // relays the verdict as an SSE reaction event so surfaces update instantly
+            // instead of waiting for the next hydration.
             const body = await readJsonBody(req, 16 * 1024)
-            const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
-            const excerpt = typeof body?.excerpt === 'string' ? body.excerpt.trim().slice(0, 120) : ''
-            const role = body?.role === 'assistant' ? 'assistant' : 'user'
-            const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 200) : ''
-            if (!emoji) {
-              sendJson(res, 400, { ok: false, error: 'emoji is required' })
+            if (typeof workBridge?.fetchWhale !== 'function') {
+              sendJson(res, 503, { ok: false, error: 'host unavailable' })
               return
             }
-            let action = 'added'
-            if (target) {
-              const key = `${target}|${emoji}`
-              if (reactions.has(key)) {
-                reactions.delete(key)
-                action = 'removed'
-              } else {
-                reactions.set(key, { target, emoji, at: new Date().toISOString() })
-              }
-              persistReaction({ target, emoji, action, at: new Date().toISOString() })
-              emitEvent('reaction', { target, emoji, action })
-            }
-            if (action === 'added') {
-              emitEvent('inbound', {
-                record: {
-                  id: `sys-react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  kind: 'system',
-                  channelId: 'desktop',
-                  text: `你贴了 ${emoji}`,
-                  at: new Date().toISOString(),
-                },
+            try {
+              const upstream = await workBridge.fetchWhale('/whale/react', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  emoji: body?.emoji,
+                  target: body?.target,
+                  channelId: body?.channelId || 'desktop',
+                }),
               })
+              const result = await upstream.json()
+              if (result?.ok && result.target && result.emoji) {
+                emitEvent('reaction', { target: result.target, emoji: result.emoji, action: result.action })
+              }
+              sendJson(res, upstream.ok ? 200 : upstream.status, result)
+            } catch (err) {
+              sendJson(res, 503, { ok: false, error: String(err?.message ?? err) })
             }
-            // Body-only reminders (2026-12-05 design ruling, dsh house style): facts live
-            // in the body as one compact statement; no machine attrs.
-            const summary = wrapSystemReminder({
-              kind: 'channel:event',
-              body: `[channel:event desktop reaction] The owner ${action === 'added' ? 'reacted' : 'removed the reaction'} ${emoji.replace(/"/g, '')} ${action === 'added' ? 'on' : 'from'} the ${role === 'assistant' ? 'assistant' : 'user'} message${excerpt ? ` "${excerpt.replace(/"/g, "'")}"` : ''}. Emotional signal, not a message; do not answer it directly.`,
-            })
-            const inboundResult = await gateway.handleInbound({
-              channelId: 'desktop',
-              triggerType: 'event',
-              content: [{ type: 'text', text: summary }],
-            })
-            sendJson(res, 200, { ok: true, inbound: inboundResult })
             return
           }
 

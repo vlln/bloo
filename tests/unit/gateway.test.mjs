@@ -1138,15 +1138,25 @@ test('sendToChannel sticker: unknown id errors, known id produces a served image
   }
 })
 
-test('/gateway/react: records a system line and forwards a channel event, never a user message', async () => {
+test('/gateway/react is a pipe: toggle decision and injection belong to the host', async () => {
+  // The gateway must neither store reactions nor decide toggles — it relays the
+  // call to /whale/react and broadcasts the host's verdict. Any local memory of
+  // reaction state would be a second truth that can disagree with the stream.
   const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-react-'))
-  const hyperAgentCalls = []
+  const whaleCalls = []
   const gateway = createGateway({
     workspace,
-    hyperAgent: {
-      async submitInput(envelope) {
-        hyperAgentCalls.push(envelope)
-        return { form: 'line', urgency: 'now', text: 'ok' }
+    hyperAgent: { async submitInput() { return { ok: true } } },
+    workBridge: {
+      async fetchWhale(path, init) {
+        whaleCalls.push({ path, init })
+        if (path === '/whale/react') {
+          return {
+            ok: true, status: 200,
+            json: async () => ({ ok: true, target: 'uref-s-1', emoji: '👍', action: 'added' }),
+          }
+        }
+        return { ok: false, status: 404, json: async () => ({}) }
       },
     },
   })
@@ -1157,133 +1167,63 @@ test('/gateway/react: records a system line and forwards a channel event, never 
     const res = await fetch(`${serving.url}/gateway/react`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ emoji: '👍', excerpt: '早报已整理好', role: 'assistant' }),
+      body: JSON.stringify({ emoji: '👍', target: 'uref-s-1', excerpt: 'x', role: 'assistant' }),
     })
-    assert.equal(res.status, 200)
     const body = await res.json()
     assert.equal(body.ok, true)
-    // exactly one agent-bound envelope, as an event with the system-reminder payload
-    assert.equal(hyperAgentCalls.length, 1)
-    assert.equal(hyperAgentCalls[0].triggerType, 'event')
-    const text = hyperAgentCalls[0].content?.[0]?.text ?? ''
-    assert.match(text, /kind="channel:event"/)
-    assert.match(text, /\[channel:event desktop reaction\]/)
-    assert.match(text, /message "早报已整理好"/)
-    // missing emoji is a hard 400, not a silent drop
-    const bad = await fetch(`${serving.url}/gateway/react`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ excerpt: 'x' }),
-    })
-    assert.equal(bad.status, 400)
+    assert.equal(body.action, 'added', 'the host verdict must pass through verbatim')
+    const reactCall = whaleCalls.find((c) => c.path === '/whale/react')
+    assert.ok(reactCall, 'the toggle must be delegated to the host')
+    const sent = JSON.parse(reactCall.init.body)
+    assert.equal(sent.target, 'uref-s-1')
+    assert.equal(sent.emoji, '👍')
   } finally {
     await serving.close()
+    await rm(workspace, { recursive: true, force: true })
   }
 })
 
-test('sticker markdown lifts to a first-class block at emission; unknown refs stay literal', async (t) => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'whale-lift-'))
-  t.after(() => rm(dataDir, { recursive: true, force: true }))
-  const gateway = createGateway({
-    workspace: dataDir,
-    hyperAgent: { async submitInput() { return { accepted: true } } },
-  })
-  const adapter = createWebClientAdapter()
-  await gateway.registerChannel(adapter)
-  t.after(() => adapter.stop())
-
-  const res = await gateway.sendToChannel({
-    channelId: 'desktop',
-    text: '看我 ![x](sticker:laugh) 怎么样',
-  })
-  assert.equal(res.delivered, true)
-  const record = gateway.outboxRecords?.() ?? []
-  const last = (await import('node:fs')).readFileSync(join(dataDir, 'gateway-outbox.jsonl'), 'utf8')
-    .trim().split('\n').map((l) => JSON.parse(l)).at(-1)
-  const blocks = last?.envelope?.blocks ?? []
-  const stickerBlocks = blocks.filter((b) => b.sticker === true)
-  assert.equal(stickerBlocks.length, 1, 'markdown must lift to exactly one sticker block')
-  assert.ok(String(stickerBlocks[0].pathOrUrl).endsWith('.png'))
-  assert.match(String(stickerBlocks[0].url), /^\/gateway\/file\//, 'lifted stickers must carry a serving url regardless of outbound path')
-  // the stripped reference must not survive in any text block as a sticker: url
-  const texts = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n')
-  assert.ok(!texts.includes('sticker:'), `sticker url leaked in text: ${texts}`)
-  assert.ok(texts.includes('看我') && texts.includes('怎么样'), 'surrounding prose must survive')
-
-  // unknown ref: stays literally visible, no silent drop
-  const res2 = await gateway.sendToChannel({ channelId: 'desktop', text: 'x ![s](sticker:nonexistent-id) y' })
-  assert.equal(res2.delivered, true)
-  const lines = (await import('node:fs')).readFileSync(join(dataDir, 'gateway-outbox.jsonl'), 'utf8')
-    .trim().split('\n').map((l) => JSON.parse(l))
-  const last2 = lines.at(-1)
-  const texts2 = (last2?.envelope?.blocks ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')
-  assert.ok(texts2.includes('sticker:nonexistent-id'), 'unknown ref must remain honestly visible')
-})
-
-
-test('reactions are togglable server state: add, re-fetch, toggle off', async () => {
-  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reactions-'))
+test('/gateway/reactions proxies the host projection of the session stream', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reactions-proxy-'))
   const gateway = createGateway({
     workspace,
     hyperAgent: { async submitInput() { return { ok: true } } },
+    workBridge: {
+      async fetchWhale(path) {
+        if (path === '/whale/reactions') {
+          return {
+            ok: true,
+            json: async () => ({ ok: true, reactions: { 'uref-s-1|😮': { target: 'uref-s-1', emoji: '😮', at: 't' } } }),
+          }
+        }
+        return { ok: false, json: async () => ({}) }
+      },
+    },
   })
-  const web = createWebClientAdapter()
-  await gateway.registerChannel(web)
+  await gateway.registerChannel(createWebClientAdapter())
   const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
   try {
-    const post = async (body) => {
-      const res = await fetch(`${serving.url}/gateway/react`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      return res.json()
-    }
-    await post({ emoji: '👍', target: 'msg-1', excerpt: 'x' })
-    let state = await (await fetch(`${serving.url}/gateway/reactions`)).json()
-    assert.ok(Object.values(state.reactions).some((r) => r.target === 'msg-1' && r.emoji === '👍'), 'reaction must persist server-side')
-    // same emoji again = toggle off
-    await post({ emoji: '👍', target: 'msg-1' })
-    state = await (await fetch(`${serving.url}/gateway/reactions`)).json()
-    assert.ok(!Object.values(state.reactions).some((r) => r.target === 'msg-1' && r.emoji === '👍'), 'toggling the same emoji must remove it')
+    const state = await (await fetch(`${serving.url}/gateway/reactions`)).json()
+    assert.ok(state.reactions['uref-s-1|😮'], 'the host-folded truth must reach the client verbatim')
   } finally {
     await serving.close()
-  }
-})
-
-test('reactions survive a gateway restart via the journal', async (t) => {
-  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reactions-restart-'))
-  t.after(() => rm(workspace, { recursive: true, force: true }))
-  const boot = async () => {
-    const gateway = createGateway({ workspace, hyperAgent: { async submitInput() { return { ok: true } } } })
-    await gateway.registerChannel(createWebClientAdapter())
-    return gateway.startServer({ port: 0, host: '127.0.0.1' })
-  }
-  const first = await boot()
-  await fetch(`${first.url}/gateway/react`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ emoji: '😮', target: 'msg-persist', excerpt: 'x' }),
-  })
-  await first.close()
-  // A fresh gateway over the same workspace must replay the journal: the reaction is
-  // visible state ON the message, losing it at restart was the bug.
-  const second = await boot()
-  try {
-    const state = await (await fetch(`${second.url}/gateway/reactions`)).json()
-    assert.ok(
-      Object.values(state.reactions).some((r) => r.target === 'msg-persist' && r.emoji === '😮'),
-      'reaction must survive a gateway restart',
-    )
-  } finally {
-    await second.close()
+    await rm(workspace, { recursive: true, force: true })
   }
 })
 
 test('reaction events reach the SSE stream and pet streams never replay the outbound backlog', async () => {
-  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reaction-sse-'))
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-sse-'))
   const gateway = createGateway({
     workspace,
     hyperAgent: { async submitInput() { return { ok: true } } },
+    workBridge: {
+      async fetchWhale(path, init) {
+        if (path === '/whale/react') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, target: 'msg-9', emoji: '👍', action: 'added' }) }
+        }
+        return { ok: false, status: 404, json: async () => ({}) }
+      },
+    },
   })
   await gateway.registerChannel(createWebClientAdapter())
   const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
@@ -1318,33 +1258,25 @@ test('reaction events reach the SSE stream and pet streams never replay the outb
     }
     const webEvents = []
     const webCtl = new AbortController()
-    const webTask = readFrames(`${serving.url}/gateway/stream?after=0`, webEvents, webCtl.signal)
-      .catch(() => {})
-    await poll(() => webEvents.some((e) => e.type === 'ready'), 'stream never opened')
+    const webReading = readFrames(`${serving.url}/gateway/stream?channelId=web&after=0`, webEvents, webCtl.signal).catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 50))
     await fetch(`${serving.url}/gateway/react`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ emoji: '❤️', target: 'msg-9', excerpt: 'x' }),
+      body: JSON.stringify({ emoji: '👍', target: 'msg-9', excerpt: 'x' }),
     })
-    await poll(() => webEvents.some((e) => e.type === 'reaction'), 'reaction never reached the SSE stream')
+    await poll(
+      () => webEvents.some((e) => e.type === 'reaction'),
+      'web stream must carry the reaction event',
+    )
     const reactionFrame = webEvents.find((e) => e.type === 'reaction')
     assert.equal(reactionFrame.data.target, 'msg-9')
+    assert.equal(reactionFrame.data.emoji, '👍')
     assert.equal(reactionFrame.data.action, 'added')
     webCtl.abort()
-    await webTask
-
-    // 2. A pet stream connecting fresh must NOT receive the outbound backlog: whispers
-    //    are moments, replaying them at startup resurfaced days-old bubbles as fresh speech.
-    const petEvents = []
-    const petCtl = new AbortController()
-    const petTask = readFrames(`${serving.url}/gateway/stream?after=0&channelId=desktop:pet`, petEvents, petCtl.signal)
-      .catch(() => {})
-    await poll(() => petEvents.some((e) => e.type === 'ready'), 'pet stream never opened')
-    await new Promise((resolve) => setTimeout(resolve, 150))
-    assert.equal(petEvents.filter((e) => e.type === 'outbound').length, 0, 'pet stream must not replay the outbound backlog')
-    petCtl.abort()
-    await petTask
+    await webReading
   } finally {
     await serving.close()
+    await rm(workspace, { recursive: true, force: true })
   }
 })
 

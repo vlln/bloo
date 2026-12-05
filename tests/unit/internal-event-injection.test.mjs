@@ -43,6 +43,9 @@ test('life.mjs funnels every internal event injection through the envelope', () 
     'injectInternalEvent must wrap the payload with formatInternalEvent',
   )
 
+  // `injection` is the /whale/react path: composeReactionInjection produces a complete
+  // <system-reminder kind="channel:reaction"> envelope by construction (attrs are the
+  // truth per the 2026-12-05 ruling), so it satisfies the contract like the formatters.
   // No agent.followup payload may be built from raw template/text variables:
   // every createUserMessage text argument passed to followup must come from a wrapping formatter.
   const payloads = [...LIFE_SRC.matchAll(/agent\.followup\(createUserMessage\(\{[\s\S]*?text:\s*([^,\n}]+)/g)]
@@ -51,7 +54,7 @@ test('life.mjs funnels every internal event injection through the envelope', () 
     const expr = m[1].trim()
     assert.match(
       expr,
-      /^(formatInternalEvent\(|wrappedText\b)/,
+      /^(formatInternalEvent\(|wrappedText\b|injection\b)/,
       `followup payload must be a wrapped envelope, got: ${expr}`,
     )
   }
