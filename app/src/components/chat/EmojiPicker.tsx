@@ -91,8 +91,14 @@ export function EmojiPickerPanel({
             title={copy.groups[t.group] ?? ''}
             aria-label={copy.groups[t.group] ?? ''}
             onClick={() => {
-              const el = scrollRef.current?.querySelector(`[data-emoji-group="${t.group}"]`)
-              el?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+              // scrollIntoView scrolls EVERY scrollable ancestor — it would drag the whole
+              // chat stream along and push the picker's own tab row out of view. Scroll only
+              // the picker's own container by computing the offset manually.
+              const container = scrollRef.current
+              const el = container?.querySelector(`[data-emoji-group="${t.group}"]`)
+              if (!container || !el) return
+              const target = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 4
+              container.scrollTo({ top: target, behavior: 'smooth' })
             }}
             className={cn(
               'flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none',

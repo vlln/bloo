@@ -498,10 +498,20 @@ export function MessageStream({
                     // Panel shadow bleeds ~10px past the rect — clamp with room for it,
                     // otherwise the picker body fits but its shadow gets visibly sheared.
                     const margin = 16
-                    if (rect.right > viewport.right - margin) {
-                      el.style.transform = `translateX(${viewport.right - margin - rect.right}px)`
-                    } else if (rect.left < viewport.left + margin) {
-                      el.style.transform = `translateX(${viewport.left + margin - rect.left}px)`
+                    // Same direction flip as the full panel: a strip opening above a row
+                    // that sits at the viewport top clips entirely.
+                    const host = el.parentElement?.getBoundingClientRect()
+                    const above = host ? host.top - viewport.top : 0
+                    const flip = above < rect.height + 8 + margin
+                    el.classList.toggle('bottom-full', !flip)
+                    el.classList.toggle('mb-1', !flip)
+                    el.classList.toggle('top-full', flip)
+                    el.classList.toggle('mt-1', flip)
+                    const r2 = el.getBoundingClientRect()
+                    if (r2.right > viewport.right - margin) {
+                      el.style.transform = `translateX(${viewport.right - margin - r2.right}px)`
+                    } else if (r2.left < viewport.left + margin) {
+                      el.style.transform = `translateX(${viewport.left + margin - r2.left}px)`
                     }
                   }}
                   className="absolute bottom-full mb-1 left-0 z-30 flex flex-nowrap items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-0.5 py-0.5 shadow-[var(--shadow-panel)]">
@@ -540,13 +550,24 @@ export function MessageStream({
             {fullPickerFor === msg.id && (
               <span
                 ref={(el) => {
-                  // Same collision clamp as the quick strip, on both axes:
-                  // 300px tall near the stream bottom must flip-shift upward visibly.
+                  // Direction flip: the panel is 300px tall — when less than that fits above
+                  // the host row inside the scroll viewport, open downward instead of clipping
+                  // half the panel off the top edge. Horizontal collision clamp as before.
+                  // The content view never scrolls for a popup: the popup adapts, the user's
+                  // reading position is sacred.
                   if (!el) return
-                  const rect = el.getBoundingClientRect()
                   const viewport = el.closest('.scroll-hover')?.getBoundingClientRect()
                   if (!viewport) return
                   const margin = 16
+                  const panelHeight = 300 + 8 // panel + gap
+                  const host = el.parentElement?.getBoundingClientRect()
+                  const above = host ? host.top - viewport.top : 0
+                  const flip = above < panelHeight + margin
+                  el.classList.toggle('bottom-full', !flip)
+                  el.classList.toggle('mb-1', !flip)
+                  el.classList.toggle('top-full', flip)
+                  el.classList.toggle('mt-1', flip)
+                  const rect = el.getBoundingClientRect()
                   let dx = 0
                   if (rect.right > viewport.right - margin) dx = viewport.right - margin - rect.right
                   else if (rect.left < viewport.left + margin) dx = viewport.left + margin - rect.left
