@@ -400,6 +400,26 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                 const next = { ...(cur || {}) }
                 if (baseUrl) next.baseURL = baseUrl
                 else delete next.baseURL
+                // The SDK gates selectModel on the provider's advertised catalog
+                // (session/model-unavailable otherwise). A manually typed id is only
+                // usable if it joins that catalog; entries carry no endpoint truth,
+                // they advertise reachability of an id on the configured baseURL.
+                if (model) {
+                  const builtIns = ['deepseek-flash', 'deepseek-v4-pro']
+                  const keep = Array.isArray(next.models) && next.models.length > 0
+                    ? next.models.filter((m) => m && typeof m.id === 'string' && builtIns.includes(m.id))
+                    : null
+                  const base = keep ?? [
+                    { id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', contextWindow: 1000000, inputModalities: ['text', 'image'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' },
+                    { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro', contextWindow: 1000000 },
+                  ]
+                  const customs = new Map()
+                  for (const m of (Array.isArray(next.models) ? next.models : [])) {
+                    if (m && typeof m.id === 'string' && !builtIns.includes(m.id)) customs.set(m.id, m)
+                  }
+                  customs.set(model, { id: model, name: model, contextWindow: 128000, inputModalities: ['text'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' })
+                  next.models = [...base, ...customs.values()]
+                }
                 return next
               }).catch(() => {})
             }
@@ -422,7 +442,11 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             await defaultModel.saveSelection({ provider: 'deepseek-official', model: targetModel }).catch(() => {})
           }
           if (targetModel && typeof modelAuth?.onSelectionChange === 'function') {
-            await modelAuth.onSelectionChange({ provider: 'deepseek-official', model: targetModel }).catch(() => {})
+            // The sync applies the selection to the live session. When it fails the
+            // selection is stored but NOT in effect — pretending success is exactly
+            // the bug class the owner reported. Surface it.
+            const syncErr = await modelAuth.onSelectionChange({ provider: 'deepseek-official', model: targetModel }).then(() => null, (err) => err)
+            if (syncErr) return reply(502, { ok: false, error: `模型已保存但未能应用到当前会话：${syncErr instanceof Error ? syncErr.message : String(syncErr)}` })
           }
           return reply(200, await readModelAuthSnapshot())
         }
@@ -457,7 +481,8 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           await defaultModel.saveSelection({ provider: 'whale-custom', model }).catch(() => {})
         }
         if (typeof modelAuth?.onSelectionChange === 'function') {
-          await modelAuth.onSelectionChange({ provider: 'whale-custom', model }).catch(() => {})
+          const syncErr = await modelAuth.onSelectionChange({ provider: 'whale-custom', model }).then(() => null, (err) => err)
+          if (syncErr) return reply(502, { ok: false, error: `模型已保存但未能应用到当前会话：${syncErr instanceof Error ? syncErr.message : String(syncErr)}` })
         }
         return reply(200, await readModelAuthSnapshot())
       }
@@ -472,11 +497,27 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         const model = String(input?.model || '').trim()
         const provider = String(input?.provider || '').trim() || 'deepseek-official'
         if (!model) return reply(400, { ok: false, error: '请选择模型' })
+        // Same admission rule as set_api_key: the SDK's modelAvailable gate rejects
+        // unadvertised ids, so a selection outside the catalog can never take effect.
+        if (provider === 'deepseek-official' && configEditor?.edit) {
+          const apiEntry = findDeepSeekApiEntry()
+          if (apiEntry?.entry) {
+            await configEditor.edit(apiEntry.entry, (cur) => {
+              const next = { ...(cur || {}) }
+              const models = Array.isArray(next.models) ? next.models : []
+              if (!models.some((m) => m && m.id === model)) {
+                next.models = [...models, { id: model, name: model, contextWindow: 128000, inputModalities: ['text'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' }]
+              }
+              return next
+            }).catch(() => {})
+          }
+        }
         if (defaultModel?.saveSelection) {
           await defaultModel.saveSelection({ provider, model })
         }
         if (typeof modelAuth?.onSelectionChange === 'function') {
-          await modelAuth.onSelectionChange({ provider, model }).catch(() => {})
+          const syncErr = await modelAuth.onSelectionChange({ provider, model }).then(() => null, (err) => err)
+          if (syncErr) return reply(502, { ok: false, error: `模型已保存但未能应用到当前会话：${syncErr instanceof Error ? syncErr.message : String(syncErr)}` })
         }
         return reply(200, await readModelAuthSnapshot())
       }
