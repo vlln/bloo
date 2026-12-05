@@ -587,7 +587,7 @@ export function MessageStream({
           // bottom-RIGHT) — half outside the bubble's bottom corner, clear of the rail
           // by vertical separation: rail hugs the top, chips hang off the bottom.
           'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-1',
-          side === 'left' ? 'left-2' : 'right-2',
+          side === 'left' ? 'left-4' : 'right-4',
         )}
       >
         {mine.map((r) => (

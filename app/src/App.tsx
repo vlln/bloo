@@ -130,10 +130,20 @@ export function App() {
   // Owner emoji reactions keyed `${target}|${emoji}` — server-owned state hydrated at
   // boot and kept live by SSE, so a reaction survives restart and shows immediately.
   const [reactions, setReactions] = React.useState<Record<string, { target: string; emoji: string; at?: string }>>({})
+  // Hydration must follow the connection, not the mount: at boot the gateway is still
+  // coming up, so a mount-time fetch returns empty and — since SSE only forwards
+  // incremental reaction events, never replaying the map — the visible state was lost
+  // until the next click even though the journal replayed perfectly server-side.
+  // Refetch on every (re)connect; merge rather than replace so optimistic SSE state
+  // is never clobbered by a stale snapshot mid-flight.
   React.useEffect(() => {
-    void fetchReactions().then((r: Record<string, { target: string; emoji: string; at?: string }>) => { if (Object.keys(r).length) setReactions(r) }).catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (!connected) return
+    void fetchReactions()
+      .then((r: Record<string, { target: string; emoji: string; at?: string }>) => {
+        setReactions((prev) => ({ ...r, ...prev }))
+      })
+      .catch(() => {})
+  }, [connected])
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [sending, setSending] = React.useState(false)
   const [awaitingReply, setAwaitingReply] = React.useState(false)
