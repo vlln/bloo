@@ -342,7 +342,6 @@ export function extractPlainText(envelope) {
       if (block.caption) parts.push(block.caption)
     } else if (block.type === 'file') {
       if (block.caption) parts.push(block.caption)
-      else if (block.name) parts.push(`[文件] ${block.name}`)
     } else if (block.type === 'action_group' && Array.isArray(block.actions)) {
       const options = block.actions
         .map((action, index) => `${index + 1}. ${action.label}${action.id && action.id !== action.label ? ` (${action.id})` : ''}`)
@@ -397,7 +396,7 @@ export function degradeEnvelopeForChannel(rawEnvelope, rawCapabilities) {
           // ordinary images keep the path as the best available reference.
           text: block.sticker
             ? `[贴纸]${block.label ? ` ${block.label}` : block.caption ? ` ${block.caption}` : ''}`
-            : `[图片] ${block.caption ? `${block.caption} (${block.pathOrUrl})` : block.pathOrUrl}`,
+            : `[图片]${block.caption ? ` ${block.caption}` : ''}`,
         })
       }
       continue
@@ -407,7 +406,9 @@ export function degradeEnvelopeForChannel(rawEnvelope, rawCapabilities) {
         nextBlocks.push(block)
       } else {
         blockDegraded = true
-        nextBlocks.push({ type: 'text', text: `[文件] ${block.name}: ${block.pathOrUrl}` })
+        // Same mirror discipline as images: a host-local absolute path is noise on a
+        // channel that cannot open it; the name is the honest reference.
+        nextBlocks.push({ type: 'text', text: `[文件] ${block.name}` })
       }
       continue
     }
