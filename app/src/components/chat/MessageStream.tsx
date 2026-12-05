@@ -427,9 +427,16 @@ export function MessageStream({
   }, [lightboxSrc, previewFile])
 
   const loadingOlderRef = React.useRef(false)
+  // Page-switch memory (owner acceptance 2026-12-05): the app shell hides the chat
+  // surface with display:none instead of unmounting it, and the browser drops the
+  // scroll position of a hidden scroller — returning to the page always landed at
+  // the same fixed spot. Remember where he was on every scroll, restore when the
+  // surface becomes visible again.
+  const savedScrollTopRef = React.useRef<number | null>(null)
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
+    if (el.clientHeight > 0) savedScrollTopRef.current = el.scrollTop
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     const nearBottom = distance <= 80
     setAtBottom(nearBottom)
@@ -458,6 +465,33 @@ export function MessageStream({
         })
     }
   }
+
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let wasVisible = el.clientHeight > 0
+    const observer = new ResizeObserver(() => {
+      const visible = el.clientHeight > 0
+      if (!wasVisible && visible) {
+        // Re-shown after a page switch: put him back where he left, unless he was
+        // at the bottom — then bottom is still the right place (new messages may
+        // have arrived while he was away, and bottom-tracking is the default).
+        const saved = savedScrollTopRef.current
+        requestAnimationFrame(() => {
+          const node = scrollRef.current
+          if (!node) return
+          if (saved !== null && saved > 0 && node.scrollHeight - saved - node.clientHeight > 80) {
+            node.scrollTop = saved
+          } else {
+            node.scrollTop = node.scrollHeight
+          }
+        })
+      }
+      wasVisible = visible
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   // The divider does not fade on a timer: report once the user has actually
   // viewed the unread region (scrolled to bottom with the divider rendered);

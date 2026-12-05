@@ -59,7 +59,10 @@ export function DeepSeekAuthModal({
   // Isolated state for API Key tab (never polluted by DeepSeek Account models)
   const isApiSelection = Boolean(snapshot?.selection.provider && snapshot.selection.provider !== 'deepseek-account')
   const [protocol, setProtocol] = React.useState<ModelApiProtocol>(snapshot?.apiKey.protocol || 'anthropic-messages')
-  const [apiKeyInput, setApiKeyInput] = React.useState('')
+  // Pre-filled with the masked preview of the stored key (owner ruling 2026-12-05:
+  // standard practice — the configured state belongs IN the field, not in a separate
+  // status line). An input still holding the preview, or empty, saves no key at all.
+  const [apiKeyInput, setApiKeyInput] = React.useState(snapshot?.apiKey.configured ? (snapshot?.apiKey.preview || '') : '')
   const [baseUrlInput, setBaseUrlInput] = React.useState(snapshot?.apiKey.baseUrl || '')
   const [apiModel, setApiModel] = React.useState(isApiSelection ? (snapshot?.selection.model || '') : '')
   // Capacity fields follow the official settings-models pattern (owner-selected
@@ -91,6 +94,7 @@ export function DeepSeekAuthModal({
   React.useEffect(() => {
     if (snapshot?.apiKey.baseUrl !== undefined) setBaseUrlInput(snapshot.apiKey.baseUrl || '')
     if (snapshot?.apiKey.protocol) setProtocol(snapshot.apiKey.protocol)
+    if (snapshot?.apiKey.configured) setApiKeyInput((cur) => cur || (snapshot?.apiKey.preview || ''))
   }, [snapshot?.apiKey.baseUrl, snapshot?.apiKey.protocol])
 
   const attempt = snapshot?.account.attempt
@@ -246,7 +250,8 @@ export function DeepSeekAuthModal({
   const handleSaveApiKey = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!canSaveApiKey) return
-    const key = apiKeyInput.trim()
+    const keyRaw = apiKeyInput.trim()
+    const key = keyRaw && keyRaw !== (snapshot?.apiKey.preview || '') ? keyRaw : ''
     const baseUrl = baseUrlInput.trim()
     const model = apiModel.trim()
     setBusy(true)
@@ -445,20 +450,6 @@ export function DeepSeekAuthModal({
             </div>
           ) : (
             <form onSubmit={(e) => void handleSaveApiKey(e)} className="space-y-3.5">
-              {hasApiKey && (
-                <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
-                  <span className="truncate">{t.authCurrentKey(snapshot?.apiKey.preview || t.authKeyMasked)}</span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleClearApiKey()}
-                    className="shrink-0 text-[var(--text-muted)] hover:text-[var(--danger-primary,var(--text-primary))] cursor-pointer disabled:opacity-40"
-                  >
-                    {t.authClear}
-                  </button>
-                </div>
-              )}
-
               <div className="space-y-1.5">
                 <span className="text-[12px] text-[var(--text-secondary)] block">{t.authProtocol}</span>
                 <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t.authProtocol}>
@@ -499,7 +490,19 @@ export function DeepSeekAuthModal({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[12px] text-[var(--text-secondary)] block">API Key</label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[12px] text-[var(--text-secondary)]">API Key</label>
+                  {hasApiKey && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleClearApiKey()}
+                      className="text-[11.5px] text-[var(--text-muted)] hover:text-[var(--danger-primary,var(--text-primary))] cursor-pointer disabled:opacity-40"
+                    >
+                      {t.authClear}
+                    </button>
+                  )}
+                </div>
                 <Input
                   type="password"
                   value={apiKeyInput}
