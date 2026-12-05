@@ -326,7 +326,7 @@ export function DeepSeekAuthModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[468px] glass-elevated rounded-[16px]"
+        className="w-full max-w-[520px] glass-elevated rounded-[16px]"
       >
         <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -444,13 +444,16 @@ export function DeepSeekAuthModal({
           ) : (
             <form onSubmit={(e) => void handleSaveApiKey(e)} className="space-y-3.5">
               {hasApiKey && (
-                <div className="px-3 py-2 rounded-[9px] bg-[var(--bg-surface-solid)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[12px]">
-                  <span className="text-[var(--text-secondary)] truncate">
-                    {t.authCurrentKey(snapshot?.apiKey.preview || t.authKeyMasked)}
-                  </span>
-                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleClearApiKey()}>
+                <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
+                  <span className="truncate">{t.authCurrentKey(snapshot?.apiKey.preview || t.authKeyMasked)}</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleClearApiKey()}
+                    className="shrink-0 text-[var(--text-muted)] hover:text-[var(--danger-primary,var(--text-primary))] cursor-pointer disabled:opacity-40"
+                  >
                     {t.authClear}
-                  </Button>
+                  </button>
                 </div>
               )}
 
@@ -499,12 +502,9 @@ export function DeepSeekAuthModal({
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="sk-..."
+                  placeholder={hasSavedKeyForCurrentProto ? t.authKeepKeyPlaceholder : 'sk-...'}
                   autoComplete="off"
                 />
-                {hasSavedKeyForCurrentProto && (
-                  <p className="mt-1.5 text-[12px] text-[var(--text-muted)]">{t.authKeepKey}</p>
-                )}
               </div>
 
               <div className="space-y-1.5">
@@ -528,8 +528,8 @@ export function DeepSeekAuthModal({
                   autoComplete="off"
                 />
                 {apiFetchedModels.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
-                    {apiFetchedModels.slice(0, 12).map((opt) => {
+                  <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] divide-y divide-[var(--border-hairline)] max-h-36 overflow-y-auto">
+                    {apiFetchedModels.slice(0, 24).map((opt) => {
                       const active = apiModel === opt.id
                       return (
                         <button
@@ -537,12 +537,13 @@ export function DeepSeekAuthModal({
                           type="button"
                           onClick={() => setApiModel(opt.id)}
                           className={cn(
-                            'px-2.5 py-1 rounded-[7px] border text-[11.5px] font-mono transition-colors cursor-pointer',
+                            'w-full flex items-center gap-2 px-3 py-1.5 text-left text-[12px] font-mono transition-colors cursor-pointer',
                             active
-                              ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-medium'
-                              : 'bg-[var(--bg-surface-solid)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                              ? 'text-[var(--accent-primary)] font-medium bg-[var(--accent-soft)]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
                           )}
                         >
+                          <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', active ? 'bg-[var(--accent-primary)]' : 'bg-transparent')} />
                           {opt.id}
                         </button>
                       )
@@ -554,18 +555,18 @@ export function DeepSeekAuthModal({
               {/* Advanced capacity disclosure — official settings-models pattern:
                   the truth about window and output cap belongs to the endpoint owner,
                   not to a fabricated default. */}
-              <div className="rounded-[9px] border border-[var(--border-subtle)]">
+              <div>
                 <button
                   type="button"
                   onClick={() => setApiAdvancedOpen((v) => !v)}
-                  className="w-full flex items-center gap-1.5 px-3 py-2 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   aria-expanded={apiAdvancedOpen}
                 >
-                  {apiAdvancedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  {apiAdvancedOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                   {t.authModelAdvanced}
                 </button>
                 {apiAdvancedOpen && (
-                  <div className="px-3 pb-3 pt-1 grid grid-cols-2 gap-2">
+                  <div className="pt-2 grid grid-cols-2 gap-2">
                     <label className="flex flex-col gap-1">
                       <span className="text-[10.5px] text-[var(--text-muted)]">{t.authContextWindow}</span>
                       <Input
