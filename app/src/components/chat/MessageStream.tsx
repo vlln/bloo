@@ -197,6 +197,7 @@ interface MessageStreamProps {
   sentTick?: number
   /** First unread message id when returning from background/another view. */
   firstUnreadId?: string | null
+  onAtBottomChange?: (atBottom: boolean) => void
   unreadCount?: number
   onClearUnread?: () => void
   /** Fired when the user actually views the unread region (at bottom, divider visible). */
@@ -229,6 +230,7 @@ export function MessageStream({
   jumpRequest = null,
   sentTick = 0,
   firstUnreadId = null,
+  onAtBottomChange,
   unreadCount = 0,
   onClearUnread,
   onUnreadSeen,
@@ -384,6 +386,7 @@ export function MessageStream({
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     const nearBottom = distance <= 80
     setAtBottom(nearBottom)
+    onAtBottomChange?.(nearBottom)
     if (nearBottom) {
       setHasNewBelow(false)
     }
@@ -669,24 +672,40 @@ export function MessageStream({
             : null
           const src = servedSrc || block.pathOrUrl || null
           const isHttp = !!src && /^(https?:)?\//.test(src)
+          // Stickers are expressions, not photographs: they float on the chat surface
+          // with no frame at all (their own die-cut edge is the boundary). Ordinary
+          // images keep a light frame that shrink-wraps the actual rendered size —
+          // the 2026-12-05 acceptance defect was a fixed-width frame wider than the
+          // image itself.
+          const isSticker = (block as { sticker?: boolean }).sticker === true
+          const imgEl = src && isHttp ? (
+            <button
+              type="button"
+              onClick={() => setLightboxSrc(src)}
+              className="block cursor-zoom-in"
+            >
+              <img
+                src={src}
+                alt={block.caption || ''}
+                className={isSticker
+                  ? 'block h-auto w-[200px] max-w-full transition-transform duration-150 hover:scale-[1.03]'
+                  : 'block h-auto max-h-[260px] w-auto max-w-[360px] object-contain transition-transform duration-150 hover:scale-[1.01]'}
+              />
+            </button>
+          ) : null
+          if (isSticker) {
+            return (
+              <div key={bIdx} className="w-fit">
+                {imgEl}
+              </div>
+            )
+          }
           return (
           <figure
             key={bIdx}
-            className="overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-hairline)] max-w-[360px]"
+            className="w-fit overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-hairline)]"
           >
-            {src && isHttp && (
-              <button
-                type="button"
-                onClick={() => setLightboxSrc(src)}
-                className="block cursor-zoom-in"
-              >
-                <img
-                  src={src}
-                  alt={block.caption || ''}
-                  className="block max-h-[260px] w-auto object-cover transition-transform duration-150 hover:scale-[1.01]"
-                />
-              </button>
-            )}
+            {imgEl}
             {block.caption && (
               <figcaption className="px-3 py-1.5 text-[12px] text-[var(--text-secondary)]">
                 {block.caption}
@@ -911,8 +930,12 @@ export function MessageStream({
         </div>
       </div>
 
+      {/* One pill, one job: carry you to the bottom. The label is the reason
+          (unread count > fresh reply below > plain return) but the control never
+          multiplies — 2026-12-05 acceptance: state flip-flop while scrolled up
+          read as two interfering buttons. */}
       {(!atBottom || hasNewBelow) && messages.length > 0 && (
-        <div className="absolute bottom-[104px] left-1/2 -translate-x-1/2 z-20 animate-fade-up">
+        <div className="absolute bottom-[104px] left-1/2 -translate-x-1/2 z-20">
           <Button
             size="sm"
             variant="secondary"

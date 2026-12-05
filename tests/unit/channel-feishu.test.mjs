@@ -17,12 +17,23 @@ const header = (type, id) => ({ schema: '2.0', header: { event_type: type, event
 /** Feishu Open API stand-in at the HTTP level: token, bot info, reply and new-message endpoints. */
 function feishuMock() {
   let events
-  const messages = [], attempts = new Map(), patches = [], reactions = []
+  const messages = [], attempts = new Map(), patches = [], reactions = [], uploads = []
   const mock = createFeishuHttp({
     appId, appSecret: 'not-a-real-secret',
     async fetchImpl(url, request) {
       const { pathname, searchParams } = new URL(url)
-      const payload = request.body && JSON.parse(request.body)
+      // Multipart uploads land before any JSON parsing: image/file resources mint keys.
+      if (pathname === '/open-apis/im/v1/images') {
+        assert.ok(request.body instanceof FormData, 'image upload must be multipart')
+        uploads.push({ kind: 'image', filename: request.body.get('image')?.name ?? '' })
+        return Response.json({ code: 0, data: { image_key: `img_key_${uploads.length}` } })
+      }
+      if (pathname === '/open-apis/im/v1/files') {
+        assert.ok(request.body instanceof FormData, 'file upload must be multipart')
+        uploads.push({ kind: 'file', filename: request.body.get('file')?.name ?? '', type: request.body.get('file_type') })
+        return Response.json({ code: 0, data: { file_key: `file_key_${uploads.length}` } })
+      }
+      const payload = request.body && typeof request.body === 'string' ? JSON.parse(request.body) : undefined
       if (pathname.endsWith('/tenant_access_token/internal')) return Response.json({ code: 0, tenant_access_token: 'mock-token', expire: 7_200 })
       assert.equal(request.headers.authorization, 'Bearer mock-token')
       if (pathname === '/open-apis/bot/v3/info') return Response.json({ code: 0, bot: { open_id: 'ou_bot' } })
@@ -39,12 +50,15 @@ function feishuMock() {
       }
       assert.equal(request.method, 'POST')
       assert.match(payload.uuid, /^[0-9a-f]{48}$/)
-      assert.ok(['text', 'interactive'].includes(payload.msg_type))
+      assert.ok(['text', 'interactive', 'image', 'file'].includes(payload.msg_type))
       const prior = attempts.get(payload.uuid)
       if (prior) return Response.json({ code: 0, data: { message_id: prior.id } })
       const reply = /\/im\/v1\/messages\/(om_[\w-]+)\/reply$/.exec(pathname)
       const body = JSON.parse(payload.content)
-      const content = payload.msg_type === 'interactive' ? { card: body } : { text: body.text }
+      const content = payload.msg_type === 'interactive' ? { card: body }
+        : payload.msg_type === 'image' ? { image: body.image_key }
+        : payload.msg_type === 'file' ? { file: body.file_key }
+        : { text: body.text }
       const message = reply
         ? { id: `om_bot_${messages.length + 1}`, parent: reply[1], ...content }
         : { id: `om_bot_${messages.length + 1}`, to: payload.receive_id, ...content }
@@ -58,7 +72,7 @@ function feishuMock() {
     },
   })
   return {
-    ...mock, messages, patches, reactions,
+    ...mock, messages, patches, reactions, uploads,
     connectionState: () => events ? 'connected' : 'idle',
     start({ onMessage, onAction, onReaction }) {
       events = new EventDispatcher({ logger: { debug() {}, info() {}, warn() {}, error() {} } })
@@ -423,4 +437,42 @@ test("owner reactions reach HEAD as channel events; strangers' reactions do not"
   const strangerBefore = inbound.length
   await wire.reaction('om_bot_1', 'THUMBSUP', 'r3', { openId: 'ou_stranger', tenantKey: 'tenant_other' })
   assert.equal(inbound.length, strangerBefore, 'stranger reactions must not reach the agent')
+})
+
+test('channel_send attachments reach Feishu as native file messages; stickers as image messages', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'wg-feishu-files-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const wire = feishuMock()
+  const inbound = []
+  const gateway = createGateway({ hyperAgent: { async submitInput(envelope) {
+    inbound.push(envelope)
+    return { accepted: true }
+  } } })
+  const pairCode = 'test-only-pairing-code-123456789'
+  const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, pairCode, retryMs: 0, warn() {} })
+  await gateway.registerChannel(adapter)
+  t.after(() => adapter.stop())
+  await wire.event(`/bind ${pairCode}`, 'bind')
+
+  // a sticker: uploads once, arrives as an image message — never degraded text
+  const stickered = await gateway.sendToChannel({ channelId: 'feishu', text: '', sticker: 'laugh' })
+  assert.equal(stickered.delivered, true)
+  const imageMsg = wire.messages.find((m) => m.image)
+  assert.ok(imageMsg, 'sticker must arrive as a native image message')
+  assert.equal(imageMsg.image, 'img_key_1')
+  assert.equal(wire.uploads[0].kind, 'image')
+  assert.ok(!wire.messages.some((m) => typeof m.text === 'string' && m.text.startsWith('[贴纸]')), 'no degraded text mirror on an image-capable channel')
+
+  // a file attachment: uploads with the right file_type, arrives as a file message
+  const docPath = join(dataDir, '报告.pdf')
+  const { writeFile } = await import('node:fs/promises')
+  await writeFile(docPath, Buffer.from('%PDF-fake'))
+  const filed = await gateway.sendToChannel({ channelId: 'feishu', text: '这是报告', attachments: [docPath] })
+  assert.equal(filed.delivered, true)
+  const fileUpload = wire.uploads.find((u) => u.kind === 'file')
+  assert.ok(fileUpload, 'attachment must upload as a file resource')
+  assert.equal(fileUpload.type, 'pdf', 'pdf extension must map to the pdf file_type')
+  const fileMsg = wire.messages.find((m) => m.file)
+  assert.ok(fileMsg, 'attachment must arrive as a native file message')
+  assert.ok(String(fileMsg.file).startsWith('file_key_'))
 })

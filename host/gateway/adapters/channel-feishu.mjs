@@ -206,7 +206,7 @@ export function createFeishuChannelAdapter({
   return {
     id: FEISHU_CHANNEL_ID,
     platform: 'feishu',
-    capabilities: { forms: ['line', 'card'], blocks: ['text'], canAsk: false, canInterrupt: true, streaming: false },
+    capabilities: { forms: ['line', 'card'], blocks: ['text', 'image', 'file'], canAsk: false, canInterrupt: true, streaming: false },
     // What channel_list tells her this channel can do.
     actionCapabilities: ['reply_to', 'react', 'card:structured', 'card:interactive', 'card:update'],
     setupStatus() {
@@ -232,7 +232,8 @@ export function createFeishuChannelAdapter({
       const owner = db.current.owner
       const text = stripWhaleLinks(extractPlainText(envelope)).trim()
       const imageBlocks = (envelope.blocks ?? []).filter((b) => b.type === 'image' && typeof b.pathOrUrl === 'string')
-      if (!owner || (!text && imageBlocks.length === 0)) return { delivered: false }
+      const fileBlocks = (envelope.blocks ?? []).filter((b) => b.type === 'file' && typeof b.pathOrUrl === 'string')
+      if (!owner || (!text && imageBlocks.length === 0 && fileBlocks.length === 0)) return { delivered: false }
       const id = hash(`${appId}:out:${envelope.id}`).slice(0, 48)
       const card = envelope.card?.card_id && envelope.card.mode !== 'html' ? envelope.card : null
       const quoted = feishuMessageId(envelope.replyTo?.envelopeId)
@@ -262,6 +263,29 @@ export function createFeishuChannelAdapter({
           rootId: quoted && index === 0 && !text ? quoted : undefined,
           id: hash(`${appId}:out:${envelope.id}:img${index}`).slice(0, 48),
           imageKey,
+        })
+        lastExternalId = sent.externalId
+      }
+      // Files ride native file messages — same upload-then-send shape as images.
+      for (const [index, block] of fileBlocks.entries()) {
+        let bytes
+        try {
+          bytes = readFileSync(block.pathOrUrl)
+        } catch {
+          warn(`Feishu file skipped: unreadable ${block.pathOrUrl}`)
+          continue
+        }
+        const fileName = block.name || block.pathOrUrl.split('/').pop() || 'file'
+        // Feishu file_type is one of opus/mp4/pdf/doc/xls/ppt/stream; map by extension,
+        // 'stream' is the honest fallback for everything else.
+        const ext = (fileName.split('.').pop() || '').toLowerCase()
+        const fileType = { opus: 'opus', mp4: 'mp4', pdf: 'pdf', doc: 'doc', docx: 'doc', xls: 'xls', xlsx: 'xls', ppt: 'ppt', pptx: 'ppt' }[ext] || 'stream'
+        const fileKey = await transport.uploadFile(bytes, fileName, fileType)
+        const sent = await transport.sendFile({
+          openId: owner.openId,
+          rootId: quoted && index === 0 && !text && imageBlocks.length === 0 ? quoted : undefined,
+          id: hash(`${appId}:out:${envelope.id}:file${index}`).slice(0, 48),
+          fileKey,
         })
         lastExternalId = sent.externalId
       }

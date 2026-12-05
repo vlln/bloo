@@ -107,6 +107,36 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
       if (!/^om_[\w-]+$/.test(messageId ?? '')) throw new Error('Feishu did not confirm a message ID')
       return { externalId: messageId }
     },
+    /** Upload a local file buffer as a Feishu file resource; returns file_key. */
+    async uploadFile(bytes, filename = 'file', fileType = 'stream') {
+      const form = new FormData()
+      form.append('file_type', fileType)
+      form.append('file_name', filename)
+      form.append('file', new Blob([bytes]), filename)
+      const response = await fetchImpl(origin + '/open-apis/im/v1/files', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await getToken()}` },
+        body: form,
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'error',
+      })
+      const payload = await response.json()
+      if (!response.ok || payload?.code !== 0 || !payload?.data?.file_key) {
+        const code = Number.isSafeInteger(payload?.code) ? payload.code : response.status
+        throw Object.assign(new Error(`Feishu file upload failed (${code})`), { code, status: response.status })
+      }
+      return payload.data.file_key
+    },
+    /** Send (or reply) a pure file message. */
+    async sendFile({ openId, rootId, id, fileKey }) {
+      const body = { msg_type: 'file', content: JSON.stringify({ file_key: fileKey }), uuid: id }
+      const result = rootId
+        ? await authenticated(`/im/v1/messages/${encodeURIComponent(rootId)}/reply`, 'POST', { ...body, reply_in_thread: false })
+        : await authenticated('/im/v1/messages?receive_id_type=open_id', 'POST', { ...body, receive_id: openId })
+      const messageId = result.data?.message_id
+      if (!/^om_[\w-]+$/.test(messageId ?? '')) throw new Error('Feishu did not confirm a message ID')
+      return { externalId: messageId }
+    },
     async react(messageId, emojiType) {
       const result = await authenticated(`/im/v1/messages/${encodeURIComponent(messageId)}/reactions`, 'POST', {
         reaction_type: { emoji_type: emojiType },

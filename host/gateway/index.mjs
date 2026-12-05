@@ -428,10 +428,10 @@ export function createGateway(options = {}) {
         }
         resolvedReplyTo = { envelopeId: match.envelopeId, excerpt: match.excerpt }
       }
-      let stickerPath = null
+      let stickerHit = null
       if (typeof sticker === 'string' && sticker.trim()) {
-        stickerPath = resolveSticker(sticker)
-        if (!stickerPath) {
+        stickerHit = resolveSticker(sticker)
+        if (!stickerHit) {
           return {
             delivered: false,
             channel_id: normRequested,
@@ -441,7 +441,10 @@ export function createGateway(options = {}) {
       }
       const blocks = []
       if (text) blocks.push({ type: 'text', text })
-      if (stickerPath) blocks.push({ type: 'image', pathOrUrl: stickerPath, caption: text || undefined, sticker: true })
+      // The sticker's label rides the block so imageless channels degrade to its
+      // meaning. It is NOT mirrored as caption: a text block already carries the
+      // words, and caption mirroring was the seq-133 duplication defect.
+      if (stickerHit) blocks.push({ type: 'image', pathOrUrl: stickerHit.path, sticker: true, label: stickerHit.label })
       for (const p of Array.isArray(attachments) ? attachments : []) {
         if (typeof p === 'string' && p.trim()) {
           blocks.push({ type: 'file', pathOrUrl: p.trim(), name: p.trim().split('/').pop() || 'file' })

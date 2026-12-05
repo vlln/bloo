@@ -22,9 +22,10 @@ test('resolveSticker: exact id, exact label, keyword match; unknown returns null
     { id: 'laugh', file: 'happy.png', label: '开心', keywords: ['哈哈', '笑'] },
     { id: 'cry', file: 'cry.png', label: '哭哭', keywords: ['难过', '泪'] },
   ])
-  assert.equal(resolveSticker('laugh', dir), join(dir, 'happy.png'))
-  assert.equal(resolveSticker('开心', dir), join(dir, 'happy.png'))
-  assert.equal(resolveSticker('哈哈', dir), join(dir, 'happy.png'))
+  assert.equal(resolveSticker('laugh', dir)?.path, join(dir, 'happy.png'))
+  assert.equal(resolveSticker('开心', dir)?.path, join(dir, 'happy.png'))
+  assert.equal(resolveSticker('哈哈', dir)?.path, join(dir, 'happy.png'))
+  assert.equal(resolveSticker('laugh', dir)?.label, '开心')
   assert.equal(resolveSticker('不存在的', dir), null)
   assert.equal(resolveSticker('', dir), null)
   resetStickerCache()

@@ -59,10 +59,18 @@ import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 function outboundToChatMessage(record: OutboundRecord): ChatMessage {
   const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
   const card = record.card ?? record.envelope?.card
+  // The plain-text mirror historically inlined `[图片] <abs path>` for every image
+  // block (pre-2026-12-05 records still carry it). When the same message renders the
+  // blocks natively, those lines are duplicates — strip pure placeholder lines, keep
+  // everything the author actually wrote.
+  const hasNativeMedia = Boolean(blocks?.some((b) => b.type === 'image' || b.type === 'file'))
+  const text = hasNativeMedia
+    ? (record.text || '').split('\n').filter((line) => !/^\[(图片|文件|贴纸)\]/.test(line.trim())).join('\n').trim()
+    : record.text || ''
   return {
     id: record.id || `out-${record.seq}`,
     role: 'assistant',
-    text: record.text || '',
+    text,
     blocks,
     card,
     taskId: record.taskId ?? record.envelope?.taskId,
@@ -125,6 +133,7 @@ export function App() {
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [firstUnreadId, setFirstUnreadId] = React.useState<string | null>(null)
+  const chatAtBottomRef = React.useRef(true)
   const [unreadCount, setUnreadCount] = React.useState(0)
   // True once the user has actually viewed the unread region (chat view, focused,
   // scrolled to it). The divider survives until they leave again afterwards.
@@ -353,8 +362,11 @@ export function App() {
               return [...prev, msg]
             })
             bumpDataSync()
-            // Mark unread when user is in another L1 view or window is hidden/unfocused.
-            const away = primaryViewRef.current !== 'chat' || document.hidden || !document.hasFocus()
+            // Mark unread when the new line is genuinely unseen: another L1 view,
+            // hidden/unfocused window — or the chat is open but scrolled up. The
+            // scrolled-up case was invisible before 2026-12-05, which made the
+            // unread count and the floating pill argue about reality.
+            const away = primaryViewRef.current !== 'chat' || document.hidden || !document.hasFocus() || !chatAtBottomRef.current
             if (away) {
               setFirstUnreadId((cur) => cur ?? msgId)
               setUnreadCount((n) => n + 1)
@@ -1003,6 +1015,7 @@ export function App() {
                 setQuoteTarget(msg)
                 inputRef.current?.focus()
               }}
+              onAtBottomChange={(at) => { chatAtBottomRef.current = at }}
               onReactMessage={(msg, emoji) => {
                 // Fire-and-report: the gateway records the visible system line and forwards
                 // the emotional signal to the agent as a channel event, not a message.

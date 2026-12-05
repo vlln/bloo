@@ -194,6 +194,7 @@ function normalizeOutboundBlocks(raw) {
             // sticker: visual-expression semantics channels may special-case.
             ...(typeof block.url === 'string' && block.url !== pathOrUrl ? { url: block.url } : {}),
             ...(block.sticker === true ? { sticker: true } : {}),
+            ...(typeof block.label === 'string' && block.label ? { label: block.label } : {}),
           })
         }
       } else if (block.type === 'file') {
@@ -335,9 +336,13 @@ export function extractPlainText(envelope) {
       const lang = block.language ? block.language : ''
       parts.push(`\`\`\`${lang}\n${block.code ?? ''}\n\`\`\``)
     } else if (block.type === 'image') {
-      parts.push(`[图片] ${block.caption ? `${block.caption} (${block.pathOrUrl})` : block.pathOrUrl}`)
+      // The plain-text mirror is a companion for surfaces that render blocks natively —
+      // never a duplicate rendering. A raw absolute path is neither readable nor safe to
+      // print; channels that cannot render images receive degradation text instead.
+      if (block.caption) parts.push(block.caption)
     } else if (block.type === 'file') {
-      parts.push(`[文件] ${block.name}: ${block.pathOrUrl}`)
+      if (block.caption) parts.push(block.caption)
+      else if (block.name) parts.push(`[文件] ${block.name}`)
     } else if (block.type === 'action_group' && Array.isArray(block.actions)) {
       const options = block.actions
         .map((action, index) => `${index + 1}. ${action.label}${action.id && action.id !== action.label ? ` (${action.id})` : ''}`)
@@ -391,7 +396,7 @@ export function degradeEnvelopeForChannel(rawEnvelope, rawCapabilities) {
           // stickers degrade to their meaning, not a local path the user cannot open;
           // ordinary images keep the path as the best available reference.
           text: block.sticker
-            ? `[贴纸]${block.caption ? ` ${block.caption}` : ''}`
+            ? `[贴纸]${block.label ? ` ${block.label}` : block.caption ? ` ${block.caption}` : ''}`
             : `[图片] ${block.caption ? `${block.caption} (${block.pathOrUrl})` : block.pathOrUrl}`,
         })
       }

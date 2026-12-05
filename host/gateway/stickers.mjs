@@ -58,11 +58,8 @@ export function resolveSticker(query, dir) {
   const q = String(query || '').trim().toLowerCase()
   if (!q) return null
   const { dir: base, entries } = loadStickers(dir)
-  const byId = entries.find((e) => e.id.toLowerCase() === q)
-  if (byId) return join(base, byId.file)
-  const byLabel = entries.find((e) => e.label === query.trim())
-  if (byLabel) return join(base, byLabel.file)
-  const byKeyword = entries.find((e) => e.keywords.some((k) => k.toLowerCase() === q || q.includes(k.toLowerCase())))
-  if (byKeyword) return join(base, byKeyword.file)
-  return null
+  const hit = entries.find((e) => e.id.toLowerCase() === q)
+    || entries.find((e) => e.label === String(query || '').trim())
+    || entries.find((e) => e.keywords.some((k) => k.toLowerCase() === q || q.includes(k.toLowerCase())))
+  return hit ? { id: hit.id, label: hit.label, path: join(base, hit.file) } : null
 }
