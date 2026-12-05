@@ -324,6 +324,10 @@ test('handleWorkHttp /whale/model-auth syncs active HEAD session via onSelection
         : [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }],
     },
     onSelectionChange: async (sel) => { synced.push(sel) },
+    configEditor: {
+      configuration: () => [{ entry: { id: 'llm-pi-ai', options: { name: '@deepseek-ai/dsh-llm-pi-ai' } }, override: {}, inherited: {} }],
+      edit: async (_entry, mutate) => { mutate({}) },
+    },
   }
 
   const call = (method, pathname, body) => new Promise((resolve) => {
@@ -356,8 +360,10 @@ test('handleWorkHttp /whale/model-auth syncs active HEAD session via onSelection
     model: 'deepseek-chat',
   })
   assert.equal(keyRes.status, 200)
-  assert.deepEqual(saved.at(-1), { provider: 'deepseek-official', model: 'deepseek-chat' })
-  assert.deepEqual(synced.at(-1), { provider: 'deepseek-official', model: 'deepseek-chat' })
+  // Unified provider (owner ruling 2026-12-05): every api-key protocol saves onto
+  // whale-custom; deepseek-official belongs to the account OAuth path alone.
+  assert.deepEqual(saved.at(-1), { provider: 'whale-custom', model: 'deepseek-chat' })
+  assert.deepEqual(synced.at(-1), { provider: 'whale-custom', model: 'deepseek-chat' })
 })
 
 test('M2 /whale/workers lists active workers and /whale/workers/cancel stops a running worker', async () => {

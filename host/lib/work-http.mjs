@@ -295,29 +295,22 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             }
           } catch {}
         }
-        const usingCustom = selection.provider === 'whale-custom' || (customKey.configured && !officialKey.configured && customProv)
-        const apiEntry = findDeepSeekApiEntry()
-        const officialBase = String(apiEntry?.override?.baseURL ?? apiEntry?.inherited?.baseURL ?? '').trim()
-        const apiKey = usingCustom
-          ? {
-              configured: customKey.configured,
-              preview: customKey.preview,
-              source: customKey.source,
-              baseUrl: String(customProv?.baseURL || ''),
-              protocol: String(customProv?.api || 'openai-completions'),
-            }
-          : {
-              configured: officialKey.configured,
-              preview: officialKey.preview,
-              source: officialKey.source,
-              baseUrl: officialBase,
-              protocol: 'anthropic-messages',
-            }
+        // The api-key tab is whale-custom, unconditionally (owner ruling 2026-12-05):
+        // deepseek-official serves the account OAuth path alone. A legacy selection
+        // still pointing at deepseek-official simply means "not yet migrated" — the
+        // next api-key save rewrites it.
+        const apiKey = {
+          configured: customKey.configured,
+          preview: customKey.preview,
+          source: customKey.source,
+          baseUrl: String(customProv?.baseURL || ''),
+          protocol: String(customProv?.api || 'openai-completions'),
+        }
         const activeProvider = account.status === 'credential-stored' && (selection.provider === 'deepseek-account' || !apiKey.configured)
           ? 'deepseek-account'
-          : usingCustom
-            ? 'whale-custom'
-            : 'deepseek-official'
+          : selection.provider === 'deepseek-official'
+            ? 'deepseek-official'
+            : 'whale-custom'
         let models = []
         const canListRemote = (activeProvider === 'deepseek-account' && account.status === 'credential-stored')
           || (activeProvider === 'deepseek-official' && officialKey.configured)
@@ -373,15 +366,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         const fetched = await fetchRemoteModels({ baseUrl, apiKey: key, protocol })
         return reply(fetched.ok ? 200 : 400, fetched)
       }
-      // Catalog entry for a manually admitted model. Declared capacities win; an
-      // undeclared maxTokens clamps to a quarter of the window so completion
-      // reserve can never exceed the context window (the compaction-budget
-      // invariant the adapter-level 256k default violates on small-window models).
-      function catalogEntryFor(modelId, window, maxOut, modalities) {
-        const w = window > 0 ? window : 128000
-        const mt = maxOut > 0 ? Math.min(maxOut, w) : Math.floor(w / 4)
-        return { id: modelId, name: modelId, contextWindow: w, maxTokens: mt, inputModalities: Array.isArray(modalities) && modalities.length ? modalities : ['text'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' }
-      }
       if (action === 'set_api_key') {
         const key = String(input?.apiKey || '').trim()
         const protocol = String(input?.protocol || 'anthropic-messages').trim()
@@ -405,72 +389,13 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             return reply(400, { ok: false, error: 'API Base URL 须为合法的 http:// 或 https:// 地址' })
           }
         }
-        if (protocol === 'anthropic-messages') {
-          // Keys are optional (owner ruling 2026-12-05): trusted or local endpoints
-          // need no credential; an empty key field simply means "send none".
-          if (key) {
-            if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
-            await creds.set('DEEPSEEK_API_KEY', key)
-          }
-          if (configEditor?.edit) {
-            const apiEntry = findDeepSeekApiEntry()
-            if (apiEntry?.entry) {
-              await configEditor.edit(apiEntry.entry, (cur) => {
-                const next = { ...(cur || {}) }
-                if (baseUrl) next.baseURL = baseUrl
-                else delete next.baseURL
-                // The SDK gates selectModel on the provider's advertised catalog
-                // (session/model-unavailable otherwise). A manually typed id is only
-                // usable if it joins that catalog; entries carry no endpoint truth,
-                // they advertise reachability of an id on the configured baseURL.
-                if (model) {
-                  const builtIns = ['deepseek-flash', 'deepseek-v4-pro']
-                  const keep = Array.isArray(next.models) && next.models.length > 0
-                    ? next.models.filter((m) => m && typeof m.id === 'string' && builtIns.includes(m.id))
-                    : null
-                  const base = keep ?? [
-                    { id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', contextWindow: 1000000, inputModalities: ['text', 'image'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' },
-                    { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro', contextWindow: 1000000 },
-                  ]
-                  const customs = new Map()
-                  for (const m of (Array.isArray(next.models) ? next.models : [])) {
-                    if (m && typeof m.id === 'string' && !builtIns.includes(m.id)) customs.set(m.id, m)
-                  }
-                  customs.set(model, catalogEntryFor(model, declaredWindow, declaredMaxTokens, declaredModalities))
-                  next.models = [...base, ...customs.values()]
-                }
-                return next
-              }).catch(() => {})
-            }
-          }
-          // Manual input is authoritative (owner ruling 2026-12-05): a typed model id
-          // is never replaced. The catalog fallback only applies when nothing was
-          // entered at all — and even then it must not clobber an existing selection.
-          let targetModel = model
-          if (!targetModel) {
-            try {
-              const cur = defaultModel?.currentSelection ? defaultModel.currentSelection() : null
-              if (cur?.model) targetModel = cur.model
-            } catch { /* keep empty */ }
-          }
-          if (!targetModel && llm?.listModels) {
-            const listed = await llm.listModels('deepseek-official').catch(() => [])
-            if (Array.isArray(listed) && listed[0]?.id) targetModel = listed[0].id
-          }
-          if (targetModel && defaultModel?.saveSelection) {
-            await defaultModel.saveSelection({ provider: 'deepseek-official', model: targetModel }).catch(() => {})
-          }
-          if (targetModel && typeof modelAuth?.onSelectionChange === 'function') {
-            // The sync applies the selection to the live session. When it fails the
-            // selection is stored but NOT in effect — pretending success is exactly
-            // the bug class the owner reported. Surface it.
-            const syncErr = await modelAuth.onSelectionChange({ provider: 'deepseek-official', model: targetModel }).then(() => null, (err) => err)
-            if (syncErr) return reply(502, { ok: false, error: `模型已保存但未能应用到当前会话：${syncErr instanceof Error ? syncErr.message : String(syncErr)}` })
-          }
-          return reply(200, await readModelAuthSnapshot())
-        }
-        // Non-Anthropic protocols (openai-completions / openai-responses) route through native dsh-llm-pi-ai.
-        const effectiveBaseUrl = baseUrl || 'https://api.deepseek.com/v1'
+        // Owner ruling 2026-12-05: EVERY api-key protocol — anthropic-messages included —
+        // routes through the independent whale-custom provider (dsh-llm-pi-ai supports
+        // all three wire formats natively). deepseek-official belongs to the account
+        // OAuth path alone; parasitizing it mixed its built-in catalog (deepseek-flash
+        // & friends, meaningless on a custom relay) into the pick list and tangled two
+        // authentication paths into one config entry.
+        const effectiveBaseUrl = baseUrl || (protocol === 'anthropic-messages' ? 'https://api.deepseek.com/anthropic' : 'https://api.deepseek.com/v1')
         if (!model) return reply(400, { ok: false, error: '请先拉取或填写模型 ID' })
         if (key) {
           if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
@@ -491,13 +416,24 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                 api: protocol,
                 baseURL: effectiveBaseUrl,
                 apiKeyEnv: 'WHALE_CUSTOM_API_KEY',
-                models: [{
-                  id: model,
-                  name: model,
-                  contextWindow: declaredWindow > 0 ? declaredWindow : 128000,
-                  maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, declaredWindow > 0 ? declaredWindow : 128000) : Math.floor((declaredWindow > 0 ? declaredWindow : 128000) / 4),
-                  input: declaredModalities,
-                }],
+                models: (() => {
+                  // Custom entries accumulate across saves — switching back to a previously
+                  // configured model must not require re-entering its capacities. The entry
+                  // for the current save always refreshes with the latest declared truth.
+                  const customs = new Map()
+                  const existing = piEntry?.override?.providers?.['whale-custom']?.models
+                  for (const m of (Array.isArray(existing) ? existing : [])) {
+                    if (m && typeof m.id === 'string') customs.set(m.id, m)
+                  }
+                  customs.set(model, {
+                    id: model,
+                    name: model,
+                    contextWindow: declaredWindow > 0 ? declaredWindow : 128000,
+                    maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, declaredWindow > 0 ? declaredWindow : 128000) : Math.floor((declaredWindow > 0 ? declaredWindow : 128000) / 4),
+                    input: declaredModalities,
+                  })
+                  return [...customs.values()]
+                })(),
               },
             },
           }
@@ -522,21 +458,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         const model = String(input?.model || '').trim()
         const provider = String(input?.provider || '').trim() || 'deepseek-official'
         if (!model) return reply(400, { ok: false, error: '请选择模型' })
-        // Same admission rule as set_api_key: the SDK's modelAvailable gate rejects
-        // unadvertised ids, so a selection outside the catalog can never take effect.
-        if (provider === 'deepseek-official' && configEditor?.edit) {
-          const apiEntry = findDeepSeekApiEntry()
-          if (apiEntry?.entry) {
-            await configEditor.edit(apiEntry.entry, (cur) => {
-              const next = { ...(cur || {}) }
-              const models = Array.isArray(next.models) ? next.models : []
-              if (!models.some((m) => m && m.id === model)) {
-                next.models = [...models, { id: model, name: model, contextWindow: 128000, inputModalities: ['text'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' }]
-              }
-              return next
-            }).catch(() => {})
-          }
-        }
         if (defaultModel?.saveSelection) {
           await defaultModel.saveSelection({ provider, model })
         }

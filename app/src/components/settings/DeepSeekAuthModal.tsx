@@ -204,7 +204,6 @@ export function DeepSeekAuthModal({
     }
   }
 
-  const hasSavedKeyForCurrentProto = Boolean(hasApiKey && snapshot?.apiKey.protocol === protocol)
   // Keys are optional (owner ruling 2026-12-05): local or trusted relays often
   // need no credential at all. Fetch is always allowed; save needs a model.
   const canFetchApiModels = true
@@ -505,7 +504,7 @@ export function DeepSeekAuthModal({
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder={hasSavedKeyForCurrentProto ? t.authKeepKeyPlaceholder : 'sk-...'}
+                  placeholder="sk-..."
                   autoComplete="off"
                 />
               </div>
