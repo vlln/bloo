@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,7 @@ import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import type { ConfirmationState } from '@/components/work/confirmation-flow'
 import { useImeGuard } from '@/lib/ime'
 import { cn } from '@/lib/utils'
+import { EmojiPickerPanel } from './EmojiPicker'
 
 export interface ChatMessage {
   id: string
@@ -258,6 +259,17 @@ export function MessageStream({
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null)
   const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null)
   const [reactionPickerFor, setReactionPickerFor] = React.useState<string | null>(null)
+  const [fullPickerFor, setFullPickerFor] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (!fullPickerFor) return
+    const away = (e: MouseEvent) => {
+      // Clicking inside the panel must not close it — pick buttons handle their own close.
+      if ((e.target as HTMLElement | null)?.closest?.('[data-emoji-picker]')) return
+      setFullPickerFor(null)
+    }
+    window.addEventListener('mousedown', away)
+    return () => window.removeEventListener('mousedown', away)
+  }, [fullPickerFor])
   const reactionCloseTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const scheduleReactionClose = () => {
     if (reactionCloseTimer.current) clearTimeout(reactionCloseTimer.current)
@@ -506,8 +518,48 @@ export function MessageStream({
                       {emoji}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    aria-label={words.reactMore}
+                    title={words.reactMore}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setReactionPickerFor(null)
+                      setFullPickerFor(fullPickerFor === msg.id ? null : msg.id)
+                    }}
+                    className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-secondary)] cursor-pointer transition-colors hover:bg-[var(--bg-hover)] active:scale-95"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
                 </span>
               </>
+            )}
+            {fullPickerFor === msg.id && (
+              <span
+                ref={(el) => {
+                  // Same collision clamp as the quick strip, on both axes:
+                  // 300px tall near the stream bottom must flip-shift upward visibly.
+                  if (!el) return
+                  const rect = el.getBoundingClientRect()
+                  const viewport = el.closest('.scroll-hover')?.getBoundingClientRect()
+                  if (!viewport) return
+                  const margin = 16
+                  let dx = 0
+                  if (rect.right > viewport.right - margin) dx = viewport.right - margin - rect.right
+                  else if (rect.left < viewport.left + margin) dx = viewport.left + margin - rect.left
+                  if (dx) el.style.transform = `translateX(${dx}px)`
+                }}
+                data-emoji-picker
+                className="absolute bottom-full mb-1 left-0 z-40"
+              >
+                <EmojiPickerPanel
+                  locale={chatLocale()}
+                  onPick={(emoji) => {
+                    setFullPickerFor(null)
+                    onReactMessage(msg, emoji)
+                  }}
+                />
+              </span>
             )}
           </span>
         )}
