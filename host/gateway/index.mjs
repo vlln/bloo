@@ -1857,7 +1857,10 @@ export function createGateway(options = {}) {
               outboxSeq: outbox.seq,
               channels: gateway.listChannels(),
             })
-            if (url.searchParams.has('after')) {
+            // Pet streams never replay the backlog: a whisper bubble is a moment, not a
+            // document — it lives for seconds and then is gone. Replaying days-old bubbles
+            // at every startup made stale lines like a night greeting reappear as if fresh.
+            if (!isPetStream && url.searchParams.has('after')) {
               const after = Number(url.searchParams.get('after') ?? '0') || 0
               for (const item of outbox.readAfter(after).items) {
                 if (shouldSendOutbound(item)) {
@@ -1888,6 +1891,11 @@ export function createGateway(options = {}) {
                 writeEvent('approval_request', { id: ev.id, tool: ev.tool, summary: ev.summary, reason: ev.reason, createdAt: ev.createdAt })
               } else if (ev.type === 'approval_resolved') {
                 writeEvent('approval_resolved', { id: ev.id, decision: ev.decision })
+              } else if (ev.type === 'reaction') {
+                // Without this branch the reaction died at the SSE egress: state was
+                // stored and the event emitted to subscribers, but never written to
+                // any stream — the exact silent-swallow antipattern testing.md bans.
+                writeEvent('reaction', { target: ev.target, emoji: ev.emoji, action: ev.action })
               }
             })
             const keepalive = setInterval(() => {

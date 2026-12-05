@@ -1250,3 +1250,72 @@ test('reactions are togglable server state: add, re-fetch, toggle off', async ()
     await serving.close()
   }
 })
+
+test('reaction events reach the SSE stream and pet streams never replay the outbound backlog', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reaction-sse-'))
+  const gateway = createGateway({
+    workspace,
+    hyperAgent: { async submitInput() { return { ok: true } } },
+  })
+  await gateway.registerChannel(createWebClientAdapter())
+  const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+  try {
+    // 1. A web SSE client must receive reaction frames — the egress branch whose absence
+    //    made reactions invisible until restart (state stored, event dropped at the stream).
+    const readFrames = async (url, events, signal) => {
+      const response = await fetch(url, { signal })
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let pending = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) return
+        pending += decoder.decode(value, { stream: true })
+        let end
+        while ((end = pending.indexOf('\n\n')) !== -1) {
+          const lines = pending.slice(0, end).split('\n')
+          pending = pending.slice(end + 2)
+          const type = lines.find((line) => line.startsWith('event: '))?.slice(7)
+          const data = lines.find((line) => line.startsWith('data: '))?.slice(6)
+          if (type && data) events.push({ type, data: JSON.parse(data) })
+        }
+      }
+    }
+    const poll = async (check, message) => {
+      for (let i = 0; i < 200; i++) {
+        if (check()) return
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      assert.fail(message)
+    }
+    const webEvents = []
+    const webCtl = new AbortController()
+    const webTask = readFrames(`${serving.url}/gateway/stream?after=0`, webEvents, webCtl.signal)
+      .catch(() => {})
+    await poll(() => webEvents.some((e) => e.type === 'ready'), 'stream never opened')
+    await fetch(`${serving.url}/gateway/react`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ emoji: '❤️', target: 'msg-9', excerpt: 'x' }),
+    })
+    await poll(() => webEvents.some((e) => e.type === 'reaction'), 'reaction never reached the SSE stream')
+    const reactionFrame = webEvents.find((e) => e.type === 'reaction')
+    assert.equal(reactionFrame.data.target, 'msg-9')
+    assert.equal(reactionFrame.data.action, 'added')
+    webCtl.abort()
+    await webTask
+
+    // 2. A pet stream connecting fresh must NOT receive the outbound backlog: whispers
+    //    are moments, replaying them at startup resurfaced days-old bubbles as fresh speech.
+    const petEvents = []
+    const petCtl = new AbortController()
+    const petTask = readFrames(`${serving.url}/gateway/stream?after=0&channelId=desktop:pet`, petEvents, petCtl.signal)
+      .catch(() => {})
+    await poll(() => petEvents.some((e) => e.type === 'ready'), 'pet stream never opened')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    assert.equal(petEvents.filter((e) => e.type === 'outbound').length, 0, 'pet stream must not replay the outbound backlog')
+    petCtl.abort()
+    await petTask
+  } finally {
+    await serving.close()
+  }
+})
