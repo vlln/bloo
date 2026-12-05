@@ -94,13 +94,16 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
         <div className="space-y-3">
           {state.configured && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium">{t.connection(live ? t.online : state.connection === 'failed' ? t.connectFailed : t.connecting)}</span>
-                {!live && (
+              {!live && (
+                // When live, the card badge already says 在线 — repeating it inside the
+                // disclosure is double expression. The row only exists to carry failure
+                // state and its reconnect action.
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{t.connection(state.connection === 'failed' ? t.connectFailed : t.connecting)}</span>
                   <Button size="sm" variant="secondary" disabled={busy || state.connecting || scanActive}
                     onClick={() => void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'reconnect' })))}>{t.reconnect}</Button>
-                )}
-              </div>
+                </div>
+              )}
               {live && (
                 <div className="flex flex-wrap items-center gap-2 text-[var(--text-secondary)]">
                   <a href={state.botUrl} target="_blank" rel="noreferrer" className="underline text-[var(--text-primary)]">{t.openBot}</a>

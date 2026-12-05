@@ -22,6 +22,42 @@ import { cn } from '@/lib/utils'
 import { useOptimisticMap } from '@/lib/use-optimistic'
 import { settingsLocale, settingsMessages } from './settings-text'
 
+/** zh: "12月5日 02:54"; en: "Dec 5, 2:54 AM" — no seconds, locale-appropriate order. */
+function formatShortTime(iso: string, locale: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  if (locale === 'zh') {
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  }
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+/**
+ * Render an RRULE-ish string as human cadence. Handles the common daily/weekly shapes;
+ * anything unrecognized collapses to empty (better silence than machine noise in the UI).
+ */
+function humanizeRrule(raw: string | undefined, locale: string): string {
+  if (!raw) return ''
+  const zh = locale === 'zh'
+  const time = raw.match(/T(\d{2})(\d{2})\d{2}/)
+  const hhmm = time ? `${time[1]}:${time[2]}` : ''
+  if (/FREQ=DAILY/.test(raw)) return zh ? `每天 ${hhmm}`.trim() : `Daily ${hhmm}`.trim()
+  if (/FREQ=WEEKLY/.test(raw)) {
+    const days = raw.match(/BYDAY=([A-Z,]+)/)?.[1]?.split(',') ?? []
+    const zhDays: Record<string, string> = { MO: '一', TU: '二', WE: '三', TH: '四', FR: '五', SA: '六', SU: '日' }
+    const enDays: Record<string, string> = { MO: 'Mon', TU: 'Tue', WE: 'Wed', TH: 'Thu', FR: 'Fri', SA: 'Sat', SU: 'Sun' }
+    const table = zh ? zhDays : enDays
+    const rendered = days.map((d) => table[d] || d).join(zh ? '、' : ' ')
+    if (rendered) return zh ? `每周${rendered} ${hhmm}`.trim() : `Weekly ${rendered} ${hhmm}`.trim()
+    return zh ? `每周 ${hhmm}`.trim() : `Weekly ${hhmm}`.trim()
+  }
+  if (/FREQ=HOURLY/.test(raw)) return zh ? '每小时' : 'Hourly'
+  if (/FREQ=MINUTELY/.test(raw)) return zh ? '每分钟' : 'Every minute'
+  if (/FREQ=MONTHLY/.test(raw)) return zh ? `每月 ${hhmm}`.trim() : `Monthly ${hhmm}`.trim()
+  return ''
+}
+
+
 export type SettingsCategory = 'appearance' | 'channels' | 'capabilities'
 export type ColorMode = 'light' | 'dark' | 'system'
 
@@ -95,15 +131,17 @@ export function SettingsView({
     const enabled = activityToggles.values[act.id] ?? act.enabled
     const owner = act.owner.kind === 'goal' ? t.ownerGoal(act.owner.title || act.owner.id) : act.kind === 'worker' ? t.ownerWorker : ''
     const when = act.nextRunAt
-      ? t.nextRun(new Date(act.nextRunAt).toLocaleString())
-      : act.lastRunAt ? t.lastRun(new Date(act.lastRunAt).toLocaleString()) : t.pending
+      ? t.nextRun(formatShortTime(act.nextRunAt, locale))
+      : act.lastRunAt ? t.lastRun(formatShortTime(act.lastRunAt, locale)) : t.pending
     const Icon = act.kind === 'schedule' ? CalendarClock : act.kind === 'worker' ? Cpu : Activity
     return (
       <SettingsRow
         key={act.id}
         icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
         title={act.title}
-        subtitle={[act.description, owner, when].filter(Boolean).join(' · ')}
+        // Subtitles carry dynamic state only (cadence is state for a schedule; mechanism
+        // explanations are noise per ui-design-system §133 — "现在怎样", never "这是什么").
+        subtitle={[act.kind === 'schedule' ? humanizeRrule(act.description, locale) : '', owner, when].filter(Boolean).join(' · ')}
         control={
           <span className="inline-flex items-center gap-2">
             {act.status === 'running' ? (
@@ -278,14 +316,12 @@ export function SettingsView({
                   <SettingsDisclosureRow
                     icon={<span className={tile}><Monitor aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.pet}
-                    subtitle={t.petSubtitle}
                     trailing={<Badge tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</Badge>}
                   >
                     <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
                       {isTauri && (
                         <SettingsRow
                           title={t.petWindow}
-                          subtitle={t.petWindowSubtitle}
                           control={
                             <Button size="sm" variant="secondary" onClick={() => void togglePetWindow()}>
                               {t.toggleShow}
@@ -304,7 +340,6 @@ export function SettingsView({
                       )}
                       <SettingsRow
                         title={t.gaze}
-                        subtitle={t.gazeSubtitle}
                         control={
                           <Switch
                             checked={gazeEnabled}
@@ -354,8 +389,8 @@ export function SettingsView({
                   ) : (
                     <SettingsRow
                       icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                      title={t.localWorkers}
-                      subtitle={t.localWorkersSubtitle}
+                      // Zero-state noun (spec §133), not a repeat of the group title.
+                      title={t.noWorkers}
                       control={!connected ? <Badge tone="warning">{t.offline}</Badge> : undefined}
                     />
                   )}
@@ -369,7 +404,6 @@ export function SettingsView({
                       <SettingsDisclosureRow
                         icon={<span className={tile}><CalendarClock aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                         title={t.schedulesTitle(scheduleActivities.length)}
-                        subtitle={t.schedulesSubtitle}
                       >
                         {scheduleActivities.map(renderActivity)}
                       </SettingsDisclosureRow>
@@ -382,7 +416,6 @@ export function SettingsView({
                     <SettingsDisclosureRow
                       icon={<span className={tile}><Sparkles aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                       title={t.skillsTitle(skills.length)}
-                      subtitle={t.skillsSubtitle}
                       defaultOpen={false}
                     >
                       <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
