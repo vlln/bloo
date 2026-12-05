@@ -539,16 +539,27 @@ export function DeepSeekAuthModal({
                   <button
                     type="button"
                     disabled={apiFetchedModels.length === 0}
-                    onClick={() => setApiListOpen((v) => !v)}
+                    onClick={() => {
+                      setApiListOpen((v) => !v)
+                      setApiAdvancedOpen(false)
+                    }}
                     aria-expanded={apiListOpen}
                     title={t.authModelList}
-                    className="shrink-0 inline-flex items-center justify-center w-9 rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className={cn(
+                      'shrink-0 inline-flex items-center justify-center w-9 rounded-[9px] border cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed',
+                      apiListOpen
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                    )}
                   >
                     <List className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => setApiAdvancedOpen((v) => !v)}
+                    onClick={() => {
+                      setApiAdvancedOpen((v) => !v)
+                      setApiListOpen(false)
+                    }}
                     aria-expanded={apiAdvancedOpen}
                     title={t.authModelAdvanced}
                     className={cn(
