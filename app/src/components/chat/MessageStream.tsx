@@ -439,11 +439,25 @@ export function MessageStream({
   // "back where I was" means the same MESSAGE at the same offset inside the
   // viewport. A raw scrollTop drifts as older pages prepend and new messages
   // append; the anchor survives both.
-  const savedAnchorRef = React.useRef<{ id: string; offset: number; atBottom: boolean } | null>(null)
+  type ScrollAnchor = { id: string; offset: number; atBottom: boolean }
+  const SCROLL_KEY = 'whale.chat.scroll-anchor.v1'
+  const readStoredAnchor = (): ScrollAnchor | null => {
+    try {
+      const raw = window.localStorage.getItem(SCROLL_KEY)
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      if (typeof parsed?.atBottom !== 'boolean') return null
+      return parsed
+    } catch {
+      return null
+    }
+  }
+  const savedAnchorRef = React.useRef<ScrollAnchor | null>(readStoredAnchor())
   const captureAnchor = (el: HTMLDivElement) => {
     const atBottomNow = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
     if (atBottomNow) {
       savedAnchorRef.current = { id: '', offset: 0, atBottom: true }
+      try { window.localStorage.setItem(SCROLL_KEY, JSON.stringify(savedAnchorRef.current)) } catch { /* storage full or blocked: position memory degrades to session-only */ }
       return
     }
     const scrollerRect = el.getBoundingClientRect()
@@ -456,6 +470,7 @@ export function MessageStream({
           offset: rect.top - scrollerRect.top,
           atBottom: false,
         }
+        try { window.localStorage.setItem(SCROLL_KEY, JSON.stringify(savedAnchorRef.current)) } catch { /* see above */ }
         return
       }
     }
@@ -492,6 +507,36 @@ export function MessageStream({
         })
     }
   }
+
+  // Cold-start restoration (owner ruling 2026-12-05): a restart must land where the
+  // reading left off — same semantics as a page switch, driven once hydration has
+  // delivered the messages the anchor points into.
+  const coldRestoredRef = React.useRef(false)
+  React.useEffect(() => {
+    if (coldRestoredRef.current || messages.length === 0) return
+    coldRestoredRef.current = true
+    const anchor = savedAnchorRef.current
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const node = scrollRef.current
+        if (!node) return
+        if (!anchor || anchor.atBottom) {
+          node.scrollTop = node.scrollHeight
+          return
+        }
+        const target = anchor.id ? document.getElementById(`msg-${anchor.id}`) : null
+        if (!target) {
+          node.scrollTop = node.scrollHeight
+          return
+        }
+        const rect = target.getBoundingClientRect()
+        const scrollerRect = node.getBoundingClientRect()
+        node.scrollTop += (rect.top - scrollerRect.top) - anchor.offset
+      })
+    })
+    // Only the first non-empty message set is hydration; later updates are live flow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length])
 
   React.useEffect(() => {
     if (!surfaceVisible) return
