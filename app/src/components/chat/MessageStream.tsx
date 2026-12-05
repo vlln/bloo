@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronDown, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
@@ -1251,7 +1251,10 @@ function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaName?: s
           {t.channel} · {words.transcriptLines(t.lines.length)}
         </span>
         <span className="h-px flex-1 bg-[var(--border-hairline)]" />
-        <span className="text-[10px] text-[var(--text-muted)]/60">{open ? '▴' : '▾'}</span>
+        <ChevronDown
+          className={`h-3 w-3 text-[var(--text-muted)]/60 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
       </button>
       {open && (
         <div className="mx-4 mt-1.5 border-l-2 border-[var(--border-hairline)] pl-3 space-y-2">
@@ -1261,7 +1264,7 @@ function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaName?: s
                 {line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
                 <span className="ml-1.5 opacity-60">{transcriptTime(line.at)}</span>
               </div>
-              <div className="text-[var(--text-secondary)] whitespace-pre-wrap">{line.text}</div>
+              <MarkdownText text={line.text} className="text-[12px] leading-relaxed text-[var(--text-secondary)]" />
             </div>
           ))}
         </div>

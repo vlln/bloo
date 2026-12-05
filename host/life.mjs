@@ -2089,7 +2089,19 @@ export function startLife(ctx, config) {
         // episode ends only when desktop speech resumes. Time gaps do not fragment a
         // parallel conversation; the mainline is the only spine. Folding is purely
         // mechanical — no summarization, nothing added or lost.
-        const sorted = [...transcript].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+        // Cross-session ordering: bare seq restarts inside every session, so sorting by
+        // seq alone scrambles time (an old session's seq 300 lands before the new one's
+        // seq 50). The chain position is the major key, seq the minor.
+        const sessionOrder = new Map(sessionIds.map((sid, idx) => [sid, idx]))
+        const orderKey = (line) => {
+          const si = sessionOrder.get(line.ref?.sessionId) ?? 0
+          return [si, Number.isSafeInteger(line.seq) ? line.seq : 0]
+        }
+        const sorted = [...transcript].sort((a, b) => {
+          const [ai, aq] = orderKey(a)
+          const [bi, bq] = orderKey(b)
+          return ai - bi || aq - bq
+        })
         // Desktop mainline timestamps: an episode breaks when mainline speech falls
         // between two of its lines — that is the moment the owner returned here.
         const mainlineMs = messages.map((m) => Date.parse(m.at) || 0).sort((a, b) => a - b)
