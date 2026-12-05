@@ -427,7 +427,10 @@ export function MessageStream({
   }, [firstUnreadId, atBottom, onUnreadSeen])
 
   const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => {
-    const visible = hoveredMsgId === msg.id
+    // An open picker pins its host row visible: the browse panel must stay on screen
+    // while the user moves the pointer inside it (spec §10), which means leaving the
+    // message body — hover-gated row opacity would make the open panel vanish.
+    const visible = hoveredMsgId === msg.id || reactionPickerFor === msg.id || fullPickerFor === msg.id
     return (
       <div
         className={cn(
@@ -441,7 +444,7 @@ export function MessageStream({
             type="button"
             onClick={() => void copyMessageText(msg.id, copyText)}
             aria-label={words.copy}
-            className="inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-control)] cursor-pointer transition-all active:scale-95"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
           >
             {copiedMsgId === msg.id ? (
               <Check className="h-3 w-3 text-[var(--status-success)]" />
@@ -456,7 +459,7 @@ export function MessageStream({
             onClick={() => onQuoteMessage(msg)}
             aria-label={words.quote}
             title={words.quote}
-            className="inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-control)] cursor-pointer transition-all active:scale-95"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
           >
             <Quote className="h-3 w-3" />
           </button>
@@ -475,7 +478,7 @@ export function MessageStream({
               onClick={() => setReactionPickerFor(reactionPickerFor === msg.id ? null : msg.id)}
               aria-label={words.react}
               title={words.react}
-              className="inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-control)] cursor-pointer transition-all active:scale-95"
+              className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
             >
               <SmilePlus className="h-3 w-3" />
             </button>
@@ -584,7 +587,7 @@ export function MessageStream({
           // bottom-RIGHT) — half outside the bubble's bottom corner, clear of the rail
           // by vertical separation: rail hugs the top, chips hang off the bottom.
           'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-1',
-          side === 'left' ? '-left-3' : '-right-3',
+          side === 'left' ? '-left-1' : '-right-1',
         )}
       >
         {mine.map((r) => (

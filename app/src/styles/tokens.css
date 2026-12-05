@@ -42,6 +42,9 @@
   --shadow-control:
     0 1px 2px rgba(15, 18, 24, 0.05),
     0 3px 8px -3px rgba(15, 18, 24, 0.08);
+  /* Ghost-button hover lift — weaker than control shadow, a "can be picked up" hint
+     that must not read as a true floating layer (spec: ghost-button rule). */
+  --shadow-ghost-lift: 0 1px 3px rgb(0 0 0 / 0.10);
   --shadow-btn-primary: 0 1px 2px rgba(15, 18, 24, 0.06);
 
   /* Desaturated Slate-Cerulean accent (restrained, zero loud AI blue) */
@@ -118,6 +121,7 @@
   --shadow-control:
     0 1px 2px rgba(0, 0, 0, 0.28),
     0 3px 8px -3px rgba(0, 0, 0, 0.32);
+  --shadow-ghost-lift: 0 1px 3px rgb(0 0 0 / 0.35);
   --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.28);
 
   --bg-ticket: #20232a;

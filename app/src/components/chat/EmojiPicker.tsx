@@ -92,10 +92,10 @@ export function EmojiPickerPanel({
             aria-label={copy.groups[t.group] ?? ''}
             onClick={() => {
               const el = scrollRef.current?.querySelector(`[data-emoji-group="${t.group}"]`)
-              el?.scrollIntoView({ block: 'start' })
+              el?.scrollIntoView({ block: 'start', behavior: 'smooth' })
             }}
             className={cn(
-              'flex h-6 w-6 items-center justify-center rounded-[6px] text-[14px] leading-none cursor-pointer transition-colors hover:bg-[var(--bg-pill)]',
+              'flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none',
               activeGroup === t.group && 'bg-[var(--bg-pill)]',
             )}
           >
