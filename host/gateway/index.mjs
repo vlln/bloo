@@ -98,9 +98,15 @@ export function createGateway(options = {}) {
 
   const bodySurfaces = new Map()
   // Owner emoji reactions keyed `${target}|${emoji}` — UI state hydrated by clients
-  // via /gateway/reactions and kept live by SSE 'reaction' events. Persisted as a
-  // JSONL journal: the reaction is visible state ON the message (it survives restarts
-  // in every real IM), while the signal forwarded to the agent remains momentary.
+  // via /gateway/reactions and kept live by SSE 'reaction' events.
+  //
+  // ARCHITECTURAL STATUS (owner ruling 2026-12-05): the DSH session log is the single
+  // source of truth — every reaction enters it as an event the moment it happens.
+  // This map and its JSONL journal are a PROJECTION CACHE of that truth for display,
+  // never a second truth: deleting the journal loses nothing recoverable, and if it
+  // ever disagrees with the log, the log wins. Reactions are emotionally momentary
+  // signals — even total projection loss is acceptable by owner's explicit ruling,
+  // so no derivation-from-log rebuild (the fully correct end state) is scheduled.
   const reactions = new Map()
   const reactionsPath = options.workspace ? join(options.workspace, 'reactions.jsonl') : ''
   if (reactionsPath && existsSync(reactionsPath)) {
