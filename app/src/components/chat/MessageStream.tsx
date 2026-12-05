@@ -196,6 +196,8 @@ function QuoteFootnote({
 interface MessageStreamProps {
   /** Scroll to and briefly highlight a message (whale://chat anchors); `nonce` re-triggers the same id. */
   jumpRequest?: { id: string; nonce: number } | null
+  /** Application-level visibility of the chat surface; drives scroll restoration. */
+  surfaceVisible?: boolean
   messages: ChatMessage[]
   connected: boolean
   busy?: boolean
@@ -248,6 +250,7 @@ export function MessageStream({
   personaName,
   highlightedCardId,
   jumpRequest = null,
+  surfaceVisible = true,
   sentTick = 0,
   firstUnreadId = null,
   onAtBottomChange,
@@ -491,41 +494,33 @@ export function MessageStream({
   }
 
   React.useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    let wasVisible = el.clientHeight > 0
-    const observer = new ResizeObserver(() => {
-      const visible = el.clientHeight > 0
-      if (!wasVisible && visible) {
-        // Re-shown after a page switch: restore the CONTENT anchor, not a pixel
-        // position. Double rAF so pagination and media layout settle before we
-        // measure — a single frame can fire before the final height exists, which
-        // was the remaining source of the wrong landing spot.
-        const anchor = savedAnchorRef.current
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            const node = scrollRef.current
-            if (!node) return
-            if (!anchor || anchor.atBottom) {
-              node.scrollTop = node.scrollHeight
-              return
-            }
-            const target = anchor.id ? document.getElementById(`msg-${anchor.id}`) : null
-            if (!target) {
-              node.scrollTop = node.scrollHeight
-              return
-            }
-            const rect = target.getBoundingClientRect()
-            const scrollerRect = node.getBoundingClientRect()
-            node.scrollTop += (rect.top - scrollerRect.top) - anchor.offset
-          })
-        })
-      }
-      wasVisible = visible
+    if (!surfaceVisible) return
+    // Application-driven restoration (owner acceptance round 3): the view switch is
+    // an application event, so it drives restoration directly — the previous
+    // ResizeObserver watched the scroller's own box, whose size never changes
+    // across a display:none toggle on an ANCESTOR, so restoration fired on luck
+    // or not at all. Double rAF: first frame the hidden class is already gone,
+    // second frame layout is final.
+    const anchor = savedAnchorRef.current
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const node = scrollRef.current
+        if (!node) return
+        if (!anchor || anchor.atBottom) {
+          node.scrollTop = node.scrollHeight
+          return
+        }
+        const target = anchor.id ? document.getElementById(`msg-${anchor.id}`) : null
+        if (!target) {
+          node.scrollTop = node.scrollHeight
+          return
+        }
+        const rect = target.getBoundingClientRect()
+        const scrollerRect = node.getBoundingClientRect()
+        node.scrollTop += (rect.top - scrollerRect.top) - anchor.offset
+      })
     })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
+  }, [surfaceVisible])
 
   // The divider does not fade on a timer: report once the user has actually
   // viewed the unread region (scrolled to bottom with the divider rendered);

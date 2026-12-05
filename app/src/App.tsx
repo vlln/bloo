@@ -1095,6 +1095,7 @@ export function App() {
               turnError={liveTurnErrorRef.current.seen ? (presence.turnError ?? null) : (presence.turnError ?? hydratedTurnError)}
               personaName={personaName}
               highlightedCardId={highlightedCardId}
+              surfaceVisible={primaryView === 'chat'}
               jumpRequest={chatJump}
               sentTick={sentTick}
               firstUnreadId={firstUnreadId}
