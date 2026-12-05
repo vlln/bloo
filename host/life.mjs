@@ -2084,17 +2084,21 @@ export function startLife(ctx, config) {
         const nextCursor = !exhausted && oldest && typeof oldest.sessionId === 'string' && Number.isSafeInteger(oldest.seq)
           ? Buffer.from(JSON.stringify({ s: oldest.sessionId, q: oldest.seq }), 'utf8').toString('base64url')
           : null
-        // Fold contiguous same-channel transcript lines into segments. A segment ends
-        // when the channel changes, when desktop speech interrupts (its 'at' ordering
-        // falls outside), or when the gap exceeds twenty minutes. Folding is purely
-        // mechanical — no model summarization, no information added or lost.
+        // Episode merging (2026-12-05 owner ruling): everything on one channel between
+        // two desktop-mainline events is ONE episode, however long the pauses — the
+        // episode ends only when desktop speech resumes. Time gaps do not fragment a
+        // parallel conversation; the mainline is the only spine. Folding is purely
+        // mechanical — no summarization, nothing added or lost.
         const sorted = [...transcript].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+        // Desktop mainline timestamps: an episode breaks when mainline speech falls
+        // between two of its lines — that is the moment the owner returned here.
+        const mainlineMs = messages.map((m) => Date.parse(m.at) || 0).sort((a, b) => a - b)
+        const interrupted = (fromMs, toMs) => mainlineMs.some((t) => t > fromMs && t < toMs)
         const segments = []
-        const GAP_MS = 20 * 60 * 1000
         for (const line of sorted) {
           const last = segments[segments.length - 1]
           const ms = Date.parse(line.at) || 0
-          if (last && last.channel === line.channel && ms - last.endMs <= GAP_MS) {
+          if (last && last.channel === line.channel && !interrupted(last.endMs, ms)) {
             last.lines.push({ who: line.who, text: line.text, at: line.at })
             last.endMs = ms
             last.endAt = line.at

@@ -1222,37 +1222,46 @@ function LocalPanelCard({ panel }: { panel: LocalPanel }) {
 
 /**
  * Passive transcript of a parallel channel conversation (owner ruling 2026-12-05):
- * the words are real but they were not spoken here. Collapsed by default into one
- * quiet timeline marker; expanding shows the exchange mechanically, her lines and
- * his, with no summarization and no pretending of presence. Third visual state —
- * neither bubble (not spoken here) nor ticket (her words, not the system's).
+ * the words are real but they were not spoken here. One collapsed episode marker in
+ * the timeline; expanded it becomes an embedded document — left rail, quiet inset,
+ * no card chrome — visually a marginalia appendix to the stream, not a bubble (not
+ * spoken here) and not a ticket (her words, not the system's).
  */
+function transcriptTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaName?: string }) {
   const [open, setOpen] = React.useState(false)
   const words = chatMessages[chatLocale()]
   const t = msg.transcript!
   const icon = t.channel === 'feishu' ? '✈' : t.channel === 'pet' ? '🫧' : '·'
-  const channelLabel = t.channel
   return (
-    <div className="py-0.5 select-none animate-fade-up">
+    <div className="py-1 animate-fade-up">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="mx-auto flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-secondary)] cursor-pointer transition-colors"
+        aria-expanded={open}
+        className="group flex w-full items-center gap-2 px-4 text-left cursor-pointer"
       >
-        <span aria-hidden="true">{icon}</span>
-        <span>{channelLabel}</span>
-        <span className="opacity-60">{words.transcriptLines(t.lines.length)}</span>
-        <span className="opacity-40">{open ? '▴' : '▾'}</span>
+        <span aria-hidden="true" className="text-[11px] text-[var(--text-muted)]">{icon}</span>
+        <span className="text-[11px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
+          {t.channel} · {words.transcriptLines(t.lines.length)}
+        </span>
+        <span className="h-px flex-1 bg-[var(--border-hairline)]" />
+        <span className="text-[10px] text-[var(--text-muted)]/60">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
-        <div className="mx-auto mt-1 max-w-[420px] rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/60 px-3 py-2 space-y-1.5">
+        <div className="mx-4 mt-1.5 border-l-2 border-[var(--border-hairline)] pl-3 space-y-2">
           {t.lines.map((line, i) => (
-            <div key={i} className="text-[12px] leading-snug">
-              <span className="text-[var(--text-muted)] text-[10px] mr-1.5">
+            <div key={i} className="text-[12px] leading-relaxed">
+              <div className="text-[10px] text-[var(--text-muted)] mb-0.5">
                 {line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
-              </span>
-              <span className="text-[var(--text-secondary)] whitespace-pre-wrap">{line.text}</span>
+                <span className="ml-1.5 opacity-60">{transcriptTime(line.at)}</span>
+              </div>
+              <div className="text-[var(--text-secondary)] whitespace-pre-wrap">{line.text}</div>
             </div>
           ))}
         </div>
