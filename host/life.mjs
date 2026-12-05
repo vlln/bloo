@@ -610,10 +610,6 @@ export function startLife(ctx, config) {
     if (sid && typeof event?.type === 'string') {
       const t = event.type
       const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
-      if (t === 'turn/start') {
-        activityAfterError += 1
-        if (isHead && activityAfterError > 0) liveTurnError = null
-      }
       if (t === 'turn/end' && isHead && event?.data?.reason?.kind === 'error') {
         liveTurnError = {
           at: new Date(Number(event?.time) || Date.now()).toISOString(),
@@ -621,8 +617,13 @@ export function startLife(ctx, config) {
           message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
           code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
         }
-        activityAfterError = 0
+      } else if (t === 'turn/end' && isHead) {
+        // Retire on the first NON-error close, not on the next turn/start (owner
+        // acceptance 2026-12-05): "the last reply failed" stops being true the
+        // moment any later turn closes clean.
+        liveTurnError = null
       }
+      if (t === 'turn/end' && isHead) liveTurnEndSeen = true
       if (t === 'turn/start' || t === 'turn/end') {
         debugBus.push({
           source: 'host',
@@ -1386,7 +1387,35 @@ export function startLife(ctx, config) {
   // status that retires with fresh activity, never a permanent transcript line.
   // Noise discipline: one error at a time, cleared by any new turn.
   let liveTurnError = null
-  let activityAfterError = 0
+  let liveTurnEndSeen = false
+  // Cold-start seeding (owner acceptance 2026-12-05 regression): the in-memory tracker
+  // alone amnestied every error at relaunch — a restart is not a reply. Hydrate the
+  // same fact the history walk would report, and retire it by the same rule (first
+  // non-erroring close).
+  void (async () => {
+    try {
+      const events = (await readSession(room).catch(() => undefined))?.events ?? []
+      let seed = null
+      let retired = false
+      for (const event of events) {
+        if (event?.type !== 'turn/end') continue
+        if (event?.data?.reason?.kind === 'error') {
+          seed = {
+            at: new Date(Number(event?.time) || Date.now()).toISOString(),
+            turn: Number(event?.data?.turn) || 0,
+            message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
+            code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
+          }
+          retired = false
+        } else if (seed) {
+          retired = true
+        }
+      }
+      if (seed && !retired && !liveTurnError && !liveTurnEndSeen) liveTurnError = seed
+    } catch {
+      // seeding is best-effort; the live tracker still covers everything from here on
+    }
+  })()
   ctx.on('agent/status', (payload = {}) => {
     const header = payload.agent?.session?.header
     if (process.env.WHALE_DEBUG) {
