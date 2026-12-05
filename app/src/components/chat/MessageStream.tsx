@@ -480,7 +480,9 @@ export function MessageStream({
                     const rect = el.getBoundingClientRect()
                     const viewport = el.closest('.scroll-hover')?.getBoundingClientRect()
                     if (!viewport) return
-                    const margin = 8
+                    // Panel shadow bleeds ~10px past the rect — clamp with room for it,
+                    // otherwise the picker body fits but its shadow gets visibly sheared.
+                    const margin = 16
                     if (rect.right > viewport.right - margin) {
                       el.style.transform = `translateX(${viewport.right - margin - rect.right}px)`
                     } else if (rect.left < viewport.left + margin) {
@@ -524,11 +526,12 @@ export function MessageStream({
     return (
       <span
         className={cn(
-          // Chips hang off the bubble's bottom edge at the corner facing the conversation,
-          // extending INWARD along the edge — they belong to the message but float free of
-          // the action rail, which occupies the outer vertical strip.
+          // Chips belong to the outer strip at the conversation-facing corner (owner's
+          // ruling: right-identity messages carry them at bottom-LEFT, left-identity at
+          // bottom-RIGHT) — half outside the bubble's bottom corner, clear of the rail
+          // by vertical separation: rail hugs the top, chips hang off the bottom.
           'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-1',
-          side === 'left' ? 'left-2' : 'right-2',
+          side === 'left' ? '-left-3' : '-right-3',
         )}
       >
         {mine.map((r) => (
