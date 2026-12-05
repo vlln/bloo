@@ -145,6 +145,8 @@ export function App() {
       .catch(() => {})
   }, [connected])
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
+  const historyCursorRef = React.useRef<string | null>(null)
+  const [historyHasMore, setHistoryHasMore] = React.useState(false)
   const [sending, setSending] = React.useState(false)
   const [awaitingReply, setAwaitingReply] = React.useState(false)
   const [sentTick, setSentTick] = React.useState(0)
@@ -260,6 +262,8 @@ export function App() {
       try {
         const history = await fetchGatewayHistory()
         if (cancelled) return false
+        historyCursorRef.current = history.nextCursor ?? null
+        setHistoryHasMore(Boolean(history.hasMore))
         if (typeof history.outboxSeq === 'number') {
           lastSeqRef.current = Math.max(lastSeqRef.current, history.outboxSeq)
         }
@@ -627,6 +631,36 @@ export function App() {
     }
     return out
   }, [artifacts, messages])
+
+  // One older page per call, prepended. The cursor is opaque — the host walks
+  // the session chain; the client only remembers where the oldest page ended.
+  const handleLoadOlder = React.useCallback(async (): Promise<boolean> => {
+    const cursor = historyCursorRef.current
+    if (!cursor) return false
+    try {
+      const page = await fetchGatewayHistory(cursor)
+      historyCursorRef.current = page.nextCursor ?? null
+      setHistoryHasMore(Boolean(page.hasMore))
+      const older: ChatMessage[] = []
+      for (const item of page.items || []) {
+        if ((item as { kind?: string }).kind === 'system') {
+          older.push({ id: item.id, role: 'system', text: item.text, at: item.at, ref: item.ref })
+        } else if (item.kind === 'inbound') {
+          older.push({ id: item.id, role: 'user', text: item.text, at: item.at, replyTo: item.replyTo, ref: item.ref })
+        } else {
+          older.push(outboundToChatMessage(item))
+        }
+      }
+      if (!older.length) return false
+      setMessages((prev) => {
+        const existing = new Set(prev.map((m) => m.id))
+        return [...older.filter((m) => !existing.has(m.id)), ...prev]
+      })
+      return true
+    } catch {
+      return false
+    }
+  }, [])
 
   const handleJumpToPending = () => {
     setPrimaryView('chat')
@@ -1045,7 +1079,9 @@ export function App() {
               onOpenFile={handleOpenPath}
               onRichCardOpen={handleRichCardOpen}
               onRichCardSubmit={handleRichCardSubmit}
-              onQuoteMessage={(msg) => {
+              onLoadOlder={handleLoadOlder}
+            hasOlder={historyHasMore}
+            onQuoteMessage={(msg) => {
                 setQuoteTarget(msg)
                 inputRef.current?.focus()
               }}

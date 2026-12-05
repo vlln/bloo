@@ -1809,8 +1809,12 @@ export function startLife(ctx, config) {
       }
       if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
         // Single source of truth: project pure user/assistant messages from the HEAD session chain.
+        // Pagination (2026-12-05 owner ruling): the chain is walked in full — the cursor
+        // (an opaque base64 of {s: sessionId, q: beforeSeq}) marks the oldest already-seen
+        // message, and because chain sessions partition time, seq comparisons extend
+        // naturally into older sessions without the client knowing the topology.
         const chainIds = injectedHead?.snapshot
-          ? [...new Set((injectedHead.snapshot().chain || []).slice(0, 5).map((e) => e.sessionId).filter(Boolean))].reverse()
+          ? [...new Set((injectedHead.snapshot().chain || []).map((e) => e.sessionId).filter(Boolean))].reverse()
           : []
         const sessionIds = chainIds.length ? chainIds : [injectedHead?.currentSessionId || room].filter(Boolean)
         const events = []
@@ -2009,11 +2013,39 @@ export function startLife(ctx, config) {
           })
         }
         const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50)))
+        let pool = messages
+        const cursorRaw = String(url.searchParams.get('cursor') || '')
+        if (cursorRaw) {
+          try {
+            const cur = JSON.parse(Buffer.from(cursorRaw, 'base64url').toString('utf8'))
+            const cs = String(cur?.s ?? '')
+            const cq = Number(cur?.q)
+            if (cs && Number.isSafeInteger(cq)) {
+              pool = messages.filter((m) => {
+                const r = m?.ref
+                if (!r || typeof r.sessionId !== 'string' || !Number.isSafeInteger(r.seq)) return false
+                // Before the cursor means: an older session, or the same session below the mark.
+                // Session order in `sessionIds` is chronological (oldest first).
+                if (r.sessionId === cs) return r.seq < cq
+                return sessionIds.indexOf(r.sessionId) < sessionIds.indexOf(cs)
+              })
+            }
+          } catch {
+            // A mangled cursor means the caller invented it; treat as absent rather than error.
+          }
+        }
+        const page = pool.slice(-limit)
+        const oldest = page[0]?.ref
+        const exhausted = pool.length <= page.length
+        const nextCursor = !exhausted && oldest && typeof oldest.sessionId === 'string' && Number.isSafeInteger(oldest.seq)
+          ? Buffer.from(JSON.stringify({ s: oldest.sessionId, q: oldest.seq }), 'utf8').toString('base64url')
+          : null
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({
-          messages: messages.slice(-limit),
+          messages: page,
           running: roomRunning.value,
-          hasMore: messages.length > 20,
+          hasMore: Boolean(nextCursor),
+          nextCursor,
           pendingQuestion,
         }))
         return

@@ -647,15 +647,17 @@ export async function checkGatewayHealth(): Promise<{
   return res.json()
 }
 
-export async function fetchGatewayHistory(): Promise<{
+export async function fetchGatewayHistory(cursor?: string | null): Promise<{
   ok: boolean
   items: Array<
     | InboundRecord
     | ({ kind: 'outbound' } & OutboundRecord)
   >
   outboxSeq: number
+  hasMore?: boolean
+  nextCursor?: string | null
 }> {
-  const res = await fetch(apiUrl('/gateway/history'))
+  const res = await fetch(apiUrl(`/gateway/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`))
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }

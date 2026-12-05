@@ -221,6 +221,9 @@ interface MessageStreamProps {
   onReactMessage?: (msg: ChatMessage, emoji: string) => void
   /** `${target}|${emoji}` keyed reactions hydrated from the gateway — the visible state of the owner's emoji signals. */
   reactions?: Record<string, { target: string; emoji: string; actor?: string }>
+  /** Load one older page (cursor-based); resolves false when history is exhausted. */
+  onLoadOlder?: () => Promise<boolean> | boolean
+  hasOlder?: boolean
 }
 
 export function MessageStream({
@@ -248,6 +251,8 @@ export function MessageStream({
   onRichCardSubmit,
   onQuoteMessage,
   onReactMessage,
+  onLoadOlder,
+  hasOlder = false,
 }: MessageStreamProps) {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const [atBottom, setAtBottom] = React.useState(true)
@@ -408,6 +413,7 @@ export function MessageStream({
     return () => window.removeEventListener('keydown', onKey)
   }, [lightboxSrc, previewFile])
 
+  const loadingOlderRef = React.useRef(false)
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
@@ -417,6 +423,26 @@ export function MessageStream({
     onAtBottomChange?.(nearBottom)
     if (nearBottom) {
       setHasNewBelow(false)
+    }
+    // Older-page prefetch near the top: anchor the scroll position to the first visible
+    // message so prepending a page does not teleport the reader — the content under the
+    // eyes stays exactly where it was.
+    if (el.scrollTop < 120 && hasOlder && onLoadOlder && !loadingOlderRef.current) {
+      loadingOlderRef.current = true
+      const prevHeight = el.scrollHeight
+      const prevTop = el.scrollTop
+      Promise.resolve(onLoadOlder())
+        .then((got) => {
+          if (!got) return
+          requestAnimationFrame(() => {
+            const node = scrollRef.current
+            if (!node) return
+            node.scrollTop = prevTop + (node.scrollHeight - prevHeight)
+          })
+        })
+        .finally(() => {
+          loadingOlderRef.current = false
+        })
     }
   }
 

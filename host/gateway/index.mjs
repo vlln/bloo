@@ -1993,7 +1993,8 @@ export function createGateway(options = {}) {
             if (typeof workBridge?.fetchWhale === 'function') {
               try {
                 const limit = url.searchParams.get('limit') || '50'
-                const upstream = await workBridge.fetchWhale(`/whale/talk/recent?limit=${encodeURIComponent(limit)}`)
+                const cursor = url.searchParams.get('cursor') || ''
+                const upstream = await workBridge.fetchWhale(`/whale/talk/recent?limit=${encodeURIComponent(limit)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
                 if (upstream.ok) {
                   const data = await upstream.json()
                   const anchor = (m) => (m?.ref && typeof m.ref.sessionId === 'string' && Number.isSafeInteger(m.ref.seq)
@@ -2029,7 +2030,7 @@ export function createGateway(options = {}) {
                             ...(m.card ? { card: m.card } : {}),
                           }
                   ), ...anchor(m) }))
-                  sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head' })
+                  sendJson(res, 200, { ok: true, items: projected, outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null })
                   return
                 }
               } catch {
