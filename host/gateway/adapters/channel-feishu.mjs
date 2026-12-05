@@ -10,6 +10,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInboundEnvelope, extractPlainText } from '../../protocol/envelope.mjs'
+import { wrapSystemReminder } from '../../protocol/context-injection.mjs'
 import { stripWhaleLinks } from '../../protocol/whale-uri.mjs'
 import { feishuCardFromRecord } from './feishu-card.mjs'
 
@@ -127,7 +128,11 @@ export function createFeishuChannelAdapter({
     const emoji = event.reaction_type?.emoji_type
     if (!messageId || !emoji || !onInbound) return
     const added = (raw?.header?.event_type ?? raw?.event_type) !== 'im.message.reaction.deleted_v1'
-    const summary = `<system-reminder kind="channel:event" channel="im:feishu" event="reaction" emoji="${emoji}" action="${added ? 'added' : 'removed'}" messageId="${messageId}">\nThe owner ${added ? 'added' : 'removed'} the reaction ${emoji} on Feishu message ${messageId}.\n</system-reminder>`
+    const summary = wrapSystemReminder({
+      kind: 'channel:event',
+      attrs: { channel: 'im:feishu', event: 'reaction', emoji, action: added ? 'added' : 'removed', messageId },
+      body: 'Observed emotional signal. Not a message; do not answer it directly.',
+    })
     try {
       await onInbound({
         channelId: FEISHU_CHANNEL_ID,

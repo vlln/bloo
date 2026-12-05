@@ -18,6 +18,7 @@ import {
   normalizeChannelCapabilities,
 } from '../protocol/envelope.mjs'
 import { findQuotedMessage } from '../protocol/quote-reply.mjs'
+import { wrapSystemReminder } from '../protocol/context-injection.mjs'
 import { createCardStore, degradeCardToText, normalizeCardRecord } from '../protocol/cards.mjs'
 import { resolveSticker } from './stickers.mjs'
 import { GatewayOutbox } from './outbox.mjs'
@@ -213,8 +214,68 @@ export function createGateway(options = {}) {
     }
   }
 
+  // `![x](sticker:<ref>)` inside text lifts to a first-class sticker image block at this
+  // single choke point — markdown IS the sticker language (2026-12-05 design ruling:
+  // no dedicated desktop sticker tool; she writes content, the mirror understands
+  // the dialect). Unknown refs survive as literal text in main replies: honesty over
+  // silent drops, and the outbox is an owner-visible surface.
+  function liftStickerMarkdown(outbound) {
+    const textBlocks = (outbound.blocks ?? []).filter((b) => b.type === 'text' && typeof b.text === 'string')
+    let touched = false
+    const additions = []
+    for (const b of textBlocks) {
+      const refs = []
+      b.text = b.text.replace(/!\[[^\]]*\]\(sticker:([^)\s]+)\)/g, (whole, ref) => {
+        refs.push(ref)
+        return ''
+      }).replace(/\n{3,}/g, '\n\n').trimEnd()
+      if (refs.length) touched = true
+      for (const ref of refs) {
+        const hit = resolveSticker(ref)
+        if (hit) additions.push({ type: 'image', pathOrUrl: hit.path, sticker: true, label: hit.label })
+        else b.text += `${b.text ? '\n' : ''}![sticker](sticker:${ref})`  // unknown: restore literal, honestly visible
+      }
+    }
+    // also scan the bare text field (records whose blocks were never built)
+    if (!textBlocks.length && typeof outbound.text === 'string' && outbound.text.includes('sticker:')) {
+      const refs = []
+      outbound.text = outbound.text.replace(/!\[[^\]]*\]\(sticker:([^)\s]+)\)/g, (whole, ref) => {
+        refs.push(ref)
+        return ''
+      }).trimEnd()
+      if (refs.length) touched = true
+      for (const ref of refs) {
+        const hit = resolveSticker(ref)
+        if (hit) additions.push({ type: 'image', pathOrUrl: hit.path, sticker: true, label: hit.label })
+        else outbound.text += `${outbound.text ? '\n' : ''}![sticker](sticker:${ref})`
+      }
+    }
+    if (!touched) return outbound
+    return {
+      ...outbound,
+      blocks: [...(outbound.blocks ?? []), ...additions],
+    }
+  }
+
+  // Every image/file block on ANY outbound path (main replies, channel sends, cards)
+  // gets its serving url here — previously only channel_send registered, which meant
+  // stickers lifted from main replies carried a bare host path the webview cannot load.
+  function serveMediaBlocks(outbound) {
+    const blocks = outbound.blocks
+    if (!Array.isArray(blocks) || !blocks.length) return outbound
+    let changed = false
+    const next = blocks.map((b) => {
+      if ((b.type === 'image' || b.type === 'file') && typeof b.pathOrUrl === 'string' && b.pathOrUrl.startsWith('/') && !b.url) {
+        changed = true
+        return { ...b, url: `/gateway/file/${registerServedFile(b.pathOrUrl)}` }
+      }
+      return b
+    })
+    return changed ? { ...outbound, blocks: next } : outbound
+  }
+
   async function deliverAndEmit(rawOutbound) {
-    const result = await outbox.deliver(rawOutbound, channels)
+    const result = await outbox.deliver(serveMediaBlocks(liftStickerMarkdown(rawOutbound)), channels)
     if (result?.delivered && typeof result.seq === 'number') {
       const record = outbox.records.find((r) => r.seq === result.seq)
       if (record) {
@@ -1203,8 +1264,16 @@ export function createGateway(options = {}) {
         })
         const surface = interaction.surfaceId || 'desktop:pet'
         const summary = kind === 'pet'
-          ? `<system-reminder kind="channel:event" channel="${surface}" event="pet" zone="${interaction.zone || 'head'}" durationMs="${interaction.durationMs || 1500}">\nThe user petted you on the ${interaction.zone || 'head'} (${interaction.durationMs || 1500}ms).\n</system-reminder>`
-          : `<system-reminder kind="channel:event" channel="${surface}" event="poke" zone="${interaction.zone || 'body'}" count="${interaction.count || 3}">\nThe user poked you on the ${interaction.zone || 'body'} (${interaction.count || 3}x).\n</system-reminder>`
+          ? wrapSystemReminder({
+              kind: 'channel:event',
+              attrs: { channel: surface, event: 'pet', zone: interaction.zone || 'head', durationMs: interaction.durationMs || 1500 },
+              body: 'Affectionate touch. Punctuation, not a message.',
+            })
+          : wrapSystemReminder({
+              kind: 'channel:event',
+              attrs: { channel: surface, event: 'poke', zone: interaction.zone || 'body', count: interaction.count || 3 },
+              body: 'Attention-seeking touch. Punctuation, not a message.',
+            })
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',
           triggerType: 'event',
@@ -1617,7 +1686,6 @@ export function createGateway(options = {}) {
               sendJson(res, 400, { ok: false, error: 'emoji is required' })
               return
             }
-            const targetDesc = excerpt ? ` the ${role === 'assistant' ? 'assistant' : 'user'} message "${excerpt}"` : ' a message'
             emitEvent('inbound', {
               record: {
                 id: `sys-react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1627,7 +1695,20 @@ export function createGateway(options = {}) {
                 at: new Date().toISOString(),
               },
             })
-            const summary = `<system-reminder kind="channel:event" channel="desktop" event="reaction" emoji="${emoji.replace(/"/g, '')}" action="added"${excerpt ? ` excerpt="${excerpt.replace(/"/g, "'")}"` : ''} role="${role}">\nThe owner reacted with ${emoji} on${targetDesc}.\n</system-reminder>`
+            // Attrs are the facts; the body is one directive line, not a re-narration
+            // (verbosity budget: see tests/unit/system-reminder.test.mjs).
+            const summary = wrapSystemReminder({
+              kind: 'channel:event',
+              attrs: {
+                channel: 'desktop',
+                event: 'reaction',
+                emoji: emoji.replace(/"/g, ''),
+                action: 'added',
+                excerpt: excerpt.replace(/"/g, "'") || undefined,
+                role,
+              },
+              body: 'Observed emotional signal. Not a message; do not answer it directly.',
+            })
             const inboundResult = await gateway.handleInbound({
               channelId: 'desktop',
               triggerType: 'event',

@@ -1180,3 +1180,42 @@ test('/gateway/react: records a system line and forwards a channel event, never 
     await serving.close()
   }
 })
+
+test('sticker markdown lifts to a first-class block at emission; unknown refs stay literal', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'whale-lift-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const gateway = createGateway({
+    workspace: dataDir,
+    hyperAgent: { async submitInput() { return { accepted: true } } },
+  })
+  const adapter = createWebClientAdapter()
+  await gateway.registerChannel(adapter)
+  t.after(() => adapter.stop())
+
+  const res = await gateway.sendToChannel({
+    channelId: 'desktop',
+    text: '看我 ![x](sticker:laugh) 怎么样',
+  })
+  assert.equal(res.delivered, true)
+  const record = gateway.outboxRecords?.() ?? []
+  const last = (await import('node:fs')).readFileSync(join(dataDir, 'gateway-outbox.jsonl'), 'utf8')
+    .trim().split('\n').map((l) => JSON.parse(l)).at(-1)
+  const blocks = last?.envelope?.blocks ?? []
+  const stickerBlocks = blocks.filter((b) => b.sticker === true)
+  assert.equal(stickerBlocks.length, 1, 'markdown must lift to exactly one sticker block')
+  assert.ok(String(stickerBlocks[0].pathOrUrl).endsWith('.png'))
+  assert.match(String(stickerBlocks[0].url), /^\/gateway\/file\//, 'lifted stickers must carry a serving url regardless of outbound path')
+  // the stripped reference must not survive in any text block as a sticker: url
+  const texts = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n')
+  assert.ok(!texts.includes('sticker:'), `sticker url leaked in text: ${texts}`)
+  assert.ok(texts.includes('看我') && texts.includes('怎么样'), 'surrounding prose must survive')
+
+  // unknown ref: stays literally visible, no silent drop
+  const res2 = await gateway.sendToChannel({ channelId: 'desktop', text: 'x ![s](sticker:nonexistent-id) y' })
+  assert.equal(res2.delivered, true)
+  const lines = (await import('node:fs')).readFileSync(join(dataDir, 'gateway-outbox.jsonl'), 'utf8')
+    .trim().split('\n').map((l) => JSON.parse(l))
+  const last2 = lines.at(-1)
+  const texts2 = (last2?.envelope?.blocks ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')
+  assert.ok(texts2.includes('sticker:nonexistent-id'), 'unknown ref must remain honestly visible')
+})

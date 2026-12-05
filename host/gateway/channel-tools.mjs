@@ -52,18 +52,19 @@ export function channelToolSpecs(gateway) {
           quote: { type: 'string', description: 'Optional exact excerpt from a past user or assistant message to quote (most recent match wins).' },
           quote_role: { type: 'string', enum: ['user', 'assistant'], description: 'Optional role filter ("user" or "assistant") to disambiguate quote matching.' },
           attachments: { type: 'array', items: { type: 'string' }, description: 'Optional absolute local file paths to attach. Feishu receives them as native file messages; the client shows file rows.' },
-          sticker: { type: 'string', description: 'Optional sticker id/label/keyword from sticker_list — sends the sticker image instead of plain text. Text then serves as an optional short caption.' },
         },
         required: ['channel'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments, sticker }) {
+      async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments }) {
         const target = normalizeChannelId(channel ?? channel_id ?? '')
         if (!target) throw new Error('channel_send requires a channel: "desktop", "pet" or "feishu"')
         const cleanText = String(text || '').trim()
-        const stickerQuery = typeof sticker === 'string' ? sticker.trim() : ''
-        if (!cleanText && !stickerQuery) throw new Error('channel_send requires non-empty text (or a sticker)')
+        // Stickers are content, not commands: `![x](sticker:<ref>)` inside the text lifts
+        // to a sticker block at emission. The dedicated param died 2026-12-05 — one
+        // language for all surfaces instead of per-channel special tooling.
+        if (!cleanText) throw new Error('channel_send requires non-empty text (use ![x](sticker:<ref>) inside it for a sticker)')
         return gateway.sendToChannel({
           channelId: target,
           text: cleanText,
@@ -71,13 +72,12 @@ export function channelToolSpecs(gateway) {
           ...(quote_role ? { quoteRole: quote_role } : {}),
           ...(reply_to ? { replyTo: reply_to } : {}),
           ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
-          ...(stickerQuery ? { sticker: stickerQuery } : {}),
         })
       },
     },
     {
       name: 'sticker_list',
-      description: 'List the sticker set she can send (id, label, trigger keywords). Send one with channel_send(..., sticker). Stickers are her visual expression layer — punctuation for feelings, never a replacement for sentences that need saying.',
+      description: 'List the sticker set she can send (id, label, trigger keywords). Send one by writing ![x](sticker:<id>) inside any text — it lifts to a real sticker image on every surface that can render one. Stickers are her visual expression layer — punctuation for feelings, never a replacement for sentences that need saying.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
       output: DEFAULT_OUTPUT,
       async execute() {
