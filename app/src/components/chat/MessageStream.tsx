@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
 import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
@@ -260,12 +261,14 @@ export function MessageStream({
   const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null)
   const [reactionPickerFor, setReactionPickerFor] = React.useState<string | null>(null)
   const [fullPickerFor, setFullPickerFor] = React.useState<string | null>(null)
+  const [fullPickerAnchor, setFullPickerAnchor] = React.useState<HTMLElement | null>(null)
   React.useEffect(() => {
     if (!fullPickerFor) return
     const away = (e: MouseEvent) => {
       // Clicking inside the panel must not close it — pick buttons handle their own close.
       if ((e.target as HTMLElement | null)?.closest?.('[data-emoji-picker]')) return
       setFullPickerFor(null)
+      setFullPickerAnchor(null)
     }
     window.addEventListener('mousedown', away)
     return () => window.removeEventListener('mousedown', away)
@@ -473,7 +476,7 @@ export function MessageStream({
           // Safe triangle (spec §8): trigger and picker share one hover container;
           // leaving it starts a 300ms close timer that re-entering cancels, and an
           // invisible bridge fills the geometric gap so no vacuum exists on the way up.
-          <span
+          <span data-react-anchor
             className="relative inline-flex items-center"
             onMouseEnter={() => cancelReactionClose()}
             onMouseLeave={() => scheduleReactionClose()}
@@ -543,7 +546,9 @@ export function MessageStream({
                     onClick={(e) => {
                       e.stopPropagation()
                       setReactionPickerFor(null)
-                      setFullPickerFor(fullPickerFor === msg.id ? null : msg.id)
+                      const opening = fullPickerFor !== msg.id
+                      setFullPickerFor(opening ? msg.id : null)
+                      setFullPickerAnchor(opening ? (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-react-anchor]') : null)
                     }}
                     className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-secondary)] cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none"
                   >
@@ -552,34 +557,9 @@ export function MessageStream({
                 </span>
               </>
             )}
-            {fullPickerFor === msg.id && (
-              <span
-                ref={(el) => {
-                  // Direction flip: the panel is 300px tall — when less than that fits above
-                  // the host row inside the scroll viewport, open downward instead of clipping
-                  // half the panel off the top edge. Horizontal collision clamp as before.
-                  // The content view never scrolls for a popup: the popup adapts, the user's
-                  // reading position is sacred.
-                  if (!el) return
-                  const viewport = el.closest('.scroll-hover')?.getBoundingClientRect()
-                  if (!viewport) return
-                  const margin = 16
-                  const panelHeight = 300 + 8 // panel + gap
-                  const host = el.parentElement?.getBoundingClientRect()
-                  const above = host ? host.top - viewport.top : 0
-                  const flip = above < panelHeight + margin
-                  el.classList.toggle('bottom-full', !flip)
-                  el.classList.toggle('mb-1', !flip)
-                  el.classList.toggle('top-full', flip)
-                  el.classList.toggle('mt-1', flip)
-                  const rect = el.getBoundingClientRect()
-                  let dx = 0
-                  if (rect.right > viewport.right - margin) dx = viewport.right - margin - rect.right
-                  else if (rect.left < viewport.left + margin) dx = viewport.left + margin - rect.left
-                  if (dx) el.style.transform = `translateX(${dx}px)`
-                }}
-                data-emoji-picker
-                className="absolute bottom-full mb-1 left-0 z-40"
+            {fullPickerFor === msg.id && createPortal(
+              <FullPickerOverlay
+                anchorEl={fullPickerAnchor}
               >
                 <EmojiPickerPanel
                   locale={chatLocale()}
@@ -589,7 +569,8 @@ export function MessageStream({
                     onReactMessage(msg, emoji)
                   }}
                 />
-              </span>
+              </FullPickerOverlay>,
+              document.body,
             )}
           </span>
         )}
@@ -1202,3 +1183,52 @@ function LocalPanelCard({ panel }: { panel: LocalPanel }) {
     </section>
   )
 }
+
+/**
+ * Fixed-position picker overlay portaled to document.body. Inline absolute mounting loses
+ * twice over: the stream container clips horizontal overflow (overflow-y implies overflow-x
+ * hidden), and nested stacking contexts let later bubbles paint over the panel. Portaling is
+ * the standard popover escape — position computed from the anchor each frame-ish, flipping
+ * vertically when the space above does not fit. The content view never scrolls for a popup.
+ */
+function FullPickerOverlay({
+  anchorEl,
+  children,
+}: {
+  anchorEl: HTMLElement | null
+  children: React.ReactNode
+}) {
+  const [pos, setPos] = React.useState<{ left: number; top: number } | null>(null)
+  React.useEffect(() => {
+    if (!anchorEl) return
+    const panelWidth = 284
+    const panelHeight = 300
+    const margin = 12
+    const update = () => {
+      const rect = anchorEl.getBoundingClientRect()
+      const above = rect.top
+      const below = window.innerHeight - rect.bottom
+      const openUp = above >= panelHeight + margin || above >= below
+      const top = openUp ? rect.top - panelHeight - 6 : rect.bottom + 6
+      let left = rect.left
+      if (left + panelWidth > window.innerWidth - margin) left = window.innerWidth - margin - panelWidth
+      if (left < margin) left = margin
+      setPos({ left, top: Math.max(margin, top) })
+    }
+    update()
+    window.addEventListener('resize', update)
+    // capture scrolls from any ancestor container without scrolling anything ourselves
+    window.addEventListener('scroll', update, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', update, true)
+    }
+  }, [anchorEl])
+  if (!anchorEl || !pos) return null
+  return (
+    <div data-emoji-picker style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 200 }}>
+      {children}
+    </div>
+  )
+}
+
