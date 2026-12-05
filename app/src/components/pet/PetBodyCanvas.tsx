@@ -45,6 +45,10 @@ interface PetBodyCanvasProps {
   onZoneMove: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneCancel?: (zone: 'head' | 'body', e: React.PointerEvent) => void
   onZoneDoubleClick: (zone: 'head' | 'body') => void
+  /** Fires once after the first frame that actually drew the body — the window manager
+      uses it to reveal the pet only when real pixels exist (transparent windows paint
+      opaque white on macOS before their first composited frame). */
+  onFirstFrame?: () => void
 }
 
 const SHADOW_SVG_SRC =
@@ -75,9 +79,11 @@ export function PetBodyCanvas({
   onZoneMove,
   onZoneCancel,
   onZoneDoubleClick,
+  onFirstFrame,
 }: PetBodyCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imagesRef = useRef<Record<string, HTMLImageElement>>({})
+  const firstFrameFiredRef = useRef(false)
   const stateRef = useRef({
     presence,
     activeCue,
@@ -764,6 +770,11 @@ export function PetBodyCanvas({
         })
       }
 
+      if (!firstFrameFiredRef.current && imgs.face) {
+        // The base face layer exists AND a full frame just composited — reveal time.
+        firstFrameFiredRef.current = true
+        onFirstFrame?.()
+      }
       rafId = requestAnimationFrame(render)
     }
 

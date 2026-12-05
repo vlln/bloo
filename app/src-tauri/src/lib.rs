@@ -1579,6 +1579,26 @@ fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// The pet window starts invisible (transparent windows paint opaque white on macOS
+/// until the first composited frame — the "white rectangle" flash). The frontend calls
+/// this once its first rig frame is on screen; we reveal only if the user's saved
+/// visibility says the pet should be shown.
+#[tauri::command]
+fn pet_surface_ready(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("pet") {
+        let wants_visible = shell_state()
+            .state
+            .lock()
+            .ok()
+            .and_then(|s| s.pet.as_ref().map(|p| p.visible))
+            .unwrap_or(true);
+        if wants_visible {
+            win.show().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct SavedWindowBounds {
     x: i32,
@@ -2019,6 +2039,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            pet_surface_ready,
             discover_gateway_url,
             boot_status,
             retry_boot,

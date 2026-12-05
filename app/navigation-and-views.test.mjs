@@ -309,20 +309,23 @@ test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () =>
       wantGroups: 1,
     },
     {
-      name: 'different turns within 1m stay separate',
+      // 2026-12-05 owner ruling: turn internals never affect merging — role adjacency
+      // plus the time gap decide; turnId/proactive are session-log mechanics that differ
+      // between live SSE and replay and must not split visual clusters.
+      name: 'different turns within the gap window merge (owner ruling 2026-12-05)',
       msgs: [
         { id: 'a1', role: 'assistant', text: '上海天气晴', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
         { id: 'a2', role: 'assistant', text: '欸，在呢', at: '2026-12-02T10:01:00Z', turnId: 't-2' },
       ],
-      wantGroups: 2,
+      wantGroups: 1,
     },
     {
-      name: 'proactive scheduled/event pushes always stand alone',
+      name: 'proactive pushes merge like everything else within the gap window',
       msgs: [
         { id: 'a1', role: 'assistant', text: '早报推送', at: '2026-12-02T10:00:00Z', proactive: true },
         { id: 'a2', role: 'assistant', text: '另一条提醒', at: '2026-12-02T10:01:00Z', proactive: true },
       ],
-      wantGroups: 2,
+      wantGroups: 1,
     },
     {
       name: 'quoted replies break merges',

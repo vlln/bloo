@@ -111,11 +111,10 @@ function canMergeMessages(prev: ChatMessage, next: ChatMessage): boolean {
   if (prev.replyTo || next.replyTo) return false
   if (prev.workCard || next.workCard || prev.confirmation || next.confirmation) return false
   if ((prev.taskId || '') !== (next.taskId || '')) return false
-  if (prev.role === 'assistant') {
-    // Proactive pushes (scheduled/event wakes) stand on their own and never merge across turns.
-    if (prev.proactive || next.proactive) return false
-    if (prev.turnId && next.turnId && prev.turnId !== next.turnId) return false
-  }
+  // 2026-12-05 owner ruling: merge by role adjacency, ignoring turnId/proactive. Two of her
+  // lines in a row read as one cluster whether they came from the same turn or not — the
+  // time gap already expresses interruption, and splitting by turn internals makes the
+  // stream depend on session-log mechanics that differ between live SSE and replay.
   return true
 }
 

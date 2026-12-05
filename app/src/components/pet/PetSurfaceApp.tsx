@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Send } from 'lucide-react'
 import {
@@ -534,6 +535,11 @@ export function PetSurfaceApp() {
           onZoneMove={handleZoneMove}
           onZoneCancel={handleZoneCancel}
           onZoneDoubleClick={handleZoneDoubleClick}
+          onFirstFrame={() => {
+            // Reveal happens only when real pixels exist — the white-rectangle flash was
+            // the window showing before the first composited rig frame.
+            void invoke('pet_surface_ready').catch(() => {})
+          }}
         />
       </div>
 
