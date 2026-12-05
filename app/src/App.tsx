@@ -749,6 +749,12 @@ export function App() {
 
   const navigateWhale = (address: WhaleAddress): boolean => {
     const { kind, id } = address
+    if (kind === 'sticker') {
+      // Stickers are expressions, not destinations: the reference renders inline as the
+      // image itself, so a stray plain-text link has nowhere meaningful to navigate.
+      // Report handled rather than crying "target missing" at her own expression.
+      return true
+    }
     if (kind === 'chat') {
       setPrimaryView('chat')
       const seq = address.anchor ? Number(address.anchor.slice('seq:'.length)) : NaN
