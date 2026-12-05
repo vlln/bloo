@@ -3,7 +3,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "author": "vlln",
-  "version": "0.9.18",
+  "version": "0.9.22",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0-alpha.8",
-    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/api": "^2.12.5",
     "clsx": "^2.1.1",
     "emojibase-data": "^18.0.0",
     "lucide-react": "^0.475.0",

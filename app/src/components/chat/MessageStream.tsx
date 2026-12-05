@@ -554,6 +554,7 @@ export function MessageStream({
               >
                 <EmojiPickerPanel
                   locale={chatLocale()}
+                  copy={{ search: words.emojiSearch, noMatch: words.emojiNoMatch, groups: words.emojiGroups }}
                   onPick={(emoji) => {
                     setFullPickerFor(null)
                     onReactMessage(msg, emoji)

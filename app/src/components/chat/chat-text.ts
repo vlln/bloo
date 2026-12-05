@@ -23,6 +23,12 @@ export const chatMessages = {
     quote: '引用',
     react: '贴表情',
     reactMore: '更多表情',
+    emojiSearch: '搜索表情', emojiNoMatch: '无匹配',
+    emojiGroups: {
+      0: '笑脸与情感', 1: '人物与身体', 3: '动物与自然', 4: '食物与饮料',
+      5: '旅行与地点', 6: '活动', 7: '物品', 8: '符号', 9: '旗帜',
+    } as Record<number, string>,
+
     quotingYou: (sender: string) => `回复 ${sender}`,
     replyPlaceholder: '回复',
     quoteEmpty: '（无文字）',
@@ -104,6 +110,12 @@ export const chatMessages = {
     quote: 'Quote',
     react: 'React',
     reactMore: 'More emoji',
+    emojiSearch: 'Search emoji', emojiNoMatch: 'No matches',
+    emojiGroups: {
+      0: 'Smileys & emotion', 1: 'People & body', 3: 'Animals & nature', 4: 'Food & drink',
+      5: 'Travel & places', 6: 'Activities', 7: 'Objects', 8: 'Symbols', 9: 'Flags',
+    } as Record<number, string>,
+
     quotingYou: (sender: string) => `Reply to ${sender}`,
     replyPlaceholder: 'Reply',
     quoteEmpty: '(no text)',

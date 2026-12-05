@@ -15,14 +15,6 @@ export interface EmojiEntry {
   skins?: { unicode: string }[]
 }
 
-const GROUP_NAMES_ZH: Record<number, string> = {
-  0: '笑脸与情感', 1: '人物与身体', 3: '动物与自然', 4: '食物与饮料',
-  5: '旅行与地点', 6: '活动', 7: '物品', 8: '符号', 9: '旗帜',
-}
-const GROUP_NAMES_EN: Record<number, string> = {
-  0: 'Smileys & emotion', 1: 'People & body', 3: 'Animals & nature', 4: 'Food & drink',
-  5: 'Travel & places', 6: 'Activities', 7: 'Objects', 8: 'Symbols', 9: 'Flags',
-}
 
 let cachePromise: Promise<EmojiEntry[]> | null = null
 function loadEmojis(locale: string): Promise<EmojiEntry[]> {
@@ -44,10 +36,12 @@ export function EmojiPickerPanel({
   locale,
   onPick,
   className,
+  copy,
 }: {
   locale: string
   onPick: (emoji: string) => void
   className?: string
+  copy: { search: string; noMatch: string; groups: Record<number, string> }
 }) {
   const zh = locale === 'zh'
   const [emojis, setEmojis] = React.useState<EmojiEntry[]>([])
@@ -72,7 +66,7 @@ export function EmojiPickerPanel({
       .sort((a, b) => a[0] - b[0])
       .map(([group, list]) => ({
         group,
-        name: (zh ? GROUP_NAMES_ZH : GROUP_NAMES_EN)[group] ?? '',
+        name: copy.groups[group] ?? '',
         list: [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
       }))
   }, [emojis, query, zh])
@@ -89,8 +83,8 @@ export function EmojiPickerPanel({
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={zh ? '搜索表情' : 'Search emoji'}
-          aria-label={zh ? '搜索表情' : 'Search emoji'}
+          placeholder={copy.search}
+          aria-label={copy.search}
           className="w-full rounded-[7px] bg-[var(--bg-pill)] px-2 py-1 text-[12px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
         />
       </div>
@@ -118,7 +112,7 @@ export function EmojiPickerPanel({
           </div>
         ))}
         {emojis.length > 0 && groups.length === 0 && (
-          <p className="py-6 text-center text-[12px] text-[var(--text-muted)]">{zh ? '无匹配' : 'No matches'}</p>
+          <p className="py-6 text-center text-[12px] text-[var(--text-muted)]">{copy.noMatch}</p>
         )}
       </div>
     </div>
