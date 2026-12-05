@@ -922,7 +922,7 @@ export function MessageStream({
                 )}
               >
                 {assistantItem(msg, false)}
-                {reactionChips(msg, 'left')}
+                {reactionChips(msg, 'right')}
               </div>
               {assistantQuote && (
                 <QuoteFootnote

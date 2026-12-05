@@ -98,9 +98,32 @@ export function createGateway(options = {}) {
 
   const bodySurfaces = new Map()
   // Owner emoji reactions keyed `${target}|${emoji}` — UI state hydrated by clients
-  // via /gateway/reactions and kept live by SSE 'reaction' events. Memory-only by
-  // design: a reaction is a momentary signal, not a document.
+  // via /gateway/reactions and kept live by SSE 'reaction' events. Persisted as a
+  // JSONL journal: the reaction is visible state ON the message (it survives restarts
+  // in every real IM), while the signal forwarded to the agent remains momentary.
   const reactions = new Map()
+  const reactionsPath = options.workspace ? join(options.workspace, 'reactions.jsonl') : ''
+  if (reactionsPath && existsSync(reactionsPath)) {
+    try {
+      for (const line of readFileSync(reactionsPath, 'utf8').split('\n')) {
+        if (!line.trim()) continue
+        const ev = JSON.parse(line)
+        const key = `${ev.target}|${ev.emoji}`
+        if (ev.action === 'added') reactions.set(key, { target: ev.target, emoji: ev.emoji, at: ev.at })
+        else reactions.delete(key)
+      }
+    } catch {
+      // A torn final line must not cost the journal — replay what parses, keep going.
+    }
+  }
+  const persistReaction = (ev) => {
+    if (!reactionsPath) return
+    try {
+      appendFileSync(reactionsPath, JSON.stringify(ev) + '\n')
+    } catch {
+      // Persistence failure degrades to memory-only, never blocks the interaction.
+    }
+  }
   const subscribers = new Set()
   const desktopConnections = new Map()
   const desktopPolls = new Map()
@@ -1713,6 +1736,7 @@ export function createGateway(options = {}) {
               } else {
                 reactions.set(key, { target, emoji, at: new Date().toISOString() })
               }
+              persistReaction({ target, emoji, action, at: new Date().toISOString() })
               emitEvent('reaction', { target, emoji, action })
             }
             if (action === 'added') {

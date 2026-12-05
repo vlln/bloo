@@ -1251,6 +1251,34 @@ test('reactions are togglable server state: add, re-fetch, toggle off', async ()
   }
 })
 
+test('reactions survive a gateway restart via the journal', async (t) => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reactions-restart-'))
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  const boot = async () => {
+    const gateway = createGateway({ workspace, hyperAgent: { async submitInput() { return { ok: true } } } })
+    await gateway.registerChannel(createWebClientAdapter())
+    return gateway.startServer({ port: 0, host: '127.0.0.1' })
+  }
+  const first = await boot()
+  await fetch(`${first.url}/gateway/react`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ emoji: '😮', target: 'msg-persist', excerpt: 'x' }),
+  })
+  await first.close()
+  // A fresh gateway over the same workspace must replay the journal: the reaction is
+  // visible state ON the message, losing it at restart was the bug.
+  const second = await boot()
+  try {
+    const state = await (await fetch(`${second.url}/gateway/reactions`)).json()
+    assert.ok(
+      Object.values(state.reactions).some((r) => r.target === 'msg-persist' && r.emoji === '😮'),
+      'reaction must survive a gateway restart',
+    )
+  } finally {
+    await second.close()
+  }
+})
+
 test('reaction events reach the SSE stream and pet streams never replay the outbound backlog', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reaction-sse-'))
   const gateway = createGateway({
