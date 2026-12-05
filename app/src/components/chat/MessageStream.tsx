@@ -435,6 +435,11 @@ export function MessageStream({
       <div
         className={cn(
           'flex items-center gap-1 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]',
+          // Stacking: an open picker extends beyond its host row (downward flip overlaps
+          // the NEXT message bubble). z-index is scoped to the nearest positioned ancestor,
+          // so the panel's own z-40 cannot beat later sibling bubbles — the rail itself must
+          // carry the elevation whenever a picker is open.
+          (reactionPickerFor === msg.id || fullPickerFor === msg.id) && 'relative z-40',
           visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
         )}
       >
