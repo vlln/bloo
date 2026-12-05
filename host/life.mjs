@@ -1216,9 +1216,16 @@ export function startLife(ctx, config) {
       : lastCheck.headline
         ? lastCheck.headline
         : ''
-    const id = createHash('sha256').update(`${sessionId}\u0000${event.data?.message?.id ?? event.seq}`).digest('hex')
+    // Identity is minted at the source, once (2026-12-05 architecture ruling): the
+    // upstream session message id IS this utterance's identity everywhere — outbox,
+    // gateway envelope, SSE, history projection. Transport never re-mints. The hash
+    // fallback covers the rare event that carries no upstream id at all.
+    const upstreamId = typeof event.data?.message?.id === 'string' && event.data.message.id.trim()
+      ? event.data.message.id.trim()
+      : null
+    const id = upstreamId || `ut_${createHash('sha256').update(`${sessionId}\u0000${event.seq}`).digest('hex')}`
     const ref = Number.isSafeInteger(event?.seq) ? { sessionId, seq: event.seq } : undefined
-    return appendOutbox(text, sessionId, source, `ut_${id}`, undefined, undefined, undefined, ref)
+    return appendOutbox(text, sessionId, source, id, undefined, undefined, undefined, ref)
   }
 
   const presetOf = (agent) => {

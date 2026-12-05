@@ -309,8 +309,11 @@ export function createGateway(options = {}) {
       for (const entry of page.entries) {
         if (!Number.isSafeInteger(entry.seq) || entry.seq <= hostReplyCursor || typeof entry.id !== 'string'
           || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')
+        // The entry id already IS the source-minted identity (upstream message uuid
+        // for her speech since 2026-12-05). Transport carries it verbatim — re-minting
+        // or re-namespacing here is what split message identity in the first place.
         const result = await deliverAndEmit({
-          id: `host:${entry.id}`,
+          id: String(entry.id),
           form: entry.card ? 'card' : 'line',
           urgency: 'now',
           text: entry.text,
@@ -756,6 +759,10 @@ export function createGateway(options = {}) {
       const isCardActionReply = Boolean(envelope.replyTo?.actionId || envelope.replyTo?.taskId)
       let forwardEnvelope = envelope
       if (envelope.replyTo?.envelopeId && !envelope.replyTo.excerpt) {
+        // COMPAT: pre-2026-12-05 outbound envelopes were re-namespaced as `host:<id>` at
+        // delivery, so replyTo references written in that era may carry either form.
+        // Death condition: when no outbox/timeline data older than v0.9.11 is in use
+        // (or next major version), drop the prefixed alternative.
         const quoted = timeline.find(
           (item) => item.id === envelope.replyTo.envelopeId || item.id === `host:${envelope.replyTo.envelopeId}`,
         )

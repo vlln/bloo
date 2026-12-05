@@ -112,6 +112,10 @@ test('plain host replies reach Web SSE and history after asynchronous acceptance
   assert.equal(outbound.length, 1)
   assert.equal(outbound[0].data.channelId, 'web')
   assert.equal(outbound[0].data.form, 'line')
+  // Identity is minted at the source and carried verbatim (2026-12-05 ruling): the
+  // envelope id on the stream must BE the outbox entry id — no re-minting, no
+  // namespacing. Reactions, quotes and anchors all key on this identity.
+  assert.equal(outbound[0].data.id, first.id, 'transport must carry the source-minted identity verbatim')
   assert.ok(authorizedReads > 0)
   const history = await (await fetch(`${server.url}/gateway/history`)).json()
   assert.ok(history.items.some((item) => item.kind === 'outbound' && item.text === first.text))
