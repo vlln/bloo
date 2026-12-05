@@ -258,6 +258,17 @@ export function MessageStream({
   const [copiedMsgId, setCopiedMsgId] = React.useState<string | null>(null)
   const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null)
   const [reactionPickerFor, setReactionPickerFor] = React.useState<string | null>(null)
+  const reactionCloseTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scheduleReactionClose = () => {
+    if (reactionCloseTimer.current) clearTimeout(reactionCloseTimer.current)
+    reactionCloseTimer.current = setTimeout(() => setReactionPickerFor(null), 300)
+  }
+  const cancelReactionClose = () => {
+    if (reactionCloseTimer.current) {
+      clearTimeout(reactionCloseTimer.current)
+      reactionCloseTimer.current = null
+    }
+  }
   const [jumpedMsgId, setJumpedMsgId] = React.useState<string | null>(null)
   const jumpTimerRef = React.useRef<number | null>(null)
   const prevLenRef = React.useRef(messages.length)
@@ -439,36 +450,46 @@ export function MessageStream({
           </button>
         )}
         {onReactMessage && copyText && !msg.confirmation && (
-          <span className="relative inline-flex items-center">
+          // Safe triangle (spec §8): trigger and picker share one hover container;
+          // leaving it starts a 300ms close timer that re-entering cancels, and an
+          // invisible bridge fills the geometric gap so no vacuum exists on the way up.
+          <span
+            className="relative inline-flex items-center"
+            onMouseEnter={() => cancelReactionClose()}
+            onMouseLeave={() => scheduleReactionClose()}
+          >
             <button
               type="button"
               onClick={() => setReactionPickerFor(reactionPickerFor === msg.id ? null : msg.id)}
               aria-label={words.react}
               title={words.react}
-              className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+              className="inline-flex h-6 w-6 items-center justify-center hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
             >
               <SmilePlus className="h-3 w-3" />
             </button>
             {reactionPickerFor === msg.id && (
-              <span
-                className="absolute bottom-full mb-1 left-0 z-20 flex items-center gap-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1 shadow-[var(--shadow-panel)]"
-                onMouseLeave={() => setReactionPickerFor(null)}
-              >
-                {REACTION_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={emoji}
-                    onClick={() => {
-                      setReactionPickerFor(null)
-                      onReactMessage(msg, emoji)
-                    }}
-                    className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-transform hover:scale-125 active:scale-95"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </span>
+              <>
+                {/* invisible bridge: fills the mb-1 gap so the pointer never crosses vacuum */}
+                <span className="absolute bottom-full left-0 h-1.5 w-full" aria-hidden="true" />
+                <span className="absolute bottom-full mb-1 left-0 z-20 flex flex-nowrap items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-0.5 py-0.5 shadow-[var(--shadow-panel)]">
+                  {REACTION_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-label={emoji}
+                      onClick={() => {
+                        setReactionPickerFor(null)
+                        onReactMessage(msg, emoji)
+                      }}
+                      // Hit area independent of glyph size (spec §6): 24×24 minimum,
+                      // the emoji itself stays 14px.
+                      className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-colors hover:bg-[var(--bg-hover)] active:scale-95"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </span>
+              </>
             )}
           </span>
         )}
@@ -500,7 +521,7 @@ export function MessageStream({
               e.stopPropagation()
               onReactMessage(msg, r.emoji)
             }}
-            className="inline-flex h-[18px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-control)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+            className="inline-flex h-[18px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-panel)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
           >
             {r.emoji}
           </button>
