@@ -115,6 +115,61 @@ test('history_read drops heartbeat wakes and the silent no_reply that closes the
   assert.deepEqual(entries.map((e) => [e.seq, e.role]), [[1, 'user'], [2, 'assistant'], [6, 'tool']])
 })
 
+test('heartbeat carries no quiet gate in code; night judgment lives in the persona', async () => {
+  // docs/3-architecture/hyperagent-runtime.md: what to do with a heartbeat, including
+  // whether to speak at night, is persona judgment written in VALUES.md — the code
+  // sets no quiet hours, caps, or cooldowns. A 2026-12-05 acceptance defect (she
+  // greeted at 2am) was first "fixed" by adding a quiet gate here, contradicting the
+  // architecture; this test pins the correct shape instead.
+  const { readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const valuesPath = fileURLToPath(new URL('../../host/personas/VALUES.md', import.meta.url))
+  const values = readFileSync(valuesPath, 'utf8')
+  assert.match(values, /深夜不扰/, 'persona must carry explicit night-silence judgment')
+  assert.match(values, /23:30/, 'the quiet window must be visible to her in prose')
+
+  // And the machine itself delivers regardless of hour — judgment is hers, not the gate's.
+  const injected = []
+  const routinesHarness = createRoutinesService({ statePath: join(mkdtempSync(join(tmpdir(), 'whale-hb-nogate-')), 'r.json') })
+  const clock = fakeClock()
+  const hb = createHeartbeat({ routines: routinesHarness, deliver: (t) => { injected.push(t); return true }, setTimer: clock.setTimer, clearTimer: clock.clearTimer })
+  hb.onHeadIdle()
+  clock.fire()
+  await flush()
+  assert.deepEqual(injected, [HEARTBEAT_EVENT_TEXT], 'heartbeat must deliver unconditionally — the persona decides')
+  hb.dispose()
+})
+test('turning the heartbeat off stops the countdown; turning it on re-arms; failed delivery is recorded', async () => {
+  const clock = fakeClock()
+  const routines = createRoutinesService()
+  const hb = createHeartbeat({ routines, setTimer: clock.setTimer, clearTimer: clock.clearTimer, deliver: async () => false })
+  routines.setEnabled(HEARTBEAT_KEY, false)
+  assert.equal(hb.armed(), false)
+  hb.onHeadIdle()
+  assert.equal(hb.armed(), false)
+  routines.setEnabled(HEARTBEAT_KEY, true)
+  assert.equal(hb.armed(), true)
+  clock.fire()
+  await flush()
+  await flush()
+  const last = routines.ledger(1)[0]
+  assert.equal(last.status, 'failed')
+  assert.match(last.error, /HEAD session unavailable/)
+  hb.dispose()
+})
+
+test('history_read drops heartbeat wakes and the silent no_reply that closes them', () => {
+  const { entries } = extractRefinedEntries([
+    { seq: 1, type: 'user/message', data: { source: { kind: 'user' }, message: { content: [{ type: 'text', text: '早' }] } } },
+    { seq: 2, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '早呀' }] } } },
+    { seq: 3, type: 'user/message', data: { source: { kind: 'heartbeat' }, message: { content: [{ type: 'text', text: HEARTBEAT_EVENT_TEXT }] } } },
+    { seq: 4, type: 'tool/call', data: { name: 'no_reply', arguments: '{}' } },
+    { seq: 5, type: 'tool/result', data: { message: { toolName: 'no_reply', content: [{ type: 'text', text: '{"ok":true}' }] } } },
+    { seq: 6, type: 'tool/call', data: { name: 'goal_list', arguments: '{}' } },
+  ])
+  assert.deepEqual(entries.map((e) => [e.seq, e.role]), [[1, 'user'], [2, 'assistant'], [6, 'tool']])
+})
+
 test('quiet hours suppress heartbeat delivery; daytime passes through', async () => {
   // 2026-12-05 acceptance: a boot-time heartbeat fired at ~2am despite quiet hours
   // 23:30-08:00 and she greeted the room unprompted ("天还黑着"). This exercises the

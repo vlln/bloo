@@ -97,6 +97,10 @@ export function createGateway(options = {}) {
   }
 
   const bodySurfaces = new Map()
+  // Owner emoji reactions keyed `${target}|${emoji}` — UI state hydrated by clients
+  // via /gateway/reactions and kept live by SSE 'reaction' events. Memory-only by
+  // design: a reaction is a momentary signal, not a document.
+  const reactions = new Map()
   const subscribers = new Set()
   const desktopConnections = new Map()
   const desktopPolls = new Map()
@@ -1673,33 +1677,53 @@ export function createGateway(options = {}) {
             return
           }
 
+          if (req.method === 'GET' && url.pathname === '/gateway/reactions') {
+            // Owner reactions are UI state, not just events: clients hydrate the map so
+            // a reaction survives restart and agrees across surfaces.
+            sendJson(res, 200, { reactions: Object.fromEntries(reactions) })
+            return
+          }
+
           if (req.method === 'POST' && url.pathname === '/gateway/react') {
             // Owner's emoji reaction from the Client: one emotional signal on a message.
-            // Same discipline as pet interactions — a system record in the timeline for
-            // visible feedback, plus a channel event to the agent that is punctuation,
-            // never a user message. The excerpt is correlation evidence, not content.
+            // State first (the message bears it visibly), then the channel event to the
+            // agent as punctuation. Toggling the same emoji removes it.
             const body = await readJsonBody(req, 16 * 1024)
             const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
             const excerpt = typeof body?.excerpt === 'string' ? body.excerpt.trim().slice(0, 120) : ''
             const role = body?.role === 'assistant' ? 'assistant' : 'user'
+            const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 200) : ''
             if (!emoji) {
               sendJson(res, 400, { ok: false, error: 'emoji is required' })
               return
             }
-            emitEvent('inbound', {
-              record: {
-                id: `sys-react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                kind: 'system',
-                channelId: 'desktop',
-                text: `你贴了 ${emoji}`,
-                at: new Date().toISOString(),
-              },
-            })
+            let action = 'added'
+            if (target) {
+              const key = `${target}|${emoji}`
+              if (reactions.has(key)) {
+                reactions.delete(key)
+                action = 'removed'
+              } else {
+                reactions.set(key, { target, emoji, at: new Date().toISOString() })
+              }
+              emitEvent('reaction', { target, emoji, action })
+            }
+            if (action === 'added') {
+              emitEvent('inbound', {
+                record: {
+                  id: `sys-react-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  kind: 'system',
+                  channelId: 'desktop',
+                  text: `你贴了 ${emoji}`,
+                  at: new Date().toISOString(),
+                },
+              })
+            }
             // Body-only reminders (2026-12-05 design ruling, dsh house style): facts live
             // in the body as one compact statement; no machine attrs.
             const summary = wrapSystemReminder({
               kind: 'channel:event',
-              body: `[channel:event desktop reaction] The owner reacted ${emoji.replace(/"/g, '')} on the ${role === 'assistant' ? 'assistant' : 'user'} message${excerpt ? ` "${excerpt.replace(/"/g, "'")}"` : ''}. Emotional signal, not a message; do not answer it directly.`,
+              body: `[channel:event desktop reaction] The owner ${action === 'added' ? 'reacted' : 'removed the reaction'} ${emoji.replace(/"/g, '')} ${action === 'added' ? 'on' : 'from'} the ${role === 'assistant' ? 'assistant' : 'user'} message${excerpt ? ` "${excerpt.replace(/"/g, "'")}"` : ''}. Emotional signal, not a message; do not answer it directly.`,
             })
             const inboundResult = await gateway.handleInbound({
               channelId: 'desktop',

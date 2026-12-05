@@ -218,9 +218,12 @@ interface MessageStreamProps {
   }) => Promise<{ ok: boolean; error?: string }>
   onQuoteMessage?: (msg: ChatMessage) => void
   onReactMessage?: (msg: ChatMessage, emoji: string) => void
+  /** `${target}|${emoji}` keyed reactions hydrated from the gateway — the visible state of the owner's emoji signals. */
+  reactions?: Record<string, { target: string; emoji: string }>
 }
 
 export function MessageStream({
+  reactions,
   messages,
   connected,
   busy,
@@ -469,6 +472,17 @@ export function MessageStream({
             )}
           </span>
         )}
+        {reactions && (() => {
+          const mine = Object.values(reactions).filter((r) => r.target === msg.id)
+          if (!mine.length) return null
+          return (
+            <span className="ml-1 inline-flex items-center gap-0.5 align-middle">
+              {mine.map((r) => (
+                <span key={r.emoji} className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-4">{r.emoji}</span>
+              ))}
+            </span>
+          )
+        })()}
       </div>
     )
   }

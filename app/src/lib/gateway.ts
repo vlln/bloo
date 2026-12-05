@@ -688,10 +688,22 @@ export async function updateGatewayPresence(
   return res.json()
 }
 
+export async function fetchReactions(): Promise<Record<string, { target: string; emoji: string; at: string }>> {
+  try {
+    const res = await fetch(apiUrl('/gateway/reactions'))
+    if (!res.ok) return {}
+    const body = await res.json()
+    return body?.reactions && typeof body.reactions === 'object' ? body.reactions : {}
+  } catch {
+    return {}
+  }
+}
+
 export async function postReaction(payload: {
   emoji: string
   excerpt?: string
   role?: 'user' | 'assistant'
+  target?: string
 }): Promise<{ ok: boolean }> {
   const res = await fetch(apiUrl('/gateway/react'), {
     method: 'POST',
@@ -804,6 +816,7 @@ export function connectGatewayStream(handlers: {
   onSurfaceFocus?: (focus: SurfaceFocusEvent) => void
   onApprovalRequest?: (req: { id: string; tool?: string; summary?: string; reason?: string; createdAt?: string }) => void
   onApprovalResolved?: (res: { id: string; decision?: string }) => void
+  onReaction?: (reaction: { target: string; emoji: string; action: string }) => void
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0
@@ -882,6 +895,14 @@ export function connectGatewayStream(handlers: {
       handlers.onBodyCue?.(JSON.parse((ev as MessageEvent).data))
     } catch {
       // Ignore malformed body_cue frame.
+    }
+  })
+
+  es.addEventListener('reaction', (ev) => {
+    try {
+      handlers.onReaction?.(JSON.parse((ev as MessageEvent).data))
+    } catch {
+      // Ignore malformed reaction frame.
     }
   })
 

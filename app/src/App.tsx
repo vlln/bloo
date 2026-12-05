@@ -15,6 +15,7 @@ import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/con
 import {
   cancelWorker,
   connectGatewayStream,
+  fetchReactions,
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
@@ -126,6 +127,13 @@ export function App() {
     motionSlot: 'idle',
   })
   const [gatewayStatus, setGatewayStatus] = React.useState<GatewayStatusSnapshot | null>(null)
+  // Owner emoji reactions keyed `${target}|${emoji}` — server-owned state hydrated at
+  // boot and kept live by SSE, so a reaction survives restart and shows immediately.
+  const [reactions, setReactions] = React.useState<Record<string, { target: string; emoji: string; at?: string }>>({})
+  React.useEffect(() => {
+    void fetchReactions().then((r: Record<string, { target: string; emoji: string; at?: string }>) => { if (Object.keys(r).length) setReactions(r) }).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [sending, setSending] = React.useState(false)
   const [awaitingReply, setAwaitingReply] = React.useState(false)
@@ -315,6 +323,15 @@ export function App() {
               return next
             })
             if (typeof next.dnd === 'boolean') setDnd(next.dnd)
+          },
+          onReaction: (reaction) => {
+            setReactions((prev) => {
+              const next = { ...prev }
+              const key = `${reaction.target}|${reaction.emoji}`
+              if (reaction.action === 'added') next[key] = { target: reaction.target, emoji: reaction.emoji }
+              else delete next[key]
+              return next
+            })
           },
           onInbound: (record) => {
             if (!record?.id || seenIdsRef.current.has(record.id)) return
@@ -999,6 +1016,7 @@ export function App() {
             />
 
             <MessageStream
+              reactions={reactions}
               messages={messages}
               connected={connected}
               busy={effectiveBusy}
@@ -1026,7 +1044,7 @@ export function App() {
                 // Fire-and-report: the gateway records the visible system line and forwards
                 // the emotional signal to the agent as a channel event, not a message.
                 const excerpt = (msg.text || '').replace(/\s+/g, ' ').trim().slice(0, 120)
-                void postReaction({ emoji, excerpt, role: msg.role === 'assistant' ? 'assistant' : 'user' })
+                void postReaction({ emoji, excerpt, role: msg.role === 'assistant' ? 'assistant' : 'user', target: msg.id })
                   .catch(() => {})
               }}
             />

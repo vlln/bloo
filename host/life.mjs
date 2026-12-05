@@ -1518,14 +1518,11 @@ export function startLife(ctx, config) {
       heartbeat = createHeartbeat({
         routines: scoped.routines,
         idleMs,
-        deliver: (text) => {
-          // Quiet hours bind the heartbeat too (2026-12-05 acceptance: a boot-time
-          // heartbeat fired at ~2am and she greeted the room unprompted — the exact
-          // utterance quiet hours exist to prevent). Skipping is not dropping: the
-          // next turn-end re-arms the countdown and daytime idleness still fires.
-          if (isQuiet(new Date(), c.quietFrom, c.quietTo)) return false
-          return injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND)
-        },
+        // Architecture (docs/3-architecture/hyperagent-runtime.md): heartbeat carries NO
+        // quiet gate in code — judgment of what a heartbeat is worth, including night
+        // silence, lives in the persona (VALUES.md). Quiet hours remain the policy of
+        // the autonomous wake paths (inbox/promise), a different mechanism.
+        deliver: (text) => injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND),
       })
       return () => {
         heartbeat?.dispose()

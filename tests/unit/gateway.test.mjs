@@ -1219,3 +1219,34 @@ test('sticker markdown lifts to a first-class block at emission; unknown refs st
   const texts2 = (last2?.envelope?.blocks ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')
   assert.ok(texts2.includes('sticker:nonexistent-id'), 'unknown ref must remain honestly visible')
 })
+
+
+test('reactions are togglable server state: add, re-fetch, toggle off', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-reactions-'))
+  const gateway = createGateway({
+    workspace,
+    hyperAgent: { async submitInput() { return { ok: true } } },
+  })
+  const web = createWebClientAdapter()
+  await gateway.registerChannel(web)
+  const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+  try {
+    const post = async (body) => {
+      const res = await fetch(`${serving.url}/gateway/react`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return res.json()
+    }
+    await post({ emoji: '👍', target: 'msg-1', excerpt: 'x' })
+    let state = await (await fetch(`${serving.url}/gateway/reactions`)).json()
+    assert.ok(Object.values(state.reactions).some((r) => r.target === 'msg-1' && r.emoji === '👍'), 'reaction must persist server-side')
+    // same emoji again = toggle off
+    await post({ emoji: '👍', target: 'msg-1' })
+    state = await (await fetch(`${serving.url}/gateway/reactions`)).json()
+    assert.ok(!Object.values(state.reactions).some((r) => r.target === 'msg-1' && r.emoji === '👍'), 'toggling the same emoji must remove it')
+  } finally {
+    await serving.close()
+  }
+})
