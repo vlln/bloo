@@ -4016,7 +4016,7 @@ dependencies = [
 
 [[package]]
 name = "whale-girl-client"
-version = "0.9.13"
+version = "0.9.14"
 dependencies = [
  "libc",
  "serde",
