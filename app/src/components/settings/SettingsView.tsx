@@ -20,42 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { cn } from '@/lib/utils'
 import { useOptimisticMap } from '@/lib/use-optimistic'
-import { settingsLocale, settingsMessages } from './settings-text'
-
-/** zh: "12月5日 02:54"; en: "Dec 5, 2:54 AM" — no seconds, locale-appropriate order. */
-function formatShortTime(iso: string, locale: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  if (locale === 'zh') {
-    return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  }
-  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
-
-/**
- * Render an RRULE-ish string as human cadence. Handles the common daily/weekly shapes;
- * anything unrecognized collapses to empty (better silence than machine noise in the UI).
- */
-function humanizeRrule(raw: string | undefined, locale: string): string {
-  if (!raw) return ''
-  const zh = locale === 'zh'
-  const time = raw.match(/T(\d{2})(\d{2})\d{2}/)
-  const hhmm = time ? `${time[1]}:${time[2]}` : ''
-  if (/FREQ=DAILY/.test(raw)) return zh ? `每天 ${hhmm}`.trim() : `Daily ${hhmm}`.trim()
-  if (/FREQ=WEEKLY/.test(raw)) {
-    const days = raw.match(/BYDAY=([A-Z,]+)/)?.[1]?.split(',') ?? []
-    const zhDays: Record<string, string> = { MO: '一', TU: '二', WE: '三', TH: '四', FR: '五', SA: '六', SU: '日' }
-    const enDays: Record<string, string> = { MO: 'Mon', TU: 'Tue', WE: 'Wed', TH: 'Thu', FR: 'Fri', SA: 'Sat', SU: 'Sun' }
-    const table = zh ? zhDays : enDays
-    const rendered = days.map((d) => table[d] || d).join(zh ? '、' : ' ')
-    if (rendered) return zh ? `每周${rendered} ${hhmm}`.trim() : `Weekly ${rendered} ${hhmm}`.trim()
-    return zh ? `每周 ${hhmm}`.trim() : `Weekly ${hhmm}`.trim()
-  }
-  if (/FREQ=HOURLY/.test(raw)) return zh ? '每小时' : 'Hourly'
-  if (/FREQ=MINUTELY/.test(raw)) return zh ? '每分钟' : 'Every minute'
-  if (/FREQ=MONTHLY/.test(raw)) return zh ? `每月 ${hhmm}`.trim() : `Monthly ${hhmm}`.trim()
-  return ''
-}
+import { formatShortTime, humanizeRrule, settingsLocale, settingsMessages } from './settings-text'
 
 
 export type SettingsCategory = 'appearance' | 'channels' | 'capabilities'
