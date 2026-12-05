@@ -1880,6 +1880,11 @@ export function startLife(ctx, config) {
             if (!callId || callId === pendingQuestion.callId) pendingQuestion = null
           }
         }
+        // Passive channel transcript: speech routed through channel_send to off-desktop
+        // channels (her side) plus channel-stamped inbound (his side), in stream order.
+        // Reconstructed purely from tool-call arguments and source stamps — the stream
+        // already contains every word; no state is added anywhere.
+        const transcript = []
         for (const event of events) {
           if (event?.type === 'turn/start') {
             turnHasUser = false
@@ -1921,6 +1926,25 @@ export function startLife(ctx, config) {
             // Nothing addressed to the machinery, and no harness-injected context.
             if (head.startsWith('（')) continue
             if (/^(Current runtime context|Time sampled|<system-reminder)/.test(head)) continue
+            // Channel-origin speech (2026-12-05 owner ruling, passive transcript):
+            // a message he sent from feishu is not desktop speech — it joins the
+            // transcript of that channel's parallel conversation instead of posing
+            // as a bubble in the here-and-now. Detection: the gateway stamps feishu
+            // inbound rpcIds with the 'gw-feishu:' prefix.
+            const rpcId = String(event?.data?.source?.rpcId ?? '')
+            const channelMatch = rpcId.match(/^gw-([a-z]+):/)
+            if (channelMatch && channelMatch[1] !== 'desktop' && channelMatch[1] !== 'web') {
+              transcript.push({
+                channel: channelMatch[1],
+                who: 'owner',
+                text: said,
+                at: new Date(Number(event?.time) || Date.now()).toISOString(),
+                seq: event?.seq ?? 0,
+                ref: refOf(event),
+              })
+              // It still counts as him speaking for proactive attribution.
+              continue
+            }
             messages.push({
               id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
               role: 'user',
@@ -1996,6 +2020,26 @@ export function startLife(ctx, config) {
             }
             continue
           }
+          if (event?.type === 'tool/call' && event?.data?.name === 'channel_send') {
+            try {
+              const args = JSON.parse(String(event?.data?.arguments ?? '{}'))
+              const ch = String(args.channel ?? args.channel_id ?? '').trim()
+              const text = String(args.text ?? '').trim()
+              if (text && ch && ch !== 'desktop' && ch !== 'web') {
+                transcript.push({
+                  channel: ch === 'desktop:pet' ? 'pet' : ch,
+                  who: 'her',
+                  text,
+                  at: new Date(Number(event?.time) || Date.now()).toISOString(),
+                  seq: event?.seq ?? 0,
+                  ref: refOf(event),
+                })
+              }
+            } catch {
+              // Non-JSON arguments: skip the line, never guess.
+            }
+            continue
+          }
           if (event?.type !== 'assistant/message') continue
           if (run.dropped.has(event.seq) || run.waiting.has(event.seq)) continue
           const text = cleanTalkText(messageText(event))
@@ -2040,9 +2084,47 @@ export function startLife(ctx, config) {
         const nextCursor = !exhausted && oldest && typeof oldest.sessionId === 'string' && Number.isSafeInteger(oldest.seq)
           ? Buffer.from(JSON.stringify({ s: oldest.sessionId, q: oldest.seq }), 'utf8').toString('base64url')
           : null
+        // Fold contiguous same-channel transcript lines into segments. A segment ends
+        // when the channel changes, when desktop speech interrupts (its 'at' ordering
+        // falls outside), or when the gap exceeds twenty minutes. Folding is purely
+        // mechanical — no model summarization, no information added or lost.
+        const sorted = [...transcript].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+        const segments = []
+        const GAP_MS = 20 * 60 * 1000
+        for (const line of sorted) {
+          const last = segments[segments.length - 1]
+          const ms = Date.parse(line.at) || 0
+          if (last && last.channel === line.channel && ms - last.endMs <= GAP_MS) {
+            last.lines.push({ who: line.who, text: line.text, at: line.at })
+            last.endMs = ms
+            last.endAt = line.at
+          } else {
+            segments.push({
+              id: `transcript-${line.channel}-${line.ref?.sessionId ?? 'x'}-${line.seq ?? segments.length}`,
+              channel: line.channel,
+              startAt: line.at,
+              endAt: line.at,
+              endMs: ms,
+              lines: [{ who: line.who, text: line.text, at: line.at }],
+            })
+          }
+        }
+        for (const seg of segments) delete seg.endMs
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({
           messages: page,
+          transcripts: (() => {
+            // A transcript segment belongs to this page when it overlaps the page's time
+            // span — transcript lines share the stream's clock with the messages around them.
+            if (!page.length) return []
+            const lo = Date.parse(page[0].at) || 0
+            const hi = Date.parse(page[page.length - 1].at) || 0
+            return segments.filter((seg) => {
+              const st = Date.parse(seg.startAt) || 0
+              const en = Date.parse(seg.endAt) || 0
+              return en >= lo && st <= hi + 1000
+            })
+          })(),
           running: roomRunning.value,
           hasMore: Boolean(nextCursor),
           nextCursor,

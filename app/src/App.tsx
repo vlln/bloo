@@ -271,7 +271,16 @@ export function App() {
         for (const item of history.items || []) {
           if (seenIdsRef.current.has(item.id)) continue
           seenIdsRef.current.add(item.id)
-          if ((item as { kind?: string }).kind === 'system') {
+          if ((item as { kind?: string }).kind === 'transcript') {
+            const seg = item as unknown as { id: string; channel: string; startAt: string; endAt: string; lines: Array<{ who: 'her' | 'owner'; text: string; at: string }> }
+            hydrated.push({
+              id: seg.id,
+              role: 'system',
+              text: '',
+              at: seg.startAt,
+              transcript: { channel: seg.channel, startAt: seg.startAt, endAt: seg.endAt, lines: seg.lines },
+            })
+          } else if ((item as { kind?: string }).kind === 'system') {
             hydrated.push({
               id: item.id,
               role: 'system',
@@ -295,7 +304,11 @@ export function App() {
         if (hydrated.length > 0) {
           setMessages((prev) => {
             const existing = new Set(prev.map((m) => m.id))
-            return [...prev, ...hydrated.filter((m) => !existing.has(m.id))]
+            const merged = [...prev, ...hydrated.filter((m) => !existing.has(m.id))]
+            // Transcript entries ride the tail of the items array, so re-sort by time —
+            // stream order is display order, and a parallel-channel segment belongs
+            // between the desktop messages it overlapped.
+            return merged.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
           })
           return true
         }
@@ -643,7 +656,10 @@ export function App() {
       setHistoryHasMore(Boolean(page.hasMore))
       const older: ChatMessage[] = []
       for (const item of page.items || []) {
-        if ((item as { kind?: string }).kind === 'system') {
+        if ((item as { kind?: string }).kind === 'transcript') {
+          const seg = item as unknown as { id: string; channel: string; startAt: string; endAt: string; lines: Array<{ who: 'her' | 'owner'; text: string; at: string }> }
+          older.push({ id: seg.id, role: 'system', text: '', at: seg.startAt, transcript: { channel: seg.channel, startAt: seg.startAt, endAt: seg.endAt, lines: seg.lines } })
+        } else if ((item as { kind?: string }).kind === 'system') {
           older.push({ id: item.id, role: 'system', text: item.text, at: item.at, ref: item.ref })
         } else if (item.kind === 'inbound') {
           older.push({ id: item.id, role: 'user', text: item.text, at: item.at, replyTo: item.replyTo, ref: item.ref })

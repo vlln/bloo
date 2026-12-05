@@ -45,6 +45,15 @@ export interface ChatMessage {
   panel?: LocalPanel
   /** Source event in her HEAD session chain, for whale://chat/<sessionId>#seq:<n> anchors. */
   ref?: MessageRef
+  /** Passive transcript of a parallel channel conversation (2026-12-05 owner ruling):
+      never a bubble — it did not happen here — never a ticket either, because the
+      words are hers, not the system's. Renders as a collapsed timeline marker. */
+  transcript?: {
+    channel: string
+    startAt: string
+    endAt: string
+    lines: Array<{ who: 'her' | 'owner'; text: string; at: string }>
+  }
 }
 
 export interface MessageRef {
@@ -122,7 +131,7 @@ function canMergeMessages(prev: ChatMessage, next: ChatMessage): boolean {
 export function groupMessages(messages: ChatMessage[]): MessageGroup[] {
   const groups: MessageGroup[] = []
   for (const msg of messages) {
-    if (msg.role === 'system') {
+    if (msg.role === 'system' || msg.transcript) {
       groups.push({ role: 'system', messages: [msg] })
       continue
     }
@@ -1083,7 +1092,9 @@ export function MessageStream({
                     <span className="h-px flex-1 bg-[var(--accent-primary)]/35" />
                   </div>
                 )}
-                {group.role === 'system' && group.messages[0]?.panel ? (
+                {group.messages[0]?.transcript ? (
+                  <TranscriptRow msg={group.messages[0]} personaName={personaName} />
+                ) : group.role === 'system' && group.messages[0]?.panel ? (
                   <LocalPanelCard panel={group.messages[0].panel} />
                 ) : group.role === 'system' ? (
                   <p className="py-1 text-center text-[11px] text-[var(--text-muted)] select-none animate-fade-up">
@@ -1206,6 +1217,47 @@ function LocalPanelCard({ panel }: { panel: LocalPanel }) {
         </dl>
       )}
     </section>
+  )
+}
+
+/**
+ * Passive transcript of a parallel channel conversation (owner ruling 2026-12-05):
+ * the words are real but they were not spoken here. Collapsed by default into one
+ * quiet timeline marker; expanding shows the exchange mechanically, her lines and
+ * his, with no summarization and no pretending of presence. Third visual state —
+ * neither bubble (not spoken here) nor ticket (her words, not the system's).
+ */
+function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaName?: string }) {
+  const [open, setOpen] = React.useState(false)
+  const words = chatMessages[chatLocale()]
+  const t = msg.transcript!
+  const icon = t.channel === 'feishu' ? '✈' : t.channel === 'pet' ? '🫧' : '·'
+  const channelLabel = t.channel
+  return (
+    <div className="py-0.5 select-none animate-fade-up">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="mx-auto flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-secondary)] cursor-pointer transition-colors"
+      >
+        <span aria-hidden="true">{icon}</span>
+        <span>{channelLabel}</span>
+        <span className="opacity-60">{words.transcriptLines(t.lines.length)}</span>
+        <span className="opacity-40">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && (
+        <div className="mx-auto mt-1 max-w-[420px] rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/60 px-3 py-2 space-y-1.5">
+          {t.lines.map((line, i) => (
+            <div key={i} className="text-[12px] leading-snug">
+              <span className="text-[var(--text-muted)] text-[10px] mr-1.5">
+                {line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
+              </span>
+              <span className="text-[var(--text-secondary)] whitespace-pre-wrap">{line.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
