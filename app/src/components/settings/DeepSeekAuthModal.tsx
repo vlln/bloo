@@ -291,6 +291,7 @@ export function DeepSeekAuthModal({
     try {
       const next = await updateModelAuth({ action: 'clear_api_key' })
       onUpdated(next)
+      setApiKeyInput('')
       setApiFetchedModels([])
       setApiModel('')
       onToast?.(t.authKeyCleared)
@@ -490,26 +491,29 @@ export function DeepSeekAuthModal({
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[12px] text-[var(--text-secondary)]">API Key</label>
+                <label className="text-[12px] text-[var(--text-secondary)] block">API Key</label>
+                <div className="relative">
+                  <Input
+                    type="password"
+                    value={apiKeyInput}
+                    onChange={(e) => setApiKeyInput(e.target.value)}
+                    placeholder="sk-..."
+                    autoComplete="off"
+                    className={hasApiKey ? 'pr-8' : undefined}
+                  />
                   {hasApiKey && (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleClearApiKey()}
-                      className="text-[11.5px] text-[var(--text-muted)] hover:text-[var(--danger-primary,var(--text-primary))] cursor-pointer disabled:opacity-40"
+                      title={t.authClear}
+                      aria-label={t.authClear}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-5 w-5 rounded text-[var(--text-muted)] hover:text-[var(--danger-primary,var(--text-primary))] cursor-pointer disabled:opacity-40"
                     >
-                      {t.authClear}
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
-                <Input
-                  type="password"
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="sk-..."
-                  autoComplete="off"
-                />
               </div>
 
               <div className="space-y-1.5">

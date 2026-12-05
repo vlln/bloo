@@ -1103,6 +1103,12 @@ export function MessageStream({
         ref={scrollRef}
         onScroll={handleScroll}
         className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-5 pb-36"
+        // overflow-anchor:none is load-bearing (owner acceptance 2026-12-05): the
+        // browser's native scroll anchoring re-anchors to the most salient element
+        // when the surface is re-shown — the unread divider, which sits right after
+        // the last user message, exactly the wrong spot he reported. Our own
+        // save/restore is the only anchoring this scroller obeys.
+        style={{ overflowAnchor: 'none' }}
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
           {messages.length === 0 ? null : (
