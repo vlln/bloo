@@ -153,6 +153,11 @@ export function App() {
   // hydration only seeds the cold start. Not a transcript line — it retires with
   // fresh activity and never persists across restarts as noise.
   const [hydratedTurnError, setHydratedTurnError] = React.useState<{ at: string; turn: number; message: string; code?: string } | null>(null)
+  // Hydration is a cold-start stand-in only: the FIRST live presence frame retires it
+  // for good (owner acceptance 2026-12-05: a cleared live error fell back through ??
+  // to the frozen hydration seed, resurrecting a failure the session had already
+  // outlived). undefined = no frame yet; null-or-object = live truth.
+  const liveTurnErrorRef = React.useRef<{ seen: boolean }>({ seen: false })
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
@@ -333,6 +338,7 @@ export function App() {
           onReady: (data) => {
             setConnected(true)
             if (data.presence) {
+              liveTurnErrorRef.current.seen = true
               setPresence(data.presence)
               if (typeof data.presence.dnd === 'boolean') setDnd(data.presence.dnd)
             }
@@ -347,6 +353,7 @@ export function App() {
             }
           },
           onPresence: (next) => {
+            liveTurnErrorRef.current.seen = true
             setPresence((prev) => {
               if ((prev.busy || prev.running) && !next.busy && !next.running) {
                 setAwaitingReply(false)
@@ -1085,7 +1092,7 @@ export function App() {
               messages={messages}
               connected={connected}
               busy={effectiveBusy}
-              turnError={presence.turnError ?? hydratedTurnError}
+              turnError={liveTurnErrorRef.current.seen ? (presence.turnError ?? null) : (presence.turnError ?? hydratedTurnError)}
               personaName={personaName}
               highlightedCardId={highlightedCardId}
               jumpRequest={chatJump}

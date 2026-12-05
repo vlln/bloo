@@ -1929,6 +1929,16 @@ export function startLife(ctx, config) {
             turnsSinceError = 0
             continue
           }
+          if (event?.type === 'turn/end') {
+            // Retire on the first NON-error close after the error (owner acceptance
+            // 2026-12-05: replies normal yet the banner persisted). The notice means
+            // "the last reply failed" — once any later turn closes without erroring,
+            // the failure is no longer the freshest fact. Previously only turn/start
+            // incremented the counter, so the banner survived one full successful turn
+            // and retired a whole turn late.
+            if (turnsSinceError !== Infinity) turnsSinceError = Infinity
+            continue
+          }
           if (event?.type === 'user/message') {
             const raw = messageText(event)
             // Body-only reminders (2026-12-05): match the body's bracketed channel:event

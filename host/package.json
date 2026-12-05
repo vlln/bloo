@@ -1,6 +1,6 @@
 {
   "name": "whale-girl-bot",
-  "version": "0.9.53",
+  "version": "0.9.55",
   "private": true,
   "type": "module",
   "description": "Whale Girl: a persistent personal assistant with a stable persona for DeepSeek Harness.",
