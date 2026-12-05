@@ -472,18 +472,40 @@ export function MessageStream({
             )}
           </span>
         )}
-        {reactions && (() => {
-          const mine = Object.values(reactions).filter((r) => r.target === msg.id)
-          if (!mine.length) return null
-          return (
-            <span className="ml-1 inline-flex items-center gap-0.5 align-middle">
-              {mine.map((r) => (
-                <span key={r.emoji} className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-4">{r.emoji}</span>
-              ))}
-            </span>
-          )
-        })()}
       </div>
+    )
+  }
+
+  // Reaction chips: persistent state of the message, not hover tooling. They pin to
+  // the bubble's outer bottom corner, half-overlapping the edge — the IM convention
+  // that makes ownership readable at a glance. Clicking one re-posts the same emoji,
+  // which the gateway toggles off.
+  const reactionChips = (msg: ChatMessage, side: 'left' | 'right') => {
+    if (!reactions || !onReactMessage) return null
+    const mine = Object.values(reactions).filter((r) => r.target === msg.id)
+    if (!mine.length) return null
+    return (
+      <span
+        className={cn(
+          'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-0.5',
+          side === 'left' ? 'left-2' : 'right-2',
+        )}
+      >
+        {mine.map((r) => (
+          <button
+            key={r.emoji}
+            type="button"
+            aria-label={`${r.emoji}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              onReactMessage(msg, r.emoji)
+            }}
+            className="inline-flex h-[18px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-control)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+          >
+            {r.emoji}
+          </button>
+        ))}
+      </span>
     )
   }
 
@@ -498,7 +520,7 @@ export function MessageStream({
       <div
         key={msg.id}
         id={`msg-${msg.id}`}
-        className={cn('flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-1')}
+        className={cn('flex flex-col items-end animate-fade-up', isFirst ? '' : 'mt-2.5')}
         onMouseEnter={() => setHoveredMsgId(msg.id)}
       >
         <div className="relative flex w-full flex-col items-end">
@@ -547,6 +569,7 @@ export function MessageStream({
             </div>
           )}
           <MentionText text={displayUserText} />
+          {reactionChips(msg, 'left')}
         </div>
         {displayQuote && (
           <QuoteFootnote
@@ -801,7 +824,7 @@ export function MessageStream({
     return (
       // pr-[88px] 给气泡外侧右缘的悬浮轨（复制/引用/动作按钮）留位置；
       // 同组消息（含同轮富卡片与普通文字）保持各自独立容器，通过 4px 紧间距 + 左侧 4px 圆角收敛表达归属。
-      <div className="group relative flex flex-col items-start gap-1 pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
+      <div className="group relative flex flex-col items-start gap-1.5 pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
         {stamped?.at && (
           <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
@@ -847,6 +870,7 @@ export function MessageStream({
             <div key={msg.id} className={cn('flex flex-col items-start', hasCard ? 'w-full max-w-[560px]' : 'max-w-[86%] sm:max-w-[560px]')}>
               <div
                 className={cn(
+                  'relative',
                   hasCard ? 'ticket-surface' : cn('glass-surface', radiusClass),
                   hasCard ? 'w-full' : 'w-fit max-w-full',
                   'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
@@ -855,6 +879,7 @@ export function MessageStream({
                 )}
               >
                 {assistantItem(msg, false)}
+                {reactionChips(msg, 'left')}
               </div>
               {assistantQuote && (
                 <QuoteFootnote
