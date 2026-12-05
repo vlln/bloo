@@ -317,6 +317,10 @@ export function createFeishuChannelAdapter({
       if (!messageId) return { ok: false, reason: 'react needs quote (or message_id) pointing at a Feishu message' }
       const type = emojiType(params.emoji ?? params.emoji_type)
       if (!type) return { ok: false, reason: 'unknown emoji; use one like 👍 or a Feishu emoji_type such as THUMBSUP' }
+      if (params.action_hint === 'removed') {
+        const out = await transport.unreact(messageId, type).catch((err) => ({ removed: false, reason: String(err?.message ?? err) }))
+        return { ok: Boolean(out?.removed), ...(out?.removed ? {} : { reason: out?.reason || 'nothing to remove on platform' }) }
+      }
       await transport.react(messageId, type)
       return { ok: true }
     },

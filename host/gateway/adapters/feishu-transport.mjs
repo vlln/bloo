@@ -143,6 +143,24 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
       })
       return { reactionId: result.data?.reaction_id }
     },
+    // Un-react without stored state: list the platform's reactions of this emoji type,
+    // find the one our app posted, delete it by id. The platform itself is the lookup —
+    // tracking reaction_id locally would be second state, querying it is derivation.
+    async unreact(messageId, emojiType) {
+      const list = await authenticated(
+        `/im/v1/messages/${encodeURIComponent(messageId)}/reactions?reaction_type=${encodeURIComponent(emojiType)}`,
+        'GET',
+      )
+      const items = Array.isArray(list?.data?.items) ? list.data.items : []
+      // operator_type 'app' marks reactions the bot itself added (vs the owner's).
+      const mine = items.find((r) => r?.operator_type === 'app' || r?.operator?.operator_type === 'app') ?? items[0]
+      if (!mine?.reaction_id) return { removed: false, reason: 'no platform reaction found' }
+      await authenticated(
+        `/im/v1/messages/${encodeURIComponent(messageId)}/reactions/${encodeURIComponent(mine.reaction_id)}`,
+        'DELETE',
+      )
+      return { removed: true }
+    },
   }
 }
 

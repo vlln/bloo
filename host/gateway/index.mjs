@@ -600,12 +600,14 @@ export function createGateway(options = {}) {
             emitEvent('reaction', { target: result.target, emoji: result.emoji, action: result.action, actor: 'agent' })
             return result
           }
-          // Feishu: mirror to the platform so the emoji appears in the Feishu UI. Only on
-          // 'added' — Feishu's delete API takes a reaction_id we do not track; a removed
-          // action is truth in the stream and simply leaves the platform copy stale
-          // (best-effort mirror, documented asymmetry).
-          if (result.action === 'added' && typeof adapter.performAction === 'function') {
-            const mirrored = await adapter.performAction(action, resolvedParams).catch(() => null)
+          // Feishu: mirror to the platform both ways — the delete is stateless by
+          // derivation (list the platform's reactions of this type, remove the app's one),
+          // so no reaction_id is ever tracked locally.
+          if (typeof adapter.performAction === 'function') {
+            const mirrored = await adapter.performAction(action, {
+              ...resolvedParams,
+              action_hint: result.action,
+            }).catch(() => null)
             return { ...result, mirrored: Boolean(mirrored?.ok) }
           }
           return result
