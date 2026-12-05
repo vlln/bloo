@@ -33,6 +33,7 @@ export function ReadingModal({
   onClose: () => void
 }) {
   const t = uiMessages[uiLocale()]
+  const backdropPressRef = React.useRef(false)
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -46,7 +47,15 @@ export function ReadingModal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onClick={onClose}
+      // Backdrop dismissal requires the press to both start and end on the backdrop —
+      // a text-selection drag escaping the frame is not a close request.
+      onMouseDown={(e) => {
+        backdropPressRef.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropPressRef.current) onClose()
+        backdropPressRef.current = false
+      }}
       className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-fade-up"
     >
       <div

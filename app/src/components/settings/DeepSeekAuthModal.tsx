@@ -70,6 +70,7 @@ export function DeepSeekAuthModal({
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const openedAttemptIdRef = React.useRef<string | null>(null)
+  const backdropPressRef = React.useRef(false)
 
   React.useEffect(() => {
     if (snapshot?.selection.provider === 'deepseek-account' && snapshot.selection.model) {
@@ -286,7 +287,16 @@ export function DeepSeekAuthModal({
       role="dialog"
       aria-modal="true"
       aria-label={t.authDialog}
-      onClick={onClose}
+      // Backdrop dismissal requires intent on BOTH ends of the gesture: the press
+      // must start on the backdrop and end there. A drag that begins inside the
+      // dialog (text selection, slider) and escapes the frame is not a close request.
+      onMouseDown={(e) => {
+        backdropPressRef.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropPressRef.current) onClose()
+        backdropPressRef.current = false
+      }}
       className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-fade-up"
     >
       <div
