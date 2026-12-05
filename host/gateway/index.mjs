@@ -225,8 +225,10 @@ export function createGateway(options = {}) {
     const additions = []
     for (const b of textBlocks) {
       const refs = []
-      b.text = b.text.replace(/!\[[^\]]*\]\(sticker:([^)\s]+)\)/g, (whole, ref) => {
-        refs.push(ref)
+      // whale://sticker/<id> is the canonical resource form; sticker:<ref> is the dialect
+      // shorthand. Both mean the same thing — she references a resource, the mirror lifts it.
+      b.text = b.text.replace(/!\[[^\]]*\]\((?:sticker:([^)\s]+)|whale:\/\/sticker\/([^)\s]+))\)/g, (whole, ref, whaleRef) => {
+        refs.push(ref || whaleRef)
         return ''
       }).replace(/\n{3,}/g, '\n\n').trimEnd()
       if (refs.length) touched = true
@@ -239,8 +241,8 @@ export function createGateway(options = {}) {
     // also scan the bare text field (records whose blocks were never built)
     if (!textBlocks.length && typeof outbound.text === 'string' && outbound.text.includes('sticker:')) {
       const refs = []
-      outbound.text = outbound.text.replace(/!\[[^\]]*\]\(sticker:([^)\s]+)\)/g, (whole, ref) => {
-        refs.push(ref)
+      outbound.text = outbound.text.replace(/!\[[^\]]*\]\((?:sticker:([^)\s]+)|whale:\/\/sticker\/([^)\s]+))\)/g, (whole, ref, whaleRef) => {
+        refs.push(ref || whaleRef)
         return ''
       }).trimEnd()
       if (refs.length) touched = true
@@ -496,7 +498,7 @@ export function createGateway(options = {}) {
           return {
             delivered: false,
             channel_id: normRequested,
-            error: `unknown sticker: ${sticker} (see sticker_list)`,
+            error: `unknown sticker: ${sticker} (read host/gateway/assets/stickers/manifest.json for the catalog)`,
           }
         }
       }
@@ -1266,13 +1268,11 @@ export function createGateway(options = {}) {
         const summary = kind === 'pet'
           ? wrapSystemReminder({
               kind: 'channel:event',
-              attrs: { channel: surface, event: 'pet', zone: interaction.zone || 'head', durationMs: interaction.durationMs || 1500 },
-              body: 'Affectionate touch. Punctuation, not a message.',
+              body: `[channel:event ${surface} pet] The owner petted you on the ${interaction.zone || 'head'} for ${interaction.durationMs || 1500}ms. Affectionate touch; punctuation, not a message.`,
             })
           : wrapSystemReminder({
               kind: 'channel:event',
-              attrs: { channel: surface, event: 'poke', zone: interaction.zone || 'body', count: interaction.count || 3 },
-              body: 'Attention-seeking touch. Punctuation, not a message.',
+              body: `[channel:event ${surface} poke] The owner poked you on the ${interaction.zone || 'body'} ${interaction.count || 3} times. Attention-seeking touch; punctuation, not a message.`,
             })
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',
@@ -1695,19 +1695,11 @@ export function createGateway(options = {}) {
                 at: new Date().toISOString(),
               },
             })
-            // Attrs are the facts; the body is one directive line, not a re-narration
-            // (verbosity budget: see tests/unit/system-reminder.test.mjs).
+            // Body-only reminders (2026-12-05 design ruling, dsh house style): facts live
+            // in the body as one compact statement; no machine attrs.
             const summary = wrapSystemReminder({
               kind: 'channel:event',
-              attrs: {
-                channel: 'desktop',
-                event: 'reaction',
-                emoji: emoji.replace(/"/g, ''),
-                action: 'added',
-                excerpt: excerpt.replace(/"/g, "'") || undefined,
-                role,
-              },
-              body: 'Observed emotional signal. Not a message; do not answer it directly.',
+              body: `[channel:event desktop reaction] The owner reacted ${emoji.replace(/"/g, '')} on the ${role === 'assistant' ? 'assistant' : 'user'} message${excerpt ? ` "${excerpt.replace(/"/g, "'")}"` : ''}. Emotional signal, not a message; do not answer it directly.`,
             })
             const inboundResult = await gateway.handleInbound({
               channelId: 'desktop',

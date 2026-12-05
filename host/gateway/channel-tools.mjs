@@ -1,7 +1,6 @@
 // Gateway Channel tool specs (channel_list / channel_send / channel_action)
 // + AgentBridge factory for Relay decoupling.
 
-import { listStickers } from './stickers.mjs'
 
 export function normalizeChannelId(id) {
   const raw = String(id || '').trim()
@@ -73,15 +72,6 @@ export function channelToolSpecs(gateway) {
           ...(reply_to ? { replyTo: reply_to } : {}),
           ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
         })
-      },
-    },
-    {
-      name: 'sticker_list',
-      description: 'List the sticker set she can send (id, label, trigger keywords). Send one by writing ![x](sticker:<id>) inside any text — it lifts to a real sticker image on every surface that can render one. Stickers are her visual expression layer — punctuation for feelings, never a replacement for sentences that need saying.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-      output: DEFAULT_OUTPUT,
-      async execute() {
-        return { stickers: listStickers() }
       },
     },
     {

@@ -1107,6 +1107,18 @@ export function startLife(ctx, config) {
     await cleanupDrafts().catch(() => {})
     await auditSessions()
     await writeState()
+    // Stickers are whale:// resources, not tools (2026-12-05 ruling): discovery is
+    // reading the catalog where SHE reads — her own workspace. Republished every boot
+    // so upgrades add entries without any tool surface.
+    try {
+      const { listStickers } = await import('./gateway/stickers.mjs')
+      const catalog = listStickers().map((e) => ({
+        uri: `whale://sticker/${e.id}`,
+        label: e.label,
+        keywords: e.keywords,
+      }))
+      await writeFile(join(workspace, 'stickers.catalog.json'), JSON.stringify(catalog, null, 2) + '\n')
+    } catch { /* housekeeping only */ }
   })()
   // Which sessions live in her workspace right now? Written only when it
   // changes, so a stray is traceable to a boot or a specific moment.
@@ -1506,7 +1518,14 @@ export function startLife(ctx, config) {
       heartbeat = createHeartbeat({
         routines: scoped.routines,
         idleMs,
-        deliver: (text) => injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND),
+        deliver: (text) => {
+          // Quiet hours bind the heartbeat too (2026-12-05 acceptance: a boot-time
+          // heartbeat fired at ~2am and she greeted the room unprompted — the exact
+          // utterance quiet hours exist to prevent). Skipping is not dropping: the
+          // next turn-end re-arms the countdown and daytime idleness still fires.
+          if (isQuiet(new Date(), c.quietFrom, c.quietTo)) return false
+          return injectInternalEvent(injectedHead?.currentSessionId || room, text, HEARTBEAT_SOURCE_KIND)
+        },
       })
       return () => {
         heartbeat?.dispose()
@@ -1789,7 +1808,14 @@ export function startLife(ctx, config) {
           }
           if (event?.type === 'user/message') {
             const raw = messageText(event)
-            const bodyMatch = String(raw || '').match(/<system-reminder\b[^>]*\bkind="channel:event"[^>]*\bevent="(pet|poke)"/)
+            // Body-only reminders (2026-12-05): match the body's bracketed channel:event
+            // statement, not xml attrs. Legacy attr form kept while old logs age out.
+            const bodyMatch = String(raw || '').match(/<system-reminder\b[^>]*>\s*\[channel:event [\w:-]+ (pet|poke)\]/)
+              // COMPAT: pre-2026-12-05 reminders carried facts in xml attrs; keep parsing
+              // them while session logs from that era can still be resumed. Death condition:
+              // when no whale-girl session archive older than this version is ever resumed
+              // (or next major version), drop this alternative.
+              || String(raw || '').match(/<system-reminder\b[^>]*\bkind="channel:event"[^>]*\bevent="(pet|poke)"/)
               || String(raw || '').match(/\[Event:body_interaction\b[^\]]*kind=(pet|poke)[^\]]*\]/)
             if (bodyMatch) {
               const name = c.personaName || '鲸鱼娘'

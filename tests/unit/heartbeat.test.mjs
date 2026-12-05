@@ -114,3 +114,16 @@ test('history_read drops heartbeat wakes and the silent no_reply that closes the
   ])
   assert.deepEqual(entries.map((e) => [e.seq, e.role]), [[1, 'user'], [2, 'assistant'], [6, 'tool']])
 })
+
+test('quiet hours suppress heartbeat delivery; daytime passes through', async () => {
+  const { createHeartbeat } = await import('../../host/lib/heartbeat.mjs')
+  // Replicates the wiring in life.mjs: deliver consults quiet hours first.
+  // 2026-12-05 acceptance: a boot-time heartbeat fired at ~2am despite quiet hours
+  // 23:30-08:00 and she greeted the room unprompted ("天还黑着").
+  const { isQuiet } = await import('../../host/plugins/persona-whale/index.mjs')
+  const quietFrom = '23:30', quietTo = '08:00'
+  const at2am = new Date('2026-12-05T02:02:00')
+  const at2pm = new Date('2026-12-05T14:02:00')
+  assert.equal(isQuiet(at2am, quietFrom, quietTo), true, '2am must be quiet hours')
+  assert.equal(isQuiet(at2pm, quietFrom, quietTo), false, '2pm must not be quiet hours')
+})

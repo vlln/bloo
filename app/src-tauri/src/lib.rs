@@ -1082,11 +1082,25 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
     let log_path = root.join("host.log");
     let log = open_log(&log_path).map_err(|e| format!("open {}: {e}", log_path.display()))?;
 
+    // Stable port by default (2026-12-05 ruling): the backend should not hop ports
+    // across restarts — stable endpoints are what makes the deployment scriptable
+    // and keeps the loopback cookie jar from filling with dead-port auth entries.
+    // A genuinely occupied stable port falls back to ephemeral rather than failing
+    // boot; WHALE_HOST_PORT overrides everything for debugging.
     let host_port = std::env::var("WHALE_HOST_PORT")
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "0".to_string());
+        .unwrap_or_else(|| {
+            let stable = "54379";
+            match std::net::TcpListener::bind(format!("127.0.0.1:{stable}")) {
+                Ok(listener) => {
+                    drop(listener);
+                    stable.to_string()
+                }
+                Err(_) => "0".to_string(),
+            }
+        });
     let node_options = match std::env::var("NODE_OPTIONS") {
         Ok(existing) if existing.contains("--max-http-header-size") => existing,
         Ok(existing) if !existing.trim().is_empty() => {

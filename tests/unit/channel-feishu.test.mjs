@@ -421,17 +421,17 @@ test("owner reactions reach HEAD as channel events; strangers' reactions do not"
   assert.ok(reactionEvent, 'owner reaction must arrive as a channel event')
   const text = reactionEvent.content?.[0]?.text ?? ''
   assert.match(text, /<system-reminder kind="channel:event"/)
-  assert.match(text, /event="reaction"/)
-  assert.match(text, /emoji="THUMBSUP"/)
-  assert.match(text, /action="added"/)
-  assert.match(text, /messageId="om_bot_1"/)
+  assert.match(text, /\[channel:event im:feishu reaction\]/)
+  assert.match(text, /reaction THUMBSUP/)
+  assert.match(text, /The owner added/)
+  assert.match(text, /message om_bot_1/)
 
   // removal events say removed
   const before = inbound.length
   await wire.reaction('om_bot_1', 'THUMBSUP', 'r2', { removed: true })
   const removal = inbound.slice(before).find((e) => e.triggerType === 'event')
   assert.ok(removal)
-  assert.match(removal.content[0].text, /action="removed"/)
+  assert.match(removal.content[0].text, /The owner removed/)
 
   // a stranger's reaction is dropped silently
   const strangerBefore = inbound.length

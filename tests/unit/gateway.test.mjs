@@ -1167,8 +1167,8 @@ test('/gateway/react: records a system line and forwards a channel event, never 
     assert.equal(hyperAgentCalls[0].triggerType, 'event')
     const text = hyperAgentCalls[0].content?.[0]?.text ?? ''
     assert.match(text, /kind="channel:event"/)
-    assert.match(text, /event="reaction"/)
-    assert.match(text, /excerpt="早报已整理好"/)
+    assert.match(text, /\[channel:event desktop reaction\]/)
+    assert.match(text, /message "早报已整理好"/)
     // missing emoji is a hard 400, not a silent drop
     const bad = await fetch(`${serving.url}/gateway/react`, {
       method: 'POST',

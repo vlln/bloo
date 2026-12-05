@@ -130,8 +130,7 @@ export function createFeishuChannelAdapter({
     const added = (raw?.header?.event_type ?? raw?.event_type) !== 'im.message.reaction.deleted_v1'
     const summary = wrapSystemReminder({
       kind: 'channel:event',
-      attrs: { channel: 'im:feishu', event: 'reaction', emoji, action: added ? 'added' : 'removed', messageId },
-      body: 'Observed emotional signal. Not a message; do not answer it directly.',
+      body: `[channel:event im:feishu reaction] The owner ${added ? 'added' : 'removed'} reaction ${emoji} on Feishu message ${messageId}. Emotional signal, not a message; do not answer it directly.`,
     })
     try {
       await onInbound({

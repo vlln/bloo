@@ -30,38 +30,30 @@ test('producers build reminders through wrapSystemReminder, not hand-rolled lite
   }
 })
 
-test('reminder bodies never re-narrate their own attrs and stay within budget', () => {
-  // Exercise the canonical shapes every current producer emits.
+test('reminders are body-only: no custom attrs, facts live in one compact body line', () => {
+  // 2026-12-05 design ruling (owner): dsh house style — no attrs beyond kind/mode;
+  // everything a reminder says is said in the body. Verbose attr+prose duplication
+  // was the acceptance defect this contract exists against.
   const cases = [
     wrapSystemReminder({
       kind: 'channel:event',
-      attrs: { channel: 'desktop', event: 'reaction', emoji: '👍', action: 'added', excerpt: '发你', role: 'assistant' },
-      body: 'Observed emotional signal. Not a message; do not answer it directly.',
+      body: '[channel:event desktop reaction] The owner reacted 👍 on the assistant message "发你". Emotional signal, not a message; do not answer it directly.',
     }),
     wrapSystemReminder({
       kind: 'channel:event',
-      attrs: { channel: 'desktop:pet', event: 'pet', zone: 'head', durationMs: 1500 },
-      body: 'Affectionate touch. Punctuation, not a message.',
-    }),
-    wrapSystemReminder({
-      kind: 'channel:event',
-      attrs: { channel: 'im:feishu', event: 'reaction', emoji: 'THUMBSUP', action: 'removed', messageId: 'om_x' },
-      body: 'Observed emotional signal. Not a message; do not answer it directly.',
+      body: '[channel:event desktop:pet pet] The owner petted you on the head for 1500ms. Affectionate touch; punctuation, not a message.',
     }),
   ]
   for (const text of cases) {
     const openEnd = text.indexOf('>')
     const closeStart = text.lastIndexOf('<')
-    const attrs = text.slice(0, openEnd)
+    const tag = text.slice(0, openEnd)
     const body = text.slice(openEnd + 1, closeStart).trim()
-    assert.ok(body.length <= 120, `body over budget (${body.length} chars): ${body}`)
-    // No attr value longer than 3 chars may reappear inside the body.
-    for (const m of attrs.matchAll(/(\w+)="([^"]+)"/g)) {
-      const value = m[2]
-      if (value.length > 3) {
-        assert.ok(!body.includes(value), `body re-narrates attr ${m[1]}="${value}": ${body}`)
-      }
-    }
+    // Only kind (and optionally mode) may ride the tag.
+    const attrKeys = [...tag.matchAll(/(\w+)="[^"]*"/g)].map((m) => m[1])
+    assert.deepEqual(attrKeys.filter((k) => k !== 'kind' && k !== 'mode'), [], `custom attrs forbidden: ${attrKeys}`)
+    assert.ok(body.length <= 200, `body over budget (${body.length} chars): ${body}`)
+    assert.ok(!body.includes('\n'), 'body must be one line')
   }
 })
 

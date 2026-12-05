@@ -255,7 +255,6 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
     'schedule_edit',
     'schedule_list',
     'schedule_view',
-    'sticker_list',
     'worker_list',
     'worker_send',
     'worker_spawn',
