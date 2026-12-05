@@ -51,7 +51,7 @@ export function channelToolSpecs(gateway) {
           channel: { type: 'string', description: 'Target channel id: "desktop", "pet" or "feishu" (see channel_list).' },
           quote: { type: 'string', description: 'Optional exact excerpt from a past user or assistant message to quote (most recent match wins).' },
           quote_role: { type: 'string', enum: ['user', 'assistant'], description: 'Optional role filter ("user" or "assistant") to disambiguate quote matching.' },
-          attachments: { type: 'array', items: { type: 'string' } },
+          attachments: { type: 'array', items: { type: 'string' }, description: 'Optional absolute local file paths to attach. Feishu receives them as native file messages; the client shows file rows.' },
           sticker: { type: 'string', description: 'Optional sticker id/label/keyword from sticker_list — sends the sticker image instead of plain text. Text then serves as an optional short caption.' },
         },
         required: ['channel'],
