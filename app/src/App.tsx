@@ -129,7 +129,7 @@ export function App() {
   const [gatewayStatus, setGatewayStatus] = React.useState<GatewayStatusSnapshot | null>(null)
   // Owner emoji reactions keyed `${target}|${emoji}` — server-owned state hydrated at
   // boot and kept live by SSE, so a reaction survives restart and shows immediately.
-  const [reactions, setReactions] = React.useState<Record<string, { target: string; emoji: string; at?: string }>>({})
+  const [reactions, setReactions] = React.useState<Record<string, { target: string; emoji: string; actor?: string; at?: string }>>({})
   // Hydration must follow the connection, not the mount: at boot the gateway is still
   // coming up, so a mount-time fetch returns empty and — since SSE only forwards
   // incremental reaction events, never replaying the map — the visible state was lost
@@ -337,8 +337,8 @@ export function App() {
           onReaction: (reaction) => {
             setReactions((prev) => {
               const next = { ...prev }
-              const key = `${reaction.target}|${reaction.emoji}`
-              if (reaction.action === 'added') next[key] = { target: reaction.target, emoji: reaction.emoji }
+              const key = `${reaction.target}|${reaction.emoji}|${reaction.actor ?? 'user'}`
+              if (reaction.action === 'added') next[key] = { target: reaction.target, emoji: reaction.emoji, actor: reaction.actor ?? 'user' }
               else delete next[key]
               return next
             })

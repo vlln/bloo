@@ -1713,6 +1713,7 @@ export function startLife(ctx, config) {
         const body = await readJsonBody(req, 16 * 1024)
         const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
         const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 300) : ''
+        const actor = body?.actor === 'agent' ? 'agent' : 'user'
         if (!emoji || !target) {
           res.writeHead(400, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ ok: false, error: 'emoji and target are required' }))
@@ -1721,8 +1722,8 @@ export function startLife(ctx, config) {
         // Toggle against the stream truth, never against memory: after a restart the
         // only correct answer to "is it there" comes from folding the events.
         const events = await loadReactionEvents()
-        const action = reactionPresent(events, target, emoji) ? 'removed' : 'added'
-        const injection = composeReactionInjection({ target, emoji, action })
+        const action = reactionPresent(events, target, emoji, actor) ? 'removed' : 'added'
+        const injection = composeReactionInjection({ target, emoji, action, actor })
         const targetSession = injectedHead?.currentSessionId || room
         try {
           await ensureSession(targetSession)
@@ -1741,7 +1742,7 @@ export function startLife(ctx, config) {
           // injection failure must not block the state reply — the next write retries
         }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, target, emoji, action }))
+        res.end(JSON.stringify({ ok: true, target, emoji, action, actor }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/presence') {

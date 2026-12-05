@@ -32,7 +32,12 @@ export function parseReactionEventText(text) {
   }
   if (!attrs.target || !attrs.emoji) return null
   const action = attrs.action === 'removed' ? 'removed' : 'added'
-  return { target: attrs.target, emoji: attrs.emoji, action }
+  // COMPAT: reactions injected before the actor dimension (2026-12-05) carry no actor;
+  // they were all the owner's — reactions from her did not exist yet. Death condition:
+  // any session chain containing pre-actor events is itself pre-actor, so this default
+  // can never misattribute her reactions; revisit when those chains age out.
+  const actor = attrs.actor === 'agent' ? 'agent' : 'user'
+  return { target: attrs.target, emoji: attrs.emoji, action, actor }
 }
 
 /** Extract the text parts of one session event's message content. */
@@ -55,22 +60,24 @@ export function reduceReactionEvents(events) {
     for (const text of eventTexts(event)) {
       const parsed = parseReactionEventText(text)
       if (!parsed) continue
-      const key = `${parsed.target}|${parsed.emoji}`
+      // (target, emoji, actor) is the identity of a reaction: hers and his coexist on the
+      // same message with the same emoji, and a toggle never crosses the actor line.
+      const key = `${parsed.target}|${parsed.emoji}|${parsed.actor}`
       if (parsed.action === 'removed') reactions.delete(key)
-      else reactions.set(key, { target: parsed.target, emoji: parsed.emoji, at: new Date(Number(event?.time) || Date.now()).toISOString() })
+      else reactions.set(key, { target: parsed.target, emoji: parsed.emoji, actor: parsed.actor, at: new Date(Number(event?.time) || Date.now()).toISOString() })
     }
   }
   return Object.fromEntries(reactions)
 }
 
 /** Current state of one (target, emoji) pair inside an event chain. */
-export function reactionPresent(events, target, emoji) {
+export function reactionPresent(events, target, emoji, actor = 'user') {
   const state = reduceReactionEvents(events)
-  return Boolean(state[`${target}|${emoji}`])
+  return Boolean(state[`${target}|${emoji}|${actor}`])
 }
 
 /** Compose the injection text for a reaction event — attrs are the whole truth, body empty. */
-export function composeReactionInjection({ target, emoji, action }) {
+export function composeReactionInjection({ target, emoji, action, actor = 'user' }) {
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return `<system-reminder kind="channel:reaction" target="${esc(target)}" emoji="${esc(emoji)}" action="${esc(action)}">\n</system-reminder>`
+  return `<system-reminder kind="channel:reaction" target="${esc(target)}" emoji="${esc(emoji)}" action="${esc(action)}" actor="${esc(actor)}">\n</system-reminder>`
 }

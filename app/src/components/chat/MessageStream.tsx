@@ -220,7 +220,7 @@ interface MessageStreamProps {
   onQuoteMessage?: (msg: ChatMessage) => void
   onReactMessage?: (msg: ChatMessage, emoji: string) => void
   /** `${target}|${emoji}` keyed reactions hydrated from the gateway — the visible state of the owner's emoji signals. */
-  reactions?: Record<string, { target: string; emoji: string }>
+  reactions?: Record<string, { target: string; emoji: string; actor?: string }>
 }
 
 export function MessageStream({
@@ -591,18 +591,30 @@ export function MessageStream({
         )}
       >
         {mine.map((r) => (
-          <button
-            key={r.emoji}
-            type="button"
-            aria-label={`${r.emoji}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              onReactMessage(msg, r.emoji)
-            }}
-            className="inline-flex h-[18px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-panel)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
-          >
-            {r.emoji}
-          </button>
+          r.actor === 'agent' ? (
+            // Her reaction chip is display-only: clicking it must not toggle the OWNER's
+            // reaction — the two are independent slots on the same message.
+            <span
+              key={`${r.emoji}|${r.actor}`}
+              aria-label={`${r.emoji}`}
+              className="inline-flex h-[18px] items-center rounded-full border border-[var(--accent-primary)]/40 bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-panel)]"
+            >
+              {r.emoji}
+            </span>
+          ) : (
+            <button
+              key={`${r.emoji}|${r.actor ?? 'user'}`}
+              type="button"
+              aria-label={`${r.emoji}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onReactMessage(msg, r.emoji)
+              }}
+              className="inline-flex h-[18px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-panel)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+            >
+              {r.emoji}
+            </button>
+          )
         ))}
       </span>
     )

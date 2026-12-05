@@ -816,7 +816,7 @@ export function connectGatewayStream(handlers: {
   onSurfaceFocus?: (focus: SurfaceFocusEvent) => void
   onApprovalRequest?: (req: { id: string; tool?: string; summary?: string; reason?: string; createdAt?: string }) => void
   onApprovalResolved?: (res: { id: string; decision?: string }) => void
-  onReaction?: (reaction: { target: string; emoji: string; action: string }) => void
+  onReaction?: (reaction: { target: string; emoji: string; action: string; actor?: string }) => void
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0

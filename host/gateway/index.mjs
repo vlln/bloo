@@ -459,7 +459,7 @@ export function createGateway(options = {}) {
           : normId === 'feishu'
             ? ['react', 'reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update']
             : normId === 'desktop'
-              ? ['reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update', 'card:html', 'card:app_nav']
+              ? ['reply_to', 'react', 'attachments', 'card:structured', 'card:interactive', 'card:update', 'card:html', 'card:app_nav']
               : undefined
         const caps = Array.isArray(c.actionCapabilities)
           ? c.actionCapabilities
@@ -573,6 +573,30 @@ export function createGateway(options = {}) {
         resolvedParams = {
           ...resolvedParams,
           message_id: match.envelopeId,
+        }
+      }
+      // Agent-originated reaction on the desktop surface (2026-12-05 ruling): the same
+      // stream-truth write path as the owner's — a channel:reaction reminder with
+      // actor="agent" — so her reactions are projections of the same log, not a parallel
+      // store. Quote resolution above already turned excerpt into message_id (the URI).
+      if ((normId === 'desktop' || resolvedId === 'web') && action === 'react') {
+        const targetId = String(resolvedParams.message_id ?? '').trim()
+        const emoji = String(resolvedParams.emoji ?? '').trim()
+        if (!targetId || !emoji) return { ok: false, reason: 'react needs quote (or message_id) and emoji' }
+        if (typeof workBridge?.fetchWhale !== 'function') return { ok: false, reason: 'host unavailable' }
+        try {
+          const upstream = await workBridge.fetchWhale('/whale/react', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ emoji, target: targetId, actor: 'agent', channelId: resolvedId }),
+          })
+          const result = await upstream.json()
+          if (result?.ok) {
+            emitEvent('reaction', { target: result.target, emoji: result.emoji, action: result.action, actor: 'agent' })
+          }
+          return upstream.ok ? result : { ok: false, reason: result?.error || 'host rejected' }
+        } catch (err) {
+          return { ok: false, reason: String(err?.message ?? err) }
         }
       }
       if (typeof adapter.performAction === 'function') {
@@ -1736,6 +1760,7 @@ export function createGateway(options = {}) {
                 body: JSON.stringify({
                   emoji: body?.emoji,
                   target: body?.target,
+                  actor: 'user',
                   channelId: body?.channelId || 'desktop',
                 }),
               })
