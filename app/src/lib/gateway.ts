@@ -14,8 +14,16 @@ export interface WorkerRunItem {
   result_preview?: string | null
 }
 
+export interface TurnErrorState {
+  at: string
+  turn: number
+  message: string
+  code?: string
+}
+
 export interface PresenceState {
   personaName: string
+  turnError?: TurnErrorState | null
   coreState?: CoreAgentState
   activity?: string
   mood?: string
@@ -656,6 +664,7 @@ export async function fetchGatewayHistory(cursor?: string | null): Promise<{
   outboxSeq: number
   hasMore?: boolean
   nextCursor?: string | null
+  turnError?: { at: string; turn: number; message: string; code?: string } | null
 }> {
   const res = await fetch(apiUrl(`/gateway/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`))
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -1255,7 +1264,7 @@ export async function updateModelAuth(
     | { action: 'cancel_sign_in'; attemptId: string }
     | { action: 'sign_out' }
     | { action: 'fetch_models'; protocol: ModelApiProtocol; baseUrl?: string; apiKey?: string }
-    | { action: 'set_api_key'; protocol?: ModelApiProtocol; apiKey?: string; baseUrl?: string; model?: string }
+    | { action: 'set_api_key'; protocol?: ModelApiProtocol; apiKey?: string; baseUrl?: string; model?: string; contextWindow?: number; maxTokens?: number; inputModalities?: string[] }
     | { action: 'clear_api_key' }
     | { action: 'select_model'; provider: string; model: string },
 ): Promise<ModelAuthSnapshot> {

@@ -377,10 +377,10 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       // undeclared maxTokens clamps to a quarter of the window so completion
       // reserve can never exceed the context window (the compaction-budget
       // invariant the adapter-level 256k default violates on small-window models).
-      function catalogEntryFor(modelId, window, maxOut) {
+      function catalogEntryFor(modelId, window, maxOut, modalities) {
         const w = window > 0 ? window : 128000
         const mt = maxOut > 0 ? Math.min(maxOut, w) : Math.floor(w / 4)
-        return { id: modelId, name: modelId, contextWindow: w, maxTokens: mt, inputModalities: ['text'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' }
+        return { id: modelId, name: modelId, contextWindow: w, maxTokens: mt, inputModalities: Array.isArray(modalities) && modalities.length ? modalities : ['text'], systemPromptUpdate: 'in-history', toolUpdate: 'addition-only' }
       }
       if (action === 'set_api_key') {
         const key = String(input?.apiKey || '').trim()
@@ -394,6 +394,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         // 256k adapter default that broke the deepseek-official manual path.
         const declaredWindow = Number.isFinite(input?.contextWindow) && input.contextWindow > 0 ? Math.round(input.contextWindow) : 0
         const declaredMaxTokens = Number.isFinite(input?.maxTokens) && input.maxTokens > 0 ? Math.round(input.maxTokens) : 0
+        const declaredModalities = Array.isArray(input?.inputModalities) && input.inputModalities.every((m) => typeof m === 'string') && input.inputModalities.length > 0
+          ? input.inputModalities
+          : ['text']
         if (baseUrl) {
           try {
             const parsed = new URL(baseUrl)
@@ -433,7 +436,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                   for (const m of (Array.isArray(next.models) ? next.models : [])) {
                     if (m && typeof m.id === 'string' && !builtIns.includes(m.id)) customs.set(m.id, m)
                   }
-                  customs.set(model, catalogEntryFor(model, declaredWindow, declaredMaxTokens))
+                  customs.set(model, catalogEntryFor(model, declaredWindow, declaredMaxTokens, declaredModalities))
                   next.models = [...base, ...customs.values()]
                 }
                 return next
@@ -493,6 +496,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                   name: model,
                   contextWindow: declaredWindow > 0 ? declaredWindow : 128000,
                   maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, declaredWindow > 0 ? declaredWindow : 128000) : Math.floor((declaredWindow > 0 ? declaredWindow : 128000) / 4),
+                  input: declaredModalities,
                 }],
               },
             },

@@ -610,6 +610,19 @@ export function startLife(ctx, config) {
     if (sid && typeof event?.type === 'string') {
       const t = event.type
       const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
+      if (t === 'turn/start') {
+        activityAfterError += 1
+        if (isHead && activityAfterError > 0) liveTurnError = null
+      }
+      if (t === 'turn/end' && isHead && event?.data?.reason?.kind === 'error') {
+        liveTurnError = {
+          at: new Date(Number(event?.time) || Date.now()).toISOString(),
+          turn: Number(event?.data?.turn) || 0,
+          message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
+          code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
+        }
+        activityAfterError = 0
+      }
       if (t === 'turn/start' || t === 'turn/end') {
         debugBus.push({
           source: 'host',
@@ -1368,6 +1381,12 @@ export function startLife(ctx, config) {
 
   // A turn is over when she goes idle: that is the moment the whole turn is on
   // the record, tool steps included.
+  // Transient turn failure (2026-12-05 owner ruling): a turn ending in error is a
+  // fact of the stream; the desktop — itself a projection — shows it as a temporary
+  // status that retires with fresh activity, never a permanent transcript line.
+  // Noise discipline: one error at a time, cleared by any new turn.
+  let liveTurnError = null
+  let activityAfterError = 0
   ctx.on('agent/status', (payload = {}) => {
     const header = payload.agent?.session?.header
     if (process.env.WHALE_DEBUG) {
@@ -1763,7 +1782,7 @@ export function startLife(ctx, config) {
         const running = roomRunning.value
         const busy = running || ['tool', 'thinking', 'working'].includes(doing.state)
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing, workers }))
+        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing, workers, turnError: liveTurnError }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/outbox') {
@@ -1885,10 +1904,29 @@ export function startLife(ctx, config) {
         // Reconstructed purely from tool-call arguments and source stamps — the stream
         // already contains every word; no state is added anywhere.
         const transcript = []
+        // Transient turn-failure state (2026-12-05 owner ruling): a turn ending in
+        // error is a fact of the stream, and the desktop — itself a projection —
+        // shows it as a temporary status, not a permanent transcript line. Noise
+        // discipline: only the LATEST error survives, and only while nothing newer
+        // has happened; a fresh turn/start retires it, and history pages never
+        // carry it back.
+        let lastTurnError = null
+        let turnsSinceError = Infinity
         for (const event of events) {
           if (event?.type === 'turn/start') {
             turnHasUser = false
             turnIndex += 1
+            turnsSinceError += 1
+            continue
+          }
+          if (event?.type === 'turn/end' && event?.data?.reason?.kind === 'error') {
+            lastTurnError = {
+              at: new Date(Number(event?.time) || Date.now()).toISOString(),
+              turn: Number(event?.data?.turn) || 0,
+              message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
+              code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
+            }
+            turnsSinceError = 0
             continue
           }
           if (event?.type === 'user/message') {
@@ -2145,6 +2183,9 @@ export function startLife(ctx, config) {
           hasMore: Boolean(nextCursor),
           nextCursor,
           pendingQuestion,
+          // Only the newest error, only while it is still the freshest fact —
+          // a later turn (even a failed-then-retried one) retires it.
+          turnError: lastTurnError && turnsSinceError <= 1 ? lastTurnError : null,
         }))
         return
       }

@@ -149,6 +149,10 @@ export function App() {
   const [historyHasMore, setHistoryHasMore] = React.useState(false)
   const [sending, setSending] = React.useState(false)
   const [awaitingReply, setAwaitingReply] = React.useState(false)
+  // Transient failure state (2026-12-05 owner ruling): presence is the live channel,
+  // hydration only seeds the cold start. Not a transcript line — it retires with
+  // fresh activity and never persists across restarts as noise.
+  const [hydratedTurnError, setHydratedTurnError] = React.useState<{ at: string; turn: number; message: string; code?: string } | null>(null)
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
@@ -262,6 +266,7 @@ export function App() {
       try {
         const history = await fetchGatewayHistory()
         if (cancelled) return false
+        if (history.turnError) setHydratedTurnError(history.turnError)
         historyCursorRef.current = history.nextCursor ?? null
         setHistoryHasMore(Boolean(history.hasMore))
         if (typeof history.outboxSeq === 'number') {
@@ -1080,6 +1085,7 @@ export function App() {
               messages={messages}
               connected={connected}
               busy={effectiveBusy}
+              turnError={presence.turnError ?? hydratedTurnError}
               personaName={personaName}
               highlightedCardId={highlightedCardId}
               jumpRequest={chatJump}

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, KeyRound, LogIn, LogOut, RefreshCw, X } from 'lucide-react'
+import { CheckCircle2, ExternalLink, KeyRound, List, LogIn, LogOut, RefreshCw, Settings2, X } from 'lucide-react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import {
   fetchModelAuth,
@@ -68,8 +68,10 @@ export function DeepSeekAuthModal({
   // contextWindow and maxTokens. Empty means "unknown", and the backend clamps a
   // conservative pair rather than inventing a confident number.
   const [apiAdvancedOpen, setApiAdvancedOpen] = React.useState(false)
+  const [apiListOpen, setApiListOpen] = React.useState(false)
   const [apiContextWindow, setApiContextWindow] = React.useState('')
   const [apiMaxTokens, setApiMaxTokens] = React.useState('')
+  const [apiModalImage, setApiModalImage] = React.useState(false)
   const [apiFetchedModels, setApiFetchedModels] = React.useState<Array<{ id: string; label?: string }>>(
     isApiSelection ? (snapshot?.models ?? []).filter((m) => m.provider !== 'deepseek-account') : [],
   )
@@ -266,6 +268,7 @@ export function DeepSeekAuthModal({
         model,
         ...(contextWindow ? { contextWindow } : {}),
         ...(maxTokens ? { maxTokens } : {}),
+        inputModalities: apiModalImage ? ['text', 'image'] : ['text'],
       })
       onUpdated(next)
       setApiKeyInput('')
@@ -520,14 +523,45 @@ export function DeepSeekAuthModal({
                     {fetchingModels ? t.authFetching : t.authFetch}
                   </button>
                 </div>
-                <Input
-                  type="text"
-                  value={apiModel}
-                  onChange={(e) => setApiModel(e.target.value)}
-                  placeholder="model-id"
-                  autoComplete="off"
-                />
-                {apiFetchedModels.length > 0 && (
+                {/* Owner-selected row grammar (2026-12-05): the input is the authority;
+                    two trailing buttons disclose the fetched list and the capacity
+                    configuration in place — the row is the unit, not a stack of panels. */}
+                <div className="flex items-stretch gap-1.5">
+                  <div className="flex-1 min-w-0">
+                    <Input
+                      type="text"
+                      value={apiModel}
+                      onChange={(e) => setApiModel(e.target.value)}
+                      placeholder="model-id"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={apiFetchedModels.length === 0}
+                    onClick={() => setApiListOpen((v) => !v)}
+                    aria-expanded={apiListOpen}
+                    title={t.authModelList}
+                    className="shrink-0 inline-flex items-center justify-center w-9 rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApiAdvancedOpen((v) => !v)}
+                    aria-expanded={apiAdvancedOpen}
+                    title={t.authModelAdvanced}
+                    className={cn(
+                      'shrink-0 inline-flex items-center justify-center w-9 rounded-[9px] border cursor-pointer',
+                      apiAdvancedOpen
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                    )}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {apiListOpen && apiFetchedModels.length > 0 && (
                   <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] divide-y divide-[var(--border-hairline)] max-h-36 overflow-y-auto">
                     {apiFetchedModels.slice(0, 24).map((opt) => {
                       const active = apiModel === opt.id
@@ -535,7 +569,10 @@ export function DeepSeekAuthModal({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setApiModel(opt.id)}
+                          onClick={() => {
+                            setApiModel(opt.id)
+                            setApiListOpen(false)
+                          }}
                           className={cn(
                             'w-full flex items-center gap-2 px-3 py-1.5 text-left text-[12px] font-mono transition-colors cursor-pointer',
                             active
@@ -552,21 +589,12 @@ export function DeepSeekAuthModal({
                 )}
               </div>
 
-              {/* Advanced capacity disclosure — official settings-models pattern:
-                  the truth about window and output cap belongs to the endpoint owner,
-                  not to a fabricated default. */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setApiAdvancedOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                  aria-expanded={apiAdvancedOpen}
-                >
-                  {apiAdvancedOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                  {t.authModelAdvanced}
-                </button>
-                {apiAdvancedOpen && (
-                  <div className="pt-2 grid grid-cols-2 gap-2">
+              {/* Capacity disclosure, disclosed by the row's settings button:
+                  the truth about window, output cap and modalities belongs to the
+                  endpoint owner, not to a fabricated default. */}
+              {apiAdvancedOpen && (
+                <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] px-3 py-2.5 space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <label className="flex flex-col gap-1">
                       <span className="text-[10.5px] text-[var(--text-muted)]">{t.authContextWindow}</span>
                       <Input
@@ -590,8 +618,17 @@ export function DeepSeekAuthModal({
                       />
                     </label>
                   </div>
-                )}
-              </div>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={apiModalImage}
+                      onChange={(e) => setApiModalImage(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+                    />
+                    <span className="text-[11.5px] text-[var(--text-secondary)]">{t.authModalImage}</span>
+                  </label>
+                </div>
+              )}
 
               <Button type="submit" variant="primary" className="w-full" disabled={busy || !canSaveApiKey}>
                 <KeyRound className="h-4 w-4" />

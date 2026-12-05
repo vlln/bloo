@@ -364,6 +364,7 @@ export function createGateway(options = {}) {
         doing,
         ...(Array.isArray(snapshot.workers) ? { workers: snapshot.workers } : {}),
         ...(doing && Number.isSafeInteger(doing.activeTasks) ? { activeTasks: doing.activeTasks } : {}),
+        ...(snapshot.turnError ? { turnError: snapshot.turnError } : {}),
       }
       const signature = JSON.stringify(merged)
       if (signature === lastPresenceSyncSignature) return false
@@ -2043,7 +2044,7 @@ export function createGateway(options = {}) {
                     at: seg.startAt,
                     lines: seg.lines,
                   }))
-                  sendJson(res, 200, { ok: true, items: [...projected, ...transcriptItems], outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null })
+                  sendJson(res, 200, { ok: true, items: [...projected, ...transcriptItems], outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null, turnError: data?.turnError ?? null })
                   return
                 }
               } catch {
