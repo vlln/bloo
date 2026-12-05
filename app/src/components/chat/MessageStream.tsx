@@ -516,7 +516,7 @@ export function MessageStream({
                       }}
                       // Hit area independent of glyph size (spec §6): 24×24 minimum,
                       // the emoji itself stays 14px.
-                      className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-colors hover:bg-[var(--bg-hover)] active:scale-95"
+                      className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none"
                     >
                       {emoji}
                     </button>
@@ -530,7 +530,7 @@ export function MessageStream({
                       setReactionPickerFor(null)
                       setFullPickerFor(fullPickerFor === msg.id ? null : msg.id)
                     }}
-                    className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-secondary)] cursor-pointer transition-colors hover:bg-[var(--bg-hover)] active:scale-95"
+                    className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-secondary)] cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -587,7 +587,7 @@ export function MessageStream({
           // bottom-RIGHT) — half outside the bubble's bottom corner, clear of the rail
           // by vertical separation: rail hugs the top, chips hang off the bottom.
           'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-1',
-          side === 'left' ? '-left-1' : '-right-1',
+          side === 'left' ? 'left-2' : 'right-2',
         )}
       >
         {mine.map((r) => (
