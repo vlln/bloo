@@ -419,7 +419,7 @@ export function MessageStream({
     return (
       <div
         className={cn(
-          'flex items-center gap-2 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]',
+          'flex items-center gap-1 transition-opacity duration-150 text-[11px] text-[var(--text-secondary)]',
           visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
         )}
       >
@@ -429,7 +429,7 @@ export function MessageStream({
             type="button"
             onClick={() => void copyMessageText(msg.id, copyText)}
             aria-label={words.copy}
-            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-control)] cursor-pointer transition-all active:scale-95"
           >
             {copiedMsgId === msg.id ? (
               <Check className="h-3 w-3 text-[var(--status-success)]" />
@@ -444,7 +444,7 @@ export function MessageStream({
             onClick={() => onQuoteMessage(msg)}
             aria-label={words.quote}
             title={words.quote}
-            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-control)] cursor-pointer transition-all active:scale-95"
           >
             <Quote className="h-3 w-3" />
           </button>
@@ -463,7 +463,7 @@ export function MessageStream({
               onClick={() => setReactionPickerFor(reactionPickerFor === msg.id ? null : msg.id)}
               aria-label={words.react}
               title={words.react}
-              className="inline-flex h-6 w-6 items-center justify-center hover:text-[var(--text-primary)] cursor-pointer transition-transform active:scale-95"
+              className="inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-control)] cursor-pointer transition-all active:scale-95"
             >
               <SmilePlus className="h-3 w-3" />
             </button>
@@ -471,7 +471,23 @@ export function MessageStream({
               <>
                 {/* invisible bridge: fills the mb-1 gap so the pointer never crosses vacuum */}
                 <span className="absolute bottom-full left-0 h-1.5 w-full" aria-hidden="true" />
-                <span className="absolute bottom-full mb-1 left-0 z-20 flex flex-nowrap items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-0.5 py-0.5 shadow-[var(--shadow-panel)]">
+                <span
+                  ref={(el) => {
+                    // Collision clamp: the rail hangs outside the bubble and main clips overflow,
+                    // so a naive left-0 popover gets truncated at the panel edge. Measure and
+                    // shift the picker back into the visible region of the scroll container.
+                    if (!el) return
+                    const rect = el.getBoundingClientRect()
+                    const viewport = el.closest('.scroll-hover')?.getBoundingClientRect()
+                    if (!viewport) return
+                    const margin = 8
+                    if (rect.right > viewport.right - margin) {
+                      el.style.transform = `translateX(${viewport.right - margin - rect.right}px)`
+                    } else if (rect.left < viewport.left + margin) {
+                      el.style.transform = `translateX(${viewport.left + margin - rect.left}px)`
+                    }
+                  }}
+                  className="absolute bottom-full mb-1 left-0 z-30 flex flex-nowrap items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-0.5 py-0.5 shadow-[var(--shadow-panel)]">
                   {REACTION_EMOJIS.map((emoji) => (
                     <button
                       key={emoji}
@@ -508,7 +524,10 @@ export function MessageStream({
     return (
       <span
         className={cn(
-          'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-0.5',
+          // Chips hang off the bubble's bottom edge at the corner facing the conversation,
+          // extending INWARD along the edge — they belong to the message but float free of
+          // the action rail, which occupies the outer vertical strip.
+          'absolute bottom-0 z-10 flex translate-y-1/2 items-center gap-1',
           side === 'left' ? 'left-2' : 'right-2',
         )}
       >
