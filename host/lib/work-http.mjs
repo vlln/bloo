@@ -387,12 +387,11 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           }
         }
         if (protocol === 'anthropic-messages') {
+          // Keys are optional (owner ruling 2026-12-05): trusted or local endpoints
+          // need no credential; an empty key field simply means "send none".
           if (key) {
             if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
             await creds.set('DEEPSEEK_API_KEY', key)
-          } else {
-            const curInfo = creds?.describe ? await creds.describe('DEEPSEEK_API_KEY').catch(() => null) : null
-            if (!curInfo?.configured) return reply(400, { ok: false, error: '请输入有效的 API Key' })
           }
           if (configEditor?.edit) {
             const apiEntry = findDeepSeekApiEntry()
@@ -405,7 +404,16 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
               }).catch(() => {})
             }
           }
+          // Manual input is authoritative (owner ruling 2026-12-05): a typed model id
+          // is never replaced. The catalog fallback only applies when nothing was
+          // entered at all — and even then it must not clobber an existing selection.
           let targetModel = model
+          if (!targetModel) {
+            try {
+              const cur = defaultModel?.currentSelection ? defaultModel.currentSelection() : null
+              if (cur?.model) targetModel = cur.model
+            } catch { /* keep empty */ }
+          }
           if (!targetModel && llm?.listModels) {
             const listed = await llm.listModels('deepseek-official').catch(() => [])
             if (Array.isArray(listed) && listed[0]?.id) targetModel = listed[0].id
@@ -424,9 +432,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         if (key) {
           if (!creds?.set) return reply(503, { ok: false, error: '凭据服务不可用' })
           await creds.set('WHALE_CUSTOM_API_KEY', key)
-        } else {
-          const curInfo = creds?.describe ? await creds.describe('WHALE_CUSTOM_API_KEY').catch(() => null) : null
-          if (!curInfo?.configured) return reply(400, { ok: false, error: '请输入有效的 API Key' })
         }
         const piEntry = findPiAiEntry()
         if (!piEntry?.entry || !configEditor?.edit) {

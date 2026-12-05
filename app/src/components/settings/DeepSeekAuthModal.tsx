@@ -194,11 +194,10 @@ export function DeepSeekAuthModal({
   }
 
   const hasSavedKeyForCurrentProto = Boolean(hasApiKey && snapshot?.apiKey.protocol === protocol)
-  const canFetchApiModels = Boolean(apiKeyInput.trim() || hasSavedKeyForCurrentProto)
-  const canSaveApiKey = Boolean(
-    (apiKeyInput.trim() || hasSavedKeyForCurrentProto)
-    && (protocol === 'anthropic-messages' || apiModel.trim()),
-  )
+  // Keys are optional (owner ruling 2026-12-05): local or trusted relays often
+  // need no credential at all. Fetch is always allowed; save needs a model.
+  const canFetchApiModels = true
+  const canSaveApiKey = Boolean(apiModel.trim())
 
   const handleFetchRemoteModels = async () => {
     if (!canFetchApiModels) return
@@ -213,7 +212,9 @@ export function DeepSeekAuthModal({
       })
       const list = Array.isArray(res.models) ? res.models : []
       setApiFetchedModels(list)
-      if (list.length > 0 && !list.some((m) => m.id === apiModel)) {
+      // Manual input is authoritative: only adopt the first remote model when the
+      // field is still empty. Clobbering a typed id silently discards the owner's intent.
+      if (list.length > 0 && !apiModel.trim()) {
         setApiModel(list[0].id)
       }
       if (list.length === 0) setError(t.authNoModels)
@@ -488,7 +489,7 @@ export function DeepSeekAuthModal({
                   type="text"
                   value={apiModel}
                   onChange={(e) => setApiModel(e.target.value)}
-                  placeholder="deepseek-chat"
+                  placeholder="model-id"
                   autoComplete="off"
                 />
                 {apiFetchedModels.length > 0 && (
