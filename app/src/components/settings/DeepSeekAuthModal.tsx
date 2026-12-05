@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckCircle2, ExternalLink, KeyRound, LogIn, LogOut, RefreshCw, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, KeyRound, LogIn, LogOut, RefreshCw, X } from 'lucide-react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import {
   fetchModelAuth,
@@ -62,6 +62,14 @@ export function DeepSeekAuthModal({
   const [apiKeyInput, setApiKeyInput] = React.useState('')
   const [baseUrlInput, setBaseUrlInput] = React.useState(snapshot?.apiKey.baseUrl || '')
   const [apiModel, setApiModel] = React.useState(isApiSelection ? (snapshot?.selection.model || '') : '')
+  // Capacity fields follow the official settings-models pattern (owner-selected
+  // 2026-12-05): the model row carries a chevron into an advanced area where the
+  // endpoint's owner — the only party who knows the truth — can declare the real
+  // contextWindow and maxTokens. Empty means "unknown", and the backend clamps a
+  // conservative pair rather than inventing a confident number.
+  const [apiAdvancedOpen, setApiAdvancedOpen] = React.useState(false)
+  const [apiContextWindow, setApiContextWindow] = React.useState('')
+  const [apiMaxTokens, setApiMaxTokens] = React.useState('')
   const [apiFetchedModels, setApiFetchedModels] = React.useState<Array<{ id: string; label?: string }>>(
     isApiSelection ? (snapshot?.models ?? []).filter((m) => m.provider !== 'deepseek-account') : [],
   )
@@ -226,6 +234,14 @@ export function DeepSeekAuthModal({
     }
   }
 
+  const parseCapacity = (text: string): number | undefined => {
+    const trimmed = text.trim()
+    if (!trimmed) return undefined
+    const m = /^(\d+(?:\.\d+)?)\s*([kKmM]?)$/.exec(trimmed)
+    if (!m) return Number.NaN
+    const scale = m[2].toLowerCase() === 'k' ? 1e3 : m[2].toLowerCase() === 'm' ? 1e6 : 1
+    return Math.round(Number(m[1]) * scale)
+  }
   const handleSaveApiKey = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!canSaveApiKey) return
@@ -235,12 +251,21 @@ export function DeepSeekAuthModal({
     setBusy(true)
     setError(null)
     try {
+      const contextWindow = parseCapacity(apiContextWindow)
+      const maxTokens = parseCapacity(apiMaxTokens)
+      if (Number.isNaN(contextWindow) || Number.isNaN(maxTokens)) {
+        setError(t.authCapacityInvalid)
+        setBusy(false)
+        return
+      }
       const next = await updateModelAuth({
         action: 'set_api_key',
         protocol,
         ...(key ? { apiKey: key } : {}),
         baseUrl,
         model,
+        ...(contextWindow ? { contextWindow } : {}),
+        ...(maxTokens ? { maxTokens } : {}),
       })
       onUpdated(next)
       setApiKeyInput('')
@@ -522,6 +547,47 @@ export function DeepSeekAuthModal({
                         </button>
                       )
                     })}
+                  </div>
+                )}
+              </div>
+
+              {/* Advanced capacity disclosure — official settings-models pattern:
+                  the truth about window and output cap belongs to the endpoint owner,
+                  not to a fabricated default. */}
+              <div className="rounded-[9px] border border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => setApiAdvancedOpen((v) => !v)}
+                  className="w-full flex items-center gap-1.5 px-3 py-2 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  aria-expanded={apiAdvancedOpen}
+                >
+                  {apiAdvancedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  {t.authModelAdvanced}
+                </button>
+                {apiAdvancedOpen && (
+                  <div className="px-3 pb-3 pt-1 grid grid-cols-2 gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[10.5px] text-[var(--text-muted)]">{t.authContextWindow}</span>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        value={apiContextWindow}
+                        onChange={(e) => setApiContextWindow(e.target.value)}
+                        placeholder="128k"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[10.5px] text-[var(--text-muted)]">{t.authMaxTokens}</span>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        value={apiMaxTokens}
+                        onChange={(e) => setApiMaxTokens(e.target.value)}
+                        placeholder="32k"
+                        autoComplete="off"
+                      />
+                    </label>
                   </div>
                 )}
               </div>
