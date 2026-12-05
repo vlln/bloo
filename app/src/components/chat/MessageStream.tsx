@@ -1260,11 +1260,14 @@ function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaName?: s
         <div className="mx-4 mt-1.5 border-l-2 border-[var(--border-hairline)] pl-3 space-y-2">
           {t.lines.map((line, i) => (
             <div key={i} className="text-[12px] leading-relaxed">
-              <div className="text-[10px] text-[var(--text-muted)] mb-0.5">
+              {/* Speaker identity is the transcript's primary axis: the label carries
+                  a hue per voice (her = accent, him = warm neutral) so who-said-what
+                  survives markdown's own emphasis — which quiet mode keeps dampened. */}
+              <div className={`text-[10px] font-medium mb-0.5 ${line.who === 'her' ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'}`}>
                 {line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
-                <span className="ml-1.5 opacity-60">{transcriptTime(line.at)}</span>
+                <span className="ml-1.5 font-normal text-[var(--text-muted)] opacity-70">{transcriptTime(line.at)}</span>
               </div>
-              <MarkdownText text={line.text} className="text-[12px] leading-relaxed text-[var(--text-secondary)]" />
+              <MarkdownText text={line.text} quiet className="text-[12px] leading-relaxed text-[var(--text-secondary)]" />
             </div>
           ))}
         </div>

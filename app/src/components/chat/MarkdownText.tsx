@@ -43,7 +43,7 @@ function WhaleAnchor({ href, label }: { href: string; label: string }) {
   )
 }
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, quiet = false): React.ReactNode[] {
   const parts: React.ReactNode[] = []
   const regex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\((?:https?|whale|app):\/\/[^)]+\)|https?:\/\/[^\s<>()]+)/g
   let lastIndex = 0
@@ -66,7 +66,7 @@ function renderInline(text: string): React.ReactNode[] {
       )
     } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
-        <strong key={key++} className="font-semibold text-[var(--text-primary)]">
+        <strong key={key++} className={quiet ? 'font-medium' : 'font-semibold text-[var(--text-primary)]'}>
           {token.slice(2, -2)}
         </strong>,
       )
@@ -127,7 +127,7 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
   )
 }
 
-export function MarkdownText({ text, className }: { text: string; className?: string }) {
+export function MarkdownText({ text, className, quiet = false }: { text: string; className?: string; quiet?: boolean }) {
   const blocks = React.useMemo(() => {
     const out: Array<{ type: 'text'; lines: string[] } | { type: 'code'; language: string; code: string }> = []
     const lines = text.split('\n')
@@ -176,9 +176,11 @@ export function MarkdownText({ text, className }: { text: string; className?: st
               if (!line.trim()) return <div key={lIdx} className="h-1.5" />
               const hMatch = /^(#{1,3})\s+(.+)$/.exec(line)
               if (hMatch) {
-                return (
+                return quiet ? (
+                  <p key={lIdx} className="pt-1">{renderInline(hMatch[2], true)}</p>
+                ) : (
                   <p key={lIdx} className="font-semibold text-[var(--text-primary)] pt-1">
-                    {renderInline(hMatch[2])}
+                    {renderInline(hMatch[2], quiet)}
                   </p>
                 )
               }
@@ -187,7 +189,7 @@ export function MarkdownText({ text, className }: { text: string; className?: st
                 return (
                   <div key={lIdx} className="flex items-start gap-2 pl-1">
                     <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[var(--text-secondary)] shrink-0" />
-                    <span>{renderInline(listMatch[1])}</span>
+                    <span>{renderInline(listMatch[1], quiet)}</span>
                   </div>
                 )
               }
@@ -198,11 +200,11 @@ export function MarkdownText({ text, className }: { text: string; className?: st
                     key={lIdx}
                     className="pl-3 border-l-2 border-[var(--accent-primary)] text-[var(--text-secondary)]"
                   >
-                    {renderInline(quoteMatch[1])}
+                    {renderInline(quoteMatch[1], quiet)}
                   </div>
                 )
               }
-              return <p key={lIdx}>{renderInline(line)}</p>
+              return <p key={lIdx}>{renderInline(line, quiet)}</p>
             })}
           </div>
         )
