@@ -116,14 +116,37 @@ test('history_read drops heartbeat wakes and the silent no_reply that closes the
 })
 
 test('quiet hours suppress heartbeat delivery; daytime passes through', async () => {
-  const { createHeartbeat } = await import('../../host/lib/heartbeat.mjs')
-  // Replicates the wiring in life.mjs: deliver consults quiet hours first.
   // 2026-12-05 acceptance: a boot-time heartbeat fired at ~2am despite quiet hours
-  // 23:30-08:00 and she greeted the room unprompted ("天还黑着").
+  // 23:30-08:00 and she greeted the room unprompted ("天还黑着"). This exercises the
+  // exact wiring shape life.mjs uses: the deliver callback consults isQuiet first and
+  // a false return must abort the routine run instead of injecting the event.
   const { isQuiet } = await import('../../host/plugins/persona-whale/index.mjs')
   const quietFrom = '23:30', quietTo = '08:00'
   const at2am = new Date('2026-12-05T02:02:00')
   const at2pm = new Date('2026-12-05T14:02:00')
   assert.equal(isQuiet(at2am, quietFrom, quietTo), true, '2am must be quiet hours')
   assert.equal(isQuiet(at2pm, quietFrom, quietTo), false, '2pm must not be quiet hours')
+
+  // End-to-end through the heartbeat machine: injects must NOT happen when the guard
+  // vetoes, and the run must fail loudly (routines semantics) rather than half-deliver.
+  const injected = []
+  let quiet = true
+  const deliver = (text) => {
+    if (quiet) return false
+    injected.push(text)
+    return true
+  }
+  const routinesHarness = createRoutinesService({ statePath: join(mkdtempSync(join(tmpdir(), 'whale-hbq-')), 'r.json') })
+  const clock = fakeClock()
+  const hb = createHeartbeat({ routines: routinesHarness, deliver, setTimer: clock.setTimer, clearTimer: clock.clearTimer })
+  hb.onHeadIdle()
+  clock.fire()
+  await flush()
+  assert.equal(injected.length, 0, 'quiet hours must suppress injection')
+  quiet = false
+  hb.onHeadIdle()
+  clock.fire()
+  await flush()
+  assert.deepEqual(injected, [HEARTBEAT_EVENT_TEXT], 'daytime must inject the heartbeat event')
+  hb.dispose()
 })
