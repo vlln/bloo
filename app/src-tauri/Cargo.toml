@@ -1,6 +1,6 @@
 [package]
 name = "whale-girl-client"
-version = "0.9.15"
+version = "0.9.16"
 description = "HyperAgent Main Client"
 authors = ["vlln"]
 license = "AGPL-3.0-only"
