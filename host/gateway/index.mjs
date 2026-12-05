@@ -18,7 +18,7 @@ import {
   normalizeChannelCapabilities,
 } from '../protocol/envelope.mjs'
 import { findQuotedMessage } from '../protocol/quote-reply.mjs'
-import { wrapSystemReminder } from '../protocol/context-injection.mjs'
+import { wrapSystemReminder } from '../protocol/system-reminder.mjs'
 import { createCardStore, degradeCardToText, normalizeCardRecord } from '../protocol/cards.mjs'
 import { resolveSticker } from './stickers.mjs'
 import { GatewayOutbox } from './outbox.mjs'
