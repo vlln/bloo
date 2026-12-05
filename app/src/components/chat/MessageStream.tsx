@@ -432,11 +432,35 @@ export function MessageStream({
   // scroll position of a hidden scroller — returning to the page always landed at
   // the same fixed spot. Remember where he was on every scroll, restore when the
   // surface becomes visible again.
-  const savedScrollTopRef = React.useRef<number | null>(null)
+  // Content anchor, not pixel position (owner-confirmed semantics 2026-12-05):
+  // "back where I was" means the same MESSAGE at the same offset inside the
+  // viewport. A raw scrollTop drifts as older pages prepend and new messages
+  // append; the anchor survives both.
+  const savedAnchorRef = React.useRef<{ id: string; offset: number; atBottom: boolean } | null>(null)
+  const captureAnchor = (el: HTMLDivElement) => {
+    const atBottomNow = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+    if (atBottomNow) {
+      savedAnchorRef.current = { id: '', offset: 0, atBottom: true }
+      return
+    }
+    const scrollerRect = el.getBoundingClientRect()
+    const candidates = el.querySelectorAll<HTMLElement>('[id^="msg-"]')
+    for (const node of candidates) {
+      const rect = node.getBoundingClientRect()
+      if (rect.bottom > scrollerRect.top) {
+        savedAnchorRef.current = {
+          id: node.id.slice(4),
+          offset: rect.top - scrollerRect.top,
+          atBottom: false,
+        }
+        return
+      }
+    }
+  }
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    if (el.clientHeight > 0) savedScrollTopRef.current = el.scrollTop
+    if (el.clientHeight > 0) captureAnchor(el)
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     const nearBottom = distance <= 80
     setAtBottom(nearBottom)
@@ -473,18 +497,28 @@ export function MessageStream({
     const observer = new ResizeObserver(() => {
       const visible = el.clientHeight > 0
       if (!wasVisible && visible) {
-        // Re-shown after a page switch: put him back where he left, unless he was
-        // at the bottom — then bottom is still the right place (new messages may
-        // have arrived while he was away, and bottom-tracking is the default).
-        const saved = savedScrollTopRef.current
+        // Re-shown after a page switch: restore the CONTENT anchor, not a pixel
+        // position. Double rAF so pagination and media layout settle before we
+        // measure — a single frame can fire before the final height exists, which
+        // was the remaining source of the wrong landing spot.
+        const anchor = savedAnchorRef.current
         requestAnimationFrame(() => {
-          const node = scrollRef.current
-          if (!node) return
-          if (saved !== null && saved > 0 && node.scrollHeight - saved - node.clientHeight > 80) {
-            node.scrollTop = saved
-          } else {
-            node.scrollTop = node.scrollHeight
-          }
+          requestAnimationFrame(() => {
+            const node = scrollRef.current
+            if (!node) return
+            if (!anchor || anchor.atBottom) {
+              node.scrollTop = node.scrollHeight
+              return
+            }
+            const target = anchor.id ? document.getElementById(`msg-${anchor.id}`) : null
+            if (!target) {
+              node.scrollTop = node.scrollHeight
+              return
+            }
+            const rect = target.getBoundingClientRect()
+            const scrollerRect = node.getBoundingClientRect()
+            node.scrollTop += (rect.top - scrollerRect.top) - anchor.offset
+          })
         })
       }
       wasVisible = visible
