@@ -9,12 +9,12 @@ import {
 
 test('parseReactionEventText reads the attrs as the complete truth', () => {
   const text = '<system-reminder kind="channel:reaction" target="uref-s-1" emoji="😮" action="added">\n</system-reminder>'
-  assert.deepEqual(parseReactionEventText(text), { target: 'uref-s-1', emoji: '😮', action: 'added', actor: 'user' })
+  assert.deepEqual(parseReactionEventText(text), { target: 'uref-s-1', emoji: '😮', action: 'added', actor: 'user', channel: 'desktop' })
 })
 
 test('compose → parse round-trips, including edge chars', () => {
   const composed = composeReactionInjection({ target: 'uref-sess-42', emoji: '🐋', action: 'added' })
-  assert.deepEqual(parseReactionEventText(composed), { target: 'uref-sess-42', emoji: '🐋', action: 'added', actor: 'user' })
+  assert.deepEqual(parseReactionEventText(composed), { target: 'uref-sess-42', emoji: '🐋', action: 'added', actor: 'user', channel: 'desktop' })
   const removed = composeReactionInjection({ target: 'uref-sess-42', emoji: '🐋', action: 'removed' })
   assert.equal(parseReactionEventText(removed).action, 'removed')
 })

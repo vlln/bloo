@@ -2,8 +2,11 @@
  * Reaction truth projection (2026-12-05 ruling): a reaction is a structured
  * channel event in the session stream —
  *
- *   <system-reminder kind="channel:reaction" target="uref-<sessionId>-<seq>" emoji="😮" action="added">
+ *   <system-reminder kind="reaction" target="uref-<sessionId>-<seq>" emoji="😮" action="added|removed" actor="user|agent" channel="desktop|im:feishu">
  *   </system-reminder>
+ *
+ * Orthogonality ruling (2026-12-05): `kind` carries the event TYPE, `channel` carries
+ * the communication channel id — "channel" never appears inside a kind value.
  *
  * The attrs ARE the truth — for the machine (replay parses them deterministically)
  * and for her (they are the complete perception). The body is empty because no fact
@@ -12,7 +15,11 @@
  * without any host runtime.
  */
 
-const OPEN_RE = /^<system-reminder\s+kind="channel:reaction"\s([^>]*)>/
+// COMPAT: kind="channel:reaction" was the pre-orthogonality form (same day, hours earlier);
+// those events live in real session streams and must keep replaying. Death condition:
+// no session chain in the whale-day home predates 2026-12-05T08:00 local — until then both
+// kinds parse to the same shape.
+const OPEN_RE = /^<system-reminder\s+kind="(?:channel:)?reaction"\s([^>]*)>/
 const ATTR_RE = /([a-zA-Z][\w-]*)="([^"]*)"/g
 
 const unescapeAttr = (value) => String(value)
@@ -37,7 +44,11 @@ export function parseReactionEventText(text) {
   // any session chain containing pre-actor events is itself pre-actor, so this default
   // can never misattribute her reactions; revisit when those chains age out.
   const actor = attrs.actor === 'agent' ? 'agent' : 'user'
-  return { target: attrs.target, emoji: attrs.emoji, action, actor }
+  // COMPAT: pre-channel-attr reactions were all desktop-surface events (feishu reactions
+  // never entered the stream before the unification). Death condition: same as the
+  // pre-actor default above — they share the same birth window.
+  const channel = typeof attrs.channel === 'string' && attrs.channel.trim() ? attrs.channel.trim() : 'desktop'
+  return { target: attrs.target, emoji: attrs.emoji, action, actor, channel }
 }
 
 /** Extract the text parts of one session event's message content. */
@@ -77,7 +88,7 @@ export function reactionPresent(events, target, emoji, actor = 'user') {
 }
 
 /** Compose the injection text for a reaction event — attrs are the whole truth, body empty. */
-export function composeReactionInjection({ target, emoji, action, actor = 'user' }) {
+export function composeReactionInjection({ target, emoji, action, actor = 'user', channel = 'desktop' }) {
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return `<system-reminder kind="channel:reaction" target="${esc(target)}" emoji="${esc(emoji)}" action="${esc(action)}" actor="${esc(actor)}">\n</system-reminder>`
+  return `<system-reminder kind="reaction" target="${esc(target)}" emoji="${esc(emoji)}" action="${esc(action)}" actor="${esc(actor)}" channel="${esc(channel)}">\n</system-reminder>`
 }

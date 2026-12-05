@@ -335,17 +335,14 @@ test('Feishu cards render natively, settle through the shared card action, re-re
   const dataDir = await mkdtemp(join(tmpdir(), 'wg-feishu-cards-'))
   t.after(() => rm(dataDir, { recursive: true, force: true }))
   const wire = feishuMock()
+  // The stream-write leg of the unified react path needs a host; the fake answers the
+  // toggle contract (first write reports added) so the native mirror is exercised.
   const gateway = createGateway({ hyperAgent: { async submitInput() { return { accepted: true } } } })
   const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, authorizedOpenId: owner.openId, retryMs: 0, warn() {} })
   await gateway.registerChannel(adapter)
   t.after(() => adapter.stop())
   await wire.event('周末去哪', 'ask')
   const tools = Object.fromEntries(channelToolSpecs(gateway).map((tool) => [tool.name, tool]))
-
-  // Reaction on the quoted Feishu message.
-  assert.equal((await tools.channel_action.execute({ channel: 'feishu', action: 'react', params: { quote: '周末去哪', quote_role: 'user', emoji: '👍' } })).ok, true)
-  assert.deepEqual(wire.reactions, [{ id: 'om_ask', emoji: 'THUMBSUP' }])
-  assert.equal((await tools.channel_action.execute({ channel: 'feishu', action: 'react', params: { emoji: '👍' } })).ok, false, 'a reaction needs a target')
 
   // Interactive card: native buttons that call back with the card and action ids.
   const sent = await tools.card_send.execute({
@@ -398,6 +395,20 @@ test('Feishu cards render natively, settle through the shared card action, re-re
   assert.equal(wire.patches.at(-1).card.header.template, 'grey')
 })
 
+test('feishu adapter react action: emoji mapping and target requirement', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'feishu-react-action-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const wire = feishuMock()
+  const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, authorizedOpenId: owner.openId, retryMs: 0, warn() {} })
+  t.after(() => adapter.stop())
+  // common emoji map to feishu emoji_type; emoji_type names pass through
+  assert.equal((await adapter.performAction('react', { message_id: 'feishu:om_x', emoji: '👍' })).ok, true)
+  assert.equal((await adapter.performAction('react', { message_id: 'om_y', emoji: 'LAUGH' })).ok, true)
+  assert.deepEqual(wire.reactions, [{ id: 'om_x', emoji: 'THUMBSUP' }, { id: 'om_y', emoji: 'LAUGH' }])
+  assert.equal((await adapter.performAction('react', { emoji: '👍' })).ok, false, 'a reaction needs a target')
+  assert.equal((await adapter.performAction('react', { message_id: 'om_z', emoji: '🦄' })).ok, false, 'unknown emoji rejected')
+})
+
 test("owner reactions reach HEAD as channel events; strangers' reactions do not", async (t) => {
   const dataDir = await mkdtemp(join(tmpdir(), 'wg-feishu-reactions-'))
   t.after(() => rm(dataDir, { recursive: true, force: true }))
@@ -420,18 +431,14 @@ test("owner reactions reach HEAD as channel events; strangers' reactions do not"
   const reactionEvent = inbound.find((e) => e.triggerType === 'event')
   assert.ok(reactionEvent, 'owner reaction must arrive as a channel event')
   const text = reactionEvent.content?.[0]?.text ?? ''
-  assert.match(text, /<system-reminder kind="channel:event"/)
-  assert.match(text, /\[channel:event im:feishu reaction\]/)
-  assert.match(text, /reaction THUMBSUP/)
-  assert.match(text, /The owner added/)
-  assert.match(text, /message om_bot_1/)
+  assert.match(text, /<system-reminder kind="reaction" target="feishu:om_bot_1" emoji="THUMBSUP" action="added" actor="user" channel="im:feishu">/)
 
   // removal events say removed
   const before = inbound.length
   await wire.reaction('om_bot_1', 'THUMBSUP', 'r2', { removed: true })
   const removal = inbound.slice(before).find((e) => e.triggerType === 'event')
   assert.ok(removal)
-  assert.match(removal.content[0].text, /The owner removed/)
+  assert.match(removal.content[0].text, /action="removed"/)
 
   // a stranger's reaction is dropped silently
   const strangerBefore = inbound.length

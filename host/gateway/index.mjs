@@ -579,22 +579,36 @@ export function createGateway(options = {}) {
       // stream-truth write path as the owner's — a channel:reaction reminder with
       // actor="agent" — so her reactions are projections of the same log, not a parallel
       // store. Quote resolution above already turned excerpt into message_id (the URI).
-      if ((normId === 'desktop' || resolvedId === 'web') && action === 'react') {
+      if ((normId === 'desktop' || resolvedId === 'web' || normId === 'feishu') && action === 'react') {
         const targetId = String(resolvedParams.message_id ?? '').trim()
         const emoji = String(resolvedParams.emoji ?? '').trim()
         if (!targetId || !emoji) return { ok: false, reason: 'react needs quote (or message_id) and emoji' }
         if (typeof workBridge?.fetchWhale !== 'function') return { ok: false, reason: 'host unavailable' }
+        // Unified write path (2026-12-05): the stream injection is the truth and her memory,
+        // identical across channels — the platform mirror (feishu native reaction) is a
+        // best-effort second step that never substitutes for the stream write.
+        const channel = normId === 'feishu' ? 'im:feishu' : 'desktop'
         try {
           const upstream = await workBridge.fetchWhale('/whale/react', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ emoji, target: targetId, actor: 'agent', channelId: resolvedId }),
+            body: JSON.stringify({ emoji, target: targetId, actor: 'agent', channel }),
           })
           const result = await upstream.json()
-          if (result?.ok) {
+          if (!upstream.ok || !result?.ok) return { ok: false, reason: result?.error || 'host rejected' }
+          if (normId !== 'feishu') {
             emitEvent('reaction', { target: result.target, emoji: result.emoji, action: result.action, actor: 'agent' })
+            return result
           }
-          return upstream.ok ? result : { ok: false, reason: result?.error || 'host rejected' }
+          // Feishu: mirror to the platform so the emoji appears in the Feishu UI. Only on
+          // 'added' — Feishu's delete API takes a reaction_id we do not track; a removed
+          // action is truth in the stream and simply leaves the platform copy stale
+          // (best-effort mirror, documented asymmetry).
+          if (result.action === 'added' && typeof adapter.performAction === 'function') {
+            const mirrored = await adapter.performAction(action, resolvedParams).catch(() => null)
+            return { ...result, mirrored: Boolean(mirrored?.ok) }
+          }
+          return result
         } catch (err) {
           return { ok: false, reason: String(err?.message ?? err) }
         }
@@ -1761,7 +1775,7 @@ export function createGateway(options = {}) {
                   emoji: body?.emoji,
                   target: body?.target,
                   actor: 'user',
-                  channelId: body?.channelId || 'desktop',
+                  channel: body?.channelId || 'desktop',
                 }),
               })
               const result = await upstream.json()

@@ -47,12 +47,23 @@ test('formatMarkdownQuote uses standard Markdown quote with zero message IDs', (
 test('channel_send & channel_action resolve quote by content and fail cleanly on miss', async () => {
   const delivered = []
   const actions = []
+  const streamWrites = []
   const gw = createGateway({
     hyperAgent: {
       async submitInput() {
         return '收到，我记住了部署脚本的事情。'
       },
     },
+    // The unified react path writes to the session stream before mirroring to the
+    // platform; the fake host answers the toggle contract for that leg only.
+    workBridge: { async fetchWhale(path, init) {
+      if (String(path).startsWith('/whale/react') && init?.body) {
+        const body = JSON.parse(init.body)
+        streamWrites.push(body)
+        return { ok: true, async json() { return { ok: true, target: body.target, emoji: body.emoji, action: 'added', actor: 'agent' } } }
+      }
+      return { ok: false, async json() { return { ok: false } } }
+    } },
   })
   gw.registerChannel({
     id: 'web',
@@ -119,6 +130,10 @@ test('channel_send & channel_action resolve quote by content and fail cleanly on
   assert.equal(actions.length, 1)
   assert.equal(actions[0].params.message_id, 'in_user_1')
   assert.equal(actions[0].params.emoji, 'THUMBSUP')
+  assert.equal(streamWrites.length, 1)
+  assert.equal(streamWrites[0].target, 'in_user_1')
+  assert.equal(streamWrites[0].channel, 'im:feishu')
+  assert.equal(streamWrites[0].actor, 'agent')
 
   // 4. Miss on channel_action fails cleanly without calling adapter.
   const missedAct = await tools.channel_action.execute({

@@ -10,7 +10,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInboundEnvelope, extractPlainText } from '../../protocol/envelope.mjs'
-import { wrapSystemReminder } from '../../protocol/context-injection.mjs'
+import { composeReactionInjection } from '../../protocol/reactions.mjs'
 import { stripWhaleLinks } from '../../protocol/whale-uri.mjs'
 import { feishuCardFromRecord } from './feishu-card.mjs'
 
@@ -128,9 +128,15 @@ export function createFeishuChannelAdapter({
     const emoji = event.reaction_type?.emoji_type
     if (!messageId || !emoji || !onInbound) return
     const added = (raw?.header?.event_type ?? raw?.event_type) !== 'im.message.reaction.deleted_v1'
-    const summary = wrapSystemReminder({
-      kind: 'channel:event',
-      body: `[channel:event im:feishu reaction] The owner ${added ? 'added' : 'removed'} reaction ${emoji} on Feishu message ${messageId}. Emotional signal, not a message; do not answer it directly.`,
+    // Unified reaction shape (2026-12-05 orthogonality ruling): the same structured reminder
+    // as the desktop surface — kind carries the event type, channel carries the channel id.
+    // Native reaction events report their final state, so no fold/toggle is needed here.
+    const summary = composeReactionInjection({
+      target: `feishu:${messageId}`,
+      emoji,
+      action: added ? 'added' : 'removed',
+      actor: 'user',
+      channel: FEISHU_CHANNEL_ID,
     })
     try {
       await onInbound({

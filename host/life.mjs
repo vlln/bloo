@@ -1714,6 +1714,7 @@ export function startLife(ctx, config) {
         const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
         const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 300) : ''
         const actor = body?.actor === 'agent' ? 'agent' : 'user'
+        const channel = typeof body?.channel === 'string' && body.channel.trim() ? body.channel.trim().slice(0, 40) : 'desktop'
         if (!emoji || !target) {
           res.writeHead(400, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ ok: false, error: 'emoji and target are required' }))
@@ -1723,7 +1724,7 @@ export function startLife(ctx, config) {
         // only correct answer to "is it there" comes from folding the events.
         const events = await loadReactionEvents()
         const action = reactionPresent(events, target, emoji, actor) ? 'removed' : 'added'
-        const injection = composeReactionInjection({ target, emoji, action, actor })
+        const injection = composeReactionInjection({ target, emoji, action, actor, channel })
         const targetSession = injectedHead?.currentSessionId || room
         try {
           await ensureSession(targetSession)
