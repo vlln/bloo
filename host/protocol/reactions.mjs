@@ -37,7 +37,7 @@ export function parseReactionEventText(text) {
 
 /** Extract the text parts of one session event's message content. */
 function eventTexts(event) {
-  const content = event?.data?.message?.content
+  const content = event?.data?.message?.content ?? event?.data?.content
   if (typeof content === 'string') return [content]
   if (!Array.isArray(content)) return []
   return content.filter((p) => p?.type === 'text' && typeof p.text === 'string').map((p) => p.text)
