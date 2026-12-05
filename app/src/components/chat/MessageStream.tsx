@@ -453,7 +453,7 @@ export function MessageStream({
             )}
           </button>
         )}
-        {onQuoteMessage && !msg.confirmation && (
+        {onQuoteMessage && !msg.confirmation && !msg.sendState && (
           <button
             type="button"
             onClick={() => onQuoteMessage(msg)}
@@ -464,7 +464,7 @@ export function MessageStream({
             <Quote className="h-3 w-3" />
           </button>
         )}
-        {onReactMessage && copyText && !msg.confirmation && (
+        {onReactMessage && copyText && !msg.confirmation && !msg.sendState && (
           // Safe triangle (spec §8): trigger and picker share one hover container;
           // leaving it starts a 300ms close timer that re-entering cancels, and an
           // invisible bridge fills the geometric gap so no vacuum exists on the way up.

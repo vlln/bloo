@@ -1763,6 +1763,19 @@ export function startLife(ctx, config) {
           events.push(...evs)
         }
         const refOf = (event) => (sessionOf.has(event) && Number.isSafeInteger(event?.seq) ? { sessionId: sessionOf.get(event), seq: event.seq } : undefined)
+        // Canonical display identity (2026-12-05 ruling, gateway-and-channels §1.1):
+        // the dsh session log is the only identity minter; the displayed message id is
+        // the URI anchor in surrogate form uref-<sessionId>-<seq>. Live SSE and history
+        // projection must produce the SAME id for the same utterance — that equality is
+        // what makes reactions and quotes survive restarts.
+        // COMPAT: events without a session anchor fall back to positional seq- ids
+        // (unstable across replays); death condition: all session chains resolve
+        // through sessionOf so no event is ever anchorless.
+        const canonicalId = (event, fallback) => {
+          const ref = refOf(event)
+          if (ref) return `uref-${ref.sessionId}-${ref.seq}`
+          return fallback
+        }
         const messages = []
         // Proactive means: this turn carried no words the user typed. A turn
         // can start from a background-job notice, a settled subagent, or her own
@@ -1824,7 +1837,7 @@ export function startLife(ctx, config) {
             if (bodyMatch) {
               const name = c.personaName || '鲸鱼娘'
               messages.push({
-                id: String(event?.data?.message?.id ?? `seq-${event?.seq ?? messages.length}`),
+                id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
                 role: 'system',
                 text: bodyMatch[1] === 'pet' ? `你摸了摸${name}` : `你戳了戳${name}`,
                 at: new Date(Number(event?.time) || Date.now()).toISOString(),
@@ -1846,7 +1859,7 @@ export function startLife(ctx, config) {
             if (head.startsWith('（')) continue
             if (/^(Current runtime context|Time sampled|<system-reminder)/.test(head)) continue
             messages.push({
-              id: String(event?.data?.message?.id ?? `seq-${event?.seq ?? messages.length}`),
+              id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
               role: 'user',
               text: said,
               at: new Date(Number(event?.time) || Date.now()).toISOString(),
@@ -1926,7 +1939,7 @@ export function startLife(ctx, config) {
           if (!text) continue
           if (/^[（(]\s*无事\s*[）)]$/.test(text.trim())) continue
           messages.push({
-            id: String(event?.data?.message?.id ?? `seq-${event?.seq ?? messages.length}`),
+            id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
             role: 'her',
             text,
             at: new Date(Number(event?.time) || Date.now()).toISOString(),
@@ -2319,8 +2332,38 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err) }))
           return
         }
+        // Confirmation carries the canonical identity (2026-12-05 ruling): after the
+        // input lands in the session log, its {sessionId, seq} anchor IS the message's
+        // formal identity, and the client swaps its transient echo for it. The anchor
+        // is found as the newest user/input event — the prompt above is the only input
+        // this process just injected into the head session. If the log cannot be read,
+        // the echo stays unconfirmed rather than wearing a fabricated id.
+        let confirmedId
+        try {
+          const tail = (await readSession(activeSessionId).catch(() => undefined))?.events ?? []
+          // Exact match first: the logged event carries data.source.rpcId = the prompt
+          // requestId, which embeds the gateway envelope id — with two messages in flight,
+          // tail-scanning by type alone could bind the wrong anchor to each.
+          const wantedRpc = body?.id ? `gw-${body.id}` : ''
+          const anchored = wantedRpc
+            ? tail.find((ev) => ev?.type === 'user/message' && ev?.data?.source?.rpcId === wantedRpc && Number.isSafeInteger(ev?.seq))
+            : undefined
+          if (anchored) {
+            confirmedId = `uref-${activeSessionId}-${anchored.seq}`
+          } else {
+            for (let i = tail.length - 1; i >= 0; i -= 1) {
+              const ev = tail[i]
+              if (ev?.type === 'user/message' && Number.isSafeInteger(ev?.seq)) {
+                confirmedId = `uref-${activeSessionId}-${ev.seq}`
+                break
+              }
+            }
+          }
+        } catch {
+          // unconfirmed: client keeps the echo in its transient state
+        }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, accepted: true, steered: steering }))
+        res.end(JSON.stringify({ ok: true, accepted: true, steered: steering, ...(confirmedId ? { messageId: confirmedId } : {}) }))
         return
       }
       const workerMatch = /^\/whale\/workers\/([^/]+)\/(send|read)$/.exec(url.pathname)

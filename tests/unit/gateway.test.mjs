@@ -1347,3 +1347,104 @@ test('reaction events reach the SSE stream and pet streams never replay the outb
     await serving.close()
   }
 })
+
+test('inbound emission carries the host-confirmed canonical id, never the transport id', async () => {
+  // The cross-seam invariant whose absence hid the reaction-orphaning bug for days:
+  // the live SSE copy of a user message must carry the SAME id the history projection
+  // reproduces — the session-log anchor (uref-<sessionId>-<seq>) the host confirms
+  // in reply.messageId. Transport correlation ids must never reach surfaces.
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-canonical-'))
+  const gateway = createGateway({
+    workspace,
+    hyperAgent: {
+      async submitInput() { return { ok: true, accepted: true, messageId: 'uref-session-abc-42' } },
+    },
+  })
+  await gateway.registerChannel(createWebClientAdapter())
+  const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+  try {
+    const events = []
+    const ctl = new AbortController()
+    const reading = (async () => {
+      const response = await fetch(`${serving.url}/gateway/stream?after=0`, { signal: ctl.signal })
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let pending = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return
+        pending += decoder.decode(value, { stream: true })
+        let end
+        while ((end = pending.indexOf('\n\n')) !== -1) {
+          const lines = pending.slice(0, end).split('\n')
+          pending = pending.slice(end + 2)
+          const type = lines.find((line) => line.startsWith('event: '))?.slice(7)
+          const data = lines.find((line) => line.startsWith('data: '))?.slice(6)
+          if (type && data) {
+            try { events.push({ type, data: JSON.parse(data) }) } catch { /* partial frame */ }
+          }
+        }
+      }
+    })().catch(() => {})
+    // let the stream attach before sending
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const res = await (await fetch(`${serving.url}/gateway/inbound`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ channelId: 'web', senderId: 'owner', text: 'canonical identity probe', target: { kind: 'hyperagent' } }),
+    })).json()
+    assert.equal(res.envelopeId, 'uref-session-abc-42', 'the response must surface the confirmed log anchor, not the transport id')
+    let sawInbound = null
+    for (let i = 0; i < 400 && !sawInbound; i += 1) {
+      sawInbound = events.find((e) => e.type === 'inbound' && e.data?.text?.includes('canonical identity probe'))?.data ?? null
+      if (!sawInbound) await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    ctl.abort()
+    await reading
+    assert.ok(sawInbound, 'an inbound SSE frame must arrive for the sent message')
+    assert.equal(sawInbound.id, 'uref-session-abc-42', 'live inbound must carry the canonical anchor id — equality with the replayed id is the whole point')
+  } finally {
+    await serving.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('outbound sync prefers the session-log anchor over the source-minted id', async () => {
+  // Same invariant on her side of the seam: a reply whose outbox entry carries a
+  // session-log ref must reach surfaces as uref-<sessionId>-<seq>, the exact id the
+  // history projection will mint for the same utterance on restart.
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-gw-canonical-out-'))
+  const gateway = createGateway({
+    workspace,
+    hyperAgent: {
+      async readReplies() {
+        return {
+          entries: [{
+            id: 'up_uuid-1234', seq: 1, text: 'her anchored line',
+            ref: { sessionId: 'sess-xyz', seq: 77 },
+          }],
+          maxSeq: 1,
+        }
+      },
+    },
+  })
+  const web = createWebClientAdapter()
+  const delivered = []
+  const original = web.deliver.bind(web)
+  web.deliver = async (env) => { delivered.push(env); return original(env) }
+  await gateway.registerChannel(web)
+  const serving = await gateway.startServer({ port: 0, host: '127.0.0.1' })
+  try {
+    // The poll loop syncs host replies; wait for delivery.
+    let hit = null
+    for (let i = 0; i < 600 && !hit; i += 1) {
+      hit = delivered.find((env) => typeof env?.id === 'string' && env.id.startsWith('uref-')) ?? null
+      if (!hit) await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.ok(hit, 'the reply must be delivered to the channel within the poll cycle')
+    assert.equal(hit.id, 'uref-sess-xyz-77', 'canonical anchor must replace the source uuid at the seam')
+  } finally {
+    await serving.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

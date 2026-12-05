@@ -338,11 +338,17 @@ export function createGateway(options = {}) {
       for (const entry of page.entries) {
         if (!Number.isSafeInteger(entry.seq) || entry.seq <= hostReplyCursor || typeof entry.id !== 'string'
           || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('Invalid host reply')
-        // The entry id already IS the source-minted identity (upstream message uuid
-        // for her speech since 2026-12-05). Transport carries it verbatim — re-minting
-        // or re-namespacing here is what split message identity in the first place.
+        // Canonical display identity (2026-12-05 ruling): the session-log anchor wins
+        // over every other id because it is the only one the history projection can
+        // reproduce — live SSE and replayed history must mint the SAME id or reactions
+        // and quotes orphan across restarts.
+        // COMPAT: entries without a ref (cards, non-log utterances) keep their
+        // source-minted id; death condition: every outbox append passes its anchor.
+        const canonical = entry.ref && typeof entry.ref.sessionId === 'string' && Number.isSafeInteger(entry.ref.seq)
+          ? `uref-${entry.ref.sessionId}-${entry.ref.seq}`
+          : String(entry.id)
         const result = await deliverAndEmit({
-          id: String(entry.id),
+          id: canonical,
           form: entry.card ? 'card' : 'line',
           urgency: 'now',
           text: entry.text,
@@ -800,10 +806,18 @@ export function createGateway(options = {}) {
           forwardEnvelope = { ...envelope, replyTo: { ...envelope.replyTo, excerpt } }
         }
       }
+      const reply = await hyperAgent.submitInput(forwardEnvelope)
+      // Inbound surfaces only after the host confirms: reply.messageId is the
+      // session-log anchor (uref-<sessionId>-<seq>) the history projection reproduces,
+      // so live and replayed copies of this utterance share one identity and reactions
+      // survive restarts. When the host cannot confirm, fall back to the transport id —
+      // COMPAT: unconfirmed messages keep per-boot identity; death condition: the host
+      // always returns messageId for accepted prompts.
       if (inboundText && envelope.triggerType === 'message' && !isCardActionReply) {
+        const confirmedId = reply && typeof reply === 'object' && typeof reply.messageId === 'string' ? reply.messageId.trim() : ''
         const inboundRecord = {
           kind: 'inbound',
-          id: envelope.id,
+          id: confirmedId || envelope.id,
           text: inboundText,
           at: envelope.receivedAt,
           ...(envelope.replyTo ? { replyTo: envelope.replyTo } : {}),
@@ -811,8 +825,6 @@ export function createGateway(options = {}) {
         recordTimeline(inboundRecord)
         emitEvent('inbound', { item: inboundRecord })
       }
-
-      const reply = await hyperAgent.submitInput(forwardEnvelope)
       let delivery = null
       const isSilent = Boolean(reply && typeof reply === 'object' && reply.silent === true)
       const hasReplyContent = !isSilent && (
@@ -843,7 +855,12 @@ export function createGateway(options = {}) {
 
       return {
         routed: 'hyperagent',
-        envelopeId: envelope.id,
+        // The display identity is the host-confirmed log anchor when present; the
+        // envelope id remains transport correlation only — it must never be what a
+        // client renders or references.
+        envelopeId: (reply && typeof reply === 'object' && typeof reply.messageId === 'string' && reply.messageId.trim())
+          ? reply.messageId.trim()
+          : envelope.id,
         reply,
         delivery,
       }
