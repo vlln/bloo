@@ -72,7 +72,7 @@ function artifactLink(pathOrUrl: string) {
 
 /** Consecutive same-turn messages from one role closer than this render as one cluster. */
 // The fixed reaction strip: common emotional signals, same discipline as IM reactions.
-export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
+export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏'] as const
 
 export const GROUP_GAP_MS = 5 * 60 * 1000
 /** Minimum gap to insert a centered timestamp divider between clusters (or any cross-day boundary). */
@@ -479,7 +479,7 @@ export function MessageStream({
             >
               <SmilePlus className="h-3 w-3" />
             </button>
-            {reactionPickerFor === msg.id && (
+            {reactionPickerFor === msg.id && fullPickerFor !== msg.id && (
               <>
                 {/* invisible bridge: fills the mb-1 gap so the pointer never crosses vacuum */}
                 <span className="absolute bottom-full left-0 h-1.5 w-full" aria-hidden="true" />
@@ -554,7 +554,7 @@ export function MessageStream({
               >
                 <EmojiPickerPanel
                   locale={chatLocale()}
-                  copy={{ search: words.emojiSearch, noMatch: words.emojiNoMatch, groups: words.emojiGroups }}
+                  copy={{ groups: words.emojiGroups }}
                   onPick={(emoji) => {
                     setFullPickerFor(null)
                     onReactMessage(msg, emoji)

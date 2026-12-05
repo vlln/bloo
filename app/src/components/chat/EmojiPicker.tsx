@@ -16,6 +16,12 @@ export interface EmojiEntry {
 }
 
 
+const GROUP_TABS = [
+  { group: 0, icon: '😀' }, { group: 1, icon: '👋' }, { group: 3, icon: '🐻' },
+  { group: 4, icon: '🍚' }, { group: 5, icon: '✈️' }, { group: 6, icon: '⚽' },
+  { group: 7, icon: '💡' }, { group: 8, icon: '🔥' }, { group: 9, icon: '🚩' },
+] as const
+
 let cachePromise: Promise<EmojiEntry[]> | null = null
 function loadEmojis(locale: string): Promise<EmojiEntry[]> {
   if (!cachePromise) {
@@ -41,11 +47,11 @@ export function EmojiPickerPanel({
   locale: string
   onPick: (emoji: string) => void
   className?: string
-  copy: { search: string; noMatch: string; groups: Record<number, string> }
+  copy: { groups: Record<number, string> }
 }) {
-  const zh = locale === 'zh'
   const [emojis, setEmojis] = React.useState<EmojiEntry[]>([])
-  const [query, setQuery] = React.useState('')
+  const [activeGroup, setActiveGroup] = React.useState(0)
+  const scrollRef = React.useRef<HTMLDivElement | null>(null)
   React.useEffect(() => {
     let cancelled = false
     void loadEmojis(locale).then((list) => { if (!cancelled) setEmojis(list) })
@@ -53,10 +59,7 @@ export function EmojiPickerPanel({
   }, [locale])
 
   const groups = React.useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const filtered = q
-      ? emojis.filter((e) => e.label.toLowerCase().includes(q) || e.tags?.some((t) => t.toLowerCase().includes(q)))
-      : emojis
+    const filtered = emojis
     const byGroup = new Map<number, EmojiEntry[]>()
     for (const e of filtered) {
       if (!byGroup.has(e.group)) byGroup.set(e.group, [])
@@ -69,7 +72,7 @@ export function EmojiPickerPanel({
         name: copy.groups[group] ?? '',
         list: [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
       }))
-  }, [emojis, query, zh])
+  }, [emojis])
 
   return (
     <div
@@ -78,22 +81,54 @@ export function EmojiPickerPanel({
         className,
       )}
     >
-      <div className="border-b border-[var(--border-hairline)] px-2 py-1.5">
-        <input
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={copy.search}
-          aria-label={copy.search}
-          className="w-full rounded-[7px] bg-[var(--bg-pill)] px-2 py-1 text-[12px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
-        />
+      {/* Category navigation replaces search: users browse by shape, not by name —
+          nobody knows the emoji they picture is called 'facepalm'. */}
+      <div className="flex items-center gap-0.5 border-b border-[var(--border-hairline)] px-1.5 py-1">
+        {GROUP_TABS.filter((t) => groups.some((g) => g.group === t.group)).map((t) => (
+          <button
+            key={t.group}
+            type="button"
+            title={copy.groups[t.group] ?? ''}
+            aria-label={copy.groups[t.group] ?? ''}
+            onClick={() => {
+              const el = scrollRef.current?.querySelector(`[data-emoji-group="${t.group}"]`)
+              el?.scrollIntoView({ block: 'start' })
+            }}
+            className={cn(
+              'flex h-6 w-6 items-center justify-center rounded-[6px] text-[14px] leading-none cursor-pointer transition-colors hover:bg-[var(--bg-pill)]',
+              activeGroup === t.group && 'bg-[var(--bg-pill)]',
+            )}
+          >
+            {t.icon}
+          </button>
+        ))}
       </div>
-      <div className="scroll-hover flex-1 overflow-y-auto px-2 py-1.5">
+      {/* spec §9: overscroll-behavior contain — without it, hitting the boundary
+          leaks scroll momentum into the chat stream underneath (ghost scrolling). */}
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          // Scroll spy: a group is active when its header has reached the top region
+          // of the scroll viewport. getBoundingClientRect avoids offsetParent traps.
+          const el = e.currentTarget
+          const containerTop = el.getBoundingClientRect().top
+          const heads = [...el.querySelectorAll<HTMLElement>('[data-emoji-group]')]
+          let current = Number(heads[0]?.dataset.emojiGroup ?? 0)
+          for (const h of heads) {
+            if (h.getBoundingClientRect().top - containerTop <= 44) {
+              current = Number(h.dataset.emojiGroup)
+            }
+          }
+          if (current !== activeGroup) setActiveGroup(current)
+        }}
+        style={{ overscrollBehavior: 'contain' }}
+        className="scroll-hover flex-1 overflow-y-auto px-2 py-1.5"
+      >
         {emojis.length === 0 && (
           <p className="py-6 text-center text-[12px] text-[var(--text-muted)]">…</p>
         )}
         {groups.map((g) => (
-          <div key={g.group}>
+          <div key={g.group} data-emoji-group={g.group}>
             <p className="px-0.5 pb-1 pt-2 text-[10px] font-medium text-[var(--text-muted)]">{g.name}</p>
             <div className="grid grid-cols-8">
               {g.list.map((e) => (
@@ -111,9 +146,6 @@ export function EmojiPickerPanel({
             </div>
           </div>
         ))}
-        {emojis.length > 0 && groups.length === 0 && (
-          <p className="py-6 text-center text-[12px] text-[var(--text-muted)]">{copy.noMatch}</p>
-        )}
       </div>
     </div>
   )
