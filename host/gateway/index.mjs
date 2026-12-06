@@ -22,6 +22,8 @@ import { wrapSystemReminder } from '../protocol/system-reminder.mjs'
 import { createCardStore, degradeCardToText, normalizeCardRecord } from '../protocol/cards.mjs'
 import { resolveSticker } from './stickers.mjs'
 import { GatewayOutbox } from './outbox.mjs'
+import { sseFrame } from './sse-egress.mjs'
+import { channelIdCandidates, normalizeChannelId } from './channel-tools.mjs'
 
 function readJsonBody(req, limitBytes = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
@@ -280,15 +282,13 @@ export function createGateway(options = {}) {
     return changed ? { ...outbound, blocks: next } : outbound
   }
 
-  const publicChannelId = (id) => (id === 'web' ? 'desktop' : id === 'desktop:pet' ? 'pet' : id === 'im:feishu' ? 'feishu' : id)
-
   /**
    * Whether something she addressed to another channel (Feishu, the pet) reached it,
    * relayed to the main window as a transient `turn_fact` with `source: 'channel'`. The
    * conversation channel is not reported: it is the window reading this stream.
    */
   function reportChannelFact(channelId, delivered, message = '') {
-    const channel = publicChannelId(String(channelId || ''))
+    const channel = normalizeChannelId(channelId)
     if (!channel || channel === 'desktop') return
     emitEvent('turn_fact', {
       fact: {
@@ -511,7 +511,7 @@ export function createGateway(options = {}) {
     listChannelStates() {
       const p = gateway.getPresence()
       return [...channels.values()].map((c) => {
-        const normId = c.id === 'web' ? 'desktop' : c.id === 'desktop:pet' ? 'pet' : c.id === 'im:feishu' ? 'feishu' : c.id
+        const normId = normalizeChannelId(c.id)
         const state = c.getState ? c.getState() : { status: desktopConnected(c.id) || !c.id.startsWith('desktop:') ? 'online' : 'offline' }
         const focused = typeof state.focused === 'boolean'
           ? state.focused
@@ -542,15 +542,8 @@ export function createGateway(options = {}) {
     async sendToChannel({ channelId, text, quote, quoteRole, replyTo, attachments, sticker } = {}) {
       const requested = String(channelId || '').trim()
       if (!requested) return { delivered: false, error: 'channel is required' }
-      const normRequested = requested === 'web' ? 'desktop' : requested === 'desktop:pet' ? 'pet' : requested === 'im:feishu' ? 'feishu' : requested
-      const candidates = [
-        requested,
-        normRequested,
-        normRequested === 'desktop' ? 'web' : null,
-        normRequested === 'pet' ? 'desktop:pet' : null,
-        normRequested === 'feishu' ? 'im:feishu' : null,
-      ].filter(Boolean)
-      const resolvedId = candidates.find((id) => channels.has(id))
+      const normRequested = normalizeChannelId(requested)
+      const resolvedId = channelIdCandidates(requested).find((id) => channels.has(id))
       if (!resolvedId) {
         const error = `Channel not connected: ${normRequested}`
         reportChannelFact(normRequested, false, error)
@@ -613,14 +606,8 @@ export function createGateway(options = {}) {
     },
 
     async performChannelAction({ channelId, action, params = {} } = {}) {
-      const normId = channelId === 'web' ? 'desktop' : channelId === 'desktop:pet' ? 'pet' : channelId === 'im:feishu' ? 'feishu' : channelId
-      const candidates = [
-        channelId,
-        normId === 'desktop' ? 'web' : null,
-        normId === 'pet' ? 'desktop:pet' : null,
-        normId === 'feishu' ? 'im:feishu' : null,
-      ].filter(Boolean)
-      const resolvedId = candidates.find((id) => channels.has(id))
+      const normId = normalizeChannelId(channelId)
+      const resolvedId = channelIdCandidates(channelId).find((id) => channels.has(id))
       const adapter = resolvedId ? channels.get(resolvedId) : null
       if (!adapter) return { ok: false, reason: 'channel_not_found' }
       let resolvedParams = params && typeof params === 'object' ? { ...params } : {}
@@ -700,15 +687,8 @@ export function createGateway(options = {}) {
 
     async sendCard(rawSpec = {}) {
       const requested = String(rawSpec.channel || rawSpec.channelId || 'desktop').trim()
-      const normRequested = requested === 'web' ? 'desktop' : requested === 'desktop:pet' ? 'pet' : requested === 'im:feishu' ? 'feishu' : requested
-      const candidates = [
-        requested,
-        normRequested,
-        normRequested === 'desktop' ? 'web' : null,
-        normRequested === 'pet' ? 'desktop:pet' : null,
-        normRequested === 'feishu' ? 'im:feishu' : null,
-      ].filter(Boolean)
-      const resolvedId = candidates.find((id) => channels.has(id))
+      const normRequested = normalizeChannelId(requested)
+      const resolvedId = channelIdCandidates(requested).find((id) => channels.has(id))
       if (!resolvedId) {
         const error = `Channel not connected: ${normRequested}`
         reportChannelFact(normRequested, false, error)
@@ -1944,15 +1924,6 @@ export function createGateway(options = {}) {
             const channelId = url.searchParams.get('channelId') || url.searchParams.get('channel') || 'web'
             const desktop = channelId.startsWith('desktop:')
             const isPetStream = channelId === 'desktop:pet' || channelId === 'pet'
-            const shouldSendOutbound = (item) => {
-              if (!isPetStream) return true
-              const target = item?.targetChannel || item?.channelId || ''
-              return target === 'desktop:pet' || target === 'pet'
-            }
-            const withTargetChannel = (item) => ({
-              ...item,
-              targetChannel: item?.targetChannel || item?.channelId || 'web',
-            })
             if (desktop && !channels.has(channelId) && !bodySurfaces.has(channelId)) {
               // Unknown desktop surface: accept the stream as implicit registration
               // (capability report is no longer a hard prerequisite). The client is
@@ -1985,44 +1956,14 @@ export function createGateway(options = {}) {
             if (!isPetStream && url.searchParams.has('after')) {
               const after = Number(url.searchParams.get('after') ?? '0') || 0
               for (const item of outbox.readAfter(after).items) {
-                if (shouldSendOutbound(item)) {
-                  writeEvent('outbound', withTargetChannel(item), item.seq)
-                }
+                const frame = sseFrame({ type: 'outbound', item }, { isPet: isPetStream })
+                if (frame) writeEvent('outbound', frame.data, frame.id)
               }
             }
+            const stream = { isPet: isPetStream }
             const unsubscribe = gateway.subscribe((ev) => {
-              if (ev.type === 'outbound' && ev.item) {
-                if (shouldSendOutbound(ev.item)) {
-                  writeEvent('outbound', withTargetChannel(ev.item), ev.item.seq)
-                }
-              } else if (ev.type === 'inbound' && ev.item) {
-                if (!isPetStream) writeEvent('inbound', ev.item)
-              } else if (ev.type === 'presence') {
-                writeEvent('presence', ev.presence)
-              } else if (ev.type === 'card_action') {
-                writeEvent('card_action', ev.action)
-              } else if (ev.type === 'card_upsert' && ev.card) {
-                if (!isPetStream) writeEvent('card_upsert', { card: ev.card })
-              } else if (ev.type === 'body_cue') {
-                writeEvent('body_cue', ev.cue)
-              } else if (ev.type === 'body_interaction') {
-                writeEvent('body_interaction', ev.interaction)
-              } else if (ev.type === 'surface_focus') {
-                writeEvent('surface_focus', { target: ev.target, taskId: ev.taskId, source: ev.source })
-              } else if (ev.type === 'approval_request') {
-                writeEvent('approval_request', { id: ev.id, tool: ev.tool, summary: ev.summary, reason: ev.reason, createdAt: ev.createdAt })
-              } else if (ev.type === 'approval_resolved') {
-                writeEvent('approval_resolved', { id: ev.id, decision: ev.decision })
-              } else if (ev.type === 'turn_fact') {
-                if (!isPetStream) writeEvent('turn_fact', ev.fact)
-              } else if (ev.type === 'turn_facts_reset') {
-                if (!isPetStream) writeEvent('turn_facts_reset', { epoch: ev.epoch })
-              } else if (ev.type === 'reaction') {
-                // Without this branch the reaction died at the SSE egress: state was
-                // stored and the event emitted to subscribers, but never written to
-                // any stream — the exact silent-swallow antipattern testing.md bans.
-                writeEvent('reaction', { target: ev.target, emoji: ev.emoji, action: ev.action })
-              }
+              const frame = sseFrame(ev, stream)
+              if (frame) writeEvent(ev.type, frame.data, frame.id)
             })
             const keepalive = setInterval(() => {
               if (!res.writableEnded) res.write(': keepalive\n\n')

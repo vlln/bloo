@@ -10,6 +10,15 @@ export function normalizeChannelId(id) {
   return raw
 }
 
+const LEGACY_CHANNEL_ALIAS = { desktop: 'web', pet: 'desktop:pet', feishu: 'im:feishu' }
+
+/** Every id a channel may be registered under: as requested, its public id, its legacy alias. */
+export function channelIdCandidates(id) {
+  const raw = String(id || '').trim()
+  const norm = normalizeChannelId(raw)
+  return [...new Set([raw, norm, LEGACY_CHANNEL_ALIAS[norm]].filter(Boolean))]
+}
+
 /**
  * Creates a thin AgentBridge boundary decoupling Gateway from HyperAgent internals
  * (in-process direct call by default; swappable to WS/HTTP for standalone Relay Server).

@@ -26,3 +26,15 @@ test('the standalone Gateway reaches only node: built-ins and relative files thr
   assert.ok(seen.size > 10, 'the import graph was walked')
   assert.deepEqual(bare, [])
 })
+
+// An event the Gateway emits but its SSE egress does not know dies silently (this happened
+// to reactions). Every emitted type needs a row — `null` when it is deliberately internal.
+test('every event type the Gateway emits has an SSE egress row', async () => {
+  const { SSE_EGRESS } = await import('whale-girl-bot/gateway/sse-egress')
+  const emitted = new Set()
+  for (const file of ['gateway/index.mjs']) {
+    for (const [, type] of readFileSync(join(HOST, file), 'utf8').matchAll(/emitEvent\('([a-z_]+)'/g)) emitted.add(type)
+  }
+  assert.ok(emitted.size > 8, 'emitted types were found')
+  assert.deepEqual([...emitted].filter((type) => !(type in SSE_EGRESS)), [])
+})

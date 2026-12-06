@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { TopBar } from '@/components/chat/TopBar'
-import { findAnchoredMessage, MessageStream, type ChatMessage } from '@/components/chat/MessageStream'
+import { MessageStream } from '@/components/chat/MessageStream'
+import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
 import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { DEFAULT_LIBRARY_SELECTION, LibraryView, libraryAddressToSelection, type LibrarySelection } from '@/components/library/LibraryView'

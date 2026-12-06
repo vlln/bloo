@@ -1,75 +1,24 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowDown, Check, ChevronDown, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
-import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord, TurnFact } from '@/lib/gateway'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
+import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
-import { chatLocale, chatMessages, type ChatLocale } from '@/components/chat/chat-text'
+import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
 import { MentionText } from '@/components/chat/MentionText'
-import type { LocalPanel } from '@/components/chat/slash-commands'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
-import type { ConfirmationState } from '@/components/work/confirmation-flow'
 import { useImeGuard } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 import { EmojiPickerPanel } from './EmojiPicker'
-
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant' | 'system'
-  text: string
-  mentions?: MentionRef[]
-  blocks?: OutboundBlock[]
-  taskId?: string
-  form?: string
-  at: string
-  /** The envelope this message answers, when the host recorded one. */
-  replyTo?: ReplyRef
-  /** True when the assistant spoke proactively (scheduled / event wake, no user line in turn). */
-  proactive?: boolean
-  /** Host turn identifier used to prevent merging replies across distinct turns. */
-  turnId?: string
-  pendingCard?: boolean
-  resolvedLabel?: string
-  workCard?: 'delivery' | 'question'
-  /** Host confirmation rendered as an in-chat card instead of a text bubble. */
-  confirmation?: ConfirmationState<ConfirmationCard>
-  /** Standalone rich interactive card (artifact, list, progress, decision/form). */
-  card?: RichCardRecord
-  /** True while optimistic send is in-flight or failed. */
-  sendState?: 'sending' | 'failed'
-  /** Local-only `/` command result; rendered as a muted card, never sent or persisted. */
-  panel?: LocalPanel
-  /** Source event in her HEAD session chain, for whale://chat/<sessionId>#seq:<n> anchors. */
-  ref?: MessageRef
-  /** Passive transcript of a parallel channel conversation (2026-12-05 owner ruling):
-      never a bubble — it did not happen here — never a ticket either, because the
-      words are hers, not the system's. Renders as a collapsed timeline marker. */
-  transcript?: {
-    channel: string
-    startAt: string
-    endAt: string
-    lines: Array<{ who: 'her' | 'owner'; text: string; at: string }>
-  }
-}
-
-export interface MessageRef {
-  sessionId: string
-  seq: number
-}
-
-/** The loaded message an anchor points at: same session, the last message at or before that seq. */
-export function findAnchoredMessage(messages: ChatMessage[], sessionId: string, seq: number): ChatMessage | null {
-  let best: ChatMessage | null = null
-  for (const m of messages) {
-    if (m.ref?.sessionId !== sessionId || m.ref.seq > seq) continue
-    if (!best || (best.ref && m.ref.seq > best.ref.seq)) best = m
-  }
-  return best
-}
+import { FullPickerOverlay } from './FullPickerOverlay'
+import { LocalPanelCard } from './LocalPanelCard'
+import { TranscriptRow } from './TranscriptRow'
+import { TurnProblemCards } from './TurnProblemCards'
+import { REACTION_EMOJIS, groupMessages, shouldShowTimeDivider, type ChatMessage, type MessageGroup } from './message-model'
 
 function artifactLink(pathOrUrl: string) {
   try {
@@ -78,69 +27,6 @@ function artifactLink(pathOrUrl: string) {
   } catch {
     // Not a web link.
   }
-}
-
-/** Consecutive same-turn messages from one role closer than this render as one cluster. */
-// The fixed reaction strip: common emotional signals, same discipline as IM reactions.
-export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏'] as const
-
-export const GROUP_GAP_MS = 5 * 60 * 1000
-/** Minimum gap to insert a centered timestamp divider between clusters (or any cross-day boundary). */
-export const TIME_DIVIDER_GAP_MS = 30 * 60 * 1000
-
-export interface MessageGroup {
-  role: 'user' | 'assistant' | 'system'
-  messages: ChatMessage[]
-}
-
-function isSameCalendarDay(aIso?: string, bIso?: string): boolean {
-  if (!aIso || !bIso) return true
-  const a = new Date(aIso)
-  const b = new Date(bIso)
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return true
-  return a.toDateString() === b.toDateString()
-}
-
-export function shouldShowTimeDivider(prevIso: string | undefined, currIso: string): boolean {
-  if (!prevIso) return false
-  const prevMs = new Date(prevIso).getTime()
-  const currMs = new Date(currIso).getTime()
-  if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return false
-  if (!isSameCalendarDay(prevIso, currIso)) return true
-  return Math.abs(currMs - prevMs) >= TIME_DIVIDER_GAP_MS
-}
-
-function canMergeMessages(prev: ChatMessage, next: ChatMessage): boolean {
-  if (prev.role !== next.role || prev.role === 'system') return false
-  if (!isSameCalendarDay(prev.at, next.at)) return false
-  const gap = Math.abs(new Date(next.at).getTime() - new Date(prev.at).getTime())
-  if (!Number.isFinite(gap) || gap > GROUP_GAP_MS) return false
-  // Explicit quote replies, approval/work cards, or different tasks break clusters;
-  // same-turn rich cards & text share a tight 4px radius-clustered visual group.
-  if (prev.replyTo || next.replyTo) return false
-  if (prev.workCard || next.workCard || prev.confirmation || next.confirmation) return false
-  if ((prev.taskId || '') !== (next.taskId || '')) return false
-  // 2026-12-05 owner ruling: merge by role adjacency, ignoring turnId/proactive. Two of her
-  // lines in a row read as one cluster whether they came from the same turn or not — the
-  // time gap already expresses interruption, and splitting by turn internals makes the
-  // stream depend on session-log mechanics that differ between live SSE and replay.
-  return true
-}
-
-/** Split the stream into same-role clusters; system notices, cross-turn/proactive replies, quotes and cards break merges. */
-export function groupMessages(messages: ChatMessage[]): MessageGroup[] {
-  const groups: MessageGroup[] = []
-  for (const msg of messages) {
-    if (msg.role === 'system' || msg.transcript) {
-      groups.push({ role: 'system', messages: [msg] })
-      continue
-    }
-    const prev = groups[groups.length - 1]
-    const prevMsg = prev?.messages[prev.messages.length - 1]
-    if (prev && prevMsg && canMergeMessages(prevMsg, msg)) prev.messages.push(msg)
-    else groups.push({ role: msg.role, messages: [msg] })
-  }
-  return groups
 }
 
 function scrollToMessage(id: string) {
@@ -239,15 +125,6 @@ interface MessageStreamProps {
   /** Load one older page (cursor-based); resolves false when history is exhausted. */
   onLoadOlder?: () => Promise<boolean> | boolean
   hasOlder?: boolean
-}
-
-function problemTitle(problem: TurnFact, words: (typeof chatMessages)[ChatLocale]): string {
-  if (problem.source === 'channel') {
-    const channel = problem.channel || ''
-    return words.channelUndelivered(words.channelNames[channel] || channel)
-  }
-  if (problem.source === 'worker') return words.workerUnfinished
-  return problem.kind === 'error' || problem.kind === 'rejected' ? words.replyFailed : words.turnEndedEarly
 }
 
 export function MessageStream({
@@ -1237,27 +1114,7 @@ export function MessageStream({
             })
           )}
 
-          {Object.entries(turnProblems).map(([key, problem]) => (
-            <div key={key} role="alert" className="mt-4 mx-auto w-fit max-w-[85%] animate-fade-up">
-              <div className="flex items-start gap-2 rounded-[12px] border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" />
-                <div className="min-w-0 flex-1">
-                  <span className="block text-[11.5px] font-medium text-[var(--status-danger)]">
-                    {problemTitle(problem, words)}
-                  </span>
-                  {problem.source === 'worker' && problem.title && (
-                    <span className="block text-[11px] leading-snug text-[var(--text-muted)] break-words">{problem.title}</span>
-                  )}
-                  <span className="block text-[11px] leading-snug text-[var(--text-secondary)] break-words">
-                    {problem.message || problem.code || problem.kind}
-                  </span>
-                </div>
-                {onDismissTurnProblem && (
-                  <Button size="sm" variant="ghost" onClick={() => onDismissTurnProblem(key)}>{words.dismissProblem}</Button>
-                )}
-              </div>
-            </div>
-          ))}
+          <TurnProblemCards problems={turnProblems} onDismiss={onDismissTurnProblem} />
           {busy && (
             <div
               role="status"
@@ -1345,131 +1202,6 @@ export function MessageStream({
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function LocalPanelCard({ panel }: { panel: LocalPanel }) {
-  return (
-    <section
-      aria-label={panel.title}
-      className="my-2 max-w-[520px] rounded-[12px] border border-dashed border-[var(--border-subtle)] px-3.5 py-2.5 animate-fade-up"
-    >
-      <h3 className="text-[12px] font-semibold text-[var(--text-primary)]">{panel.title}</h3>
-      {panel.rows.length === 0 ? null : (
-        <dl className="mt-1.5 space-y-1">
-          {panel.rows.map((row, i) => (
-            <div key={i} className="flex items-baseline justify-between gap-3 text-[12px]">
-              <dt className="text-[var(--text-secondary)] truncate">{row.label}</dt>
-              <dd className="text-[var(--text-primary)] text-right truncate">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </section>
-  )
-}
-
-/**
- * Passive transcript of a parallel channel conversation (owner ruling 2026-12-05):
- * the words are real but they were not spoken here. One collapsed episode marker in
- * the timeline; expanded it becomes an embedded document — left rail, quiet inset,
- * no card chrome — visually a marginalia appendix to the stream, not a bubble (not
- * spoken here) and not a ticket (her words, not the system's).
- */
-function transcriptTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
-function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaName?: string }) {
-  const [open, setOpen] = React.useState(false)
-  const words = chatMessages[chatLocale()]
-  const t = msg.transcript!
-  const icon = t.channel === 'feishu' ? '✈' : t.channel === 'pet' ? '🫧' : '·'
-  return (
-    <div className="py-1 animate-fade-up">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="group flex w-full items-center gap-2 px-4 text-left cursor-pointer"
-      >
-        <span aria-hidden="true" className="text-[11px] text-[var(--text-muted)]">{icon}</span>
-        <span className="text-[11px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
-          {t.channel} · {words.transcriptLines(t.lines.length)}
-        </span>
-        <span className="h-px flex-1 bg-[var(--border-hairline)]" />
-        <ChevronDown
-          className={`h-3 w-3 text-[var(--text-muted)]/60 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
-          aria-hidden="true"
-        />
-      </button>
-      {open && (
-        <div className="mx-4 mt-1.5 border-l-2 border-[var(--border-hairline)] pl-3 space-y-2">
-          {t.lines.map((line, i) => (
-            <div key={i} className="text-[12px] leading-relaxed">
-              {/* Speaker identity is the transcript's primary axis: the label carries
-                  a hue per voice (her = accent, him = warm neutral) so who-said-what
-                  survives markdown's own emphasis — which quiet mode keeps dampened. */}
-              <div className={`text-[10px] font-medium mb-0.5 ${line.who === 'her' ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'}`}>
-                {line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
-                <span className="ml-1.5 font-normal text-[var(--text-muted)] opacity-70">{transcriptTime(line.at)}</span>
-              </div>
-              <MarkdownText text={line.text} quiet className="text-[12px] leading-relaxed text-[var(--text-secondary)]" />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Fixed-position picker overlay portaled to document.body. Inline absolute mounting loses
- * twice over: the stream container clips horizontal overflow (overflow-y implies overflow-x
- * hidden), and nested stacking contexts let later bubbles paint over the panel. Portaling is
- * the standard popover escape — position computed from the anchor each frame-ish, flipping
- * vertically when the space above does not fit. The content view never scrolls for a popup.
- */
-function FullPickerOverlay({
-  anchorEl,
-  children,
-}: {
-  anchorEl: HTMLElement | null
-  children: React.ReactNode
-}) {
-  const [pos, setPos] = React.useState<{ left: number; top: number } | null>(null)
-  React.useEffect(() => {
-    if (!anchorEl) return
-    const panelWidth = 284
-    const panelHeight = 300
-    const margin = 12
-    const update = () => {
-      const rect = anchorEl.getBoundingClientRect()
-      const above = rect.top
-      const below = window.innerHeight - rect.bottom
-      const openUp = above >= panelHeight + margin || above >= below
-      const top = openUp ? rect.top - panelHeight - 6 : rect.bottom + 6
-      let left = rect.left
-      if (left + panelWidth > window.innerWidth - margin) left = window.innerWidth - margin - panelWidth
-      if (left < margin) left = margin
-      setPos({ left, top: Math.max(margin, top) })
-    }
-    update()
-    window.addEventListener('resize', update)
-    // capture scrolls from any ancestor container without scrolling anything ourselves
-    window.addEventListener('scroll', update, true)
-    return () => {
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
-    }
-  }, [anchorEl])
-  if (!anchorEl || !pos) return null
-  return (
-    <div data-emoji-picker style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 200 }}>
-      {children}
     </div>
   )
 }

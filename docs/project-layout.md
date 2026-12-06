@@ -30,9 +30,9 @@
 | `index.mjs` | Cordis 宿主入口：启动生命周期，在 Agent 作用域注册工具 | 同包也被 preset 引用，不把每次挂载都当一次新的生命周期 |
 | `life.mjs` | 进程级生命周期：`HEAD`、例行活动、心跳、出站、桌面接口的装配点 | 计时器与 store 保持单例；运行时数据写内容家，不写回源码 |
 | `plugins/` | 子能力，每个一目录：`index.mjs` 宿主入口，`agent.mjs` Agent 工具 | 插件之间不互相 import，经注入的服务协作 |
-| `lib/` | 宿主辅助模块：工作面 HTTP（`work-http`）、心跳、产物、调试总线、`dsh.client` web half（`client.js`） | `client.js` 是 dsh 网页后台的客户端，与 `app/` 是两个概念 |
+| `lib/` | 宿主辅助模块：工作面 HTTP（`work-http`）、对话历史投影（`talk-history`，从 `HEAD` 会话链纯函数投影）、回合事实日志（`turn-facts`）、会话文本读取（`session-text`）、心跳、产物、调试总线、`dsh.client` web half（`client.js`） | `client.js` 是 dsh 网页后台的客户端，与 `app/` 是两个概念 |
 | `protocol/` | 纯协议：信封、卡片、确认、上下文注入、`whale://` 解析等 | 不 import Cordis 或宿主服务；gateway、宿主、App 三方共享 |
-| `gateway/` | 独立 gateway 进程：通道适配器（`adapters/`）、按她点名的通道投递、SSE、outbox、宿主桥接 | 由 Tauri 编排拉起；`vendor/` 是构建时 vendor 的飞书 SDK |
+| `gateway/` | 独立 gateway 进程：通道适配器（`adapters/`）、按她点名的通道投递、SSE（`sse-egress` 是事件到流的唯一映射表）、outbox、宿主桥接 | 由 Tauri 编排拉起；`vendor/` 是构建时 vendor 的飞书 SDK |
 | `personas/` | 出厂人设（`IDENTITY / WORLD / VALUES / SOUL`）与动作素材 | 可分发内容，不是用户的实时记忆 |
 | `workspace/` | 随包分发的工作区操作规则模板 | 真实工作区在内容家 |
 | `skills/` | 随产品提供的技能 | 安装后会被重装覆盖，不在安装目录里手改 |
@@ -57,7 +57,7 @@
 | `src-tauri/src/lib.rs` | 进程编排：找 dsh/node、建隔离 `DSH_HOME`、按版本与 SHA-256 装插件、拉起宿主与 gateway、托盘与窗口 |
 | `src-tauri/tauri.conf.json` | 窗口定义（main 960×700、pet 240×320）与打包资源 |
 | `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `pet-studio`、`showcase`），主窗口状态与 L1 视图 |
-| `src/lib/` | 数据访问（`gateway.ts`、`pet-gateway.ts`）、`whale://` 导航、本地路径打开规则、乐观更新、locale、主题 |
+| `src/lib/` | 数据访问（`gateway.ts`、`pet-gateway.ts`）、回合事实的临时状态（`turn-facts.ts`）、`whale://` 导航、本地路径打开规则、乐观更新、locale、主题 |
 | `src/components/ui/` | 无业务原语：按钮、开关、选择、面板、阅读浮层、提示条、toast |
 | `src/components/<域>/` | 业务组件，按 L1 视图与区域分：`chat` 对话、`goals` 目标、`library` 资源库、`settings` 设置、`agent` 右栏、`work` 执行器与确认、`skills` 技能预览、`setup` 启动引导、`nav` 导航、`pet` 桌宠渲染 |
 | `src/styles/` | 视觉令牌（`tokens.css`）与全局样式 |

@@ -43,7 +43,8 @@ before(async () => {
   { const m = await vite.ssrLoadModule('/src/components/chat/chat-text.ts'); cw = m.chatMessages[m.chatLocale()] }
   { const m = await vite.ssrLoadModule('/src/components/nav/nav-text.ts'); nw = m.navMessages[m.navLocale()] }
   { const m = await vite.ssrLoadModule('/src/components/setup/setup-text.ts'); sw = m.setupMessages[m.setupLocale()] }
-  ;({ MessageStream, groupMessages, shouldShowTimeDivider } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
+  ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
+  ;({ groupMessages, shouldShowTimeDivider } = await vite.ssrLoadModule('/src/components/chat/message-model.ts'))
   ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
   ;({ TopBar } = await vite.ssrLoadModule('/src/components/chat/TopBar.tsx'))
   ;({ RichCard } = await vite.ssrLoadModule('/src/components/chat/RichCard.tsx'))
