@@ -145,6 +145,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   const workerCancels = []
   const localWorkers = createLocalDshWorkerRuntime({
     defaultCwd: dir,
+    listPresets: async () => [{ id: 'whale', order: 10 }, { id: 'worker-general', name: '通用', description: '通用后台任务', order: 30 }, { id: 'worker-code', name: '写代码', order: 31 }],
     ctx: {
       emit: (ev, data) => root.emit(ev, data),
       sessionController: {
@@ -398,7 +399,10 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   const spawned = await spawnTool.execute({ prompt: 'Run integration audit' })
   assert.equal(spawned.status, 'running')
   assert.equal(workerSessions.length, 1)
-  assert.equal(workerSessions[0].agentPreset, 'standard')
+  assert.equal(workerSessions[0].agentPreset, 'worker-general')
+  await localWorkers.types()
+  const spawnSchema = scopedTools.schemas(scopeKey).find((schema) => schema.name === 'worker_spawn')
+  assert.match(spawnSchema.parameters.properties.type.description, /worker-code — 写代码/, 'the projected tool text lists the installed Worker types')
 
   // worker_send normal followup (mode: 'queue') + interrupt: true (mode: 'steer').
   const workerSid = workerSessions[0].sessionId

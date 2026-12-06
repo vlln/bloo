@@ -21,7 +21,7 @@ export function toWorkerSummary(record = {}) {
   const status = normalizeWorkerStatus(record.status, record.running)
   return {
     worker_id: String(record.worker_id || record.id || ''),
-    driver: String(record.driver || record.runtime || 'dsh'),
+    type: String(record.type || ''),
     owner: record.owner || { kind: 'chat', ref: 'desktop' },
     status,
     seen_status: record.seen_status || (record.seen ? 'seen' : 'unseen'),
@@ -53,7 +53,16 @@ const DEFAULT_OUTPUT = {
   render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
 }
 
-export function convergedWorkerToolSpecs(runtime) {
+/** What worker_spawn tells her about `type`: the installed types, from their own preset declarations. */
+export function workerTypeDescription(types = []) {
+  if (!types.length) return 'Worker type id.'
+  const lines = types.map((t) => `${t.id} — ${t.name}${t.description ? `: ${t.description}` : ''}`)
+  return `Worker type; default ${types.some((t) => t.id === 'worker-general') ? 'worker-general' : types[0].id}. Available: ${lines.join('; ')}.`
+}
+
+/** `types` is the installed type list, or a function returning it when the schema is projected. */
+export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
+  const currentTypes = () => (typeof types === 'function' ? types() : types)
   return [
     {
       name: 'worker_spawn',
@@ -62,19 +71,20 @@ export function convergedWorkerToolSpecs(runtime) {
         type: 'object',
         properties: {
           prompt: { type: 'string' },
-          driver: { type: 'string' },
+          type: { type: 'string', get description() { return workerTypeDescription(currentTypes()) } },
           workspace: { type: 'string' },
         },
         required: ['prompt'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ prompt, driver, workspace }) {
+      async execute({ prompt, type, workspace }) {
         const cleanPrompt = String(prompt || '').trim()
         if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
-        const created = await runtime.spawn({ prompt: cleanPrompt, driver, workspace })
+        const created = await runtime.spawn({ prompt: cleanPrompt, type, workspace })
         return {
           worker_id: created.worker_id || created.id,
+          type: created.type,
           status: 'running',
           owner: created.owner || { kind: 'chat', ref: 'desktop' },
         }

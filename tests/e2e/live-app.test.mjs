@@ -391,7 +391,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const model = await startScriptedModel((body) => {
     const said = pendingUserText(body)
     if (offersTool(body, 'worker_spawn') && said.includes('E2E_SPAWN')) {
-      return { toolCall: { name: 'worker_spawn', arguments: { prompt: WORKER_TASK } } }
+      return { toolCall: { name: 'worker_spawn', arguments: { prompt: WORKER_TASK, type: 'code' } } }
     }
     if (!offersTool(body, 'worker_spawn') && said.includes(WORKER_TASK)) return { text: 'worker done' }
     return { text: 'ok' }
@@ -408,6 +408,16 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   }
   assert.ok(workerDone, `HEAD's worker_spawn runs a Worker to completion; the model saw: ${JSON.stringify(model.requests.map((b) => pendingUserText(b).slice(0, 80)))}`)
   assert.equal(workerDone.summary, 'worker done')
+  assert.deepEqual([workerDone.type, workerDone.typeName], ['worker-code', '写代码'], 'she picked the coding type (named without its prefix) and the session runs that preset')
+  const headRequest = model.requests.find((b) => offersTool(b, 'worker_spawn'))
+  const typeText = headRequest.tools.find((t) => t.function?.name === 'worker_spawn').function.parameters.properties.type.description
+  assert.match(typeText, /worker-general — 通用/, `HEAD is told the installed Worker types (got ${typeText})`)
+  assert.match(typeText, /worker-code — 写代码/)
+  const workerRequest = model.requests.find((b) => !offersTool(b, 'worker_spawn') && pendingUserText(b).includes(WORKER_TASK))
+  assert.ok(offersTool(workerRequest, 'apply_patch'), 'the coding type adds apply_patch')
+  for (const name of ['ask_user_question', 'schedule_create', 'create_goal', 'worker_spawn']) {
+    assert.equal(offersTool(workerRequest, name), false, `a Worker has no ${name}: nobody is at the screen, and it may not reach past its task`)
+  }
 
   // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
   const profileDir = join(root, 'dsh', 'profiles', 'whale-day')
@@ -455,7 +465,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const workersAfter = await expect200('restarted gw /gateway/agents', `${gw2.origin}/gateway/agents`, gHeaders2)
   const survivor = workersAfter.agents.find((a) => a.id === workerDone.id)
   assert.ok(survivor, `the Worker is still listed after a cold restart (got ${JSON.stringify(workersAfter.agents.map((a) => a.id))})`)
-  assert.deepEqual([survivor.status, survivor.summary], ['done', 'worker done'])
+  assert.deepEqual([survivor.status, survivor.summary, survivor.typeName], ['done', 'worker done', '写代码'])
   const survivorDetail = await expect200('restarted gw /gateway/agents/detail (worker)', `${gw2.origin}/gateway/agents/detail?id=${encodeURIComponent(workerDone.id)}`, gHeaders2)
   assert.equal(survivorDetail.worker.prompt, WORKER_TASK)
   assert.deepEqual(survivorDetail.worker.transcript.map((e) => e.kind), ['task', 'assistant', 'end'], 'its process is read back from the session log')

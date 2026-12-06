@@ -2,6 +2,36 @@
 // in-memory records are only a cache of it, rebuilt from here after a host restart.
 
 export const WORKER_SESSION_PREFIX = 'whale-worker-'
+/** A preset whose id starts with this is a Worker type (docs/3-architecture/hyperagent-runtime.md §2.2). */
+export const WORKER_TYPE_PREFIX = 'worker-'
+export const DEFAULT_WORKER_TYPE = 'worker-general'
+
+/** Worker types among the registry's presets, in their declared order; broken ones are left out. */
+export function workerTypes(presets = []) {
+  return presets
+    .filter((p) => typeof p?.id === 'string' && p.id.startsWith(WORKER_TYPE_PREFIX) && !p.broken)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((p) => ({ id: p.id, name: p.name || p.id, description: p.description || '' }))
+}
+
+/**
+ * The type she asked for: an exact id, the id without its `worker-` prefix, or a unique
+ * prefix of either. Omitted means the default. Unknown or ambiguous names the choices.
+ */
+export function resolveWorkerType(raw, types) {
+  const want = String(raw || '').trim().toLowerCase()
+  const listed = () => types.map((t) => `${t.id} (${t.name})`).join(', ') || '(none installed)'
+  if (!want) {
+    const fallback = types.find((t) => t.id === DEFAULT_WORKER_TYPE) ?? types[0]
+    if (!fallback) throw new Error('No Worker type is installed.')
+    return fallback
+  }
+  const exact = types.find((t) => t.id === want || t.id === `${WORKER_TYPE_PREFIX}${want}`)
+  if (exact) return exact
+  const matches = types.filter((t) => t.id.startsWith(want) || t.id.startsWith(`${WORKER_TYPE_PREFIX}${want}`))
+  if (matches.length === 1) return matches[0]
+  throw new Error(`${matches.length ? 'Ambiguous' : 'Unknown'} Worker type "${raw}". Available: ${listed()}`)
+}
 
 // Assistant messages carry `data.message.content`; user messages carry `data.content`.
 const textOf = (event) => {
@@ -36,7 +66,7 @@ export function workerStatusFromReason(kind) {
  * Rebuild a runtime record from a Worker session log. A turn that started and never
  * ended, in a session no live agent owns, was cut off by a host restart: `interrupted`.
  */
-export function workerRecordFromSession(sessionId, events = [], { running = false } = {}) {
+export function workerRecordFromSession(sessionId, events = [], { running = false, type = '', typeName = '' } = {}) {
   const workerId = workerIdFromSession(sessionId)
   if (!workerId) return null
   let prompt = ''
@@ -60,6 +90,8 @@ export function workerRecordFromSession(sessionId, events = [], { running = fals
     id: workerId,
     sessionId,
     driver: 'local',
+    type,
+    type_name: typeName || type || '',
     owner: { kind: 'head' },
     status,
     running: status === 'running',

@@ -1,11 +1,11 @@
 // Built-in in-process DSH Worker runtime (zero-config default driver for worker_* tools).
-// Runs asynchronous background Workers directly inside the current dsh host using the
-// demoted `standard` preset (fs/bash/web/todo, zero HyperAgent persona/goal/worker/channel tools),
-// visible in DSH's back-office session list and automatically emitting `worker/completed` on finish.
+// Runs asynchronous background Workers directly inside the current dsh host, each in a session
+// of the Worker type she picked (a `worker-*` preset; see session-projection.mjs), visible in
+// DSH's back-office session list and automatically emitting `worker/completed` on finish.
 import { randomBytes } from 'node:crypto'
 import { emitWorkerCompleted } from './v2-tools.mjs'
 import { listSessions, readSessionLog } from '../../lib/session-read.mjs'
-import { WORKER_SESSION_PREFIX, workerRecordFromSession, workerStatusFromReason, workerTranscript } from './session-projection.mjs'
+import { WORKER_SESSION_PREFIX, resolveWorkerType, workerRecordFromSession, workerStatusFromReason, workerTranscript, workerTypes } from './session-projection.mjs'
 
 function extractText(content) {
   if (!Array.isArray(content)) return ''
@@ -19,7 +19,7 @@ function extractText(content) {
 // `onFact` receives DSH's own verdict on each Worker turn, verbatim: `{ reason }` from a
 // `turn/end`, or `{ error }` when DSH refused the prompt. Worker stops we initiated are
 // not reported back — the user asked for them.
-export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), getWorkspaceId = async () => '', onFact = () => {} } = {}) {
+export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), getWorkspaceId = async () => '', listPresets = async () => [], onFact = () => {} } = {}) {
   const byWorkerId = new Map()
   const bySessionId = new Map()
 
@@ -46,7 +46,25 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
     throw new Error(`Worker not found for id="${raw}". Known workers: ${listIds(all)}`)
   }
 
+  const presetName = async (id) => {
+    const preset = (await listPresets()).find((p) => p?.id === id)
+    return preset?.name || id
+  }
+
+  let knownTypes = []
+
   const runtime = {
+    /** The Worker types she can choose from: installed presets whose id starts with `worker-`. */
+    async types() {
+      knownTypes = workerTypes(await listPresets())
+      return knownTypes
+    },
+
+    /** The types as last read, for the tool text (synchronous; refreshed at boot and on each spawn). */
+    knownTypes() {
+      return knownTypes
+    },
+
     has(workerId) {
       try {
         return Boolean(resolveWorker(workerId))
@@ -55,9 +73,10 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       }
     },
 
-    async spawn({ prompt, workspace, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
+    async spawn({ prompt, workspace, type, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
       const cleanPrompt = String(prompt || '').trim()
       if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
+      const workerType = resolveWorkerType(type, await runtime.types())
       if (!ctx?.sessionController?.create || !ctx?.sessionController?.prompt) {
         throw new Error('Local DSH sessionController is unavailable')
       }
@@ -72,8 +91,8 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
 
       await ctx.sessionController.create(
         workspaceId
-          ? { sessionId, workspaceId, agentPreset: 'standard' }
-          : { sessionId, cwd: workspace || defaultCwd, agentPreset: 'standard' },
+          ? { sessionId, workspaceId, agentPreset: workerType.id }
+          : { sessionId, cwd: workspace || defaultCwd, agentPreset: workerType.id },
       )
       try {
         const titlePreview = cleanPrompt.replace(/\s+/g, ' ').slice(0, 32)
@@ -87,6 +106,8 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
         id: workerId,
         sessionId,
         driver: 'local',
+        type: workerType.id,
+        type_name: workerType.name,
         owner,
         status: 'running',
         running: true,
@@ -120,7 +141,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           emitWorkerCompleted(ctx, record)
         })
 
-      return { id: workerId, worker_id: workerId, status: 'running', owner }
+      return { id: workerId, worker_id: workerId, type: workerType.id, status: 'running', owner }
     },
 
     async send({ id, worker_id, message = '', interrupt = false } = {}) {
@@ -185,7 +206,8 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           console.warn(`[whale-girl] worker session ${row.sessionId} not readable: ${err?.message ?? err}`)
           continue
         }
-        const record = workerRecordFromSession(row.sessionId, events, { running: row.running === true })
+        const type = row?.projections?.values?.agentPreset || ''
+        const record = workerRecordFromSession(row.sessionId, events, { running: row.running === true, type, typeName: type ? await presetName(type) : '' })
         if (!record || byWorkerId.has(record.worker_id) || bySessionId.has(row.sessionId)) continue
         byWorkerId.set(record.worker_id, record)
         bySessionId.set(row.sessionId, record)

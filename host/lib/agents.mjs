@@ -49,7 +49,7 @@ function workerAgent(w) {
   const running = Boolean(w.running || w.status === 'running')
   return {
     id: `${WORKER_PREFIX}${id}`, kind: 'worker', key: id,
-    title: w.prompt_preview || id, type: w.type || 'standard',
+    title: w.prompt_preview || id, type: w.type || '', typeName: w.type_name || w.type || '',
     status: running ? 'running' : (w.status || 'done'),
     createdAt: w.created_at || null,
     lastActiveAt: w.completed_at || w.created_at || null,

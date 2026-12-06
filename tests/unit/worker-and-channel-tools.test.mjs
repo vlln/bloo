@@ -7,9 +7,9 @@ test('converged 4-action worker_* tools handle spawn, send, empty-message resume
   const state = new Map()
   let seq = 0
   const runtime = {
-    async spawn({ prompt, driver = 'dsh' }) {
+    async spawn({ prompt, type }) {
       const id = `wrk_${++seq}`
-      const rec = { id, driver, status: 'running', running: true, prompt, createdAt: '2026-11-27T10:00:00Z' }
+      const rec = { id, type: type || 'worker-general', status: 'running', running: true, prompt, createdAt: '2026-11-27T10:00:00Z' }
       state.set(id, rec)
       return rec
     },
@@ -36,13 +36,22 @@ test('converged 4-action worker_* tools handle spawn, send, empty-message resume
     },
   }
 
-  const tools = Object.fromEntries(convergedWorkerToolSpecs(runtime).map((t) => [t.name, t]))
+  let installed = []
+  const tools = Object.fromEntries(convergedWorkerToolSpecs(runtime, { types: () => installed }).map((t) => [t.name, t]))
   assert.deepEqual(Object.keys(tools), ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop'])
+  assert.equal('driver' in tools.worker_spawn.parameters.properties, false)
+  const typeText = () => JSON.parse(JSON.stringify(tools.worker_spawn.parameters)).properties.type.description
+  assert.equal(typeText(), 'Worker type id.')
+  installed = [{ id: 'worker-general', name: '通用', description: '通用后台任务' }, { id: 'worker-code', name: '写代码', description: '改代码' }]
+  assert.match(typeText(), /default worker-general/)
+  assert.match(typeText(), /worker-code — 写代码: 改代码/, 'the tool text follows the installed types when projected')
 
   const spawned = await tools.worker_spawn.execute({ prompt: '分析日志' })
   assert.equal(spawned.worker_id, 'wrk_1')
+  assert.equal((await tools.worker_spawn.execute({ prompt: '改个 bug', type: 'worker-code' })).type, 'worker-code')
 
   await tools.worker_stop.execute({ worker_id: 'wrk_1' })
+  await tools.worker_stop.execute({ worker_id: 'wrk_2' })
   assert.equal((await tools.worker_list.execute()).active.length, 0)
 
   // Empty message on worker_send resumes interrupted worker.
@@ -98,6 +107,7 @@ test('Worker turn verdicts reach the fact sink verbatim; stops we asked for are 
   const created = []
   const rt = createLocalDshWorkerRuntime({
     defaultCwd: '/tmp',
+    listPresets: async () => [{ id: 'worker-general', name: '通用' }],
     onFact: (fact) => facts.push(fact),
     ctx: {
       emit: () => {},
@@ -139,8 +149,16 @@ test('createLocalDshWorkerRuntime spawns in-process standard session, handles st
   const cancelled = []
   const completed = []
 
+  const presets = [
+    { id: 'whale', name: '鲸鱼娘', order: 10 },
+    { id: 'standard', order: 1 },
+    { id: 'worker-code', name: '写代码', description: '改代码', order: 31 },
+    { id: 'worker-general', name: '通用', description: '通用后台任务', order: 30 },
+    { id: 'worker-broken', name: '坏的', order: 40, broken: 'module not found' },
+  ]
   const rt = createLocalDshWorkerRuntime({
     defaultCwd: '/tmp',
+    listPresets: async () => presets,
     ctx: {
       emit: (ev, data) => { if (ev === 'worker/completed') completed.push(data) },
       sessionController: {
@@ -155,8 +173,16 @@ test('createLocalDshWorkerRuntime spawns in-process standard session, handles st
   const spawned = await rt.spawn({ prompt: 'Run full test suite and report summary' })
   assert.equal(spawned.status, 'running')
   assert.equal(created.length, 1)
-  assert.equal(created[0].agentPreset, 'standard')
+  assert.equal(created[0].agentPreset, 'worker-general', 'the default type is ours, not DSH standard')
   assert.equal(prompts.length, 1)
+  assert.deepEqual((await rt.types()).map((t) => t.id), ['worker-general', 'worker-code'], 'only worker-* presets that mounted, in declared order')
+  assert.deepEqual(rt.knownTypes().map((t) => t.name), ['通用', '写代码'])
+  const coder = await rt.spawn({ prompt: 'Fix the flaky test', type: 'code' })
+  assert.equal(created[1].agentPreset, 'worker-code', 'the type may be named without its worker- prefix')
+  assert.equal(rt.list().find((w) => w.worker_id === coder.worker_id).type_name, '写代码')
+  await assert.rejects(rt.spawn({ prompt: 'x', type: 'whale' }), /Unknown Worker type "whale"\. Available: worker-general \(通用\), worker-code \(写代码\)/)
+  await assert.rejects(rt.spawn({ prompt: 'x', type: 'broken' }), /Unknown Worker type/, 'a preset that failed to mount is not offered')
+  assert.equal(created.length, 2, 'a refused type opens no session')
 
   const sid = created[0].sessionId
   rt.onSessionEvent({ header: { id: sid } }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'All 42 tests passed.' }] } } })
@@ -207,7 +233,7 @@ test('Worker records come back from their DSH sessions after a host restart', as
     'whale-worker-20261206-020304-ef34ab': cutOff,
   }
   const rows = [
-    { sessionId: 'whale-worker-20261206-010203-ab12cd', updatedAt: 1, running: false },
+    { sessionId: 'whale-worker-20261206-010203-ab12cd', updatedAt: 1, running: false, projections: { values: { agentPreset: 'worker-code' } } },
     { sessionId: 'whale-worker-20261206-020304-ef34ab', updatedAt: 2, running: false },
     { sessionId: 'whale-head-1', updatedAt: 3, running: false },
   ]
@@ -215,10 +241,11 @@ test('Worker records come back from their DSH sessions after a host restart', as
     list: async () => ({ items: rows }),
     events: async ({ address }) => ({ records: logs[address.sessionId].map((event) => ({ event })), hasMore: false }),
   }
-  const rt = createLocalDshWorkerRuntime({ ctx: { emit: () => {}, sessionController } })
+  const rt = createLocalDshWorkerRuntime({ ctx: { emit: () => {}, sessionController }, listPresets: async () => [{ id: 'worker-code', name: '写代码' }] })
   assert.deepEqual(rt.list(), [], 'a fresh process starts with an empty cache')
   assert.deepEqual(await rt.hydrate(), { added: 2 })
   assert.deepEqual(rt.list().map((w) => [w.worker_id, w.status]), [['wrk_ef34ab', 'interrupted'], ['wrk_ab12cd', 'done']])
+  assert.deepEqual(rt.list().map((w) => [w.type, w.type_name]), [['', ''], ['worker-code', '写代码']], 'the type comes back from the session header')
   assert.deepEqual(await rt.hydrate(), { added: 0 }, 'hydrating twice adds nothing')
   const detail = await rt.detail('wrk_ab12cd')
   assert.equal(detail.transcript.at(-1).reason, 'completed')

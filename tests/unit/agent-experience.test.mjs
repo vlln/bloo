@@ -111,7 +111,7 @@ test('worker_* and channel_* expose simplified id/channel params and prefix matc
       async cancel() {},
     },
   }
-  const runtime = createLocalDshWorkerRuntime({ ctx })
+  const runtime = createLocalDshWorkerRuntime({ ctx, listPresets: async () => [{ id: 'worker-general', name: '通用' }] })
   const workerTools = Object.fromEntries(convergedWorkerToolSpecs(runtime).map((t) => [t.name, t]))
   assert.deepEqual(workerTools.worker_send.parameters.required, ['id'])
   assert.deepEqual(workerTools.worker_stop.parameters.required, ['id'])

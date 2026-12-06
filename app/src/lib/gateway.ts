@@ -1305,7 +1305,9 @@ export interface AgentItem {
   key?: string
   /** Host-given name for system Agents and the task preview for Workers; empty for HEAD (the App names her). */
   title: string
+  /** Worker type: the `worker-*` preset id and its declared name. */
   type?: string
+  typeName?: string
   status: string
   enabled?: boolean
   createdAt?: string | null

@@ -192,7 +192,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
     )
   }
   const workerRow = (agent: AgentItem) =>
-    listRow(agent, <Cpu className="h-4 w-4" />, agent.title, formatElapsed(agent.createdAt, agent.status === 'running' ? null : agent.lastActiveAt))
+    listRow(agent, <Cpu className="h-4 w-4" />, agent.title, [agent.typeName, formatElapsed(agent.createdAt, agent.status === 'running' ? null : agent.lastActiveAt)].filter(Boolean).join(' · '))
   const groupLabel = (label: string) => <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{label}</div>
 
 
@@ -390,7 +390,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
 
         {agent.kind === 'worker' && (
           <SectionPanel title={w.sectionStatus}>
-            <PanelRow title={w.rowType} control={<span className="text-[12px] text-[var(--text-secondary)]">{agent.type === 'standard' || !agent.type ? w.typeStandard : agent.type}</span>} />
+            {(agent.typeName || agent.type) && <PanelRow title={w.rowType} control={<span className="text-[12px] text-[var(--text-secondary)]">{agent.typeName || agent.type}</span>} />}
             {agent.createdAt && <PanelRow title={w.rowStarted} control={<span className="text-[12px] text-[var(--text-secondary)]">{when(agent.createdAt)}</span>} />}
             {agent.createdAt && <PanelRow title={w.rowElapsed} control={<span className="text-[12px] tabular-nums text-[var(--text-secondary)]">{formatElapsed(agent.createdAt, isWorkerRunning ? null : shown.worker?.completedAt ?? agent.lastActiveAt)}</span>} />}
           </SectionPanel>

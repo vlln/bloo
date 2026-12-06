@@ -458,6 +458,7 @@ export function startLife(ctx, config) {
     ctx,
     defaultCwd: workersRoot,
     getWorkspaceId: () => workerWorkspaceId(ctx, workersRoot),
+    listPresets: async () => (injectedAgentPresets ? injectedAgentPresets.list() : []),
     onFact: recordTurnFact,
   })
   life.localWorkers = localWorkers
@@ -976,6 +977,7 @@ export function startLife(ctx, config) {
     await ensureHeadSession().catch(() => {})
     await pruneInbox().catch(() => {})
     await cleanupDrafts().catch(() => {})
+    await localWorkers.types().catch((err) => console.warn(`[whale-girl] worker types not read: ${err?.message ?? err}`))
     await localWorkers.hydrate().catch((err) => console.warn(`[whale-girl] worker records not rebuilt: ${err?.message ?? err}`))
     await auditSessions()
     await writeState()
@@ -1328,6 +1330,7 @@ export function startLife(ctx, config) {
   let injectedRoutines = null
   let heartbeat = null
   let injectedAgents = null
+  let injectedAgentPresets = null
   let injectedExtensions = null
   let injectedPersistentAgent = null
   let injectedTriggers = null
@@ -1422,6 +1425,10 @@ export function startLife(ctx, config) {
     ctx.inject(['agents'], (scoped) => {
       injectedAgents = scoped.agents
       return () => { injectedAgents = null }
+    })
+    ctx.inject(['agentPresets'], (scoped) => {
+      injectedAgentPresets = scoped.agentPresets
+      return () => { injectedAgentPresets = null }
     })
     ctx.inject(['workers'], (scoped) => {
       injectedWorkers = scoped.workers

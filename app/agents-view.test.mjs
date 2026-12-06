@@ -20,8 +20,8 @@ const now = new Date().toISOString()
 const agents = [
   { id: 'head', kind: 'head', title: '', status: 'running', lastActiveAt: now },
   { id: 'memory', kind: 'system', title: '记忆整理', status: 'failed', enabled: true, lastActiveAt: now },
-  { id: 'worker:wrk_a', kind: 'worker', key: 'wrk_a', title: '整理周报', type: 'standard', status: 'running', createdAt: now, lastActiveAt: now },
-  { id: 'worker:wrk_b', kind: 'worker', key: 'wrk_b', title: '昨天的任务', type: 'standard', status: 'done', createdAt: '2020-01-01T00:00:00Z', lastActiveAt: '2020-01-01T00:05:00Z' },
+  { id: 'worker:wrk_a', kind: 'worker', key: 'wrk_a', title: '整理周报', type: 'worker-code', typeName: '写代码', status: 'running', createdAt: now, lastActiveAt: now },
+  { id: 'worker:wrk_b', kind: 'worker', key: 'wrk_b', title: '昨天的任务', type: 'worker-general', typeName: '通用', status: 'done', createdAt: '2020-01-01T00:00:00Z', lastActiveAt: '2020-01-01T00:05:00Z' },
 ]
 const pane = (props) => renderToStaticMarkup(React.createElement(view.AgentListPane, {
   agents, loaded: true, error: '', onReload: () => {}, selectedId: 'head', onSelect: () => {}, personaName: '鲸鱼娘', ...props,
@@ -39,6 +39,7 @@ test('the list groups HEAD, system Agents and Workers; old Workers fold under "e
   assert.match(html, /记忆整理/)
   assert.match(html, esc(w.statusFailed))
   assert.match(html, /整理周报/)
+  assert.match(html, /写代码/, 'each Worker shows its type by the preset\'s own name')
   assert.match(html, esc(w.earlier(1)))
   assert.doesNotMatch(html, /昨天的任务/, 'earlier Workers stay folded until asked for')
   assert.match(pane({ agents: agents.slice(0, 2) }), esc(w.noWorkers))
@@ -103,6 +104,8 @@ test('a running Worker shows task, process and a stop button, but no input', () 
   assert.match(html, /找到 3 份草稿/)
   assert.match(html, esc(w.stop))
   assert.match(html, esc(w.wakeDispatch))
+  assert.match(html, esc(w.rowType))
+  assert.doesNotMatch(html, /worker-code/, 'the internal id stays out of sight')
   assert.doesNotMatch(html, /<textarea|<input(?![^>]*role="switch")/, 'Workers take no human input')
   assert.match(detail({ detail: null, error: { id: 'worker:x', message: '', missing: true }, selectedId: 'worker:x' }), esc(w.notFound))
 })

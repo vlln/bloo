@@ -12,8 +12,8 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
     return localWorkers
   }
   return {
-    async spawn({ prompt, workspace }) {
-      return requireLocal().spawn({ prompt, workspace })
+    async spawn({ prompt, type, workspace }) {
+      return requireLocal().spawn({ prompt, type, workspace })
     },
     async send({ id, worker_id, message, interrupt }) {
       return requireLocal().send({ id: id ?? worker_id, message, interrupt })
@@ -36,7 +36,12 @@ export function apply(ctx) {
     (typeof ctx.get === 'function' ? ctx.get('localWorkers') : ctx.localWorkers) ??
     globalThis.__whaleGirlLife?.localWorkers ??
     null
-  const specs = convergedWorkerToolSpecs(createWorkerRuntimeAdapter(getLocalWorkers))
+  // The host reads the installed types once it has booted (awaiting the preset registry here,
+  // inside a preset's own mount, could wait on itself); the tool text reads that list when
+  // projected, and it only changes when a preset is installed.
+  const specs = convergedWorkerToolSpecs(createWorkerRuntimeAdapter(getLocalWorkers), {
+    types: () => getLocalWorkers()?.knownTypes?.() ?? [],
+  })
   const disposers = specs.map((spec) => ctx.tools.register(spec))
   const dispose = () => {
     for (const fn of disposers) {
