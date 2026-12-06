@@ -1765,6 +1765,50 @@ fn set_pet_visibility_and_persist(win: &tauri::WebviewWindow, visible: bool) -> 
     Ok(())
 }
 
+/// The paperclip's file picker: real paths of the files the user chose (the webview's
+/// own file input only exposes names). Cancelling yields an empty list. macOS uses the
+/// system chooser through osascript, so no extra plugin is bundled; focus returns to
+/// the main window afterwards.
+#[tauri::command]
+fn pick_files(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let script = r#"activate
+set picked to choose file with multiple selections allowed
+set out to ""
+repeat with f in picked
+set out to out & POSIX path of f & linefeed
+end repeat
+return out"#;
+        let out = Command::new("osascript")
+            .args(["-e", script])
+            .output()
+            .map_err(|e| format!("open file chooser: {e}"))?;
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.set_focus();
+        }
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            // -128 is "User canceled".
+            if err.contains("-128") {
+                return Ok(Vec::new());
+            }
+            return Err(err.trim().to_string());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("file chooser is only available on macOS".into())
+    }
+}
+
 #[tauri::command]
 fn get_shell_state() -> AppShellState {
     shell_state().snapshot()
@@ -2070,6 +2114,7 @@ pub fn run() {
             start_dragging,
             focus_main_window,
             get_shell_state,
+            pick_files,
             toggle_pet_window,
             pet_hit_regions,
             pet_cursor_source,

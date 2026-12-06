@@ -178,3 +178,10 @@ test('local paths open where they can actually be read: deliverables preview, me
   assert.deepEqual(openTarget.resolveLocalOpen('/private/tmp/m/MEMORY.md', { artifactPaths: [], memoryRoot: '/tmp/m' }), { kind: 'library', path: 'MEMORY.md' })
   assert.deepEqual(openTarget.resolveLocalOpen('https://example.com/a.md', opts), { kind: 'external' })
 })
+
+test('attachments travel as file references by absolute path after the typed words', () => {
+  const files = [{ name: '报告 v2.pdf', pathOrUrl: '/Users/me/Desktop/报告 v2.pdf' }, { name: 'a.png', pathOrUrl: '/tmp/a.png' }]
+  assert.equal(composer.appendAttachments('看看这个', files), '看看这个\n@[报告 v2.pdf](</Users/me/Desktop/报告 v2.pdf>) @[a.png](/tmp/a.png)')
+  assert.equal(composer.appendAttachments('', files.slice(1)), '@[a.png](/tmp/a.png)', 'a file alone is still a message')
+  assert.equal(composer.appendAttachments('只有文字', [{ name: 'x', pathOrUrl: 'x' }]), '只有文字', 'a bare name is never sent as if it were a path')
+})

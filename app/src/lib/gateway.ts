@@ -1039,6 +1039,47 @@ export async function focusMainWindow(): Promise<boolean> {
   }
 }
 
+/**
+ * Attachments are sent as file references by real path: the paperclip asks the native
+ * chooser (the webview's file input only exposes names), a drag-in comes with paths from
+ * the window, and pasted content with no file behind it is saved by the gateway first.
+ */
+export async function pickFiles(): Promise<string[] | null> {
+  if (!isTauriRuntime()) return null
+  return (await tauriInvoke<string[]>('pick_files')) ?? []
+}
+
+export async function uploadAttachment(file: File): Promise<{ name: string; path: string }> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return fetchWork<{ name: string; path: string }>('/gateway/attachments', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: file.name || 'pasted', mediaType: file.type, data: btoa(binary) }),
+  })
+}
+
+/** Files dragged onto the main window, with their real paths; `over` tracks the hover. */
+export function onWindowFileDrop(handlers: { over: (active: boolean) => void; drop: (paths: string[]) => void }): () => void {
+  if (!isTauriRuntime()) return () => {}
+  let unlisten: (() => void) | null = null
+  let cancelled = false
+  void import('@tauri-apps/api/webview')
+    .then(({ getCurrentWebview }) => getCurrentWebview().onDragDropEvent((ev) => {
+      const p = ev.payload
+      if (p.type === 'over' || p.type === 'enter') handlers.over(true)
+      else if (p.type === 'leave') handlers.over(false)
+      else if (p.type === 'drop') {
+        handlers.over(false)
+        if (p.paths.length) handlers.drop(p.paths)
+      }
+    }))
+    .then((off) => { if (cancelled) off(); else unlisten = off })
+    .catch(() => {})
+  return () => { cancelled = true; unlisten?.() }
+}
+
 /** The pet window's saved visibility (what the next launch restores), or null outside Tauri. */
 export async function getPetWindowVisible(): Promise<boolean | null> {
   const state = await tauriInvoke<{ pet?: { visible?: boolean } | null }>('get_shell_state').catch(() => null)

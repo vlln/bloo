@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { useImeGuard } from '@/lib/ime'
-import type { ReplyRef } from '@/lib/gateway'
+import { isTauriRuntime, onWindowFileDrop, pickFiles, uploadAttachment, type ReplyRef } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 
 export interface MentionRef {
@@ -32,6 +32,13 @@ export function formatMention(label: string, target?: string) {
   const clean = label.replace(/[[\]]/g, '')
   if (!target) return `@${clean}`
   return /[\s()]/.test(target) ? `@[${clean}](<${target.replace(/[<>]/g, '')}>)` : `@[${clean}](${target})`
+}
+
+/** Attachments travel as file references by absolute path, after the typed text. */
+export function appendAttachments(text: string, files: Array<{ name: string; pathOrUrl: string }>) {
+  const refs = files.filter((f) => f.pathOrUrl.startsWith('/')).map((f) => formatMention(f.name, f.pathOrUrl))
+  if (!refs.length) return text
+  return text ? `${text}\n${refs.join(' ')}` : refs.join(' ')
 }
 
 const isChip = (node: Node | null | undefined): node is HTMLElement =>
@@ -104,6 +111,8 @@ interface PromptComposerProps {
   /** The message this draft answers; a strip above the editor shows it and can be cancelled. */
   quoting?: { ref: ReplyRef; sender: string; text: string } | null
   onCancelQuote?: () => void
+  /** A pasted or browser-picked file could not be saved for her. */
+  onAttachError?: (name: string) => void
   onSend: (text: string, files: AttachmentDraft[], mentions: MentionRef[], replyTo?: ReplyRef) => Promise<void> | void
 }
 
@@ -201,6 +210,7 @@ export function PromptComposer({
   slashCandidates = [],
   quoting = null,
   onCancelQuote,
+  onAttachError,
   onSend,
 }: PromptComposerProps) {
   const [hasContent, setHasContent] = React.useState(false)
@@ -335,18 +345,29 @@ export function PromptComposer({
     await onSend(text, nextFiles, mentions, quoting?.ref)
   }
 
-  const addFileList = (list: FileList | null) => {
+  const addPaths = React.useCallback((paths: string[]) => {
+    const next = paths.map((p) => ({ id: `${p}-${Date.now()}`, name: p.split('/').pop() || p, pathOrUrl: p }))
+    if (next.length > 0) setFiles((prev) => [...prev, ...next.filter((n) => !prev.some((f) => f.pathOrUrl === n.pathOrUrl))])
+  }, [])
+  // Content with no file behind it (a pasted screenshot, a browser-only pick) is saved
+  // by the gateway first, so every attachment reaches her as a real path.
+  const addFileList = async (list: FileList | null) => {
     if (!list) return
-    const next: AttachmentDraft[] = []
     for (const f of Array.from(list)) {
-      next.push({
-        id: `${f.name}-${f.size}-${Date.now()}`,
-        name: f.name,
-        pathOrUrl: f.name,
-      })
+      try {
+        const saved = await uploadAttachment(f)
+        addPaths([saved.path])
+      } catch {
+        onAttachError?.(f.name)
+      }
     }
-    if (next.length > 0) setFiles((prev) => [...prev, ...next])
   }
+  const pickAttachments = async () => {
+    const picked = await pickFiles().catch(() => [] as string[])
+    if (picked === null) fileInputRef.current?.click()
+    else addPaths(picked)
+  }
+  React.useEffect(() => onWindowFileDrop({ over: setDragging, drop: addPaths }), [addPaths])
 
   const canSend = !disabled && !sending && (hasContent || files.length > 0)
 
@@ -405,7 +426,9 @@ export function PromptComposer({
           onDrop={(e) => {
             e.preventDefault()
             setDragging(false)
-            addFileList(e.dataTransfer.files)
+            // Inside the app the window delivers drops with real paths (onWindowFileDrop);
+            // this path only serves a plain browser.
+            if (!isTauriRuntime()) void addFileList(e.dataTransfer.files)
           }}
           className={cn(
             'pointer-events-auto glass-elevated rounded-[var(--radius-composer)] px-4 pt-3 pb-2.5',
@@ -472,7 +495,7 @@ export function PromptComposer({
               const items = e.clipboardData?.files
               if (items && items.length > 0) {
                 e.preventDefault()
-                addFileList(items)
+                void addFileList(items)
                 return
               }
               const plain = e.clipboardData?.getData('text/plain')
@@ -531,14 +554,14 @@ export function PromptComposer({
                 multiple
                 className="hidden"
                 onChange={(e) => {
-                  addFileList(e.target.files)
+                  void addFileList(e.target.files)
                   e.target.value = ''
                 }}
               />
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void pickAttachments()}
                 disabled={disabled}
                 aria-label={words.attach}
                 className="h-7 w-7"

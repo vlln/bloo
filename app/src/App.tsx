@@ -2,7 +2,7 @@ import * as React from 'react'
 import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
-import { PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
+import { appendAttachments, PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { DEFAULT_LIBRARY_SELECTION, LibraryView, libraryAddressToSelection, type LibrarySelection } from '@/components/library/LibraryView'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
@@ -672,7 +672,6 @@ export function App() {
   const dispatchMessage = async (
     localId: string,
     text: string,
-    files: Array<{ name: string; pathOrUrl: string }>,
     replyTo?: ReplyRef,
   ) => {
     setSending(true)
@@ -681,7 +680,6 @@ export function App() {
     try {
       const { envelopeId, factSeq, factEpoch } = await sendInboundMessage({
         text: text.trim(),
-        ...(files.length > 0 ? { files } : {}),
         ...(replyTo ? { replyTo } : {}),
       })
       if (envelopeId && envelopeId !== localId) {
@@ -712,7 +710,9 @@ export function App() {
     replyTo?: ReplyRef,
   ) => {
     const localId = `user-${Date.now()}`
-    const bodyText = text || files.map((f) => f.name).join(', ')
+    // Attachments are file references in the message itself, so live, replay and her
+    // view all carry the same real paths.
+    const bodyText = appendAttachments(text.trim(), files)
     setMessages((prev) => [
       ...prev,
       {
@@ -725,12 +725,12 @@ export function App() {
       },
     ])
     setQuoteTarget(null)
-    await dispatchMessage(localId, text, files, replyTo)
+    await dispatchMessage(localId, bodyText, replyTo)
   }
 
   const handleRetrySend = (msg: ChatMessage) => {
     setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, sendState: 'sending' } : m)))
-    void dispatchMessage(msg.id, msg.text, [], msg.replyTo)
+    void dispatchMessage(msg.id, msg.text, msg.replyTo)
   }
 
   const handleConfirmation = async (cardId: string, approve: boolean) => {
@@ -1103,6 +1103,7 @@ export function App() {
                 text: quoteTarget.card?.title || quoteTarget.text,
               } : null}
               onCancelQuote={() => setQuoteTarget(null)}
+              onAttachError={(name) => pushToast(chatWords.attachFailed(name))}
               onSend={handleSend}
               mentionCandidates={mentionCandidates}
               slashCandidates={slashCandidates}

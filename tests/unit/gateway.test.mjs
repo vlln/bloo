@@ -1469,3 +1469,27 @@ test('what she sends to another channel reports delivered/undelivered to the mai
     await rm(workspace, { recursive: true, force: true })
   }
 })
+
+test('pasted attachments are saved under the content home behind the work key, with a safe name and a size cap', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-attach-'))
+  const gw = createGateway({ workspace })
+  const srv = await gw.startServer({ port: 0, dataDir: workspace, secret: 'k1' })
+  const post = (body, key = 'k1') => fetch(`${srv.url}/gateway/attachments`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
+    body: JSON.stringify(body),
+  })
+  try {
+    assert.equal((await post({ name: 'a.png', data: 'aGk=' }, '')).status, 403, 'writing files needs the work key')
+    const ok = await post({ name: '../../截图 1.png', data: Buffer.from('png-bytes').toString('base64') })
+    assert.equal(ok.status, 200)
+    const saved = await ok.json()
+    assert.ok(saved.path.startsWith(join(workspace, 'attachments')), 'saved inside the content home')
+    assert.match(saved.name, /^截图 1\.png$/)
+    assert.equal(await readFile(saved.path, 'utf8'), 'png-bytes')
+    assert.equal((await post({ name: 'x', data: 'not base64!' })).status, 400)
+  } finally {
+    await srv.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

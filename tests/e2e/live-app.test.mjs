@@ -295,6 +295,13 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'memory:semantic', enabled: true })).status, 200)
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'nope', enabled: true })).status, 404)
 
+  // A pasted attachment has no file behind it: the gateway keeps it under the content home,
+  // and the message then carries it as a file reference by that real path.
+  const pasted = await gPost('/gateway/attachments', { name: 'shot.png', data: Buffer.from('fake-png').toString('base64') })
+  assert.equal(pasted.status, 200)
+  const pastedBody = await pasted.json()
+  assert.ok(pastedBody.path.startsWith(join(root, 'home', 'attachments')), `saved under the content home, got ${pastedBody.path}`)
+  assert.equal(readFileSync(pastedBody.path, 'utf8'), 'fake-png')
   const headNow = JSON.parse(readFileSync(join(root, 'dsh', 'head.json'), 'utf8')).currentSessionId
   const ctxRead = await expect200('gw /gateway/head/context', `${gw.origin}/gateway/head/context`, gHeaders)
   assert.equal(ctxRead.sessionId, headNow, '/gateway/head/context reads the current HEAD session')

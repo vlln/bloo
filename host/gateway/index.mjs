@@ -1500,12 +1500,29 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/activities', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/attachments', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/activities', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
             if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
               return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/attachments') {
+              // Pasted content (a screenshot) has no path on disk: keep a copy under the
+              // content home so she can read it by path like any other attachment.
+              if (!dataDir) return sendJson(res, 503, { ok: false, error: 'no data dir' })
+              const body = await readJsonBody(req, 36 * 1024 * 1024)
+              const data = typeof body?.data === 'string' ? body.data : ''
+              if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return sendJson(res, 400, { ok: false, error: 'data must be base64' })
+              const bytes = Buffer.from(data, 'base64')
+              if (bytes.length > 25 * 1024 * 1024) return sendJson(res, 413, { ok: false, error: 'attachment over 25 MB' })
+              const base = String(body?.name || 'attachment').split(/[\\/]/).pop().replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '').slice(0, 120) || 'attachment'
+              const day = new Date().toISOString().slice(0, 10)
+              const dir = join(dataDir, 'attachments', day)
+              mkdirSync(dir, { recursive: true })
+              const path = join(dir, `${Date.now().toString(36)}-${base}`)
+              writeFileSync(path, bytes)
+              return sendJson(res, 200, { ok: true, name: base, path })
             }
             if (req.method === 'GET' && url.pathname === '/gateway/channels') {
               return sendJson(res, 200, { ok: true, channels: gateway.listChannelStates() })
