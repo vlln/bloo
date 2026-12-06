@@ -1016,6 +1016,24 @@ export async function focusMainWindow(): Promise<boolean> {
   }
 }
 
+/** The pet window's saved visibility (what the next launch restores), or null outside Tauri. */
+export async function getPetWindowVisible(): Promise<boolean | null> {
+  const state = await tauriInvoke<{ pet?: { visible?: boolean } | null }>('get_shell_state').catch(() => null)
+  if (!state) return null
+  return state.pet?.visible ?? true
+}
+
+/** Follows visibility changes from anywhere (settings, tray, the pet's own menu). */
+export function onPetWindowVisibility(handler: (visible: boolean) => void): () => void {
+  let unlisten: (() => void) | null = null
+  let cancelled = false
+  void import('@tauri-apps/api/event')
+    .then(({ listen }) => listen<{ visible: boolean }>('pet://visibility', (ev) => handler(Boolean(ev.payload?.visible))))
+    .then((off) => { if (cancelled) off(); else unlisten = off })
+    .catch(() => {})
+  return () => { cancelled = true; unlisten?.() }
+}
+
 export async function togglePetWindow(visible?: boolean): Promise<boolean> {
   try {
     return Boolean(await tauriInvoke('toggle_pet_window', { visible: visible ?? null }))

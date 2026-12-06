@@ -84,6 +84,16 @@ export function PetBodyCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imagesRef = useRef<Record<string, HTMLImageElement>>({})
   const firstFrameFiredRef = useRef(false)
+  const onFirstFrameRef = useRef(onFirstFrame)
+  onFirstFrameRef.current = onFirstFrame
+  // Reveal once the base face layer is decoded. Waiting for a composited frame instead
+  // deadlocks: the pet window starts hidden, and a hidden page gets no animation frames,
+  // so the frame that would reveal it never comes. Once shown, the loop paints at once.
+  const revealOnce = () => {
+    if (firstFrameFiredRef.current) return
+    firstFrameFiredRef.current = true
+    onFirstFrameRef.current?.()
+  }
   const stateRef = useRef({
     presence,
     activeCue,
@@ -129,7 +139,9 @@ export function PetBodyCanvas({
       const img = new Image()
       img.src = src
       img.onload = () => {
-        if (alive) imagesRef.current[key] = img
+        if (!alive) return
+        imagesRef.current[key] = img
+        if (key === 'face') revealOnce()
       }
     }
     load('_shadow', SHADOW_SVG_SRC)
@@ -770,11 +782,7 @@ export function PetBodyCanvas({
         })
       }
 
-      if (!firstFrameFiredRef.current && imgs.face) {
-        // The base face layer exists AND a full frame just composited — reveal time.
-        firstFrameFiredRef.current = true
-        onFirstFrame?.()
-      }
+      if (imgs.face) revealOnce()
       rafId = requestAnimationFrame(render)
     }
 

@@ -30,9 +30,8 @@ test('the history page is projected from the session chain: anchored ids, channe
   ], 'Feishu speech is not a desktop bubble; ids are the session-log anchors')
   assert.equal(all.messages[2].proactive, false, 'his Feishu line still makes her reply a response, not proactive')
   assert.deepEqual(all.transcripts.map((seg) => [seg.channel, seg.lines.map((l) => [l.who, l.text])]), [
-    ['feishu', [['owner', '在吗']]],
-    ['feishu', [['her', '飞书上回你了']]],
-  ], 'desktop speech between two Feishu lines ends the episode')
+    ['feishu', [['owner', '在吗'], ['her', '飞书上回你了']]],
+  ], 'her desktop reply in between does not cut the Feishu exchange')
   assert.equal(all.hasMore, false)
 
   const newest = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2 })
@@ -56,4 +55,15 @@ test('the turn-fact log keeps DSH verdicts verbatim, pages by cursor and bounds 
   assert.deepEqual([page.facts[0].code, page.facts[0].message, page.facts[0].status], ['PI_AI_ERROR', 'no key', 401])
   assert.equal(page.facts[1].code, 'session/model-unavailable')
   assert.deepEqual(log.page(3).facts.map((f) => f.seq), [4])
+})
+
+test('a channel episode ends only when the owner speaks on the desktop again', () => {
+  const pet = (seq, t, time) => ({ seq, time, type: 'tool/call', data: { name: 'channel_send', arguments: JSON.stringify({ channel: 'pet', text: t }) } })
+  const touch = (seq, time) => ({ seq, time, type: 'user/message', data: { source: { kind: 'system' }, content: text('<system-reminder>[channel:event desktop:pet pet]</system-reminder>') } })
+  const events = [
+    turn(1, 1000), pet(2, '早', 1001), touch(3, 1002), pet(4, '嘿嘿', 1003), her(5, '桌面上也说一句', 1004), pet(6, '再见', 1005),
+    turn(7, 2000), user(8, '我回来了', 2001), pet(9, '欢迎', 2002),
+  ]
+  const { transcripts } = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
+  assert.deepEqual(transcripts.map((seg) => seg.lines.map((l) => l.text)), [['早', '嘿嘿', '再见'], ['欢迎']])
 })

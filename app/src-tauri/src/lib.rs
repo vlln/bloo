@@ -1760,6 +1760,8 @@ fn set_pet_visibility_and_persist(win: &tauri::WebviewWindow, visible: bool) -> 
         },
         true,
     );
+    // Settings shows a switch; the tray and the pet's own menu change it too.
+    let _ = win.app_handle().emit("pet://visibility", json!({ "visible": visible }));
     Ok(())
 }
 
@@ -1775,7 +1777,16 @@ fn toggle_pet_window(app: tauri::AppHandle, visible: Option<bool>) -> Result<boo
             Some(v) => v,
             None => !win.is_visible().unwrap_or(true),
         };
+        // Showing a window makes it key on macOS; the switch lives in the main window,
+        // which must keep focus.
+        let main = app.get_webview_window("main");
+        let main_had_focus = main.as_ref().and_then(|m| m.is_focused().ok()).unwrap_or(false);
         set_pet_visibility_and_persist(&win, next)?;
+        if main_had_focus {
+            if let Some(m) = main {
+                let _ = m.set_focus();
+            }
+        }
         return Ok(next);
     }
     Ok(false)

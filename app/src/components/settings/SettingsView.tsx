@@ -2,6 +2,8 @@ import * as React from 'react'
 import { Activity, CalendarClock, Cpu, ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
 import {
   openExternalTarget,
+  getPetWindowVisible,
+  onPetWindowVisibility,
   togglePetWindow,
   actOnSchedule,
   toggleRoutine,
@@ -92,6 +94,12 @@ export function SettingsView({
     [activityList],
   )
   const activityToggles = useOptimisticMap<string, boolean>(activityEnabled)
+  const [petShown, setPetShown] = React.useState<Record<'pet', boolean>>({ pet: true })
+  React.useEffect(() => {
+    void getPetWindowVisible().then((v) => { if (v !== null) setPetShown({ pet: v }) })
+    return onPetWindowVisibility((v) => setPetShown({ pet: v }))
+  }, [])
+  const petToggle = useOptimisticMap<'pet', boolean>(petShown)
   const renderActivity = (act: ActivityItem) => {
     const enabled = activityToggles.values[act.id] ?? act.enabled
     const owner = act.owner.kind === 'goal' ? t.ownerGoal(act.owner.title || act.owner.id) : act.kind === 'worker' ? t.ownerWorker : ''
@@ -287,10 +295,13 @@ export function SettingsView({
                       {isTauri && (
                         <SettingsRow
                           title={t.petWindow}
+                          subtitle={t.petWindowSubtitle}
                           control={
-                            <Button size="sm" variant="secondary" onClick={() => void togglePetWindow()}>
-                              {t.toggleShow}
-                            </Button>
+                            <Switch
+                              checked={petToggle.values.pet}
+                              aria-label={t.petWindow}
+                              onCheckedChange={(checked) => void petToggle.commit('pet', checked, async (v) => ({ pet: await togglePetWindow(v) }))}
+                            />
                           }
                         />
                       )}

@@ -293,8 +293,11 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
     return ai - bi || aq - bq
   })
   // Desktop mainline timestamps: an episode breaks when mainline speech falls
-  // between two of its lines — that is the moment the owner returned here.
-  const mainlineMs = messages.map((m) => Date.parse(m.at) || 0).sort((a, b) => a - b)
+  // between two of its lines — that is the moment the owner returned here. Only his
+  // own desktop words count: her desktop replies and touch notices are not him
+  // coming back, and counting them cut one Feishu exchange or a run of pet bubbles
+  // into many folds.
+  const mainlineMs = messages.filter((m) => m.role === 'user').map((m) => Date.parse(m.at) || 0).sort((a, b) => a - b)
   const interrupted = (fromMs, toMs) => mainlineMs.some((t) => t > fromMs && t < toMs)
   const segments = []
   for (const line of sorted) {
