@@ -128,11 +128,12 @@ export function createGateway(options = {}) {
       const upstream = await workBridge.fetchWhale('/whale/talk/recent?limit=200')
       if (!upstream?.ok) return null
       const data = await upstream.json()
-      const items = (Array.isArray(data?.messages) ? data.messages : [])
-        .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+      // The host names her `her`; quotes speak of `assistant`.
+      const items = (Array.isArray(data?.items) ? data.items : [])
+        .filter((m) => m?.kind === 'message' && (m.role === 'user' || m.role === 'her'))
         .map((m, idx) => ({
           id: String(m.id || `hist-${m.role === 'user' ? 'u' : 'a'}-${idx}`),
-          role: m.role,
+          role: m.role === 'her' ? 'assistant' : 'user',
           text: String(m.text || ''),
         }))
       return findQuotedMessage(items, quote, { role })
@@ -879,6 +880,9 @@ export function createGateway(options = {}) {
           id: confirmedId || envelope.id,
           text: inboundText,
           at: envelope.receivedAt,
+          // Clients draw desktop words as bubbles; words from another channel fold
+          // into that channel's transcript, which they take from the host projection.
+          channel: normalizeChannelId(envelope.channelId),
           ...(envelope.replyTo ? { replyTo: envelope.replyTo } : {}),
         }
         recordTimeline(inboundRecord)
@@ -2017,7 +2021,21 @@ export function createGateway(options = {}) {
                   const anchor = (m) => (m?.ref && typeof m.ref.sessionId === 'string' && Number.isSafeInteger(m.ref.seq)
                     ? { ref: { sessionId: m.ref.sessionId, seq: m.ref.seq } }
                     : {})
-                  const projected = (Array.isArray(data?.messages) ? data.messages : []).map((m, idx) => ({ ...(
+                  // One ordered timeline from the host: messages and channel episodes in stream
+                  // order. Items keep that order; the client renders them as given.
+                  const items = (Array.isArray(data?.items) ? data.items : []).map((m, idx) => (m?.kind === 'transcript'
+                    ? {
+                        kind: 'transcript',
+                        id: String(m.id),
+                        channelId: m.channel,
+                        channel: m.channel,
+                        startAt: m.startAt,
+                        endAt: m.endAt,
+                        at: m.startAt,
+                        lines: m.lines,
+                        ...anchor(m),
+                      }
+                    : { ...(
                     m.role === 'system'
                       ? {
                           kind: 'system',
@@ -2047,20 +2065,7 @@ export function createGateway(options = {}) {
                             ...(m.card ? { card: m.card } : {}),
                           }
                   ), ...anchor(m) }))
-                  // Transcript segments ride alongside items as first-class entries —
-                  // the client interleaves them by startAt. kind 'transcript' keeps them
-                  // out of every bubble pipeline.
-                  const transcriptItems = (Array.isArray(data?.transcripts) ? data.transcripts : []).map((seg) => ({
-                    kind: 'transcript',
-                    id: String(seg.id),
-                    channelId: seg.channel,
-                    channel: seg.channel,
-                    startAt: seg.startAt,
-                    endAt: seg.endAt,
-                    at: seg.startAt,
-                    lines: seg.lines,
-                  }))
-                  sendJson(res, 200, { ok: true, items: [...projected, ...transcriptItems], outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null })
+                  sendJson(res, 200, { ok: true, items, outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null })
                   return
                 }
               } catch {

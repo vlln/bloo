@@ -1753,8 +1753,7 @@ export function startLife(ctx, config) {
         })
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({
-          messages: history.messages,
-          transcripts: history.transcripts,
+          items: history.items,
           running: roomRunning.value,
           hasMore: history.hasMore,
           nextCursor: history.nextCursor,

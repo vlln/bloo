@@ -844,10 +844,11 @@ test('history projected from the HEAD chain keeps each message anchored to its s
           ok: true,
           async json() {
             return {
-              messages: [
-                { id: 'u1', role: 'user', text: '早', at: '2026-12-03T00:00:00Z', ref: { sessionId: 'whale-head-1', seq: 12 } },
-                { id: 'a1', role: 'her', text: '早呀', at: '2026-12-03T00:00:01Z', ref: { sessionId: 'whale-head-1', seq: 15 } },
-                { id: 'a2', role: 'her', text: '无锚点', at: '2026-12-03T00:00:02Z', ref: { sessionId: 'x', seq: 'bad' } },
+              items: [
+                { kind: 'message', id: 'u1', role: 'user', text: '早', at: '2026-12-03T00:00:00Z', ref: { sessionId: 'whale-head-1', seq: 12 } },
+                { kind: 'transcript', id: 'transcript-feishu-whale-head-1-13', channel: 'feishu', startAt: '2026-12-03T00:00:00.5Z', endAt: '2026-12-03T00:00:00.5Z', lines: [{ who: 'owner', text: '在吗', at: '2026-12-03T00:00:00.5Z' }], ref: { sessionId: 'whale-head-1', seq: 13 } },
+                { kind: 'message', id: 'a1', role: 'her', text: '早呀', at: '2026-12-03T00:00:01Z', ref: { sessionId: 'whale-head-1', seq: 15 } },
+                { kind: 'message', id: 'a2', role: 'her', text: '无锚点', at: '2026-12-03T00:00:02Z', ref: { sessionId: 'x', seq: 'bad' } },
               ],
             }
           },
@@ -863,6 +864,8 @@ test('history projected from the HEAD chain keeps each message anchored to its s
     assert.deepEqual([by.u1.kind, by.u1.ref], ['inbound', { sessionId: 'whale-head-1', seq: 12 }])
     assert.deepEqual([by.a1.kind, by.a1.ref], ['outbound', { sessionId: 'whale-head-1', seq: 15 }])
     assert.equal(by.a2.ref, undefined, 'malformed anchors are dropped rather than passed through')
+    assert.deepEqual(history.items.map((i) => i.kind), ['inbound', 'transcript', 'outbound', 'outbound'], 'the timeline keeps the host order, folds included')
+    assert.equal(by['transcript-feishu-whale-head-1-13'].lines[0].text, '在吗')
   } finally {
     await srv.close()
     await rm(workspace, { recursive: true, force: true })

@@ -95,7 +95,11 @@ interface ChannelAdapter {
   - **“回复中”不靠猜**：`/gateway/inbound` 接受消息时返回入队前的 `factSeq`/`factEpoch`；客户端把该消息视为待处理，直到收到序号更新的 HEAD 事实（或 `epoch` 变化、流重连）；`started` 到 `turn/end` 之间视为回合进行中。没有超时兜底。
   - **客户端呈现**：按主体（HEAD、单个执行器、单个通道）各保留最新一条异常作为临时状态，同主体后来的 `completed` / `delivered` 或用户点「知道了」即清除，刷新即忘；会话日志才是记录。presence 与历史接口不携带错误。
 - `POST /gateway/inbound`：提交用户消息（含可选引用/附件）或 `channel_event`。失败时响应带上宿主给出的 DSH `code` 与 `message`。
-- `GET /gateway/history?limit=50&before=<id>`：经 `AgentBridge` 沿 `HEAD` 链从 `dsh` session 投影连续聊天历史。
+- `GET /gateway/history?limit=50&cursor=<游标>`：宿主沿 `HEAD` 链从 `dsh` session 现场投影**一条时间线**（不存储，会话日志仍是唯一真相）：
+  - 条目按流顺序排列，或是桌面消息，或是其他通道（飞书、桌宠）的折叠段落；折叠段落是该通道上直到用户回到桌面说话为止的全部往来，位置在它的第一句话处，翻页时与消息一样算一条。
+  - 来源只认每条输入前的 `whale:inbound` 标记；旧日志才退回看飞书 `gw-feishu:` 前缀。
+  - 游标是最老条目在会话链中的位置（会话 + `seq`），每条目恰好属于一页；客户端按给定顺序渲染，不自行排序或折叠。
+  - **实时与回放一致**：SSE 只把桌面上的话作为实时气泡；其他通道的话（带 `channel` 的 `inbound`、目标非桌面的 `outbound`）不直接渲染，客户端随后重取最新一页投影，由投影决定它落在哪个折叠里。
 - `POST /gateway/presence`：上报 `desktop` / `pet` 在线态。
 - `POST /gateway/approval/:id`：提交审批决定。
 - `GET /gateway/status`：返回通道在线态与运行中 `Worker` 列表（标题栏“后台在做”唯一真相源）。

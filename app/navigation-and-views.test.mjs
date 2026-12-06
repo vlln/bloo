@@ -463,3 +463,33 @@ test('turn facts settle problems per subject and settle a pending reply only wit
   assert.equal(settlesPending({ seq: 9, epoch: 'e1', source: 'worker', kind: 'error', at: '' }, mark), false, 'a Worker fact says nothing about her reply')
   assert.equal(settlesPending({ seq: 1, epoch: 'e2', source: 'turn', kind: 'started', at: '' }, mark), true, 'a restarted host settles the old mark')
 })
+
+test('the client renders the host timeline as given; other-channel words never become live bubbles', async () => {
+  const tl = await vite.ssrLoadModule('/src/lib/timeline.ts')
+  // Live: only desktop words are bubbles; Feishu/pet go back to the projection.
+  assert.equal(tl.isConversationInbound({ kind: 'inbound', id: 'x', text: 'hi', at: '', channel: 'desktop' }), true)
+  assert.equal(tl.isConversationInbound({ kind: 'inbound', id: 'x', text: 'hi', at: '' }), true)
+  assert.equal(tl.isConversationInbound({ kind: 'inbound', id: 'x', text: 'hi', at: '', channel: 'feishu' }), false)
+  assert.equal(tl.isConversationOutbound({ id: 'o', seq: 1, channelId: 'web', text: '', at: '' }), true)
+  assert.equal(tl.isConversationOutbound({ id: 'o', seq: 1, channelId: 'feishu', text: '', at: '' }), false)
+  assert.equal(tl.isConversationOutbound({ id: 'o', seq: 1, channelId: 'web', targetChannel: 'desktop:pet', text: '', at: '' }), false)
+
+  const fold = (lines) => tl.historyItemToMessage({ kind: 'transcript', id: 'transcript-feishu-s-5', channel: 'feishu', startAt: '2026-12-04T10:00:01Z', endAt: '2026-12-04T10:00:09Z', at: '2026-12-04T10:00:01Z', lines })
+  const u = tl.historyItemToMessage({ kind: 'inbound', id: 'uref-s-4', text: '早', at: '2026-12-04T10:00:00Z' })
+  const h = tl.historyItemToMessage({ kind: 'outbound', id: 'uref-s-9', seq: 0, channelId: 'web', text: '早呀', at: '2026-12-04T10:00:10Z' })
+  assert.equal(fold([]).transcript.channel, 'feishu')
+
+  // A grown fold replaces itself in place; a held message keeps its live object; local echoes stay last.
+  const liveHer = { ...h, card: { card_id: 'c1' } }
+  const echo = { id: 'local-1', role: 'user', text: '还在发', at: '2026-12-04T10:00:11Z', sendState: 'sending' }
+  const older = { id: 'uref-s-1', role: 'user', text: '更早', at: '2026-12-04T09:00:00Z' }
+  const prev = [older, u, fold([{ who: 'owner', text: '在吗', at: '' }]), liveHer, echo]
+  const next = tl.mergeTimelineTail(prev, [u, fold([{ who: 'owner', text: '在吗', at: '' }, { who: 'her', text: '在的', at: '' }]), h])
+  assert.deepEqual(next.map((m) => m.id), ['uref-s-1', 'uref-s-4', 'transcript-feishu-s-5', 'uref-s-9', 'local-1'])
+  assert.equal(next[2].transcript.lines.length, 2, 'the fold took the projection, where it grew')
+  assert.equal(next[3], liveHer, 'a message already held keeps its live object')
+
+  // An older page goes in front, without duplicates, in the order the host gave.
+  const withOlder = tl.prependTimelinePage(next, [{ id: 'uref-s-0', role: 'user', text: '最早', at: '' }, older])
+  assert.deepEqual(withOlder.slice(0, 3).map((m) => m.id), ['uref-s-0', 'uref-s-1', 'uref-s-4'])
+})

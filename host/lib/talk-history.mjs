@@ -1,7 +1,8 @@
 // The desktop's view of her conversation, projected from the HEAD session chain — the
 // only record. Pure: given the chain's events (oldest session first) it returns one page
-// of messages, the passive transcripts of other channels that overlap it, the cursor for
-// the next older page, and the question she is still waiting on.
+// of the timeline — desktop messages and folded episodes of other channels, in stream
+// order, paged as one list — the cursor for the next older page, and the question she
+// is still waiting on. Nothing here is stored; every request projects afresh.
 import { buildArtifactCard } from '../protocol/cards.mjs'
 import { runReplies } from '../protocol/run-replies.mjs'
 import { cleanTalkText, isWakeMark, messageImages, messageText } from './session-text.mjs'
@@ -30,6 +31,35 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
     return fallback
   }
   const messages = []
+  // The timeline: desktop messages and channel episodes in stream order, one list.
+  // A passive transcript (2026-12-05 owner ruling) is everything said on one channel
+  // until the owner speaks on the desktop again — however long the pauses; it sits
+  // where its first line happened. Folding is mechanical: nothing summarized or lost.
+  const timeline = []
+  const openEpisodes = new Map()
+  const pushMessage = (message) => {
+    if (message.role === 'user') openEpisodes.clear()
+    messages.push(message)
+    timeline.push({ kind: 'message', ...message })
+  }
+  const addLine = (line) => {
+    let episode = openEpisodes.get(line.channel)
+    if (!episode) {
+      episode = {
+        kind: 'transcript',
+        id: `transcript-${line.channel}-${line.ref?.sessionId ?? 'x'}-${line.seq ?? timeline.length}`,
+        channel: line.channel,
+        startAt: line.at,
+        endAt: line.at,
+        lines: [],
+        ref: line.ref,
+      }
+      openEpisodes.set(line.channel, episode)
+      timeline.push(episode)
+    }
+    episode.lines.push({ who: line.who, text: line.text, at: line.at })
+    episode.endAt = line.at
+  }
   // Proactive means: this turn carried no words the user typed. A turn
   // can start from a background-job notice, a settled subagent, or her own
   // check material; none of those is him speaking. Injected context that
@@ -71,11 +101,10 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       if (!callId || callId === pendingQuestion.callId) pendingQuestion = null
     }
   }
-  // Passive channel transcript: speech routed through channel_send to off-desktop
+  // Passive channel transcript lines: speech routed through channel_send to off-desktop
   // channels (her side) plus channel-stamped inbound (his side), in stream order.
   // Reconstructed purely from tool-call arguments and source stamps — the stream
   // already contains every word; no state is added anywhere.
-  const transcript = []
   for (const event of events) {
     if (event?.type === 'turn/start') {
       turnHasUser = false
@@ -101,7 +130,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         || String(raw || '').match(/\[Event:body_interaction\b[^\]]*kind=(pet|poke)[^\]]*\]/)
       if (bodyMatch) {
         const name = personaName || '鲸鱼娘'
-        messages.push({
+        pushMessage({
           id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
           role: 'system',
           text: bodyMatch[1] === 'pet' ? `你摸了摸${name}` : `你戳了戳${name}`,
@@ -136,7 +165,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       const origin = marked || rpcId.match(/^gw-([a-z]+):/)?.[1] || 'desktop'
       const channel = origin === 'desktop:pet' ? 'pet' : origin === 'im:feishu' ? 'feishu' : origin
       if (channel !== 'desktop' && channel !== 'web') {
-        transcript.push({
+        addLine({
           channel,
           who: 'owner',
           text: said,
@@ -147,7 +176,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         // It still counts as him speaking for proactive attribution.
         continue
       }
-      messages.push({
+      pushMessage({
         id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
         role: 'user',
         text: said,
@@ -181,7 +210,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
               goalTitle: parsed.goal_title,
               createdAt: eventAt,
             })
-            messages.push({
+            pushMessage({
               id: card.card_id,
               role: 'her',
               text: summary ? `已交付「${title}」：${summary}` : `已交付「${title}」`,
@@ -203,7 +232,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
           if (parsed?.card_id && parsed?.delivered !== false) {
             const card = cardStore.get(String(parsed.card_id))
             if (card && !messages.some((m) => m.id === card.card_id)) {
-              messages.push({
+              pushMessage({
                 id: card.card_id,
                 role: 'her',
                 text: card.summary || card.title,
@@ -228,7 +257,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         const ch = String(args.channel ?? args.channel_id ?? '').trim()
         const text = String(args.text ?? '').trim()
         if (text && ch && ch !== 'desktop' && ch !== 'web') {
-          transcript.push({
+          addLine({
             channel: ch === 'desktop:pet' ? 'pet' : ch,
             who: 'her',
             text,
@@ -247,7 +276,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
     const text = cleanTalkText(messageText(event))
     if (!text) continue
     if (/^[（(]\s*无事\s*[）)]$/.test(text.trim())) continue
-    messages.push({
+    pushMessage({
       id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
       role: 'her',
       text,
@@ -259,23 +288,22 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
     })
   }
   const pageSize = Math.min(200, Math.max(1, Number(limit) || 50))
-  let pool = messages
+  // Stream order across the chain: bare seq restarts in every session, so the chain
+  // position is the major key and seq the minor.
+  const sessionOrder = new Map(sessionIds.map((sid, idx) => [sid, idx]))
+  const before = (ref, cs, cq) => {
+    if (!ref || typeof ref.sessionId !== 'string' || !Number.isSafeInteger(ref.seq)) return false
+    if (ref.sessionId === cs) return ref.seq < cq
+    return (sessionOrder.get(ref.sessionId) ?? -1) < (sessionOrder.get(cs) ?? -1)
+  }
+  let pool = timeline
   const cursorRaw = String(cursor || '')
   if (cursorRaw) {
     try {
       const cur = JSON.parse(Buffer.from(cursorRaw, 'base64url').toString('utf8'))
       const cs = String(cur?.s ?? '')
       const cq = Number(cur?.q)
-      if (cs && Number.isSafeInteger(cq)) {
-        pool = messages.filter((m) => {
-          const r = m?.ref
-          if (!r || typeof r.sessionId !== 'string' || !Number.isSafeInteger(r.seq)) return false
-          // Before the cursor means: an older session, or the same session below the mark.
-          // Session order in `sessionIds` is chronological (oldest first).
-          if (r.sessionId === cs) return r.seq < cq
-          return sessionIds.indexOf(r.sessionId) < sessionIds.indexOf(cs)
-        })
-      }
+      if (cs && Number.isSafeInteger(cq)) pool = timeline.filter((item) => before(item.ref, cs, cq))
     } catch {
       // A mangled cursor means the caller invented it; treat as absent rather than error.
     }
@@ -286,64 +314,5 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
   const nextCursor = !exhausted && oldest && typeof oldest.sessionId === 'string' && Number.isSafeInteger(oldest.seq)
     ? Buffer.from(JSON.stringify({ s: oldest.sessionId, q: oldest.seq }), 'utf8').toString('base64url')
     : null
-  // Episode merging (2026-12-05 owner ruling): everything on one channel between
-  // two desktop-mainline events is ONE episode, however long the pauses — the
-  // episode ends only when desktop speech resumes. Time gaps do not fragment a
-  // parallel conversation; the mainline is the only spine. Folding is purely
-  // mechanical — no summarization, nothing added or lost.
-  // Cross-session ordering: bare seq restarts inside every session, so sorting by
-  // seq alone scrambles time (an old session's seq 300 lands before the new one's
-  // seq 50). The chain position is the major key, seq the minor.
-  const sessionOrder = new Map(sessionIds.map((sid, idx) => [sid, idx]))
-  const orderKey = (line) => {
-    const si = sessionOrder.get(line.ref?.sessionId) ?? 0
-    return [si, Number.isSafeInteger(line.seq) ? line.seq : 0]
-  }
-  const sorted = [...transcript].sort((a, b) => {
-    const [ai, aq] = orderKey(a)
-    const [bi, bq] = orderKey(b)
-    return ai - bi || aq - bq
-  })
-  // Desktop mainline timestamps: an episode breaks when mainline speech falls
-  // between two of its lines — that is the moment the owner returned here. Only his
-  // own desktop words count: her desktop replies and touch notices are not him
-  // coming back, and counting them cut one Feishu exchange or a run of pet bubbles
-  // into many folds.
-  const mainlineMs = messages.filter((m) => m.role === 'user').map((m) => Date.parse(m.at) || 0).sort((a, b) => a - b)
-  const interrupted = (fromMs, toMs) => mainlineMs.some((t) => t > fromMs && t < toMs)
-  const segments = []
-  for (const line of sorted) {
-    const last = segments[segments.length - 1]
-    const ms = Date.parse(line.at) || 0
-    if (last && last.channel === line.channel && !interrupted(last.endMs, ms)) {
-      last.lines.push({ who: line.who, text: line.text, at: line.at })
-      last.endMs = ms
-      last.endAt = line.at
-    } else {
-      segments.push({
-        id: `transcript-${line.channel}-${line.ref?.sessionId ?? 'x'}-${line.seq ?? segments.length}`,
-        channel: line.channel,
-        startAt: line.at,
-        endAt: line.at,
-        endMs: ms,
-        lines: [{ who: line.who, text: line.text, at: line.at }],
-      })
-    }
-  }
-  for (const seg of segments) delete seg.endMs
-  // Every segment belongs to exactly one page: the one whose span — from its first
-  // message up to the first message of the next newer page — contains the segment's
-  // start. Filtering by overlap with the page's own messages lost segments that fell
-  // between two pages and could show one on both.
-  const transcripts = (() => {
-    if (!page.length) return []
-    const lo = exhausted ? -Infinity : (Date.parse(page[0].at) || 0)
-    const newer = messages[messages.indexOf(page[page.length - 1]) + 1]
-    const hi = newer ? (Date.parse(newer.at) || 0) : Infinity
-    return segments.filter((seg) => {
-      const st = Date.parse(seg.startAt) || 0
-      return st >= lo && st < hi
-    })
-  })()
-  return { messages: page, transcripts, hasMore: Boolean(nextCursor), nextCursor, pendingQuestion }
+  return { items: page, hasMore: Boolean(nextCursor), nextCursor, pendingQuestion }
 }

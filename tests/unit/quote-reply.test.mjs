@@ -156,9 +156,10 @@ test('channel_send falls back to HEAD session chain (/whale/talk/recent) across 
           ok: true,
           async json() {
             return {
-              messages: [
-                { id: 'prev_session_msg_1', role: 'user', text: '上一个 HEAD 会话里提到的架构决策' },
-                { id: 'prev_session_msg_2', role: 'assistant', text: '好的，我记下了那个架构决策' },
+              items: [
+                { kind: 'message', id: 'prev_session_msg_1', role: 'user', text: '上一个 HEAD 会话里提到的架构决策' },
+                { kind: 'transcript', id: 'transcript-feishu-x-1', channel: 'feishu', lines: [{ who: 'owner', text: '架构决策在飞书里也说过' }] },
+                { kind: 'message', id: 'prev_session_msg_2', role: 'her', text: '好的，我记下了那个架构决策' },
               ],
             }
           },
@@ -185,4 +186,9 @@ test('channel_send falls back to HEAD session chain (/whale/talk/recent) across 
   assert.equal(res.delivered, true)
   assert.equal(delivered.at(-1)?.replyTo?.envelopeId, 'prev_session_msg_1')
   assert.match(delivered.at(-1)?.replyTo?.excerpt, /上一个 HEAD 会话/)
+
+  // The host names her `her`; quoting her own earlier words must still resolve.
+  const hers = await gw.sendToChannel({ channelId: 'desktop', text: '接着说', quote: '记下了那个架构决策', quoteRole: 'assistant' })
+  assert.equal(hers.delivered, true)
+  assert.equal(delivered.at(-1)?.replyTo?.envelopeId, 'prev_session_msg_2')
 })

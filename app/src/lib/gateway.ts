@@ -258,7 +258,33 @@ export interface InboundRecord {
   at: string
   replyTo?: ReplyRef
   ref?: { sessionId: string; seq: number }
+  /** The channel he typed in (`desktop`, `pet`, `feishu`); live events only. */
+  channel?: string
 }
+
+/** A system notice on the desktop timeline (e.g. a pet touch). */
+export interface SystemRecord {
+  kind: 'system'
+  id: string
+  text: string
+  at: string
+  ref?: { sessionId: string; seq: number }
+}
+
+/** A folded episode of another channel's conversation, as the host projects it. */
+export interface TranscriptRecord {
+  kind: 'transcript'
+  id: string
+  channel: string
+  startAt: string
+  endAt: string
+  at: string
+  lines: Array<{ who: 'her' | 'owner'; text: string; at: string }>
+  ref?: { sessionId: string; seq: number }
+}
+
+/** One entry of the host's timeline projection, in stream order. */
+export type HistoryItem = InboundRecord | SystemRecord | TranscriptRecord | ({ kind: 'outbound' } & OutboundRecord)
 
 export interface RichCardAction {
   id: string
@@ -673,10 +699,7 @@ export async function checkGatewayHealth(): Promise<{
 
 export async function fetchGatewayHistory(cursor?: string | null): Promise<{
   ok: boolean
-  items: Array<
-    | InboundRecord
-    | ({ kind: 'outbound' } & OutboundRecord)
-  >
+  items: HistoryItem[]
   outboxSeq: number
   hasMore?: boolean
   nextCursor?: string | null

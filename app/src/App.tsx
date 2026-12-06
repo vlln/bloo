@@ -42,11 +42,11 @@ import {
   type CoreAgentState,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
-  type OutboundRecord,
   type PresenceState,
   type ReplyRef,
   type RichCardRecord,
 } from '@/lib/gateway'
+import { historyItemToMessage, isConversationInbound, isConversationOutbound, mergeTimelineTail, outboundToChatMessage, prependTimelinePage } from '@/lib/timeline'
 import { applyTurnFact, dismissTurnProblem, isHeadFact, settlesPending, type PendingMark, type TurnProblems } from '@/lib/turn-facts'
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
@@ -59,32 +59,6 @@ import { buildMentionCandidates, useMentionSources } from '@/components/chat/men
 import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
-function outboundToChatMessage(record: OutboundRecord): ChatMessage {
-  const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
-  const card = record.card ?? record.envelope?.card
-  // The plain-text mirror historically inlined `[图片] <abs path>` for every image
-  // block (pre-2026-12-05 records still carry it). When the same message renders the
-  // blocks natively, those lines are duplicates — strip pure placeholder lines, keep
-  // everything the author actually wrote.
-  const hasNativeMedia = Boolean(blocks?.some((b) => b.type === 'image' || b.type === 'file'))
-  const text = hasNativeMedia
-    ? (record.text || '').split('\n').filter((line) => !/^\[(图片|文件|贴纸)\]/.test(line.trim())).join('\n').trim()
-    : record.text || ''
-  return {
-    id: record.id || `out-${record.seq}`,
-    role: 'assistant',
-    text,
-    blocks,
-    card,
-    taskId: record.taskId ?? record.envelope?.taskId,
-    form: record.form,
-    at: record.at,
-    replyTo: record.replyTo,
-    proactive: record.proactive,
-    turnId: record.turnId,
-    ref: record.ref,
-  }
-}
 
 function confirmationMessage(card: ConfirmationCard, id: string, at: string): ChatMessage {
   return { id, role: 'assistant', text: '', at, confirmation: { card, status: 'pending' } }
@@ -277,55 +251,40 @@ export function App() {
         if (typeof history.outboxSeq === 'number') {
           lastSeqRef.current = Math.max(lastSeqRef.current, history.outboxSeq)
         }
-        const hydrated: ChatMessage[] = []
-        for (const item of history.items || []) {
-          if (seenIdsRef.current.has(item.id)) continue
-          seenIdsRef.current.add(item.id)
-          if ((item as { kind?: string }).kind === 'transcript') {
-            const seg = item as unknown as { id: string; channel: string; startAt: string; endAt: string; lines: Array<{ who: 'her' | 'owner'; text: string; at: string }> }
-            hydrated.push({
-              id: seg.id,
-              role: 'system',
-              text: '',
-              at: seg.startAt,
-              transcript: { channel: seg.channel, startAt: seg.startAt, endAt: seg.endAt, lines: seg.lines },
-            })
-          } else if ((item as { kind?: string }).kind === 'system') {
-            hydrated.push({
-              id: item.id,
-              role: 'system',
-              text: item.text,
-              at: item.at,
-              ref: item.ref,
-            })
-          } else if (item.kind === 'inbound') {
-            hydrated.push({
-              id: item.id,
-              role: 'user',
-              text: item.text,
-              at: item.at,
-              replyTo: item.replyTo,
-              ref: item.ref,
-            })
-          } else {
-            hydrated.push(outboundToChatMessage(item))
-          }
-        }
+        const hydrated = (history.items || []).map(historyItemToMessage)
+        for (const m of hydrated) seenIdsRef.current.add(m.id)
         if (hydrated.length > 0) {
-          setMessages((prev) => {
-            const existing = new Set(prev.map((m) => m.id))
-            const merged = [...prev, ...hydrated.filter((m) => !existing.has(m.id))]
-            // Transcript entries ride the tail of the items array, so re-sort by time —
-            // stream order is display order, and a parallel-channel segment belongs
-            // between the desktop messages it overlapped.
-            return merged.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
-          })
+          setMessages((prev) => mergeTimelineTail(prev, hydrated))
           return true
         }
         return false
       } catch {
         return false
       }
+    }
+
+    // Words on another channel are not live bubbles: their place on the timeline (a fold)
+    // comes from the host projection, fetched shortly after the channel activity and
+    // again when the HEAD turn that produced it ends.
+    let tailTimer: number | undefined
+    let channelActivity = false
+    const refreshTimelineTail = () => {
+      window.clearTimeout(tailTimer)
+      tailTimer = window.setTimeout(async () => {
+        try {
+          const page = await fetchGatewayHistory()
+          if (cancelled) return
+          const items = (page.items || []).map(historyItemToMessage)
+          for (const m of items) seenIdsRef.current.add(m.id)
+          setMessages((prev) => mergeTimelineTail(prev, items))
+        } catch {
+          // The next channel event or turn end fetches again.
+        }
+      }, 400)
+    }
+    const noteChannelActivity = () => {
+      channelActivity = true
+      refreshTimelineTail()
     }
 
     void initGatewayDiscovery()
@@ -367,6 +326,10 @@ export function App() {
               setPendingReply((mark) => (mark && settlesPending(fact, mark) ? null : mark))
             }
             if (fact.source === 'turn') setHeadTurnActive(fact.kind === 'started')
+            if (fact.source === 'turn' && fact.kind !== 'started' && channelActivity) {
+              channelActivity = false
+              refreshTimelineTail()
+            }
             setTurnProblems((prev) => applyTurnFact(prev, fact))
           },
           onTurnFactsReset: () => {
@@ -384,6 +347,10 @@ export function App() {
             })
           },
           onInbound: (record) => {
+            if (record?.kind === 'inbound' && !isConversationInbound(record)) {
+              noteChannelActivity()
+              return
+            }
             if (!record?.id || seenIdsRef.current.has(record.id)) return
             seenIdsRef.current.add(record.id)
             if ((record as { kind?: string }).kind === 'system') {
@@ -411,6 +378,10 @@ export function App() {
           onOutbound: (record) => {
             if (typeof record.seq === 'number') {
               lastSeqRef.current = Math.max(lastSeqRef.current, record.seq)
+            }
+            if (!isConversationOutbound(record)) {
+              noteChannelActivity()
+              return
             }
             const msgId = record.id || `out-${record.seq}`
             if (seenIdsRef.current.has(msgId)) return
@@ -493,6 +464,7 @@ export function App() {
       })
     return () => {
       cancelled = true
+      window.clearTimeout(tailTimer)
       closeStream?.()
     }
   }, [booted, reconnectTick])
@@ -675,27 +647,10 @@ export function App() {
       const page = await fetchGatewayHistory(cursor)
       historyCursorRef.current = page.nextCursor ?? null
       setHistoryHasMore(Boolean(page.hasMore))
-      const older: ChatMessage[] = []
-      for (const item of page.items || []) {
-        if ((item as { kind?: string }).kind === 'transcript') {
-          const seg = item as unknown as { id: string; channel: string; startAt: string; endAt: string; lines: Array<{ who: 'her' | 'owner'; text: string; at: string }> }
-          older.push({ id: seg.id, role: 'system', text: '', at: seg.startAt, transcript: { channel: seg.channel, startAt: seg.startAt, endAt: seg.endAt, lines: seg.lines } })
-        } else if ((item as { kind?: string }).kind === 'system') {
-          older.push({ id: item.id, role: 'system', text: item.text, at: item.at, ref: item.ref })
-        } else if (item.kind === 'inbound') {
-          older.push({ id: item.id, role: 'user', text: item.text, at: item.at, replyTo: item.replyTo, ref: item.ref })
-        } else {
-          older.push(outboundToChatMessage(item))
-        }
-      }
+      const older = (page.items || []).map(historyItemToMessage)
       if (!older.length) return false
-      // Transcript segments ride the tail of the page's items: order the page by time,
-      // as the first hydration does, or every fold of the page piles up at its bottom.
-      older.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
-      setMessages((prev) => {
-        const existing = new Set(prev.map((m) => m.id))
-        return [...older.filter((m) => !existing.has(m.id)), ...prev]
-      })
+      for (const m of older) seenIdsRef.current.add(m.id)
+      setMessages((prev) => prependTimelinePage(prev, older))
       return true
     } catch {
       return false

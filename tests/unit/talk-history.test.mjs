@@ -7,8 +7,10 @@ const text = (t) => [{ type: 'text', text: t }]
 const user = (seq, t, time, rpcId = 'gw-desktop:1') => ({ seq, time, type: 'user/message', data: { source: { kind: 'user', rpcId }, content: text(t) } })
 const her = (seq, t, time) => ({ seq, time, type: 'assistant/message', data: { message: { content: text(t) } } })
 const turn = (seq, time) => ({ seq, time, type: 'turn/start', data: {} })
+const msgs = (items) => items.filter((i) => i.kind === 'message')
+const folds = (items) => items.filter((i) => i.kind === 'transcript')
 
-test('the history page is projected from the session chain: anchored ids, channel transcripts aside, cursor into older sessions', () => {
+test('the timeline is projected from the session chain: anchored ids, folds in stream order, one cursor over both', () => {
   const sessions = [
     { sessionId: 'whale-old', events: [turn(1, 1000), user(2, '早', 1001), her(3, '早呀', 1002)] },
     {
@@ -22,23 +24,28 @@ test('the history page is projected from the session chain: anchored ids, channe
   ]
   sessions[1].events[5].data.source.kind = 'system'
   const all = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, personaName: '鲸鱼娘' })
-  assert.deepEqual(all.messages.map((m) => [m.id, m.role, m.text]), [
+  assert.deepEqual(all.items.map((i) => (i.kind === 'message' ? i.id : `fold:${i.channel}`)), [
+    'uref-whale-old-2', 'uref-whale-old-3', 'fold:feishu', 'uref-whale-new-3', 'uref-whale-new-6',
+  ], 'the fold sits where its first line happened, between the desktop messages around it')
+  assert.deepEqual(msgs(all.items).map((m) => [m.id, m.role, m.text]), [
     ['uref-whale-old-2', 'user', '早'],
     ['uref-whale-old-3', 'her', '早呀'],
     ['uref-whale-new-3', 'her', '在的'],
     ['uref-whale-new-6', 'system', '你摸了摸鲸鱼娘'],
   ], 'Feishu speech is not a desktop bubble; ids are the session-log anchors')
-  assert.equal(all.messages[2].proactive, false, 'his Feishu line still makes her reply a response, not proactive')
-  assert.deepEqual(all.transcripts.map((seg) => [seg.channel, seg.lines.map((l) => [l.who, l.text])]), [
+  assert.equal(msgs(all.items)[2].proactive, false, 'his Feishu line still makes her reply a response, not proactive')
+  assert.deepEqual(folds(all.items).map((seg) => [seg.channel, seg.lines.map((l) => [l.who, l.text])]), [
     ['feishu', [['owner', '在吗'], ['her', '飞书上回你了']]],
   ], 'her desktop reply in between does not cut the Feishu exchange')
   assert.equal(all.hasMore, false)
 
   const newest = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2 })
-  assert.deepEqual(newest.messages.map((m) => m.id), ['uref-whale-new-3', 'uref-whale-new-6'])
+  assert.deepEqual(newest.items.map((i) => i.id), ['uref-whale-new-3', 'uref-whale-new-6'])
   assert.equal(newest.hasMore, true)
-  const older = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2, cursor: newest.nextCursor })
-  assert.deepEqual(older.messages.map((m) => m.id), ['uref-whale-old-2', 'uref-whale-old-3'], 'the cursor walks into the older session')
+  const middle = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2, cursor: newest.nextCursor })
+  assert.deepEqual(middle.items.map((i) => i.kind === 'message' ? i.id : `fold:${i.channel}`), ['uref-whale-old-3', 'fold:feishu'], 'a fold is one item of the page, like a message')
+  const older = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2, cursor: middle.nextCursor })
+  assert.deepEqual(older.items.map((i) => i.id), ['uref-whale-old-2'], 'the cursor walks into the older session')
   assert.equal(older.hasMore, false)
 })
 
@@ -64,8 +71,8 @@ test('a channel episode ends only when the owner speaks on the desktop again', (
     turn(1, 1000), pet(2, '早', 1001), touch(3, 1002), pet(4, '嘿嘿', 1003), her(5, '桌面上也说一句', 1004), pet(6, '再见', 1005),
     turn(7, 2000), user(8, '我回来了', 2001), pet(9, '欢迎', 2002),
   ]
-  const { transcripts } = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
-  assert.deepEqual(transcripts.map((seg) => seg.lines.map((l) => l.text)), [['早', '嘿嘿', '再见'], ['欢迎']])
+  const { items } = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
+  assert.deepEqual(folds(items).map((seg) => seg.lines.map((l) => l.text)), [['早', '嘿嘿', '再见'], ['欢迎']])
 })
 
 test('his words typed into the pet join the pet transcript, named by the whale:inbound marker', () => {
@@ -77,11 +84,11 @@ test('his words typed into the pet join the pet transcript, named by the whale:i
     turn(9, 3000), marker(10, 'desktop', 3001), user(11, '桌面上说', 3001, 'gw-in_3'),
   ]
   const h = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
-  assert.deepEqual(h.messages.map((m) => m.text), ['桌面上说'], 'only desktop words are desktop bubbles')
-  assert.deepEqual(h.transcripts.map((seg) => seg.lines.map((l) => [l.who, l.text])), [[['owner', '摸摸'], ['her', '嘿'], ['owner', '再来'], ['her', '好呀']]])
+  assert.deepEqual(msgs(h.items).map((m) => m.text), ['桌面上说'], 'only desktop words are desktop bubbles')
+  assert.deepEqual(folds(h.items).map((seg) => seg.lines.map((l) => [l.who, l.text])), [[['owner', '摸摸'], ['her', '嘿'], ['owner', '再来'], ['her', '好呀']]])
 })
 
-test('paging hands every transcript segment to exactly one page, including those between pages', () => {
+test('paging hands every fold to exactly one page, including one between two desktop messages', () => {
   const feishu = (seq, t, time) => ({ seq, time, type: 'tool/call', data: { name: 'channel_send', arguments: JSON.stringify({ channel: 'feishu', text: t }) } })
   const events = [turn(1, 1000), user(2, 'a', 1000), user(3, 'b', 2000), feishu(4, '夹在两页之间', 2500), user(5, 'c', 3000), user(6, 'd', 4000)]
   const sessions = [{ sessionId: 's', events }]
@@ -89,7 +96,7 @@ test('paging hands every transcript segment to exactly one page, including those
   let cursor = ''
   do {
     const h = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2, cursor })
-    seen.push(...h.transcripts.map((seg) => seg.lines[0].text))
+    seen.push(...folds(h.items).map((seg) => seg.lines[0].text))
     cursor = h.nextCursor
   } while (cursor)
   assert.deepEqual(seen, ['夹在两页之间'])
