@@ -67,3 +67,30 @@ test('a channel episode ends only when the owner speaks on the desktop again', (
   const { transcripts } = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
   assert.deepEqual(transcripts.map((seg) => seg.lines.map((l) => l.text)), [['早', '嘿嘿', '再见'], ['欢迎']])
 })
+
+test('his words typed into the pet join the pet transcript, named by the whale:inbound marker', () => {
+  const marker = (seq, channel, time) => ({ seq, time, type: 'user/message', data: { source: { kind: 'whale:inbound', channel }, content: text('<system-reminder>whale:turn</system-reminder>') } })
+  const pet = (seq, t, time) => ({ seq, time, type: 'tool/call', data: { name: 'channel_send', arguments: JSON.stringify({ channel: 'pet', text: t }) } })
+  const events = [
+    turn(1, 1000), marker(2, 'pet', 1001), user(3, '摸摸', 1001, 'gw-in_1'), pet(4, '嘿', 1002),
+    turn(5, 2000), marker(6, 'pet', 2001), user(7, '再来', 2001, 'gw-in_2'), pet(8, '好呀', 2002),
+    turn(9, 3000), marker(10, 'desktop', 3001), user(11, '桌面上说', 3001, 'gw-in_3'),
+  ]
+  const h = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
+  assert.deepEqual(h.messages.map((m) => m.text), ['桌面上说'], 'only desktop words are desktop bubbles')
+  assert.deepEqual(h.transcripts.map((seg) => seg.lines.map((l) => [l.who, l.text])), [[['owner', '摸摸'], ['her', '嘿'], ['owner', '再来'], ['her', '好呀']]])
+})
+
+test('paging hands every transcript segment to exactly one page, including those between pages', () => {
+  const feishu = (seq, t, time) => ({ seq, time, type: 'tool/call', data: { name: 'channel_send', arguments: JSON.stringify({ channel: 'feishu', text: t }) } })
+  const events = [turn(1, 1000), user(2, 'a', 1000), user(3, 'b', 2000), feishu(4, '夹在两页之间', 2500), user(5, 'c', 3000), user(6, 'd', 4000)]
+  const sessions = [{ sessionId: 's', events }]
+  const seen = []
+  let cursor = ''
+  do {
+    const h = projectTalkHistory({ sessions, cardStore: { get: () => undefined }, limit: 2, cursor })
+    seen.push(...h.transcripts.map((seg) => seg.lines[0].text))
+    cursor = h.nextCursor
+  } while (cursor)
+  assert.deepEqual(seen, ['夹在两页之间'])
+})

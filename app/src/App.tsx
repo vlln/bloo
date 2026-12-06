@@ -689,6 +689,9 @@ export function App() {
         }
       }
       if (!older.length) return false
+      // Transcript segments ride the tail of the page's items: order the page by time,
+      // as the first hydration does, or every fold of the page piles up at its bottom.
+      older.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
       setMessages((prev) => {
         const existing = new Set(prev.map((m) => m.id))
         return [...older.filter((m) => !existing.has(m.id)), ...prev]

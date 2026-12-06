@@ -36,6 +36,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
   // arrives alongside his line is not speech either.
   let turnHasUser = false
   let turnIndex = 0
+  let inboundChannel = ''
   // 她问出口、还没被回答的问题：桌面至少要知道"她在等你"。
   let pendingQuestion = null
   // Same rule as delivery: of a scheduled run the panel shows the final reply only.
@@ -82,6 +83,12 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       continue
     }
     if (event?.type === 'user/message') {
+      // The host stamps every inbound with a separate `whale:inbound` marker right
+      // before his words; it names the channel he typed in (desktop, pet, feishu).
+      if (event?.data?.source?.kind === 'whale:inbound') {
+        inboundChannel = String(event.data.source.channel || '')
+        continue
+      }
       const raw = messageText(event)
       // Body-only reminders (2026-12-05): match the body's bracketed channel:event
       // statement, not xml attrs. Legacy attr form kept while old logs age out.
@@ -104,6 +111,9 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         continue
       }
       if (event?.data?.source?.kind !== 'user') continue
+      // The marker belongs to exactly the next words he typed, shown or not.
+      const marked = inboundChannel
+      inboundChannel = ''
       const said = cleanTalkText(raw)
       const images = messageImages(event)
       // `said` may be indented markdown; the sentinel tests want the head.
@@ -117,15 +127,17 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       if (head.startsWith('（')) continue
       if (/^(Current runtime context|Time sampled|<system-reminder)/.test(head)) continue
       // Channel-origin speech (2026-12-05 owner ruling, passive transcript):
-      // a message he sent from feishu is not desktop speech — it joins the
-      // transcript of that channel's parallel conversation instead of posing
-      // as a bubble in the here-and-now. Detection: the gateway stamps feishu
-      // inbound rpcIds with the 'gw-feishu:' prefix.
+      // a message he sent from feishu or the pet is not desktop speech — it joins
+      // the transcript of that channel's parallel conversation instead of posing
+      // as a bubble in the here-and-now. The `whale:inbound` marker names the
+      // channel. COMPAT: logs from before the marker only carry it in feishu rpcIds
+      // ('gw-feishu:'); death condition: no session older than the marker is resumed.
       const rpcId = String(event?.data?.source?.rpcId ?? '')
-      const channelMatch = rpcId.match(/^gw-([a-z]+):/)
-      if (channelMatch && channelMatch[1] !== 'desktop' && channelMatch[1] !== 'web') {
+      const origin = marked || rpcId.match(/^gw-([a-z]+):/)?.[1] || 'desktop'
+      const channel = origin === 'desktop:pet' ? 'pet' : origin === 'im:feishu' ? 'feishu' : origin
+      if (channel !== 'desktop' && channel !== 'web') {
         transcript.push({
-          channel: channelMatch[1],
+          channel,
           who: 'owner',
           text: said,
           at: new Date(Number(event?.time) || Date.now()).toISOString(),
@@ -319,16 +331,18 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
     }
   }
   for (const seg of segments) delete seg.endMs
+  // Every segment belongs to exactly one page: the one whose span — from its first
+  // message up to the first message of the next newer page — contains the segment's
+  // start. Filtering by overlap with the page's own messages lost segments that fell
+  // between two pages and could show one on both.
   const transcripts = (() => {
-    // A transcript segment belongs to this page when it overlaps the page's time
-    // span — transcript lines share the stream's clock with the messages around them.
     if (!page.length) return []
-    const lo = Date.parse(page[0].at) || 0
-    const hi = Date.parse(page[page.length - 1].at) || 0
+    const lo = exhausted ? -Infinity : (Date.parse(page[0].at) || 0)
+    const newer = messages[messages.indexOf(page[page.length - 1]) + 1]
+    const hi = newer ? (Date.parse(newer.at) || 0) : Infinity
     return segments.filter((seg) => {
       const st = Date.parse(seg.startAt) || 0
-      const en = Date.parse(seg.endAt) || 0
-      return en >= lo && st <= hi + 1000
+      return st >= lo && st < hi
     })
   })()
   return { messages: page, transcripts, hasMore: Boolean(nextCursor), nextCursor, pendingQuestion }
