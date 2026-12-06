@@ -388,6 +388,33 @@ test('handleWorkHttp /whale/model-auth reports a failed credential read instead 
   assert.deepEqual(res.json.errors, ['WHALE_CUSTOM_API_KEY: keychain locked'])
 })
 
+test('handleWorkHttp /whale/model-auth returns the capabilities declared per custom model', async () => {
+  const modelAuth = {
+    credentials: { describe: async () => ({ configured: true, masked: 'sk-***' }) },
+    configEditor: {
+      configuration: () => [{
+        entry: { id: 'llm-pi-ai', options: { name: '@deepseek-ai/dsh-llm-pi-ai' } },
+        override: { providers: { 'whale-custom': { api: 'openai-completions', baseURL: 'http://x', models: [
+          { id: 'vision', contextWindow: 128000, maxTokens: 32000, input: ['text', 'image'] },
+          { id: 'plain', contextWindow: 64000, input: ['text'] },
+        ] } } },
+        inherited: {},
+      }],
+    },
+  }
+  const res = await new Promise((resolve) => {
+    let status = 0
+    void handleWorkHttp({ method: 'GET', headers: {} }, {
+      writeHead(code) { status = code },
+      end(chunk) { resolve({ status, json: JSON.parse(String(chunk || '')) }) },
+    }, new URL('http://127.0.0.1/whale/model-auth'), { readBody: async () => ({}), modelAuth })
+  })
+  assert.deepEqual(res.json.apiKey.models, [
+    { id: 'vision', contextWindow: 128000, maxTokens: 32000, input: ['text', 'image'] },
+    { id: 'plain', contextWindow: 64000, input: ['text'] },
+  ], 'the settings form can show what was saved instead of resetting it')
+})
+
 test('M2 /whale/workers lists active workers and /whale/workers/cancel stops a running worker', async () => {
   const workers = [
     {

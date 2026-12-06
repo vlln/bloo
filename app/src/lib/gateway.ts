@@ -1384,6 +1384,8 @@ export interface ModelAuthSnapshot {
     source?: string
     baseUrl?: string
     protocol?: ModelApiProtocol
+    /** Capacities and input kinds the owner declared for each custom model. */
+    models?: Array<{ id: string; contextWindow?: number; maxTokens?: number; input: string[] }>
   }
   selection: {
     provider: string

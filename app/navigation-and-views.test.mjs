@@ -504,10 +504,23 @@ test('his attachments show in his bubble: files as rows, pasted images inline', 
   assert.equal(blocks[1].url, 'data:image/png;base64,aGk=')
   const dragged = tl.attachmentEchoBlocks([{ name: 'a.png', path: '/Users/me/a.png', preview: 'http://127.0.0.1:1/gateway/file/t' }])
   assert.deepEqual(dragged[0], { type: 'image', name: 'a.png', url: 'http://127.0.0.1:1/gateway/file/t', pathOrUrl: '/Users/me/a.png' }, 'a dragged image shows inline at once')
+  const draggedHtml = renderToStaticMarkup(React.createElement(MessageStream, {
+    messages: [{ id: 'u2', role: 'user', text: '', at: '2026-12-06T00:00:00Z', blocks: dragged }],
+    connected: true, personaName: '鲸鱼娘',
+  }))
+  assert.match(draggedHtml, /<img[^>]+src="http:\/\/127\.0\.0\.1:1\/gateway\/file\/t"/, 'a served preview renders as an image, not a file row')
+  assert.doesNotMatch(draggedHtml, /bg-\[var\(--bg-user-bubble\)\]/, 'an image alone shows bare, without a bubble around it')
   const html = renderToStaticMarkup(React.createElement(MessageStream, {
     messages: [{ id: 'u1', role: 'user', text: '', at: '2026-12-06T00:00:00Z', blocks }],
     connected: true, personaName: '鲸鱼娘',
   }))
   assert.match(html, /报告\.pdf/)
   assert.match(html, /src="data:image\/png;base64,aGk="/)
+})
+
+test('the model form opens with the capabilities saved for the chosen model', async () => {
+  const { declaredFormValues } = await vite.ssrLoadModule('/src/components/settings/DeepSeekAuthModal.tsx')
+  assert.deepEqual(declaredFormValues({ contextWindow: 128000, maxTokens: 32000, input: ['text', 'image'] }), { contextWindow: '128k', maxTokens: '32k', image: true })
+  assert.deepEqual(declaredFormValues({ contextWindow: 1000000, input: ['text'] }), { contextWindow: '1M', maxTokens: '', image: false })
+  assert.deepEqual(declaredFormValues(undefined), { contextWindow: '', maxTokens: '', image: false }, 'a model never declared starts empty')
 })

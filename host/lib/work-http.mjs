@@ -315,6 +315,16 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           source: customKey.source,
           baseUrl: String(customProv?.baseURL || ''),
           protocol: String(customProv?.api || 'openai-completions'),
+          // What the owner declared per model (window, output cap, input kinds), so the
+          // settings form shows the saved truth instead of resetting it on every open.
+          models: (Array.isArray(customProv?.models) ? customProv.models : [])
+            .filter((m) => m && typeof m.id === 'string')
+            .map((m) => ({
+              id: m.id,
+              ...(Number.isFinite(m.contextWindow) ? { contextWindow: m.contextWindow } : {}),
+              ...(Number.isFinite(m.maxTokens) ? { maxTokens: m.maxTokens } : {}),
+              input: Array.isArray(m.input) ? m.input.map(String) : ['text'],
+            })),
         }
         const activeProvider = account.status === 'credential-stored' && (selection.provider === 'deepseek-account' || !apiKey.configured)
           ? 'deepseek-account'

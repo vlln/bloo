@@ -469,9 +469,9 @@ export function PromptComposer({
                 )
                 // Images show as a small preview; anything else is a file name.
                 return f.preview ? (
-                  <span key={f.id} title={f.name} className="relative inline-block">
+                  <span key={f.id} title={f.name} className="group relative inline-block">
                     <img src={f.preview} alt={f.name} className="h-14 w-14 rounded-[8px] object-cover border border-[var(--border-hairline)]" />
-                    <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]">{remove}</span>
+                    <span className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] border border-[var(--border-subtle)] shadow-[var(--shadow-control)] group-hover:flex group-focus-within:flex">{remove}</span>
                   </span>
                 ) : (
                   <span

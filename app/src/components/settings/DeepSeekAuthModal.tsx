@@ -30,6 +30,16 @@ const PROTOCOLS: Array<{ value: ModelApiProtocol; label: string; placeholder: st
   { value: 'openai-responses', label: 'OpenAI Responses', placeholder: 'https://api.deepseek.com/v1' },
 ]
 
+/** The form fields for a model's saved capabilities (empty when never declared). */
+export function declaredFormValues(declared?: { contextWindow?: number; maxTokens?: number; input: string[] }) {
+  const formatCapacity = (n?: number) => (!n ? '' : n % 1e6 === 0 ? `${n / 1e6}M` : n % 1e3 === 0 ? `${n / 1e3}k` : String(n))
+  return {
+    contextWindow: formatCapacity(declared?.contextWindow),
+    maxTokens: formatCapacity(declared?.maxTokens),
+    image: Boolean(declared?.input.includes('image')),
+  }
+}
+
 export function DeepSeekAuthModal({
   snapshot,
   onUpdated,
@@ -239,6 +249,15 @@ export function DeepSeekAuthModal({
     }
   }
 
+  // The declared capabilities of the chosen model fill the form, so opening and saving
+  // again keeps them; a model never declared starts from the defaults.
+  const declared = snapshot?.apiKey.models?.find((m) => m.id === apiModel)
+  React.useEffect(() => {
+    const form = declaredFormValues(declared)
+    setApiContextWindow(form.contextWindow)
+    setApiMaxTokens(form.maxTokens)
+    setApiModalImage(form.image)
+  }, [declared?.id, declared?.contextWindow, declared?.maxTokens, declared?.input.join(',')])
   const parseCapacity = (text: string): number | undefined => {
     const trimmed = text.trim()
     if (!trimmed) return undefined

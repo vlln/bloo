@@ -669,11 +669,12 @@ export function MessageStream({
     return (
       <div className="mt-1.5 flex flex-col items-end gap-1.5 whitespace-normal">
         {blocks.map((block, i) => {
-          const src = block.url?.startsWith('/') ? apiUrl(block.url) : block.url?.startsWith('data:') ? block.url : null
+          // Gateway paths are relative; previews arrive as full loopback or data: URLs.
+          const src = block.url?.startsWith('/') ? apiUrl(block.url) : block.url && /^(https?:|data:)/.test(block.url) ? block.url : null
           if (block.type === 'image' && src) {
             return (
               <button key={i} type="button" onClick={() => setLightboxSrc(src)} className="block cursor-zoom-in">
-                <img src={src} alt={block.name || ''} className="max-h-[160px] max-w-[220px] rounded-[8px] object-contain" />
+                <img src={src} alt={block.name || ''} className="block max-h-[200px] max-w-[260px] rounded-[12px] border border-[var(--border-hairline)]" />
               </button>
             )
           }
@@ -716,8 +717,10 @@ export function MessageStream({
               : isFirst ? 'rounded-[16px] rounded-br-[4px]'
               : isLast ? 'rounded-[16px] rounded-tr-[4px]'
               : 'rounded-[16px] rounded-r-[4px]',
-            'bg-[var(--bg-user-bubble)]',
-            'border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]',
+            // Attachments alone (an image, a file) show bare like any IM, not inside a bubble.
+            displayUserText
+              ? 'bg-[var(--bg-user-bubble)] border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]'
+              : 'p-0',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
             msg.sendState === 'sending' && 'opacity-70',
             jumpedMsgId === msg.id && 'ring-2 ring-[var(--accent-primary)]/50',
@@ -753,10 +756,10 @@ export function MessageStream({
               ))}
             </div>
           )}
-          {displayUserText && <MentionText text={displayUserText} />}
-          {userAttachments(msg)}
+          {displayUserText ? <MentionText text={displayUserText} /> : userAttachments(msg)}
           {reactionChips(msg, 'left')}
         </div>
+        {displayUserText && userAttachments(msg)}
         {displayQuote && (
           <QuoteFootnote
             sender={displayQuote.sender}
