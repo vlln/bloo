@@ -179,12 +179,16 @@ export function createMemoryCqrsService(options = {}) {
 /**
  * Mounts cursorless memory:capture (fast) and memory:semantic (daily) onto ctx.routines.
  */
+/** Both memory routines run as one Agent in 「后台」. */
+const MEMORY_AGENT = { id: 'memory', title: '记忆整理' }
+
 export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
   if (!routines?.register) return () => {}
   const unsubs = []
 
   unsubs.push(routines.register({
     key: 'memory:capture',
+    agent: MEMORY_AGENT,
     title: '记忆即时沉淀',
     description: '换窗或压缩前，把对话里的新事实整理进每日笔记与核心记忆',
     deliver: 'silent',
@@ -199,6 +203,7 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
 
   unsubs.push(routines.register({
     key: 'memory:semantic',
+    agent: MEMORY_AGENT,
     title: '记忆每日整理',
     description: '每天归并近期笔记、更新专题，并让核心记忆保持精简',
     deliver: 'silent',

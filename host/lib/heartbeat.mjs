@@ -2,6 +2,8 @@
 // `idleMs` since its last turn ended, give her one chance to respond. Any HEAD turn — including
 // the heartbeat's own — re-arms the countdown, so it never fires while she is busy or twice in a row.
 
+import { HEAD_AGENT_ID } from './agents.mjs'
+
 export const HEARTBEAT_KEY = 'heartbeat'
 export const HEARTBEAT_SOURCE_KIND = 'heartbeat'
 export const HEARTBEAT_EVENT_TEXT = '[Event:heartbeat]'
@@ -34,6 +36,7 @@ export function createHeartbeat({
 
   const unregister = routines.register({
     key: HEARTBEAT_KEY,
+    agent: { id: HEAD_AGENT_ID },
     title: '心跳',
     description: '安静半小时后给她一次自主响应的机会',
     deliver: 'self',

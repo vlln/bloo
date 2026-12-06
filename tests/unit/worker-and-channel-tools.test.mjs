@@ -171,3 +171,52 @@ test('createLocalDshWorkerRuntime spawns in-process standard session, handles st
   assert.equal(stopped.status, 'interrupted')
   assert.equal(cancelled.length, 1)
 })
+
+test('Worker records come back from their DSH sessions after a host restart', async () => {
+  const { createLocalDshWorkerRuntime } = await import('whale-girl-bot/plugins/worker/local-runtime')
+  const { workerRecordFromSession, workerTranscript } = await import('whale-girl-bot/plugins/worker/session-projection')
+  const text = (t) => ({ message: { content: [{ type: 'text', text: t }] } })
+  const done = [
+    { seq: 1, time: 1_000, type: 'user/message', data: text('Summarize the logs') },
+    { seq: 2, time: 1_100, type: 'turn/start', data: {} },
+    { seq: 3, time: 1_200, type: 'tool/call', data: { name: 'bash' } },
+    { seq: 4, time: 1_300, type: 'assistant/message', data: text('3 errors, all timeouts.') },
+    { seq: 5, time: 1_400, type: 'turn/end', data: { reason: { kind: 'completed' } } },
+  ]
+  const cutOff = [
+    { seq: 1, time: 2_000, type: 'user/message', data: text('Long job') },
+    { seq: 2, time: 2_100, type: 'turn/start', data: {} },
+  ]
+  const failed = [...cutOff.slice(0, 2), { seq: 3, time: 2_200, type: 'turn/end', data: { reason: { kind: 'error' } } }]
+
+  const rec = workerRecordFromSession('whale-worker-20261206-010203-ab12cd', done)
+  assert.deepEqual([rec.worker_id, rec.status, rec.prompt, rec.result_preview], ['wrk_ab12cd', 'done', 'Summarize the logs', '3 errors, all timeouts.'])
+  assert.equal(rec.created_at, new Date(1_000).toISOString())
+  assert.equal(rec.completed_at, new Date(1_400).toISOString())
+  assert.equal(workerRecordFromSession('whale-worker-x-1', cutOff).status, 'interrupted', 'a turn the restart cut off is interrupted, not running')
+  assert.equal(workerRecordFromSession('whale-worker-x-2', failed).status, 'failed')
+  assert.equal(workerRecordFromSession('whale-worker-x-3', cutOff, { running: true }).status, 'running')
+  assert.equal(workerRecordFromSession('whale-head-1', done), null, 'only Worker sessions')
+  assert.deepEqual(workerTranscript(done).map((e) => e.kind), ['task', 'tool', 'assistant', 'end'])
+
+  const logs = {
+    'whale-worker-20261206-010203-ab12cd': done,
+    'whale-worker-20261206-020304-ef34ab': cutOff,
+  }
+  const rows = [
+    { sessionId: 'whale-worker-20261206-010203-ab12cd', updatedAt: 1, running: false },
+    { sessionId: 'whale-worker-20261206-020304-ef34ab', updatedAt: 2, running: false },
+    { sessionId: 'whale-head-1', updatedAt: 3, running: false },
+  ]
+  const sessionController = {
+    list: async () => ({ items: rows }),
+    events: async ({ address }) => ({ records: logs[address.sessionId].map((event) => ({ event })), hasMore: false }),
+  }
+  const rt = createLocalDshWorkerRuntime({ ctx: { emit: () => {}, sessionController } })
+  assert.deepEqual(rt.list(), [], 'a fresh process starts with an empty cache')
+  assert.deepEqual(await rt.hydrate(), { added: 2 })
+  assert.deepEqual(rt.list().map((w) => [w.worker_id, w.status]), [['wrk_ef34ab', 'interrupted'], ['wrk_ab12cd', 'done']])
+  assert.deepEqual(await rt.hydrate(), { added: 0 }, 'hydrating twice adds nothing')
+  const detail = await rt.detail('wrk_ab12cd')
+  assert.equal(detail.transcript.at(-1).reason, 'completed')
+})

@@ -4,6 +4,8 @@
 // visible in DSH's back-office session list and automatically emitting `worker/completed` on finish.
 import { randomBytes } from 'node:crypto'
 import { emitWorkerCompleted } from './v2-tools.mjs'
+import { listSessions, readSessionLog } from '../../lib/session-read.mjs'
+import { WORKER_SESSION_PREFIX, workerRecordFromSession, workerStatusFromReason, workerTranscript } from './session-projection.mjs'
 
 function extractText(content) {
   if (!Array.isArray(content)) return ''
@@ -91,6 +93,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
         seen_status: 'unseen',
         created_at: new Date().toISOString(),
         completed_at: null,
+        prompt: cleanPrompt,
         prompt_preview: cleanPrompt.replace(/\s+/g, ' ').slice(0, 120),
         result_preview: null,
       }
@@ -164,6 +167,40 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       return { worker_id: record.worker_id, status: 'interrupted' }
     },
 
+    /**
+     * Rebuild records for Worker sessions this process did not start (a host restart
+     * empties the cache; the sessions stay). Most recent first, at most `limit`.
+     */
+    async hydrate({ limit = 50 } = {}) {
+      const rows = (await listSessions(ctx.sessionController))
+        .filter((row) => String(row?.sessionId || '').startsWith(WORKER_SESSION_PREFIX) && !bySessionId.has(row.sessionId))
+        .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+        .slice(0, Math.max(0, limit))
+      let added = 0
+      for (const row of rows) {
+        let events
+        try {
+          ;({ events } = await readSessionLog(ctx.sessionController, row.sessionId, row))
+        } catch (err) {
+          console.warn(`[whale-girl] worker session ${row.sessionId} not readable: ${err?.message ?? err}`)
+          continue
+        }
+        const record = workerRecordFromSession(row.sessionId, events, { running: row.running === true })
+        if (!record || byWorkerId.has(record.worker_id) || bySessionId.has(row.sessionId)) continue
+        byWorkerId.set(record.worker_id, record)
+        bySessionId.set(row.sessionId, record)
+        added += 1
+      }
+      return { added }
+    },
+
+    /** One Worker's record plus what it did, read from its session. */
+    async detail(ref) {
+      const record = resolveWorker(ref)
+      const { events } = await readSessionLog(ctx.sessionController, record.sessionId)
+      return { ...record, transcript: workerTranscript(events) }
+    },
+
     list({ limit = 20 } = {}) {
       return [...byWorkerId.values()]
         .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
@@ -181,8 +218,8 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       }
       if (event?.type === 'turn/end' || event?.type === 'turn/error') {
         if (record.status === 'interrupted') return
-        const failed = event.type === 'turn/error' || (event?.data?.reason?.kind && event.data.reason.kind !== 'completed')
-        record.status = failed ? 'failed' : 'done'
+        record.status = event.type === 'turn/error' ? 'failed' : workerStatusFromReason(event?.data?.reason?.kind)
+        const failed = record.status !== 'done'
         record.running = false
         record.completed_at = new Date().toISOString()
         if (!record.result_preview) {

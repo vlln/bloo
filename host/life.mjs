@@ -19,6 +19,7 @@ import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { memoryPageHtml } from './lib/memory-page.mjs'
 import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
+import { readSessionLog } from './lib/session-read.mjs'
 import { createDebugEventBus } from './lib/debug-bus.mjs'
 import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
@@ -325,56 +326,7 @@ export function startLife(ctx, config) {
   // under her preset. Standard sessions in her workspace are not her voice.
   const speakingSessions = new Set([room])
 
-  /**
-   * Read one session's durable events and header.
-   *
-   * DSH 0.2.2 dropped `sessionController.inspect`; `events()` pages the same log
-   * backwards, so walk it to the start and hand back log order. The header comes
-   * from `list()`, which is the only remaining place carrying the preset, cwd and
-   * delegation identity that `owns()` needs. Older hosts keep the old entry point.
-   *
-   * @param {string} sessionId
-   * @returns {Promise<{ events: any[], meta: any }>} throws when the session is gone.
-   */
-  async function readSession(sessionId) {
-    const controller = ctx.sessionController
-    if (typeof controller?.events !== 'function') return controller.inspect(sessionId)
-    const rows = await controller.list({}, new AbortController().signal)
-    const row = (rows?.items ?? []).find((item) => item?.sessionId === sessionId)
-    if (!row) throw Object.assign(new Error(`没有这个会话：${sessionId}`), { kind: 'not-found' })
-    const address = row.parentSessionId
-      ? { kind: 'subagent', parentSessionId: row.parentSessionId, childSessionId: sessionId, mode: 'unknown' }
-      : { kind: 'session', sessionId }
-    const found = new Map()
-    let beforeSeq
-    for (;;) {
-      const page = await controller.events(
-        { address, maxMessages: 200, ...(beforeSeq === undefined ? {} : { beforeSeq }) },
-        new AbortController().signal,
-      )
-      const batch = (page?.records ?? []).map((record) => record?.event).filter(Boolean)
-      for (const event of batch) found.set(event.seq, event)
-      if (!page?.hasMore || batch.length === 0) break
-      const oldest = Math.min(...batch.map((event) => event.seq))
-      // A page that does not move would loop forever; stop and keep what we have.
-      if (beforeSeq !== undefined && oldest >= beforeSeq) break
-      beforeSeq = oldest
-    }
-    return {
-      events: [...found.values()].sort((a, b) => a.seq - b.seq),
-      meta: {
-        id: sessionId,
-        agentPreset: row?.projections?.values?.agentPreset ?? '',
-        cwd: row?.cwd ?? '',
-        // `blank` is the surviving "nothing typed yet" flag; `isSeeded` named the
-        // same idea on the old header.
-        isSeeded: row?.blank === true,
-        createdAt: row?.updatedAt,
-        // A derived session is not hers: one level down is enough to exclude it.
-        delegationDepth: row?.parentSessionId || row?.origin === 'subagent' ? 1 : 0,
-      },
-    }
-  }
+  const readSession = (sessionId) => readSessionLog(ctx.sessionController, sessionId)
 
   /**
    * Keep the long-lived HEAD session's durable modelSelection aligned with
@@ -1024,6 +976,7 @@ export function startLife(ctx, config) {
     await ensureHeadSession().catch(() => {})
     await pruneInbox().catch(() => {})
     await cleanupDrafts().catch(() => {})
+    await localWorkers.hydrate().catch((err) => console.warn(`[whale-girl] worker records not rebuilt: ${err?.message ?? err}`))
     await auditSessions()
     await writeState()
     // Stickers are whale:// resources, not tools (2026-12-05 ruling): discovery is
@@ -1566,7 +1519,7 @@ export function startLife(ctx, config) {
         return
       }
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'),
+        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'),
         listLiveSkills: async () => {
           const skillsSvc = typeof ctx.get === 'function' ? ctx.get('skills') : ctx.skills
           if (!skillsSvc || typeof skillsSvc.snapshot !== 'function') return []

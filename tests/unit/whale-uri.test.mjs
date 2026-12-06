@@ -19,6 +19,7 @@ test('parses each kind into kind / id / path / anchor', () => {
   assert.deepEqual(lib.path, ['notes', '2026-12-03.md'])
   assert.equal(parseWhaleUri('whale://library/vault:obsidian/a.md').id, 'vault:obsidian')
   assert.equal(parseWhaleUri('whale://settings/capabilities').id, 'capabilities')
+  assert.deepEqual(parseWhaleUri('whale://agent/memory'), { kind: 'agent', id: 'memory', path: [], anchor: null, uri: 'whale://agent/memory' })
 })
 
 test('app:// is an alias and legacy plural routes normalize to whale:// canonical form', () => {

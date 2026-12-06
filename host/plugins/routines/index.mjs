@@ -159,6 +159,7 @@ export function createRoutinesService(options = {}) {
         key: s.key,
         title: s.title || s.key,
         description: s.description || '',
+        ...(s.agent?.id ? { agent: { id: String(s.agent.id), ...(s.agent.title ? { title: String(s.agent.title) } : {}) } } : {}),
         deliver: s.deliver,
         enabled: !disabled.has(s.key),
         running: runningKeys.has(s.key),

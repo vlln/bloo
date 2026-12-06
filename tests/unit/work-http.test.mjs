@@ -194,19 +194,38 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
     assert.equal(resumed.status, 200)
     assert.equal(store.get(sch.id).status, 'active')
 
-    // One background-activity list: routines carry registration metadata, schedules carry their goal owner.
+    // 「后台」: routines group under the Agent they name; HEAD's own wakeups include the goal schedules.
     const routines = createRoutinesService()
-    routines.register({ key: 'heartbeat', title: '心跳', description: '安静半小时后给她一次自主响应的机会', run: async () => 'ok' })
-    routines.register({ key: 'memory:capture', run: async () => 'ok' })
+    routines.register({ key: 'heartbeat', agent: { id: 'head' }, title: '心跳', description: '安静半小时后给她一次自主响应的机会', run: async () => 'ok' })
+    routines.register({ key: 'memory:capture', agent: { id: 'memory', title: '记忆整理' }, run: async () => 'ok' })
+    routines.register({ key: 'memory:semantic', agent: { id: 'memory', title: '记忆整理' }, run: async () => { throw new Error('model refused') } })
+    routines.register({ key: 'dream', run: async () => 'ok' })
     routines.setEnabled('memory:capture', false)
-    const acts = await makeHarness({ goals, routines })('GET', '/whale/activities')
-    assert.equal(acts.status, 200)
-    const by = Object.fromEntries(acts.json.activities.map((a) => [a.id, a]))
-    assert.deepEqual([by['routine:heartbeat'].title, by['routine:heartbeat'].enabled, by['routine:heartbeat'].toggle], ['心跳', true, 'routine'])
-    assert.equal(by['routine:memory:capture'].title, 'memory:capture', 'unlabelled routines fall back to their key, never disappear')
-    assert.equal(by['routine:memory:capture'].enabled, false)
-    const schAct = by[`schedule:${sch.id}`]
-    assert.deepEqual([schAct.kind, schAct.owner.kind, schAct.owner.id, schAct.title, schAct.toggle], ['schedule', 'goal', g.goal_id, '17:00 Brief', 'schedule'])
+    await routines.trigger('memory:semantic')
+    const agentsCall = makeHarness({ goals, routines, headState: () => ({ running: true, lastActiveAt: '2026-12-06T00:00:00.000Z' }) })
+    const agents = await agentsCall('GET', '/whale/agents')
+    assert.equal(agents.status, 200)
+    assert.deepEqual(agents.json.agents.map((a) => [a.id, a.kind]), [['head', 'head'], ['memory', 'system'], ['dream', 'system']],
+      'HEAD first, heartbeat folds into HEAD, an Agent without a declared owner stands alone under its key')
+    assert.equal(agents.json.agents[0].status, 'running')
+    const memoryAgent = agents.json.agents[1]
+    assert.deepEqual([memoryAgent.title, memoryAgent.status, memoryAgent.enabled], ['记忆整理', 'failed', true])
+
+    const head = await agentsCall('GET', '/whale/agents/detail?id=head')
+    assert.equal(head.status, 200)
+    assert.deepEqual(head.json.wakeups.map((w) => w.id), ['messages', 'routine:heartbeat', 'schedules', 'worker-reports'])
+    const beat = head.json.wakeups[1]
+    assert.deepEqual([beat.title, beat.enabled, beat.toggle], ['心跳', true, 'routine'])
+    assert.equal(head.json.wakeups[2].count, 1, 'the active schedule of the active goal wakes HEAD')
+
+    const memory = await agentsCall('GET', '/whale/agents/detail?id=memory')
+    assert.deepEqual(memory.json.wakeups.map((w) => [w.key, w.enabled]), [['memory:capture', false], ['memory:semantic', true]])
+    assert.equal(memory.json.wakeups[1].error, 'model refused', 'the failure reason reaches the panel verbatim')
+    assert.deepEqual(memory.json.runs.map((r) => [r.key, r.status]), [['memory:semantic', 'failed']])
+
+    assert.equal((await agentsCall('GET', '/whale/agents/detail?id=nobody')).status, 404)
+    assert.equal((await agentsCall('GET', '/whale/agents/detail?id=worker:wrk_none')).status, 404)
+    assert.equal((await agentsCall('GET', '/whale/agents/detail')).status, 400)
 
     const removed = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'delete' })
     assert.equal(removed.status, 200)

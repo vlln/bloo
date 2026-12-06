@@ -2,7 +2,7 @@
 // Pure parsing shared by Gateway, host plugins and the App; `app://` is accepted as an alias.
 
 export const WHALE_SCHEME = 'whale://'
-export const WHALE_KINDS = Object.freeze(['chat', 'goal', 'schedule', 'worker', 'library', 'skill', 'settings', 'sticker'])
+export const WHALE_KINDS = Object.freeze(['chat', 'goal', 'schedule', 'worker', 'agent', 'library', 'skill', 'settings', 'sticker'])
 
 const ALIAS_SCHEMES = ['whale://', 'app://']
 const LEGACY_KINDS = { goals: 'goal', schedules: 'schedule', workers: 'worker', skills: 'skill' }

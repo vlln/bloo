@@ -281,17 +281,21 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(wsAfterRotate.global.pinnedSessionIds.includes(rotatedHeadId), 'rotated HEAD must be pinned in workspace.json')
   assert.ok(!wsAfterRotate.global.pinnedSessionIds.includes(prevHeadId), 'previous HEAD must be unpinned after rotation')
 
-  // 5.9 M3 surfaces on the real stack: activity list + routine switch, HEAD context read, @ mention anchors, heartbeat.
+  // 5.9 M3/M4 surfaces on the real stack: agent list + routine switch, HEAD context read, @ mention anchors, heartbeat.
   const gPost = (path, body) => fetch(`${gw.origin}${path}`, {
     method: 'POST', headers: { ...gHeaders, 'content-type': 'application/json' }, body: JSON.stringify(body),
   })
-  const acts = await expect200('gw /gateway/activities', `${gw.origin}/gateway/activities`, gHeaders)
-  const actTitles = Object.fromEntries(acts.activities.filter((a) => a.kind === 'routine').map((a) => [a.key, a.title]))
-  assert.deepEqual(actTitles, { 'memory:capture': '记忆即时沉淀', 'memory:semantic': '记忆每日整理', heartbeat: '心跳' }, 'routine titles come from host registration')
+  const agents = await expect200('gw /gateway/agents', `${gw.origin}/gateway/agents`, gHeaders)
+  assert.deepEqual(agents.agents.filter((a) => a.kind !== 'worker').map((a) => [a.id, a.kind, a.title]), [['head', 'head', ''], ['memory', 'system', '记忆整理']],
+    'the agent list is HEAD plus the Agents that routines name')
+  const memAgent = await expect200('gw /gateway/agents/detail?id=memory', `${gw.origin}/gateway/agents/detail?id=memory`, gHeaders)
+  assert.deepEqual(Object.fromEntries(memAgent.wakeups.map((w) => [w.key, w.title])), { 'memory:capture': '记忆即时沉淀', 'memory:semantic': '记忆每日整理' }, 'routine titles come from host registration')
+  const headAgent = await expect200('gw /gateway/agents/detail?id=head', `${gw.origin}/gateway/agents/detail?id=head`, gHeaders)
+  assert.deepEqual(headAgent.wakeups.map((w) => w.id), ['messages', 'routine:heartbeat', 'schedules', 'worker-reports'])
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'memory:semantic', enabled: false })).status, 200)
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'dsh', 'routines.json'), 'utf8')).disabled, ['memory:semantic'], 'routine switch persists under DSH_HOME')
-  const actsOff = await expect200('gw /gateway/activities (off)', `${gw.origin}/gateway/activities`, gHeaders)
-  assert.equal(actsOff.activities.find((a) => a.key === 'memory:semantic').enabled, false)
+  const memOff = await expect200('gw /gateway/agents/detail (off)', `${gw.origin}/gateway/agents/detail?id=memory`, gHeaders)
+  assert.equal(memOff.wakeups.find((w) => w.key === 'memory:semantic').enabled, false)
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'memory:semantic', enabled: true })).status, 200)
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'nope', enabled: true })).status, 404)
 
@@ -371,8 +375,8 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
 
   let beat = null
   for (let i = 0; i < 90 && !beat; i += 1) {
-    const a = await expect200('gw /gateway/activities (heartbeat)', `${gw.origin}/gateway/activities`, gHeaders)
-    beat = a.activities.find((x) => x.key === 'heartbeat' && x.status === 'done' && x.lastRunAt)
+    const a = await expect200('gw /gateway/agents/detail (heartbeat)', `${gw.origin}/gateway/agents/detail?id=head`, gHeaders)
+    beat = a.wakeups.find((x) => x.key === 'heartbeat' && x.status === 'done' && x.lastRunAt)
     if (!beat) await new Promise((r) => setTimeout(r, 1000))
   }
   assert.ok(beat, 'heartbeat fires after HEAD stays idle for the configured window and is delivered to HEAD')
