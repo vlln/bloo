@@ -27,11 +27,6 @@ export const settingsMessages = {
     petWindow: '桌宠窗口', petWindowSubtitle: '在桌面上显示她',
     dnd: '勿扰模式', dndSubtitle: '暂停主动提醒与桌宠气泡', gaze: '眼神跟随', gazeSubtitle: '桌宠注视并轻柔跟随光标方向',
     externalChannels: '外部消息渠道', feishu: '飞书', feishuSubtitle: '收发消息、确认卡片与长连接',
-    localWorkers: '本地执行器', noWorkers: '暂无执行器', localWorkersSubtitle: '主助手按需自动调度本地执行器', running: '运行中', failed: '异常',
-    activities: '后台活动', schedulesTitle: (n: number) => `定时任务 ${n} 项`, schedulesSubtitle: '归属各目标，可在这里开关',
-    ownerGoal: (title: string) => `目标：${title}`, ownerWorker: '她派出的执行器',
-    nextRun: (at: string) => `下次 ${at}`, lastRun: (at: string) => `上次 ${at}`, pending: '待触发',
-    toggleLabel: (title: string) => `${title}开关`,
     skills: '技能库', skillsTitle: (n: number) => `已装配 ${n} 项技能`, skillsSubtitle: '跨助手可复用的标准办事流程',
     viewSkill: (name: string) => `查看技能 ${name}`, view: '查看',
     modelAccess: '模型接入', deepseekModel: '模型', deepseekAccount: 'DeepSeek 账号', apiKey: 'API Key',
@@ -62,11 +57,6 @@ export const settingsMessages = {
     petWindow: 'Pet window', petWindowSubtitle: 'Show her on the desktop',
     dnd: 'Do not disturb', dndSubtitle: 'Pause proactive reminders and pet bubbles', gaze: 'Eye tracking', gazeSubtitle: 'The pet gently follows your cursor',
     externalChannels: 'Messaging channels', feishu: 'Feishu', feishuSubtitle: 'Messages, confirmation cards and long connection',
-    localWorkers: 'Local workers', noWorkers: 'No workers yet', localWorkersSubtitle: 'She schedules local workers when needed', running: 'Running', failed: 'Error',
-    activities: 'Background activities', schedulesTitle: (n: number) => `${n} schedules`, schedulesSubtitle: 'Owned by goals; switch them here',
-    ownerGoal: (title: string) => `Goal: ${title}`, ownerWorker: 'A worker she started',
-    nextRun: (at: string) => `Next ${at}`, lastRun: (at: string) => `Last ${at}`, pending: 'Not run yet',
-    toggleLabel: (title: string) => `Toggle ${title}`,
     skills: 'Skills', skillsTitle: (n: number) => `${n} skills installed`, skillsSubtitle: 'Reusable procedures she follows',
     viewSkill: (name: string) => `View skill ${name}`, view: 'View',
     modelAccess: 'Model', deepseekModel: 'Model', deepseekAccount: 'DeepSeek account', apiKey: 'API Key',
@@ -74,37 +64,3 @@ export const settingsMessages = {
     dshConsole: 'DSH console', dshConsoleSubtitle: 'Advanced troubleshooting and low-level settings', open: 'Open',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>
-/** zh: "12月5日 02:54"; en: "Dec 5, 2:54 AM" — no seconds, locale-appropriate order. */
-export function formatShortTime(iso: string, locale: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  if (locale === 'zh') {
-    return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  }
-  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
-
-/**
- * Render an RRULE-ish string as human cadence. Handles the common daily/weekly shapes;
- * anything unrecognized collapses to empty (better silence than machine noise in the UI).
- */
-export function humanizeRrule(raw: string | undefined, locale: string): string {
-  if (!raw) return ''
-  const zh = locale === 'zh'
-  const time = raw.match(/T(\d{2})(\d{2})\d{2}/)
-  const hhmm = time ? `${time[1]}:${time[2]}` : ''
-  if (/FREQ=DAILY/.test(raw)) return zh ? `每天 ${hhmm}`.trim() : `Daily ${hhmm}`.trim()
-  if (/FREQ=WEEKLY/.test(raw)) {
-    const days = raw.match(/BYDAY=([A-Z,]+)/)?.[1]?.split(',') ?? []
-    const zhDays: Record<string, string> = { MO: '一', TU: '二', WE: '三', TH: '四', FR: '五', SA: '六', SU: '日' }
-    const enDays: Record<string, string> = { MO: 'Mon', TU: 'Tue', WE: 'Wed', TH: 'Thu', FR: 'Fri', SA: 'Sat', SU: 'Sun' }
-    const table = zh ? zhDays : enDays
-    const rendered = days.map((d) => table[d] || d).join(zh ? '、' : ' ')
-    if (rendered) return zh ? `每周${rendered} ${hhmm}`.trim() : `Weekly ${rendered} ${hhmm}`.trim()
-    return zh ? `每周 ${hhmm}`.trim() : `Weekly ${hhmm}`.trim()
-  }
-  if (/FREQ=HOURLY/.test(raw)) return zh ? '每小时' : 'Hourly'
-  if (/FREQ=MINUTELY/.test(raw)) return zh ? '每分钟' : 'Every minute'
-  if (/FREQ=MONTHLY/.test(raw)) return zh ? `每月 ${hhmm}`.trim() : `Monthly ${hhmm}`.trim()
-  return ''
-}

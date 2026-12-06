@@ -14,13 +14,12 @@ import { ToastStack, type ToastItem } from '@/components/ui/toast'
 import { ArtifactPreviewModal } from '@/components/ui/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
-  cancelWorker,
   connectGatewayStream,
   fetchReactions,
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
-  fetchActivities,
+  fetchAgents,
   fetchHeadContext,
   fetchMemoryCqrs,
   fetchModelAuth,
@@ -52,7 +51,7 @@ import { applyTurnFact, dismissTurnProblem, isHeadFact, settlesPending, type Pen
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
-import { useActivities } from '@/lib/use-activities'
+import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
@@ -74,7 +73,7 @@ export function App() {
 
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
-  const [openWorkersSignal, setOpenWorkersSignal] = React.useState(0)
+  const [selectedAgentId, setSelectedAgentId] = React.useState<string>(HEAD_AGENT_ID)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [scheduleFocus, setScheduleFocus] = React.useState<{ id: string; nonce: number } | null>(null)
   const [skillPreview, setSkillPreview] = React.useState<string | null>(null)
@@ -538,6 +537,11 @@ export function App() {
           setPrimaryView('library')
           return
         }
+        if (e.key === '4') {
+          e.preventDefault()
+          setPrimaryView('agents')
+          return
+        }
         if (e.key === ',') {
           e.preventDefault()
           setPrimaryView('settings')
@@ -835,10 +839,9 @@ export function App() {
       setPrimaryView('goals')
       return true
     }
-    if (kind === 'worker') {
-      if (id && !(presence.workers ?? []).some((w) => w.worker_id === id)) return false
-      setPrimaryView('chat')
-      setOpenWorkersSignal((n) => n + 1)
+    if (kind === 'worker' || kind === 'agent') {
+      if (id) setSelectedAgentId(kind === 'worker' ? workerAgentId(id) : id)
+      setPrimaryView('agents')
       return true
     }
     if (kind === 'library') {
@@ -866,7 +869,6 @@ export function App() {
   }
 
   const chatWords = chatMessages[chatLocale()]
-  const { activities } = useActivities(connected, dataSyncTick + statusRefreshTick)
   const mentionSources = useMentionSources(connected, dataSyncTick, gatewayStatus)
   const mentionCandidates = React.useMemo(
     () => buildMentionCandidates(mentionSources, chatWords.hotMemory),
@@ -884,8 +886,8 @@ export function App() {
       label: 'activity',
       detail: chatWords.slashActivity,
       onExecute: () => {
-        void fetchActivities()
-          .then((res) => pushLocalPanel(activityPanel(chatWords, res.activities ?? [])))
+        void fetchAgents()
+          .then((res) => pushLocalPanel(activityPanel(chatWords, res.agents ?? [], presence.personaName || chatWords.defaultPersonaName)))
           .catch(() => pushToast(chatWords.slashFailed))
       },
     },
@@ -994,20 +996,6 @@ export function App() {
     window.addEventListener('pointerup', onUp)
   }
 
-  const handleCancelWorker = React.useCallback(async (workerId: string) => {
-    setPresence((prev) => ({
-      ...prev,
-      workers: (prev.workers || []).map((w) =>
-        w.worker_id === workerId ? { ...w, status: 'interrupted', running: false, completed_at: new Date().toISOString() } : w,
-      ),
-    }))
-    try {
-      await cancelWorker(workerId)
-    } catch {
-      // Presence poll will reconcile true host state on failure.
-    }
-  }, [])
-
   if (!booted) {
     return <SetupScreen onReady={() => setBooted(true)} />
   }
@@ -1024,6 +1012,9 @@ export function App() {
         : presence.coreState || 'idle'
 
   const personaName = presence.personaName || chatWords.defaultPersonaName
+  // Worker presence as a key: 「后台」 refetches whenever a Worker starts, ends or changes state.
+  const workerStateKey = (presence.workers ?? []).map((w) => `${w.worker_id}:${w.status}`).join(',')
+  const runningWorkerKey = (presence.workers ?? []).filter((w) => w.running || w.status === 'running').map((w) => w.worker_id).join(',')
 
   return (
     <WhaleNavProvider value={(target) => handleRichCardOpen(target)}>
@@ -1034,6 +1025,7 @@ export function App() {
         onSelect={setPrimaryView}
         hasUnreadChat={unreadCount > 0}
         hasPendingApproval={pendingCards.length > 0}
+        hasRunningAgents={runningWorkerKey !== ''}
         isTauri={isTauri}
       />
 
@@ -1048,11 +1040,10 @@ export function App() {
               activity={presence.activity}
               pendingCount={pendingCards.length}
               workers={presence.workers ?? []}
-              onCancelWorker={handleCancelWorker}
+              onOpenBackground={() => setPrimaryView('agents')}
               inspectorOpen={inspectorOpen}
               onJumpToPending={handleJumpToPending}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
-              openWorkersSignal={openWorkersSignal}
             />
 
             <MessageStream
@@ -1136,6 +1127,7 @@ export function App() {
                 workers={gatewayStatus?.workers ?? []}
                 routines={gatewayStatus?.routines ?? []}
                 onOpenLibrary={openLibraryHome}
+                onOpenBackground={() => setPrimaryView('agents')}
                 recentFiles={recentFiles}
                 onOpenFile={handleOpenPath}
                 refreshTick={dataSyncTick}
@@ -1162,6 +1154,7 @@ export function App() {
                   workers={gatewayStatus?.workers ?? []}
                   routines={gatewayStatus?.routines ?? []}
                   onOpenLibrary={openLibraryHome}
+                  onOpenBackground={() => setPrimaryView('agents')}
                   refreshTick={dataSyncTick}
                   onToast={pushToast}
                 />
@@ -1198,6 +1191,19 @@ export function App() {
           />
         )}
 
+        {primaryView === 'agents' && (
+          <AgentsView
+            connected={connected}
+            personaName={personaName}
+            selectedId={selectedAgentId}
+            onSelect={setSelectedAgentId}
+            refreshKey={`${dataSyncTick}:${workerStateKey}`}
+            onOpenGoals={() => setPrimaryView('goals')}
+            onOpenMemory={openLibraryHome}
+            onToast={pushToast}
+          />
+        )}
+
         {primaryView === 'settings' && (
           <SettingsView
             category={settingsCategory}
@@ -1211,7 +1217,6 @@ export function App() {
             palette={palette}
             onSelectPalette={setPalette}
             onSetWorkKey={handleSetWorkKey}
-            activities={activities}
             onOpenSkill={setSkillPreview}
             dnd={dnd}
             onToggleDnd={handleToggleDnd}

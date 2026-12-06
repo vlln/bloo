@@ -106,19 +106,19 @@ test('/ panels summarize her runtime from existing data and render as a local-on
     routines: [{ name: 'memory:capture', lastStatus: 'ok', lastRunAt: '2026-12-03T01:00:00Z' }, { name: 'heartbeat', running: true }],
     skills: [],
   }
-  const act = (over) => ({ id: 'x', kind: 'routine', key: 'k', owner: { kind: 'system' }, title: 't', description: '', enabled: true, toggle: 'routine', status: 'idle', lastRunAt: null, nextRunAt: null, ...over })
+  const agent = (over) => ({ id: 'x', kind: 'system', title: 't', status: 'idle', enabled: true, lastActiveAt: null, ...over })
   const activity = slash.activityPanel(words, [
-    act({ id: 'routine:heartbeat', title: '心跳', status: 'running' }),
-    act({ id: 'routine:memory:capture', title: '记忆即时沉淀', enabled: false }),
-    act({ id: 'schedule:s1', kind: 'schedule', title: '晨报', owner: { kind: 'goal', id: 'g', title: '周报' }, nextRunAt: '2026-12-04T00:00:00Z' }),
-    act({ id: 'worker:w1', kind: 'worker', title: 'Runner', status: 'running', toggle: 'stop' }),
-    act({ id: 'worker:w0', kind: 'worker', title: 'old', status: 'done', toggle: null }),
-  ])
+    agent({ id: 'head', kind: 'head', title: '', status: 'running' }),
+    agent({ id: 'memory', title: '记忆整理', status: 'running' }),
+    agent({ id: 'dream', title: '做梦', enabled: false }),
+    agent({ id: 'worker:w1', kind: 'worker', title: 'Runner', status: 'running' }),
+    agent({ id: 'worker:w0', kind: 'worker', title: 'old', status: 'done' }),
+  ], '鲸鱼娘')
   assert.equal(activity.rows.length, 4, 'finished workers are left out')
-  assert.equal(activity.rows[0].value, words.slashRunning)
-  assert.equal(activity.rows[1].value, words.slashOff)
-  assert.match(activity.rows[2].value, /^周报 · /)
-  assert.equal(slash.activityPanel(words, []).rows.length, 0)
+  assert.deepEqual(activity.rows.map((r) => r.value), [words.slashReplying, words.slashRunning, words.slashOff, words.slashRunning])
+  assert.equal(activity.rows[0].label, '鲸鱼娘')
+  assert.equal(activity.rows[3].label, `${words.slashWorker} · Runner`)
+  assert.equal(slash.activityPanel(words, [], '鲸鱼娘').rows.length, 0)
   const memory = slash.memoryPanel(words, status, { ok: true, hot: { rootDir: '', path: '', content: '', lines: 42, overLimit: false, hash: '' }, notes: [], topics: [] })
   assert.deepEqual(memory.rows.map((r) => r.label), ['memory:capture', words.slashHotLines, words.slashNotes, words.slashTopics])
   assert.equal(slash.skillsPanel(words, status).rows.length, 0)
@@ -129,7 +129,7 @@ test('/ panels summarize her runtime from existing data and render as a local-on
     connected: true,
   }))
   assert.ok(html.includes(`aria-label="${activity.title}"`))
-  assert.match(html, /心跳/)
+  assert.match(html, /记忆整理/)
 })
 
 test('/usage and /context read HEAD token accounting; no data yet shows an empty state', () => {

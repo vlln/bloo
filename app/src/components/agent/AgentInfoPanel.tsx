@@ -40,6 +40,7 @@ interface AgentInfoPanelProps {
   onToast?: (label: string) => void
   routines?: RoutineSummary[]
   onOpenLibrary?: () => void
+  onOpenBackground?: () => void
 }
 
 const PERSONA_TABS: Array<{ value: PersonaFileName; label: 'tabIdentity' | 'tabWorld' | 'tabValues' | 'tabSoul'; field: 'identity' | 'world' | 'values' | 'soul' }> = [
@@ -90,6 +91,7 @@ export function AgentInfoPanel({
   onToast,
   routines = [],
   onOpenLibrary,
+  onOpenBackground,
 }: AgentInfoPanelProps) {
   const words = agentMessages[agentLocale()]
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
@@ -336,27 +338,20 @@ export function AgentInfoPanel({
             </Button>
           </div>
 
-          {/* 分组 2：正在执行（按需出现） */}
+          {/* 分组 2：正在执行（按需出现；详情与停止在 L1 后台） */}
           {runningWorkers.length > 0 && (
             <SectionPanel title={words.running}>
-              {runningWorkers.map((worker) => (
-                <div key={worker.id} className="px-4 py-3 flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <Cpu className="h-4 w-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                        {worker.name || worker.id}
-                      </div>
-                      {worker.currentTask && (
-                        <div className="text-[12px] text-[var(--text-secondary)] line-clamp-2 mt-0.5">
-                          {worker.currentTask}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <Badge tone="accent">{words.runningBadge}</Badge>
-                </div>
-              ))}
+              <button
+                type="button"
+                onClick={() => onOpenBackground?.()}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Cpu className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                  <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">{words.runningWorkers(runningWorkers.length)}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+              </button>
             </SectionPanel>
           )}
 

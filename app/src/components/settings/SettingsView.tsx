@@ -1,13 +1,10 @@
 import * as React from 'react'
-import { Activity, CalendarClock, Cpu, ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
+import { ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
 import {
   openExternalTarget,
   getPetWindowVisible,
   onPetWindowVisibility,
   togglePetWindow,
-  actOnSchedule,
-  toggleRoutine,
-  type ActivityItem,
   workKey,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
@@ -22,7 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { cn } from '@/lib/utils'
 import { useOptimisticMap } from '@/lib/use-optimistic'
-import { formatShortTime, humanizeRrule, settingsLocale, settingsMessages } from './settings-text'
+import { settingsLocale, settingsMessages } from './settings-text'
 
 
 export type SettingsCategory = 'appearance' | 'channels' | 'capabilities'
@@ -42,8 +39,6 @@ interface SettingsViewProps {
   onSetWorkKey: (key: string) => void
   dnd?: boolean
   onToggleDnd?: () => void
-  /** Unified background-activity list from the host. */
-  activities?: ActivityItem[]
   /** Open a loaded skill read-only. */
   onOpenSkill?: (name: string) => void
 }
@@ -70,7 +65,6 @@ export function SettingsView({
   onSetWorkKey,
   dnd = false,
   onToggleDnd,
-  activities: activityList,
   onOpenSkill,
 }: SettingsViewProps) {
   const locale = settingsLocale()
@@ -86,58 +80,12 @@ export function SettingsView({
   const petOnline = petChannel?.status === 'online'
   const feishuChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'feishu' || c.rawId === 'im:feishu')
   const feishuOnline = feishuChannel?.status === 'online'
-  const workers = gatewayStatus?.workers ?? []
-  const systemActivities = (activityList ?? []).filter((a) => a.kind === 'routine' || (a.kind === 'worker' && a.status === 'running'))
-  const scheduleActivities = (activityList ?? []).filter((a) => a.kind === 'schedule')
-  const activityEnabled = React.useMemo(
-    () => Object.fromEntries((activityList ?? []).map((a) => [a.id, a.enabled])) as Record<string, boolean>,
-    [activityList],
-  )
-  const activityToggles = useOptimisticMap<string, boolean>(activityEnabled)
   const [petShown, setPetShown] = React.useState<Record<'pet', boolean>>({ pet: true })
   React.useEffect(() => {
     void getPetWindowVisible().then((v) => { if (v !== null) setPetShown({ pet: v }) })
     return onPetWindowVisibility((v) => setPetShown({ pet: v }))
   }, [])
   const petToggle = useOptimisticMap<'pet', boolean>(petShown)
-  const renderActivity = (act: ActivityItem) => {
-    const enabled = activityToggles.values[act.id] ?? act.enabled
-    const owner = act.owner.kind === 'goal' ? t.ownerGoal(act.owner.title || act.owner.id) : act.kind === 'worker' ? t.ownerWorker : ''
-    const when = act.nextRunAt
-      ? t.nextRun(formatShortTime(act.nextRunAt, locale))
-      : act.lastRunAt ? t.lastRun(formatShortTime(act.lastRunAt, locale)) : t.pending
-    const Icon = act.kind === 'schedule' ? CalendarClock : act.kind === 'worker' ? Cpu : Activity
-    return (
-      <SettingsRow
-        key={act.id}
-        icon={<span className={tile}><Icon aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-        title={act.title}
-        // Subtitles carry dynamic state only (cadence is state for a schedule; mechanism
-        // explanations are noise per ui-design-system §133 — "现在怎样", never "这是什么").
-        subtitle={[act.kind === 'schedule' ? humanizeRrule(act.description, locale) : '', owner, when].filter(Boolean).join(' · ')}
-        control={
-          <span className="inline-flex items-center gap-2">
-            {act.status === 'running' ? (
-              <Badge tone="accent">{t.running}</Badge>
-            ) : act.status === 'failed' ? (
-              <Badge tone="danger">{t.failed}</Badge>
-            ) : null}
-            {(act.toggle === 'routine' || act.toggle === 'schedule') && (
-              <Switch
-                checked={enabled}
-                aria-label={t.toggleLabel(act.title)}
-                disabled={!connected}
-                onCheckedChange={(next) => void activityToggles.commit(act.id, next, async (value) => {
-                  if (act.toggle === 'routine') await toggleRoutine(act.key, value)
-                  else await actOnSchedule({ id: act.key, action: 'toggle', active: value })
-                })}
-              />
-            )}
-          </span>
-        }
-      />
-    )
-  }
   const skills = gatewayStatus?.skills ?? []
   const hostUrl = gatewayStatus?.hostUrl
 
@@ -347,46 +295,6 @@ export function SettingsView({
 
             {category === 'capabilities' && (
               <>
-                <SettingsGroup title={t.localWorkers}>
-                  {workers.length > 0 ? (
-                    workers.map((worker) => (
-                      <SettingsRow
-                        key={worker.id}
-                        icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                        title={worker.name || worker.id}
-                        subtitle={worker.currentTask || worker.driver || worker.kind || 'local'}
-                        control={
-                          (worker.status === 'busy' || worker.status === 'running') ? (
-                            <Badge tone="accent">{t.running}</Badge>
-                          ) : undefined
-                        }
-                      />
-                    ))
-                  ) : (
-                    <SettingsRow
-                      icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                      // Zero-state noun (spec §133), not a repeat of the group title.
-                      title={t.noWorkers}
-                      control={!connected ? <Badge tone="warning">{t.offline}</Badge> : undefined}
-                    />
-                  )}
-                </SettingsGroup>
-
-                {(systemActivities.length > 0 || scheduleActivities.length > 0) && (
-                  <SettingsGroup title={t.activities}>
-                    {activityToggles.error && <p role="alert" className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{activityToggles.error}</p>}
-                    {systemActivities.map(renderActivity)}
-                    {scheduleActivities.length > 0 && (
-                      <SettingsDisclosureRow
-                        icon={<span className={tile}><CalendarClock aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                        title={t.schedulesTitle(scheduleActivities.length)}
-                      >
-                        {scheduleActivities.map(renderActivity)}
-                      </SettingsDisclosureRow>
-                    )}
-                  </SettingsGroup>
-                )}
-
                 {skills.length > 0 && (
                   <SettingsGroup title={t.skills}>
                     <SettingsDisclosureRow

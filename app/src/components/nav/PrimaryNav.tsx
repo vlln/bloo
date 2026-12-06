@@ -1,14 +1,16 @@
-import { Library, MessageCircle, Settings, Target } from 'lucide-react'
+import { Bot, Library, MessageCircle, Settings, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { navLocale, navMessages } from './nav-text'
 
-export type PrimaryView = 'chat' | 'goals' | 'library' | 'settings'
+export type PrimaryView = 'chat' | 'goals' | 'library' | 'agents' | 'settings'
 
 interface PrimaryNavProps {
   active: PrimaryView
   onSelect: (view: PrimaryView) => void
   hasUnreadChat?: boolean
   hasPendingApproval?: boolean
+  /** A Worker is running: a dot on 「后台」. */
+  hasRunningAgents?: boolean
   isTauri?: boolean
 }
 
@@ -17,6 +19,7 @@ export function PrimaryNav({
   onSelect,
   hasUnreadChat = false,
   hasPendingApproval = false,
+  hasRunningAgents = false,
   isTauri = false,
 }: PrimaryNavProps) {
   const t = navMessages[navLocale()]
@@ -69,6 +72,7 @@ export function PrimaryNav({
         )}
         {navBtn('goals', t.goals, '⌘2', <Target className="h-[18px] w-[18px]" />)}
         {navBtn('library', t.library, '⌘3', <Library className="h-[18px] w-[18px]" />)}
+        {navBtn('agents', t.agents, '⌘4', <Bot className="h-[18px] w-[18px]" />, hasRunningAgents ? 'accent' : undefined)}
       </div>
 
       <div className="flex flex-col items-center gap-2">

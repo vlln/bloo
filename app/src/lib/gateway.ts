@@ -1297,20 +1297,65 @@ export async function cancelWorker(workerId: string): Promise<{ ok: boolean; wor
   })
 }
 
-/** One entry of the host's unified background-activity list (GET /gateway/activities). */
-export interface ActivityItem {
+/** One Agent in 「后台」 (GET /gateway/agents): HEAD, a routine-declared system Agent, or a Worker. */
+export interface AgentItem {
   id: string
-  kind: 'routine' | 'schedule' | 'worker'
-  key: string
-  owner: { kind: 'system' } | { kind: 'head' } | { kind: 'goal'; id: string; title?: string }
+  kind: 'head' | 'system' | 'worker'
+  /** Worker id for Workers. */
+  key?: string
+  /** Host-given name for system Agents and the task preview for Workers; empty for HEAD (the App names her). */
   title: string
-  description: string
-  enabled: boolean
-  /** How the user can switch it: routine/schedule toggles, stopping a running worker, or not at all. */
-  toggle: 'routine' | 'schedule' | 'stop' | null
+  type?: string
   status: string
-  lastRunAt: string | null
-  nextRunAt: string | null
+  enabled?: boolean
+  createdAt?: string | null
+  lastActiveAt: string | null
+  summary?: string
+}
+
+/** What can wake an Agent; only routines carry a switch. */
+export type AgentWakeup =
+  | { id: string; kind: 'messages' }
+  | { id: string; kind: 'worker-reports' }
+  | { id: string; kind: 'dispatch' }
+  | { id: string; kind: 'schedules'; count: number; nextRunAt: string | null }
+  | {
+      id: string
+      kind: 'routine'
+      key: string
+      title: string
+      description: string
+      enabled: boolean
+      toggle: 'routine'
+      status: string
+      lastRunAt: string | null
+      error?: string
+    }
+
+export interface AgentRun {
+  key: string
+  trigger: string
+  status: string
+  startedAt: string
+  finishedAt: string
+  durationMs: number
+  error?: string
+}
+
+export interface WorkerTranscriptEntry {
+  kind: 'task' | 'assistant' | 'tool' | 'end'
+  text?: string
+  name?: string
+  reason?: string
+  at: string | null
+}
+
+export interface AgentDetail {
+  ok: boolean
+  agent: AgentItem
+  wakeups: AgentWakeup[]
+  runs?: AgentRun[]
+  worker?: { prompt: string; result: string; sessionId: string | null; completedAt: string | null; transcript: WorkerTranscriptEntry[] }
 }
 
 export interface SkillContentResponse {
@@ -1326,8 +1371,12 @@ export async function readSkill(name: string, signal?: AbortSignal): Promise<Ski
   return fetchWork<SkillContentResponse>(`/gateway/skills/read?name=${encodeURIComponent(name)}`, { signal })
 }
 
-export async function fetchActivities(signal?: AbortSignal): Promise<{ ok: boolean; activities: ActivityItem[] }> {
-  return fetchWork<{ ok: boolean; activities: ActivityItem[] }>('/gateway/activities', { signal })
+export async function fetchAgents(signal?: AbortSignal): Promise<{ ok: boolean; agents: AgentItem[] }> {
+  return fetchWork<{ ok: boolean; agents: AgentItem[] }>('/gateway/agents', { signal })
+}
+
+export async function fetchAgentDetail(id: string, signal?: AbortSignal): Promise<AgentDetail> {
+  return fetchWork<AgentDetail>(`/gateway/agents/detail?id=${encodeURIComponent(id)}`, { signal })
 }
 
 /** HEAD window token accounting from dsh's token meter (approximate composition; provider-anchored pressure). */

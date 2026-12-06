@@ -1,25 +1,27 @@
 import * as React from 'react'
-import { fetchActivities, type ActivityItem } from './gateway'
+import { fetchAgents, type AgentItem } from './gateway'
 
-/** The host's single background-activity list (routines, goal schedules, workers). */
-export function useActivities(connected: boolean, refreshTick: number) {
-  const [activities, setActivities] = React.useState<ActivityItem[]>([])
+/** The host's 「后台」 list: HEAD, system Agents and Workers, refetched whenever `refreshKey` changes. */
+export function useAgents(connected: boolean, refreshKey: string | number) {
+  const [agents, setAgents] = React.useState<AgentItem[]>([])
   const [error, setError] = React.useState<unknown>(null)
+  const [loaded, setLoaded] = React.useState(false)
   const [reloadTick, setReloadTick] = React.useState(0)
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    void fetchActivities(controller.signal)
+    void fetchAgents(controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
-        setActivities(res.activities ?? [])
+        setAgents(res.agents ?? [])
         setError(null)
+        setLoaded(true)
       })
       .catch((err) => {
         if (!controller.signal.aborted) setError(err)
       })
     return () => controller.abort()
-  }, [connected, refreshTick, reloadTick])
+  }, [connected, refreshKey, reloadTick])
   const reload = React.useCallback(() => setReloadTick((t) => t + 1), [])
-  return { activities, error, reload }
+  return { agents, error, loaded, reload }
 }
