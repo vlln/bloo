@@ -6,6 +6,8 @@ export type LocalOpen =
   | { kind: 'preview' }
   | { kind: 'skill'; name: string }
   | { kind: 'library'; path: string }
+  /** A file inside a registered library source (a mounted note library). */
+  | { kind: 'source'; source: string; path: string }
   | { kind: 'external' }
 
 const TEXT_DOC = /\.(md|markdown|mdx|txt|json|csv|ya?ml)$/i
@@ -16,7 +18,7 @@ const canonical = (p: string) => p.replace(/^\/private(?=\/(?:tmp|var)\/)/, '').
 
 export function resolveLocalOpen(
   path: string,
-  opts: { artifactPaths: string[]; memoryRoot?: string | null; skills?: Array<{ name: string; path?: string }> },
+  opts: { artifactPaths: string[]; memoryRoot?: string | null; skills?: Array<{ name: string; path?: string }>; sources?: Array<{ id: string; root?: string }> },
 ): LocalOpen {
   if (/^https?:\/\//i.test(path)) return { kind: 'external' }
   const target = canonical(path)
@@ -27,6 +29,10 @@ export function resolveLocalOpen(
   if (root && target.startsWith(`${root}/`)) {
     const rel = target.slice(root.length + 1)
     if (MEMORY_FILE.test(rel)) return { kind: 'library', path: rel }
+  }
+  for (const src of opts.sources ?? []) {
+    const base = src.root ? canonical(src.root) : ''
+    if (base && target.startsWith(`${base}/`)) return { kind: 'source', source: src.id, path: target.slice(base.length + 1) }
   }
   return { kind: 'external' }
 }

@@ -1,12 +1,18 @@
 import * as React from 'react'
-import { BookOpen, ChevronDown, ChevronRight, ExternalLink, FileText, Pencil, Save } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronRight, ExternalLink, FileText, Folder, FolderOpen, Pencil, Save } from 'lucide-react'
 import {
   fetchArtifacts,
+  fetchLibraryList,
+  fetchLibrarySources,
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
   readArtifactContent,
+  readLibraryFile,
   saveMemoryCqrsFile,
   type ArtifactRecord,
+  type LibraryEntry,
+  type LibraryFile,
+  type LibrarySource,
   type MemoryCqrsSnapshot,
 } from '@/lib/gateway'
 import type { WhaleAddress } from '@/lib/whale-nav'
@@ -25,7 +31,11 @@ const MAX_AUTO_RETRIES = 5
  */
 const draftCache = new Map<string, { original: string; draft: string; hash: string }>()
 
-export type LibrarySelection = { kind: 'memory'; path: string } | { kind: 'artifact'; id: string }
+export type LibrarySelection =
+  | { kind: 'memory'; path: string }
+  | { kind: 'artifact'; id: string }
+  /** A file in a registered data source (a mounted note library), read-only. */
+  | { kind: 'source'; source: string; path: string }
 
 export const DEFAULT_LIBRARY_SELECTION: LibrarySelection = { kind: 'memory', path: 'MEMORY.md' }
 
@@ -39,6 +49,7 @@ export function libraryAddressToSelection(address: WhaleAddress): LibrarySelecti
   const rest = address.path.join('/')
   if (address.id === 'memory') return rest ? { kind: 'memory', path: rest } : DEFAULT_LIBRARY_SELECTION
   if (address.id === 'artifacts') return rest ? { kind: 'artifact', id: rest } : DEFAULT_LIBRARY_SELECTION
+  if (address.id.startsWith('vault:')) return { kind: 'source', source: address.id, path: rest }
   return null
 }
 
@@ -47,8 +58,10 @@ export function resolveLibrarySelection(
   selection: LibrarySelection | null,
   memory: Pick<MemoryCqrsSnapshot, 'notes' | 'topics'> | null,
   artifacts: Pick<ArtifactRecord, 'artifact_id'>[],
+  sourceIds: string[] = [],
 ): LibrarySelection {
   if (!selection) return DEFAULT_LIBRARY_SELECTION
+  if (selection.kind === 'source') return sourceIds.includes(selection.source) ? selection : DEFAULT_LIBRARY_SELECTION
   if (selection.kind === 'artifact') {
     return artifacts.some((a) => a.artifact_id === selection.id) ? selection : DEFAULT_LIBRARY_SELECTION
   }
@@ -61,7 +74,108 @@ export function resolveLibrarySelection(
 }
 
 function sameSelection(a: LibrarySelection, b: LibrarySelection) {
-  return a.kind === b.kind && (a.kind === 'memory' ? a.path === (b as typeof a).path : a.id === (b as typeof a).id)
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'memory') return a.path === (b as typeof a).path
+  if (a.kind === 'artifact') return a.id === (b as typeof a).id
+  return a.source === (b as typeof a).source && a.path === (b as typeof a).path
+}
+
+const baseName = (path: string) => path.split('/').filter(Boolean).pop() ?? path
+const parentDir = (absPath: string) => absPath.replace(/\/[^/]*$/, '') || '/'
+
+/**
+ * One data source as a lazily expanded tree: a folder's entries are read when it is opened,
+ * never the whole library up front. The folders above a selected file open on their own.
+ */
+function SourceTree({ source, selection, onSelect, refreshTick, words }: {
+  source: LibrarySource
+  selection: LibrarySelection
+  onSelect: (next: LibrarySelection) => void
+  refreshTick?: number
+  words: (typeof libraryMessages)[keyof typeof libraryMessages]
+}) {
+  const [entries, setEntries] = React.useState<Record<string, LibraryEntry[] | 'loading' | { error: string }>>({})
+  const [open, setOpen] = React.useState<Record<string, boolean>>({ '': true })
+  const selectedPath = selection.kind === 'source' && selection.source === source.id ? selection.path : null
+
+  React.useEffect(() => {
+    if (!selectedPath) return
+    const parts = selectedPath.split('/').slice(0, -1)
+    setOpen((cur) => {
+      const next = { ...cur }
+      parts.forEach((_, i) => { next[parts.slice(0, i + 1).join('/')] = true })
+      return next
+    })
+  }, [selectedPath])
+
+  // Read each opened folder once; a data sync re-reads the folders that are open.
+  const entriesRef = React.useRef(entries)
+  entriesRef.current = entries
+  const syncedTick = React.useRef(refreshTick)
+  const openKey = Object.keys(open).filter((dir) => open[dir]).sort().join('\n')
+  React.useEffect(() => {
+    const resync = syncedTick.current !== refreshTick
+    syncedTick.current = refreshTick
+    const controller = new AbortController()
+    for (const dir of openKey.split('\n')) {
+      // A read cut off by the previous run (aborted) is still 'loading': read it again.
+      const have = entriesRef.current[dir]
+      if (have && have !== 'loading' && !resync) continue
+      if (!have) setEntries((cur) => ({ ...cur, [dir]: 'loading' }))
+      void fetchLibraryList(source.id, dir, controller.signal)
+        .then((list) => { if (!controller.signal.aborted) setEntries((cur) => ({ ...cur, [dir]: list })) })
+        .catch((err) => { if (!controller.signal.aborted) setEntries((cur) => ({ ...cur, [dir]: { error: humanizeError(err) } })) })
+    }
+    return () => controller.abort()
+  }, [source.id, openKey, refreshTick])
+
+  const renderDir = (dir: string, depth: number): React.ReactNode => {
+    const list = entries[dir]
+    if (!list || list === 'loading') return <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]" style={{ paddingLeft: 8 + depth * 12 }}>{words.loading}</div>
+    if (!Array.isArray(list)) return <div role="alert" className="px-2 py-1 text-[11px] text-[var(--status-danger)]" style={{ paddingLeft: 8 + depth * 12 }}>{list.error}</div>
+    if (list.length === 0 && depth === 0) return <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">{words.sourceEmpty}</div>
+    return list.map((entry) => {
+      if (entry.kind === 'dir') {
+        const isOpen = Boolean(open[entry.path])
+        return (
+          <React.Fragment key={entry.path}>
+            <button
+              type="button"
+              onClick={() => setOpen((cur) => ({ ...cur, [entry.path]: !isOpen }))}
+              aria-expanded={isOpen}
+              className="w-full flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              style={{ paddingLeft: 8 + depth * 12 }}
+            >
+              {isOpen ? <FolderOpen className="h-3.5 w-3.5 shrink-0 opacity-70" /> : <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />}
+              <span className="truncate">{entry.name}</span>
+            </button>
+            {isOpen && renderDir(entry.path, depth + 1)}
+          </React.Fragment>
+        )
+      }
+      const selected = selectedPath === entry.path
+      return (
+        <button
+          key={entry.path}
+          type="button"
+          onClick={() => onSelect({ kind: 'source', source: source.id, path: entry.path })}
+          aria-current={selected ? 'true' : undefined}
+          className={cn(
+            'w-full flex items-center gap-1.5 rounded-[8px] border border-transparent px-2 py-1.5 text-left text-[13px] transition-colors cursor-pointer focus:outline-none',
+            selected
+              ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+          )}
+          style={{ paddingLeft: 8 + depth * 12 }}
+        >
+          <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />
+          <span className="truncate">{entry.name.replace(/\.md$/i, '')}</span>
+        </button>
+      )
+    })
+  }
+
+  return <div className="space-y-0.5">{renderDir('', 0)}</div>
 }
 
 interface MemoryDoc {
@@ -99,6 +213,8 @@ export function LibraryView({
   const words = libraryMessages[libraryLocale()]
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
+  const [sources, setSources] = React.useState<LibrarySource[]>([])
+  const [sourceFile, setSourceFile] = React.useState<{ key: string; file: LibraryFile | null; error: string | null } | null>(null)
   const [loaded, setLoaded] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
@@ -112,11 +228,12 @@ export function LibraryView({
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    void Promise.all([fetchMemoryCqrs(controller.signal), fetchArtifacts(undefined, 100, controller.signal)])
-      .then(([snap, list]) => {
+    void Promise.all([fetchMemoryCqrs(controller.signal), fetchArtifacts(undefined, 100, controller.signal), fetchLibrarySources(controller.signal)])
+      .then(([snap, list, registered]) => {
         if (controller.signal.aborted) return
         setMemory(snap)
         setArtifacts(list.artifacts ?? [])
+        setSources(registered)
         setError(null)
         setLoaded(true)
       })
@@ -150,11 +267,26 @@ export function LibraryView({
 
   React.useEffect(() => {
     if (!loaded) return
-    const resolved = resolveLibrarySelection(selection, memory, artifacts)
+    const resolved = resolveLibrarySelection(selection, memory, artifacts, sources.map((s) => s.id))
     if (sameSelection(resolved, selection)) return
     onToast?.(words.notFound)
     onSelect(resolved)
-  }, [loaded, selection, memory, artifacts, onSelect, onToast, words.notFound])
+  }, [loaded, selection, memory, artifacts, sources, onSelect, onToast, words.notFound])
+
+  const sourceKey = selection.kind === 'source' && selection.path ? `${selection.source}\n${selection.path}` : null
+  React.useEffect(() => {
+    if (!sourceKey) {
+      setSourceFile(null)
+      return
+    }
+    const [source, path] = sourceKey.split('\n')
+    const controller = new AbortController()
+    setSourceFile((cur) => (cur?.key === sourceKey ? cur : { key: sourceKey, file: null, error: null }))
+    void readLibraryFile(source, path, controller.signal)
+      .then((file) => { if (!controller.signal.aborted) setSourceFile({ key: sourceKey, file, error: null }) })
+      .catch((err) => { if (!controller.signal.aborted) setSourceFile({ key: sourceKey, file: null, error: humanizeError(err) }) })
+    return () => controller.abort()
+  }, [sourceKey, refreshTick])
 
   const memoryPath = selection.kind === 'memory' ? selection.path : null
   const loadDoc = React.useCallback(async (path: string) => {
@@ -300,7 +432,12 @@ export function LibraryView({
   )
 
   const memoryLabel = (path: string) => (path === 'MEMORY.md' ? words.hot : path.replace(/^(notes|topics)\//, '').replace(/\.md$/i, ''))
-  const headerTitle = selection.kind === 'memory' ? memoryLabel(selection.path) : selectedArtifact?.title || selectedArtifact?.name || ''
+  const headerTitle = selection.kind === 'memory'
+    ? memoryLabel(selection.path)
+    : selection.kind === 'source'
+      ? (selection.path ? baseName(selection.path) : sources.find((s) => s.id === selection.source)?.title ?? '')
+      : selectedArtifact?.title || selectedArtifact?.name || ''
+  const openFile = sourceFile?.key === sourceKey ? sourceFile?.file ?? null : null
 
   return (
     <div className="flex-1 min-w-0 h-full flex gap-2.5">
@@ -350,6 +487,9 @@ export function LibraryView({
               subtitle: [a.goal_title, new Date(a.created_at).toLocaleDateString()].filter(Boolean).join(' · '),
             },
           )))}
+          {sources.map((src) => group(words.sourceGroup(src.title), (
+            <SourceTree key={src.id} source={src} selection={selection} onSelect={requestSelect} refreshTick={refreshTick} words={words} />
+          )))}
         </nav>
       </aside>
 
@@ -376,6 +516,18 @@ export function LibraryView({
                 {words.edit}
               </Button>
             ))}
+            {openFile && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => onOpenExternal(parentDir(openFile.absPath))}>
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  {words.revealFolder}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => onOpenExternal(openFile.absPath)}>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {words.openExternal}
+                </Button>
+              </>
+            )}
             {selectedArtifact && (
               <Button size="sm" variant="secondary" onClick={() => onOpenExternal(selectedArtifact.path)}>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -425,6 +577,24 @@ export function LibraryView({
                 </div>
               ) : (
                 <div className="py-12" />
+              )
+            ) : selection.kind === 'source' ? (
+              !selection.path ? (
+                <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.pickNote}</div>
+              ) : sourceFile?.key === sourceKey && sourceFile.error ? (
+                <div role="alert" className="py-10 text-center text-[13px] text-[var(--status-danger)]">{sourceFile.error}</div>
+              ) : !openFile ? (
+                <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</div>
+              ) : openFile.kind === 'text' ? (
+                /\.(md|markdown)$/i.test(openFile.path) ? (
+                  <div className="text-[14px] leading-relaxed text-[var(--text-primary)]"><MarkdownText text={openFile.content} /></div>
+                ) : (
+                  <pre className="text-[12.5px] leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap break-words">{openFile.content}</pre>
+                )
+              ) : openFile.kind === 'image' ? (
+                <img src={openFile.dataUrl} alt={baseName(openFile.path)} className="max-w-full rounded-[var(--radius-control)] border border-[var(--border-hairline)]" />
+              ) : (
+                <div className="py-10 text-center text-[13px] text-[var(--text-secondary)]">{words.notPreviewable}</div>
               )
             ) : selectedArtifact ? (
               <div className="space-y-4">

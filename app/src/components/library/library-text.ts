@@ -32,6 +32,10 @@ export const libraryMessages = {
     retry: '重试',
     unavailable: '资源库暂不可用',
     notFound: '找不到了',
+    sourceGroup: (title: string) => `笔记库 · ${title}`,
+    sourceEmpty: '这个文件夹是空的',
+    pickNote: '选择左侧的笔记查看',
+    revealFolder: '在访达中显示',
   },
   en: {
     title: 'Library',
@@ -61,5 +65,9 @@ export const libraryMessages = {
     retry: 'Retry',
     unavailable: 'Library is unavailable',
     notFound: 'Not found',
+    sourceGroup: (title: string) => `Notes · ${title}`,
+    sourceEmpty: 'This folder is empty',
+    pickNote: 'Pick a note on the left',
+    revealFolder: 'Show in Finder',
   },
 } as const

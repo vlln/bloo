@@ -20,6 +20,7 @@ import {
   fetchGatewayHistory,
   fetchGatewayStatus,
   fetchAgents,
+  searchLibrary,
   fetchHeadContext,
   fetchMemoryCqrs,
   fetchModelAuth,
@@ -55,7 +56,7 @@ import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/Ag
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
 import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
-import { buildMentionCandidates, useMentionSources } from '@/components/chat/mention-candidates'
+import { buildMentionCandidates, libraryHitCandidates, useMentionSources } from '@/components/chat/mention-candidates'
 import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
@@ -798,7 +799,13 @@ export function App() {
       artifactPaths: [...artifacts.map((a) => a.path), ...mentionSources.artifacts.map((a) => a.path)],
       memoryRoot: mentionSources.memory?.hot?.rootDir,
       skills: gatewayStatus?.skills ?? [],
+      sources: mentionSources.sources,
     })
+    if (route.kind === 'source') {
+      setLibrarySelection({ kind: 'source', source: route.source, path: route.path })
+      setPrimaryView('library')
+      return
+    }
     if (route.kind === 'skill') {
       setSkillPreview(route.name)
       return
@@ -870,9 +877,28 @@ export function App() {
 
   const chatWords = chatMessages[chatLocale()]
   const mentionSources = useMentionSources(connected, dataSyncTick, gatewayStatus)
+  // Note-library files are looked up only while `@` is being typed: no index, no preload.
+  const [libraryHits, setLibraryHits] = React.useState<MentionRef[]>([])
+  const hasLibrary = mentionSources.sources.length > 0
+  const mentionQueryTimer = React.useRef<number | null>(null)
+  const handleMentionQuery = React.useCallback((query: string) => {
+    if (mentionQueryTimer.current) window.clearTimeout(mentionQueryTimer.current)
+    if (!query || !hasLibrary) {
+      setLibraryHits([])
+      return
+    }
+    mentionQueryTimer.current = window.setTimeout(() => {
+      void searchLibrary(query)
+        .then((hits) => setLibraryHits(libraryHitCandidates(hits, mentionSources.sources)))
+        .catch((err) => {
+          console.warn('library search failed', err)
+          setLibraryHits([])
+        })
+    }, 150)
+  }, [hasLibrary, mentionSources.sources])
   const mentionCandidates = React.useMemo(
-    () => buildMentionCandidates(mentionSources, chatWords.hotMemory),
-    [mentionSources, chatWords.hotMemory],
+    () => [...buildMentionCandidates(mentionSources, chatWords.hotMemory), ...libraryHits],
+    [mentionSources, chatWords.hotMemory, libraryHits],
   )
 
   const pushLocalPanel = (panel: LocalPanel) => {
@@ -1101,6 +1127,7 @@ export function App() {
               onAttachError={(name) => pushToast(chatWords.attachFailed(name))}
               onSend={handleSend}
               mentionCandidates={mentionCandidates}
+              onMentionQuery={handleMentionQuery}
               slashCandidates={slashCandidates}
             />
           </main>

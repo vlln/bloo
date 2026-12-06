@@ -1073,6 +1073,12 @@ export async function pickFiles(): Promise<string[] | null> {
   return (await tauriInvoke<string[]>('pick_files')) ?? []
 }
 
+/** Settings' note-library picker: one folder's real path, null when cancelled or outside the desktop shell. */
+export async function pickFolder(): Promise<string | null> {
+  if (!isTauriRuntime()) return null
+  return (await tauriInvoke<string | null>('pick_folder')) ?? null
+}
+
 /** A served preview of a local image file (before it is sent), or null for non-images. */
 export async function localImagePreview(path: string): Promise<string | null> {
   if (!/\.(png|jpe?g|webp|gif)$/i.test(path)) return null
@@ -1505,4 +1511,71 @@ export async function fetchGatewayStatus(signal?: AbortSignal): Promise<GatewayS
   const res = await fetch(apiUrl('/gateway/status'), { signal })
   if (!res.ok) throw new Error(`Gateway status failed (${res.status})`)
   return res.json()
+}
+
+/** One registered 资源库 data source (a mounted note library; later the attachments view). */
+export interface LibrarySource {
+  id: string
+  title: string
+  root?: string
+}
+
+export interface LibraryEntry {
+  name: string
+  /** Relative to the source root, `/`-separated. */
+  path: string
+  kind: 'dir' | 'file'
+  size?: number
+  mtime: string
+}
+
+export type LibraryFile = { path: string; absPath: string; size: number; mtime: string } & (
+  | { kind: 'text'; content: string }
+  | { kind: 'image'; dataUrl: string }
+  | { kind: 'other' }
+)
+
+export interface LibrarySearchHit extends LibraryEntry {
+  source: string
+  absPath: string
+}
+
+const libraryQuery = (route: string, params: Record<string, string>) => `/gateway/library/${route}?${new URLSearchParams(params)}`
+
+export async function fetchLibrarySources(signal?: AbortSignal): Promise<LibrarySource[]> {
+  return (await fetchWork<{ ok: boolean; sources: LibrarySource[] }>('/gateway/library/sources', { signal })).sources ?? []
+}
+
+export async function fetchLibraryList(source: string, dir: string, signal?: AbortSignal): Promise<LibraryEntry[]> {
+  return (await fetchWork<{ ok: boolean; entries: LibraryEntry[] }>(libraryQuery('list', { source, dir }), { signal })).entries ?? []
+}
+
+export async function readLibraryFile(source: string, path: string, signal?: AbortSignal): Promise<LibraryFile> {
+  return fetchWork<LibraryFile & { ok: boolean }>(libraryQuery('read', { source, path }), { signal })
+}
+
+export async function searchLibrary(q: string, signal?: AbortSignal): Promise<LibrarySearchHit[]> {
+  return (await fetchWork<{ ok: boolean; results: LibrarySearchHit[] }>(libraryQuery('search', { q }), { signal })).results ?? []
+}
+
+/** The mounted note library as the host checked it; `error` when the folder no longer holds up. */
+export interface VaultMount {
+  name: string
+  path: string
+  root?: string
+  writable?: string
+  writableDir?: string | null
+  error?: string
+}
+
+export async function fetchVault(signal?: AbortSignal): Promise<VaultMount | null> {
+  return (await fetchWork<{ ok: boolean; vault: VaultMount | null }>('/gateway/vault', { signal })).vault ?? null
+}
+
+export async function updateVault(input: { path: string; writable?: string } | { remove: true }): Promise<VaultMount | null> {
+  return (await fetchWork<{ ok: boolean; vault: VaultMount | null }>('/gateway/vault', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })).vault ?? null
 }

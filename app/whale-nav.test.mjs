@@ -50,7 +50,8 @@ test('whale://library addresses map onto library selections', () => {
   assert.deepEqual(sel('whale://library/memory'), core)
   assert.deepEqual(sel('whale://library/memory/notes/2026-12-03.md'), { kind: 'memory', path: 'notes/2026-12-03.md' })
   assert.deepEqual(sel('whale://library/artifacts/a_1'), { kind: 'artifact', id: 'a_1' })
-  assert.equal(sel('whale://library/vault:obsidian/a.md'), null)
+  assert.deepEqual(sel('whale://library/vault:obsidian/daily/a.md'), { kind: 'source', source: 'vault:obsidian', path: 'daily/a.md' })
+  assert.deepEqual(sel('whale://library/vault:obsidian'), { kind: 'source', source: 'vault:obsidian', path: '' })
   assert.equal(sel('whale://goal/g_1'), null)
 })
 
@@ -65,6 +66,9 @@ test('library selection falls back to core memory whenever the entry is missing 
   assert.deepEqual(resolveLibrarySelection({ kind: 'artifact', id: 'a_1' }, memory, artifacts), { kind: 'artifact', id: 'a_1' })
   assert.deepEqual(resolveLibrarySelection({ kind: 'artifact', id: 'a_2' }, memory, []), core)
   assert.deepEqual(resolveLibrarySelection(core, null, []), core)
+  const note = { kind: 'source', source: 'vault:notes', path: 'Home.md' }
+  assert.deepEqual(resolveLibrarySelection(note, null, [], ['vault:notes']), note)
+  assert.deepEqual(resolveLibrarySelection(note, null, [], []), core, 'a library that is no longer mounted falls back')
 })
 
 test('LibraryView always shows core memory under her name, with no empty external-vault placeholder', async () => {

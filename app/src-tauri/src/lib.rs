@@ -1809,6 +1809,37 @@ return out"#;
     }
 }
 
+/// Settings' note-library picker: the real path of one folder the user chose, or None
+/// when cancelled. Same osascript route as `pick_files`; focus returns to the main window.
+#[tauri::command]
+fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = Command::new("osascript")
+            .args(["-e", "activate\nreturn POSIX path of (choose folder)"])
+            .output()
+            .map_err(|e| format!("open folder chooser: {e}"))?;
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.set_focus();
+        }
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            // -128 is "User canceled".
+            if err.contains("-128") {
+                return Ok(None);
+            }
+            return Err(err.trim().to_string());
+        }
+        let path = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
+        Ok(if path.is_empty() { None } else { Some(path) })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("folder chooser is only available on macOS".into())
+    }
+}
+
 #[tauri::command]
 fn get_shell_state() -> AppShellState {
     shell_state().snapshot()
@@ -2115,6 +2146,7 @@ pub fn run() {
             focus_main_window,
             get_shell_state,
             pick_files,
+            pick_folder,
             toggle_pet_window,
             pet_hit_regions,
             pet_cursor_source,

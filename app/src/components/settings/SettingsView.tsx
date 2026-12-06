@@ -17,6 +17,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
+import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { cn } from '@/lib/utils'
 import { useOptimisticMap } from '@/lib/use-optimistic'
 import { settingsLocale, settingsMessages } from './settings-text'
@@ -295,6 +296,8 @@ export function SettingsView({
 
             {category === 'capabilities' && (
               <>
+                <VaultSettingsGroup connected={connected} isTauri={isTauri} />
+
                 {skills.length > 0 && (
                   <SettingsGroup title={t.skills}>
                     <SettingsDisclosureRow

@@ -2,10 +2,13 @@ import * as React from 'react'
 import {
   fetchArtifacts,
   fetchGoals,
+  fetchLibrarySources,
   fetchMemoryCqrs,
   type ArtifactRecord,
   type GatewayStatusSnapshot,
   type GoalItem,
+  type LibrarySearchHit,
+  type LibrarySource,
   type MemoryCqrsSnapshot,
 } from '@/lib/gateway'
 import { formatWhaleUri } from '@/lib/whale-nav'
@@ -17,6 +20,8 @@ export interface MentionSources {
   artifacts: ArtifactRecord[]
   workers: GatewayStatusSnapshot['workers']
   skills: NonNullable<GatewayStatusSnapshot['skills']>
+  /** Registered library sources (mounted note libraries), for routing their paths. */
+  sources: LibrarySource[]
 }
 
 const RECENT_NOTES = 7
@@ -47,8 +52,19 @@ export function buildMentionCandidates({ goals, memory, artifacts, workers, skil
   return out
 }
 
+/** Note-library files found for the current `@` query: absolute paths, read directly by her. */
+export function libraryHitCandidates(hits: LibrarySearchHit[], sources: LibrarySource[]): MentionRef[] {
+  return hits.map((h) => ({
+    id: `${h.source}:${h.path}`,
+    kind: 'file' as const,
+    label: h.name.replace(/\.md$/i, ''),
+    detail: [sources.find((s) => s.id === h.source)?.title, h.path].filter(Boolean).join(' · '),
+    target: h.absPath,
+  }))
+}
+
 export function useMentionSources(connected: boolean, refreshTick: number, status: GatewayStatusSnapshot | null) {
-  const [loaded, setLoaded] = React.useState<Pick<MentionSources, 'goals' | 'memory' | 'artifacts'>>({ goals: [], memory: null, artifacts: [] })
+  const [loaded, setLoaded] = React.useState<Pick<MentionSources, 'goals' | 'memory' | 'artifacts' | 'sources'>>({ goals: [], memory: null, artifacts: [], sources: [] })
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
@@ -56,12 +72,14 @@ export function useMentionSources(connected: boolean, refreshTick: number, statu
       fetchGoals('all', controller.signal),
       fetchMemoryCqrs(controller.signal),
       fetchArtifacts(undefined, 50, controller.signal),
-    ]).then(([goals, memory, artifacts]) => {
+      fetchLibrarySources(controller.signal),
+    ]).then(([goals, memory, artifacts, sources]) => {
       if (controller.signal.aborted) return
       setLoaded((prev) => ({
         goals: goals.status === 'fulfilled' ? goals.value.goals ?? [] : prev.goals,
         memory: memory.status === 'fulfilled' ? memory.value : prev.memory,
         artifacts: artifacts.status === 'fulfilled' ? artifacts.value.artifacts ?? [] : prev.artifacts,
+        sources: sources.status === 'fulfilled' ? sources.value : prev.sources,
       }))
     })
     return () => controller.abort()

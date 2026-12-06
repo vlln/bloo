@@ -166,7 +166,7 @@ test('whale://schedule lands on the owning goal, or the schedules overview when 
   assert.deepEqual(goalsView.resolveScheduleFocus('gone', schedules), { kind: 'schedules' })
 })
 
-test('local paths open where they can actually be read: deliverables preview, memory in the Library, the rest in the system app', () => {
+test('local paths open where they can actually be read: deliverables preview, memory and notes in the Library, the rest in the system app', () => {
   const opts = { artifactPaths: ['/w/artifacts/r.md', '/w/artifacts/chart.png'], memoryRoot: '/Users/x/Library/Application Support/whale-girl/dsh/memory' }
   assert.deepEqual(openTarget.resolveLocalOpen('/w/artifacts/r.md', opts), { kind: 'preview' })
   assert.deepEqual(openTarget.resolveLocalOpen('/w/artifacts/chart.png', opts), { kind: 'external' })
@@ -177,4 +177,7 @@ test('local paths open where they can actually be read: deliverables preview, me
   assert.deepEqual(openTarget.resolveLocalOpen('/tmp/p/skills/im/SKILL.md', withSkills), { kind: 'skill', name: 'im' }, 'loaded skills open read-only by name')
   assert.deepEqual(openTarget.resolveLocalOpen('/private/tmp/m/MEMORY.md', { artifactPaths: [], memoryRoot: '/tmp/m' }), { kind: 'library', path: 'MEMORY.md' })
   assert.deepEqual(openTarget.resolveLocalOpen('https://example.com/a.md', opts), { kind: 'external' })
+  const withVault = { ...opts, sources: [{ id: 'vault:notes', root: '/private/tmp/Notes' }] }
+  assert.deepEqual(openTarget.resolveLocalOpen('/tmp/Notes/daily/a.md', withVault), { kind: 'source', source: 'vault:notes', path: 'daily/a.md' }, 'a note opens in the Library')
+  assert.deepEqual(openTarget.resolveLocalOpen('/tmp/NotesElsewhere/a.md', withVault), { kind: 'external' })
 })

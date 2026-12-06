@@ -101,6 +101,8 @@ interface PromptComposerProps {
   inputRef?: React.RefObject<HTMLDivElement | null>
   mentionCandidates?: MentionRef[]
   slashCandidates?: MentionRef[]
+  /** The text after `@` while the picker is open (empty when it closes), for on-demand lookups. */
+  onMentionQuery?: (query: string) => void
   /** The message this draft answers; a strip above the editor shows it and can be cancelled. */
   quoting?: { ref: ReplyRef; sender: string; text: string } | null
   onCancelQuote?: () => void
@@ -201,6 +203,7 @@ export function PromptComposer({
   inputRef,
   mentionCandidates = [],
   slashCandidates = [],
+  onMentionQuery,
   quoting = null,
   onCancelQuote,
   onAttachError,
@@ -251,6 +254,10 @@ export function PromptComposer({
       .filter((c) => !q || c.label.toLowerCase().includes(q) || (c.detail ?? '').toLowerCase().includes(q))
       .slice(0, 8)
   }, [mentionCandidates, slashCandidates, triggerMode, mentionQuery])
+
+  React.useEffect(() => {
+    onMentionQuery?.(triggerMode === '@' ? mentionQuery.trim() : '')
+  }, [onMentionQuery, triggerMode, mentionQuery])
 
   React.useEffect(() => {
     if (!mentionOpen) return
