@@ -14,9 +14,20 @@ function extractText(content) {
     .trim()
 }
 
-export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), getWorkspaceId = async () => '' } = {}) {
+// `onFact` receives DSH's own verdict on each Worker turn, verbatim: `{ reason }` from a
+// `turn/end`, or `{ error }` when DSH refused the prompt. Worker stops we initiated are
+// not reported back — the user asked for them.
+export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), getWorkspaceId = async () => '', onFact = () => {} } = {}) {
   const byWorkerId = new Map()
   const bySessionId = new Map()
+
+  const reportFact = (record, fact) => {
+    try {
+      onFact({ source: 'worker', workerId: record.worker_id, sessionId: record.sessionId, title: record.prompt_preview, ...fact })
+    } catch (err) {
+      console.warn(`[whale-girl] worker fact not recorded: ${err?.message ?? err}`)
+    }
+  }
 
   const resolveWorker = (ref) => {
     const raw = String(ref || '').trim()
@@ -102,6 +113,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           record.running = false
           record.completed_at = new Date().toISOString()
           record.result_preview = String(err?.message ?? err).slice(0, 300)
+          reportFact(record, { error: err })
           emitWorkerCompleted(ctx, record)
         })
 
@@ -129,6 +141,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           record.running = false
           record.completed_at = new Date().toISOString()
           record.result_preview = String(err?.message ?? err).slice(0, 300)
+          reportFact(record, { error: err })
           emitWorkerCompleted(ctx, record)
         })
       return { accepted: true, worker_id: record.worker_id, status: 'running' }
@@ -175,6 +188,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
         if (!record.result_preview) {
           record.result_preview = failed ? `Worker ended with ${event?.data?.reason?.kind || 'error'}` : 'Worker completed.'
         }
+        if (event.type === 'turn/end') reportFact(record, { at: event?.time, reason: event?.data?.reason ?? {} })
         emitWorkerCompleted(ctx, record)
       }
     },

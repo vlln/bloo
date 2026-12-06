@@ -91,6 +91,47 @@ test('channel_* tools leave the target to the agent: channel_send needs an expli
   assert.equal(reacted.ok, true)
 })
 
+test('Worker turn verdicts reach the fact sink verbatim; stops we asked for are not reported', async () => {
+  const { createLocalDshWorkerRuntime } = await import('whale-girl-bot/plugins/worker/local-runtime')
+  const facts = []
+  let refuse = false
+  const created = []
+  const rt = createLocalDshWorkerRuntime({
+    defaultCwd: '/tmp',
+    onFact: (fact) => facts.push(fact),
+    ctx: {
+      emit: () => {},
+      sessionController: {
+        create: async (req) => { created.push(req) },
+        rename: async () => {},
+        prompt: async () => { if (refuse) throw Object.assign(new Error('Select an available model'), { code: 'session/model-unavailable' }) },
+        cancel: async () => {},
+      },
+    },
+  })
+  const a = await rt.spawn({ prompt: 'Summarize the logs' })
+  const sid = created[0].sessionId
+  const error = { code: 'PI_AI_ERROR', message: 'llm-deepseek: no API key', status: 401 }
+  rt.onSessionEvent({ header: { id: sid } }, { type: 'turn/end', time: 1, data: { reason: { kind: 'error', error } } })
+  assert.equal(facts.length, 1)
+  assert.equal(facts[0].source, 'worker')
+  assert.equal(facts[0].workerId, a.worker_id)
+  assert.equal(facts[0].title, 'Summarize the logs')
+  assert.deepEqual(facts[0].reason, { kind: 'error', error }, 'DSH\u2019s reason passes through untouched')
+
+  refuse = true
+  await rt.spawn({ prompt: 'Another one' })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(facts.length, 2)
+  assert.equal(facts[1].error.code, 'session/model-unavailable', 'a refused Worker prompt is a fact too')
+
+  refuse = false
+  const c = await rt.spawn({ prompt: 'Third' })
+  await rt.stop({ id: c.worker_id })
+  rt.onSessionEvent({ header: { id: created[2].sessionId } }, { type: 'turn/end', data: { reason: { kind: 'aborted' } } })
+  assert.equal(facts.length, 2, 'a stop the user asked for is not reported back as a problem')
+})
+
 test('createLocalDshWorkerRuntime spawns in-process standard session, handles steer/cancel, and emits worker/completed', async () => {
   const { createLocalDshWorkerRuntime } = await import('whale-girl-bot/plugins/worker/local-runtime')
   const created = []

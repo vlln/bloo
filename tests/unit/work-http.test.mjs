@@ -366,6 +366,28 @@ test('handleWorkHttp /whale/model-auth syncs active HEAD session via onSelection
   assert.deepEqual(synced.at(-1), { provider: 'whale-custom', model: 'deepseek-chat' })
 })
 
+test('handleWorkHttp /whale/model-auth reports a failed credential read instead of calling it unset', async () => {
+  const modelAuth = {
+    credentials: {
+      describe: async (ref) => {
+        if (ref === 'WHALE_CUSTOM_API_KEY') throw new Error('keychain locked')
+        return { configured: false }
+      },
+    },
+    configEditor: { configuration: () => [] },
+  }
+  const res = await new Promise((resolve) => {
+    let status = 0
+    void handleWorkHttp({ method: 'GET', headers: {} }, {
+      writeHead(code) { status = code },
+      end(chunk) { resolve({ status, json: JSON.parse(String(chunk || '')) }) },
+    }, new URL('http://127.0.0.1/whale/model-auth'), { readBody: async () => ({}), modelAuth })
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.json.ready, false)
+  assert.deepEqual(res.json.errors, ['WHALE_CUSTOM_API_KEY: keychain locked'])
+})
+
 test('M2 /whale/workers lists active workers and /whale/workers/cancel stops a running worker', async () => {
   const workers = [
     {

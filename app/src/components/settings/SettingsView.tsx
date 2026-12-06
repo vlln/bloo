@@ -408,7 +408,9 @@ export function SettingsView({
                     subtitle={
                       modelAuth?.ready
                         ? `${modelAuth.account.status === 'credential-stored' ? t.deepseekAccount : t.apiKey} · ${modelAuth.selection.model}`
-                        : t.modelMissing
+                        : modelAuth?.errors?.length
+                          ? t.modelUnreadable(modelAuth.errors[0])
+                          : t.modelMissing
                     }
                     control={
                       <Button size="sm" variant={modelAuth?.ready ? 'secondary' : 'primary'} onClick={() => onOpenModelAuth?.()}>

@@ -1398,6 +1398,7 @@ test('turn facts from the host reach the main-window SSE as turn_fact, verbatim 
       for (let i; (i = buf.indexOf('\n\n')) >= 0;) {
         const block = buf.slice(0, i); buf = buf.slice(i + 2)
         if (/^event: turn_fact$/m.test(block)) seen.push(JSON.parse(/^data: (.*)$/m.exec(block)[1]))
+        if (/^event: turn_facts_reset$/m.test(block)) seen.push({ reset: true })
       }
     }
   })().catch(() => {})
@@ -1412,14 +1413,56 @@ test('turn facts from the host reach the main-window SSE as turn_fact, verbatim 
     await until(() => seen.length >= 2)
     assert.equal(seen[1].kind, 'rejected')
     assert.equal(seen[1].code, 'session/model-unavailable')
-    page = { seq: 1, facts: [{ seq: 1, source: 'turn', kind: 'completed', at: 'after-restart' }] }
-    await new Promise((r) => setTimeout(r, 200))
+    page = { seq: 1, facts: [{ seq: 1, source: 'turn', kind: 'started', at: 'after-restart' }] }
+    await until(() => seen.length >= 4)
+    assert.deepEqual(seen[2], { reset: true }, 'a restarted host (smaller seq) tells clients the sequence began again')
+    assert.equal(seen[3].kind, 'started', 'and the new host\u2019s facts are relayed from its beginning')
     page = { seq: 2, facts: [...page.facts, { seq: 2, source: 'turn', kind: 'max-tokens', at: 'later' }] }
-    await until(() => seen.length >= 3)
-    assert.equal(seen[2].kind, 'max-tokens', 'a restarted host (smaller seq) resets the cursor instead of going silent')
+    await until(() => seen.length >= 5)
+    assert.equal(seen[4].kind, 'max-tokens', 'instead of going silent')
   } finally {
     ac.abort(); await reading
     await srv.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('what she sends to another channel reports delivered/undelivered to the main window, keeping the adapter error', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-channel-facts-'))
+  const gw = createGateway({ workspace })
+  await gw.registerChannel(createWebClientAdapter())
+  let fail = true
+  await gw.registerChannel({
+    id: 'feishu', kind: 'im', capabilities: [],
+    async start() {}, async stop() {},
+    async deliver() {
+      if (fail) throw new Error('feishu: tenant token expired')
+      return { delivered: true }
+    },
+  })
+  const facts = []
+  const off = gw.subscribe?.((ev) => { if (ev.type === 'turn_fact') facts.push(ev.fact) })
+  try {
+    const first = await gw.sendToChannel({ channelId: 'feishu', text: '到家了吗' })
+    assert.equal(first.delivered, false)
+    assert.match(first.error, /tenant token expired/, 'she sees why, not just delivered:false')
+    assert.equal(facts.at(-1).source, 'channel')
+    assert.equal(facts.at(-1).kind, 'undelivered')
+    assert.equal(facts.at(-1).channel, 'feishu')
+    assert.match(facts.at(-1).message, /tenant token expired/)
+    fail = false
+    const second = await gw.sendToChannel({ channelId: 'feishu', text: '到家了吗' })
+    assert.equal(second.delivered, true)
+    assert.equal(facts.at(-1).kind, 'delivered', 'a later success settles the problem')
+    const missing = await gw.sendToChannel({ channelId: 'pet', text: '嗨' })
+    assert.equal(missing.delivered, false)
+    assert.equal(facts.at(-1).channel, 'pet')
+    assert.match(facts.at(-1).message, /not connected/)
+    const before = facts.length
+    await gw.publishOutbound({ text: '普通回复' })
+    assert.equal(facts.length, before, 'the conversation channel itself is not reported')
+  } finally {
+    off?.()
     await rm(workspace, { recursive: true, force: true })
   }
 })

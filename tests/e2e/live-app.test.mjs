@@ -4,14 +4,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 
 const REPO = resolve(new URL('../..', import.meta.url).pathname)
-const APP_BIN = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app/Contents/MacOS/whale-girl-client')
-const APP_TGZ = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app/Contents/Resources/plugins/whale-girl-bot.tgz')
+const BUILT_APP = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app')
+// The app under test is a copy outside the repository: launched from `target/`, Node would
+// resolve missing runtime packages from the repo's dev links and hide a broken bundle.
+// The copy lives under the tmp dir's real path: Tauri refuses to resolve its resource dir
+// for an executable reached through a symlink (macOS /var → /private/var).
+const OUTSIDE = mkdtempSync(join(realpathSync(tmpdir()), 'whale-e2e-app-'))
+const APP_COPY = join(OUTSIDE, 'Whale Girl.app')
+const APP_BIN = join(APP_COPY, 'Contents/MacOS/whale-girl-client')
+const APP_TGZ = join(APP_COPY, 'Contents/Resources/plugins/whale-girl-bot.tgz')
 // Short idle window so the heartbeat routine fires within the test (production default: 30 min).
 const E2E_ENV = { WHALE_HEARTBEAT_IDLE_MS: '15000' }
 
@@ -43,7 +50,10 @@ async function expect200(label, url, headers = {}) {
 }
 
 test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_head history, pure pet events, and zero host errors', async (t) => {
-  assert.ok(existsSync(APP_BIN), `Built app binary missing: ${APP_BIN}`)
+  assert.ok(existsSync(BUILT_APP), `Built app missing: ${BUILT_APP}`)
+  execFileSync('ditto', [BUILT_APP, APP_COPY])
+  t.after(() => rmSync(OUTSIDE, { recursive: true, force: true }))
+  assert.ok(!APP_BIN.startsWith(REPO), 'the app under test runs outside the repository')
 
   const root = mkdtempSync(join(tmpdir(), 'whale-e2e-live-'))
   const child = spawn(APP_BIN, [], {
@@ -308,7 +318,10 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   })().catch(() => {})
   await new Promise((r) => setTimeout(r, 1500))
   const mention = '看下 @[E2E 目标](whale://goal/g_e2e) 和 @[核心记忆](</tmp/with space/MEMORY.md>)'
-  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: mention })).status, 200)
+  const sent = await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: mention })
+  assert.equal(sent.status, 200)
+  const sentBody = await sent.json()
+  assert.ok(Number.isSafeInteger(sentBody.factSeq) && typeof sentBody.factEpoch === 'string', 'the accepted message carries the fact cursor it is pending on')
   let anchored = null
   for (let i = 0; i < 30 && !anchored; i += 1) {
     const h = await expect200('gw /gateway/history (mention)', `${gw.origin}/gateway/history`, gHeaders)
@@ -325,6 +338,9 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(failed, `the failed turn reaches the client stream as turn_fact (got ${JSON.stringify(streamedFacts)})`)
   assert.equal(failed.source, 'turn')
   assert.ok(failed.message && failed.message.length > 0, 'DSH\'s failure message is relayed verbatim')
+  assert.ok(failed.seq > sentBody.factSeq, 'the failure settles the pending message')
+  const started = streamedFacts.find((f) => f.kind === 'started' && f.sessionId === headNow && f.seq > sentBody.factSeq)
+  assert.ok(started && started.seq < failed.seq, 'the HEAD turn start is a fact too, before its end')
   // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.
   const headLog = join(root, 'dsh', 'sessions', `-${encodedWs}--`, headNow, 'session.v4.jsonl.zstd')
   const userEvents = execFileSync('zstd', ['-dcq', headLog]).toString('utf8').split('\n').filter(Boolean)

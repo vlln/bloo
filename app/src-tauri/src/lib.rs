@@ -518,6 +518,8 @@ fn set_stage(stage: &'static str) {
 }
 
 fn set_error(msg: &str) {
+    // The setup screen shows it; stderr keeps it for headless launches and tests.
+    eprintln!("[whale-girl] boot failed: {msg}");
     if let Ok(mut g) = BOOT_STATE.lock() {
         g.state = "error";
         g.error = Some(msg.to_string());
@@ -997,8 +999,18 @@ fn ensure_profile_bundle(profile_pkg: &Path) -> Result<(), String> {
 /// Install or upgrade the bundled plugin tarball into the isolated
 /// whale-day profile (created from the web template, not bare dsh-base).
 fn ensure_plugin(app: &tauri::AppHandle, root: &Path, dsh: &Path) -> Result<(), String> {
+    // No tarball and no installed profile means a host that cannot start: fail the boot
+    // visibly instead of spawning it. (Without a tarball an existing profile is reused.)
     let Some(tgz) = find_plugin_tgz(app) else {
-        return Ok(());
+        if dsh_home(root).join("profiles").join(PROFILE_NAME).join("package.json").is_file() {
+            return Ok(());
+        }
+        let looked = app
+            .path()
+            .resource_dir()
+            .map(|d| d.join("plugins").join("whale-girl-bot.tgz").display().to_string())
+            .unwrap_or_else(|e| format!("<no resource dir: {e}>"));
+        return Err(format!("bundled plugin missing: {looked}"));
     };
     let profile_dir = dsh_home(root).join("profiles").join(PROFILE_NAME);
     let profile_pkg = profile_dir.join("package.json");

@@ -280,6 +280,27 @@ export function createGateway(options = {}) {
     return changed ? { ...outbound, blocks: next } : outbound
   }
 
+  const publicChannelId = (id) => (id === 'web' ? 'desktop' : id === 'desktop:pet' ? 'pet' : id === 'im:feishu' ? 'feishu' : id)
+
+  /**
+   * Whether something she addressed to another channel (Feishu, the pet) reached it,
+   * relayed to the main window as a transient `turn_fact` with `source: 'channel'`. The
+   * conversation channel is not reported: it is the window reading this stream.
+   */
+  function reportChannelFact(channelId, delivered, message = '') {
+    const channel = publicChannelId(String(channelId || ''))
+    if (!channel || channel === 'desktop') return
+    emitEvent('turn_fact', {
+      fact: {
+        source: 'channel',
+        kind: delivered ? 'delivered' : 'undelivered',
+        channel,
+        ...(delivered ? {} : { message: String(message || '').slice(0, 1000) }),
+        at: new Date().toISOString(),
+      },
+    })
+  }
+
   async function deliverAndEmit(rawOutbound) {
     const result = await outbox.deliver(serveMediaBlocks(liftStickerMarkdown(rawOutbound)), channels)
     if (result?.delivered && typeof result.seq === 'number') {
@@ -288,6 +309,9 @@ export function createGateway(options = {}) {
         recordTimeline({ kind: 'outbound', ...record })
         emitEvent('outbound', { item: record })
       }
+    }
+    if (rawOutbound?.targetChannelId && !result?.deduplicated) {
+      reportChannelFact(rawOutbound.targetChannelId, Boolean(result?.delivered), result?.error || result?.reason)
     }
     return result
   }
@@ -343,21 +367,33 @@ export function createGateway(options = {}) {
   }
 
   /**
-   * Turn facts (how HEAD turns end, why a prompt was rejected) are DSH's own verdicts,
-   * relayed verbatim as SSE `turn_fact`. Transient by design: a Gateway that (re)starts
-   * begins at the host's current cursor and never replays old facts.
+   * Turn facts (HEAD turns starting and ending, Worker turns ending, prompts DSH refused)
+   * are DSH's own verdicts, relayed verbatim as SSE `turn_fact`. Transient by design: a
+   * Gateway that (re)starts begins at the host's current cursor and never replays old
+   * facts. When the host restarts (new `epoch`), clients get `turn_facts_reset` and the
+   * new host's facts are relayed from its beginning.
    */
   let turnFactCursor = null
+  let turnFactEpoch = null
   let turnFactSync = null
   function syncTurnFacts() {
     if (turnFactSync) return turnFactSync
     if (typeof workBridge?.turnFacts !== 'function') return Promise.resolve()
     turnFactSync = (async () => {
-      const page = await workBridge.turnFacts(turnFactCursor ?? 0)
+      let page = await workBridge.turnFacts(turnFactCursor ?? 0)
       const seq = Number(page?.seq) || 0
-      if (turnFactCursor === null || seq < turnFactCursor) {
+      const epoch = typeof page?.epoch === 'string' ? page.epoch : null
+      if (turnFactCursor === null) {
         turnFactCursor = seq
+        turnFactEpoch = epoch
         return
+      }
+      if (seq < turnFactCursor || (epoch && turnFactEpoch && epoch !== turnFactEpoch)) {
+        // The host's sequence began again: whatever a client was waiting on is gone.
+        turnFactCursor = 0
+        turnFactEpoch = epoch
+        emitEvent('turn_facts_reset', { epoch })
+        page = await workBridge.turnFacts(0)
       }
       for (const fact of Array.isArray(page?.facts) ? page.facts : []) {
         if (!(fact?.seq > turnFactCursor)) continue
@@ -516,7 +552,9 @@ export function createGateway(options = {}) {
       ].filter(Boolean)
       const resolvedId = candidates.find((id) => channels.has(id))
       if (!resolvedId) {
-        return { delivered: false, channel_id: normRequested, error: `Channel not connected: ${normRequested}` }
+        const error = `Channel not connected: ${normRequested}`
+        reportChannelFact(normRequested, false, error)
+        return { delivered: false, channel_id: normRequested, error }
       }
       let resolvedReplyTo = replyTo ? (typeof replyTo === 'string' ? { envelopeId: replyTo } : replyTo) : undefined
       if (typeof quote === 'string' && quote.trim()) {
@@ -570,6 +608,7 @@ export function createGateway(options = {}) {
         delivered: Boolean(res?.delivered),
         channel_id: normRequested,
         ...(res?.messageId ? { message_id: res.messageId } : {}),
+        ...(!res?.delivered && (res?.error || res?.reason) ? { error: res.error || res.reason } : {}),
       }
     },
 
@@ -671,7 +710,9 @@ export function createGateway(options = {}) {
       ].filter(Boolean)
       const resolvedId = candidates.find((id) => channels.has(id))
       if (!resolvedId) {
-        return { delivered: false, channel_id: normRequested, error: `Channel not connected: ${normRequested}` }
+        const error = `Channel not connected: ${normRequested}`
+        reportChannelFact(normRequested, false, error)
+        return { delivered: false, channel_id: normRequested, error }
       }
       let card
       try {
@@ -730,6 +771,7 @@ export function createGateway(options = {}) {
         delivered: Boolean(res?.delivered),
         channel_id: normRequested,
         ...(degraded ? { degraded: true } : {}),
+        ...(!res?.delivered && (res?.error || res?.reason) ? { error: res.error || res.reason } : {}),
       }
     },
 
@@ -898,6 +940,10 @@ export function createGateway(options = {}) {
         envelopeId: (reply && typeof reply === 'object' && typeof reply.messageId === 'string' && reply.messageId.trim())
           ? reply.messageId.trim()
           : envelope.id,
+        // The host's turn-fact cursor before this prompt: the client's message is pending
+        // until a newer HEAD turn fact arrives.
+        ...(Number.isSafeInteger(reply?.factSeq) ? { factSeq: reply.factSeq } : {}),
+        ...(typeof reply?.factEpoch === 'string' ? { factEpoch: reply.factEpoch } : {}),
         reply,
         delivery,
       }
@@ -1969,6 +2015,8 @@ export function createGateway(options = {}) {
                 writeEvent('approval_resolved', { id: ev.id, decision: ev.decision })
               } else if (ev.type === 'turn_fact') {
                 if (!isPetStream) writeEvent('turn_fact', ev.fact)
+              } else if (ev.type === 'turn_facts_reset') {
+                if (!isPetStream) writeEvent('turn_facts_reset', { epoch: ev.epoch })
               } else if (ev.type === 'reaction') {
                 // Without this branch the reaction died at the SSE egress: state was
                 // stored and the event emitted to subscribers, but never written to

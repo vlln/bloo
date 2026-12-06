@@ -143,7 +143,7 @@ export class GatewayOutbox {
       const adapter = resolveAdapter(envelope.targetChannelId || CONVERSATION_CHANNEL, channelsMap)
       if (adapter) {
         const degraded = degradeEnvelopeForChannel(envelope, adapter.capabilities)
-        const result = await adapter.deliver(degraded).catch(() => ({ delivered: false }))
+        const result = await adapter.deliver(degraded).catch((err) => ({ delivered: false, error: String(err?.message ?? err) }))
         if (result?.delivered) {
           this.deliveredIds.add(envelope.id)
           this.seq += 1
@@ -171,6 +171,13 @@ export class GatewayOutbox {
             seq: this.seq,
             envelope: degraded,
           }
+        }
+        return {
+          delivered: false,
+          reason: 'adapter-failed',
+          channelId: adapter.id,
+          ...(result?.error ? { error: String(result.error) } : {}),
+          id: envelope.id,
         }
       }
 

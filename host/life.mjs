@@ -307,23 +307,30 @@ export function startLife(ctx, config) {
   // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
   const dir = dataHome(c)
   const debugBus = createDebugEventBus({ maxEvents: 500 })
-  // How HEAD turns end and why a message could not get in, as DSH reports them: every
-  // HEAD `turn/end` (its `reason` verbatim, `completed` included so clients know when a
-  // problem is over) and every rejected prompt (DSH's error `code` and `message`). Kept
-  // in memory only — the session log is the record; clients show these as transient
-  // status. The Gateway pulls them by cursor and relays each as an SSE `turn_fact`.
+  // What DSH reports about turns, kept verbatim: every HEAD `turn/start` (`started`) and
+  // `turn/end` (its `reason`, `completed` included so clients know when a problem is
+  // over), every Worker `turn/end`, and every prompt DSH refused (`rejected`, with its
+  // error `code` and `message`). Kept in memory only — the session log is the record;
+  // clients show these as transient status. The Gateway pulls them by cursor and relays
+  // each as an SSE `turn_fact`; `epoch` changes when this process restarts, so a reader
+  // holding an older cursor knows the sequence began again.
   const turnFacts = []
   let turnFactSeq = 0
-  function recordTurnFact({ source, sessionId, at, reason, error }) {
-    const fact = { seq: (turnFactSeq += 1), source, at: new Date(Number(at) || Date.now()).toISOString() }
+  const turnFactEpoch = `${process.pid}-${Date.now().toString(36)}`
+  function recordTurnFact({ source, sessionId, at, kind, reason, error, workerId, title }) {
+    const fact = { seq: (turnFactSeq += 1), epoch: turnFactEpoch, source, at: new Date(Number(at) || Date.now()).toISOString() }
     if (sessionId) fact.sessionId = sessionId
-    if (source === 'turn') {
-      fact.kind = String(reason?.kind || 'completed')
-      if (reason?.error) Object.assign(fact, pickFailure(reason.error))
-      if (reason?.reason !== undefined) fact.cause = reason.reason
-    } else {
+    if (workerId) fact.workerId = workerId
+    if (title) fact.title = String(title).slice(0, 120)
+    if (reason) {
+      fact.kind = String(reason.kind || 'completed')
+      if (reason.error) Object.assign(fact, pickFailure(reason.error))
+      if (reason.reason !== undefined) fact.cause = reason.reason
+    } else if (error) {
       fact.kind = 'rejected'
       Object.assign(fact, pickFailure(error))
+    } else {
+      fact.kind = String(kind || 'completed')
     }
     turnFacts.push(fact)
     if (turnFacts.length > 100) turnFacts.splice(0, turnFacts.length - 100)
@@ -559,26 +566,34 @@ export function startLife(ctx, config) {
 
   /** Pin & tag the current HEAD session in DSH workspace; unpin & untag the rotated previous session. */
   async function markHeadSession(nextSessionId, prevSessionId = null) {
+    // Cosmetic bookkeeping in DSH's session list: a failure never blocks HEAD, but is logged.
+    const cosmetic = (what) => (err) => (ctx.logger?.warn ?? console.warn).call(ctx.logger ?? console, `[whale-girl] ${what} failed: ${err?.message ?? err}`)
     if (prevSessionId && prevSessionId !== nextSessionId) {
-      try { await ctx.workspaceRegistry?.unpinSession?.(prevSessionId) } catch {}
+      try { await ctx.workspaceRegistry?.unpinSession?.(prevSessionId) } catch (err) { cosmetic('unpin previous HEAD session')(err) }
       try {
         const d = new Date()
         const tag = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
         await ctx.sessionController?.rename?.({ sessionId: prevSessionId, title: `${HER_NAME} · ${tag}` })
-      } catch {}
+      } catch (err) {
+        cosmetic('rename previous HEAD session')(err)
+      }
     }
     if (!nextSessionId) return
     try {
       const workspaceId = c.roomWorkspaceId || (await ownWorkspaceId(ctx, workspace)) || (await defaultWorkspaceId())
       const ws = workspaceId ? ctx.workspaceRegistry?.get?.(workspaceId) : null
       if (ws && Array.isArray(ws.sessionIds) && !ws.sessionIds.includes(nextSessionId) && typeof ws.attachSession === 'function') {
-        await ws.attachSession(nextSessionId).catch(() => {})
+        await ws.attachSession(nextSessionId).catch(cosmetic('attach HEAD session'))
       }
       await ctx.workspaceRegistry?.pinSession?.(nextSessionId)
-    } catch {}
+    } catch (err) {
+      cosmetic('pin HEAD session')(err)
+    }
     try {
       await ctx.sessionController?.rename?.({ sessionId: nextSessionId, title: `🐳 ${HER_NAME}` })
-    } catch {}
+    } catch (err) {
+      cosmetic('rename HEAD session')(err)
+    }
   }
 
   async function ensureHeadSession() {
@@ -619,6 +634,7 @@ export function startLife(ctx, config) {
     ctx,
     defaultCwd: workersRoot,
     getWorkspaceId: () => workerWorkspaceId(ctx, workersRoot),
+    onFact: recordTurnFact,
   })
   life.localWorkers = localWorkers
   if (typeof ctx.provide === 'function') ctx.provide('localWorkers', localWorkers)
@@ -638,7 +654,8 @@ export function startLife(ctx, config) {
     if (sid && typeof event?.type === 'string') {
       const t = event.type
       const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
-      if (t === 'turn/end' && isHead) recordTurnFact({ source: 'turn', sessionId: sid, at: event?.time, reason: event?.data?.reason })
+      if (isHead && t === 'turn/start') recordTurnFact({ source: 'turn', sessionId: sid, at: event?.time, kind: 'started' })
+      if (isHead && t === 'turn/end') recordTurnFact({ source: 'turn', sessionId: sid, at: event?.time, reason: event?.data?.reason ?? {} })
       if (t === 'turn/start' || t === 'turn/end') {
         debugBus.push({
           source: 'host',
@@ -1713,7 +1730,7 @@ export function startLife(ctx, config) {
               const ui = JSON.parse(readFileSync(join(dir, 'ui.json'), 'utf8'))
               if (ui?.url) return new URL(ui.url).origin
             } catch {}
-            return `http://127.0.0.1:${process.env.WHALE_HOST_PORT || 54380}`
+            return `http://127.0.0.1:${process.env.WHALE_HOST_PORT || 54379}`
           },
         },
       })) return
@@ -1778,7 +1795,7 @@ export function startLife(ctx, config) {
       if (req.method === 'GET' && url.pathname === '/whale/turn-facts') {
         const after = Number(url.searchParams.get('after') ?? '0')
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ seq: turnFactSeq, facts: turnFacts.filter((f) => f.seq > (Number.isFinite(after) ? after : 0)) }))
+        res.end(JSON.stringify({ seq: turnFactSeq, epoch: turnFactEpoch, facts: turnFacts.filter((f) => f.seq > (Number.isFinite(after) ? after : 0)) }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
@@ -2540,6 +2557,9 @@ export function startLife(ctx, config) {
         const promptText = body?.replyTo?.excerpt
           ? formatMarkdownQuote(body.replyTo.excerpt, text)
           : text
+        // The fact cursor before this prompt: the client treats its message as pending
+        // until a HEAD turn fact newer than this arrives (or the epoch changes).
+        const factSeq = turnFactSeq
         try {
           const activeSessionId = await ensureHeadSession()
           const requestId = body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`
@@ -2590,7 +2610,7 @@ export function startLife(ctx, config) {
           // unconfirmed: client keeps the echo in its transient state
         }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, accepted: true, steered: steering, ...(confirmedId ? { messageId: confirmedId } : {}) }))
+        res.end(JSON.stringify({ ok: true, accepted: true, steered: steering, factSeq, factEpoch: turnFactEpoch, ...(confirmedId ? { messageId: confirmedId } : {}) }))
         return
       }
       const workerMatch = /^\/whale\/workers\/([^/]+)\/(send|read)$/.exec(url.pathname)

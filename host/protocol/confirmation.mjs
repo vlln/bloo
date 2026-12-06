@@ -125,7 +125,9 @@ class ConfirmationHistory {
       mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 })
       appendFileSync(this.path, `${JSON.stringify(record)}\n`, { mode: 0o600 })
       this.lines += 1
-    } catch {}
+    } catch (err) {
+      console.warn(`[whale-girl] confirmation journal append failed: ${err?.message ?? err}`)
+    }
   }
 
   #compact() {
@@ -136,7 +138,9 @@ class ConfirmationHistory {
       chmodSync(next, 0o600)
       renameSync(next, this.path)
       this.lines = records.length
-    } catch {}
+    } catch (err) {
+      console.warn(`[whale-girl] confirmation journal compact failed: ${err?.message ?? err}`)
+    }
   }
 }
 

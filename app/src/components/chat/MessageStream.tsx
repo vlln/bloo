@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
-import { chatLocale, chatMessages } from '@/components/chat/chat-text'
+import { chatLocale, chatMessages, type ChatLocale } from '@/components/chat/chat-text'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
 import { MentionText } from '@/components/chat/MentionText'
 import type { LocalPanel } from '@/components/chat/slash-commands'
@@ -201,11 +201,10 @@ interface MessageStreamProps {
   messages: ChatMessage[]
   connected: boolean
   busy?: boolean
-  /** Transient turn failure (2026-12-05 owner ruling): a status, not a transcript
-      line — shown while it is the freshest fact, retired by fresh activity. */
-  /** DSH's verdict on the latest HEAD turn (or a refused message); shown until cleared. */
-  turnProblem?: TurnFact | null
-  onDismissTurnProblem?: () => void
+  /** Transient problems keyed by subject (HEAD, a Worker, a channel): DSH's verdicts and
+      delivery facts verbatim, a status rather than a transcript line; shown until cleared. */
+  turnProblems?: Record<string, TurnFact>
+  onDismissTurnProblem?: (key: string) => void
   /** The "doing" line under her name; shown inside the busy skeleton when she works. */
   doingText?: string
   personaName?: string
@@ -242,12 +241,21 @@ interface MessageStreamProps {
   hasOlder?: boolean
 }
 
+function problemTitle(problem: TurnFact, words: (typeof chatMessages)[ChatLocale]): string {
+  if (problem.source === 'channel') {
+    const channel = problem.channel || ''
+    return words.channelUndelivered(words.channelNames[channel] || channel)
+  }
+  if (problem.source === 'worker') return words.workerUnfinished
+  return problem.kind === 'error' || problem.kind === 'rejected' ? words.replyFailed : words.turnEndedEarly
+}
+
 export function MessageStream({
   reactions,
   messages,
   connected,
   busy,
-  turnProblem,
+  turnProblems = {},
   onDismissTurnProblem,
   doingText,
   personaName,
@@ -1229,24 +1237,27 @@ export function MessageStream({
             })
           )}
 
-          {turnProblem && (
-            <div role="alert" className="mt-4 mx-auto w-fit max-w-[85%] animate-fade-up">
+          {Object.entries(turnProblems).map(([key, problem]) => (
+            <div key={key} role="alert" className="mt-4 mx-auto w-fit max-w-[85%] animate-fade-up">
               <div className="flex items-start gap-2 rounded-[12px] border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2">
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" />
                 <div className="min-w-0 flex-1">
                   <span className="block text-[11.5px] font-medium text-[var(--status-danger)]">
-                    {turnProblem.kind === 'error' || turnProblem.kind === 'rejected' ? words.replyFailed : words.turnEndedEarly}
+                    {problemTitle(problem, words)}
                   </span>
+                  {problem.source === 'worker' && problem.title && (
+                    <span className="block text-[11px] leading-snug text-[var(--text-muted)] break-words">{problem.title}</span>
+                  )}
                   <span className="block text-[11px] leading-snug text-[var(--text-secondary)] break-words">
-                    {turnProblem.message || turnProblem.code || turnProblem.kind}
+                    {problem.message || problem.code || problem.kind}
                   </span>
                 </div>
                 {onDismissTurnProblem && (
-                  <Button size="sm" variant="ghost" onClick={onDismissTurnProblem}>{words.dismissProblem}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => onDismissTurnProblem(key)}>{words.dismissProblem}</Button>
                 )}
               </div>
             </div>
-          )}
+          ))}
           {busy && (
             <div
               role="status"

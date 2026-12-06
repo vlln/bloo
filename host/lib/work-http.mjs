@@ -253,7 +253,11 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         }
         return { ok: false, error: lastErr, models: [] }
       }
+      // A read that fails is reported in `errors`, verbatim — never shown as "not
+      // configured", which would send the owner off to re-enter a key that is fine.
       const readModelAuthSnapshot = async () => {
+        const errors = []
+        const failed = (what) => (err) => errors.push(`${what}: ${err instanceof Error ? err.message : String(err)}`)
         let account = { available: Boolean(dsAccount), status: 'signed-out', attempt: null }
         if (dsAccount?.getState) {
           try {
@@ -268,8 +272,8 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                 errorCode: st.attempt.errorCode,
               } : null,
             }
-          } catch {
-            // Keep default signed-out state if query fails.
+          } catch (err) {
+            failed('DeepSeek account')(err)
           }
         }
         const piAiEntry = findPiAiEntry()
@@ -280,11 +284,15 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
           try {
             const info = await creds.describe('DEEPSEEK_API_KEY')
             officialKey = { configured: Boolean(info?.configured), preview: info?.masked || info?.preview || '', source: info?.source || '' }
-          } catch {}
+          } catch (err) {
+            failed('DEEPSEEK_API_KEY')(err)
+          }
           try {
             const info = await creds.describe('WHALE_CUSTOM_API_KEY')
             customKey = { configured: Boolean(info?.configured), preview: info?.masked || info?.preview || '', source: info?.source || '' }
-          } catch {}
+          } catch (err) {
+            failed('WHALE_CUSTOM_API_KEY')(err)
+          }
         }
         let selection = { provider: account.status === 'credential-stored' ? 'deepseek-account' : 'deepseek-official', model: '' }
         if (defaultModel?.currentSelection) {
@@ -293,7 +301,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             if (cur?.provider || cur?.model) {
               selection = { provider: cur.provider || selection.provider, model: cur.model || '' }
             }
-          } catch {}
+          } catch (err) {
+            failed('model selection')(err)
+          }
         }
         // The api-key tab is whale-custom, unconditionally (owner ruling 2026-12-05):
         // deepseek-official serves the account OAuth path alone. A legacy selection
@@ -321,12 +331,13 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
             if (Array.isArray(listed) && listed.length > 0) {
               models = listed.map((m) => ({ id: m.id, label: m.name || m.id, provider: activeProvider }))
             }
-          } catch {
-            // Remote listing unavailable right now; keep empty instead of inventing fake models.
+          } catch (err) {
+            // Keep the list empty instead of inventing models, and say why.
+            failed('model list')(err)
           }
         }
         const ready = account.status === 'credential-stored' || officialKey.configured || customKey.configured
-        return { ok: true, ready, account, apiKey, selection, models }
+        return { ok: true, ready, account, apiKey, selection, models, ...(errors.length ? { errors } : {}) }
       }
       if (req.method === 'GET') {
         return reply(200, await readModelAuthSnapshot())
@@ -335,7 +346,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       const action = String(input?.action || '').trim()
       if (action === 'sign_in') {
         if (!dsAccount?.startSignIn) return reply(503, { ok: false, error: '当前环境未启用 DeepSeek 账号登录' })
-        const origin = typeof modelAuth?.callbackOrigin === 'function' ? modelAuth.callbackOrigin() : 'http://127.0.0.1:54380'
+        const origin = typeof modelAuth?.callbackOrigin === 'function' ? modelAuth.callbackOrigin() : 'http://127.0.0.1:54379'
         await dsAccount.startSignIn(clientMeta, origin, 'desktop')
         let snap = await readModelAuthSnapshot()
         for (let i = 0; i < 20 && snap.account.attempt?.phase === 'initializing' && !snap.account.attempt?.authorizeUrl; i += 1) {

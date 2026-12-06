@@ -86,7 +86,14 @@ interface ChannelAdapter {
 ### 本地 HTTP / SSE 协议（面向 `desktop` 与 `pet`）
 
 - `GET /gateway/stream?channel=desktop|pet`：SSE 实时流。`pet` 只接收点名发给桌宠的出站气泡与 `body_cue`；`desktop` 接收全部对话记录，保持时间线完整。
-- **`turn_fact` 事件（异常与回合结束的唯一出口）**：宿主把 DSH 自己给出的结论原样转出，不做分类或改写——每个 HEAD `turn/end` 的 `reason.kind`（`completed`、`error`、`max-tokens`、`aborted`、`blocked`、`interrupted`；`error` 附 DSH `LlmFailure` 的 `code`/`message`/`status`），以及被 DSH 拒绝入队的消息（`kind: 'rejected'`，附 DSH 错误的 `code`/`message`）。宿主只在内存里按序号保留最近若干条（`GET /whale/turn-facts?after=`），`Gateway` 按游标拉取并以 SSE `turn_fact` 推给主窗口，(重)启动时从当前游标开始、不回放旧事实。客户端把非 `completed` 的最新一条作为临时状态显示，下一条 `completed` 或用户点「知道了」即清除，刷新即忘；会话日志才是记录。presence 与历史接口不再携带错误。
+- **`turn_fact` 事件（回合状态与异常的唯一出口）**：宿主把 DSH 自己给出的结论原样转出，不做分类或改写：
+  - HEAD 的每个 `turn/start`（`kind: 'started'`）和 `turn/end`（`reason.kind`：`completed`、`error`、`max-tokens`、`aborted`、`blocked`、`interrupted`；`error` 附 DSH `LlmFailure` 的 `code`/`message`/`status`）；
+  - 执行器的每个 `turn/end`（`source: 'worker'`，附 `workerId` 与任务摘要 `title`；用户主动停止的不报）；
+  - 被 DSH 拒绝入队的消息（`kind: 'rejected'`，HEAD 为 `source: 'admission'`，执行器为 `source: 'worker'`）。
+  宿主只在内存里按序号保留最近若干条（`GET /whale/turn-facts?after=`，带进程级 `epoch`），`Gateway` 按游标拉取并以 SSE `turn_fact` 推给主窗口；(重)启动时从当前游标开始、不回放旧事实；宿主重启（`epoch` 变化或序号变小）时先推 `turn_facts_reset`，再从新宿主的第一条开始转发。
+  - **通道投递**：她点名发往其他通道（飞书、桌宠）的内容，在 `Gateway` 唯一的投递点报 `source: 'channel'` 的 `delivered` / `undelivered`（附适配器原始报错）；会话通道本身不报。`channel_send` / `card_send` 的返回值同样带上 `error`。
+  - **“回复中”不靠猜**：`/gateway/inbound` 接受消息时返回入队前的 `factSeq`/`factEpoch`；客户端把该消息视为待处理，直到收到序号更新的 HEAD 事实（或 `epoch` 变化、流重连）；`started` 到 `turn/end` 之间视为回合进行中。没有超时兜底。
+  - **客户端呈现**：按主体（HEAD、单个执行器、单个通道）各保留最新一条异常作为临时状态，同主体后来的 `completed` / `delivered` 或用户点「知道了」即清除，刷新即忘；会话日志才是记录。presence 与历史接口不携带错误。
 - `POST /gateway/inbound`：提交用户消息（含可选引用/附件）或 `channel_event`。失败时响应带上宿主给出的 DSH `code` 与 `message`。
 - `GET /gateway/history?limit=50&before=<id>`：经 `AgentBridge` 沿 `HEAD` 链从 `dsh` session 投影连续聊天历史。
 - `POST /gateway/presence`：上报 `desktop` / `pet` 在线态。

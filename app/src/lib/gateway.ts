@@ -15,17 +15,24 @@ export interface WorkerRunItem {
 }
 
 /**
- * How a HEAD turn ended, or why a message could not get in, exactly as DSH reports it.
- * `kind` is DSH's turn-end reason (`completed`, `error`, `max-tokens`, `aborted`,
- * `blocked`, `interrupted`) or `rejected` for a prompt DSH refused; `code`/`message`/
- * `status` are DSH's failure fields verbatim. Transient: never persisted client-side.
+ * A transient fact about turns and deliveries, exactly as the host reports it. For
+ * `source` `turn` (HEAD), `admission` and `worker`, `kind` is DSH's own verdict — a
+ * turn-end reason (`completed`, `error`, `max-tokens`, `aborted`, `blocked`,
+ * `interrupted`), `started` for a HEAD turn beginning, or `rejected` for a prompt DSH
+ * refused — with DSH's `code`/`message`/`status` verbatim. For `source: 'channel'`,
+ * `kind` is `delivered` or `undelivered` for something she addressed to `channel`.
+ * Never persisted client-side.
  */
 export interface TurnFact {
-  seq: number
-  source: 'turn' | 'admission'
+  seq?: number
+  epoch?: string
+  source: 'turn' | 'admission' | 'worker' | 'channel'
   kind: string
   at: string
   sessionId?: string
+  workerId?: string
+  title?: string
+  channel?: string
   code?: string
   message?: string
   status?: number
@@ -738,7 +745,7 @@ export async function sendInboundMessage(payload: {
   files?: Array<{ name: string; pathOrUrl: string }>
   images?: Array<{ name?: string; mediaType?: string; urlOrBase64: string }>
   replyTo?: ReplyRef
-}): Promise<{ ok: boolean; envelopeId?: string; reply?: unknown }> {
+}): Promise<{ ok: boolean; envelopeId?: string; factSeq?: number; factEpoch?: string; reply?: unknown }> {
   const res = await fetch(apiUrl('/gateway/inbound'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -840,6 +847,7 @@ export function connectGatewayStream(handlers: {
   onApprovalResolved?: (res: { id: string; decision?: string }) => void
   onReaction?: (reaction: { target: string; emoji: string; action: string; actor?: string }) => void
   onTurnFact?: (fact: TurnFact) => void
+  onTurnFactsReset?: () => void
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0
@@ -927,6 +935,10 @@ export function connectGatewayStream(handlers: {
     } catch {
       // Ignore malformed turn_fact frame.
     }
+  })
+
+  es.addEventListener('turn_facts_reset', () => {
+    handlers.onTurnFactsReset?.()
   })
 
   es.addEventListener('reaction', (ev) => {
@@ -1272,6 +1284,8 @@ export interface ModelAuthSnapshot {
     model: string
   }
   models: Array<{ id: string; label?: string; provider: string }>
+  /** Reads the host could not complete, verbatim; their fields above are unknown, not "unset". */
+  errors?: string[]
 }
 
 export async function fetchModelAuth(signal?: AbortSignal): Promise<ModelAuthSnapshot> {

@@ -35,7 +35,7 @@ export const settingsMessages = {
     skills: '技能库', skillsTitle: (n: number) => `已装配 ${n} 项技能`, skillsSubtitle: '跨助手可复用的标准办事流程',
     viewSkill: (name: string) => `查看技能 ${name}`, view: '查看',
     modelAccess: '模型接入', deepseekModel: '模型', deepseekAccount: 'DeepSeek 账号', apiKey: 'API Key',
-    modelMissing: '尚未登录或配置 API Key', signIn: '登录 / 配置',
+    modelMissing: '尚未登录或配置 API Key', modelUnreadable: (why: string) => `读不到模型配置：${why}`, signIn: '登录 / 配置',
     dshConsole: 'DSH 后台控制台', dshConsoleSubtitle: '高级排障与更多底层配置', open: '打开',
   },
   en: {
@@ -70,7 +70,7 @@ export const settingsMessages = {
     skills: 'Skills', skillsTitle: (n: number) => `${n} skills installed`, skillsSubtitle: 'Reusable procedures she follows',
     viewSkill: (name: string) => `View skill ${name}`, view: 'View',
     modelAccess: 'Model', deepseekModel: 'Model', deepseekAccount: 'DeepSeek account', apiKey: 'API Key',
-    modelMissing: 'Not signed in and no API Key set', signIn: 'Sign in / set up',
+    modelMissing: 'Not signed in and no API Key set', modelUnreadable: (why: string) => `Could not read model setup: ${why}`, signIn: 'Sign in / set up',
     dshConsole: 'DSH console', dshConsoleSubtitle: 'Advanced troubleshooting and low-level settings', open: 'Open',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

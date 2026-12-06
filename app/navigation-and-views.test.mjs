@@ -418,16 +418,47 @@ test('RichCard mode=html renders strict sandbox iframe without allow-same-origin
   assert.equal(clampWidgetHeight(900), 560)
 })
 
-test('a DSH turn problem shows even while the reply spinner is up, with its message verbatim and a dismiss', () => {
+test('transient problems show even while the reply spinner is up, one per subject, with messages verbatim and a dismiss', async () => {
   const base = { messages: [{ id: 'u1', role: 'user', text: '你好', at: '2026-12-05T00:00:00Z' }], connected: true, busy: true, personaName: '鲸鱼娘' }
   const fact = { seq: 3, source: 'turn', kind: 'error', at: '2026-12-05T00:00:01Z', code: 'PI_AI_ERROR', message: 'llm-deepseek: no API key for provider route' }
-  const html = renderToStaticMarkup(React.createElement(MessageStream, { ...base, turnProblem: fact, onDismissTurnProblem: () => {} }))
-  assert.match(html, /role="alert"/)
+  const worker = { seq: 4, source: 'worker', kind: 'error', at: '2026-12-05T00:00:02Z', workerId: 'wrk_1', title: '整理日志', message: 'worker boom' }
+  const channel = { source: 'channel', kind: 'undelivered', channel: 'feishu', at: '2026-12-05T00:00:03Z', message: 'tenant token expired' }
+  const dismissed = []
+  const html = renderToStaticMarkup(React.createElement(MessageStream, {
+    ...base,
+    turnProblems: { head: fact, 'worker:wrk_1': worker, 'channel:feishu': channel },
+    onDismissTurnProblem: (key) => dismissed.push(key),
+  }))
+  assert.equal((html.match(/role="alert"/g) || []).length, 3)
   assert.match(html, esc(cw.replyFailed))
   assert.match(html, /llm-deepseek: no API key for provider route/)
+  assert.match(html, esc(cw.workerUnfinished))
+  assert.match(html, /整理日志/)
+  assert.match(html, esc(cw.channelUndelivered(cw.channelNames.feishu)))
+  assert.match(html, /tenant token expired/)
   assert.match(html, esc(cw.dismissProblem))
-  const early = renderToStaticMarkup(React.createElement(MessageStream, { ...base, busy: false, turnProblem: { ...fact, kind: 'max-tokens', message: undefined, code: undefined } }))
+  const early = renderToStaticMarkup(React.createElement(MessageStream, { ...base, busy: false, turnProblems: { head: { ...fact, kind: 'max-tokens', message: undefined, code: undefined } } }))
   assert.match(early, esc(cw.turnEndedEarly))
   assert.match(early, /max-tokens/, 'a reason without a message shows DSH\u2019s kind as-is')
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(MessageStream, base)), /role="alert"/)
+})
+
+test('turn facts settle problems per subject and settle a pending reply only with a newer HEAD fact', async () => {
+  const { applyTurnFact, settlesPending } = await vite.ssrLoadModule('/src/lib/turn-facts.ts')
+  let p = {}
+  p = applyTurnFact(p, { seq: 1, source: 'turn', kind: 'error', at: 'a', message: 'x' })
+  p = applyTurnFact(p, { seq: 2, source: 'worker', kind: 'error', at: 'b', workerId: 'w1' })
+  p = applyTurnFact(p, { source: 'channel', kind: 'undelivered', channel: 'feishu', at: 'c' })
+  assert.deepEqual(Object.keys(p).sort(), ['channel:feishu', 'head', 'worker:w1'])
+  assert.equal(applyTurnFact(p, { seq: 3, source: 'turn', kind: 'started', at: 'd' }), p, 'a turn starting settles nothing')
+  p = applyTurnFact(p, { seq: 4, source: 'turn', kind: 'completed', at: 'e' })
+  assert.deepEqual(Object.keys(p).sort(), ['channel:feishu', 'worker:w1'], 'a HEAD success clears only the HEAD problem')
+  p = applyTurnFact(p, { source: 'channel', kind: 'delivered', channel: 'feishu', at: 'f' })
+  p = applyTurnFact(p, { seq: 5, source: 'worker', kind: 'completed', at: 'g', workerId: 'w1' })
+  assert.deepEqual(p, {})
+  const mark = { seq: 7, epoch: 'e1' }
+  assert.equal(settlesPending({ seq: 7, epoch: 'e1', source: 'turn', kind: 'started', at: '' }, mark), false)
+  assert.equal(settlesPending({ seq: 8, epoch: 'e1', source: 'turn', kind: 'started', at: '' }, mark), true)
+  assert.equal(settlesPending({ seq: 9, epoch: 'e1', source: 'worker', kind: 'error', at: '' }, mark), false, 'a Worker fact says nothing about her reply')
+  assert.equal(settlesPending({ seq: 1, epoch: 'e2', source: 'turn', kind: 'started', at: '' }, mark), true, 'a restarted host settles the old mark')
 })

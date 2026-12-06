@@ -43,10 +43,10 @@ import {
   type ModelAuthSnapshot,
   type OutboundRecord,
   type PresenceState,
-  type TurnFact,
   type ReplyRef,
   type RichCardRecord,
 } from '@/lib/gateway'
+import { applyTurnFact, dismissTurnProblem, isHeadFact, settlesPending, type PendingMark, type TurnProblems } from '@/lib/turn-facts'
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
@@ -149,11 +149,15 @@ export function App() {
   const historyCursorRef = React.useRef<string | null>(null)
   const [historyHasMore, setHistoryHasMore] = React.useState(false)
   const [sending, setSending] = React.useState(false)
-  const [awaitingReply, setAwaitingReply] = React.useState(false)
-  // The latest way a HEAD turn ended abnormally (or a message was refused), as DSH
-  // reported it over SSE `turn_fact`. Transient presentation state only: the session log
-  // is the record. A later `completed` turn, or dismissing it, clears it; a reload forgets it.
-  const [turnProblem, setTurnProblem] = React.useState<TurnFact | null>(null)
+  // Whether she is replying comes from DSH's turn facts, not from guessing: a message the
+  // host accepted is pending until a newer HEAD turn fact arrives; `started` marks the
+  // HEAD turn active until its `turn/end`. Problems (HEAD, Worker, channel) are the latest
+  // abnormal fact per subject, cleared by a later settling fact or by dismissing it.
+  // Transient presentation state only: the session log is the record; a reload forgets it.
+  const [pendingReply, setPendingReply] = React.useState<PendingMark | null>(null)
+  const [headTurnActive, setHeadTurnActive] = React.useState(false)
+  const lastHeadFactRef = React.useRef<PendingMark | null>(null)
+  const [turnProblems, setTurnProblems] = React.useState<TurnProblems>({})
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
@@ -332,6 +336,9 @@ export function App() {
           afterSeq: lastSeqRef.current,
           onReady: (data) => {
             setConnected(true)
+            // A (re)connected stream may have missed facts: trust presence until new ones arrive.
+            setPendingReply(null)
+            setHeadTurnActive(false)
             if (data.presence) {
               setPresence(data.presence)
               if (typeof data.presence.dnd === 'boolean') setDnd(data.presence.dnd)
@@ -348,18 +355,23 @@ export function App() {
           },
           onPresence: (next) => {
             setPresence((prev) => {
-              if ((prev.busy || prev.running) && !next.busy && !next.running) {
-                setAwaitingReply(false)
-                bumpDataSync()
-              }
+              if ((prev.busy || prev.running) && !next.busy && !next.running) bumpDataSync()
               return next
             })
             if (typeof next.dnd === 'boolean') setDnd(next.dnd)
           },
           onTurnFact: (fact) => {
-            // A turn is over either way, so stop waiting for a reply that is not coming.
-            if (fact.source === 'turn') setAwaitingReply(false)
-            setTurnProblem(fact.kind === 'completed' ? null : fact)
+            if (isHeadFact(fact) && typeof fact.seq === 'number') {
+              lastHeadFactRef.current = { seq: fact.seq, epoch: fact.epoch }
+              setPendingReply((mark) => (mark && settlesPending(fact, mark) ? null : mark))
+            }
+            if (fact.source === 'turn') setHeadTurnActive(fact.kind === 'started')
+            setTurnProblems((prev) => applyTurnFact(prev, fact))
+          },
+          onTurnFactsReset: () => {
+            lastHeadFactRef.current = null
+            setPendingReply(null)
+            setHeadTurnActive(false)
           },
           onReaction: (reaction) => {
             setReactions((prev) => {
@@ -375,7 +387,6 @@ export function App() {
             seenIdsRef.current.add(record.id)
             if ((record as { kind?: string }).kind === 'system') {
               setMessages((prev) => [...prev, { id: record.id, role: 'system', text: record.text, at: record.at }])
-              setAwaitingReply(true)
               return
             }
             setMessages((prev) => {
@@ -403,7 +414,6 @@ export function App() {
             const msgId = record.id || `out-${record.seq}`
             if (seenIdsRef.current.has(msgId)) return
             seenIdsRef.current.add(msgId)
-            setAwaitingReply(false)
             const msg = outboundToChatMessage(record)
             setMessages((prev) => {
               const cardId = msg.card?.card_id
@@ -710,7 +720,7 @@ export function App() {
     setSentTick((tick) => tick + 1)
     clearUnread()
     try {
-      const { envelopeId } = await sendInboundMessage({
+      const { envelopeId, factSeq, factEpoch } = await sendInboundMessage({
         text: text.trim(),
         ...(files.length > 0 ? { files } : {}),
         ...(replyTo ? { replyTo } : {}),
@@ -722,9 +732,13 @@ export function App() {
       } else {
         setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, sendState: undefined } : msg)))
       }
-      setAwaitingReply(true)
+      if (typeof factSeq === 'number') {
+        const mark = { seq: factSeq, epoch: factEpoch }
+        const last = lastHeadFactRef.current
+        // The turn may already have started (or ended) before this response arrived.
+        if (!(last && last.epoch === mark.epoch && last.seq > mark.seq)) setPendingReply(mark)
+      }
     } catch {
-      setAwaitingReply(false)
       setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, sendState: 'failed' } : msg)))
       pushToast(chatMessages[chatLocale()].sendFailed)
     } finally {
@@ -986,7 +1000,6 @@ export function App() {
       )
     }
     if (res.ok) {
-      setAwaitingReply(true)
       bumpDataSync()
       return { ok: true }
     }
@@ -1018,12 +1031,6 @@ export function App() {
     window.addEventListener('pointerup', onUp)
   }
 
-  React.useEffect(() => {
-    if (!awaitingReply) return
-    const timer = window.setTimeout(() => setAwaitingReply(false), 30_000)
-    return () => window.clearTimeout(timer)
-  }, [awaitingReply])
-
   const handleCancelWorker = React.useCallback(async (workerId: string) => {
     setPresence((prev) => ({
       ...prev,
@@ -1043,7 +1050,7 @@ export function App() {
   }
 
   const hasRunningWorker = Boolean(presence.workers?.some((w) => w.running || w.status === 'running'))
-  const effectiveBusy = Boolean(presence.running || awaitingReply || (presence.busy && !hasRunningWorker))
+  const effectiveBusy = Boolean(presence.running || headTurnActive || pendingReply || (presence.busy && !hasRunningWorker))
 
   const coreState: CoreAgentState = dnd
     ? 'dnd'
@@ -1090,8 +1097,8 @@ export function App() {
               messages={messages}
               connected={connected}
               busy={effectiveBusy}
-              turnProblem={turnProblem}
-              onDismissTurnProblem={() => setTurnProblem(null)}
+              turnProblems={turnProblems}
+              onDismissTurnProblem={(key) => setTurnProblems((prev) => dismissTurnProblem(prev, key))}
               personaName={personaName}
               highlightedCardId={highlightedCardId}
               surfaceVisible={primaryView === 'chat'}

@@ -367,9 +367,9 @@ export function DeepSeekAuthModal({
             }}
           />
 
-          {error && (
-            <div role="alert" className="px-3 py-2 rounded-[8px] bg-[var(--status-danger-soft)] text-[12px] text-[var(--status-danger)]">
-              {error}
+          {(error || snapshot?.errors?.length) && (
+            <div role="alert" className="px-3 py-2 rounded-[8px] bg-[var(--status-danger-soft)] text-[12px] text-[var(--status-danger)] break-words">
+              {error || snapshot?.errors?.join('\n')}
             </div>
           )}
 
