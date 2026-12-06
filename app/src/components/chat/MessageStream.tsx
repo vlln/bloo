@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowDown, Check, ChevronDown, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
-import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
+import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord, TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -203,7 +203,9 @@ interface MessageStreamProps {
   busy?: boolean
   /** Transient turn failure (2026-12-05 owner ruling): a status, not a transcript
       line — shown while it is the freshest fact, retired by fresh activity. */
-  turnError?: { at: string; turn: number; message: string; code?: string } | null
+  /** DSH's verdict on the latest HEAD turn (or a refused message); shown until cleared. */
+  turnProblem?: TurnFact | null
+  onDismissTurnProblem?: () => void
   /** The "doing" line under her name; shown inside the busy skeleton when she works. */
   doingText?: string
   personaName?: string
@@ -245,7 +247,8 @@ export function MessageStream({
   messages,
   connected,
   busy,
-  turnError,
+  turnProblem,
+  onDismissTurnProblem,
   doingText,
   personaName,
   highlightedCardId,
@@ -1226,21 +1229,21 @@ export function MessageStream({
             })
           )}
 
-          {!busy && turnError && (
-            <div
-              role="alert"
-              className="mt-4 mx-auto w-fit max-w-[85%] animate-fade-up"
-            >
-              <div className="flex items-start gap-2 rounded-[12px] border border-[var(--danger-border,rgba(220,80,80,0.35))] bg-[var(--danger-soft,rgba(220,80,80,0.08))] px-3 py-2">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--danger-primary,rgb(200,60,60))]" />
-                <div className="min-w-0">
-                  <span className="block text-[11.5px] font-medium text-[var(--danger-primary,rgb(200,60,60))]">
-                    {words.replyFailed}
+          {turnProblem && (
+            <div role="alert" className="mt-4 mx-auto w-fit max-w-[85%] animate-fade-up">
+              <div className="flex items-start gap-2 rounded-[12px] border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" />
+                <div className="min-w-0 flex-1">
+                  <span className="block text-[11.5px] font-medium text-[var(--status-danger)]">
+                    {turnProblem.kind === 'error' || turnProblem.kind === 'rejected' ? words.replyFailed : words.turnEndedEarly}
                   </span>
                   <span className="block text-[11px] leading-snug text-[var(--text-secondary)] break-words">
-                    {turnError.message}
+                    {turnProblem.message || turnProblem.code || turnProblem.kind}
                   </span>
                 </div>
+                {onDismissTurnProblem && (
+                  <Button size="sm" variant="ghost" onClick={onDismissTurnProblem}>{words.dismissProblem}</Button>
+                )}
               </div>
             </div>
           )}

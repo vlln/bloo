@@ -164,6 +164,7 @@ export function createDiscoveryBridge({
       readFiles: () => requestWork('/work/files'),
       writeFile: (input) => requestWork('/work/files', input),
       presence: () => requestWork('/presence', undefined, Math.min(timeoutMs, 3_000)),
+      turnFacts: (after) => requestWork(`/turn-facts?after=${encodeURIComponent(after)}`, undefined, Math.min(timeoutMs, 2_000)),
       connectionsAction: (input) => requestWork('/connections/action', input),
       resolveApproval: (id, input) => requestWork(`/approval/${encodeURIComponent(id)}`, input),
       fetchWhale: (pathAndSearch, options = {}) => {
@@ -246,7 +247,12 @@ export function createHttpHyperAgentClient({
         signal: AbortSignal.timeout(timeoutMs),
       })
       if (!res.ok) {
-        throw new Error(`HyperAgent HTTP ${res.status}`)
+        // Keep the host's own failure (DSH's code and message), not just the status.
+        const body = await res.json().catch(() => null)
+        throw Object.assign(new Error(body?.error || `HyperAgent HTTP ${res.status}`), {
+          statusCode: res.status,
+          ...(typeof body?.code === 'string' ? { code: body.code } : {}),
+        })
       }
       const data = await res.json()
       return data && Object.prototype.hasOwnProperty.call(data, 'reply') ? data.reply : data

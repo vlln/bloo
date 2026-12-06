@@ -1380,3 +1380,46 @@ test('outbound sync prefers the session-log anchor over the source-minted id', a
     await rm(workspace, { recursive: true, force: true })
   }
 })
+
+test('turn facts from the host reach the main-window SSE as turn_fact, verbatim and without replaying old ones', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-turn-facts-'))
+  let page = { seq: 2, facts: [{ seq: 1, source: 'turn', kind: 'error', at: 'old', message: 'before this gateway started' }, { seq: 2, source: 'turn', kind: 'completed', at: 'old' }] }
+  const gw = createGateway({ workspace, replyPollMs: 20, workBridge: { turnFacts: async (after) => ({ seq: page.seq, facts: page.facts.filter((f) => f.seq > after) }) } })
+  await gw.registerChannel(createWebClientAdapter())
+  const srv = await gw.startServer({ port: 0, dataDir: workspace })
+  const ac = new AbortController()
+  const seen = []
+  const reading = (async () => {
+    const res = await fetch(`${srv.url}/gateway/stream?channelId=web`, { signal: ac.signal })
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = ''
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break
+      buf += dec.decode(value)
+      for (let i; (i = buf.indexOf('\n\n')) >= 0;) {
+        const block = buf.slice(0, i); buf = buf.slice(i + 2)
+        if (/^event: turn_fact$/m.test(block)) seen.push(JSON.parse(/^data: (.*)$/m.exec(block)[1]))
+      }
+    }
+  })().catch(() => {})
+  const until = async (fn) => { for (let i = 0; i < 100 && !fn(); i += 1) await new Promise((r) => setTimeout(r, 20)) }
+  try {
+    await new Promise((r) => setTimeout(r, 200))
+    const failure = { seq: 3, source: 'turn', kind: 'error', at: 'now', sessionId: 'whale-1', code: 'PI_AI_ERROR', message: 'llm-deepseek: no API key', status: 401 }
+    page = { seq: 3, facts: [...page.facts, failure] }
+    await until(() => seen.length >= 1)
+    assert.deepEqual(seen, [failure], 'old facts are not replayed; the new one is relayed as DSH reported it')
+    page = { seq: 4, facts: [...page.facts, { seq: 4, source: 'admission', kind: 'rejected', at: 'now', code: 'session/model-unavailable', message: 'Select an available model' }] }
+    await until(() => seen.length >= 2)
+    assert.equal(seen[1].kind, 'rejected')
+    assert.equal(seen[1].code, 'session/model-unavailable')
+    page = { seq: 1, facts: [{ seq: 1, source: 'turn', kind: 'completed', at: 'after-restart' }] }
+    await new Promise((r) => setTimeout(r, 200))
+    page = { seq: 2, facts: [...page.facts, { seq: 2, source: 'turn', kind: 'max-tokens', at: 'later' }] }
+    await until(() => seen.length >= 3)
+    assert.equal(seen[2].kind, 'max-tokens', 'a restarted host (smaller seq) resets the cursor instead of going silent')
+  } finally {
+    ac.abort(); await reading
+    await srv.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

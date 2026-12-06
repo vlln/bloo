@@ -307,6 +307,34 @@ export function startLife(ctx, config) {
   // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
   const dir = dataHome(c)
   const debugBus = createDebugEventBus({ maxEvents: 500 })
+  // How HEAD turns end and why a message could not get in, as DSH reports them: every
+  // HEAD `turn/end` (its `reason` verbatim, `completed` included so clients know when a
+  // problem is over) and every rejected prompt (DSH's error `code` and `message`). Kept
+  // in memory only — the session log is the record; clients show these as transient
+  // status. The Gateway pulls them by cursor and relays each as an SSE `turn_fact`.
+  const turnFacts = []
+  let turnFactSeq = 0
+  function recordTurnFact({ source, sessionId, at, reason, error }) {
+    const fact = { seq: (turnFactSeq += 1), source, at: new Date(Number(at) || Date.now()).toISOString() }
+    if (sessionId) fact.sessionId = sessionId
+    if (source === 'turn') {
+      fact.kind = String(reason?.kind || 'completed')
+      if (reason?.error) Object.assign(fact, pickFailure(reason.error))
+      if (reason?.reason !== undefined) fact.cause = reason.reason
+    } else {
+      fact.kind = 'rejected'
+      Object.assign(fact, pickFailure(error))
+    }
+    turnFacts.push(fact)
+    if (turnFacts.length > 100) turnFacts.splice(0, turnFacts.length - 100)
+  }
+  function pickFailure(error) {
+    return {
+      ...(typeof error?.code === 'string' && error.code ? { code: error.code } : {}),
+      message: String(error?.message ?? error ?? '').slice(0, 1000),
+      ...(Number.isSafeInteger(error?.status) ? { status: error.status } : {}),
+    }
+  }
   const life = { debugBus }
   g.__whaleGirlLife = life
   debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
@@ -610,20 +638,7 @@ export function startLife(ctx, config) {
     if (sid && typeof event?.type === 'string') {
       const t = event.type
       const domain = isHead ? 'head' : (sid.startsWith('wrk_') || sid.includes('worker') ? 'worker' : 'head')
-      if (t === 'turn/end' && isHead && event?.data?.reason?.kind === 'error') {
-        liveTurnError = {
-          at: new Date(Number(event?.time) || Date.now()).toISOString(),
-          turn: Number(event?.data?.turn) || 0,
-          message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
-          code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
-        }
-      } else if (t === 'turn/end' && isHead) {
-        // Retire on the first NON-error close, not on the next turn/start (owner
-        // acceptance 2026-12-05): "the last reply failed" stops being true the
-        // moment any later turn closes clean.
-        liveTurnError = null
-      }
-      if (t === 'turn/end' && isHead) liveTurnEndSeen = true
+      if (t === 'turn/end' && isHead) recordTurnFact({ source: 'turn', sessionId: sid, at: event?.time, reason: event?.data?.reason })
       if (t === 'turn/start' || t === 'turn/end') {
         debugBus.push({
           source: 'host',
@@ -1382,40 +1397,6 @@ export function startLife(ctx, config) {
 
   // A turn is over when she goes idle: that is the moment the whole turn is on
   // the record, tool steps included.
-  // Transient turn failure (2026-12-05 owner ruling): a turn ending in error is a
-  // fact of the stream; the desktop — itself a projection — shows it as a temporary
-  // status that retires with fresh activity, never a permanent transcript line.
-  // Noise discipline: one error at a time, cleared by any new turn.
-  let liveTurnError = null
-  let liveTurnEndSeen = false
-  // Cold-start seeding (owner acceptance 2026-12-05 regression): the in-memory tracker
-  // alone amnestied every error at relaunch — a restart is not a reply. Hydrate the
-  // same fact the history walk would report, and retire it by the same rule (first
-  // non-erroring close).
-  void (async () => {
-    try {
-      const events = (await readSession(room).catch(() => undefined))?.events ?? []
-      let seed = null
-      let retired = false
-      for (const event of events) {
-        if (event?.type !== 'turn/end') continue
-        if (event?.data?.reason?.kind === 'error') {
-          seed = {
-            at: new Date(Number(event?.time) || Date.now()).toISOString(),
-            turn: Number(event?.data?.turn) || 0,
-            message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
-            code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
-          }
-          retired = false
-        } else if (seed) {
-          retired = true
-        }
-      }
-      if (seed && !retired && !liveTurnError && !liveTurnEndSeen) liveTurnError = seed
-    } catch {
-      // seeding is best-effort; the live tracker still covers everything from here on
-    }
-  })()
   ctx.on('agent/status', (payload = {}) => {
     const header = payload.agent?.session?.header
     if (process.env.WHALE_DEBUG) {
@@ -1794,6 +1775,12 @@ export function startLife(ctx, config) {
         res.end(JSON.stringify({ ok: true, target, emoji, action, actor }))
         return
       }
+      if (req.method === 'GET' && url.pathname === '/whale/turn-facts') {
+        const after = Number(url.searchParams.get('after') ?? '0')
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ seq: turnFactSeq, facts: turnFacts.filter((f) => f.seq > (Number.isFinite(after) ? after : 0)) }))
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/whale/presence') {
         // What the room is doing right now, for the gateway's presence fan-out.
         const works = localWorkers?.list ? localWorkers.list({ limit: 12 }) : []
@@ -1811,7 +1798,7 @@ export function startLife(ctx, config) {
         const running = roomRunning.value
         const busy = running || ['tool', 'thinking', 'working'].includes(doing.state)
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing, workers, turnError: liveTurnError }))
+        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing, workers }))
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/outbox') {
@@ -1933,39 +1920,10 @@ export function startLife(ctx, config) {
         // Reconstructed purely from tool-call arguments and source stamps — the stream
         // already contains every word; no state is added anywhere.
         const transcript = []
-        // Transient turn-failure state (2026-12-05 owner ruling): a turn ending in
-        // error is a fact of the stream, and the desktop — itself a projection —
-        // shows it as a temporary status, not a permanent transcript line. Noise
-        // discipline: only the LATEST error survives, and only while nothing newer
-        // has happened; a fresh turn/start retires it, and history pages never
-        // carry it back.
-        let lastTurnError = null
-        let turnsSinceError = Infinity
         for (const event of events) {
           if (event?.type === 'turn/start') {
             turnHasUser = false
             turnIndex += 1
-            turnsSinceError += 1
-            continue
-          }
-          if (event?.type === 'turn/end' && event?.data?.reason?.kind === 'error') {
-            lastTurnError = {
-              at: new Date(Number(event?.time) || Date.now()).toISOString(),
-              turn: Number(event?.data?.turn) || 0,
-              message: String(event?.data?.reason?.error?.message || 'unknown error').slice(0, 500),
-              code: typeof event?.data?.reason?.error?.code === 'string' ? event.data.reason.error.code : undefined,
-            }
-            turnsSinceError = 0
-            continue
-          }
-          if (event?.type === 'turn/end') {
-            // Retire on the first NON-error close after the error (owner acceptance
-            // 2026-12-05: replies normal yet the banner persisted). The notice means
-            // "the last reply failed" — once any later turn closes without erroring,
-            // the failure is no longer the freshest fact. Previously only turn/start
-            // incremented the counter, so the banner survived one full successful turn
-            // and retired a whole turn late.
-            if (turnsSinceError !== Infinity) turnsSinceError = Infinity
             continue
           }
           if (event?.type === 'user/message') {
@@ -2224,7 +2182,6 @@ export function startLife(ctx, config) {
           pendingQuestion,
           // Only the newest error, only while it is still the freshest fact —
           // a later turn (even a failed-then-retried one) retires it.
-          turnError: lastTurnError && turnsSinceError <= 1 ? lastTurnError : null,
         }))
         return
       }
@@ -2597,8 +2554,9 @@ export function startLife(ctx, config) {
             new AbortController().signal,
           )
         } catch (err) {
+          recordTurnFact({ source: 'admission', sessionId: injectedHead?.currentSessionId, error: err })
           res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err) }))
+          res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err), ...(typeof err?.code === 'string' ? { code: err.code } : {}) }))
           return
         }
         // Confirmation carries the canonical identity (2026-12-05 ruling): after the

@@ -343,6 +343,32 @@ export function createGateway(options = {}) {
   }
 
   /**
+   * Turn facts (how HEAD turns end, why a prompt was rejected) are DSH's own verdicts,
+   * relayed verbatim as SSE `turn_fact`. Transient by design: a Gateway that (re)starts
+   * begins at the host's current cursor and never replays old facts.
+   */
+  let turnFactCursor = null
+  let turnFactSync = null
+  function syncTurnFacts() {
+    if (turnFactSync) return turnFactSync
+    if (typeof workBridge?.turnFacts !== 'function') return Promise.resolve()
+    turnFactSync = (async () => {
+      const page = await workBridge.turnFacts(turnFactCursor ?? 0)
+      const seq = Number(page?.seq) || 0
+      if (turnFactCursor === null || seq < turnFactCursor) {
+        turnFactCursor = seq
+        return
+      }
+      for (const fact of Array.isArray(page?.facts) ? page.facts : []) {
+        if (!(fact?.seq > turnFactCursor)) continue
+        turnFactCursor = fact.seq
+        emitEvent('turn_fact', { fact })
+      }
+    })().finally(() => { turnFactSync = null })
+    return turnFactSync
+  }
+
+  /**
    * Low-frequency presence poll: the host's /whale/presence carries busy/running and the
    * doingNow snapshot verbatim. Only state changes are merged and broadcast, so a quiet
    * host costs one GET per tick and no SSE spam.
@@ -364,7 +390,6 @@ export function createGateway(options = {}) {
         doing,
         ...(Array.isArray(snapshot.workers) ? { workers: snapshot.workers } : {}),
         ...(doing && Number.isSafeInteger(doing.activeTasks) ? { activeTasks: doing.activeTasks } : {}),
-        ...(snapshot.turnError ? { turnError: snapshot.turnError } : {}),
       }
       const signature = JSON.stringify(merged)
       if (signature === lastPresenceSyncSignature) return false
@@ -1942,6 +1967,8 @@ export function createGateway(options = {}) {
                 writeEvent('approval_request', { id: ev.id, tool: ev.tool, summary: ev.summary, reason: ev.reason, createdAt: ev.createdAt })
               } else if (ev.type === 'approval_resolved') {
                 writeEvent('approval_resolved', { id: ev.id, decision: ev.decision })
+              } else if (ev.type === 'turn_fact') {
+                if (!isPetStream) writeEvent('turn_fact', ev.fact)
               } else if (ev.type === 'reaction') {
                 // Without this branch the reaction died at the SSE egress: state was
                 // stored and the event emitted to subscribers, but never written to
@@ -2044,7 +2071,7 @@ export function createGateway(options = {}) {
                     at: seg.startAt,
                     lines: seg.lines,
                   }))
-                  sendJson(res, 200, { ok: true, items: [...projected, ...transcriptItems], outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null, turnError: data?.turnError ?? null })
+                  sendJson(res, 200, { ok: true, items: [...projected, ...transcriptItems], outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null })
                   return
                 }
               } catch {
@@ -2098,7 +2125,7 @@ export function createGateway(options = {}) {
         })().catch((error) => {
           if (res.writableEnded) return
           const status = Number(error?.statusCode) || (error instanceof TypeError ? 400 : 500)
-          sendJson(res, status, { ok: false, error: String(error?.message ?? error) })
+          sendJson(res, status, { ok: false, error: String(error?.message ?? error), ...(typeof error?.code === 'string' ? { code: error.code } : {}) })
         })
       })
 
@@ -2124,6 +2151,7 @@ export function createGateway(options = {}) {
           const pollTick = () => {
             void syncHostReplies().catch(() => {})
             void syncHostPresence().catch(() => {})
+            void syncTurnFacts().catch(() => {})
           }
           const replyTimer = setInterval(pollTick, Math.max(10, options.replyPollMs ?? 1_000))
           replyTimer.unref?.()

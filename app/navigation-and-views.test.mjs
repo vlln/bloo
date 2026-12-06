@@ -417,3 +417,17 @@ test('RichCard mode=html renders strict sandbox iframe without allow-same-origin
   assert.equal(clampWidgetHeight(50), 120)
   assert.equal(clampWidgetHeight(900), 560)
 })
+
+test('a DSH turn problem shows even while the reply spinner is up, with its message verbatim and a dismiss', () => {
+  const base = { messages: [{ id: 'u1', role: 'user', text: '你好', at: '2026-12-05T00:00:00Z' }], connected: true, busy: true, personaName: '鲸鱼娘' }
+  const fact = { seq: 3, source: 'turn', kind: 'error', at: '2026-12-05T00:00:01Z', code: 'PI_AI_ERROR', message: 'llm-deepseek: no API key for provider route' }
+  const html = renderToStaticMarkup(React.createElement(MessageStream, { ...base, turnProblem: fact, onDismissTurnProblem: () => {} }))
+  assert.match(html, /role="alert"/)
+  assert.match(html, esc(cw.replyFailed))
+  assert.match(html, /llm-deepseek: no API key for provider route/)
+  assert.match(html, esc(cw.dismissProblem))
+  const early = renderToStaticMarkup(React.createElement(MessageStream, { ...base, busy: false, turnProblem: { ...fact, kind: 'max-tokens', message: undefined, code: undefined } }))
+  assert.match(early, esc(cw.turnEndedEarly))
+  assert.match(early, /max-tokens/, 'a reason without a message shows DSH\u2019s kind as-is')
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(MessageStream, base)), /role="alert"/)
+})

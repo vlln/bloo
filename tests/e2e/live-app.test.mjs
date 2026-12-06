@@ -290,6 +290,23 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.equal(ctxRead.sessionId, headNow, '/gateway/head/context reads the current HEAD session')
   assert.equal(typeof ctxRead.tokenUsage?.outputTokens, 'number', 'token meter projection reached through sessionController.projections')
 
+  // No model credentials in this instance: the turn fails for real, and DSH's verdict must
+  // reach the main-window stream as a turn_fact (the client's only error source).
+  const factAbort = new AbortController()
+  const streamedFacts = []
+  const factReading = (async () => {
+    const res = await fetch(`${gw.origin}/gateway/stream?channelId=web`, { headers: gHeaders, signal: factAbort.signal })
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = ''
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break
+      buf += dec.decode(value)
+      for (let i; (i = buf.indexOf('\n\n')) >= 0;) {
+        const block = buf.slice(0, i); buf = buf.slice(i + 2)
+        if (/^event: turn_fact$/m.test(block)) streamedFacts.push(JSON.parse(/^data: (.*)$/m.exec(block)[1]))
+      }
+    }
+  })().catch(() => {})
+  await new Promise((r) => setTimeout(r, 1500))
   const mention = '看下 @[E2E 目标](whale://goal/g_e2e) 和 @[核心记忆](</tmp/with space/MEMORY.md>)'
   assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: mention })).status, 200)
   let anchored = null
@@ -301,6 +318,13 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(anchored, '@ mention reaches HEAD verbatim')
   assert.equal(anchored.ref?.sessionId, headNow, 'history anchors the message to its HEAD session')
   assert.ok(Number.isSafeInteger(anchored.ref?.seq), 'history anchors the message to its event seq')
+  const failedHere = () => streamedFacts.find((f) => f.kind === 'error' && f.sessionId === headNow)
+  for (let i = 0; i < 40 && !failedHere(); i += 1) await new Promise((r) => setTimeout(r, 500))
+  factAbort.abort(); await factReading
+  const failed = failedHere()
+  assert.ok(failed, `the failed turn reaches the client stream as turn_fact (got ${JSON.stringify(streamedFacts)})`)
+  assert.equal(failed.source, 'turn')
+  assert.ok(failed.message && failed.message.length > 0, 'DSH\'s failure message is relayed verbatim')
   // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.
   const headLog = join(root, 'dsh', 'sessions', `-${encodedWs}--`, headNow, 'session.v4.jsonl.zstd')
   const userEvents = execFileSync('zstd', ['-dcq', headLog]).toString('utf8').split('\n').filter(Boolean)

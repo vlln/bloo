@@ -14,16 +14,25 @@ export interface WorkerRunItem {
   result_preview?: string | null
 }
 
-export interface TurnErrorState {
+/**
+ * How a HEAD turn ended, or why a message could not get in, exactly as DSH reports it.
+ * `kind` is DSH's turn-end reason (`completed`, `error`, `max-tokens`, `aborted`,
+ * `blocked`, `interrupted`) or `rejected` for a prompt DSH refused; `code`/`message`/
+ * `status` are DSH's failure fields verbatim. Transient: never persisted client-side.
+ */
+export interface TurnFact {
+  seq: number
+  source: 'turn' | 'admission'
+  kind: string
   at: string
-  turn: number
-  message: string
+  sessionId?: string
   code?: string
+  message?: string
+  status?: number
 }
 
 export interface PresenceState {
   personaName: string
-  turnError?: TurnErrorState | null
   coreState?: CoreAgentState
   activity?: string
   mood?: string
@@ -664,7 +673,6 @@ export async function fetchGatewayHistory(cursor?: string | null): Promise<{
   outboxSeq: number
   hasMore?: boolean
   nextCursor?: string | null
-  turnError?: { at: string; turn: number; message: string; code?: string } | null
 }> {
   const res = await fetch(apiUrl(`/gateway/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`))
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -741,7 +749,10 @@ export async function sendInboundMessage(payload: {
       ...payload,
     }),
   })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw Object.assign(new Error(body?.error || `HTTP ${res.status}`), { status: res.status, ...(body?.code ? { code: body.code } : {}) })
+  }
   return res.json()
 }
 
@@ -828,6 +839,7 @@ export function connectGatewayStream(handlers: {
   onApprovalRequest?: (req: { id: string; tool?: string; summary?: string; reason?: string; createdAt?: string }) => void
   onApprovalResolved?: (res: { id: string; decision?: string }) => void
   onReaction?: (reaction: { target: string; emoji: string; action: string; actor?: string }) => void
+  onTurnFact?: (fact: TurnFact) => void
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0
@@ -906,6 +918,14 @@ export function connectGatewayStream(handlers: {
       handlers.onBodyCue?.(JSON.parse((ev as MessageEvent).data))
     } catch {
       // Ignore malformed body_cue frame.
+    }
+  })
+
+  es.addEventListener('turn_fact', (ev) => {
+    try {
+      handlers.onTurnFact?.(JSON.parse((ev as MessageEvent).data))
+    } catch {
+      // Ignore malformed turn_fact frame.
     }
   })
 

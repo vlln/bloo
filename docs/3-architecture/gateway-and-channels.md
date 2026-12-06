@@ -86,7 +86,8 @@ interface ChannelAdapter {
 ### 本地 HTTP / SSE 协议（面向 `desktop` 与 `pet`）
 
 - `GET /gateway/stream?channel=desktop|pet`：SSE 实时流。`pet` 只接收点名发给桌宠的出站气泡与 `body_cue`；`desktop` 接收全部对话记录，保持时间线完整。
-- `POST /gateway/inbound`：提交用户消息（含可选引用/附件）或 `channel_event`。
+- **`turn_fact` 事件（异常与回合结束的唯一出口）**：宿主把 DSH 自己给出的结论原样转出，不做分类或改写——每个 HEAD `turn/end` 的 `reason.kind`（`completed`、`error`、`max-tokens`、`aborted`、`blocked`、`interrupted`；`error` 附 DSH `LlmFailure` 的 `code`/`message`/`status`），以及被 DSH 拒绝入队的消息（`kind: 'rejected'`，附 DSH 错误的 `code`/`message`）。宿主只在内存里按序号保留最近若干条（`GET /whale/turn-facts?after=`），`Gateway` 按游标拉取并以 SSE `turn_fact` 推给主窗口，(重)启动时从当前游标开始、不回放旧事实。客户端把非 `completed` 的最新一条作为临时状态显示，下一条 `completed` 或用户点「知道了」即清除，刷新即忘；会话日志才是记录。presence 与历史接口不再携带错误。
+- `POST /gateway/inbound`：提交用户消息（含可选引用/附件）或 `channel_event`。失败时响应带上宿主给出的 DSH `code` 与 `message`。
 - `GET /gateway/history?limit=50&before=<id>`：经 `AgentBridge` 沿 `HEAD` 链从 `dsh` session 投影连续聊天历史。
 - `POST /gateway/presence`：上报 `desktop` / `pet` 在线态。
 - `POST /gateway/approval/:id`：提交审批决定。
