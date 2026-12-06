@@ -28,7 +28,7 @@ import { createTurnFactLog } from './lib/turn-facts.mjs'
 import { projectTalkHistory } from './lib/talk-history.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, createCardStore } from './protocol/cards.mjs'
-import { formatMarkdownQuote } from './protocol/quote-reply.mjs'
+import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
 import { isConfirmationRule } from './protocol/memory.mjs'
 import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
@@ -2122,7 +2122,10 @@ export function startLife(ctx, config) {
         try {
           const activeSessionId = await ensureHeadSession()
           const requestId = body?.id ? `gw-${body.id}` : `${activeSessionId}-gw-${Date.now()}`
-          injectedHead?.noteInbound?.(requestId, turnChannel)
+          const quoted = body?.replyTo?.excerpt
+            ? { ...(body.replyTo.envelopeId ? { envelopeId: String(body.replyTo.envelopeId) } : {}), excerpt: normalizeQuoteText(body.replyTo.excerpt).slice(0, 200) }
+            : undefined
+          injectedHead?.noteInbound?.(requestId, turnChannel, quoted)
           await ctx.sessionController.prompt(
             {
               sessionId: activeSessionId,

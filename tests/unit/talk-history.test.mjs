@@ -101,3 +101,22 @@ test('paging hands every fold to exactly one page, including one between two des
   } while (cursor)
   assert.deepEqual(seen, ['夹在两页之间'])
 })
+
+test('the replay shows quotes and her explicit desktop sends as the live view did', () => {
+  const marker = (seq, replyTo, time) => ({ seq, time, type: 'user/message', data: { source: { kind: 'whale:inbound', channel: 'desktop', ...(replyTo ? { replyTo } : {}) }, content: text('<system-reminder>m</system-reminder>') } })
+  const send = (seq, args, time) => ({ seq, time, type: 'tool/call', data: { name: 'channel_send', arguments: JSON.stringify(args) } })
+  const events = [
+    turn(1, 1000), user(2, '今天吃什么', 1000), her(3, '吃面吧', 1001),
+    turn(4, 2000), marker(5, { envelopeId: 'uref-s-3', excerpt: '吃面吧' }, 2000), user(6, '> 吃面吧\n\n好主意', 2000),
+    send(7, { channel: 'desktop', text: '那就这么定了', quote: '好主意' }, 2001),
+    turn(8, 3000), marker(9, null, 3000), user(10, '> 我自己写的引用\n\n不是回复', 3000),
+  ]
+  const { items } = projectTalkHistory({ sessions: [{ sessionId: 's', events }], cardStore: { get: () => undefined } })
+  const m = msgs(items)
+  assert.deepEqual(m.map((x) => [x.role, x.text]), [
+    ['user', '今天吃什么'], ['her', '吃面吧'], ['user', '好主意'], ['her', '那就这么定了'], ['user', '> 我自己写的引用\n\n不是回复'],
+  ], 'the quote prefix is lifted only when the marker says it was a quote; her desktop send is a message')
+  assert.deepEqual(m[2].replyTo, { envelopeId: 'uref-s-3', excerpt: '吃面吧' })
+  assert.deepEqual(m[3].replyTo, { excerpt: '好主意' })
+  assert.equal(m[4].replyTo, undefined)
+})

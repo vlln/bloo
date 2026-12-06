@@ -2051,6 +2051,7 @@ export function createGateway(options = {}) {
                             channelId: 'web',
                             text: String(m.text || ''),
                             at: m.at || new Date().toISOString(),
+                            ...(m.replyTo ? { replyTo: m.replyTo } : {}),
                           }
                         : {
                             kind: 'outbound',
@@ -2063,6 +2064,7 @@ export function createGateway(options = {}) {
                             ...(m.turnId ? { turnId: String(m.turnId) } : {}),
                             ...(Array.isArray(m.blocks) && m.blocks.length ? { envelope: { blocks: m.blocks } } : {}),
                             ...(m.card ? { card: m.card } : {}),
+                            ...(m.replyTo ? { replyTo: m.replyTo } : {}),
                           }
                   ), ...anchor(m) }))
                   sendJson(res, 200, { ok: true, items, outboxSeq: outbox.seq, source: 'dsh_head', hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor ?? null })

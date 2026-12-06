@@ -175,20 +175,26 @@ function findLatestVisibleInjection(agent, kind) {
  * separate context message, so each message carries its own source even when several
  * arrive in one step.
  *
+ * The marker's `source` also records the message it quotes (`replyTo`), so a replay
+ * of the log can show the quote as it was shown live; the model already reads the
+ * quote in the message itself.
+ *
  * @param {Array<object>} messages Admitted user batch of one pre-step decision
- * @param {(requestId: string) => string | null} channelFor Lookup by DSH `source.rpcId`
+ * @param {(requestId: string) => string | { channel: string, replyTo?: object } | null} channelFor Lookup by DSH `source.rpcId`
  */
 export function markInboundMessages(messages, channelFor) {
   const out = []
   let marked = false
   for (const message of Array.isArray(messages) ? messages : []) {
     const rpcId = message?.source?.kind === 'user' ? message.source.rpcId : undefined
-    const channel = rpcId ? channelFor(String(rpcId)) : null
+    const origin = rpcId ? channelFor(String(rpcId)) : null
+    const channel = typeof origin === 'string' ? origin : origin?.channel
     if (channel) {
       marked = true
+      const replyTo = typeof origin === 'object' ? origin.replyTo : undefined
       out.push(createUserMessage({
         content: [{ type: 'text', text: wrapSystemReminder({ kind: 'whale:inbound', attrs: { channel }, body: `The next user message arrived via ${channel}.` }) }],
-        source: { kind: 'whale:inbound', form: 'context', channel },
+        source: { kind: 'whale:inbound', form: 'context', channel, ...(replyTo ? { replyTo } : {}) },
       }))
     }
     out.push(message)

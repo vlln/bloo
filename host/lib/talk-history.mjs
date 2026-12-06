@@ -5,6 +5,7 @@
 // is still waiting on. Nothing here is stored; every request projects afresh.
 import { buildArtifactCard } from '../protocol/cards.mjs'
 import { runReplies } from '../protocol/run-replies.mjs'
+import { formatMarkdownQuote } from '../protocol/quote-reply.mjs'
 import { cleanTalkText, isWakeMark, messageImages, messageText } from './session-text.mjs'
 
 export function projectTalkHistory({ sessions = [], cardStore, personaName = '', limit = 50, cursor = '' } = {}) {
@@ -67,6 +68,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
   let turnHasUser = false
   let turnIndex = 0
   let inboundChannel = ''
+  let inboundReplyTo = null
   // 她问出口、还没被回答的问题：桌面至少要知道"她在等你"。
   let pendingQuestion = null
   // Same rule as delivery: of a scheduled run the panel shows the final reply only.
@@ -116,6 +118,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       // before his words; it names the channel he typed in (desktop, pet, feishu).
       if (event?.data?.source?.kind === 'whale:inbound') {
         inboundChannel = String(event.data.source.channel || '')
+        inboundReplyTo = event.data.source.replyTo?.excerpt ? event.data.source.replyTo : null
         continue
       }
       const raw = messageText(event)
@@ -142,8 +145,16 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       if (event?.data?.source?.kind !== 'user') continue
       // The marker belongs to exactly the next words he typed, shown or not.
       const marked = inboundChannel
+      const replyTo = inboundReplyTo
       inboundChannel = ''
-      const said = cleanTalkText(raw)
+      inboundReplyTo = null
+      // A quoted message reached her as `> excerpt` + blank line + his words; the marker
+      // says which message it quoted, so the replay shows it as the live view did.
+      const quotePrefix = replyTo ? formatMarkdownQuote(replyTo.excerpt, '') : ''
+      const full = cleanTalkText(raw)
+      const said = !quotePrefix ? full
+        : full === quotePrefix ? ''
+          : full.startsWith(`${quotePrefix}\n\n`) ? full.slice(quotePrefix.length + 2) : full
       const images = messageImages(event)
       // `said` may be indented markdown; the sentinel tests want the head.
       const head = said.trimStart()
@@ -183,6 +194,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         at: new Date(Number(event?.time) || Date.now()).toISOString(),
         proactive: false,
         images,
+        ...(quotePrefix && full !== said ? { replyTo } : {}),
         ref: refOf(event),
       })
       continue
@@ -256,7 +268,22 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         const args = JSON.parse(String(event?.data?.arguments ?? '{}'))
         const ch = String(args.channel ?? args.channel_id ?? '').trim()
         const text = String(args.text ?? '').trim()
-        if (text && ch && ch !== 'desktop' && ch !== 'web') {
+        // Her explicit desktop sends are desktop speech, not a transcript: they were
+        // missing from the replay entirely. A quote rides as an excerpt.
+        if (text && (ch === 'desktop' || ch === 'web')) {
+          const quote = typeof args.quote === 'string' ? args.quote.trim() : ''
+          pushMessage({
+            id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
+            role: 'her',
+            text,
+            at: new Date(Number(event?.time) || Date.now()).toISOString(),
+            proactive: !turnHasUser,
+            turnId: `t-${turnIndex}`,
+            images: [],
+            ...(quote ? { replyTo: { excerpt: quote } } : {}),
+            ref: refOf(event),
+          })
+        } else if (text && ch) {
           addLine({
             channel: ch === 'desktop:pet' ? 'pet' : ch,
             who: 'her',

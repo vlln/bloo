@@ -106,6 +106,13 @@ test('registerContextInjector emits baseline -> no-op -> diff -> compaction re-b
 
 const userMessage = (text, rpcId) => createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user', rpcId } })
 
+test('markInboundMessages records the quoted message on the marker source, not in the words', () => {
+  const quoted = userMessage('> 吃面吧\n\n好主意', 'gw-9')
+  const out = markInboundMessages([quoted], () => ({ channel: 'desktop', replyTo: { envelopeId: 'uref-s-3', excerpt: '吃面吧' } }))
+  assert.deepEqual(out[0].source, { kind: 'whale:inbound', form: 'context', channel: 'desktop', replyTo: { envelopeId: 'uref-s-3', excerpt: '吃面吧' } })
+  assert.equal(out[1], quoted)
+})
+
 test('markInboundMessages puts a separate source marker before each user message and leaves its words untouched', () => {
   const web = userMessage('在吗', 'gw-1')
   const feishu = userMessage('帮我看下日程', 'gw-2')
