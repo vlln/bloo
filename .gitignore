@@ -16,3 +16,4 @@ app/src-tauri/target/
 *.tsbuildinfo
 
 pnpm-workspace.yaml
+/dsh-image-gen/
