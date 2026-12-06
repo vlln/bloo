@@ -176,15 +176,18 @@ test('Worker records come back from their DSH sessions after a host restart', as
   const { createLocalDshWorkerRuntime } = await import('whale-girl-bot/plugins/worker/local-runtime')
   const { workerRecordFromSession, workerTranscript } = await import('whale-girl-bot/plugins/worker/session-projection')
   const text = (t) => ({ message: { content: [{ type: 'text', text: t }] } })
+  // DSH's shapes: a user message carries `data.content`, an assistant message `data.message.content`.
+  const said = (t) => ({ content: [{ type: 'text', text: t }], source: { kind: 'user' } })
   const done = [
-    { seq: 1, time: 1_000, type: 'user/message', data: text('Summarize the logs') },
-    { seq: 2, time: 1_100, type: 'turn/start', data: {} },
+    { seq: 1, time: 1_000, type: 'user/message', data: said('Summarize the logs') },
+    { seq: 2, time: 1_050, type: 'user/message', data: { content: [{ type: 'text', text: '<system-reminder>time</system-reminder>' }], source: { kind: 'context' } } },
+    { seq: 2.5, time: 1_100, type: 'turn/start', data: {} },
     { seq: 3, time: 1_200, type: 'tool/call', data: { name: 'bash' } },
     { seq: 4, time: 1_300, type: 'assistant/message', data: text('3 errors, all timeouts.') },
     { seq: 5, time: 1_400, type: 'turn/end', data: { reason: { kind: 'completed' } } },
   ]
   const cutOff = [
-    { seq: 1, time: 2_000, type: 'user/message', data: text('Long job') },
+    { seq: 1, time: 2_000, type: 'user/message', data: said('Long job') },
     { seq: 2, time: 2_100, type: 'turn/start', data: {} },
   ]
   const failed = [...cutOff.slice(0, 2), { seq: 3, time: 2_200, type: 'turn/end', data: { reason: { kind: 'error' } } }]

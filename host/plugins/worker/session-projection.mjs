@@ -3,8 +3,9 @@
 
 export const WORKER_SESSION_PREFIX = 'whale-worker-'
 
+// Assistant messages carry `data.message.content`; user messages carry `data.content`.
 const textOf = (event) => {
-  const content = event?.data?.message?.content
+  const content = event?.data?.message?.content ?? event?.data?.content
   if (!Array.isArray(content)) return ''
   return content
     .filter((p) => p?.type === 'text' && typeof p.text === 'string')
@@ -12,6 +13,8 @@ const textOf = (event) => {
     .join('\n')
     .trim()
 }
+// DSH records its own injected context as user messages too; only `source.kind === 'user'` is the task.
+const isTask = (event) => event?.type === 'user/message' && (!event?.data?.source?.kind || event.data.source.kind === 'user')
 const iso = (time) => (Number.isFinite(Number(time)) && Number(time) > 0 ? new Date(Number(time)).toISOString() : null)
 
 /** `whale-worker-<stamp>-<suffix>` → `wrk_<suffix>`, the id the runtime hands out. */
@@ -41,7 +44,7 @@ export function workerRecordFromSession(sessionId, events = [], { running = fals
   let lastStart = -1
   let lastEnd = null
   events.forEach((event, i) => {
-    if (event?.type === 'user/message' && !prompt) prompt = textOf(event)
+    if (isTask(event) && !prompt) prompt = textOf(event)
     if (event?.type === 'assistant/message') result = textOf(event) || result
     if (event?.type === 'turn/start') lastStart = i
     if (event?.type === 'turn/end' || event?.type === 'turn/error') lastEnd = { i, event }
@@ -77,7 +80,7 @@ export function workerTranscript(events = []) {
   const out = []
   for (const event of events) {
     const at = iso(event?.time)
-    if (event?.type === 'user/message') {
+    if (isTask(event)) {
       const text = textOf(event)
       if (text) out.push({ kind: 'task', text: clip(text, 8_000), at })
     } else if (event?.type === 'assistant/message') {

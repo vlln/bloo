@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
+import { offersTool, pendingUserText, startScriptedModel } from './scripted-model.mjs'
 
 const REPO = resolve(new URL('../..', import.meta.url).pathname)
 const BUILT_APP = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app')
@@ -383,6 +384,31 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const histBeat = await expect200('gw /gateway/history (heartbeat)', `${gw.origin}/gateway/history`, gHeaders)
   assert.equal((histBeat.items || []).some((it) => String(it.text).includes('[Event:heartbeat]')), false, 'heartbeat events never show in history')
 
+  // 5.10 「后台」 Workers come from their DSH sessions: HEAD (on a scripted model endpoint)
+  // really calls worker_spawn, the Worker runs in its own DSH session, and after the cold
+  // restart below the same Worker is still listed with its outcome and process.
+  const WORKER_TASK = 'E2E worker task: report done'
+  const model = await startScriptedModel((body) => {
+    const said = pendingUserText(body)
+    if (offersTool(body, 'worker_spawn') && said.includes('E2E_SPAWN')) {
+      return { toolCall: { name: 'worker_spawn', arguments: { prompt: WORKER_TASK } } }
+    }
+    if (!offersTool(body, 'worker_spawn') && said.includes(WORKER_TASK)) return { text: 'worker done' }
+    return { text: 'ok' }
+  })
+  t.after(() => model.close())
+  const configured = await gPost('/gateway/model-auth', { action: 'set_api_key', apiKey: 'e2e-key', protocol: 'openai-completions', baseUrl: `${model.origin}/v1`, model: 'e2e-model' })
+  assert.equal(configured.status, 200, `scripted model configured: ${await configured.clone().text()}`)
+  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: 'E2E_SPAWN 派一个执行器' })).status, 200)
+  let workerDone = null
+  for (let i = 0; i < 90 && !workerDone; i += 1) {
+    const list = await expect200('gw /gateway/agents (worker)', `${gw.origin}/gateway/agents`, gHeaders)
+    workerDone = list.agents.find((a) => a.kind === 'worker' && a.title.includes('E2E worker task') && a.status === 'done')
+    if (!workerDone) await new Promise((r) => setTimeout(r, 1000))
+  }
+  assert.ok(workerDone, `HEAD's worker_spawn runs a Worker to completion; the model saw: ${JSON.stringify(model.requests.map((b) => pendingUserText(b).slice(0, 80)))}`)
+  assert.equal(workerDone.summary, 'worker done')
+
   // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
   const profileDir = join(root, 'dsh', 'profiles', 'whale-day')
   const bundledHash = createHash('sha256').update(readFileSync(APP_TGZ)).digest('hex')
@@ -424,6 +450,15 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(ui2.origin, 'restarted host origin must be ready')
   assert.ok(existsSync(heartbeatFile), 'same-version boot with a missing/different tarball hash must reinstall the plugin')
   assert.equal(readFileSync(join(profileDir, '.whale-girl-bot.tgz.sha256'), 'utf8').trim(), bundledHash)
+
+  // The Worker outlived the host: rebuilt from its DSH session, same id, same outcome.
+  const workersAfter = await expect200('restarted gw /gateway/agents', `${gw2.origin}/gateway/agents`, gHeaders2)
+  const survivor = workersAfter.agents.find((a) => a.id === workerDone.id)
+  assert.ok(survivor, `the Worker is still listed after a cold restart (got ${JSON.stringify(workersAfter.agents.map((a) => a.id))})`)
+  assert.deepEqual([survivor.status, survivor.summary], ['done', 'worker done'])
+  const survivorDetail = await expect200('restarted gw /gateway/agents/detail (worker)', `${gw2.origin}/gateway/agents/detail?id=${encodeURIComponent(workerDone.id)}`, gHeaders2)
+  assert.equal(survivorDetail.worker.prompt, WORKER_TASK)
+  assert.deepEqual(survivorDetail.worker.transcript.map((e) => e.kind), ['task', 'assistant', 'end'], 'its process is read back from the session log')
 
   // 7. Both host.log and gateway.log have zero errors and zero pending/inactive plugin warnings.
   for (const logName of ['host.log', 'gateway.log']) {
