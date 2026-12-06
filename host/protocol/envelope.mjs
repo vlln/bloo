@@ -60,14 +60,8 @@ function normalizeInboundContent(raw) {
           })
         }
       } else if (part.type === 'file') {
-        const pathOrUrl = String(part.pathOrUrl ?? part.path ?? part.url ?? '')
-        if (pathOrUrl) {
-          out.push({
-            type: 'file',
-            pathOrUrl,
-            name: String(part.name || 'file'),
-          })
-        }
+        const file = normalizeInboundFile(part)
+        if (file) out.push(file)
       }
     }
     return out
@@ -90,12 +84,23 @@ function normalizeInboundContent(raw) {
   }
   if (Array.isArray(raw?.files)) {
     for (const file of raw.files) {
-      const pathOrUrl = String(file?.pathOrUrl ?? file?.path ?? file?.url ?? '')
-      if (!pathOrUrl) continue
-      out.push({ type: 'file', pathOrUrl, name: String(file?.name || 'file') })
+      const normalized = normalizeInboundFile(file)
+      if (normalized) out.push(normalized)
     }
   }
   return out
+}
+
+/**
+ * One inbound file: a path the host reads, or base64 bytes for content with no file
+ * behind it (a paste). Either way the host stores it in DSH's attachment store.
+ */
+function normalizeInboundFile(file) {
+  const name = String(file?.name || 'file')
+  const data = typeof file?.data === 'string' ? file.data : ''
+  if (data) return { type: 'file', name, data, ...(file?.mediaType ? { mediaType: String(file.mediaType) } : {}) }
+  const pathOrUrl = String(file?.pathOrUrl ?? file?.path ?? file?.url ?? '')
+  return pathOrUrl ? { type: 'file', pathOrUrl, name } : null
 }
 
 /** Construct and validate a normalized InboundEnvelope. */

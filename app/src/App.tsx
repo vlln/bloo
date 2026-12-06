@@ -2,7 +2,7 @@ import * as React from 'react'
 import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
-import { appendAttachments, PromptComposer, type MentionRef } from '@/components/chat/PromptComposer'
+import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { DEFAULT_LIBRARY_SELECTION, LibraryView, libraryAddressToSelection, type LibrarySelection } from '@/components/library/LibraryView'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
@@ -42,11 +42,12 @@ import {
   type CoreAgentState,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
+  type OutgoingAttachment,
   type PresenceState,
   type ReplyRef,
   type RichCardRecord,
 } from '@/lib/gateway'
-import { historyItemToMessage, isConversationInbound, isConversationOutbound, mergeTimelineTail, outboundToChatMessage, prependTimelinePage } from '@/lib/timeline'
+import { attachmentEchoBlocks, historyItemToMessage, isConversationInbound, isConversationOutbound, mergeTimelineTail, outboundToChatMessage, prependTimelinePage } from '@/lib/timeline'
 import { applyTurnFact, dismissTurnProblem, isHeadFact, settlesPending, type PendingMark, type TurnProblems } from '@/lib/turn-facts'
 import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
@@ -673,6 +674,7 @@ export function App() {
     localId: string,
     text: string,
     replyTo?: ReplyRef,
+    attachments: OutgoingAttachment[] = [],
   ) => {
     setSending(true)
     setSentTick((tick) => tick + 1)
@@ -680,6 +682,7 @@ export function App() {
     try {
       const { envelopeId, factSeq, factEpoch } = await sendInboundMessage({
         text: text.trim(),
+        ...(attachments.length ? { attachments } : {}),
         ...(replyTo ? { replyTo } : {}),
       })
       if (envelopeId && envelopeId !== localId) {
@@ -705,32 +708,33 @@ export function App() {
 
   const handleSend = async (
     text: string,
-    files: Array<{ name: string; pathOrUrl: string }>,
+    files: AttachmentDraft[],
     _mentions: MentionRef[] = [],
     replyTo?: ReplyRef,
   ) => {
     const localId = `user-${Date.now()}`
-    // Attachments are file references in the message itself, so live, replay and her
-    // view all carry the same real paths.
-    const bodyText = appendAttachments(text.trim(), files)
+    // Attachments ride with the message into DSH's attachment store; the echo shows them
+    // as the replay will (file rows, pasted images inline).
+    const outgoing = files.map(({ id: _id, ...a }) => a)
     setMessages((prev) => [
       ...prev,
       {
         id: localId,
         role: 'user',
-        text: bodyText,
+        text: text.trim(),
         at: new Date().toISOString(),
         replyTo,
         sendState: 'sending',
+        ...(outgoing.length ? { blocks: attachmentEchoBlocks(outgoing), outgoing } : {}),
       },
     ])
     setQuoteTarget(null)
-    await dispatchMessage(localId, bodyText, replyTo)
+    await dispatchMessage(localId, text, replyTo, outgoing)
   }
 
   const handleRetrySend = (msg: ChatMessage) => {
     setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, sendState: 'sending' } : m)))
-    void dispatchMessage(msg.id, msg.text, msg.replyTo)
+    void dispatchMessage(msg.id, msg.text, msg.replyTo, msg.outgoing)
   }
 
   const handleConfirmation = async (cardId: string, approve: boolean) => {

@@ -5,7 +5,7 @@
  * pet surface 用到的部分，让 pet 组件只依赖本文件一个入口。
  * 协议语义（字段、cue 解析、tier 行为）以 pet/docs/protocol.md 为唯一权威。
  */
-import { apiUrl, tauriInvoke, type CoreAgentState } from './gateway'
+import { apiUrl, ownerHeaders, tauriInvoke, type CoreAgentState } from './gateway'
 
 // —— re-export：pet 组件需要的共享通道与类型 ——
 export {
@@ -100,7 +100,7 @@ export async function sendBodyCue(cue: BodyCuePayload): Promise<{ ok: boolean; c
 export async function sendBodyInteraction(event: BodyInteractionEvent): Promise<{ ok: boolean; handled?: string }> {
   const res = await fetch(apiUrl('/gateway/body/interaction'), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...ownerHeaders() },
     body: JSON.stringify(event),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)

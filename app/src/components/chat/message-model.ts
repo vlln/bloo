@@ -1,6 +1,6 @@
 // What the conversation stream is made of, and how messages cluster into groups and
 // time dividers. No rendering here: the stream component and App share this model.
-import type { ConfirmationCard, OutboundBlock, ReplyRef, RichCardRecord } from '@/lib/gateway'
+import type { ConfirmationCard, OutboundBlock, OutgoingAttachment, ReplyRef, RichCardRecord } from '@/lib/gateway'
 import type { MentionRef } from '@/components/chat/PromptComposer'
 import type { LocalPanel } from '@/components/chat/slash-commands'
 import type { ConfirmationState } from '@/components/work/confirmation-flow'
@@ -29,6 +29,8 @@ export interface ChatMessage {
   card?: RichCardRecord
   /** True while optimistic send is in-flight or failed. */
   sendState?: 'sending' | 'failed'
+  /** Attachments of a local echo, kept so a failed send can be retried with them. */
+  outgoing?: OutgoingAttachment[]
   /** Local-only `/` command result; rendered as a muted card, never sent or persisted. */
   panel?: LocalPanel
   /** Source event in her HEAD session chain, for whale://chat/<sessionId>#seq:<n> anchors. */

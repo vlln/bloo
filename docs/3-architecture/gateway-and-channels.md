@@ -94,8 +94,9 @@ interface ChannelAdapter {
   - **通道投递**：她点名发往其他通道（飞书、桌宠）的内容，在 `Gateway` 唯一的投递点报 `source: 'channel'` 的 `delivered` / `undelivered`（附适配器原始报错）；会话通道本身不报。`channel_send` / `card_send` 的返回值同样带上 `error`。
   - **“回复中”不靠猜**：`/gateway/inbound` 接受消息时返回入队前的 `factSeq`/`factEpoch`；客户端把该消息视为待处理，直到收到序号更新的 HEAD 事实（或 `epoch` 变化、流重连）；`started` 到 `turn/end` 之间视为回合进行中。没有超时兜底。
   - **客户端呈现**：按主体（HEAD、单个执行器、单个通道）各保留最新一条异常作为临时状态，同主体后来的 `completed` / `delivered` 或用户点「知道了」即清除，刷新即忘；会话日志才是记录。presence 与历史接口不携带错误。
-- `POST /gateway/inbound`：提交用户消息（含可选引用）或 `channel_event`。失败时响应带上宿主给出的 DSH `code` 与 `message`。桌面端的附件不单独传：以 `@[文件名](绝对路径)` 文件引用写进消息正文，实时、回放与她看到的是同一份真实路径。
-- `POST /gateway/attachments`（工作密钥）：粘贴等没有磁盘文件的内容先由 gateway 存到内容家的 `attachments/<日期>/`，返回真实路径；限 25 MB。拖入的文件取窗口给出的原路径，回形针用系统文件选择器取原路径，都不复制。
+- `POST /gateway/inbound`（工作密钥）：提交用户消息（含可选引用与附件）或 `channel_event`。失败时响应带上宿主给出的 DSH `code` 与 `message`。`/gateway/body/interaction` 同样要求工作密钥——以主人身份说话的入口不对匿名调用者开放。
+  - **附件走 DSH 自带的附件机制**：附件随消息一起送达（`files`：真实路径，或粘贴内容的 base64），宿主在投递时经 `ctx.fileUploads` 把它们交给本次投递的会话（图片走图片暂存），消息内容以 `{ type: 'file', receiptId }` 引用；DSH 原样存进全局、按内容寻址的 `DSH_HOME/attachments/v1`，并告诉模型只读副本的位置。本插件不另存附件。
+  - 桌面端取真实路径：拖入用窗口给出的路径，回形针用系统文件选择器；回放时从消息里的附件引用解析只读副本，作为文件或图片块显示。
 - `GET /gateway/history?limit=50&cursor=<游标>`：宿主沿 `HEAD` 链从 `dsh` session 现场投影**一条时间线**（不存储，会话日志仍是唯一真相）：
   - 条目按流顺序排列，或是桌面消息，或是其他通道（飞书、桌宠）的折叠段落；折叠段落是该通道上直到用户回到桌面说话为止的全部往来，位置在它的第一句话处，翻页时与消息一样算一条。
   - 来源只认每条输入前的 `whale:inbound` 标记；旧日志才退回看飞书 `gw-feishu:` 前缀。

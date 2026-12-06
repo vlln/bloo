@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { useImeGuard } from '@/lib/ime'
-import { isTauriRuntime, onWindowFileDrop, pickFiles, uploadAttachment, type ReplyRef } from '@/lib/gateway'
+import { fileToAttachment, isTauriRuntime, onWindowFileDrop, pickFiles, type OutgoingAttachment, type ReplyRef } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 
 export interface MentionRef {
@@ -32,13 +32,6 @@ export function formatMention(label: string, target?: string) {
   const clean = label.replace(/[[\]]/g, '')
   if (!target) return `@${clean}`
   return /[\s()]/.test(target) ? `@[${clean}](<${target.replace(/[<>]/g, '')}>)` : `@[${clean}](${target})`
-}
-
-/** Attachments travel as file references by absolute path, after the typed text. */
-export function appendAttachments(text: string, files: Array<{ name: string; pathOrUrl: string }>) {
-  const refs = files.filter((f) => f.pathOrUrl.startsWith('/')).map((f) => formatMention(f.name, f.pathOrUrl))
-  if (!refs.length) return text
-  return text ? `${text}\n${refs.join(' ')}` : refs.join(' ')
 }
 
 const isChip = (node: Node | null | undefined): node is HTMLElement =>
@@ -96,11 +89,8 @@ export function removeChipBeforeCaret(root: HTMLElement, sel: Selection | null):
   return true
 }
 
-interface AttachmentDraft {
-  id: string
-  name: string
-  pathOrUrl: string
-}
+/** An attachment waiting in the composer: a real path, or the bytes of a paste. */
+export type AttachmentDraft = OutgoingAttachment & { id: string }
 
 interface PromptComposerProps {
   disabled?: boolean
@@ -111,7 +101,7 @@ interface PromptComposerProps {
   /** The message this draft answers; a strip above the editor shows it and can be cancelled. */
   quoting?: { ref: ReplyRef; sender: string; text: string } | null
   onCancelQuote?: () => void
-  /** A pasted or browser-picked file could not be saved for her. */
+  /** A pasted or browser-picked file could not be read. */
   onAttachError?: (name: string) => void
   onSend: (text: string, files: AttachmentDraft[], mentions: MentionRef[], replyTo?: ReplyRef) => Promise<void> | void
 }
@@ -346,17 +336,17 @@ export function PromptComposer({
   }
 
   const addPaths = React.useCallback((paths: string[]) => {
-    const next = paths.map((p) => ({ id: `${p}-${Date.now()}`, name: p.split('/').pop() || p, pathOrUrl: p }))
-    if (next.length > 0) setFiles((prev) => [...prev, ...next.filter((n) => !prev.some((f) => f.pathOrUrl === n.pathOrUrl))])
+    const next = paths.map((p) => ({ id: `${p}-${Date.now()}`, name: p.split('/').pop() || p, path: p }))
+    if (next.length > 0) setFiles((prev) => [...prev, ...next.filter((n) => !prev.some((f) => 'path' in f && f.path === n.path))])
   }, [])
-  // Content with no file behind it (a pasted screenshot, a browser-only pick) is saved
-  // by the gateway first, so every attachment reaches her as a real path.
+  // Content with no file behind it (a pasted screenshot, a browser-only pick) travels
+  // as bytes; the host puts it in DSH's attachment store like any other file.
   const addFileList = async (list: FileList | null) => {
     if (!list) return
     for (const f of Array.from(list)) {
       try {
-        const saved = await uploadAttachment(f)
-        addPaths([saved.path])
+        const attachment = await fileToAttachment(f)
+        setFiles((prev) => [...prev, { ...attachment, id: `${f.name}-${f.size}-${Date.now()}` }])
       } catch {
         onAttachError?.(f.name)
       }

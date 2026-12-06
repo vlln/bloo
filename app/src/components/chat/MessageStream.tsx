@@ -661,6 +661,39 @@ export function MessageStream({
     )
   }
 
+  // What he attached: images inline (served copy or the paste itself), files as rows that
+  // open the read-only copy.
+  const userAttachments = (msg: ChatMessage) => {
+    const blocks = (msg.blocks ?? []).filter((b) => b.type === 'image' || b.type === 'file')
+    if (!blocks.length) return null
+    return (
+      <div className="mt-1.5 flex flex-col items-end gap-1.5 whitespace-normal">
+        {blocks.map((block, i) => {
+          const src = block.url?.startsWith('/') ? apiUrl(block.url) : block.url?.startsWith('data:') ? block.url : null
+          if (block.type === 'image' && src) {
+            return (
+              <button key={i} type="button" onClick={() => setLightboxSrc(src)} className="block cursor-zoom-in">
+                <img src={src} alt={block.name || ''} className="max-h-[160px] max-w-[220px] rounded-[8px] object-contain" />
+              </button>
+            )
+          }
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={!block.pathOrUrl}
+              onClick={() => block.pathOrUrl && (onOpenFile ? onOpenFile(block.pathOrUrl) : setPreviewFile({ name: block.name || 'file', pathOrUrl: block.pathOrUrl }))}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2 py-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:cursor-default"
+            >
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{block.name || block.pathOrUrl}</span>
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
   const userBubble = (msg: ChatMessage, group: MessageGroup) => {
     const pos = group.messages.indexOf(msg)
     const isFirst = pos === 0
@@ -720,7 +753,8 @@ export function MessageStream({
               ))}
             </div>
           )}
-          <MentionText text={displayUserText} />
+          {displayUserText && <MentionText text={displayUserText} />}
+          {userAttachments(msg)}
           {reactionChips(msg, 'left')}
         </div>
         {displayQuote && (

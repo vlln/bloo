@@ -25,6 +25,7 @@ import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
 import { WAKE_MARK, isWakeMark, messageText, talkContent, talkImageParts } from './lib/session-text.mjs'
 import { createTurnFactLog } from './lib/turn-facts.mjs'
+import { inboundFileParts, stageInboundAttachments } from './lib/inbound-attachments.mjs'
 import { projectTalkHistory } from './lib/talk-history.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, createCardStore } from './protocol/cards.mjs'
@@ -1383,6 +1384,8 @@ export function startLife(ctx, config) {
   let injectedAgentDefaultModel = null
   let injectedLlm = null
   let injectedConfigEditor = null
+  let injectedFileUploads = null
+  let injectedAttachments = null
   const watchPromises = (tasks) => tasks?.nextPromiseWakeAt && startPromiseWakes({
     tasks,
     canWake: async (now) => {
@@ -1436,6 +1439,14 @@ export function startLife(ctx, config) {
     ctx.inject(['head'], (scoped) => {
       injectedHead = scoped.head
       return () => { injectedHead = null }
+    })
+    ctx.inject(['fileUploads'], (scoped) => {
+      injectedFileUploads = scoped.fileUploads
+      return () => { injectedFileUploads = null }
+    })
+    ctx.inject(['attachments'], (scoped) => {
+      injectedAttachments = scoped.attachments
+      return () => { injectedAttachments = null }
     })
     ctx.inject(['routines'], (scoped) => {
       injectedRoutines = scoped.routines
@@ -1750,6 +1761,13 @@ export function startLife(ctx, config) {
           personaName: c.personaName,
           limit: url.searchParams.get('limit'),
           cursor: url.searchParams.get('cursor'),
+          attachmentPath: (kind, ref) => {
+            try {
+              return kind === 'image' ? injectedAttachments?.imageHostPath?.(ref) : injectedAttachments?.fileHostPath?.(ref)
+            } catch {
+              return undefined
+            }
+          },
         })
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({
@@ -2106,7 +2124,8 @@ export function startLife(ctx, config) {
           res.end(JSON.stringify({ ok: false, error: 'bad-images' }))
           return
         }
-        if (!text && images.parts.length === 0) {
+        const fileParts = inboundFileParts(body?.content)
+        if (!text && images.parts.length === 0 && fileParts.length === 0) {
           res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ ok: false, error: 'empty' }))
           return
@@ -2126,12 +2145,13 @@ export function startLife(ctx, config) {
             ? { ...(body.replyTo.envelopeId ? { envelopeId: String(body.replyTo.envelopeId) } : {}), excerpt: normalizeQuoteText(body.replyTo.excerpt).slice(0, 200) }
             : undefined
           injectedHead?.noteInbound?.(requestId, turnChannel, quoted)
+          const attachments = await stageInboundAttachments({ fileUploads: injectedFileUploads, sessionId: activeSessionId, parts: fileParts })
           await ctx.sessionController.prompt(
             {
               sessionId: activeSessionId,
               requestId,
               mode: steering ? 'steer' : 'queue',
-              content: talkContent(promptText, images.parts),
+              content: [...talkContent(promptText, images.parts), ...attachments],
             },
             new AbortController().signal,
           )

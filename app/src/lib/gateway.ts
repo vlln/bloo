@@ -239,6 +239,8 @@ export interface OutboundBlock {
   language?: string
   code?: string
   pathOrUrl?: string
+  /** A gateway-served copy (`/gateway/file/<token>`) or an inline `data:` URL the window can load. */
+  url?: string
   caption?: string
   warning?: string
   name?: string
@@ -260,6 +262,8 @@ export interface InboundRecord {
   ref?: { sessionId: string; seq: number }
   /** The channel he typed in (`desktop`, `pet`, `feishu`); live events only. */
   channel?: string
+  /** What he attached, as served file/image blocks (history projection). */
+  blocks?: OutboundBlock[]
 }
 
 /** A system notice on the desktop timeline (e.g. a pet touch). */
@@ -763,20 +767,39 @@ export async function postReaction(payload: {
   return res.json()
 }
 
+/** One attachment as sent: a real path the host reads, or bytes for pasted content. */
+export type OutgoingAttachment = { name: string; path: string } | { name: string; mediaType: string; data: string }
+
+/** Speaking as the owner needs the work key (the gateway rejects anonymous callers). */
+export function ownerHeaders(): Record<string, string> {
+  const key = workKey()
+  return key ? { authorization: `Bearer ${key}` } : {}
+}
+
+/** Bytes of a pasted or browser-picked file, base64-encoded for the wire. */
+export async function fileToAttachment(file: File): Promise<OutgoingAttachment> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { name: file.name || 'pasted', mediaType: file.type || 'application/octet-stream', data: btoa(binary) }
+}
+
 export async function sendInboundMessage(payload: {
   text: string
-  files?: Array<{ name: string; pathOrUrl: string }>
-  images?: Array<{ name?: string; mediaType?: string; urlOrBase64: string }>
+  attachments?: OutgoingAttachment[]
   replyTo?: ReplyRef
 }): Promise<{ ok: boolean; envelopeId?: string; factSeq?: number; factEpoch?: string; reply?: unknown }> {
+  const { attachments = [], ...rest } = payload
+  const files = attachments.map((a) => ('path' in a ? { name: a.name, pathOrUrl: a.path } : { name: a.name, mediaType: a.mediaType, data: a.data }))
   const res = await fetch(apiUrl('/gateway/inbound'), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...ownerHeaders() },
     body: JSON.stringify({
       channelId: 'web',
       senderId: 'owner',
       target: { kind: 'hyperagent' },
-      ...payload,
+      ...rest,
+      ...(files.length ? { files } : {}),
     }),
   })
   if (!res.ok) {
@@ -1040,24 +1063,14 @@ export async function focusMainWindow(): Promise<boolean> {
 }
 
 /**
- * Attachments are sent as file references by real path: the paperclip asks the native
- * chooser (the webview's file input only exposes names), a drag-in comes with paths from
- * the window, and pasted content with no file behind it is saved by the gateway first.
+ * Attachments ride with the message into DSH's own attachment store. The paperclip asks
+ * the native chooser for real paths (the webview's file input only exposes names) and a
+ * drag-in comes with paths from the window; the host reads those files. Pasted content
+ * has no file behind it and is sent as bytes.
  */
 export async function pickFiles(): Promise<string[] | null> {
   if (!isTauriRuntime()) return null
   return (await tauriInvoke<string[]>('pick_files')) ?? []
-}
-
-export async function uploadAttachment(file: File): Promise<{ name: string; path: string }> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return fetchWork<{ name: string; path: string }>('/gateway/attachments', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: file.name || 'pasted', mediaType: file.type, data: btoa(binary) }),
-  })
 }
 
 /** Files dragged onto the main window, with their real paths; `over` tracks the hover. */

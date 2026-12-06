@@ -3,7 +3,7 @@
 // client renders it as given: no re-sorting, no folding of its own. Live events only
 // carry desktop speech; anything said on another channel is fetched back from the
 // projection, so live and replayed views cannot disagree.
-import type { HistoryItem, InboundRecord, OutboundRecord } from '@/lib/gateway'
+import type { HistoryItem, InboundRecord, OutboundBlock, OutboundRecord, OutgoingAttachment } from '@/lib/gateway'
 import type { ChatMessage } from '@/components/chat/message-model'
 
 /** Channels whose words are desktop bubbles; everything else folds into a transcript. */
@@ -45,7 +45,7 @@ export function historyItemToMessage(item: HistoryItem): ChatMessage {
     return { id: item.id, role: 'system', text: '', at: item.startAt, ref: item.ref, transcript: { channel: item.channel, startAt: item.startAt, endAt: item.endAt, lines: item.lines } }
   }
   if (item.kind === 'system') return { id: item.id, role: 'system', text: item.text, at: item.at, ref: item.ref }
-  if (item.kind === 'inbound') return { id: item.id, role: 'user', text: item.text, at: item.at, replyTo: item.replyTo, ref: item.ref }
+  if (item.kind === 'inbound') return { id: item.id, role: 'user', text: item.text, at: item.at, replyTo: item.replyTo, ref: item.ref, ...(item.blocks?.length ? { blocks: item.blocks } : {}) }
   return outboundToChatMessage(item)
 }
 
@@ -80,4 +80,13 @@ export function mergeTimelineTail(prev: ChatMessage[], page: ChatMessage[]): Cha
 export function prependTimelinePage(prev: ChatMessage[], page: ChatMessage[]): ChatMessage[] {
   const held = new Set(prev.map((m) => m.id))
   return [...page.filter((m) => !held.has(m.id)), ...prev]
+}
+
+/** How a just-sent message shows its attachments before the replay takes over. */
+export function attachmentEchoBlocks(attachments: OutgoingAttachment[]): OutboundBlock[] {
+  return attachments.map((a): OutboundBlock => ('path' in a
+    ? { type: 'file', name: a.name, pathOrUrl: a.path }
+    : a.mediaType.startsWith('image/')
+      ? { type: 'image', name: a.name, url: `data:${a.mediaType};base64,${a.data}` }
+      : { type: 'file', name: a.name }))
 }

@@ -120,3 +120,14 @@ test('the replay shows quotes and her explicit desktop sends as the live view di
   assert.deepEqual(m[3].replyTo, { excerpt: '好主意' })
   assert.equal(m[4].replyTo, undefined)
 })
+
+test('what he attached is shown from the attachment store, and a file alone is still his message', () => {
+  const ref = { attachmentId: 'sha256:abc', name: 'a.pdf', bytes: 3 }
+  const withFile = { seq: 2, time: 1000, type: 'user/message', data: { source: { kind: 'user', rpcId: 'gw-1' }, content: [{ type: 'file', attachment: ref }] } }
+  const { items } = projectTalkHistory({
+    sessions: [{ sessionId: 's', events: [turn(1, 1000), withFile] }],
+    cardStore: { get: () => undefined },
+    attachmentPath: (kind, r) => (kind === 'file' && r.attachmentId === 'sha256:abc' ? '/dsh/attachments/v1/abc/a.pdf' : undefined),
+  })
+  assert.deepEqual(msgs(items).map((m) => [m.role, m.text, m.attachments]), [['user', '', [{ kind: 'file', name: 'a.pdf', path: '/dsh/attachments/v1/abc/a.pdf' }]]])
+})

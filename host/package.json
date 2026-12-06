@@ -15,6 +15,7 @@
     "./lib/heartbeat": "./lib/heartbeat.mjs",
     "./lib/talk-history": "./lib/talk-history.mjs",
     "./lib/turn-facts": "./lib/turn-facts.mjs",
+    "./lib/inbound-attachments": "./lib/inbound-attachments.mjs",
     "./gateway": "./gateway/index.mjs",
     "./gateway/*": "./gateway/*.mjs",
     "./protocol/*": "./protocol/*.mjs",

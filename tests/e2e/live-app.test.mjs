@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
@@ -124,7 +124,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   // 4. Single-source-of-truth history (source === 'dsh_head', no .gateway-timeline.jsonl on disk) + pure pet events.
   const petRes = await fetch(`${gw.origin}/gateway/body/interaction`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...gHeaders },
     body: JSON.stringify({ kind: 'pet', tier: 'agent', surfaceId: 'desktop:pet', zone: 'head', durationMs: 1400 }),
   })
   assert.equal(petRes.status, 200)
@@ -295,13 +295,6 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'memory:semantic', enabled: true })).status, 200)
   assert.equal((await gPost('/gateway/routines/toggle', { key: 'nope', enabled: true })).status, 404)
 
-  // A pasted attachment has no file behind it: the gateway keeps it under the content home,
-  // and the message then carries it as a file reference by that real path.
-  const pasted = await gPost('/gateway/attachments', { name: 'shot.png', data: Buffer.from('fake-png').toString('base64') })
-  assert.equal(pasted.status, 200)
-  const pastedBody = await pasted.json()
-  assert.ok(pastedBody.path.startsWith(join(root, 'home', 'attachments')), `saved under the content home, got ${pastedBody.path}`)
-  assert.equal(readFileSync(pastedBody.path, 'utf8'), 'fake-png')
   const headNow = JSON.parse(readFileSync(join(root, 'dsh', 'head.json'), 'utf8')).currentSessionId
   const ctxRead = await expect200('gw /gateway/head/context', `${gw.origin}/gateway/head/context`, gHeaders)
   assert.equal(ctxRead.sessionId, headNow, '/gateway/head/context reads the current HEAD session')
@@ -348,6 +341,22 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(failed.seq > sentBody.factSeq, 'the failure settles the pending message')
   const started = streamedFacts.find((f) => f.kind === 'started' && f.sessionId === headNow && f.seq > sentBody.factSeq)
   assert.ok(started && started.seq < failed.seq, 'the HEAD turn start is a fact too, before its end')
+  // An attachment by path goes into DSH's own attachment store (file uploads, staged for
+  // the HEAD session) and the message cites it; the replay shows it as a served file.
+  const attachPath = join(root, 'e2e attach.txt')
+  writeFileSync(attachPath, 'attachment body')
+  const attached = await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: '', files: [{ name: 'e2e attach.txt', pathOrUrl: attachPath }] })
+  assert.equal(attached.status, 200, `file-only message accepted: ${await attached.clone().text()}`)
+  let attachedItem = null
+  for (let i = 0; i < 30 && !attachedItem; i += 1) {
+    const h = await expect200('gw /gateway/history (attachment)', `${gw.origin}/gateway/history`, gHeaders)
+    attachedItem = (h.items || []).find((it) => it.kind === 'inbound' && (it.blocks || []).some((b) => b.name === 'e2e attach.txt'))
+    if (!attachedItem) await new Promise((r) => setTimeout(r, 500))
+  }
+  assert.ok(attachedItem, 'the attachment shows on his message in the replay')
+  const fileBlock = attachedItem.blocks.find((b) => b.name === 'e2e attach.txt')
+  assert.ok(fileBlock.pathOrUrl.startsWith(join(root, 'dsh', 'attachments')), `served from the DSH attachment store, got ${fileBlock.pathOrUrl}`)
+  assert.equal(readFileSync(fileBlock.pathOrUrl, 'utf8'), 'attachment body')
   // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.
   const headLog = join(root, 'dsh', 'sessions', `-${encodedWs}--`, headNow, 'session.v4.jsonl.zstd')
   const userEvents = execFileSync('zstd', ['-dcq', headLog]).toString('utf8').split('\n').filter(Boolean)

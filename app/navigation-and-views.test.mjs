@@ -493,3 +493,19 @@ test('the client renders the host timeline as given; other-channel words never b
   const withOlder = tl.prependTimelinePage(next, [{ id: 'uref-s-0', role: 'user', text: '最早', at: '' }, older])
   assert.deepEqual(withOlder.slice(0, 3).map((m) => m.id), ['uref-s-0', 'uref-s-1', 'uref-s-4'])
 })
+
+test('his attachments show in his bubble: files as rows, pasted images inline', async () => {
+  const tl = await vite.ssrLoadModule('/src/lib/timeline.ts')
+  const blocks = tl.attachmentEchoBlocks([
+    { name: '报告.pdf', path: '/Users/me/报告.pdf' },
+    { name: 'shot.png', mediaType: 'image/png', data: 'aGk=' },
+  ])
+  assert.deepEqual(blocks.map((b) => [b.type, b.name]), [['file', '报告.pdf'], ['image', 'shot.png']])
+  assert.equal(blocks[1].url, 'data:image/png;base64,aGk=')
+  const html = renderToStaticMarkup(React.createElement(MessageStream, {
+    messages: [{ id: 'u1', role: 'user', text: '', at: '2026-12-06T00:00:00Z', blocks }],
+    connected: true, personaName: '鲸鱼娘',
+  }))
+  assert.match(html, /报告\.pdf/)
+  assert.match(html, /src="data:image\/png;base64,aGk="/)
+})

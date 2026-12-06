@@ -1470,24 +1470,44 @@ test('what she sends to another channel reports delivered/undelivered to the mai
   }
 })
 
-test('pasted attachments are saved under the content home behind the work key, with a safe name and a size cap', async () => {
-  const workspace = await mkdtemp(join(tmpdir(), 'whale-attach-'))
+test('speaking as the owner needs the work key once the gateway has one', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-owner-auth-'))
   const gw = createGateway({ workspace })
+  gw.setHyperAgent({ submitInput: async () => ({ silent: true }) })
+  await gw.registerChannel(createWebClientAdapter())
   const srv = await gw.startServer({ port: 0, dataDir: workspace, secret: 'k1' })
-  const post = (body, key = 'k1') => fetch(`${srv.url}/gateway/attachments`, {
+  const post = (path, key) => fetch(`${srv.url}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify(body),
+    body: JSON.stringify(path === '/gateway/inbound' ? { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: 'hi' } : { kind: 'utterance', tier: 'agent', surfaceId: 'desktop:pet', payload: { text: 'hi' } }),
   })
   try {
-    assert.equal((await post({ name: 'a.png', data: 'aGk=' }, '')).status, 403, 'writing files needs the work key')
-    const ok = await post({ name: '../../截图 1.png', data: Buffer.from('png-bytes').toString('base64') })
-    assert.equal(ok.status, 200)
-    const saved = await ok.json()
-    assert.ok(saved.path.startsWith(join(workspace, 'attachments')), 'saved inside the content home')
-    assert.match(saved.name, /^截图 1\.png$/)
-    assert.equal(await readFile(saved.path, 'utf8'), 'png-bytes')
-    assert.equal((await post({ name: 'x', data: 'not base64!' })).status, 400)
+    for (const path of ['/gateway/inbound', '/gateway/body/interaction']) {
+      assert.equal((await post(path)).status, 403, `${path} rejects an anonymous caller`)
+      assert.equal((await post(path, 'wrong')).status, 403)
+    }
+    assert.equal((await post('/gateway/inbound', 'k1')).status, 200)
+  } finally {
+    await srv.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+
+test('the authenticated channel and card routes answer behind the work key', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'whale-auth-routes-'))
+  const gw = createGateway({ workspace })
+  await gw.registerChannel(createWebClientAdapter())
+  const srv = await gw.startServer({ port: 0, dataDir: workspace, secret: 'k1' })
+  const auth = { authorization: 'Bearer k1', 'content-type': 'application/json' }
+  try {
+    const channels = await fetch(`${srv.url}/gateway/channels`, { headers: auth })
+    assert.equal(channels.status, 200)
+    assert.ok((await channels.json()).channels.some((c) => c.id === 'desktop'))
+    for (const [path, body] of [['/gateway/send', { channelId: 'nowhere', text: 'x' }], ['/gateway/action', { channelId: 'nowhere', action: 'react' }], ['/gateway/cards/update', { card_id: 'none' }]]) {
+      const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: auth, body: JSON.stringify(body) })
+      assert.equal(res.status, 200, `${path} is routed (not 405)`)
+    }
   } finally {
     await srv.close()
     await rm(workspace, { recursive: true, force: true })

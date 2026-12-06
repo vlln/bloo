@@ -6,9 +6,11 @@
 import { buildArtifactCard } from '../protocol/cards.mjs'
 import { runReplies } from '../protocol/run-replies.mjs'
 import { formatMarkdownQuote } from '../protocol/quote-reply.mjs'
-import { cleanTalkText, isWakeMark, messageImages, messageText } from './session-text.mjs'
+import { cleanTalkText, isWakeMark, messageAttachments, messageImages, messageText } from './session-text.mjs'
 
-export function projectTalkHistory({ sessions = [], cardStore, personaName = '', limit = 50, cursor = '' } = {}) {
+// `attachmentPath(kind, ref)` resolves a durable attachment to its read-only copy on
+// this host (DSH's attachment store), so the desktop can show and open what he sent.
+export function projectTalkHistory({ sessions = [], cardStore, personaName = '', limit = 50, cursor = '', attachmentPath = () => undefined } = {}) {
   const sessionIds = sessions.map((entry) => entry.sessionId)
   const events = []
   // Anchor every projected message to its source event so whale://chat/<sid>#seq:<n> can find it.
@@ -156,12 +158,13 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         : full === quotePrefix ? ''
           : full.startsWith(`${quotePrefix}\n\n`) ? full.slice(quotePrefix.length + 2) : full
       const images = messageImages(event)
+      const attached = messageAttachments(event).map((a) => ({ kind: a.kind, name: a.name, path: attachmentPath(a.kind, a.ref) })).filter((a) => a.path)
       // `said` may be indented markdown; the sentinel tests want the head.
       const head = said.trimStart()
       // An image with no words is still him speaking, so a turn that
       // carries one is not proactive.
-      if ((said || images.length) && !isWakeMark(head)) turnHasUser = true
-      if (!said && !images.length) continue
+      if ((said || images.length || attached.length) && !isWakeMark(head)) turnHasUser = true
+      if (!said && !images.length && !attached.length) continue
       if (isWakeMark(head)) continue
       // Nothing addressed to the machinery, and no harness-injected context.
       if (head.startsWith('（')) continue
@@ -194,6 +197,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         at: new Date(Number(event?.time) || Date.now()).toISOString(),
         proactive: false,
         images,
+        ...(attached.length ? { attachments: attached } : {}),
         ...(quotePrefix && full !== said ? { replyTo } : {}),
         ref: refOf(event),
       })

@@ -75,3 +75,15 @@ export function talkContent(text, parts) {
   content.push(...parts)
   return content
 }
+
+/**
+ * Attachments a message carries as DSH durable references (`{ type: 'image' | 'file',
+ * attachment }`), with their display names. Bytes and paths come from the store.
+ */
+export function messageAttachments(event) {
+  const content = event?.data?.message?.content ?? event?.data?.content ?? []
+  if (!Array.isArray(content)) return []
+  return content
+    .filter((part) => (part?.type === 'image' || part?.type === 'file') && typeof part.attachment?.attachmentId === 'string')
+    .map((part) => ({ kind: part.type, ref: part.attachment, name: String(part.attachment.name || (part.type === 'image' ? 'image' : 'file')) }))
+}
