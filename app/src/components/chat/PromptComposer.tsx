@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { useImeGuard } from '@/lib/ime'
-import { fileToAttachment, isTauriRuntime, onWindowFileDrop, pickFiles, type OutgoingAttachment, type ReplyRef } from '@/lib/gateway'
+import { fileToAttachment, isTauriRuntime, localImagePreview, onWindowFileDrop, pickFiles, type OutgoingAttachment, type ReplyRef } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 
 export interface MentionRef {
@@ -89,8 +89,11 @@ export function removeChipBeforeCaret(root: HTMLElement, sel: Selection | null):
   return true
 }
 
-/** An attachment waiting in the composer: a real path, or the bytes of a paste. */
-export type AttachmentDraft = OutgoingAttachment & { id: string }
+/**
+ * An attachment waiting in the composer: a real path, or the bytes of a paste. `preview`
+ * is a loadable image URL for images (display only, never sent).
+ */
+export type AttachmentDraft = OutgoingAttachment & { id: string; preview?: string }
 
 interface PromptComposerProps {
   disabled?: boolean
@@ -338,6 +341,11 @@ export function PromptComposer({
   const addPaths = React.useCallback((paths: string[]) => {
     const next = paths.map((p) => ({ id: `${p}-${Date.now()}`, name: p.split('/').pop() || p, path: p }))
     if (next.length > 0) setFiles((prev) => [...prev, ...next.filter((n) => !prev.some((f) => 'path' in f && f.path === n.path))])
+    for (const draft of next) {
+      void localImagePreview(draft.path).then((preview) => {
+        if (preview) setFiles((prev) => prev.map((f) => (f.id === draft.id ? { ...f, preview } : f)))
+      })
+    }
   }, [])
   // Content with no file behind it (a pasted screenshot, a browser-only pick) travels
   // as bytes; the host puts it in DSH's attachment store like any other file.
@@ -346,7 +354,8 @@ export function PromptComposer({
     for (const f of Array.from(list)) {
       try {
         const attachment = await fileToAttachment(f)
-        setFiles((prev) => [...prev, { ...attachment, id: `${f.name}-${f.size}-${Date.now()}` }])
+        const preview = 'data' in attachment && attachment.mediaType.startsWith('image/') ? `data:${attachment.mediaType};base64,${attachment.data}` : undefined
+        setFiles((prev) => [...prev, { ...attachment, id: `${f.name}-${f.size}-${Date.now()}`, ...(preview ? { preview } : {}) }])
       } catch {
         onAttachError?.(f.name)
       }
@@ -446,22 +455,34 @@ export function PromptComposer({
           )}
 
           {files.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {files.map((f) => (
-                <span
-                  key={f.id}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]"
-                >
-                  <span className="truncate max-w-[160px]">{f.name}</span>
+            <div className="flex flex-wrap items-end gap-1.5 mb-2">
+              {files.map((f) => {
+                const remove = (
                   <button
                     type="button"
+                    aria-label={words.removeAttachment(f.name)}
                     onClick={() => setFiles((prev) => prev.filter((item) => item.id !== f.id))}
                     className="hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                   </button>
-                </span>
-              ))}
+                )
+                // Images show as a small preview; anything else is a file name.
+                return f.preview ? (
+                  <span key={f.id} title={f.name} className="relative inline-block">
+                    <img src={f.preview} alt={f.name} className="h-14 w-14 rounded-[8px] object-cover border border-[var(--border-hairline)]" />
+                    <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]">{remove}</span>
+                  </span>
+                ) : (
+                  <span
+                    key={f.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]"
+                  >
+                    <span className="truncate max-w-[160px]">{f.name}</span>
+                    {remove}
+                  </span>
+                )
+              })}
             </div>
           )}
 

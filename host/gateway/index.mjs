@@ -3,7 +3,7 @@
 import { createServer } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createDiscoveryBridge } from './bridges.mjs'
 import { registerDesktopChannels } from './adapters/client-desktop.mjs'
@@ -1500,12 +1500,22 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/activities', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/activities', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
             if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
               return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/preview') {
+              // A local image the window wants to show (an attachment before it is sent):
+              // served through the same token allowlist as every other local file.
+              const body = await readJsonBody(req, 8 * 1024)
+              const path = String(body?.path || '')
+              if (!isAbsolute(path) || !/\.(png|jpe?g|webp|gif)$/i.test(path) || !existsSync(path)) {
+                return sendJson(res, 400, { ok: false, error: 'not a local image' })
+              }
+              return sendJson(res, 200, { ok: true, url: `/gateway/file/${registerServedFile(path)}` })
             }
             if (req.method === 'GET' && url.pathname === '/gateway/channels') {
               return sendJson(res, 200, { ok: true, channels: gateway.listChannelStates() })

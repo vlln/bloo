@@ -1073,6 +1073,17 @@ export async function pickFiles(): Promise<string[] | null> {
   return (await tauriInvoke<string[]>('pick_files')) ?? []
 }
 
+/** A served preview of a local image file (before it is sent), or null for non-images. */
+export async function localImagePreview(path: string): Promise<string | null> {
+  if (!/\.(png|jpe?g|webp|gif)$/i.test(path)) return null
+  const res = await fetchWork<{ url: string }>('/gateway/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path }),
+  }).catch(() => null)
+  return res?.url ? apiUrl(res.url) : null
+}
+
 /** Files dragged onto the main window, with their real paths; `over` tracks the hover. */
 export function onWindowFileDrop(handlers: { over: (active: boolean) => void; drop: (paths: string[]) => void }): () => void {
   if (!isTauriRuntime()) return () => {}

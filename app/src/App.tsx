@@ -715,7 +715,7 @@ export function App() {
     const localId = `user-${Date.now()}`
     // Attachments ride with the message into DSH's attachment store; the echo shows them
     // as the replay will (file rows, pasted images inline).
-    const outgoing = files.map(({ id: _id, ...a }) => a)
+    const outgoing: OutgoingAttachment[] = files.map(({ id: _id, preview: _preview, ...a }) => a)
     setMessages((prev) => [
       ...prev,
       {
@@ -725,7 +725,7 @@ export function App() {
         at: new Date().toISOString(),
         replyTo,
         sendState: 'sending',
-        ...(outgoing.length ? { blocks: attachmentEchoBlocks(outgoing), outgoing } : {}),
+        ...(outgoing.length ? { blocks: attachmentEchoBlocks(files), outgoing } : {}),
       },
     ])
     setQuoteTarget(null)

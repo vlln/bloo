@@ -1504,6 +1504,13 @@ test('the authenticated channel and card routes answer behind the work key', asy
     const channels = await fetch(`${srv.url}/gateway/channels`, { headers: auth })
     assert.equal(channels.status, 200)
     assert.ok((await channels.json()).channels.some((c) => c.id === 'desktop'))
+    await writeFile(join(workspace, 'shot.png'), 'png-bytes')
+    const preview = await fetch(`${srv.url}/gateway/preview`, { method: 'POST', headers: auth, body: JSON.stringify({ path: join(workspace, 'shot.png') }) })
+    assert.equal(preview.status, 200)
+    const served = await fetch(`${srv.url}${(await preview.json()).url}`)
+    assert.equal(await served.text(), 'png-bytes', 'a local image is shown through the served-file allowlist')
+    assert.equal((await fetch(`${srv.url}/gateway/preview`, { method: 'POST', headers: auth, body: JSON.stringify({ path: join(workspace, 'notes.txt') }) })).status, 400, 'only images')
+    assert.equal((await fetch(`${srv.url}/gateway/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: join(workspace, 'shot.png') }) })).status, 403)
     for (const [path, body] of [['/gateway/send', { channelId: 'nowhere', text: 'x' }], ['/gateway/action', { channelId: 'nowhere', action: 'react' }], ['/gateway/cards/update', { card_id: 'none' }]]) {
       const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: auth, body: JSON.stringify(body) })
       assert.equal(res.status, 200, `${path} is routed (not 405)`)

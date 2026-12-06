@@ -82,11 +82,11 @@ export function prependTimelinePage(prev: ChatMessage[], page: ChatMessage[]): C
   return [...page.filter((m) => !held.has(m.id)), ...prev]
 }
 
-/** How a just-sent message shows its attachments before the replay takes over. */
-export function attachmentEchoBlocks(attachments: OutgoingAttachment[]): OutboundBlock[] {
-  return attachments.map((a): OutboundBlock => ('path' in a
-    ? { type: 'file', name: a.name, pathOrUrl: a.path }
-    : a.mediaType.startsWith('image/')
-      ? { type: 'image', name: a.name, url: `data:${a.mediaType};base64,${a.data}` }
-      : { type: 'file', name: a.name }))
+/** How a just-sent message shows its attachments before the replay takes over: images inline. */
+export function attachmentEchoBlocks(attachments: Array<OutgoingAttachment & { preview?: string }>): OutboundBlock[] {
+  return attachments.map((a): OutboundBlock => {
+    const path = 'path' in a ? a.path : undefined
+    const url = a.preview ?? ('data' in a && a.mediaType.startsWith('image/') ? `data:${a.mediaType};base64,${a.data}` : undefined)
+    return url ? { type: 'image', name: a.name, url, ...(path ? { pathOrUrl: path } : {}) } : { type: 'file', name: a.name, ...(path ? { pathOrUrl: path } : {}) }
+  })
 }
