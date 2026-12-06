@@ -85,8 +85,10 @@
 - **登记**：插件声明 `key` 与 `run()`；`run()` 自行决定执行体（新建会话，或调用 `injectInternalEvent` 投递 `HEAD`）。
 - **公共能力**：按 `key` 单飞并合并重复触发、运行台账（触发源、起止时间、耗时、状态）、`list()` 供后台活动汇总清单读取，以及按 `key` 持久化的启用开关（`setEnabled / isEnabled / onToggle`，状态存于 `<DSH_HOME>/routines.json`；关闭后触发直接跳过并以 `disabled` 记入台账，不计为一次运行）。
 - **开关入口**：`POST /whale/routines/toggle`（Gateway 侧 `/gateway/routines/toggle`），请求体 `{ key, enabled }`；未登记的 `key` 返回 404。
-- **登记元数据**：`register()` 同时声明 `title` 与 `description`，界面只显示登记方给出的名称；未提供时回退为 `key`，不会因前端缺少映射而消失。
-- **汇总清单**：`GET /whale/activities`（Gateway 侧 `/gateway/activities`）由宿主统一拼出例行活动、定时任务与执行器三个来源，每项形如 `{ id, kind, key, owner, title, description, enabled, toggle, status, lastRunAt, nextRunAt }`（`owner` 为 `system` / `goal` / `head`；`toggle` 指明可用操作：`routine` / `schedule` 开关、`stop` 停止运行中的执行器或 `null`）。设置页「后台活动」与 `/activity` 只读这一份清单，不再各自拼装或硬编码名称。
+- **登记元数据**：`register()` 同时声明 `title` 与 `description`，界面只显示登记方给出的名称；未提供时回退为 `key`，不会因前端缺少映射而消失。另可声明所属 Agent `agent: { id, title? }`：同一 `id` 的例行活动归入同一个 Agent（如 `memory:capture` 与 `memory:semantic` 同属 `memory`「记忆整理」），`id === 'head'` 表示由主助手执行（心跳）；未声明时该例行活动自成一个 Agent，`id` 即其 `key`。
+- **Agent 清单（「后台」的数据源）**：`GET /whale/agents`（Gateway 侧 `/gateway/agents`）是投影，不另设登记服务：主助手（`id: 'head'`）在前，其次是按 `agent` 字段分组的系统 Agent，最后是执行器（`id: 'worker:<workerId>'`，最近 20 个）。每项形如 `{ id, kind: head|system|worker, key?, title, type?, status, enabled?, createdAt?, lastActiveAt, summary? }`；`title` 对系统 Agent 取登记名、对执行器取任务摘要、对主助手为空（由界面命名）。
+- **Agent 详情**：`GET /whale/agents/detail?id=`（Gateway 侧 `/gateway/agents/detail`），未知 `id` 返回 404。`wakeups` 列出全部唤醒原因：主助手为 `messages`、其名下例行活动、`schedules`（活跃目标下启用的定时条数与最近下次时间）与 `worker-reports`；系统 Agent 为其例行活动（含开关、状态、上次运行与失败原因 `error`）并附 `runs`（运行台账最近 10 条，不含 `disabled`）；执行器为 `dispatch`，并附 `worker: { prompt, result, sessionId, completedAt, transcript }`，`transcript` 从其会话日志读出（任务、回复、工具名、结束原因）。
+- **执行器记录以会话为准**：本地执行器的进程内记录只是其 `dsh` 会话（`whale-worker-<时间>-<后缀>`，`workerId = wrk_<后缀>`）的缓存。宿主启动时按会话列表重建最近 50 个执行器的记录：任务取第一条 `source.kind === 'user'` 的用户消息，结果取最后一条回复，状态取最后一次 `turn/end`（`completed` → 完成，`interrupted` / `aborted` / `cancelled` → 中断，其余 → 失败）；回合已开始而未结束、且无存活 agent 的视为被重启中断。
 
 ### 2.3 心跳（`heartbeat`）
 
@@ -95,7 +97,7 @@
 - **实现位置**：`host/lib/heartbeat.mjs`（计时与登记）由 `life.mjs` 在获得 `ctx.routines` 后创建，并接入 `HEAD` 的状态事件。
 - **行为**：收到心跳时可以做什么、何时选择 `no_reply()`，写在静态人设 `VALUES.md` 中；代码不设上限、安静时段或冷却。勿扰开启时按 [提醒与打扰节律](../1-requirements/interface-and-experience.md#5-时间维度准则ui-时序与连续性) 静默写入，不冒桌宠气泡、不弹通知。
 - **历史投影**：对话界面只投影用户原话与她发出的回复，以 `no_reply()` 结束的心跳回合天然不呈现；`history_read` 跳过非用户来源的消息与 `no_reply` 的调用和结果。
-- **开关**：设置页「后台活动」中可关闭；关闭后计时器停止。
+- **开关**：「后台 → 主助手 → 什么会唤醒它」中可关闭；关闭后计时器停止。
 
 ### 2.4 `HEAD` 上下文读数（`/usage`、`/context`）
 

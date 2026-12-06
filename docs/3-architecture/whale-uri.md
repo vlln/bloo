@@ -29,7 +29,8 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 | `whale://chat/<sessionId>#seq:<n>` | 切到对话，滚动并高亮同一会话中 `seq` 不大于 `n` 的最后一条已加载消息（历史投影为每条消息附带来源 `{ sessionId, seq }`）；不在已加载范围时轻提示「这条消息不在最近的对话里」 | `history_read(ref="<sessionId>#seq:<n>")` |
 | `whale://goal[/<goalId>]` | 目标视图 / 目标详情 | `goal_get(id)` |
 | `whale://schedule[/<scheduleId>]` | 定时日程 / 所属目标下该定时 | `schedule_view(id)` |
-| `whale://worker/<workerId>` | 运行中打开后台活动面板；已结束打开结果摘要 | `worker_list` 中按 id 查看 |
+| `whale://worker/<workerId>` | 后台视图并选中该执行器（详情含任务、结果与过程；宿主重启后仍可打开） | `worker_list` 中按 id 查看 |
+| `whale://agent/<agentId>` | 后台视图并选中该 Agent（`head` 为主助手，系统 Agent 用其登记 `id`，如 `memory`） | — |
 | `whale://library[/<source>[/<path>]]` | 资源库 / 来源分区 / 条目阅读视图 | 不经 `whale://`；`@` 时写本地路径，见 §5 |
 | `whale://skill/<name>` | 设置 → 能力与安全 → 技能 | 不经 `whale://`；`@` 时写 `SKILL.md` 绝对路径，见 §5 |
 | `whale://settings[/<category>[/<item>]]` | 设置对应分类与项（`category` ∈ `appearance` / `channels` / `capabilities`；`settings/model` 打开模型与授权） | — |
