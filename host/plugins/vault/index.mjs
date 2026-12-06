@@ -1,0 +1,73 @@
+// Standalone Cordis plugin: the owner's local note library (docs/ROADMAP.md M4 §3).
+// It is a path, not a sync engine: she reads it with her own file tools, may write only in
+// the subdirectory the owner allowed (the sandbox enforces that, see ./agent.mjs), and the
+// library shows it as a read-only source. The owner alone mounts it, through this plugin's
+// own profile config; she has no tool that changes it.
+import { mkdirSync, realpathSync, statSync } from 'node:fs'
+import { basename, isAbsolute, join, resolve, sep } from 'node:path'
+import z from '@deepseek-ai/schemastery'
+import { createDirectorySource } from '../../lib/directory-source.mjs'
+
+export const name = 'whale-vault'
+
+export const Config = z.object({
+  vaults: z.array(z.object({
+    name: z.string().default(''),
+    path: z.string().default(''),
+    /** A subdirectory she may write in; empty keeps the whole library read-only. */
+    writable: z.string().default(''),
+  })).default([]),
+})
+
+const slug = (raw) => String(raw || '').trim().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '')
+
+/**
+ * The configured library, checked against the disk. The config is a list so more can come
+ * later; the UI and what she is told use only the first. A bad entry carries `error`.
+ */
+export function resolveVault(config = {}) {
+  const raw = (Array.isArray(config.vaults) ? config.vaults : []).find((v) => String(v?.path || '').trim())
+  if (!raw) return null
+  const path = String(raw.path).trim()
+  const name = slug(raw.name) || slug(basename(path)) || 'notes'
+  if (!isAbsolute(path)) return { name, path, error: `Not an absolute path: ${path}` }
+  let root
+  try {
+    root = realpathSync(path)
+    if (!statSync(root).isDirectory()) return { name, path, error: `Not a folder: ${path}` }
+  } catch {
+    return { name, path, error: `Folder not found: ${path}` }
+  }
+  const sub = String(raw.writable || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  if (!sub) return { name, path, root, writable: '', writableDir: null }
+  if (sub.split('/').some((seg) => !seg || seg === '..' || seg.startsWith('.'))) {
+    return { name, path, root, writable: sub, writableDir: null, error: `Writable folder not allowed: ${sub}` }
+  }
+  const dir = resolve(join(root, sub))
+  try {
+    mkdirSync(dir, { recursive: true })
+    const real = realpathSync(dir)
+    if (real !== root && !real.startsWith(root + sep)) throw new Error('outside')
+    return { name, path, root, writable: sub, writableDir: real }
+  } catch {
+    return { name, path, root, writable: sub, writableDir: null, error: `Writable folder leaves the library: ${sub}` }
+  }
+}
+
+export function apply(ctx, config = {}) {
+  const vault = resolveVault(config)
+  if (vault?.error) console.warn(`[whale-girl] note library: ${vault.error}`)
+  const service = {
+    /** The mounted library, or null; `error` when the config does not hold up on disk. */
+    current: () => vault,
+  }
+  if (typeof ctx.provide === 'function') ctx.provide('vault', service)
+  else ctx.vault = service
+
+  if (vault?.root && typeof ctx.inject === 'function') {
+    ctx.inject(['librarySources'], (scoped) => scoped.librarySources.register(
+      createDirectorySource({ id: `vault:${vault.name}`, title: vault.name, root: vault.root }),
+    ))
+  }
+  return service
+}

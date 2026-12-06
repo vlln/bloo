@@ -36,6 +36,13 @@
       name: whale-girl-bot/plugins/memory
     - id: whale-persona-whale
       name: whale-girl-bot/plugins/persona-whale
+    - id: whale-library
+      name: whale-girl-bot/plugins/library
+    # The owner's note library; mounted from Settings, which edits this row's config.
+    - id: whale-vault
+      name: whale-girl-bot/plugins/vault
+      config:
+        vaults: []
     - id: whale-girl-bot
       name: whale-girl-bot
 
@@ -70,6 +77,9 @@
 
           - id: memory-context
             name: whale-girl-bot/plugins/memory/context
+
+          - id: vault-agent
+            name: whale-girl-bot/plugins/vault/agent
 
           - id: history-read
             name: whale-girl-bot/plugins/history-read

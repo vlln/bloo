@@ -1500,7 +1500,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/agents', '/gateway/agents/detail', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/agents', '/gateway/agents/detail', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/library/sources', '/gateway/library/list', '/gateway/library/read', '/gateway/library/search', '/gateway/vault', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1645,6 +1645,15 @@ export function createGateway(options = {}) {
             if (req.method === 'GET' && url.pathname === '/gateway/artifacts/read') {
               if (!workBridge.readArtifactContent) return sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' })
               return sendJson(res, 200, await workBridge.readArtifactContent(url.searchParams.get('path') || ''))
+            }
+            if (req.method === 'GET' && url.pathname.startsWith('/gateway/library/')) {
+              if (!workBridge.readLibrary) return sendJson(res, 503, { ok: false, error: 'Library unavailable' })
+              return sendJson(res, 200, await workBridge.readLibrary(url.pathname.slice('/gateway/library/'.length), Object.fromEntries(url.searchParams)))
+            }
+            if (url.pathname === '/gateway/vault') {
+              if (req.method === 'GET' && workBridge.readVault) return sendJson(res, 200, await workBridge.readVault())
+              if (req.method === 'POST' && workBridge.updateVault) return sendJson(res, 200, await workBridge.updateVault(await readJsonBody(req, 16 * 1024)))
+              return sendJson(res, 503, { ok: false, error: 'Note library unavailable' })
             }
             if (url.pathname === '/gateway/model-auth') {
               if (req.method === 'GET' && workBridge.readModelAuth) {
