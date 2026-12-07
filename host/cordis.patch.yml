@@ -38,6 +38,8 @@
       name: whale-girl-bot/plugins/persona-whale
     - id: whale-library
       name: whale-girl-bot/plugins/library
+    - id: whale-attachment-library
+      name: whale-girl-bot/plugins/attachment-library
     # The owner's note library; mounted from Settings, which edits this row's config.
     - id: whale-vault
       name: whale-girl-bot/plugins/vault

@@ -2,12 +2,15 @@
 // Pure parsing shared by Gateway, host plugins and the App; `app://` is accepted as an alias.
 
 export const WHALE_SCHEME = 'whale://'
-export const WHALE_KINDS = Object.freeze(['chat', 'goal', 'schedule', 'worker', 'agent', 'library', 'skill', 'settings', 'sticker'])
+export const WHALE_KINDS = Object.freeze(['chat', 'goal', 'schedule', 'worker', 'agent', 'files', 'notes', 'memory', 'skill', 'settings', 'sticker'])
 
 const ALIAS_SCHEMES = ['whale://', 'app://']
 const LEGACY_KINDS = { goals: 'goal', schedules: 'schedule', workers: 'worker', skills: 'skill' }
 const LEGACY_SETTINGS = { feishu: 'channels' }
-const LIBRARY_SOURCE = /^(?:memory|artifacts|vault:[\w-]+)$/
+/** `whale://files/<source>/<id>`: the file sources. */
+const FILE_SOURCE = /^(?:artifacts|attachments)$/
+/** `whale://notes/<vault>/<path>`: a mounted note library by name. */
+const VAULT_NAME = /^[\w-]+$/
 
 function stripScheme(input) {
   const raw = String(input ?? '').trim()
@@ -34,7 +37,8 @@ function decodeSegments(rest) {
 /**
  * Parse a `whale://` (or legacy `app://`) address.
  * Returns `{ kind, id, path, anchor, uri }`, or null when the address is unknown, malformed or escapes its source.
- * `path` holds the segments after `id`; for `library`, `id` is the source and `path` the entry path inside it.
+ * `path` holds the segments after `id`: for `files` `id` is the source and `path` the entry id; for `notes`
+ * `id` is the library name and `path` the note path; for `memory` `id` and `path` together are the file path.
  */
 export function parseWhaleUri(input) {
   const body = stripScheme(input)
@@ -53,7 +57,8 @@ export function parseWhaleUri(input) {
   if (!WHALE_KINDS.includes(kind)) return null
   let [id = null, ...path] = segments.slice(1)
   if (kind === 'settings' && id && LEGACY_SETTINGS[id]) id = LEGACY_SETTINGS[id]
-  if (kind === 'library' && id && !LIBRARY_SOURCE.test(id)) return null
+  if (kind === 'files' && id && !FILE_SOURCE.test(id)) return null
+  if (kind === 'notes' && id && !VAULT_NAME.test(id)) return null
   if (kind === 'chat' && anchor && !/^seq:\d+$/.test(anchor)) return null
   return { kind, id, path, anchor, uri: formatWhaleUri(kind, [id, ...path].filter(Boolean), anchor) }
 }

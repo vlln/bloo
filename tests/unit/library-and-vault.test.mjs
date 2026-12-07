@@ -10,6 +10,8 @@ import { createLibrarySources } from 'whale-girl-bot/plugins/library'
 import { resolveVault } from 'whale-girl-bot/plugins/vault'
 import { apply as applyVaultAgent, vaultContext } from 'whale-girl-bot/plugins/vault/agent'
 import { handleLibraryHttp } from 'whale-girl-bot/lib/library-http'
+import { createArtifactSource } from 'whale-girl-bot/lib/artifact-source'
+import { createAttachmentSource, projectAttachments } from 'whale-girl-bot/plugins/attachment-library'
 
 function makeVault() {
   const dir = mkdtempSync(join(tmpdir(), 'whale-vault-'))
@@ -55,9 +57,10 @@ test('a directory source lists, reads and searches inside its root only', () => 
 test('the source registry accepts only known ids and names the known ones', () => {
   const reg = createLibrarySources()
   const noop = { list: () => [], read: () => ({}), search: () => [] }
-  assert.throws(() => reg.register({ id: 'memory', ...noop }), /vault:<name> or attachments/)
-  const off = reg.register({ id: 'vault:notes', title: 'Notes', ...noop })
-  assert.deepEqual(reg.list(), [{ id: 'vault:notes', title: 'Notes' }])
+  assert.throws(() => reg.register({ id: 'memory', section: 'files', ...noop }), /vault:<name>, attachments or artifacts/)
+  assert.throws(() => reg.register({ id: 'attachments', ...noop }), /section files or notes/)
+  const off = reg.register({ id: 'vault:notes', title: 'Notes', section: 'notes', ...noop })
+  assert.deepEqual(reg.list(), [{ id: 'vault:notes', title: 'Notes', section: 'notes' }])
   assert.throws(() => reg.get('vault:other'), (err) => err.status === 404 && /Known: vault:notes/.test(err.message))
   off()
   assert.deepEqual(reg.list(), [])
@@ -123,7 +126,7 @@ test('library routes read through the registry; the mount route edits only the v
       const handled = await handleLibraryHttp({ method }, res, new URL(`http://h${path}`), { librarySources: reg, vault: { current: () => null }, configEditor, readBody: async () => body })
       return { handled, status, json: raw ? JSON.parse(raw) : null }
     }
-    assert.deepEqual((await call('GET', '/whale/library/sources')).json.sources, [{ id: 'vault:notes', title: 'Notes', root: reg.get('vault:notes').root }])
+    assert.deepEqual((await call('GET', '/whale/library/sources')).json.sources, [{ id: 'vault:notes', title: 'Notes', section: 'notes', root: reg.get('vault:notes').root }])
     assert.equal((await call('GET', '/whale/library/list?source=vault:notes&dir=daily')).json.entries.length, 1)
     assert.equal((await call('GET', '/whale/library/read?source=vault:notes&path=../outside/secret.md')).status, 400)
     assert.equal((await call('GET', '/whale/library/read?source=vault:nope&path=x')).status, 404)
@@ -137,6 +140,53 @@ test('library routes read through the registry; the mount route edits only the v
     assert.deepEqual(edits[0][1], { other: 1, vaults: [{ name: '', path: root, writable: 'w' }] }, 'only the vaults key of the vault row changes')
     await call('POST', '/whale/vault', { remove: true })
     assert.deepEqual(edits[1][1].vaults, [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('「文件」 sources: deliverables with their goal, attachments once per content with every receipt', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-files-'))
+  try {
+    writeFileSync(join(dir, 'report.md'), '# Weekly report\nAll green.')
+    writeFileSync(join(dir, 'shot.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const artifacts = createArtifactSource(() => [
+      { artifact_id: 'a1', path: join(dir, 'report.md'), name: 'report.md', title: '周报', goal_id: 'g1', goal_title: '周报目标', created_at: '2026-12-06T01:00:00.000Z' },
+      { artifact_id: 'a2', path: join(dir, 'gone.md'), name: 'gone.md' },
+    ])
+    const [report] = artifacts.list()
+    assert.equal(artifacts.list().length, 1, 'a deliverable whose file is gone is not listed')
+    assert.deepEqual([report.path, report.type, report.origin, report.goal.title], ['a1', 'text', 'delivered', '周报目标'])
+    assert.match(report.excerpt, /^# Weekly report/, 'text cards carry an excerpt')
+    assert.equal(artifacts.read('a1').origins[0].goal.id, 'g1')
+    assert.throws(() => artifacts.read('a2'), (err) => err.status === 404)
+
+    const said = (parts) => ({ content: parts, source: { kind: 'user' } })
+    const file = (id, name) => ({ type: 'image', attachment: { attachmentId: id, name } })
+    const sessions = [
+      { sessionId: 's1', events: [
+        { seq: 1, time: 1_000, type: 'user/message', data: { content: [{ type: 'text', text: 'm' }], source: { kind: 'whale:inbound', channel: 'feishu' } } },
+        { seq: 2, time: 1_000, type: 'user/message', data: said([file('sha-a', 'shot.png')]) },
+        { seq: 3, time: 2_000, type: 'user/message', data: said([file('sha-b', 'missing.png')]) },
+      ] },
+      { sessionId: 's2', events: [
+        { seq: 5, time: 3_000, type: 'user/message', data: said([file('sha-a', 'shot.png')]) },
+        { seq: 6, time: 4_000, type: 'user/message', data: { content: [file('sha-c', 'x.png')], source: { kind: 'context' } } },
+      ] },
+    ]
+    const warned = []
+    const hostPath = (_kind, ref) => (ref.attachmentId === 'sha-a' ? join(dir, 'shot.png') : undefined)
+    const projected = projectAttachments(sessions, hostPath, (m) => warned.push(m))
+    assert.equal(projected.length, 1, 'one entry per content; unresolvable copies and injected context are skipped')
+    assert.deepEqual(projected[0].origins, [
+      { at: new Date(1_000).toISOString(), channel: 'feishu', ref: { sessionId: 's1', seq: 2 } },
+      { at: new Date(3_000).toISOString(), ref: { sessionId: 's2', seq: 5 } },
+    ], 'every receipt, with its channel and message')
+    const source = createAttachmentSource({ readChain: async () => sessions, hostPath })
+    const [shot] = await source.list()
+    assert.deepEqual([shot.path, shot.type, shot.origin, shot.received, shot.addedAt], ['sha-a', 'image', 'received', 2, new Date(3_000).toISOString()])
+    assert.match((await source.read('sha-a')).dataUrl, /^data:image\/png/)
+    await assert.rejects(source.read('sha-x'), (err) => err.status === 404)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

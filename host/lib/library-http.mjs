@@ -18,10 +18,10 @@ export async function handleLibraryHttp(req, res, url, { librarySources, vault, 
     if (!librarySources) return reply(503, { ok: false, error: 'Library sources unavailable' })
     try {
       if (route === 'GET /whale/library/sources') return reply(200, { ok: true, sources: librarySources.list() })
-      if (route === 'GET /whale/library/list') return reply(200, { ok: true, entries: librarySources.get(q('source')).list(q('dir')) })
-      if (route === 'GET /whale/library/read') return reply(200, { ok: true, ...librarySources.get(q('source')).read(q('path')) })
+      if (route === 'GET /whale/library/list') return reply(200, { ok: true, entries: await librarySources.get(q('source')).list(q('dir')) })
+      if (route === 'GET /whale/library/read') return reply(200, { ok: true, ...(await librarySources.get(q('source')).read(q('path'))) })
       const ids = q('source') ? [q('source')] : librarySources.list().map((s) => s.id)
-      const results = ids.flatMap((id) => librarySources.get(id).search(q('q')).map((hit) => ({ source: id, ...hit })))
+      const results = (await Promise.all(ids.map(async (id) => (await librarySources.get(id).search(q('q'))).map((hit) => ({ source: id, ...hit }))))).flat()
       return reply(200, { ok: true, results })
     } catch (err) {
       return reply(Number(err?.status) || 500, { ok: false, error: err instanceof Error ? err.message : String(err) })

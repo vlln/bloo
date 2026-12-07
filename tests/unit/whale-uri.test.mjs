@@ -14,10 +14,10 @@ test('parses each kind into kind / id / path / anchor', () => {
   const chat = parseWhaleUri('whale://chat/s_019#seq:42')
   assert.equal(chat.id, 's_019')
   assert.equal(chat.anchor, 'seq:42')
-  const lib = parseWhaleUri('whale://library/memory/notes/2026-12-03.md')
-  assert.equal(lib.id, 'memory')
-  assert.deepEqual(lib.path, ['notes', '2026-12-03.md'])
-  assert.equal(parseWhaleUri('whale://library/vault:obsidian/a.md').id, 'vault:obsidian')
+  const mem = parseWhaleUri('whale://memory/notes/2026-12-03.md')
+  assert.deepEqual([mem.kind, mem.id, ...mem.path], ['memory', 'notes', '2026-12-03.md'])
+  assert.equal(parseWhaleUri('whale://notes/obsidian/a.md').id, 'obsidian')
+  assert.deepEqual(parseWhaleUri('whale://files/attachments/abc123'), { kind: 'files', id: 'attachments', path: ['abc123'], anchor: null, uri: 'whale://files/attachments/abc123' })
   assert.equal(parseWhaleUri('whale://settings/capabilities').id, 'capabilities')
   assert.deepEqual(parseWhaleUri('whale://agent/memory'), { kind: 'agent', id: 'memory', path: [], anchor: null, uri: 'whale://agent/memory' })
 })
@@ -31,16 +31,18 @@ test('app:// is an alias and legacy plural routes normalize to whale:// canonica
   assert.equal(isWhaleUri('https://example.com'), false)
 })
 
-test('rejects unknown kinds, unknown library sources, bad anchors and path escapes', () => {
+test('rejects unknown kinds, unknown file sources, bad anchors and path escapes', () => {
   for (const bad of [
     'whale://',
     'whale://nope/1',
-    'whale://library/etc/passwd',
-    'whale://library/memory/../secrets',
-    'whale://library/memory/%2E%2E/secrets',
-    'whale://library/memory/a%2Fb',
-    'whale://library/memory/a%5Cb',
-    'whale://library/memory/%E0%A4%A',
+    'whale://library/memory/MEMORY.md',
+    'whale://files/etc/passwd',
+    'whale://notes/vault:x/a.md',
+    'whale://memory/../secrets',
+    'whale://memory/%2E%2E/secrets',
+    'whale://memory/a%2Fb',
+    'whale://memory/a%5Cb',
+    'whale://memory/%E0%A4%A',
     'whale://chat/s_1#seq:abc',
     '/Users/x/file.md',
   ]) {
@@ -49,9 +51,9 @@ test('rejects unknown kinds, unknown library sources, bad anchors and path escap
 })
 
 test('formatWhaleUri percent-encodes segments and round-trips through the parser', () => {
-  const uri = formatWhaleUri('library', ['memory', 'topics', '鲸鱼 娘.md'])
-  assert.equal(uri, 'whale://library/memory/topics/%E9%B2%B8%E9%B1%BC%20%E5%A8%98.md')
-  assert.deepEqual(parseWhaleUri(uri).path, ['topics', '鲸鱼 娘.md'])
+  const uri = formatWhaleUri('memory', ['topics', '鲸鱼 娘.md'])
+  assert.equal(uri, 'whale://memory/topics/%E9%B2%B8%E9%B1%BC%20%E5%A8%98.md')
+  assert.deepEqual([parseWhaleUri(uri).id, ...parseWhaleUri(uri).path], ['topics', '鲸鱼 娘.md'])
   assert.equal(formatWhaleUri('chat', ['s_1'], 'seq:3'), 'whale://chat/s_1#seq:3')
 })
 

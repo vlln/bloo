@@ -8,6 +8,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
+import { createArtifactSource } from '../../lib/artifact-source.mjs'
 export const name = 'whale-goal'
 
 function defaultGoalsPath(config = {}) {
@@ -905,6 +906,9 @@ export function apply(ctx, config = {}) {
       grantAllActiveGoalPaths()
       return () => { sandboxPolicySvc = null }
     })
+    ctx.inject(['librarySources'], (scoped) => scoped.librarySources.register(
+      createArtifactSource(() => service.listArtifacts({ limit: 200 }).artifacts),
+    ))
   }
   ctx.on?.('head/rotated', async ({ nextSessionId } = {}) => {
     if (nextSessionId) {
