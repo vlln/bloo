@@ -1548,7 +1548,6 @@ export interface LibraryFileEntry extends LibraryEntry {
   excerpt?: string
   origin?: 'received' | 'delivered'
   addedAt?: string | null
-  received?: number
   goal?: { id: string; title: string }
 }
 
@@ -1560,7 +1559,6 @@ export type LibraryFile = {
   name?: string
   title?: string
   origin?: 'received' | 'delivered'
-  received?: number
   goal?: { id: string; title: string }
   summary?: string
   origins?: LibraryFileOrigin[]

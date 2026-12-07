@@ -31,7 +31,7 @@
 
 - **共同字段**：文件条目为 `{ name, path, kind: 'file', type: image|text|other, size, mtime, absPath, excerpt?, title?, origin: received|delivered, addedAt }`；`excerpt` 为文本文件开头约 240 字，供卡片预览。读取结果另带 `origins`（来源记录）。分类与上限由 `lib/file-preview.mjs` 统一。
 - **交付产物 `artifacts`**（`plugins/goal` 登记，`lib/artifact-source.mjs`）：已登记且文件仍存在的交付记录，附所属目标；`origins` 为交付时间与目标。
-- **收到的附件 `attachments`**（`plugins/attachment-library`）：沿 `HEAD` 会话链投影，不另存清单。取 `source.kind` 为用户的消息里的附件引用，按 `attachmentId` 去重；每次收到记一条 `origin`（时间、前置 `whale:inbound` 标记给出的通道、`{ sessionId, seq }`）。路径为 `dsh` 附件存储的只读副本；解析不到的引用跳过并记警告。按最近一次收到的时间倒序。
+- **收到的附件 `attachments`**（`plugins/attachment-library`）：沿 `HEAD` 会话链投影，不另存清单。取 `source.kind` 为用户的消息里的附件引用，每发一次一项（id 为 `<sessionId>~<seq>~<消息内序号>`），带当次文件名与一条 `origin`（时间、前置 `whale:inbound` 标记给出的通道、`{ sessionId, seq }`）。`dsh` 按内容只存一份，同一文件的多次发送指向同一只读副本；解析不到的引用跳过并记警告。按发送时间倒序。
 
 ## 4. 外部笔记库（`plugins/vault`）
 

@@ -145,7 +145,7 @@ test('library routes read through the registry; the mount route edits only the v
   }
 })
 
-test('「文件」 sources: deliverables with their goal, attachments once per content with every receipt', async () => {
+test('「文件」 sources: deliverables with their goal, attachments one entry per send', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-files-'))
   try {
     writeFileSync(join(dir, 'report.md'), '# Weekly report\nAll green.')
@@ -177,16 +177,19 @@ test('「文件」 sources: deliverables with their goal, attachments once per c
     const warned = []
     const hostPath = (_kind, ref) => (ref.attachmentId === 'sha-a' ? join(dir, 'shot.png') : undefined)
     const projected = projectAttachments(sessions, hostPath, (m) => warned.push(m))
-    assert.equal(projected.length, 1, 'one entry per content; unresolvable copies and injected context are skipped')
-    assert.deepEqual(projected[0].origins, [
-      { at: new Date(1_000).toISOString(), channel: 'feishu', ref: { sessionId: 's1', seq: 2 } },
-      { at: new Date(3_000).toISOString(), ref: { sessionId: 's2', seq: 5 } },
-    ], 'every receipt, with its channel and message')
+    assert.deepEqual(projected.map((a) => [a.id, a.name, a.at, a.channel ?? null]), [
+      ['s2~5~0', 'shot.png', new Date(3_000).toISOString(), null],
+      ['s1~2~0', 'shot.png', new Date(1_000).toISOString(), 'feishu'],
+    ], 'one entry per send, newest first, as in a chat file list; injected context is not his')
+    assert.equal(projected[0].path, projected[1].path, 'both sends share the one read-only copy')
+    assert.equal(warned.length, 0, 'a copy that does not resolve is skipped')
     const source = createAttachmentSource({ readChain: async () => sessions, hostPath })
-    const [shot] = await source.list()
-    assert.deepEqual([shot.path, shot.type, shot.origin, shot.received, shot.addedAt], ['sha-a', 'image', 'received', 2, new Date(3_000).toISOString()])
-    assert.match((await source.read('sha-a')).dataUrl, /^data:image\/png/)
-    await assert.rejects(source.read('sha-x'), (err) => err.status === 404)
+    const [latest] = await source.list()
+    assert.deepEqual([latest.path, latest.type, latest.origin, latest.addedAt], ['s2~5~0', 'image', 'received', new Date(3_000).toISOString()])
+    const read = await source.read('s1~2~0')
+    assert.match(read.dataUrl, /^data:image\/png/)
+    assert.deepEqual(read.origins, [{ at: new Date(1_000).toISOString(), channel: 'feishu', ref: { sessionId: 's1', seq: 2 } }])
+    await assert.rejects(source.read('s9~1~0'), (err) => err.status === 404)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

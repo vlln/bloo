@@ -246,7 +246,6 @@ function FileDetail({ selection, refreshTick, onBack, onOpenExternal, onOpenGoal
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={file.origin === 'delivered' ? 'accent' : 'neutral'}>{file.origin === 'delivered' ? words.originDelivered : words.originReceived}</Badge>
-                {(file.received ?? 0) > 1 && <Badge>{words.receivedTimes(file.received!)}</Badge>}
                 {file.goal && (
                   <button type="button" onClick={() => onOpenGoal(file.goal!.id)} className="text-[12px] text-[var(--accent-primary)] hover:underline cursor-pointer">
                     {words.ownerGoal(file.goal.title || file.goal.id)}

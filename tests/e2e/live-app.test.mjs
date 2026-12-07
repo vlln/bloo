@@ -362,19 +362,25 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const fileBlock = attachedItem.blocks.find((b) => b.name === 'e2e attach.txt')
   assert.ok(fileBlock.pathOrUrl.startsWith(join(root, 'dsh', 'attachments')), `served from the DSH attachment store, got ${fileBlock.pathOrUrl}`)
   assert.equal(readFileSync(fileBlock.pathOrUrl, 'utf8'), 'attachment body')
-  // 「文件」: the same file sent again is still one entry, with both receipts and their messages.
+  // 「文件」: one entry per send, as in a chat file list; both sends share DSH's one copy.
   assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: '', files: [{ name: 'e2e attach.txt', pathOrUrl: attachPath }] })).status, 200)
-  let attachedEntry = null
-  for (let i = 0; i < 30 && !(attachedEntry?.received >= 2); i += 1) {
+  let sends = []
+  for (let i = 0; i < 30 && sends.length < 2; i += 1) {
     const listed = await expect200('gw /gateway/library/list (attachments)', `${gw.origin}/gateway/library/list?source=attachments&dir=`, gHeaders)
-    attachedEntry = listed.entries.find((e) => e.name === 'e2e attach.txt' || e.title === 'e2e attach.txt')
-    if (!(attachedEntry?.received >= 2)) await new Promise((r) => setTimeout(r, 500))
+    sends = listed.entries.filter((e) => e.title === 'e2e attach.txt')
+    if (sends.length < 2) await new Promise((r) => setTimeout(r, 500))
   }
-  assert.ok(attachedEntry, 'the attachment is listed in 「文件」')
-  assert.deepEqual([attachedEntry.origin, attachedEntry.type, attachedEntry.received], ['received', 'text', 2], 'one entry per content, every receipt counted')
-  const attachedDetail = await expect200('gw /gateway/library/read (attachment)', `${gw.origin}/gateway/library/read?source=attachments&path=${encodeURIComponent(attachedEntry.path)}`, gHeaders)
-  assert.equal(attachedDetail.content, 'attachment body')
-  assert.ok(attachedDetail.origins.every((o) => o.ref?.sessionId === headNow && Number.isSafeInteger(o.ref.seq)), 'each receipt points at its message')
+  assert.equal(sends.length, 2, 'each send is its own entry in 「文件」')
+  assert.deepEqual(sends.map((e) => [e.origin, e.type]), [['received', 'text'], ['received', 'text']])
+  assert.equal(sends[0].absPath, sends[1].absPath, 'both point at the one read-only copy')
+  const details = []
+  for (const send of sends) {
+    details.push(await expect200('gw /gateway/library/read (attachment)', `${gw.origin}/gateway/library/read?source=attachments&path=${encodeURIComponent(send.path)}`, gHeaders))
+  }
+  assert.ok(details.every((d) => d.content === 'attachment body'))
+  const refs = details.map((d) => d.origins[0].ref)
+  assert.ok(refs.every((r) => r.sessionId === headNow && Number.isSafeInteger(r.seq)), 'each entry points at its own message')
+  assert.notEqual(refs[0].seq, refs[1].seq)
   const fileSources = (await expect200('gw /gateway/library/sources (files)', `${gw.origin}/gateway/library/sources`, gHeaders)).sources
   assert.deepEqual(fileSources.filter((x) => x.section === 'files').map((x) => x.id).sort(), ['artifacts', 'attachments'])
   // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.
