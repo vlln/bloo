@@ -1,7 +1,8 @@
 // Standalone Cordis plugin: the owner's local note library (docs/ROADMAP.md M4 §3).
-// It is a path, not a sync engine: she reads it with her own file tools, may write only in
-// the subdirectory the owner allowed (the sandbox enforces that, see ./agent.mjs), and the
-// library shows it as a read-only source. The owner alone mounts it, through this plugin's
+// It is a path, not a sync engine: she reads it with her own file tools, is told to write only
+// in the subdirectory the owner allowed (an agreement: the app runs DSH with full file access,
+// so the sandbox does not hold her to it; see ./agent.mjs), and the library shows it as a
+// read-only source. The owner alone mounts it, through this plugin's
 // own profile config; she has no tool that changes it.
 import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'

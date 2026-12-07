@@ -388,7 +388,18 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   // really calls worker_spawn, the Worker runs in its own DSH session, and after the cold
   // restart below the same Worker is still listed with its outcome and process.
   const WORKER_TASK = 'E2E worker task: report done'
+  const VAULT_MARK = 'E2E_VAULT_WRITE'
+  const vaultRoot = join(root, 'e2e vault')
+  const insideNote = join(vaultRoot, 'whale', 'from-her.md')
   const model = await startScriptedModel((body) => {
+    // 5.11 below: after the owner's marker, write in the allowed folder.
+    const messages = body.messages ?? []
+    const markAt = messages.findLastIndex((m) => m.role === 'user' && JSON.stringify(m.content ?? '').includes(VAULT_MARK))
+    if (markAt >= 0 && offersTool(body, 'write')) {
+      const results = messages.slice(markAt).filter((m) => m.role === 'tool').length
+      if (results === 0) return { toolCall: { name: 'write', arguments: { file_path: insideNote, content: 'inside' } } }
+      return { text: 'vault done' }
+    }
     const said = pendingUserText(body)
     if (offersTool(body, 'worker_spawn') && said.includes('E2E_SPAWN')) {
       return { toolCall: { name: 'worker_spawn', arguments: { prompt: WORKER_TASK, type: 'code' } } }
@@ -418,6 +429,43 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   for (const name of ['ask_user_question', 'schedule_create', 'create_goal', 'worker_spawn']) {
     assert.equal(offersTool(workerRequest, name), false, `a Worker has no ${name}: nobody is at the screen, and it may not reach past its task`)
   }
+
+  // 5.11 The owner's note library: mounted from Settings (plugin config), listed and read
+  // through the library source routes, announced to HEAD with the folder she may write in.
+  // That folder is an agreement, not enforced: the app runs DSH in danger-full-access.
+  mkdirSync(join(vaultRoot, 'daily'), { recursive: true })
+  mkdirSync(join(vaultRoot, '.obsidian'), { recursive: true })
+  writeFileSync(join(vaultRoot, 'Home.md'), '# Home\n[[daily/today]]')
+  writeFileSync(join(vaultRoot, 'daily', 'today.md'), 'today')
+  const mountRes = await gPost('/gateway/vault', { path: vaultRoot, writable: 'whale' })
+  assert.equal(mountRes.status, 200, `note library mounted: ${await mountRes.clone().text()}`)
+  const mount = (await mountRes.json()).vault
+  assert.equal(mount.writableDir, join(realpathSync(vaultRoot), 'whale'))
+  let sources = []
+  for (let i = 0; i < 20 && !sources.length; i += 1) {
+    sources = (await expect200('gw /gateway/library/sources', `${gw.origin}/gateway/library/sources`, gHeaders)).sources
+    if (!sources.length) await new Promise((r) => setTimeout(r, 500))
+  }
+  assert.deepEqual(sources.map((x) => x.id), ['vault:e2e-vault'], 'the plugin reloads with the new config and registers the source')
+  const listed = await expect200('gw /gateway/library/list', `${gw.origin}/gateway/library/list?source=vault:e2e-vault&dir=`, gHeaders)
+  assert.deepEqual(listed.entries.map((x) => x.name), ['daily', 'whale', 'Home.md'], 'hidden folders are not listed')
+  const readHome = await expect200('gw /gateway/library/read', `${gw.origin}/gateway/library/read?source=vault:e2e-vault&path=Home.md`, gHeaders)
+  assert.match(readHome.content, /\[\[daily\/today\]\]/)
+  const escape = await fetch(`${gw.origin}/gateway/library/read?source=vault:e2e-vault&path=${encodeURIComponent('../outside-vault/x')}`, { headers: gHeaders })
+  assert.equal(escape.status, 400, 'reading outside the library is refused')
+
+  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: `${VAULT_MARK} 往笔记库里写一下` })).status, 200)
+  const vaultTurnDone = () => model.requests.some((b) => {
+    const m = b.messages ?? []
+    const at = m.findLastIndex((x) => x.role === 'user' && JSON.stringify(x.content ?? '').includes(VAULT_MARK))
+    return at >= 0 && m.slice(at).filter((x) => x.role === 'tool').length >= 1
+  })
+  for (let i = 0; i < 90 && !vaultTurnDone(); i += 1) await new Promise((r) => setTimeout(r, 1000))
+  assert.ok(vaultTurnDone(), 'HEAD wrote to the library')
+  const vaultRequest = model.requests.find((b) => JSON.stringify(b.messages ?? []).includes(VAULT_MARK))
+  assert.match(JSON.stringify(vaultRequest.messages), /kind=\\"whale:vault\\"/, 'HEAD is told where the library is')
+  assert.match(JSON.stringify(vaultRequest.messages), /You may write only in/, 'and where she may write')
+  assert.equal(readFileSync(insideNote, 'utf8'), 'inside', 'a write in the allowed folder lands')
 
   // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
   const profileDir = join(root, 'dsh', 'profiles', 'whale-day')
@@ -469,6 +517,10 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const survivorDetail = await expect200('restarted gw /gateway/agents/detail (worker)', `${gw2.origin}/gateway/agents/detail?id=${encodeURIComponent(workerDone.id)}`, gHeaders2)
   assert.equal(survivorDetail.worker.prompt, WORKER_TASK)
   assert.deepEqual(survivorDetail.worker.transcript.map((e) => e.kind), ['task', 'assistant', 'end'], 'its process is read back from the session log')
+
+  // The mount is profile config: it survives the restart.
+  const sources2 = await expect200('restarted gw /gateway/library/sources', `${gw2.origin}/gateway/library/sources`, gHeaders2)
+  assert.deepEqual(sources2.sources.map((x) => x.id), ['vault:e2e-vault'])
 
   // 7. Both host.log and gateway.log have zero errors and zero pending/inactive plugin warnings.
   for (const logName of ['host.log', 'gateway.log']) {
