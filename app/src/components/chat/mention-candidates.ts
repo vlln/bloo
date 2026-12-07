@@ -54,7 +54,8 @@ export function buildMentionCandidates({ goals, memory, artifacts, workers, skil
 
 /** Note-library files found for the current `@` query: absolute paths, read directly by her. */
 export function libraryHitCandidates(hits: LibrarySearchHit[], sources: LibrarySource[]): MentionRef[] {
-  return hits.map((h) => ({
+  // Deliverables already are candidates of their own; library hits add notes and attachments.
+  return hits.filter((h) => h.source !== 'artifacts').map((h) => ({
     id: `${h.source}:${h.path}`,
     kind: 'file' as const,
     label: h.name.replace(/\.md$/i, ''),

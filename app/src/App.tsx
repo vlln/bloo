@@ -4,7 +4,9 @@ import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
 import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
-import { DEFAULT_LIBRARY_SELECTION, LibraryView, libraryAddressToSelection, type LibrarySelection } from '@/components/library/LibraryView'
+import { DEFAULT_MEMORY_PATH, MemoryView, memoryAddressToPath } from '@/components/memory/MemoryView'
+import { NotesView, notesAddressToSelection, type NotesSelection } from '@/components/library/NotesView'
+import { FilesView, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
 import { GoalsView } from '@/components/goals/GoalsView'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
@@ -55,7 +57,7 @@ import { cn } from '@/lib/utils'
 import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
-import { isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
+import { formatWhaleUri, isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { buildMentionCandidates, libraryHitCandidates, useMentionSources } from '@/components/chat/mention-candidates'
 import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
@@ -84,7 +86,11 @@ export function App() {
     if (primaryView !== 'chat') setChatJump(null)
   }, [primaryView])
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
-  const [librarySelection, setLibrarySelection] = React.useState<LibrarySelection>(DEFAULT_LIBRARY_SELECTION)
+  const [memoryPath, setMemoryPath] = React.useState<string>(DEFAULT_MEMORY_PATH)
+  const [notesSelection, setNotesSelection] = React.useState<NotesSelection | null>(null)
+  const [filesSelection, setFilesSelection] = React.useState<FilesSelection | null>(null)
+  // ⌘4 opens 「笔记」 only while a note library is mounted (the shortcut handler reads this).
+  const notesMountedRef = React.useRef(false)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
   const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
   const [inspectorWidth, setInspectorWidth] = React.useState(initialPrefs.inspectorWidth)
@@ -535,10 +541,20 @@ export function App() {
         }
         if (e.key === '3') {
           e.preventDefault()
-          setPrimaryView('library')
+          setPrimaryView('files')
           return
         }
         if (e.key === '4') {
+          e.preventDefault()
+          if (notesMountedRef.current) setPrimaryView('notes')
+          return
+        }
+        if (e.key === '5') {
+          e.preventDefault()
+          setPrimaryView('memory')
+          return
+        }
+        if (e.key === '6') {
           e.preventDefault()
           setPrimaryView('agents')
           return
@@ -802,8 +818,8 @@ export function App() {
       sources: mentionSources.sources,
     })
     if (route.kind === 'source') {
-      setLibrarySelection({ kind: 'source', source: route.source, path: route.path })
-      setPrimaryView('library')
+      setNotesSelection({ source: route.source, path: route.path })
+      setPrimaryView('notes')
       return
     }
     if (route.kind === 'skill') {
@@ -814,9 +830,9 @@ export function App() {
       setPreviewArtifact({ path: pathOrUrl, title: titleHint || artifacts.find((a) => a.path === pathOrUrl)?.title })
       return
     }
-    if (route.kind === 'library') {
-      setLibrarySelection({ kind: 'memory', path: route.path })
-      setPrimaryView('library')
+    if (route.kind === 'memory') {
+      setMemoryPath(route.path)
+      setPrimaryView('memory')
       return
     }
     handleOpenExternalPath(pathOrUrl)
@@ -851,11 +867,21 @@ export function App() {
       setPrimaryView('agents')
       return true
     }
-    if (kind === 'library') {
-      const next = libraryAddressToSelection(address)
+    if (kind === 'memory') {
+      setMemoryPath(memoryAddressToPath(address) ?? DEFAULT_MEMORY_PATH)
+      setPrimaryView('memory')
+      return true
+    }
+    if (kind === 'notes') {
+      const next = notesAddressToSelection(address)
       if (!next) return false
-      setLibrarySelection(next)
-      setPrimaryView('library')
+      setNotesSelection(next)
+      setPrimaryView('notes')
+      return true
+    }
+    if (kind === 'files') {
+      setFilesSelection(filesAddressToSelection(address) ?? null)
+      setPrimaryView('files')
       return true
     }
     if (kind === 'skill') {
@@ -959,9 +985,9 @@ export function App() {
     },
   ]
 
-  const openLibraryHome = () => {
-    setLibrarySelection(DEFAULT_LIBRARY_SELECTION)
-    setPrimaryView('library')
+  const openMemoryHome = () => {
+    setMemoryPath(DEFAULT_MEMORY_PATH)
+    setPrimaryView('memory')
   }
 
   const openWhaleUri = (uri: string) => {
@@ -1038,6 +1064,10 @@ export function App() {
         : presence.coreState || 'idle'
 
   const personaName = presence.personaName || chatWords.defaultPersonaName
+  const fileSources = mentionSources.sources.filter((src) => src.section === 'files')
+  const noteSources = mentionSources.sources.filter((src) => src.section === 'notes')
+  const notesMounted = noteSources.length > 0
+  notesMountedRef.current = notesMounted
   // Worker presence as a key: 「后台」 refetches whenever a Worker starts, ends or changes state.
   const workerStateKey = (presence.workers ?? []).map((w) => `${w.worker_id}:${w.status}`).join(',')
   const runningWorkerKey = (presence.workers ?? []).filter((w) => w.running || w.status === 'running').map((w) => w.worker_id).join(',')
@@ -1052,6 +1082,7 @@ export function App() {
         hasUnreadChat={unreadCount > 0}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
+        showNotes={notesMounted}
         isTauri={isTauri}
       />
 
@@ -1153,7 +1184,7 @@ export function App() {
                 onClose={() => setInspectorOpen(false)}
                 workers={gatewayStatus?.workers ?? []}
                 routines={gatewayStatus?.routines ?? []}
-                onOpenLibrary={openLibraryHome}
+                onOpenLibrary={openMemoryHome}
                 onOpenBackground={() => setPrimaryView('agents')}
                 recentFiles={recentFiles}
                 onOpenFile={handleOpenPath}
@@ -1180,7 +1211,7 @@ export function App() {
                   onClose={() => setInspectorOpen(false)}
                   workers={gatewayStatus?.workers ?? []}
                   routines={gatewayStatus?.routines ?? []}
-                  onOpenLibrary={openLibraryHome}
+                  onOpenLibrary={openMemoryHome}
                   onOpenBackground={() => setPrimaryView('agents')}
                   refreshTick={dataSyncTick}
                   onToast={pushToast}
@@ -1190,17 +1221,39 @@ export function App() {
           )}
         </div>
 
-        {primaryView === 'library' && (
-          <LibraryView
+        {primaryView === 'files' && (
+          <FilesView
             connected={connected}
-            personaName={personaName}
-            selection={librarySelection}
-            onSelect={setLibrarySelection}
+            sources={fileSources}
+            selection={filesSelection}
+            onSelect={setFilesSelection}
             onOpenExternal={handleOpenExternalPath}
             onOpenGoal={(goalId) => {
               setSelectedGoalId(goalId)
               setPrimaryView('goals')
             }}
+            onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
+            refreshTick={dataSyncTick}
+          />
+        )}
+
+        {primaryView === 'notes' && (
+          <NotesView
+            connected={connected}
+            sources={noteSources}
+            selection={notesSelection}
+            onSelect={setNotesSelection}
+            onOpenExternal={handleOpenExternalPath}
+            refreshTick={dataSyncTick}
+          />
+        )}
+
+        {primaryView === 'memory' && (
+          <MemoryView
+            connected={connected}
+            personaName={personaName}
+            path={memoryPath}
+            onSelectPath={setMemoryPath}
             refreshTick={dataSyncTick}
             onToast={pushToast}
           />
@@ -1226,7 +1279,7 @@ export function App() {
             onSelect={setSelectedAgentId}
             refreshKey={`${dataSyncTick}:${workerStateKey}`}
             onOpenGoals={() => setPrimaryView('goals')}
-            onOpenMemory={openLibraryHome}
+            onOpenMemory={openMemoryHome}
             onToast={pushToast}
           />
         )}

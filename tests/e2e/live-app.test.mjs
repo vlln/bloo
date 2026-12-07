@@ -362,6 +362,21 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const fileBlock = attachedItem.blocks.find((b) => b.name === 'e2e attach.txt')
   assert.ok(fileBlock.pathOrUrl.startsWith(join(root, 'dsh', 'attachments')), `served from the DSH attachment store, got ${fileBlock.pathOrUrl}`)
   assert.equal(readFileSync(fileBlock.pathOrUrl, 'utf8'), 'attachment body')
+  // 「文件」: the same file sent again is still one entry, with both receipts and their messages.
+  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: '', files: [{ name: 'e2e attach.txt', pathOrUrl: attachPath }] })).status, 200)
+  let attachedEntry = null
+  for (let i = 0; i < 30 && !(attachedEntry?.received >= 2); i += 1) {
+    const listed = await expect200('gw /gateway/library/list (attachments)', `${gw.origin}/gateway/library/list?source=attachments&dir=`, gHeaders)
+    attachedEntry = listed.entries.find((e) => e.name === 'e2e attach.txt' || e.title === 'e2e attach.txt')
+    if (!(attachedEntry?.received >= 2)) await new Promise((r) => setTimeout(r, 500))
+  }
+  assert.ok(attachedEntry, 'the attachment is listed in 「文件」')
+  assert.deepEqual([attachedEntry.origin, attachedEntry.type, attachedEntry.received], ['received', 'text', 2], 'one entry per content, every receipt counted')
+  const attachedDetail = await expect200('gw /gateway/library/read (attachment)', `${gw.origin}/gateway/library/read?source=attachments&path=${encodeURIComponent(attachedEntry.path)}`, gHeaders)
+  assert.equal(attachedDetail.content, 'attachment body')
+  assert.ok(attachedDetail.origins.every((o) => o.ref?.sessionId === headNow && Number.isSafeInteger(o.ref.seq)), 'each receipt points at its message')
+  const fileSources = (await expect200('gw /gateway/library/sources (files)', `${gw.origin}/gateway/library/sources`, gHeaders)).sources
+  assert.deepEqual(fileSources.filter((x) => x.section === 'files').map((x) => x.id).sort(), ['artifacts', 'attachments'])
   // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.
   const headLog = join(root, 'dsh', 'sessions', `-${encodedWs}--`, headNow, 'session.v4.jsonl.zstd')
   const userEvents = execFileSync('zstd', ['-dcq', headLog]).toString('utf8').split('\n').filter(Boolean)
@@ -443,7 +458,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.equal(mount.writableDir, join(realpathSync(vaultRoot), 'whale'))
   let sources = []
   for (let i = 0; i < 20 && !sources.length; i += 1) {
-    sources = (await expect200('gw /gateway/library/sources', `${gw.origin}/gateway/library/sources`, gHeaders)).sources
+    sources = (await expect200('gw /gateway/library/sources', `${gw.origin}/gateway/library/sources`, gHeaders)).sources.filter((x) => x.section === 'notes')
     if (!sources.length) await new Promise((r) => setTimeout(r, 500))
   }
   assert.deepEqual(sources.map((x) => x.id), ['vault:e2e-vault'], 'the plugin reloads with the new config and registers the source')
@@ -520,7 +535,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
 
   // The mount is profile config: it survives the restart.
   const sources2 = await expect200('restarted gw /gateway/library/sources', `${gw2.origin}/gateway/library/sources`, gHeaders2)
-  assert.deepEqual(sources2.sources.map((x) => x.id), ['vault:e2e-vault'])
+  assert.deepEqual(sources2.sources.filter((x) => x.section === 'notes').map((x) => x.id), ['vault:e2e-vault'])
 
   // 7. Both host.log and gateway.log have zero errors and zero pending/inactive plugin warnings.
   for (const logName of ['host.log', 'gateway.log']) {

@@ -8,15 +8,20 @@ let vite
 let MarkdownText
 let WhaleNavProvider
 let parseWhaleUri
-let LibraryView
-let resolveLibrarySelection
-let libraryAddressToSelection
+let MemoryView
+let resolveMemoryPath
+let memoryAddressToPath
+let notesAddressToSelection
+let filesAddressToSelection
+let FilesView
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true, ws: false } })
   ;({ MarkdownText } = await vite.ssrLoadModule('/src/components/chat/MarkdownText.tsx'))
   ;({ WhaleNavProvider, parseWhaleUri } = await vite.ssrLoadModule('/src/lib/whale-nav.tsx'))
-  ;({ LibraryView, resolveLibrarySelection, libraryAddressToSelection } = await vite.ssrLoadModule('/src/components/library/LibraryView.tsx'))
+  ;({ MemoryView, resolveMemoryPath, memoryAddressToPath } = await vite.ssrLoadModule('/src/components/memory/MemoryView.tsx'))
+  ;({ notesAddressToSelection } = await vite.ssrLoadModule('/src/components/library/NotesView.tsx'))
+  ;({ FilesView, filesAddressToSelection } = await vite.ssrLoadModule('/src/components/library/FilesView.tsx'))
 })
 after(async () => { await vite?.close() })
 
@@ -40,52 +45,43 @@ test('without a navigation provider whale:// links degrade to their title text',
 
 test('the App resolves the same shared parser as the host', () => {
   assert.equal(parseWhaleUri('app://goals/g_1').uri, 'whale://goal/g_1')
-  assert.equal(parseWhaleUri('whale://library/memory/../x'), null)
+  assert.equal(parseWhaleUri('whale://memory/../x'), null)
+  assert.equal(parseWhaleUri('whale://library/memory/MEMORY.md'), null, 'the old library address is gone')
 })
 
-test('whale://library addresses map onto library selections', () => {
-  const sel = (uri) => libraryAddressToSelection(parseWhaleUri(uri))
-  const core = { kind: 'memory', path: 'MEMORY.md' }
-  assert.deepEqual(sel('whale://library'), core)
-  assert.deepEqual(sel('whale://library/memory'), core)
-  assert.deepEqual(sel('whale://library/memory/notes/2026-12-03.md'), { kind: 'memory', path: 'notes/2026-12-03.md' })
-  assert.deepEqual(sel('whale://library/artifacts/a_1'), { kind: 'artifact', id: 'a_1' })
-  assert.deepEqual(sel('whale://library/vault:obsidian/daily/a.md'), { kind: 'source', source: 'vault:obsidian', path: 'daily/a.md' })
-  assert.deepEqual(sel('whale://library/vault:obsidian'), { kind: 'source', source: 'vault:obsidian', path: '' })
-  assert.equal(sel('whale://goal/g_1'), null)
+test('whale://memory, whale://notes and whale://files open their own L1 views', () => {
+  const at = (uri) => parseWhaleUri(uri)
+  assert.equal(memoryAddressToPath(at('whale://memory')), 'MEMORY.md')
+  assert.equal(memoryAddressToPath(at('whale://memory/notes/2026-12-03.md')), 'notes/2026-12-03.md')
+  assert.equal(memoryAddressToPath(at('whale://goal/g_1')), null)
+  assert.deepEqual(notesAddressToSelection(at('whale://notes/obsidian/daily/a.md')), { source: 'vault:obsidian', path: 'daily/a.md' })
+  assert.deepEqual(notesAddressToSelection(at('whale://notes/obsidian')), { source: 'vault:obsidian', path: '' })
+  assert.deepEqual(filesAddressToSelection(at('whale://files/attachments/sha-a')), { source: 'attachments', id: 'sha-a' })
+  assert.equal(filesAddressToSelection(at('whale://files')), null, 'no file named: the grid')
+  assert.equal(filesAddressToSelection(at('whale://memory')), undefined)
 })
 
-test('library selection falls back to core memory whenever the entry is missing (no null state)', () => {
-  const core = { kind: 'memory', path: 'MEMORY.md' }
+test('a memory file that is gone falls back to core memory (no null state)', () => {
   const memory = { notes: [{ name: '2026-12-03.md', path: 'x' }], topics: [{ slug: 'fe', name: 'fe.md', path: 'y' }] }
-  const artifacts = [{ artifact_id: 'a_1' }]
-  assert.deepEqual(resolveLibrarySelection(null, memory, artifacts), core)
-  assert.deepEqual(resolveLibrarySelection({ kind: 'memory', path: 'notes/2026-12-03.md' }, memory, artifacts), { kind: 'memory', path: 'notes/2026-12-03.md' })
-  assert.deepEqual(resolveLibrarySelection({ kind: 'memory', path: 'topics/fe.md' }, memory, artifacts), { kind: 'memory', path: 'topics/fe.md' })
-  assert.deepEqual(resolveLibrarySelection({ kind: 'memory', path: 'notes/gone.md' }, memory, artifacts), core)
-  assert.deepEqual(resolveLibrarySelection({ kind: 'artifact', id: 'a_1' }, memory, artifacts), { kind: 'artifact', id: 'a_1' })
-  assert.deepEqual(resolveLibrarySelection({ kind: 'artifact', id: 'a_2' }, memory, []), core)
-  assert.deepEqual(resolveLibrarySelection(core, null, []), core)
-  const note = { kind: 'source', source: 'vault:notes', path: 'Home.md' }
-  assert.deepEqual(resolveLibrarySelection(note, null, [], ['vault:notes']), note)
-  assert.deepEqual(resolveLibrarySelection(note, null, [], []), core, 'a library that is no longer mounted falls back')
+  assert.equal(resolveMemoryPath(null, memory), 'MEMORY.md')
+  assert.equal(resolveMemoryPath('notes/2026-12-03.md', memory), 'notes/2026-12-03.md')
+  assert.equal(resolveMemoryPath('topics/fe.md', memory), 'topics/fe.md')
+  assert.equal(resolveMemoryPath('notes/gone.md', memory), 'MEMORY.md')
+  assert.equal(resolveMemoryPath('MEMORY.md', null), 'MEMORY.md')
 })
 
-test('LibraryView always shows core memory under her name, with no empty external-vault placeholder', async () => {
-  const html = renderToStaticMarkup(React.createElement(LibraryView, {
-    connected: false,
-    personaName: '鲸鱼娘',
-    selection: { kind: 'memory', path: 'MEMORY.md' },
-    onSelect: () => {},
-    onOpenExternal: () => {},
-    onOpenGoal: () => {},
-  }))
-  const { libraryMessages, libraryLocale } = await vite.ssrLoadModule('/src/components/library/library-text.ts')
-  const words = libraryMessages[libraryLocale()]
+test('「记忆」 shows core memory under her name; 「文件」 explains itself when empty', async () => {
+  const html = renderToStaticMarkup(React.createElement(MemoryView, { connected: false, personaName: '鲸鱼娘', path: 'MEMORY.md', onSelectPath: () => {} }))
+  const mem = await vite.ssrLoadModule('/src/components/memory/memory-text.ts')
+  const words = mem.memoryMessages[mem.memoryLocale()]
   const esc = (t) => t.replace(/'/g, '&#x27;')
   assert.ok(html.includes(words.title))
   assert.ok(html.includes(esc(words.memorySource('鲸鱼娘'))))
   assert.ok(html.includes(words.hot))
-  assert.ok(!html.includes(words.artifacts))
   assert.doesNotMatch(html, /vault/i)
+  const lib = await vite.ssrLoadModule('/src/components/library/library-text.ts')
+  const lw = lib.libraryMessages[lib.libraryLocale()]
+  const files = renderToStaticMarkup(React.createElement(FilesView, { connected: false, sources: [], selection: null, onSelect: () => {}, onOpenExternal: () => {}, onOpenGoal: () => {}, onOpenMessage: () => {} }))
+  assert.ok(files.includes(esc(lw.filesEmpty)))
+  for (const f of [lw.filterAll, lw.filterImage, lw.filterText, lw.filterOther]) assert.ok(files.includes(f))
 })

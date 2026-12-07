@@ -1,11 +1,11 @@
 /**
  * Where a local path opens in the App. The deliverable preview only reads registered artifacts, so
- * loaded skills open read-only by name, memory files go to the Library, and anything else to the system app.
+ * loaded skills open read-only by name, memory files go to 「记忆」, notes to 「笔记」, and anything else to the system app.
  */
 export type LocalOpen =
   | { kind: 'preview' }
   | { kind: 'skill'; name: string }
-  | { kind: 'library'; path: string }
+  | { kind: 'memory'; path: string }
   /** A file inside a registered library source (a mounted note library). */
   | { kind: 'source'; source: string; path: string }
   | { kind: 'external' }
@@ -28,7 +28,7 @@ export function resolveLocalOpen(
   const root = opts.memoryRoot ? canonical(opts.memoryRoot) : ''
   if (root && target.startsWith(`${root}/`)) {
     const rel = target.slice(root.length + 1)
-    if (MEMORY_FILE.test(rel)) return { kind: 'library', path: rel }
+    if (MEMORY_FILE.test(rel)) return { kind: 'memory', path: rel }
   }
   for (const src of opts.sources ?? []) {
     const base = src.root ? canonical(src.root) : ''

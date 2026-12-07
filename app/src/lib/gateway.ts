@@ -1517,6 +1517,8 @@ export async function fetchGatewayStatus(signal?: AbortSignal): Promise<GatewayS
 export interface LibrarySource {
   id: string
   title: string
+  /** Which L1 view shows it: 「文件」 (work inputs and outputs) or 「笔记」 (note libraries). */
+  section: 'files' | 'notes'
   root?: string
 }
 
@@ -1529,7 +1531,40 @@ export interface LibraryEntry {
   mtime: string
 }
 
-export type LibraryFile = { path: string; absPath: string; size: number; mtime: string } & (
+/** Where a file came from: a receipt (attachments) or a delivery (artifacts). */
+export interface LibraryFileOrigin {
+  at: string | null
+  channel?: string
+  ref?: { sessionId: string; seq: number }
+  goal?: { id: string; title: string }
+}
+
+/** A 「文件」 entry: one file of a file source, with what its card shows. */
+export interface LibraryFileEntry extends LibraryEntry {
+  kind: 'file'
+  type: 'image' | 'text' | 'other'
+  absPath: string
+  title?: string
+  excerpt?: string
+  origin?: 'received' | 'delivered'
+  addedAt?: string | null
+  received?: number
+  goal?: { id: string; title: string }
+}
+
+export type LibraryFile = {
+  path: string
+  absPath: string
+  size: number
+  mtime: string
+  name?: string
+  title?: string
+  origin?: 'received' | 'delivered'
+  received?: number
+  goal?: { id: string; title: string }
+  summary?: string
+  origins?: LibraryFileOrigin[]
+} & (
   | { kind: 'text'; content: string }
   | { kind: 'image'; dataUrl: string }
   | { kind: 'other' }
