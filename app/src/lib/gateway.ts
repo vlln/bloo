@@ -1587,6 +1587,19 @@ export async function readLibraryFile(source: string, path: string, signal?: Abo
   return fetchWork<LibraryFile & { ok: boolean }>(libraryQuery('read', { source, path }), { signal })
 }
 
+/**
+ * A served address for a library image's card picture. Only files a registered source names
+ * are served, with the media type the store verified (copies may have no extension).
+ */
+export async function libraryThumb(source: string, path: string): Promise<string | null> {
+  const res = await fetchWork<{ url: string }>('/gateway/library/thumb', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ source, path }),
+  })
+  return res?.url ? apiUrl(res.url) : null
+}
+
 export async function searchLibrary(q: string, signal?: AbortSignal): Promise<LibrarySearchHit[]> {
   return (await fetchWork<{ ok: boolean; results: LibrarySearchHit[] }>(libraryQuery('search', { q }), { signal })).results ?? []
 }

@@ -4,7 +4,7 @@
 // list. DSH stores content once (by sha256); two sends of one file share the read-only copy.
 import { readHeadChain } from '../../lib/head-chain.mjs'
 import { messageAttachments } from '../../lib/session-text.mjs'
-import { fileEntry, readPreview } from '../../lib/file-preview.mjs'
+import { fileEntry, imageMime, readPreview } from '../../lib/file-preview.mjs'
 
 export const name = 'whale-attachment-library'
 
@@ -39,6 +39,7 @@ export function projectAttachments(sessions, hostPath, warn = (m) => console.war
         sends.push({
           id: `${sessionId}~${event.seq}~${index}`,
           name: att.name,
+          ...(typeof att.ref.mediaType === 'string' ? { mime: att.ref.mediaType } : {}),
           path,
           at: iso(event.time),
           ...(channel ? { channel } : {}),
@@ -53,7 +54,13 @@ export function projectAttachments(sessions, hostPath, warn = (m) => console.war
 
 export function createAttachmentSource({ readChain, hostPath }) {
   const collect = async () => projectAttachments(await readChain(), hostPath)
-  const entry = (a) => fileEntry(a.id, a.path, { title: a.name, origin: 'received', addedAt: a.at })
+  const hint = (a) => ({ name: a.name, ...(a.mime ? { mime: a.mime } : {}) })
+  const entry = (a) => fileEntry(a.id, a.path, { title: a.name, origin: 'received', addedAt: a.at }, hint(a))
+  const find = async (id) => {
+    const found = (await collect()).find((a) => a.id === id)
+    if (!found) throw fail(404, `No attachment "${id}"`)
+    return found
+  }
   return {
     id: 'attachments',
     title: 'attachments',
@@ -68,10 +75,14 @@ export function createAttachmentSource({ readChain, hostPath }) {
       })
     },
     async read(id) {
-      const found = (await collect()).find((a) => a.id === id)
-      if (!found) throw fail(404, `No attachment "${id}"`)
+      const found = await find(id)
       const { at, channel, ref } = found
-      return { ...entry(found), ...readPreview(found.path), origins: [{ at, ...(channel ? { channel } : {}), ref }] }
+      return { ...entry(found), ...readPreview(found.path, hint(found)), origins: [{ at, ...(channel ? { channel } : {}), ref }] }
+    },
+    /** The copy to serve for a thumbnail, with the media type the store verified. */
+    async locate(id) {
+      const found = await find(id)
+      return { absPath: found.path, mime: imageMime(found.path, hint(found)) }
     },
     async search(query) {
       const want = String(query || '').trim().toLowerCase()

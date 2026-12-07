@@ -2,7 +2,7 @@ import * as React from 'react'
 import { ArrowLeft, ExternalLink, File, FileText, FolderOpen } from 'lucide-react'
 import {
   fetchLibraryList,
-  localImagePreview,
+  libraryThumb,
   readLibraryFile,
   type LibraryFile,
   type LibraryFileEntry,
@@ -71,9 +71,11 @@ function Thumb({ entry }: { entry: Entry }) {
   React.useEffect(() => {
     if (entry.type !== 'image') return
     let live = true
-    void localImagePreview(entry.absPath).then((u) => { if (live) setUrl(u) })
+    void libraryThumb(entry.source, entry.path)
+      .then((u) => { if (live) setUrl(u) })
+      .catch((err) => console.warn('thumbnail not served', err))
     return () => { live = false }
-  }, [entry.type, entry.absPath])
+  }, [entry.type, entry.source, entry.path])
   if (entry.type === 'image') {
     return url
       ? <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" />

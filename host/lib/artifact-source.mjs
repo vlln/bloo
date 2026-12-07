@@ -1,7 +1,7 @@
 // The 「文件」 source for what she delivered (goal artifacts): each registered artifact whose
 // file still exists, newest first, with the goal it belongs to.
 import { existsSync } from 'node:fs'
-import { fileEntry, readPreview } from './file-preview.mjs'
+import { fileEntry, imageMime, readPreview } from './file-preview.mjs'
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
@@ -35,6 +35,11 @@ export function createArtifactSource(listArtifacts, locateDelivery = async () =>
         ...(record.summary ? { summary: record.summary } : {}),
         origins: [{ at: record.created_at || null, ...(ref ? { ref } : {}), ...(record.goal_id ? { goal: { id: record.goal_id, title: record.goal_title || '' } } : {}) }],
       }
+    },
+    locate(id) {
+      const record = live().find((a) => a.artifact_id === id)
+      if (!record) throw fail(404, `No deliverable "${id}"`)
+      return { absPath: record.path, mime: imageMime(record.path) }
     },
     search(query) {
       const want = String(query || '').trim().toLowerCase()

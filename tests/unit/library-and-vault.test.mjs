@@ -203,3 +203,21 @@ test('「文件」 sources: deliverables with their goal, attachments one entry 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('a stored image copy without an extension is still an image (the store verified its type)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-objects-'))
+  try {
+    const copy = join(dir, 'ab12cd')
+    writeFileSync(copy, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const sessions = [{ sessionId: 's1', events: [
+      { seq: 1, time: 1_000, type: 'user/message', data: { content: [{ type: 'image', attachment: { attachmentId: 'ab12cd', name: 'pasted', mediaType: 'image/png' } }], source: { kind: 'user' } } },
+    ] }]
+    const source = createAttachmentSource({ readChain: async () => sessions, hostPath: () => copy })
+    const [entry] = await source.list()
+    assert.equal(entry.type, 'image', 'the media type wins over the missing extension')
+    assert.match((await source.read(entry.path)).dataUrl, /^data:image\/png;base64,/)
+    assert.deepEqual(await source.locate(entry.path), { absPath: copy, mime: 'image/png' }, 'thumbnails are served with that type')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

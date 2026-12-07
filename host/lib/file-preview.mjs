@@ -12,15 +12,25 @@ const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
-/** `image`, `text` or `other`, by extension. */
-export function fileType(absPath) {
-  const ext = extname(absPath).toLowerCase()
+/**
+ * `image`, `text` or `other`. A media type the store verified wins; otherwise the extension of
+ * `name` (the name it was sent or saved under - a content-addressed copy may have none).
+ */
+export function fileType(absPath, { mime, name } = {}) {
+  if (typeof mime === 'string' && mime.startsWith('image/')) return 'image'
+  const ext = extname(name || absPath).toLowerCase()
   return IMAGE_MIME[ext] ? 'image' : TEXT_EXT.has(ext) ? 'text' : 'other'
 }
 
+/** The image media type to serve a file as, or undefined when it is not an image. */
+export function imageMime(absPath, { mime, name } = {}) {
+  if (typeof mime === 'string' && mime.startsWith('image/')) return mime
+  return IMAGE_MIME[extname(name || absPath).toLowerCase()]
+}
+
 /** The first few hundred characters of a text file, for a card; undefined otherwise. */
-export function excerptOf(absPath) {
-  if (fileType(absPath) !== 'text') return undefined
+export function excerptOf(absPath, hint = {}) {
+  if (fileType(absPath, hint) !== 'text') return undefined
   const fd = openSync(absPath, 'r')
   try {
     const buf = Buffer.alloc(EXCERPT_CHARS * 4)
@@ -31,28 +41,28 @@ export function excerptOf(absPath) {
   }
 }
 
-/** One file as a list entry: `path` is the source's own id for it. */
-export function fileEntry(id, absPath, extra = {}) {
+/** One file as a list entry: `path` is the source's own id for it; `hint` is { mime?, name? }. */
+export function fileEntry(id, absPath, extra = {}, hint = {}) {
   const stat = statSync(absPath)
-  const type = fileType(absPath)
+  const type = fileType(absPath, hint)
   return {
-    name: basename(absPath),
+    name: hint.name || basename(absPath),
     path: id,
     kind: 'file',
     type,
     size: stat.size,
     mtime: stat.mtime.toISOString(),
     absPath,
-    ...(type === 'text' ? { excerpt: excerptOf(absPath) } : {}),
+    ...(type === 'text' ? { excerpt: excerptOf(absPath, hint) } : {}),
     ...extra,
   }
 }
 
 /** Text content or an image data URL within the size caps; other files only by location. */
-export function readPreview(absPath) {
+export function readPreview(absPath, hint = {}) {
   const stat = statSync(absPath)
   if (!stat.isFile()) throw fail(400, `Not a file: ${basename(absPath)}`)
-  const type = fileType(absPath)
+  const type = fileType(absPath, hint)
   const common = { absPath, size: stat.size, mtime: stat.mtime.toISOString() }
   if (type === 'text') {
     if (stat.size > TEXT_LIMIT) throw fail(413, `Text file over ${TEXT_LIMIT} bytes: ${basename(absPath)}`)
@@ -60,7 +70,7 @@ export function readPreview(absPath) {
   }
   if (type === 'image') {
     if (stat.size > IMAGE_LIMIT) throw fail(413, `Image over ${IMAGE_LIMIT} bytes: ${basename(absPath)}`)
-    return { ...common, kind: 'image', dataUrl: `data:${IMAGE_MIME[extname(absPath).toLowerCase()]};base64,${readFileSync(absPath).toString('base64')}` }
+    return { ...common, kind: 'image', dataUrl: `data:${imageMime(absPath, hint) ?? 'application/octet-stream'};base64,${readFileSync(absPath).toString('base64')}` }
   }
   return { ...common, kind: 'other' }
 }

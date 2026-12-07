@@ -381,6 +381,26 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const refs = details.map((d) => d.origins[0].ref)
   assert.ok(refs.every((r) => r.sessionId === headNow && Number.isSafeInteger(r.seq)), 'each entry points at its own message')
   assert.notEqual(refs[0].seq, refs[1].seq)
+  // A pasted image is stored by DSH without an extension; 「文件」 still knows it is an image
+  // and serves its card picture with the verified media type.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: '', files: [{ name: 'pasted', mediaType: 'image/png', data: png }] })).status, 200)
+  let pasted = null
+  for (let i = 0; i < 30 && !pasted; i += 1) {
+    const listed = await expect200('gw /gateway/library/list (pasted)', `${gw.origin}/gateway/library/list?source=attachments&dir=`, gHeaders)
+    pasted = listed.entries.find((e) => e.title === 'pasted')
+    if (!pasted) await new Promise((r) => setTimeout(r, 500))
+  }
+  assert.ok(pasted, 'the pasted image is listed')
+  assert.equal(pasted.type, 'image', `an extensionless stored copy is still an image (${pasted.absPath})`)
+  const thumbRes = await gPost('/gateway/library/thumb', { source: 'attachments', path: pasted.path })
+  assert.equal(thumbRes.status, 200, `thumbnail served: ${await thumbRes.clone().text()}`)
+  const pic = await fetch(`${gw.origin}${(await thumbRes.json()).url}`, { headers: gHeaders })
+  assert.equal(pic.status, 200)
+  assert.match(pic.headers.get('content-type') || '', /^image\//, 'served as an image, not octet-stream')
+  assert.ok((await pic.arrayBuffer()).byteLength > 0)
+  const notImage = await gPost('/gateway/library/thumb', { source: 'attachments', path: sends[0].path })
+  assert.equal(notImage.status, 400, 'a non-image is not served as a picture')
   const fileSources = (await expect200('gw /gateway/library/sources (files)', `${gw.origin}/gateway/library/sources`, gHeaders)).sources
   assert.deepEqual(fileSources.filter((x) => x.section === 'files').map((x) => x.id).sort(), ['artifacts', 'attachments'])
   // The persisted HEAD log carries a separate whale:inbound source marker right before the user's own words.

@@ -13,13 +13,18 @@ export async function handleLibraryHttp(req, res, url, { librarySources, vault, 
   }
   const route = `${req.method} ${url.pathname}`
   const q = (key) => url.searchParams.get(key) ?? ''
-  const sourceRoutes = ['GET /whale/library/sources', 'GET /whale/library/list', 'GET /whale/library/read', 'GET /whale/library/search']
+  const sourceRoutes = ['GET /whale/library/sources', 'GET /whale/library/list', 'GET /whale/library/read', 'GET /whale/library/locate', 'GET /whale/library/search']
   if (sourceRoutes.includes(route)) {
     if (!librarySources) return reply(503, { ok: false, error: 'Library sources unavailable' })
     try {
       if (route === 'GET /whale/library/sources') return reply(200, { ok: true, sources: librarySources.list() })
       if (route === 'GET /whale/library/list') return reply(200, { ok: true, entries: await librarySources.get(q('source')).list(q('dir')) })
       if (route === 'GET /whale/library/read') return reply(200, { ok: true, ...(await librarySources.get(q('source')).read(q('path'))) })
+      if (route === 'GET /whale/library/locate') {
+        const source = librarySources.get(q('source'))
+        if (typeof source.locate !== 'function') return reply(404, { ok: false, error: `Library source "${source.id}" serves no files` })
+        return reply(200, { ok: true, ...(await source.locate(q('path'))) })
+      }
       const ids = q('source') ? [q('source')] : librarySources.list().map((s) => s.id)
       const results = (await Promise.all(ids.map(async (id) => (await librarySources.get(id).search(q('q'))).map((hit) => ({ source: id, ...hit }))))).flat()
       return reply(200, { ok: true, results })

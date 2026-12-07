@@ -89,12 +89,13 @@ export function createGateway(options = {}) {
   // same trust posture as /gateway/history). Tokens are unguessable, the map is the
   // allowlist — no arbitrary path can ever be served through this route.
   const servedFiles = new Map()
-  const registerServedFile = (absPath) => {
+  // `mime` is given when the path cannot tell it (a content-addressed copy has no extension).
+  const registerServedFile = (absPath, mime) => {
     for (const [token, entry] of servedFiles) {
       if (entry.path === absPath) return token
     }
     const token = randomUUID()
-    servedFiles.set(token, { path: absPath })
+    servedFiles.set(token, { path: absPath, ...(mime ? { mime } : {}) })
     return token
   }
 
@@ -1458,7 +1459,7 @@ export function createGateway(options = {}) {
               return
             }
             const ext = entry.path.toLowerCase().split('.').pop()
-            const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }[ext] || 'application/octet-stream'
+            const mime = entry.mime || { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }[ext] || 'application/octet-stream'
             const data = readFileSync(entry.path)
             res.writeHead(200, {
               ...CORS_HEADERS,
@@ -1500,7 +1501,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/agents', '/gateway/agents/detail', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/library/sources', '/gateway/library/list', '/gateway/library/read', '/gateway/library/search', '/gateway/vault', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/agents', '/gateway/agents/detail', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/library/sources', '/gateway/library/list', '/gateway/library/read', '/gateway/library/search', '/gateway/library/thumb', '/gateway/vault', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1645,6 +1646,14 @@ export function createGateway(options = {}) {
             if (req.method === 'GET' && url.pathname === '/gateway/artifacts/read') {
               if (!workBridge.readArtifactContent) return sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' })
               return sendJson(res, 200, await workBridge.readArtifactContent(url.searchParams.get('path') || ''))
+            }
+            if (req.method === 'POST' && url.pathname === '/gateway/library/thumb') {
+              // A card picture: only a file a registered library source names, and only an image.
+              if (!workBridge.readLibrary) return sendJson(res, 503, { ok: false, error: 'Library unavailable' })
+              const body = await readJsonBody(req, 8 * 1024)
+              const located = await workBridge.readLibrary('locate', { source: String(body?.source || ''), path: String(body?.path || '') })
+              if (!located?.mime || !located.absPath || !existsSync(located.absPath)) return sendJson(res, 400, { ok: false, error: 'not an image in the library' })
+              return sendJson(res, 200, { ok: true, url: `/gateway/file/${registerServedFile(located.absPath, located.mime)}` })
             }
             if (req.method === 'GET' && url.pathname.startsWith('/gateway/library/')) {
               if (!workBridge.readLibrary) return sendJson(res, 503, { ok: false, error: 'Library unavailable' })

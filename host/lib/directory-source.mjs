@@ -3,7 +3,7 @@
 // symlinks pointing out of the directory are refused. Hidden entries are never shown.
 import { realpathSync, statSync, readdirSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { readPreview } from './file-preview.mjs'
+import { imageMime, readPreview } from './file-preview.mjs'
 
 export { IMAGE_LIMIT, TEXT_LIMIT } from './file-preview.mjs'
 export const SEARCH_SCAN_LIMIT = 5000
@@ -76,6 +76,12 @@ export function createDirectorySource({ id, title, root, section = 'notes' }) {
     read(path) {
       const abs = locate(path)
       return { ...readPreview(abs), path: relative(base, abs).split(sep).join('/') }
+    },
+
+    /** The file to serve for a thumbnail. */
+    locate(path) {
+      const abs = locate(path)
+      return { absPath: abs, mime: imageMime(abs) }
     },
 
     /** Files whose name contains `query`, walking breadth-first; bounded, no index. */
