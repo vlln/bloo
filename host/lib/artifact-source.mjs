@@ -5,8 +5,12 @@ import { fileEntry, readPreview } from './file-preview.mjs'
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
-/** @param {() => Array<object>} listArtifacts newest-first artifact records */
-export function createArtifactSource(listArtifacts) {
+/**
+ * @param {() => Array<object>} listArtifacts newest-first artifact records
+ * @param {(artifactId: string) => Promise<{ sessionId: string, seq: number } | null>} [locateDelivery]
+ *   the message she delivered it with; read only when one file is opened
+ */
+export function createArtifactSource(listArtifacts, locateDelivery = async () => null) {
   const live = () => listArtifacts().filter((a) => a?.artifact_id && a.path && existsSync(a.path))
   const entry = (a) => fileEntry(a.artifact_id, a.path, {
     title: a.title || a.name || '',
@@ -21,14 +25,15 @@ export function createArtifactSource(listArtifacts) {
     list() {
       return live().map(entry)
     },
-    read(id) {
+    async read(id) {
       const record = live().find((a) => a.artifact_id === id)
       if (!record) throw fail(404, `No deliverable "${id}"`)
+      const ref = await locateDelivery(id)
       return {
         ...entry(record),
         ...readPreview(record.path),
         ...(record.summary ? { summary: record.summary } : {}),
-        origins: [{ at: record.created_at || null, ...(record.goal_id ? { goal: { id: record.goal_id, title: record.goal_title || '' } } : {}) }],
+        origins: [{ at: record.created_at || null, ...(ref ? { ref } : {}), ...(record.goal_id ? { goal: { id: record.goal_id, title: record.goal_title || '' } } : {}) }],
       }
     },
     search(query) {

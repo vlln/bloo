@@ -2,7 +2,7 @@
 // A projection of HEAD's session chain, not a list kept anywhere: one entry each time he sent a
 // file, with its name then, the channel and the message it came with - as in a chat app's file
 // list. DSH stores content once (by sha256); two sends of one file share the read-only copy.
-import { readSessionLog } from '../../lib/session-read.mjs'
+import { readHeadChain } from '../../lib/head-chain.mjs'
 import { messageAttachments } from '../../lib/session-text.mjs'
 import { fileEntry, readPreview } from '../../lib/file-preview.mjs'
 
@@ -85,20 +85,7 @@ export function apply(ctx) {
   let head = null
   let controller = null
   let attachments = null
-  const readChain = async () => {
-    if (!head || !controller) return []
-    const snap = head.snapshot?.() ?? {}
-    const ids = [...new Set([...(snap.chain ?? []).map((e) => e.sessionId), snap.currentSessionId].filter(Boolean))].reverse()
-    const sessions = []
-    for (const sessionId of ids) {
-      try {
-        sessions.push({ sessionId, events: (await readSessionLog(controller, sessionId)).events })
-      } catch (err) {
-        console.warn(`[whale-girl] attachments: session ${sessionId} not readable: ${err?.message ?? err}`)
-      }
-    }
-    return sessions
-  }
+  const readChain = () => readHeadChain(head, controller)
   const hostPath = (kind, ref) => (kind === 'image' ? attachments?.imageHostPath?.(ref) : attachments?.fileHostPath?.(ref))
   if (typeof ctx.inject === 'function') {
     ctx.inject(['head'], (s) => { head = s.head; return () => { head = null } })

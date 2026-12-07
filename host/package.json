@@ -19,6 +19,7 @@
     "./lib/directory-source": "./lib/directory-source.mjs",
     "./lib/library-http": "./lib/library-http.mjs",
     "./lib/artifact-source": "./lib/artifact-source.mjs",
+    "./lib/head-chain": "./lib/head-chain.mjs",
     "./gateway": "./gateway/index.mjs",
     "./gateway/*": "./gateway/*.mjs",
     "./protocol/*": "./protocol/*.mjs",

@@ -9,6 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
 import { createArtifactSource } from '../../lib/artifact-source.mjs'
+import { findDelivery, readHeadChain } from '../../lib/head-chain.mjs'
 export const name = 'whale-goal'
 
 function defaultGoalsPath(config = {}) {
@@ -826,6 +827,7 @@ export function apply(ctx, config = {}) {
   let sandboxPolicySvc = typeof ctx.get === 'function' ? ctx.get('sandboxPolicy') : ctx.sandboxPolicy
   let sessionsSvc = typeof ctx.get === 'function' ? ctx.get('sessions') : ctx.sessions
   let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
+  let controllerSvc = null
   const grantedBySession = new WeakMap()
 
   const resolveHeadSession = (sessionId = headSvc?.currentSessionId) => {
@@ -906,9 +908,14 @@ export function apply(ctx, config = {}) {
       grantAllActiveGoalPaths()
       return () => { sandboxPolicySvc = null }
     })
-    ctx.inject(['librarySources'], (scoped) => scoped.librarySources.register(
-      createArtifactSource(() => service.listArtifacts({ limit: 200 }).artifacts),
-    ))
+    ctx.inject(['sessionController'], (scoped) => {
+      controllerSvc = scoped.sessionController
+      return () => { controllerSvc = null }
+    })
+    ctx.inject(['librarySources'], (scoped) => scoped.librarySources.register(createArtifactSource(
+      () => service.listArtifacts({ limit: 200 }).artifacts,
+      async (artifactId) => findDelivery(await readHeadChain(headSvc, controllerSvc), artifactId),
+    )))
   }
   ctx.on?.('head/rotated', async ({ nextSessionId } = {}) => {
     if (nextSessionId) {

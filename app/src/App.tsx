@@ -1265,6 +1265,10 @@ export function App() {
             selectedGoalId={selectedGoalId}
             onSelectGoal={setSelectedGoalId}
             onOpenPath={handleOpenPath}
+            onOpenArtifact={(id) => {
+              setFilesSelection({ source: 'artifacts', id })
+              setPrimaryView('files')
+            }}
             refreshTick={dataSyncTick}
             onToast={pushToast}
             focusSchedule={scheduleFocus}

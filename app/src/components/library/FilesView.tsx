@@ -253,14 +253,14 @@ function FileDetail({ selection, refreshTick, onBack, onOpenExternal, onOpenGoal
                 )}
               </div>
               {file.summary && <p className="text-[13px] text-[var(--text-secondary)]">{file.summary}</p>}
-              {file.origin === 'received' && (file.origins?.length ?? 0) > 0 && (
-                <section aria-label={words.receipts} className="space-y-1">
-                  <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">{words.receipts}</h2>
+              {(file.origins?.length ?? 0) > 0 && (
+                <section aria-label={file.origin === 'delivered' ? words.delivery : words.receipts} className="space-y-1">
+                  <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">{file.origin === 'delivered' ? words.delivery : words.receipts}</h2>
                   <div className="glass-surface rounded-[14px] divide-y divide-[var(--border-hairline)] overflow-hidden">
                     {file.origins!.map((o, i) => (
                       <div key={i} className="px-4 py-2 flex items-center justify-between gap-3 text-[12px]">
                         <span className="text-[var(--text-secondary)]">{[when(o.at), o.channel ? words.viaChannel(o.channel) : ''].filter(Boolean).join(' · ')}</span>
-                        {o.ref && <Button size="sm" variant="ghost" onClick={() => onOpenMessage(o.ref!)}>{words.viewMessage}</Button>}
+                        {o.ref && <Button size="sm" variant="ghost" onClick={() => onOpenMessage(o.ref!)}>{file.origin === 'delivered' ? words.viewDelivery : words.viewMessage}</Button>}
                       </div>
                     ))}
                   </div>

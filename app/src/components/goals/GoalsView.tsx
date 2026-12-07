@@ -37,6 +37,8 @@ interface GoalsViewProps {
   selectedGoalId: string | null
   onSelectGoal: (id: string | null) => void
   onOpenPath: (pathOrUrl: string) => void
+  /** Open a deliverable in 「文件」 (preview, where it came from, the goal it belongs to). */
+  onOpenArtifact?: (artifactId: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
   /** whale://schedule/<id>: select the owning goal and pulse that schedule row; `nonce` re-triggers. */
@@ -144,6 +146,7 @@ export function GoalsView({
   selectedGoalId,
   onSelectGoal,
   onOpenPath,
+  onOpenArtifact,
   refreshTick = 0,
   onToast,
   focusSchedule = null,
@@ -736,14 +739,14 @@ export function GoalsView({
                   </SectionPanel>
                 )}
 
-                {/* 2a. 产出（归属该目标的交付产物，统一固定行高，点击在应用内 680px 浮层预览） */}
+                {/* 2a. 产出（归属该目标的交付产物，统一固定行高，点击打开「文件」中的详情） */}
                 {detail.artifacts && detail.artifacts.length > 0 && (
                   <SectionPanel title={words.outputs}>
                     {detail.artifacts.map((art) => (
                       <button
                         key={art.artifact_id}
                         type="button"
-                        onClick={() => onOpenPath(art.path)}
+                        onClick={() => (onOpenArtifact ? onOpenArtifact(art.artifact_id) : onOpenPath(art.path))}
                         title={art.path}
                         className="w-full h-[64px] px-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                       >

@@ -410,11 +410,19 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   // restart below the same Worker is still listed with its outcome and process.
   const WORKER_TASK = 'E2E worker task: report done'
   const VAULT_MARK = 'E2E_VAULT_WRITE'
+  const DELIVER_MARK = 'E2E_DELIVER'
+  const deliverFile = join(root, 'e2e-deliverable.md')
   const vaultRoot = join(root, 'e2e vault')
   const insideNote = join(vaultRoot, 'whale', 'from-her.md')
   const model = await startScriptedModel((body) => {
-    // 5.11 below: after the owner's marker, write in the allowed folder.
     const messages = body.messages ?? []
+    // 5.12 below: after the owner's marker, deliver a file once.
+    const deliverAt = messages.findLastIndex((m) => m.role === 'user' && JSON.stringify(m.content ?? '').includes(DELIVER_MARK))
+    if (deliverAt >= 0 && offersTool(body, 'artifact_deliver')) {
+      if (messages.slice(deliverAt).some((m) => m.role === 'tool')) return { text: 'delivered' }
+      return { toolCall: { name: 'artifact_deliver', arguments: { path: deliverFile, title: 'E2E 成果' } } }
+    }
+    // 5.11 below: after the owner's marker, write in the allowed folder.
     const markAt = messages.findLastIndex((m) => m.role === 'user' && JSON.stringify(m.content ?? '').includes(VAULT_MARK))
     if (markAt >= 0 && offersTool(body, 'write')) {
       const results = messages.slice(markAt).filter((m) => m.role === 'tool').length
@@ -487,6 +495,31 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.match(JSON.stringify(vaultRequest.messages), /kind=\\"whale:vault\\"/, 'HEAD is told where the library is')
   assert.match(JSON.stringify(vaultRequest.messages), /You may write only in/, 'and where she may write')
   assert.equal(readFileSync(insideNote, 'utf8'), 'inside', 'a write in the allowed folder lands')
+
+  // 5.12 A deliverable leads back to where it came from: the message she delivered it with.
+  writeFileSync(deliverFile, '# E2E deliverable')
+  assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: `${DELIVER_MARK} 交付一下` })).status, 200)
+  let deliverable = null
+  for (let i = 0; i < 60 && !deliverable; i += 1) {
+    const listed = await expect200('gw /gateway/library/list (artifacts)', `${gw.origin}/gateway/library/list?source=artifacts&dir=`, gHeaders)
+    deliverable = listed.entries.find((e) => e.title === 'E2E 成果')
+    if (!deliverable) await new Promise((r) => setTimeout(r, 1000))
+  }
+  assert.ok(deliverable, 'the delivered file is listed in 「文件」')
+  assert.deepEqual([deliverable.origin, deliverable.type], ['delivered', 'text'])
+  let deliveredRef = null
+  for (let i = 0; i < 20 && !deliveredRef; i += 1) {
+    const detail = await expect200('gw /gateway/library/read (artifact)', `${gw.origin}/gateway/library/read?source=artifacts&path=${encodeURIComponent(deliverable.path)}`, gHeaders)
+    deliveredRef = detail.origins[0].ref ?? null
+    if (!deliveredRef) await new Promise((r) => setTimeout(r, 500))
+  }
+  const headNowDeliver = JSON.parse(readFileSync(join(root, 'dsh', 'head.json'), 'utf8')).currentSessionId
+  assert.equal(deliveredRef?.sessionId, headNowDeliver, 'the delivery message is found in her session log')
+  const histDeliver = await expect200('gw /gateway/history (delivery)', `${gw.origin}/gateway/history`, gHeaders)
+  const card = (histDeliver.items || []).find((it) => it.id === `art_${String(deliverable.path).replace(/^art_/, '')}`)
+  assert.ok(card, 'the conversation shows the delivery')
+  assert.deepEqual(card.ref, deliveredRef, 'and the file points at exactly that message')
+  assert.ok((card.card?.actions ?? []).some((a) => a.target === `whale://files/artifacts/${deliverable.path}`), 'the card leads to the file in 「文件」')
 
   // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
   const profileDir = join(root, 'dsh', 'profiles', 'whale-day')

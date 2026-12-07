@@ -11,6 +11,7 @@ import { resolveVault } from 'whale-girl-bot/plugins/vault'
 import { apply as applyVaultAgent, vaultContext } from 'whale-girl-bot/plugins/vault/agent'
 import { handleLibraryHttp } from 'whale-girl-bot/lib/library-http'
 import { createArtifactSource } from 'whale-girl-bot/lib/artifact-source'
+import { findDelivery } from 'whale-girl-bot/lib/head-chain'
 import { createAttachmentSource, projectAttachments } from 'whale-girl-bot/plugins/attachment-library'
 
 function makeVault() {
@@ -158,8 +159,16 @@ test('「文件」 sources: deliverables with their goal, attachments one entry 
     assert.equal(artifacts.list().length, 1, 'a deliverable whose file is gone is not listed')
     assert.deepEqual([report.path, report.type, report.origin, report.goal.title], ['a1', 'text', 'delivered', '周报目标'])
     assert.match(report.excerpt, /^# Weekly report/, 'text cards carry an excerpt')
-    assert.equal(artifacts.read('a1').origins[0].goal.id, 'g1')
-    assert.throws(() => artifacts.read('a2'), (err) => err.status === 404)
+    assert.equal((await artifacts.read('a1')).origins[0].goal.id, 'g1')
+    await assert.rejects(artifacts.read('a2'), (err) => err.status === 404)
+    const chain = [{ sessionId: 's1', events: [
+      { seq: 7, type: 'tool/result', data: { message: { content: 'not json a1' } } },
+      { seq: 8, type: 'tool/result', data: { message: { content: [{ type: 'text', text: JSON.stringify({ artifact_id: 'a1', path: '/x' }) }] } } },
+    ] }]
+    assert.deepEqual(findDelivery(chain, 'a1'), { sessionId: 's1', seq: 8 }, 'the tool result that returned it')
+    assert.equal(findDelivery(chain, 'a9'), null)
+    const located = createArtifactSource(() => [{ artifact_id: 'a1', path: join(dir, 'report.md'), name: 'report.md' }], async (id) => findDelivery(chain, id))
+    assert.deepEqual((await located.read('a1')).origins[0].ref, { sessionId: 's1', seq: 8 }, 'a deliverable leads back to the message she delivered it with')
 
     const said = (parts) => ({ content: parts, source: { kind: 'user' } })
     const file = (id, name) => ({ type: 'image', attachment: { attachmentId: id, name } })

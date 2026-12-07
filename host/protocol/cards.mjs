@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { isWhaleUri, stripWhaleLinks } from './whale-uri.mjs'
+import { formatWhaleUri, isWhaleUri, stripWhaleLinks } from './whale-uri.mjs'
 
 export const CARD_MODES = Object.freeze(['structured', 'html'])
 export const CARD_STATUSES = Object.freeze(['active', 'pending', 'resolved', 'expired', 'cancelled'])
@@ -253,6 +253,13 @@ export function buildArtifactCard({ artifactId, title, summary, path, goalTitle,
         kind: 'open',
         target: path,
       },
+      ...(artifactId ? [{
+        id: 'view_in_files',
+        label: '在文件中查看',
+        style: 'secondary',
+        kind: 'open',
+        target: formatWhaleUri('files', ['artifacts', String(artifactId)]),
+      }] : []),
     ],
   })
 }

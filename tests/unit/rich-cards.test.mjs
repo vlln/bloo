@@ -79,6 +79,8 @@ test('buildArtifactCard & degradeCardToText enforce title/summary fallback and o
   assert.equal(art.status, 'active')
   assert.equal(art.actions?.[0]?.kind, 'open')
   assert.equal(art.actions?.[0]?.label, '阅读全文')
+  assert.deepEqual([art.actions?.[1]?.kind, art.actions?.[1]?.target], ['open', 'whale://files/artifacts/abc123'], 'the card leads to the file in 「文件」')
+  assert.equal(degradeCardToText(art).includes('whale://'), false, 'plain-text channels drop the in-app link')
 
   const mixed = normalizeCardRecord({
     title: '调研进展',
