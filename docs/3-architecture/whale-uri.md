@@ -35,7 +35,7 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 | `whale://skill/<name>` | 设置 → 能力与安全 → 技能 | 不经 `whale://`；`@` 时写 `SKILL.md` 绝对路径，见 §5 |
 | `whale://settings[/<category>[/<item>]]` | 设置对应分类与项（`category` ∈ `appearance` / `channels` / `capabilities`；`settings/model` 打开模型与授权） | — |
 
-- **资源库来源**（`<source>`）：`memory`（`<path>` 为记忆库根下的相对路径，如 `notes/2026-12-03.md`）、`artifacts`（`<path>` 为 `artifact_id`）；外部笔记库以 `vault:<name>` 作为来源接入，不新增类型。
+- **资源库来源**（`<source>`）：`memory`（`<path>` 为记忆库根下的相对路径，如 `notes/2026-12-03.md`）、`artifacts`（`<path>` 为 `artifact_id`）；外部笔记库以 `vault:<name>` 作为来源接入，不新增类型（`<path>` 为库根下的相对路径；数据源规则见 [资源库数据源](library-sources.md)）。
 - 产物不单设类型，统一位于 `library/artifacts` 之下，资源库是唯一的文件浏览入口。
 
 ## 4. 解析与安全

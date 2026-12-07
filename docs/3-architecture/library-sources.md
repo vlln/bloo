@@ -1,0 +1,36 @@
+# 资源库数据源与外部笔记库
+
+> 本文件定义资源库的数据源扩展点（`plugins/library` · `ctx.librarySources`）与第一个数据源——用户的本地笔记库（`plugins/vault`）。
+> 地址语法见 [`whale://` 应用内资源定位协议](whale-uri.md)；界面见 [对话与视图交互契约](../2-design/conversation-and-views.md#5-资源库视图l2--双-z1-抬升面板)。
+
+---
+
+## 1. 数据源扩展点（`ctx.librarySources`）
+
+- **登记**：插件调用 `register({ id, title, root?, list(dir), read(path), search(query) })`，返回撤销函数。`id` 只允许 `vault:<name>` 与 `attachments`，不放开为任意来源名。
+- **只读约定**：数据源只提供浏览与读取，不提供写入；「记忆」与「交付产物」有编辑等专门能力，不经此扩展点。
+- **宿主路由**（Gateway 侧同名 `/gateway/library/*`，需工作密钥）：
+
+| 路由 | 返回 |
+|---|---|
+| `GET /whale/library/sources` | `{ sources: [{ id, title, root? }] }` |
+| `GET /whale/library/list?source=&dir=` | 一层目录：`[{ name, path, kind: dir\|file, size?, mtime }]`，文件夹在前 |
+| `GET /whale/library/read?source=&path=` | 文本 `{ kind: 'text', content }`、图片 `{ kind: 'image', dataUrl }` 或其他 `{ kind: 'other' }`，均带 `path / absPath / size / mtime` |
+| `GET /whale/library/search?q=&source?` | 按文件名包含匹配的文件，带 `source` 与 `absPath` |
+
+- **错误**：越界或非法路径 400、不存在 404、超出大小 413，原因原文返回。
+
+## 2. 目录型数据源（`lib/directory-source.mjs`）
+
+- **只在根目录内**：每个路径解析为真实位置后必须落在根目录之内，`..` 与指向根外的符号链接一律拒绝。
+- **跳过隐藏项**：以 `.` 开头的文件与文件夹（含 `.obsidian/`、`.trash/`）不列出、不可读、不参与查找。
+- **大小上限**：文本 1 MB，图片 10 MB。
+- **查找不建索引**：广度优先遍历，最多扫描 5000 项、返回 20 条；只在用户输入 `@` 时触发。
+
+## 3. 外部笔记库（`plugins/vault`）
+
+- **配置**：插件自身的 profile 配置 `vaults: [{ name, path, writable }]`，经 `dsh` 配置编辑器改写；配置变化时插件随之重载。存储为列表，界面与告知她的信息只用第一项。只有设置页的 `POST /whale/vault`（Gateway `/gateway/vault`）能改它，保存前先在磁盘上核对目录；她没有改动挂载的工具。
+- **核对**：路径须为绝对路径且是已存在的文件夹；`writable` 为库内子目录（不可含 `..` 或隐藏段），挂载时自动创建，并核对其真实位置仍在库内。
+- **数据源**：挂载成功即以 `vault:<name>` 登记一个目录型数据源。
+- **告知她**（agent 侧 `plugins/vault/agent.mjs`，仅 `whale` preset 挂载）：以 `<system-reminder kind="whale:vault">` 注入库名、路径与可写目录；只在用户改挂载时变化。取消挂载后注入「已不再挂载」。
+- **可写目录是约定**：App 以 `DSH_PERMISSION_MODE=danger-full-access` 启动 `dsh`，该模式下沙箱不限制写入，因此可写目录只是告知她的约定，系统不强制。插件仍把它登记为当前会话的可写根（变更时替换旧登记），以便会话运行在受限模式时立即生效。权限模型的取舍另行立项（见 [ROADMAP](../ROADMAP.md)）。
