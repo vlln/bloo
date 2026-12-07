@@ -31,12 +31,14 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 | `whale://schedule[/<scheduleId>]` | 定时日程 / 所属目标下该定时 | `schedule_view(id)` |
 | `whale://worker/<workerId>` | 后台视图并选中该执行器（详情含任务、结果与过程；宿主重启后仍可打开） | `worker_list` 中按 id 查看 |
 | `whale://agent/<agentId>` | 后台视图并选中该 Agent（`head` 为主助手，系统 Agent 用其登记 `id`，如 `memory`） | — |
-| `whale://library[/<source>[/<path>]]` | 资源库 / 来源分区 / 条目阅读视图 | 不经 `whale://`；`@` 时写本地路径，见 §5 |
+| `whale://files[/<source>/<id>]` | 文件视图 / 该文件详情（`source` ∈ `artifacts` / `attachments`） | 不经 `whale://`；`@` 时写本地路径，见 §5 |
+| `whale://notes/<库名>[/<路径>]` | 笔记视图 / 该笔记 | 同上 |
+| `whale://memory[/<路径>]` | 记忆视图 / 该记忆文件（缺省为 `MEMORY.md`） | 同上 |
 | `whale://skill/<name>` | 设置 → 能力与安全 → 技能 | 不经 `whale://`；`@` 时写 `SKILL.md` 绝对路径，见 §5 |
 | `whale://settings[/<category>[/<item>]]` | 设置对应分类与项（`category` ∈ `appearance` / `channels` / `capabilities`；`settings/model` 打开模型与授权） | — |
 
-- **资源库来源**（`<source>`）：`memory`（`<path>` 为记忆库根下的相对路径，如 `notes/2026-12-03.md`）、`artifacts`（`<path>` 为 `artifact_id`）；外部笔记库以 `vault:<name>` 作为来源接入，不新增类型（`<path>` 为库根下的相对路径；数据源规则见 [资源库数据源](library-sources.md)）。
-- 产物不单设类型，统一位于 `library/artifacts` 之下，资源库是唯一的文件浏览入口。
+- **文件来源**（`<source>`）：`artifacts`（`<id>` 为 `artifact_id`）与 `attachments`（`<id>` 为附件的 `attachmentId`）；笔记以库名寻址，记忆以记忆库根下的相对路径寻址（如 `notes/2026-12-03.md`）。数据源规则见 [资源库数据源](library-sources.md)。
+- 旧地址 `whale://library/...` 已停用，不再解析。
 
 ## 4. 解析与安全
 
@@ -50,8 +52,8 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 - **用户 `@` 引用**：发送时内联序列化为 `@[标题](<句柄>)`，不额外注入对象快照。**链接目标写模型能直接使用的句柄**：
   - 工具域对象（目标、定时、执行器、对话锚点）写 `whale://` 地址，主助手按 §3 的模型侧解析查看；
   - 文件类条目（记忆文件、产物、外部笔记库文件）与技能（其 `SKILL.md`）写本地绝对路径，主助手直接用文件工具读取；没有文件的虚拟技能退回纯文本 `@名称`；
-  - App 内点开本地路径：已登记产物进只读预览，已加载技能按名称进只读技能预览（`GET /gateway/skills/read?name=` 只返回已加载技能的 `SKILL.md` 正文，不接受任意路径），记忆文件跳到资源库对应条目，其余交给系统默认程序；
+  - App 内点开本地路径：已登记产物进只读预览，已加载技能按名称进只读技能预览（`GET /gateway/skills/read?name=` 只返回已加载技能的 `SKILL.md` 正文，不接受任意路径），记忆文件跳到记忆视图对应条目、笔记跳到笔记视图，其余交给系统默认程序；
   - 句柄含空白或括号时按 CommonMark 写成 `@[标题](<句柄>)`，渲染端两种写法都识别。
 - **`whale://` 只在 App 内可点**：DSH 后台等外部界面不认识该协议，其中的 `whale://` 链接点击无效；系统级协议注册（deep link）留待 M4。
-- **同一产物的两种地址各有用途**：本地路径供模型读取；`whale://library/artifacts/<artifact_id>` 供应用内定位到具体交付记录（同一文件可能多次交付）。
+- **同一产物的两种地址各有用途**：本地路径供模型读取；`whale://files/artifacts/<artifact_id>` 供应用内定位到具体交付记录（同一文件可能多次交付）。
 - **外部通道降级**：飞书等外部通道只保留链接标题文本，去除 `whale://` 地址与按钮。

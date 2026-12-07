@@ -59,7 +59,7 @@
 | `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `pet-studio`、`showcase`），主窗口状态与 L1 视图 |
 | `src/lib/` | 数据访问（`gateway.ts`、`pet-gateway.ts`）、回合事实的临时状态（`turn-facts.ts`）、`whale://` 导航、本地路径打开规则、乐观更新、locale、主题 |
 | `src/components/ui/` | 无业务原语：按钮、开关、选择、面板、阅读浮层、提示条、toast |
-| `src/components/<域>/` | 业务组件，按 L1 视图与区域分：`chat` 对话、`goals` 目标、`library` 资源库、`settings` 设置、`agent` 右栏、`work` 执行器与确认、`skills` 技能预览、`setup` 启动引导、`nav` 导航、`pet` 桌宠渲染 |
+| `src/components/<域>/` | 业务组件，按 L1 视图与区域分：`chat` 对话、`goals` 目标、`library` 文件与笔记、`memory` 记忆、`agents` 后台、`settings` 设置、`agent` 右栏、`work` 执行器与确认、`skills` 技能预览、`setup` 启动引导、`nav` 导航、`pet` 桌宠渲染 |
 | `src/styles/` | 视觉令牌（`tokens.css`）与全局样式 |
 | `public/pet-assets/` | 桌宠运行时素材，**由 `pet/assets/` 同步生成，不手改** |
 | `scripts/check-ui-guardrails.mjs` | UI 静态守卫，`npm run build` 自动执行 |

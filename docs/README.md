@@ -35,7 +35,7 @@
 |---|---|
 | [视觉系统、基础组件与窗口骨架](2-design/ui-design-system.md) | Matte Elevated Panel 视觉令牌与 4 配色、4px 网格、三栏窗口骨架与缩窄退化、全局快捷键、六类组件与托盘规格 |
 | [角色设定与外皮规范](2-design/character-and-skin.md) | 鲸鱼娘社区共创脉络、Q 版大肥鱼视觉圣经、产品审美微调、触点浓度梯度与「哼！」头像标方向 |
-| [全页面交互契约与状态流转](2-design/conversation-and-views.md) | 全局页面跳转图、6 大画面（启动引导/对话/右栏 L3/目标/资源库/设置）的区块显隐规则、控件契约表与边界态 |
+| [全页面交互契约与状态流转](2-design/conversation-and-views.md) | 全局页面跳转图、全部画面（启动引导/对话/右栏 L3/目标/文件/笔记/记忆/后台/设置）的区块显隐规则、控件契约表与边界态 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、气泡时序与主窗同步、透明穿透热区、文件拖入与右键快捷菜单 |
 
 ## 3. 技术架构（`3-architecture/` · 13 篇正交技术架构，一文一域）
@@ -53,7 +53,7 @@
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | Surface 路由分流、前端模块与单向状态流、Gateway API 契约（含 M2 与过渡期清单）、Tauri 托管与 `BodySurface` 协议 |
 | [DSH 后台调试面架构](3-architecture/debug-console.md) | DSH 原生双槽位（右侧 `Event Stream` + 左侧 `Whale Runtime`）、跨端统一事件总线与 `/whale-debug/*` 契约 |
-| [资源库数据源与外部笔记库](3-architecture/library-sources.md) | `ctx.librarySources` 只读数据源扩展点、目录型数据源的越界与上限、`plugins/vault` 挂载配置与可写目录约定 |
+| [资源库数据源：文件与笔记](3-architecture/library-sources.md) | `ctx.librarySources` 只读数据源扩展点（`files` / `notes`）、交付产物与附件投影、目录型数据源的越界与上限、`plugins/vault` 挂载与可写目录约定 |
 | [`whale://` 应用内资源定位协议](3-architecture/whale-uri.md) | 统一资源地址语法、类型清单、路径越界禁止、`app://` 兼容别名与 `@` 引用书写形式 |
 
 ## 4. 运维与验证手册（`4-operations/`）
