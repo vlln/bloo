@@ -15,6 +15,7 @@ export async function handleLibraryHttp(req, res, url, { librarySources, vault, 
   const q = (key) => url.searchParams.get(key) ?? ''
   const sourceRoutes = ['GET /whale/library/sources', 'GET /whale/library/list', 'GET /whale/library/read', 'GET /whale/library/locate', 'GET /whale/library/search']
   if (sourceRoutes.includes(route)) {
+    if (librarySources === undefined) return false
     if (!librarySources) return reply(503, { ok: false, error: 'Library sources unavailable' })
     try {
       if (route === 'GET /whale/library/sources') return reply(200, { ok: true, sources: librarySources.list() })
@@ -34,6 +35,7 @@ export async function handleLibraryHttp(req, res, url, { librarySources, vault, 
   }
 
   if (url.pathname !== '/whale/vault' || !['GET', 'POST'].includes(req.method)) return false
+  if (vault === undefined && configEditor === undefined) return false
   if (req.method === 'GET') return reply(200, { ok: true, vault: vault?.current() ?? null })
   const entry = configEditor?.configuration?.().find((c) => c?.entry?.options?.id === VAULT_ENTRY_ID || c?.entry?.id === VAULT_ENTRY_ID)?.entry
   if (!entry || !configEditor?.edit) return reply(503, { ok: false, error: 'Note library plugin is not mounted in this profile' })

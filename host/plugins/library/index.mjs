@@ -3,6 +3,8 @@
 // source through one set of routes and the App shows each in its L1 view: `files` (inputs and
 // deliverables) or `notes` (the owner's note libraries). Read-only by contract.
 
+import { handleLibraryHttp } from '../../lib/library-http.mjs'
+
 export const name = 'whale-library'
 
 const SOURCE_ID = /^(?:vault:[\w-]+|attachments|artifacts)$/
@@ -41,5 +43,10 @@ export function apply(ctx) {
   const service = createLibrarySources()
   if (typeof ctx.provide === 'function') ctx.provide('librarySources', service)
   else ctx.librarySources = service
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
+      (req, res, url, { readBody }) => handleLibraryHttp(req, res, url, { librarySources: service, readBody }),
+    ))
+  }
   return service
 }

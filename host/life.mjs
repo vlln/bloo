@@ -20,7 +20,6 @@ import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
 import { cleanupDraftSessions, createInboxStore } from './lib/life-storage.mjs'
 import { readSessionLog } from './lib/session-read.mjs'
-import { handleLibraryHttp } from './lib/library-http.mjs'
 import { createDebugEventBus } from './lib/debug-bus.mjs'
 import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
@@ -1181,8 +1180,7 @@ export function startLife(ctx, config) {
   let heartbeat = null
   let injectedAgents = null
   let injectedAgentPresets = null
-  let injectedLibrarySources = null
-  let injectedVault = null
+  let injectedWhaleHttp = null
   let injectedExtensions = null
   let injectedPersistentAgent = null
   let injectedTriggers = null
@@ -1277,13 +1275,9 @@ export function startLife(ctx, config) {
       injectedAgents = scoped.agents
       return () => { injectedAgents = null }
     })
-    ctx.inject(['librarySources'], (scoped) => {
-      injectedLibrarySources = scoped.librarySources
-      return () => { injectedLibrarySources = null }
-    })
-    ctx.inject(['vault'], (scoped) => {
-      injectedVault = scoped.vault
-      return () => { injectedVault = null }
+    ctx.inject(['whaleHttp'], (scoped) => {
+      injectedWhaleHttp = scoped.whaleHttp
+      return () => { injectedWhaleHttp = null }
     })
     ctx.inject(['agentPresets'], (scoped) => {
       injectedAgentPresets = scoped.agentPresets
@@ -1383,7 +1377,7 @@ export function startLife(ctx, config) {
         res.end(JSON.stringify({ ok: true, usages: [] }))
         return
       }
-      if (await handleLibraryHttp(req, res, url, { librarySources: injectedLibrarySources, vault: injectedVault, configEditor: injectedConfigEditor, readBody: readJsonBody })) return
+      if (await injectedWhaleHttp?.dispatch(req, res, url, { readBody: readJsonBody })) return
       if (await handleWorkHttp(req, res, url, {
         tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'),
         listLiveSkills: async () => {

@@ -11,6 +11,7 @@ import { resolveVault } from 'whale-girl-bot/plugins/vault'
 import { apply as applyVaultAgent, vaultContext } from 'whale-girl-bot/plugins/vault/agent'
 import { handleLibraryHttp } from 'whale-girl-bot/lib/library-http'
 import { createArtifactSource } from 'whale-girl-bot/lib/artifact-source'
+import { createWhaleHttpRouter } from 'whale-girl-bot/plugins/http-router'
 import { findDelivery } from 'whale-girl-bot/lib/head-chain'
 import { createAttachmentSource, projectAttachments } from 'whale-girl-bot/plugins/attachment-library'
 
@@ -259,4 +260,30 @@ test('attachment source caches archived sessions and avoids N+1 chain scans on l
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('whaleHttp router dispatches self-registered plugin handlers and removes them on dispose', async () => {
+  const router = createWhaleHttpRouter()
+  let body = null
+  const dispose = router.register((req, res, url) => {
+    if (req.method === 'GET' && url.pathname === '/whale/demo/ping') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, pong: true }))
+      return true
+    }
+    return false
+  })
+  const res = {
+    status: 0,
+    writeHead(s) { this.status = s },
+    end(chunk) { body = JSON.parse(chunk) },
+  }
+  const handled = await router.dispatch({ method: 'GET' }, res, new URL('http://127.0.0.1/whale/demo/ping'), {})
+  assert.equal(handled, true)
+  assert.equal(res.status, 200)
+  assert.deepEqual(body, { ok: true, pong: true })
+
+  dispose()
+  const afterDispose = await router.dispatch({ method: 'GET' }, res, new URL('http://127.0.0.1/whale/demo/ping'), {})
+  assert.equal(afterDispose, false, 'disposed plugin route must no longer match')
 })

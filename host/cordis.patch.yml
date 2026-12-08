@@ -39,6 +39,8 @@
 
 - insert:
     # 1. Host-scope infrastructure, orthogonal Cordis services & Worker drivers
+    - id: whale-http-router
+      name: whale-girl-bot/plugins/http-router
     - id: whale-head
       name: whale-girl-bot/plugins/head
     - id: whale-routines

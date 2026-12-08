@@ -8,6 +8,7 @@ import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { createDirectorySource } from '../../lib/directory-source.mjs'
+import { handleLibraryHttp } from '../../lib/library-http.mjs'
 
 export const name = 'whale-vault'
 
@@ -68,6 +69,16 @@ export function apply(ctx, config = {}) {
   if (vault?.root && typeof ctx.inject === 'function') {
     ctx.inject(['librarySources'], (scoped) => scoped.librarySources.register(
       createDirectorySource({ id: `vault:${vault.name}`, title: vault.name, root: vault.root }),
+    ))
+  }
+  if (typeof ctx.inject === 'function') {
+    let configEditor = null
+    ctx.inject(['configEditor'], (scoped) => {
+      configEditor = scoped.configEditor
+      return () => { configEditor = null }
+    })
+    ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
+      (req, res, url, { readBody }) => handleLibraryHttp(req, res, url, { vault: service, configEditor, readBody }),
     ))
   }
   return service
