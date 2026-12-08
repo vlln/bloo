@@ -889,7 +889,7 @@ test('requestWork retries transient host failures with backoff and succeeds once
     await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
     const origin = `http://127.0.0.1:${hostServer.address().port}`
     const bridge = createDiscoveryBridge({ baseUrl: origin, secret: 's' })
-    const result = await bridge.work.readPersona()
+    const result = await bridge.work.proxyWhale('/persona')
     assert.equal(result.ok, true)
     assert.equal(result.persona, 'whale')
     // Two 503s then success: exactly 3 attempts, backoff 300ms + 800ms between them.
@@ -956,7 +956,7 @@ test('requestWork classifies unreachable hosts, SPA fallback and permanent error
     const bridge = createDiscoveryBridge({ baseUrl: origin, secret: 's', timeoutMs: 3_000 })
 
     // 200 HTML = SPA fallback while the plugin is not mounted -> host_starting.
-    await assert.rejects(bridge.work.readPersona(), (error) => {
+    await assert.rejects(bridge.work.proxyWhale('/persona'), (error) => {
       assert.equal(error.code, 'host_starting')
       return true
     })
@@ -965,7 +965,7 @@ test('requestWork classifies unreachable hosts, SPA fallback and permanent error
     // 404 is permanent: original statusCode survives, no retry.
     mode = '404'
     hits = 0
-    await assert.rejects(bridge.work.readPersona(), (error) => {
+    await assert.rejects(bridge.work.proxyWhale('/persona'), (error) => {
       assert.equal(error.statusCode, 404)
       assert.equal(error.code, undefined)
       assert.match(error.message, /unknown-route/)
@@ -975,7 +975,7 @@ test('requestWork classifies unreachable hosts, SPA fallback and permanent error
 
     // Unreachable host (no ui.json/baseUrl at all) -> host_unreachable.
     const noTarget = createDiscoveryBridge({ dataDir: join(dir, 'missing'), timeoutMs: 3_000 })
-    await assert.rejects(noTarget.work.readPersona(), (error) => {
+    await assert.rejects(noTarget.work.proxyWhale('/persona'), (error) => {
       assert.equal(error.code, 'host_unreachable')
       assert.equal(error.statusCode, 502)
       return true
@@ -983,7 +983,7 @@ test('requestWork classifies unreachable hosts, SPA fallback and permanent error
 
     // Connection refused on a dead port -> host_unreachable as well.
     const dead = createDiscoveryBridge({ baseUrl: 'http://127.0.0.1:9', timeoutMs: 3_000 })
-    await assert.rejects(dead.work.readPersona(), (error) => {
+    await assert.rejects(dead.work.proxyWhale('/persona'), (error) => {
       assert.equal(error.code, 'host_unreachable')
       return true
     })
@@ -1004,7 +1004,7 @@ test('requestWork passes host refusals (403) straight through without retrying t
     await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
     const bridge = createDiscoveryBridge({ baseUrl: `http://127.0.0.1:${hostServer.address().port}`, secret: 's' })
     const started = Date.now()
-    await assert.rejects(bridge.work.readArtifactContent('/tmp/not-an-artifact.md'), (error) => {
+    await assert.rejects(bridge.work.proxyWhale('/artifacts/read?path=%2Ftmp%2Fnot-an-artifact.md'), (error) => {
       assert.equal(error.statusCode, 403)
       assert.match(error.message, /not registered/)
       return true
@@ -1013,6 +1013,40 @@ test('requestWork passes host refusals (403) straight through without retrying t
     assert.ok(Date.now() - started < 1500)
   } finally {
     await new Promise((resolve) => hostServer.close(() => resolve()))
+  }
+})
+
+test('Gateway generic /gateway/host/* proxy enforces Bearer auth and forwards arbitrary Host routes without boilerplate', async () => {
+  const seen = []
+  const gw = createGateway({
+    workBridge: {
+      proxyWhale: async (pathAndQuery, body) => {
+        seen.push({ pathAndQuery, body })
+        return { ok: true, echoed: pathAndQuery, body: body ?? null }
+      },
+    },
+  })
+  const srv = await gw.startServer({ port: 0, host: '127.0.0.1', secret: 'top-secret' })
+  try {
+    const denied = await fetch(`${srv.url}/gateway/host/custom/ping?a=1`)
+    assert.equal(denied.status, 403)
+
+    const getRes = await fetch(`${srv.url}/gateway/host/custom/ping?a=1`, {
+      headers: { authorization: 'Bearer top-secret' },
+    })
+    assert.equal(getRes.status, 200)
+    assert.deepEqual(await getRes.json(), { ok: true, echoed: '/custom/ping?a=1', body: null })
+
+    const postRes = await fetch(`${srv.url}/gateway/host/custom/act`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer top-secret', 'content-type': 'application/json' },
+      body: JSON.stringify({ x: 42 }),
+    })
+    assert.equal(postRes.status, 200)
+    assert.deepEqual(await postRes.json(), { ok: true, echoed: '/custom/act', body: { x: 42 } })
+    assert.equal(seen.length, 2)
+  } finally {
+    await srv.close()
   }
 })
 

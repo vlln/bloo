@@ -1,48 +1,59 @@
-// Authenticated `/gateway/*` proxy routes: Bearer secret check + dispatch to gateway methods
-// and the host `workBridge`. Extracted from `gateway/index.mjs` with zero behavior change.
+// Authenticated `/gateway/*` proxy routes: Bearer secret check + dispatch to gateway-owned
+// endpoints, media allowlist, and generic Host `/whale/*` pass-through (`proxyWhale`).
 import { timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 
-export const AUTHENTICATED_GATEWAY_PATHS = new Set([
+// Pass-through routes that map 1:1 from `/gateway/<subpath>` -> Host `/whale/<subpath>`,
+// alongside the generic `/gateway/host/<subpath>` prefix for any future Host route.
+const HOST_PASSTHROUGH_PATHS = new Map([
+  ['/gateway/persona', { methods: ['GET', 'POST'], limit: 256 * 1024 }],
+  ['/gateway/schedules', { methods: ['GET'] }],
+  ['/gateway/schedules/action', { methods: ['POST'], limit: 32 * 1024 }],
+  ['/gateway/workers', { methods: ['GET'] }],
+  ['/gateway/routines/toggle', { methods: ['POST'], limit: 4 * 1024 }],
+  ['/gateway/head/context', { methods: ['GET'] }],
+  ['/gateway/agents', { methods: ['GET'] }],
+  ['/gateway/agents/detail', { methods: ['GET'] }],
+  ['/gateway/skills/read', { methods: ['GET'] }],
+  ['/gateway/goals', { methods: ['GET'] }],
+  ['/gateway/goals/detail', { methods: ['GET'] }],
+  ['/gateway/goals/status', { methods: ['POST'], limit: 64 * 1024 }],
+  ['/gateway/artifacts', { methods: ['GET'] }],
+  ['/gateway/artifacts/read', { methods: ['GET'] }],
+  ['/gateway/library/sources', { methods: ['GET'] }],
+  ['/gateway/library/list', { methods: ['GET'] }],
+  ['/gateway/library/read', { methods: ['GET'] }],
+  ['/gateway/library/search', { methods: ['GET'] }],
+  ['/gateway/vault', { methods: ['GET', 'POST'], limit: 16 * 1024 }],
+  ['/gateway/model-auth', { methods: ['GET', 'POST'], limit: 64 * 1024 }],
+  ['/gateway/memory/cqrs', { methods: ['GET'] }],
+  ['/gateway/memory/cqrs/file', { methods: ['GET', 'POST'], limit: 512 * 1024 }],
+  ['/gateway/work/files', { methods: ['GET', 'POST'], limit: 512 * 1024 }],
+  ['/gateway/work/settings', { methods: ['GET'] }],
+  ['/gateway/work/usages', { methods: ['GET', 'POST'], limit: 64 * 1024 }],
+])
+
+const GATEWAY_SPECIAL_PATHS = new Set([
   '/gateway/preview',
   '/gateway/channels',
   '/gateway/send',
   '/gateway/action',
   '/gateway/cards/send',
   '/gateway/cards/update',
-  '/gateway/persona',
-  '/gateway/schedules',
-  '/gateway/schedules/action',
-  '/gateway/workers',
-  '/gateway/workers/cancel',
-  '/gateway/routines/toggle',
-  '/gateway/head/context',
-  '/gateway/agents',
-  '/gateway/agents/detail',
-  '/gateway/skills/read',
-  '/gateway/goals',
-  '/gateway/goals/detail',
-  '/gateway/goals/status',
-  '/gateway/artifacts',
-  '/gateway/artifacts/read',
-  '/gateway/library/sources',
-  '/gateway/library/list',
-  '/gateway/library/read',
-  '/gateway/library/search',
   '/gateway/library/thumb',
-  '/gateway/vault',
-  '/gateway/model-auth',
-  '/gateway/memory/cqrs',
-  '/gateway/memory/cqrs/file',
+  '/gateway/workers/cancel',
   '/gateway/work',
   '/gateway/work/actions',
   '/gateway/work/receipts',
-  '/gateway/work/files',
-  '/gateway/work/settings',
-  '/gateway/work/usages',
   '/gateway/work/connections',
 ])
+
+const isHostPrefix = (pathname) => pathname.startsWith('/gateway/host/') && pathname.length > '/gateway/host/'.length
+
+export function isAuthenticatedGatewayPath(pathname) {
+  return GATEWAY_SPECIAL_PATHS.has(pathname) || HOST_PASSTHROUGH_PATHS.has(pathname) || isHostPrefix(pathname)
+}
 
 export async function handleAuthenticatedGatewayRoute(req, res, url, {
   secret,
@@ -53,7 +64,7 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
   registerServedFile,
   syncHostPresence,
 }) {
-  if (!AUTHENTICATED_GATEWAY_PATHS.has(url.pathname)) return false
+  if (!isAuthenticatedGatewayPath(url.pathname)) return false
   if (!secret) {
     sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
     return true
@@ -64,6 +75,8 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
     sendJson(res, 403, { ok: false, error: 'Work access denied' })
     return true
   }
+
+  // 1. Gateway-owned routes (media allowlist + channel/card dispatch)
   if (req.method === 'POST' && url.pathname === '/gateway/preview') {
     const body = await readJsonBody(req, 8 * 1024)
     const path = String(body?.path || '')
@@ -79,128 +92,37 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
     return true
   }
   if (req.method === 'POST' && url.pathname === '/gateway/send') {
-    const body = await readJsonBody(req, 256 * 1024)
-    sendJson(res, 200, await gateway.sendToChannel(body))
+    sendJson(res, 200, await gateway.sendToChannel(await readJsonBody(req, 256 * 1024)))
     return true
   }
   if (req.method === 'POST' && url.pathname === '/gateway/action') {
-    const body = await readJsonBody(req, 64 * 1024)
-    sendJson(res, 200, await gateway.performChannelAction(body))
+    sendJson(res, 200, await gateway.performChannelAction(await readJsonBody(req, 64 * 1024)))
     return true
   }
   if (req.method === 'POST' && url.pathname === '/gateway/cards/send') {
-    const body = await readJsonBody(req, 512 * 1024)
-    sendJson(res, 200, await gateway.sendCard(body))
+    sendJson(res, 200, await gateway.sendCard(await readJsonBody(req, 512 * 1024)))
     return true
   }
   if (req.method === 'POST' && url.pathname === '/gateway/cards/update') {
-    const body = await readJsonBody(req, 512 * 1024)
-    sendJson(res, 200, await gateway.updateCard(body))
+    sendJson(res, 200, await gateway.updateCard(await readJsonBody(req, 512 * 1024)))
     return true
   }
+
   if (!workBridge) {
     sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
     return true
   }
-  if (req.method === 'GET' && url.pathname === '/gateway/work/settings') {
-    if (!workBridge.readSettings) { sendJson(res, 503, { ok: false, error: 'Work settings unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readSettings())
-    return true
-  }
-  if (url.pathname === '/gateway/work/usages') {
-    if (req.method === 'GET' && workBridge.readUsages) { sendJson(res, 200, await workBridge.readUsages()); return true }
-    if (req.method === 'POST' && workBridge.changeUsage) { sendJson(res, 200, await workBridge.changeUsage(await readJsonBody(req, 64 * 1024))); return true }
-    sendJson(res, 503, { ok: false, error: 'Usages unavailable' })
-    return true
-  }
-  if (url.pathname === '/gateway/work/files') {
-    if (req.method === 'GET' && workBridge.readFiles) { sendJson(res, 200, await workBridge.readFiles()); return true }
-    if (req.method === 'POST' && workBridge.writeFile) { sendJson(res, 200, await workBridge.writeFile(await readJsonBody(req, 512 * 1024))); return true }
-    sendJson(res, 503, { ok: false, error: 'Files unavailable' })
-    return true
-  }
-  if (url.pathname === '/gateway/persona') {
-    if (req.method === 'GET' && workBridge.readPersona) { sendJson(res, 200, await workBridge.readPersona()); return true }
-    if (req.method === 'POST' && workBridge.writePersona) { sendJson(res, 200, await workBridge.writePersona(await readJsonBody(req, 256 * 1024))); return true }
-    sendJson(res, 503, { ok: false, error: 'Persona unavailable' })
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/schedules') {
-    if (!workBridge.readSchedules) { sendJson(res, 503, { ok: false, error: 'Schedules unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readSchedules())
-    return true
-  }
-  if (req.method === 'POST' && url.pathname === '/gateway/schedules/action') {
-    if (!workBridge.actOnSchedule) { sendJson(res, 503, { ok: false, error: 'Schedules unavailable' }); return true }
-    sendJson(res, 200, await workBridge.actOnSchedule(await readJsonBody(req, 32 * 1024)))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/workers') {
-    if (!workBridge.readWorkers) { sendJson(res, 503, { ok: false, error: 'Workers unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readWorkers(Number(url.searchParams.get('limit') || 20)))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/skills/read') {
-    if (!workBridge.readSkill) { sendJson(res, 503, { ok: false, error: 'Skills unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readSkill(url.searchParams.get('name') || ''))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/agents') {
-    if (!workBridge.readAgents) { sendJson(res, 503, { ok: false, error: 'Agents unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readAgents())
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/agents/detail') {
-    if (!workBridge.readAgentDetail) { sendJson(res, 503, { ok: false, error: 'Agents unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readAgentDetail(url.searchParams.get('id') || ''))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/head/context') {
-    if (!workBridge.readHeadContext) { sendJson(res, 503, { ok: false, error: 'HEAD context unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readHeadContext())
-    return true
-  }
-  if (req.method === 'POST' && url.pathname === '/gateway/routines/toggle') {
-    if (!workBridge.toggleRoutine) { sendJson(res, 503, { ok: false, error: 'Routines unavailable' }); return true }
-    sendJson(res, 200, await workBridge.toggleRoutine(await readJsonBody(req, 4 * 1024)))
-    return true
-  }
-  if (req.method === 'POST' && url.pathname === '/gateway/workers/cancel') {
-    if (!workBridge.cancelWorker) { sendJson(res, 503, { ok: false, error: 'Workers unavailable' }); return true }
-    const result = await workBridge.cancelWorker(await readJsonBody(req, 16 * 1024))
-    void syncHostPresence().catch(() => {})
-    sendJson(res, 200, result)
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/goals') {
-    if (!workBridge.readGoals) { sendJson(res, 503, { ok: false, error: 'Goals unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readGoals(url.searchParams.get('status') || 'all'))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/goals/detail') {
-    if (!workBridge.readGoalDetail) { sendJson(res, 503, { ok: false, error: 'Goals unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readGoalDetail(url.searchParams.get('id') || ''))
-    return true
-  }
-  if (req.method === 'POST' && url.pathname === '/gateway/goals/status') {
-    if (!workBridge.updateGoalStatus) { sendJson(res, 503, { ok: false, error: 'Goals unavailable' }); return true }
-    sendJson(res, 200, await workBridge.updateGoalStatus(await readJsonBody(req, 64 * 1024)))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/artifacts') {
-    if (!workBridge.readArtifacts) { sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readArtifacts(url.searchParams.get('goal') || undefined, Number(url.searchParams.get('limit') || 30)))
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/artifacts/read') {
-    if (!workBridge.readArtifactContent) { sendJson(res, 503, { ok: false, error: 'Artifacts unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readArtifactContent(url.searchParams.get('path') || ''))
-    return true
-  }
+
+  // 2. Host-backed routes with Gateway-side orchestration (media registration / presence sync / validation)
   if (req.method === 'POST' && url.pathname === '/gateway/library/thumb') {
-    if (!workBridge.readLibrary) { sendJson(res, 503, { ok: false, error: 'Library unavailable' }); return true }
+    const locate = workBridge.readLibrary
+      ? (params) => workBridge.readLibrary('locate', params)
+      : workBridge.proxyWhale
+        ? (params) => workBridge.proxyWhale(`/library/locate?${new URLSearchParams(params)}`)
+        : null
+    if (!locate) { sendJson(res, 503, { ok: false, error: 'Library unavailable' }); return true }
     const body = await readJsonBody(req, 8 * 1024)
-    const located = await workBridge.readLibrary('locate', { source: String(body?.source || ''), path: String(body?.path || '') })
+    const located = await locate({ source: String(body?.source || ''), path: String(body?.path || '') })
     if (!located?.mime || !located.absPath || !existsSync(located.absPath)) {
       sendJson(res, 400, { ok: false, error: 'not an image in the library' })
       return true
@@ -208,32 +130,16 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
     sendJson(res, 200, { ok: true, url: `/gateway/file/${registerServedFile(located.absPath, located.mime)}` })
     return true
   }
-  if (req.method === 'GET' && url.pathname.startsWith('/gateway/library/')) {
-    if (!workBridge.readLibrary) { sendJson(res, 503, { ok: false, error: 'Library unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readLibrary(url.pathname.slice('/gateway/library/'.length), Object.fromEntries(url.searchParams)))
-    return true
-  }
-  if (url.pathname === '/gateway/vault') {
-    if (req.method === 'GET' && workBridge.readVault) { sendJson(res, 200, await workBridge.readVault()); return true }
-    if (req.method === 'POST' && workBridge.updateVault) { sendJson(res, 200, await workBridge.updateVault(await readJsonBody(req, 16 * 1024))); return true }
-    sendJson(res, 503, { ok: false, error: 'Note library unavailable' })
-    return true
-  }
-  if (url.pathname === '/gateway/model-auth') {
-    if (req.method === 'GET' && workBridge.readModelAuth) { sendJson(res, 200, await workBridge.readModelAuth()); return true }
-    if (req.method === 'POST' && workBridge.updateModelAuth) { sendJson(res, 200, await workBridge.updateModelAuth(await readJsonBody(req, 64 * 1024))); return true }
-    sendJson(res, 503, { ok: false, error: 'Model auth unavailable' })
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/gateway/memory/cqrs') {
-    if (!workBridge.readMemoryCqrs) { sendJson(res, 503, { ok: false, error: 'CQRS memory unavailable' }); return true }
-    sendJson(res, 200, await workBridge.readMemoryCqrs())
-    return true
-  }
-  if (url.pathname === '/gateway/memory/cqrs/file') {
-    if (req.method === 'GET' && workBridge.readMemoryCqrsFile) { sendJson(res, 200, await workBridge.readMemoryCqrsFile(url.searchParams.get('path') || '')); return true }
-    if (req.method === 'POST' && workBridge.writeMemoryCqrsFile) { sendJson(res, 200, await workBridge.writeMemoryCqrsFile(await readJsonBody(req, 512 * 1024))); return true }
-    sendJson(res, 503, { ok: false, error: 'CQRS memory file unavailable' })
+  if (req.method === 'POST' && url.pathname === '/gateway/workers/cancel') {
+    const body = await readJsonBody(req, 16 * 1024)
+    const result = workBridge.cancelWorker
+      ? await workBridge.cancelWorker(body)
+      : workBridge.proxyWhale
+        ? await workBridge.proxyWhale('/workers/cancel', body)
+        : null
+    if (!result) { sendJson(res, 503, { ok: false, error: 'Workers unavailable' }); return true }
+    void syncHostPresence().catch(() => {})
+    sendJson(res, 200, result)
     return true
   }
   if (req.method === 'GET' && url.pathname === '/gateway/work') {
@@ -268,6 +174,27 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
     sendJson(res, 200, await workBridge.receive(input.receipts))
     return true
   }
+
+  // 3. Generic authenticated Host pass-through (`/gateway/host/<path>` or 1:1 legacy `/gateway/<path>`)
+  if (isHostPrefix(url.pathname)) {
+    if (!workBridge.proxyWhale) { sendJson(res, 503, { ok: false, error: 'Host proxy unavailable' }); return true }
+    if (!['GET', 'POST'].includes(req.method)) { sendJson(res, 405, { ok: false, error: 'Invalid method' }); return true }
+    const subpath = url.pathname.slice('/gateway/host'.length)
+    const body = req.method === 'POST' ? await readJsonBody(req, 512 * 1024) : undefined
+    sendJson(res, 200, await workBridge.proxyWhale(`${subpath}${url.search}`, body))
+    return true
+  }
+
+  const rule = HOST_PASSTHROUGH_PATHS.get(url.pathname)
+  if (rule) {
+    if (!rule.methods.includes(req.method)) { sendJson(res, 405, { ok: false, error: 'Invalid work method' }); return true }
+    if (!workBridge.proxyWhale) { sendJson(res, 503, { ok: false, error: 'Host proxy unavailable' }); return true }
+    const subpath = url.pathname.slice('/gateway'.length)
+    const body = req.method === 'POST' ? await readJsonBody(req, rule.limit ?? 64 * 1024) : undefined
+    sendJson(res, 200, await workBridge.proxyWhale(`${subpath}${url.search}`, body))
+    return true
+  }
+
   sendJson(res, 405, { ok: false, error: 'Invalid work method' })
   return true
 }
