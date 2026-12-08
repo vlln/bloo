@@ -85,3 +85,42 @@ test('「记忆」 shows core memory under her name; 「文件」 explains itsel
   assert.ok(files.includes(esc(lw.filesEmpty)))
   for (const f of [lw.filterAll, lw.filterImage, lw.filterText, lw.filterOther]) assert.ok(files.includes(f))
 })
+
+test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, blockquote, italic and strike', () => {
+  const sample = [
+    '# Title',
+    '#### Subhead',
+    '',
+    '| Col A | Col B | Col C |',
+    '| :--- | :---: | ---: |',
+    '| `a|b` | *mid* | ~~old~~ |',
+    '',
+    '- top bullet',
+    '  - nested bullet',
+    '    * deep bullet',
+    '1. first ordered',
+    '  2. nested ordered',
+    '- [ ] open task',
+    '  - [x] done task',
+    '',
+    '---',
+    '> line one',
+    '> line two',
+  ].join('\n')
+  const html = renderToStaticMarkup(React.createElement(MarkdownText, { text: sample }))
+  assert.match(html, /<h1[^>]*>Title<\/h1>/)
+  assert.match(html, /<h4[^>]*>Subhead<\/h4>/)
+  assert.match(html, /<table[^>]*>[\s\S]*<th[^>]*text-center[^>]*>Col B<\/th>[\s\S]*<th[^>]*text-right[^>]*>Col C<\/th>/)
+  assert.match(html, /<code[^>]*>a\|b<\/code>/)
+  assert.match(html, /<em[^>]*>mid<\/em>/)
+  assert.match(html, /<del[^>]*>old<\/del>/)
+  assert.match(html, /padding-left:4px[^>]*>[\s\S]*top bullet/)
+  assert.match(html, /padding-left:22px[^>]*>[\s\S]*nested bullet/)
+  assert.match(html, /padding-left:40px[^>]*>[\s\S]*deep bullet/)
+  assert.match(html, /1\.<\/span>[\s\S]*first ordered/)
+  assert.match(html, /2\.<\/span>[\s\S]*nested ordered/)
+  assert.match(html, /open task/)
+  assert.match(html, /line-through[^>]*>done task/)
+  assert.match(html, /<hr /)
+  assert.match(html, /<blockquote[^>]*>[\s\S]*line one[\s\S]*line two[\s\S]*<\/blockquote>/)
+})

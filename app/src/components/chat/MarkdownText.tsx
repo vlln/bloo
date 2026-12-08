@@ -45,7 +45,7 @@ function WhaleAnchor({ href, label }: { href: string; label: string }) {
 
 function renderInline(text: string, quiet = false): React.ReactNode[] {
   const parts: React.ReactNode[] = []
-  const regex = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\((?:https?|whale|app):\/\/[^)]+\)|https?:\/\/[^\s<>()]+)/g
+  const regex = /(`[^`]+`|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|~~[^~]+~~|\*(?!\s)[^*]+(?<!\s)\*|\[[^\]]+\]\((?:https?|whale|app):\/\/[^)]+\)|https?:\/\/[^\s<>()]+)/g
   let lastIndex = 0
   let match: RegExpExecArray | null
   let key = 0
@@ -64,11 +64,29 @@ function renderInline(text: string, quiet = false): React.ReactNode[] {
           {token.slice(1, -1)}
         </code>,
       )
+    } else if (token.startsWith('***') && token.endsWith('***')) {
+      parts.push(
+        <strong key={key++} className={quiet ? 'font-medium italic' : 'font-semibold italic text-[var(--text-primary)]'}>
+          {token.slice(3, -3)}
+        </strong>,
+      )
     } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={key++} className={quiet ? 'font-medium' : 'font-semibold text-[var(--text-primary)]'}>
           {token.slice(2, -2)}
         </strong>,
+      )
+    } else if (token.startsWith('~~') && token.endsWith('~~')) {
+      parts.push(
+        <del key={key++} className="line-through text-[var(--text-muted)]">
+          {token.slice(2, -2)}
+        </del>,
+      )
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      parts.push(
+        <em key={key++} className="italic">
+          {token.slice(1, -1)}
+        </em>,
       )
     } else if (token.startsWith('[')) {
       const linkMatch = /^\[([^\]]+)\]\(((?:https?|whale|app):\/\/[^)]+)\)$/.exec(token)
@@ -127,87 +145,307 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
   )
 }
 
-export function MarkdownText({ text, className, quiet = false }: { text: string; className?: string; quiet?: boolean }) {
-  const blocks = React.useMemo(() => {
-    const out: Array<{ type: 'text'; lines: string[] } | { type: 'code'; language: string; code: string }> = []
-    const lines = text.split('\n')
-    let i = 0
-    let textBuf: string[] = []
+type TableAlign = 'left' | 'center' | 'right'
 
-    const flushText = () => {
-      if (textBuf.length > 0) {
-        out.push({ type: 'text', lines: textBuf })
-        textBuf = []
-      }
-    }
+type Block =
+  | { type: 'code'; language: string; code: string }
+  | { type: 'table'; headers: string[]; aligns: TableAlign[]; rows: string[][] }
+  | { type: 'quote'; lines: string[] }
+  | { type: 'hr' }
+  | { type: 'heading'; level: number; text: string }
+  | { type: 'list_item'; depth: number; ordered?: string; checked?: boolean; text: string }
+  | { type: 'blank' }
+  | { type: 'paragraph'; text: string }
 
-    while (i < lines.length) {
-      const line = lines[i]
-      const fence = /^```([a-zA-Z0-9_-]*)\s*$/.exec(line)
-      if (fence) {
-        flushText()
-        const lang = fence[1] || ''
-        const codeLines: string[] = []
-        i += 1
-        while (i < lines.length && !/^```\s*$/.test(lines[i])) {
-          codeLines.push(lines[i])
-          i += 1
-        }
-        out.push({ type: 'code', language: lang, code: codeLines.join('\n') })
-        i += 1
-        continue
-      }
-      textBuf.push(line)
+const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/
+
+/** Split one GFM table row into cells, ignoring `|` inside backtick code spans or escaped `\|`. */
+function splitTableRow(line: string): string[] {
+  let raw = line.trim()
+  if (raw.startsWith('|')) raw = raw.slice(1)
+  if (raw.endsWith('|') && !raw.endsWith('\\|')) raw = raw.slice(0, -1)
+  const cells: string[] = []
+  let cur = ''
+  let inCode = false
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i]
+    if (ch === '\\' && raw[i + 1] === '|' && !inCode) {
+      cur += '|'
       i += 1
+      continue
     }
-    flushText()
-    return out
-  }, [text])
+    if (ch === '`') inCode = !inCode
+    if (ch === '|' && !inCode) {
+      cells.push(cur.trim())
+      cur = ''
+      continue
+    }
+    cur += ch
+  }
+  cells.push(cur.trim())
+  return cells
+}
+
+function parseTableAligns(line: string): TableAlign[] {
+  return splitTableRow(line).map((cell) => {
+    const left = cell.startsWith(':')
+    const right = cell.endsWith(':')
+    if (left && right) return 'center'
+    if (right) return 'right'
+    return 'left'
+  })
+}
+
+function indentWidth(leading: string): number {
+  let cols = 0
+  for (const ch of leading) cols += ch === '\t' ? 2 : 1
+  return cols
+}
+
+function parseMarkdownBlocks(text: string): Block[] {
+  const out: Block[] = []
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  let i = 0
+
+  while (i < lines.length) {
+    const line = lines[i]
+
+    // 1. Fenced code block (``` or ~~~)
+    const fence = /^\s{0,3}(`{3,}|~{3,})([a-zA-Z0-9_-]*)\s*$/.exec(line)
+    if (fence) {
+      const marker = fence[1]
+      const lang = fence[2] || ''
+      const closeRe = new RegExp(`^\\s{0,3}${marker[0]}{${marker.length},}\\s*$`)
+      const codeLines: string[] = []
+      i += 1
+      while (i < lines.length && !closeRe.test(lines[i])) {
+        codeLines.push(lines[i])
+        i += 1
+      }
+      out.push({ type: 'code', language: lang, code: codeLines.join('\n') })
+      i += 1
+      continue
+    }
+
+    // 2. GFM Table: header row containing `|` followed by a valid separator row
+    if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      lines[i + 1].includes('|') &&
+      TABLE_SEP_RE.test(lines[i + 1])
+    ) {
+      const headers = splitTableRow(line)
+      const aligns = parseTableAligns(lines[i + 1])
+      const rows: string[][] = []
+      i += 2
+      while (i < lines.length && lines[i].trim() !== '' && lines[i].includes('|')) {
+        rows.push(splitTableRow(lines[i]))
+        i += 1
+      }
+      out.push({ type: 'table', headers, aligns, rows })
+      continue
+    }
+
+    // 3. Blank line
+    if (!line.trim()) {
+      out.push({ type: 'blank' })
+      i += 1
+      continue
+    }
+
+    // 4. Horizontal rule
+    if (/^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
+      out.push({ type: 'hr' })
+      i += 1
+      continue
+    }
+
+    // 5. Headings H1-H6
+    const hMatch = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*$/.exec(line)
+    if (hMatch) {
+      out.push({ type: 'heading', level: hMatch[1].length, text: hMatch[2] })
+      i += 1
+      continue
+    }
+
+    // 6. Blockquote (group consecutive `>` lines)
+    if (/^\s{0,3}>\s?/.test(line)) {
+      const quoteLines: string[] = []
+      while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) {
+        quoteLines.push(lines[i].replace(/^\s{0,3}>\s?/, ''))
+        i += 1
+      }
+      out.push({ type: 'quote', lines: quoteLines })
+      continue
+    }
+
+    // 7. Unordered / task list item (including indented nested bullets)
+    const ulMatch = /^([ \t]*)[-*+]\s+(.*)$/.exec(line)
+    if (ulMatch) {
+      const depth = Math.min(6, Math.floor(indentWidth(ulMatch[1]) / 2))
+      const taskMatch = /^\[([ xX])\]\s+(.*)$/.exec(ulMatch[2])
+      if (taskMatch) {
+        out.push({
+          type: 'list_item',
+          depth,
+          checked: taskMatch[1].toLowerCase() === 'x',
+          text: taskMatch[2],
+        })
+      } else {
+        out.push({ type: 'list_item', depth, text: ulMatch[2] })
+      }
+      i += 1
+      continue
+    }
+
+    // 8. Ordered list item (including indented nested items)
+    const olMatch = /^([ \t]*)(\d+)[.)]\s+(.*)$/.exec(line)
+    if (olMatch) {
+      const depth = Math.min(6, Math.floor(indentWidth(olMatch[1]) / 2))
+      out.push({ type: 'list_item', depth, ordered: olMatch[2], text: olMatch[3] })
+      i += 1
+      continue
+    }
+
+    out.push({ type: 'paragraph', text: line })
+    i += 1
+  }
+
+  return out
+}
+
+const HEADING_CLASS: Record<number, string> = {
+  1: 'text-[18px] font-semibold text-[var(--text-primary)] pt-2 pb-0.5',
+  2: 'text-[16px] font-semibold text-[var(--text-primary)] pt-2 pb-0.5',
+  3: 'text-[15px] font-semibold text-[var(--text-primary)] pt-1.5',
+  4: 'text-[14px] font-semibold text-[var(--text-primary)] pt-1',
+  5: 'text-[13px] font-semibold text-[var(--text-secondary)] pt-1',
+  6: 'text-[12px] font-semibold text-[var(--text-secondary)] pt-1',
+}
+
+const ALIGN_CLASS: Record<TableAlign, string> = {
+  left: 'text-left',
+  center: 'text-center',
+  right: 'text-right',
+}
+
+function BulletMarker({ depth }: { depth: number }) {
+  if (depth === 0) {
+    return <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[var(--text-secondary)] shrink-0" />
+  }
+  if (depth === 1) {
+    return <span className="mt-2 h-1.5 w-1.5 rounded-full border border-[var(--text-secondary)] shrink-0" />
+  }
+  return <span className="mt-2 h-1.5 w-1.5 rounded-[1px] bg-[var(--text-muted)] shrink-0" />
+}
+
+export function MarkdownText({ text, className, quiet = false }: { text: string; className?: string; quiet?: boolean }) {
+  const blocks = React.useMemo(() => parseMarkdownBlocks(text), [text])
 
   return (
-    <div className={cn('text-[14px] leading-[1.6] text-[var(--text-primary)] space-y-1.5 break-words', className)}>
+    <div className={cn('text-[14px] leading-[1.6] text-[var(--text-primary)] space-y-1 break-words', className)}>
       {blocks.map((block, idx) => {
         if (block.type === 'code') {
           return <CodeBlock key={idx} language={block.language} code={block.code} />
         }
-        return (
-          <div key={idx} className="space-y-1">
-            {block.lines.map((line, lIdx) => {
-              if (!line.trim()) return <div key={lIdx} className="h-1.5" />
-              const hMatch = /^(#{1,3})\s+(.+)$/.exec(line)
-              if (hMatch) {
-                return quiet ? (
-                  <p key={lIdx} className="pt-1">{renderInline(hMatch[2], true)}</p>
-                ) : (
-                  <p key={lIdx} className="font-semibold text-[var(--text-primary)] pt-1">
-                    {renderInline(hMatch[2], quiet)}
-                  </p>
-                )
-              }
-              const listMatch = /^[-*]\s+(.+)$/.exec(line)
-              if (listMatch) {
-                return (
-                  <div key={lIdx} className="flex items-start gap-2 pl-1">
-                    <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[var(--text-secondary)] shrink-0" />
-                    <span>{renderInline(listMatch[1], quiet)}</span>
-                  </div>
-                )
-              }
-              const quoteMatch = /^>\s?(.*)$/.exec(line)
-              if (quoteMatch) {
-                return (
-                  <div
-                    key={lIdx}
-                    className="pl-3 border-l-2 border-[var(--accent-primary)] text-[var(--text-secondary)]"
-                  >
-                    {renderInline(quoteMatch[1], quiet)}
-                  </div>
-                )
-              }
-              return <p key={lIdx}>{renderInline(line, quiet)}</p>
-            })}
-          </div>
-        )
+        if (block.type === 'table') {
+          const colCount = Math.max(block.headers.length, block.aligns.length)
+          return (
+            <div key={idx} className="my-2 overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border-hairline)]">
+              <table className="w-full border-collapse text-[13px]">
+                <thead>
+                  <tr className="bg-[var(--bg-pill)]/70 border-b border-[var(--border-hairline)]">
+                    {Array.from({ length: colCount }, (_, c) => (
+                      <th
+                        key={c}
+                        className={cn(
+                          'px-3 py-2 font-semibold text-[var(--text-primary)] whitespace-nowrap',
+                          ALIGN_CLASS[block.aligns[c] ?? 'left'],
+                        )}
+                      >
+                        {renderInline(block.headers[c] ?? '', quiet)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {block.rows.map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-[var(--bg-pill)]/30 transition-colors">
+                      {Array.from({ length: colCount }, (_, c) => (
+                        <td
+                          key={c}
+                          className={cn(
+                            'px-3 py-2 text-[var(--text-primary)] align-top',
+                            ALIGN_CLASS[block.aligns[c] ?? 'left'],
+                          )}
+                        >
+                          {renderInline(row[c] ?? '', quiet)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+        if (block.type === 'hr') {
+          return <hr key={idx} className="my-3 border-0 border-t border-[var(--border-hairline)]" />
+        }
+        if (block.type === 'blank') {
+          return <div key={idx} className="h-1.5" />
+        }
+        if (block.type === 'heading') {
+          if (quiet) {
+            return <p key={idx} className="pt-1">{renderInline(block.text, true)}</p>
+          }
+          const Tag = `h${block.level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
+          return <Tag key={idx} className={HEADING_CLASS[block.level]}>{renderInline(block.text, quiet)}</Tag>
+        }
+        if (block.type === 'quote') {
+          return (
+            <blockquote
+              key={idx}
+              className="my-1.5 pl-3 border-l-2 border-[var(--accent-primary)] text-[var(--text-secondary)] space-y-1"
+            >
+              {block.lines.map((qLine, qIdx) => (
+                qLine.trim()
+                  ? <p key={qIdx}>{renderInline(qLine, quiet)}</p>
+                  : <div key={qIdx} className="h-1" />
+              ))}
+            </blockquote>
+          )
+        }
+        if (block.type === 'list_item') {
+          const padLeft = block.depth * 18 + 4
+          return (
+            <div key={idx} className="flex items-start gap-2" style={{ paddingLeft: `${padLeft}px` }}>
+              {typeof block.checked === 'boolean' ? (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'mt-1 h-3.5 w-3.5 rounded-[4px] border flex items-center justify-center shrink-0',
+                    block.checked
+                      ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-transparent',
+                  )}
+                >
+                  {block.checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                </span>
+              ) : block.ordered ? (
+                <span className="min-w-[1.25rem] text-right font-mono text-[12px] text-[var(--text-secondary)] mt-0.5 shrink-0">
+                  {block.ordered}.
+                </span>
+              ) : (
+                <BulletMarker depth={block.depth} />
+              )}
+              <span className={cn('min-w-0 flex-1', block.checked && 'text-[var(--text-secondary)] line-through')}>
+                {renderInline(block.text, quiet)}
+              </span>
+            </div>
+          )
+        }
+        return <p key={idx}>{renderInline(block.text, quiet)}</p>
       })}
     </div>
   )
