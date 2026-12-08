@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+/**
+ * 仓库级静态架构守卫（npm run check）：
+ * 把机器 100% 可判定的工程红线下沉为确定性检查（目标 < 2s），替代自然语言重复提醒。
+ *
+ * 守卫项：
+ *   1. 四处版本号锁步（host / app / tauri.conf.json / Cargo.toml）
+ *   2. host/package.json 打包白名单（files + 静态 exports）与必需入口存在性
+ *   3. host/life.mjs 行数只减不增水位线（新能力必须做成 Cordis 插件）
+ *   4. 文档内部相对 Markdown 链接无断链（docs/、README.md、AGENTS.md、CHANGELOG.md）
+ *   5. 串联前端 UI 静态守卫（app/scripts/check-ui-guardrails.mjs）
+ *   6. 顺手统计 COMPAT: 标记数量（只读报告，便于版本升级时审计淘汰）
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const LIFE_MJS_MAX_LINES = 2224
+
+const errors = []
+const notes = []
+
+function fail(scope, message) {
+  errors.push(`[${scope}] ${message}`)
+}
+
+function readJson(relPath) {
+  return JSON.parse(readFileSync(join(ROOT, relPath), 'utf8'))
+}
+
+// 1. 四处版本号锁步
+function checkVersionLockstep() {
+  const hostVer = readJson('host/package.json').version
+  const appVer = readJson('app/package.json').version
+  const tauriVer = readJson('app/src-tauri/tauri.conf.json').version
+  const cargoToml = readFileSync(join(ROOT, 'app/src-tauri/Cargo.toml'), 'utf8')
+  const cargoMatch = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)
+  const cargoVer = cargoMatch ? cargoMatch[1] : null
+
+  const versions = {
+    'host/package.json': hostVer,
+    'app/package.json': appVer,
+    'app/src-tauri/tauri.conf.json': tauriVer,
+    'app/src-tauri/Cargo.toml': cargoVer,
+  }
+  const unique = new Set(Object.values(versions))
+  if (unique.size !== 1 || !hostVer) {
+    fail(
+      'version-lockstep',
+      `四处版本号不一致：${Object.entries(versions).map(([k, v]) => `${k}=${v}`).join(', ')}`,
+    )
+  } else {
+    notes.push(`version=${hostVer}`)
+  }
+}
+
+// 2. host/package.json 打包白名单与必需文件
+function checkHostPackageManifest() {
+  const pkg = readJson('host/package.json')
+  const hostDir = join(ROOT, 'host')
+  const files = Array.isArray(pkg.files) ? pkg.files : []
+
+  for (const required of ['cordis.patch.yml', 'index.mjs']) {
+    if (!files.includes(required)) {
+      fail('host-manifest', `host/package.json files 白名单缺少必需项：${required}`)
+    }
+  }
+
+  for (const entry of files) {
+    if (entry.includes('*')) {
+      const baseDir = entry.split('*')[0].replace(/\/$/, '') || '.'
+      if (!existsSync(join(hostDir, baseDir))) {
+        fail('host-manifest', `files 通配目录不存在：host/${entry}`)
+      }
+      continue
+    }
+    if (!existsSync(join(hostDir, entry))) {
+      fail('host-manifest', `files 白名单指向的文件/目录不存在：host/${entry}`)
+    }
+  }
+
+  const exportsMap = pkg.exports && typeof pkg.exports === 'object' ? pkg.exports : {}
+  for (const [subpath, target] of Object.entries(exportsMap)) {
+    if (typeof target !== 'string' || target.includes('*')) continue
+    if (!existsSync(join(hostDir, target))) {
+      fail('host-manifest', `exports["${subpath}"] 目标不存在：host/${target}`)
+    }
+  }
+}
+
+// 3. host/life.mjs 只减不增水位线
+function checkLifeWaterline() {
+  const lifePath = join(ROOT, 'host/life.mjs')
+  const lines = readFileSync(lifePath, 'utf8').replace(/\n$/, '').split('\n').length
+  if (lines > LIFE_MJS_MAX_LINES) {
+    fail(
+      'life-waterline',
+      `host/life.mjs 当前 ${lines} 行，超过只减不增水位上限 ${LIFE_MJS_MAX_LINES} 行；新能力请做成 host/plugins/<name>/ Cordis 插件`,
+    )
+  } else {
+    notes.push(`life.mjs=${lines}/${LIFE_MJS_MAX_LINES}L`)
+  }
+}
+
+// 4. 文档内部相对 Markdown 链接校验
+function walkMarkdown(dir, out = []) {
+  if (!existsSync(dir)) return out
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === '.git') continue
+    const full = join(dir, name)
+    const st = statSync(full)
+    if (st.isDirectory()) walkMarkdown(full, out)
+    else if (name.endsWith('.md')) out.push(full)
+  }
+  return out
+}
+
+function stripCode(md) {
+  return md.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]+`/g, '')
+}
+
+function checkDocLinks() {
+  const mdFiles = [
+    ...walkMarkdown(join(ROOT, 'docs')),
+    ...['README.md', 'AGENTS.md', 'CHANGELOG.md', 'LESSONS.md']
+      .map((f) => join(ROOT, f))
+      .filter((f) => existsSync(f)),
+  ]
+
+  const linkRe = /!?\[[^\]]*\]\(([^)]+)\)/g
+  let checked = 0
+
+  for (const file of mdFiles) {
+    const relFile = relative(ROOT, file)
+    const cleaned = stripCode(readFileSync(file, 'utf8'))
+    for (const match of cleaned.matchAll(linkRe)) {
+      let target = match[1].trim()
+      if (!target) continue
+      // 去掉可选标题，例如 (path/to/file.md "title")
+      target = target.replace(/\s+"[^"]*"$/, '').replace(/^<|>$/g, '')
+      if (
+        target.startsWith('#') ||
+        /^(https?:|mailto:|whale:|app:|file:|data:)/i.test(target)
+      ) {
+        continue
+      }
+      const pathPart = target.split('#')[0].split('?')[0]
+      if (!pathPart) continue
+      // 跳过历史归档目录或本机不提交文件的可选引用
+      if (pathPart.includes('docs.bak/') || pathPart.endsWith('AGENTS.local.md')) continue
+      checked += 1
+      const resolved = resolve(dirname(file), decodeURIComponent(pathPart))
+      if (!existsSync(resolved)) {
+        fail('doc-links', `${relFile} 断链 → ${target}`)
+      }
+    }
+  }
+  notes.push(`docs-links=${checked}`)
+}
+
+// 5. COMPAT: 标记统计（只读审计提示）
+function countCompatMarkers() {
+  const dirs = ['host', 'app/src', 'scripts'].map((d) => join(ROOT, d))
+  let count = 0
+  function scan(dir) {
+    if (!existsSync(dir)) return
+    for (const name of readdirSync(dir)) {
+      if (name === 'node_modules' || name === 'vendor' || name === 'dist') continue
+      const full = join(dir, name)
+      const st = statSync(full)
+      if (st.isDirectory()) scan(full)
+      else if (/\.(m?js|cjs|ts|tsx|rs)$/.test(name)) {
+        const text = readFileSync(full, 'utf8')
+        const matches = text.match(/COMPAT:/g)
+        if (matches) count += matches.length
+      }
+    }
+  }
+  for (const d of dirs) scan(d)
+  notes.push(`COMPAT=${count}`)
+}
+
+// 6. 串联前端 UI 静态守卫
+function runUiGuardrails() {
+  const uiScript = join(ROOT, 'app/scripts/check-ui-guardrails.mjs')
+  const res = spawnSync(process.execPath, [uiScript], {
+    cwd: join(ROOT, 'app'),
+    encoding: 'utf8',
+  })
+  if (res.status !== 0) {
+    const out = [res.stdout, res.stderr].filter(Boolean).join('\n').trim()
+    fail('ui-guardrails', out || `exit code ${res.status}`)
+  } else {
+    notes.push('ui-guardrails=ok')
+  }
+}
+
+checkVersionLockstep()
+checkHostPackageManifest()
+checkLifeWaterline()
+checkDocLinks()
+countCompatMarkers()
+runUiGuardrails()
+
+if (errors.length > 0) {
+  console.error(`\n✖ Arch guardrails failed (${errors.length} error(s)):\n`)
+  for (const err of errors) console.error(`  - ${err}`)
+  console.error('')
+  process.exit(1)
+}
+
+console.log(`✔ Arch guardrails passed (${notes.join(' · ')})`)

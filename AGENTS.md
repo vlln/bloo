@@ -1,7 +1,7 @@
 # whale-girl-bot · 工程规则
 
 > 上级：`../AGENTS.md`、`../AGENTS.local.md`；本机覆盖见 `AGENTS.local.md`。
-> 产品使用见 `README.md`；工程职责地图见 `docs/project-layout.md`。
+> 产品使用见 `README.md`；工程职责地图见 `docs/project-layout.md`；近期跨会话错题本见 [LESSONS.md](LESSONS.md)。
 
 ## 产品理解与文档权威
 
@@ -36,7 +36,7 @@
 |---|---|---|
 | L0 意图层 | spec / 架构文档、验收结论（`docs/`） | **只读**。发现矛盾时报告矛盾、给选项，不动笔 |
 | L1 表达层 | 提示词、persona（`host/personas/`）、skills、世界观文件 | 只读；改动以 diff 提议呈现，所有者落笔或明确授权 |
-| L2 机制层 | 工具表、协议形状、公开接口（whale-uri、envelope、工具增删） | 先给方案与取舍，所有者选定后才实现 |
+| L2 机制层 | 工具表、协议形状、公开接口（whale-uri、envelope、工具增删）、Spec 契约断言与静态守卫 | 先给方案与取舍，所有者选定后才实现；严禁为换绿静默放宽断言或调高水位 |
 | L3 实现层 | 代码内部、测试、管线 | 自主，含实现级设计判断 |
 
 - **例外规则**：「删除一个东西」常常本身就是设计动作——删除需要替代语义，替代语义是机制层决策；
@@ -56,14 +56,13 @@
 - 修 bug 先复现、找根因：同一现象第二次返工时，停止打补丁，回到「为什么上一次的修法不对」。
 
 **改完后**
-- 跑本域验收线（见「分域验收口径」）；动到 gateway、宿主事件或启动编排的，加跑真实 `.app` E2E（`npm run test:e2e`）。
+- 必跑 `npm run check`（静态架构守卫：版本号锁步、打包白名单、`host/life.mjs` 只减不增水位、文档断链、UI 守卫）与本域验收线（见「分域验收口径」）；动到 gateway、宿主事件或启动编排的，加跑真实 `.app` E2E（`npm run test:e2e`）。
 - 回看同一功能的另一端：桌面改了，飞书/桌宠是否一致；host 改了字段，app 与测试是否同步；文档描述是否仍与代码一致。
 - 一个提交只做一件事；提交说明写「为什么」，不写成多件事的清单。
+- 每个 Milestone 收尾跑一次 `npm run review:churn`，按 [LESSONS.md](LESSONS.md) 执行「三振晋升」与过时规则「消融」。
 
 **版本与发布**
-- 日常修复**不升版本号**；只有所有者确认的发布才运行 `./scripts/build-app.sh --version/--bump`。
-- 升版本时四处同时改（`host/package.json`、`app/package.json`、`tauri.conf.json`、`Cargo.toml`），
-  同一提交写 CHANGELOG 条目；不提交只改了一部分的版本文件。
+- 日常修复**不升版本号**；只有所有者确认的发布才运行 `./scripts/build-app.sh --version/--bump`（同步四处版本号并同一提交写 CHANGELOG；`npm run check` 自动守卫锁步）。
 
 **真实实例**
 - 真实鲸鱼娘只从 `/Applications/Whale Girl.app` 运行（`./scripts/install-app.sh` 安装）；
@@ -140,10 +139,10 @@ fi
 
 | 域 | 验收线 |
 |---|---|
-| `host/`（插件包） | `node --test tests/*.test.mjs` 过（两个本机环境依赖用例除外）＋ `npm pack ./host --dry-run` 包根含 `cordis.patch.yml`、入口与 `files` 白名单内全部文件；挂载契约改动另走本文件「宿主与预设契约」的隔离核对 |
-| `app/`（Tauri 壳） | 见 [app/AGENTS.md](app/AGENTS.md)：build + SSR 测试 + 编排层改动真实 `.app` 首启 |
+| `host/`（插件包） | `npm run check` + `npm test` ＋ `npm pack ./host --dry-run`；挂载契约改动另走本文件「宿主与预设契约」的隔离核对 |
+| `app/`（Tauri 壳） | 见 [app/AGENTS.md](app/AGENTS.md)：`npm run check` + build + SSR 测试 + 编排层改动真实 `.app` 首启 |
 | `scripts/`、`verify.sh` | 改动路径引用后跑对应脚本到能验证的最近一步；deploy/release 的副作用段不执行（发布另行授权） |
-| `docs/`、README、AGENTS | 链接到被移动文件的相对路径同步更新，`docs/` 链接校验不新增 broken |
+| `docs/`、README、AGENTS | `npm run check` 通过（相对链接零断链） |
 
 ### 测试约定
 

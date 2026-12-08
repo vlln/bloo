@@ -16,12 +16,15 @@
 5. **胶水层禁止静默吞错**：跨模块或调用 DSH SDK 时，严禁用 `svc?.wrongMethod ? ... : []` 或无日志 `.catch(() => null)` 掩盖方法名/参数/锁契约错误；异常必须记录日志或显式上抛，确保测试阶段立刻暴露红灯。
 6. **奥卡姆剃刀（每条测试必须有存在理由）**：对设计上没有出错可能性的代码、Mock 内部实现的同义重复测试、纯静态源码字面量扫描、或已被真实集成/E2E 链路覆盖的重复校验，不写也不保留；废弃业务模块必须连同旧代码与旧测试一起删除。
 
+7. **观测通道权限（契约测试与守卫归属 L2）**：实现代码（L3）允许低成本推倒重写，但 **Spec 契约测试断言与静态架构守卫（`npm run check`）视同 L2 机制层**——严禁为了换取测试变绿而静默放宽断言、调高水位上限或删除边界检查。
+
 ---
 
 ## 2. 标准测试分层与禁止边界
 
 | 层级 | 目录与命令 | 应该覆盖什么（测什么） | 严禁反模式（写错 / 无意义测试） |
 |---|---|---|---|
+| **0. 静态架构守卫（Arch Guardrails）** | `scripts/check-arch.mjs`<br>`npm run check` | **机器 100% 可判定的工程与架构不变量**（目标 `< 2s`）：四处版本号锁步、`host/package.json` 打包白名单与静态 `exports`、`host/life.mjs` 只减不增水位线、全仓文档相对链接、`app/` UI 静态守卫（`check-ui-guardrails.mjs`）。 | - 严禁为了绕过报错临时调高水位线或跳过检查<br>- 规则只靠自然语言提醒而不下沉到守卫脚本 |
 | **1. 单元测试（Unit）** | `tests/unit/`<br>`npm run test:unit` | **单个模块内部逻辑、状态机与不变量**：`head` 换窗判定、`routines` 单飞/并发/超时、`goal` 状态机与嵌套、`memory` 行数上限与原子读写、`gateway` 出站投递规则、内置 `Worker` 状态流转、前端纯状态逻辑（`app/*.test.mjs`）。 | - **严禁用 Mock 伪造 `dsh` SDK 去测插件能否在宿主挂载/调用**<br>- 严禁正则匹配源码或 YAML 字面量<br>- 严禁依赖真实当前日期（未注入 `now`）、本机时区或本机路径 |
 | **2. 集成测试（Integration）** | `tests/integration/`<br>`npm run test:integration` | **相互协作的真实模块之间的契约与交互**（加载真实 `dsh` Cordis 底座与已安装 SDK）：<br>- 插件真实激活（0 pending、0 strict `inject`、0 schema 报错）<br>- `memory ↔ 真实 sessionPersistence`（在写锁被持有状态下走只读 `open(id, 'read')` 读盘）<br>- `debug-http ↔ 真实 routines / goals / memory / head`（验证真实方法名、返回字段与账本更新）<br>- 跨插件真闭环：`head/rotated` 重绑 `dsh-schedule`、`goal done` 可逆暂停定时、`Goal.paths` 授权 `sandboxPolicy`、内置 `Worker` 完成发 `worker/completed`、`approval/request` 双向决议 | - **严禁手写假替身替代本可加载的真实 DSH SDK**<br>- **严禁通过测试专用传参走捷径绕过真实读写链路**（如传内存 `visibleContext` 绕过 `readVisibleContext`）<br>- 不重复穷举 Unit 已测过的纯算法分支 |
 | **3. 端到端测试（E2E）** | `tests/e2e/`<br>`npm run test:e2e` | **用户视角的完整产品主流程**（隔离 `Whale Girl.app`：Tauri + `dsh` + `Gateway`）：<br>- 冷启动就绪 → `HEAD` 自动创建/置顶且 `agentPreset === 'whale'`<br>- 核心用户动作闭环与真实副作用：写入笔记/触发 Routine 验证账本增量、创建/完成 Goal 验证 `grantedPaths` 放行、发送/决断测试审批验证跨进程 `source === 'gateway'` 事件到达<br>- `/gateway/history` 从 `dsh_head` 投影、桌宠轻交互零污染、冷重启恢复同一 `HEAD` 且会话不锁死<br>- `host.log` 与 `gateway.log` 零错误、零 pending 插件警告 | - **严禁只做 HTTP 200 / `ok: true` 探活而不断言真实副作用与用户可见产物**<br>- 严禁做静态配置文件文本 grep 检查<br>- 无 API Key 的 E2E 不测模型自然语言质量；需要真实工具循环时（如主助手派出执行器）可接入按脚本应答的 OpenAI 兼容模型端点（`tests/e2e/scripted-model.mjs`）：只替换网络边界，`dsh`、SDK 与工具循环保持真实，脚本按请求内容而非调用次数应答<br>- **被测 `.app` 必须是仓库外的副本**（放在 `tmpdir()` 的真实路径下）：从 `target/` 启动时 Node 会从仓库的开发链接里找到缺失的运行时依赖，掩盖打包缺陷；路径经过符号链接（macOS `/var` → `/private/var`）时 Tauri 拒绝解析资源目录 |
@@ -55,6 +58,6 @@
 
 ## 5. 验收命令
 
-- **日常代码改动**：`npm run test:unit` + `npm run test:integration`（前端改动加跑 `(cd app && npm run build && node --test *.test.mjs)`）。
+- **日常代码改动**：`npm run check` + `npm run test:unit` + `npm run test:integration`（前端改动加跑 `(cd app && npm run build && node --test *.test.mjs)`）。
 - **涉及挂载契约、Gateway 路由、Debug 控制台、Tauri 编排或发版前**：额外必跑 `npm run test:e2e`。
 - **调整 Memory / Persona Prompt 或模型参数时**：运行 `npm run test:eval` 或真模型冒烟验证。

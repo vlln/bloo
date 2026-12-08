@@ -87,6 +87,8 @@
 
 | 入口 | 做什么 | 副作用 |
 |---|---|---|
+| `npm run check` | 仓库级静态架构守卫（版本号锁步、`host/` 白名单、`life.mjs` 水位线、文档断链、前端 UI 守卫） | 只读 |
+| `npm run review:churn` | 进化慢环返工热点扫描（扫描近期 revert 与反复 `fix:` 文件，辅助维护 `LESSONS.md`） | 只读 |
 | `npm test` | 单元 + 集成测试（先跑 `scripts/dev-link.mjs`） | 只写临时目录 |
 | `scripts/build-app.sh` | 素材同步检查 → 全量隔离测试 → 打插件包 → vendor 飞书 SDK → Tauri 打包 → SHA-256 核验；`--version` / `--bump` 同步四处版本号 | 写 `dist/` 与 `app/src-tauri/target/`；带版本参数时改版本文件 |
 | `scripts/install-app.sh` | 把构建好的 `.app` 原子替换到 `/Applications` | 改系统应用目录；需明确授权 |
@@ -95,7 +97,7 @@
 | `scripts/dev-link.mjs` | 把 `node_modules/whale-girl-bot` 链到 `host/` | 幂等 |
 | `scripts/eval*.mjs` | 主助手回放评测与结果导入、导出、重评分 | 起隔离实例、调用真实模型，见[评测手册](4-operations/evals.md) |
 | `scripts/soak*.mjs` | Real DSH 长程压测 | 见[压测手册](4-operations/soak.md) |
-| `scripts/persona-gate.mjs`、`skill-gate.mjs` | 人工抽查她改过的人设或技能 | 只读 |
+| `scripts/persona-gate.mjs` | 人工抽查她改过的人设 | 只读 |
 | `scripts/move-home.mjs` | 迁移内容家、会话与工作区路径 | 数据迁移，需明确授权 |
 | `scripts/bind-im.mjs` | 把已配好的 IM 机器人绑到她的工作区与 preset | 写应用状态，需明确授权 |
 | `scripts/release.sh`、`scripts/deploy.sh` | `.app` 之前的旧链路：跑 `verify.sh`、升版本打 tgz，再装进 `~/.whale-girl` 并重启宿主 | 触及真实服务；`.app` 发布改用 `build-app.sh` + `install-app.sh` |

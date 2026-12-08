@@ -1,0 +1,12 @@
+# 错题本（Lessons Learned）
+
+> 本文件是进化慢环的轻量缓冲层，记录反复出现或高代价的跨会话教训。
+> - **格式**：`规则一句话` · 事故 commit · `Seen N× (日期)`
+> - **三振晋升**：同一类教训在 **3 个及以上不同日期** 复发（`Seen 3×`），必须下沉进 `scripts/check-arch.mjs`（`npm run check`）或自动化契约测试，然后从本文件划掉。
+> - **定期消融**：每个 Milestone 收尾运行 `npm run review:churn` 复盘返工热点，并审计本表——连续两个 Milestone 未再触发或基座模型已不再犯的软规则直接删除。
+
+---
+
+- **禁止往 `host/package.json` 的 `optionalDependencies` 塞重型/需编译传递依赖（如 `@larksuiteoapi/node-sdk` / `protobufjs`）**：飞书 SDK 由 `scripts/vendor-lark-sdk.mjs` 打入 gateway vendor；若写入 `optionalDependencies`，`dsh plugin add` 在离线/pnpm 10 workspace 环境下会卡死启动。 · `7aaa143` · `Seen 1× (2026-12-08)`
+- **新增静默原语或只读枚举工具时，同步核对 `host/cordis.patch.yml` 的 `repeat-tool-reminder` exclude 列表**：防止重复工具提醒中间件在 `no_reply()` 或只读列表调用后触发多余重试。 · `48b82a1` · `Seen 1× (2026-12-06)`
+- **Flex 行内展示前缀图标（Lucide SVG）配可截断文字时，图标必须显式加 `shrink-0`**：否则长文本溢出时会把前缀图标压扁成 3–4px 圆点。 · `aa51c6f` · `Seen 1× (2026-12-08)`

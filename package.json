@@ -8,6 +8,8 @@
   "author": "vlln",
   "scripts": {
     "pretest": "node scripts/dev-link.mjs",
+    "check": "node scripts/check-arch.mjs",
+    "review:churn": "node scripts/review-churn.mjs",
     "test:unit": "node scripts/dev-link.mjs && node --test tests/unit/*.test.mjs",
     "test:integration": "node scripts/dev-link.mjs && node --test tests/integration/*.test.mjs",
     "test:e2e": "node scripts/dev-link.mjs && node --test tests/e2e/*.test.mjs",
