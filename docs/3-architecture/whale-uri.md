@@ -27,6 +27,7 @@ whale://<kind>[/<id>[/<sub>...]][#<anchor>]
 |---|---|---|
 | `whale://chat` | 切到对话视图 | — |
 | `whale://chat/<sessionId>#seq:<n>` | 切到对话，滚动并高亮同一会话中 `seq` 不大于 `n` 的最后一条已加载消息（历史投影为每条消息附带来源 `{ sessionId, seq }`）；不在已加载范围时轻提示「这条消息不在最近的对话里」 | `history_read(ref="<sessionId>#seq:<n>")` |
+| `whale://feed[/<entryId>]` | 动态视图 / 定位到该条动态 | — |
 | `whale://goal[/<goalId>]` | 目标视图 / 目标详情 | `goal_get(id)` |
 | `whale://schedule[/<scheduleId>]` | 定时日程 / 所属目标下该定时 | `schedule_view(id)` |
 | `whale://worker/<workerId>` | 后台视图并选中该执行器（详情含任务、结果与过程；宿主重启后仍可打开） | `worker_list` 中按 id 查看 |

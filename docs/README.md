@@ -3,7 +3,7 @@
 > 本体系严格分离四类内容：
 > 1. **功能与行为需求（`1-requirements/`）**：零技术、零视觉细节，描述产品应有的用户可见行为与边界；
 > 2. **界面与交互设计（`2-design/`）**：视觉语言、配色、卡片/抽屉/桌宠交互形态与提示三出口；
-> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 13 篇，一文一域、互不重叠）；
+> 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（共 14 篇，一文一域、互不重叠）；
 > 4. **运维与验证手册（`4-operations/`）**：运行时地图、评测与压测操作手册。
 > 历史档案完整备份在 [docs.bak/](../docs.bak/)。
 
@@ -38,7 +38,7 @@
 | [全页面交互契约与状态流转](2-design/conversation-and-views.md) | 全局页面跳转图、全部画面（启动引导/对话/右栏 L3/目标/文件/笔记/记忆/后台/设置）的区块显隐规则、控件契约表与边界态 |
 | [桌宠具身交互规范](2-design/pet-interaction.md) | 桌宠定位、双层动作表达、气泡时序与主窗同步、透明穿透热区、文件拖入与右键快捷菜单 |
 
-## 3. 技术架构（`3-architecture/` · 13 篇正交技术架构，一文一域）
+## 3. 技术架构（`3-architecture/` · 14 篇正交技术架构，一文一域）
 
 | 文档 | 覆盖范围 |
 |---|---|
@@ -55,6 +55,7 @@
 | [DSH 后台调试面架构](3-architecture/debug-console.md) | DSH 原生双槽位（右侧 `Event Stream` + 左侧 `Whale Runtime`）、跨端统一事件总线与 `/whale-debug/*` 契约 |
 | [资源库数据源：文件与笔记](3-architecture/library-sources.md) | `ctx.librarySources` 只读数据源扩展点（`files` / `notes`）、交付产物与附件投影、目录型数据源的越界与上限、`plugins/vault` 挂载与可写目录约定 |
 | [`whale://` 应用内资源定位协议](3-architecture/whale-uri.md) | 统一资源地址语法、类型清单、路径越界禁止、`app://` 兼容别名与 `@` 引用书写形式 |
+| [慢环成长与动态架构规格](3-architecture/growth-and-feed.md) | `plugins/feed`（L1「动态」）、`plugins/learning`（草稿确认制持续学习）、`plugins/dream`（2 阶异步深度推断）与 `self/` 物理隔离 |
 
 ## 4. 运维与验证手册（`4-operations/`）
 
