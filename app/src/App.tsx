@@ -22,6 +22,7 @@ import {
   fetchGatewayHistory,
   fetchGatewayStatus,
   fetchAgents,
+  fetchLibraryList,
   searchLibrary,
   fetchHeadContext,
   fetchMemoryCqrs,
@@ -43,6 +44,7 @@ import {
   type ConfirmationCard,
   type CoreAgentState,
   type GatewayStatusSnapshot,
+  type LibraryFileEntry,
   type ModelAuthSnapshot,
   type OutgoingAttachment,
   type PresenceState,
@@ -76,6 +78,13 @@ export function App() {
 
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
+  // Lazy-mount each L1 view on first visit and keep it mounted with `hidden` so switching
+  // tabs is instant (no remount flash / thumbnail refetch / scroll loss).
+  const [visitedViews, setVisitedViews] = React.useState<Set<PrimaryView>>(() => new Set(['chat']))
+  React.useEffect(() => {
+    setVisitedViews((prev) => (prev.has(primaryView) ? prev : new Set(prev).add(primaryView)))
+  }, [primaryView])
+  const isViewMounted = (view: PrimaryView) => primaryView === view || visitedViews.has(view)
   const [selectedAgentId, setSelectedAgentId] = React.useState<string>(HEAD_AGENT_ID)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [scheduleFocus, setScheduleFocus] = React.useState<{ id: string; nonce: number } | null>(null)
@@ -630,35 +639,7 @@ export function App() {
     return () => controller.abort()
   }, [booted, connected, dataSyncTick])
 
-  const recentFiles = React.useMemo<RecentArtifactItem[]>(() => {
-    const out: RecentArtifactItem[] = []
-    const seen = new Set<string>()
-    for (const art of artifacts) {
-      if (!art.path || seen.has(art.path)) continue
-      seen.add(art.path)
-      out.push({
-        id: art.artifact_id,
-        name: art.title || art.name,
-        pathOrUrl: art.path,
-        kind: /\.(png|jpe?g|gif|webp|svg)$/i.test(art.path) ? 'image' : 'file',
-      })
-      if (out.length >= 6) break
-    }
-    for (let i = messages.length - 1; i >= 0 && out.length < 6; i -= 1) {
-      const msg = messages[i]
-      for (const blk of msg.blocks || []) {
-        if (blk.type === 'file' && blk.pathOrUrl && !seen.has(blk.pathOrUrl)) {
-          seen.add(blk.pathOrUrl)
-          out.push({ id: `${msg.id}-${out.length}`, name: blk.name || blk.pathOrUrl, pathOrUrl: blk.pathOrUrl, kind: 'file' })
-        } else if (blk.type === 'image' && blk.pathOrUrl && !seen.has(blk.pathOrUrl)) {
-          seen.add(blk.pathOrUrl)
-          out.push({ id: `${msg.id}-${out.length}`, name: blk.caption || blk.pathOrUrl.split('/').pop() || chatMessages[chatLocale()].image, pathOrUrl: blk.pathOrUrl, kind: 'image' })
-        }
-        if (out.length >= 6) break
-      }
-    }
-    return out
-  }, [artifacts, messages])
+  const [recentFiles, setRecentFiles] = React.useState<RecentArtifactItem[]>([])
 
   // One older page per call, prepended. The cursor is opaque — the host walks
   // the session chain; the client only remembers where the oldest page ended.
@@ -903,6 +884,38 @@ export function App() {
 
   const chatWords = chatMessages[chatLocale()]
   const mentionSources = useMentionSources(connected, dataSyncTick, gatewayStatus)
+  // L3 「近期文件」 shares the exact same file sources as L1 「文件」 (deliverables + attachments).
+  const fileSourceIds = mentionSources.sources
+    .filter((src) => src.section === 'files')
+    .map((src) => src.id)
+    .join(',')
+  React.useEffect(() => {
+    if (!booted || !connected || !inspectorOpen || !fileSourceIds) return
+    const controller = new AbortController()
+    void Promise.all(
+      fileSourceIds.split(',').map(async (source) =>
+        (await fetchLibraryList(source, '', controller.signal)).map((e) => ({ ...(e as LibraryFileEntry), source })),
+      ),
+    )
+      .then((lists) => {
+        if (controller.signal.aborted) return
+        const merged = lists
+          .flat()
+          .sort((a, b) => String(b.addedAt ?? b.mtime).localeCompare(String(a.addedAt ?? a.mtime)))
+          .slice(0, 5)
+          .map<RecentArtifactItem>((e) => ({
+            source: e.source,
+            id: e.path,
+            name: e.title || e.name,
+            kind: e.type === 'image' ? 'image' : 'file',
+          }))
+        setRecentFiles(merged)
+      })
+      .catch(() => {
+        // Best-effort recent files preview in right rail.
+      })
+    return () => controller.abort()
+  }, [booted, connected, inspectorOpen, fileSourceIds, dataSyncTick])
   // Note-library files are looked up only while `@` is being typed: no index, no preload.
   const [libraryHits, setLibraryHits] = React.useState<MentionRef[]>([])
   const hasLibrary = mentionSources.sources.length > 0
@@ -988,6 +1001,16 @@ export function App() {
   const openMemoryHome = () => {
     setMemoryPath(DEFAULT_MEMORY_PATH)
     setPrimaryView('memory')
+  }
+
+  const openFilesHome = () => {
+    setFilesSelection(null)
+    setPrimaryView('files')
+  }
+
+  const handleOpenRecentFile = (sel: { source: string; id: string }) => {
+    setFilesSelection(sel)
+    setPrimaryView('files')
   }
 
   const openWhaleUri = (uri: string) => {
@@ -1187,7 +1210,8 @@ export function App() {
                 onOpenLibrary={openMemoryHome}
                 onOpenBackground={() => setPrimaryView('agents')}
                 recentFiles={recentFiles}
-                onOpenFile={handleOpenPath}
+                onOpenFile={handleOpenRecentFile}
+                onOpenFiles={openFilesHome}
                 refreshTick={dataSyncTick}
                 onToast={pushToast}
               />
@@ -1213,6 +1237,9 @@ export function App() {
                   routines={gatewayStatus?.routines ?? []}
                   onOpenLibrary={openMemoryHome}
                   onOpenBackground={() => setPrimaryView('agents')}
+                  recentFiles={recentFiles}
+                  onOpenFile={handleOpenRecentFile}
+                  onOpenFiles={openFilesHome}
                   refreshTick={dataSyncTick}
                   onToast={pushToast}
                 />
@@ -1221,90 +1248,102 @@ export function App() {
           )}
         </div>
 
-        {primaryView === 'files' && (
-          <FilesView
-            connected={connected}
-            sources={fileSources}
-            selection={filesSelection}
-            onSelect={setFilesSelection}
-            onOpenExternal={handleOpenExternalPath}
-            onOpenGoal={(goalId) => {
-              setSelectedGoalId(goalId)
-              setPrimaryView('goals')
-            }}
-            onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
-            refreshTick={dataSyncTick}
-          />
+        {isViewMounted('files') && (
+          <div className={primaryView === 'files' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <FilesView
+              connected={connected}
+              sources={fileSources}
+              selection={filesSelection}
+              onSelect={setFilesSelection}
+              onOpenExternal={handleOpenExternalPath}
+              onOpenGoal={(goalId) => {
+                setSelectedGoalId(goalId)
+                setPrimaryView('goals')
+              }}
+              onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
+              refreshTick={dataSyncTick}
+            />
+          </div>
         )}
 
-        {primaryView === 'notes' && (
-          <NotesView
-            connected={connected}
-            sources={noteSources}
-            selection={notesSelection}
-            onSelect={setNotesSelection}
-            onOpenExternal={handleOpenExternalPath}
-            refreshTick={dataSyncTick}
-          />
+        {isViewMounted('notes') && notesMounted && (
+          <div className={primaryView === 'notes' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <NotesView
+              connected={connected}
+              sources={noteSources}
+              selection={notesSelection}
+              onSelect={setNotesSelection}
+              onOpenExternal={handleOpenExternalPath}
+              refreshTick={dataSyncTick}
+            />
+          </div>
         )}
 
-        {primaryView === 'memory' && (
-          <MemoryView
-            connected={connected}
-            personaName={personaName}
-            path={memoryPath}
-            onSelectPath={setMemoryPath}
-            refreshTick={dataSyncTick}
-            onToast={pushToast}
-          />
+        {isViewMounted('memory') && (
+          <div className={primaryView === 'memory' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <MemoryView
+              connected={connected}
+              personaName={personaName}
+              path={memoryPath}
+              onSelectPath={setMemoryPath}
+              refreshTick={dataSyncTick}
+              onToast={pushToast}
+            />
+          </div>
         )}
 
-        {primaryView === 'goals' && (
-          <GoalsView
-            connected={connected}
-            selectedGoalId={selectedGoalId}
-            onSelectGoal={setSelectedGoalId}
-            onOpenPath={handleOpenPath}
-            onOpenArtifact={(id) => {
-              setFilesSelection({ source: 'artifacts', id })
-              setPrimaryView('files')
-            }}
-            refreshTick={dataSyncTick}
-            onToast={pushToast}
-            focusSchedule={scheduleFocus}
-          />
+        {isViewMounted('goals') && (
+          <div className={primaryView === 'goals' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <GoalsView
+              connected={connected}
+              selectedGoalId={selectedGoalId}
+              onSelectGoal={setSelectedGoalId}
+              onOpenPath={handleOpenPath}
+              onOpenArtifact={(id) => {
+                setFilesSelection({ source: 'artifacts', id })
+                setPrimaryView('files')
+              }}
+              refreshTick={dataSyncTick}
+              onToast={pushToast}
+              focusSchedule={scheduleFocus}
+            />
+          </div>
         )}
 
-        {primaryView === 'agents' && (
-          <AgentsView
-            connected={connected}
-            personaName={personaName}
-            selectedId={selectedAgentId}
-            onSelect={setSelectedAgentId}
-            refreshKey={`${dataSyncTick}:${workerStateKey}`}
-            onOpenGoals={() => setPrimaryView('goals')}
-            onOpenMemory={openMemoryHome}
-            onToast={pushToast}
-          />
+        {isViewMounted('agents') && (
+          <div className={primaryView === 'agents' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <AgentsView
+              connected={connected}
+              personaName={personaName}
+              selectedId={selectedAgentId}
+              onSelect={setSelectedAgentId}
+              refreshKey={`${dataSyncTick}:${workerStateKey}`}
+              onOpenGoals={() => setPrimaryView('goals')}
+              onOpenMemory={openMemoryHome}
+              onToast={pushToast}
+            />
+          </div>
         )}
 
-        {primaryView === 'settings' && (
-          <SettingsView
-            category={settingsCategory}
-            onSelectCategory={setSettingsCategory}
-            connected={connected}
-            gatewayStatus={gatewayStatus}
-            modelAuth={modelAuth}
-            onOpenModelAuth={() => setModelAuthOpen(true)}
-            colorMode={colorMode}
-            onChangeColorMode={setColorMode}
-            palette={palette}
-            onSelectPalette={setPalette}
-            onSetWorkKey={handleSetWorkKey}
-            onOpenSkill={setSkillPreview}
-            dnd={dnd}
-            onToggleDnd={handleToggleDnd}
-          />
+        {isViewMounted('settings') && (
+          <div className={primaryView === 'settings' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <SettingsView
+              category={settingsCategory}
+              onSelectCategory={setSettingsCategory}
+              connected={connected}
+              gatewayStatus={gatewayStatus}
+              modelAuth={modelAuth}
+              onOpenModelAuth={() => setModelAuthOpen(true)}
+              colorMode={colorMode}
+              onChangeColorMode={setColorMode}
+              palette={palette}
+              onSelectPalette={setPalette}
+              onSetWorkKey={handleSetWorkKey}
+              onOpenSkill={setSkillPreview}
+              dnd={dnd}
+              onToggleDnd={handleToggleDnd}
+            />
+          </div>
         )}
       </div>
 

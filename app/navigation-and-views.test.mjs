@@ -232,10 +232,12 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     onToggleDnd: () => {},
     onClose: () => {},
     workers: [],
-    recentFiles: [{ id: 'f1', name: 'report.md', pathOrUrl: '/tmp/report.md', kind: 'file' }],
+    recentFiles: [{ source: 'artifacts', id: 'f1', name: 'report.md', kind: 'file' }],
+    onOpenFiles: () => {},
   }))
   assert.match(panel, esc(aw.persona))
   assert.match(panel, esc(aw.recentFiles))
+  assert.match(panel, esc(aw.openFiles))
   assert.match(panel, /report\.md/)
 
   const caps = renderToStaticMarkup(React.createElement(SettingsView, {

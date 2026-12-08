@@ -21,9 +21,9 @@ import { humanizeError } from '@/lib/humanize-error'
 import { agentLocale, agentMessages } from './agent-text'
 
 export interface RecentArtifactItem {
+  source: string
   id: string
   name: string
-  pathOrUrl: string
   kind: 'file' | 'image'
 }
 
@@ -35,7 +35,8 @@ interface AgentInfoPanelProps {
   onClose: () => void
   workers: GatewayStatusSnapshot['workers']
   recentFiles?: RecentArtifactItem[]
-  onOpenFile?: (pathOrUrl: string) => void
+  onOpenFile?: (selection: { source: string; id: string }) => void
+  onOpenFiles?: () => void
   refreshTick?: number
   onToast?: (label: string) => void
   routines?: RoutineSummary[]
@@ -87,6 +88,7 @@ export function AgentInfoPanel({
   workers,
   recentFiles = [],
   onOpenFile,
+  onOpenFiles,
   refreshTick = 0,
   onToast,
   routines = [],
@@ -390,15 +392,15 @@ export function AgentInfoPanel({
             </button>
           </SectionPanel>
 
-          {/* 近期文件（按需出现） */}
+          {/* 近期文件（与 L1「文件」共用数据源，点击跳至文件详情） */}
           {recentFiles.length > 0 && (
             <SectionPanel title={words.recentFiles}>
               {recentFiles.slice(0, 5).map((item) => (
                 <button
-                  key={item.id}
+                  key={`${item.source}:${item.id}`}
                   type="button"
-                  onClick={() => onOpenFile?.(item.pathOrUrl)}
-                  title={item.pathOrUrl}
+                  onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
+                  title={item.name}
                   className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2 min-w-0">
@@ -410,6 +412,16 @@ export function AgentInfoPanel({
                   <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
                 </button>
               ))}
+              {onOpenFiles && (
+                <button
+                  type="button"
+                  onClick={onOpenFiles}
+                  className="w-full px-4 py-2 flex items-center justify-between gap-2 text-left text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
+                >
+                  <span className="truncate">{words.openFiles}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              )}
             </SectionPanel>
           )}
         </div>
