@@ -206,7 +206,8 @@ export function startLife(ctx, config) {
   } catch {
     c = config ?? {}
   }
-  if (g.__whaleGirlLife) return g.__whaleGirlLife
+  const existing = typeof ctx.get === 'function' ? ctx.get('whaleGirlLife') : null
+  if (existing) return existing
   if (c.enabled === false) return {}
 
   // 内容层：她的家。默认在 ~/WhaleGirl/home（应用层 DSH_HOME 只放 profile/插件），
@@ -217,9 +218,8 @@ export function startLife(ctx, config) {
   const turnFacts = createTurnFactLog()
   const recordTurnFact = (fact) => turnFacts.record(fact)
   const life = { debugBus }
-  g.__whaleGirlLife = life
+  if (typeof ctx.provide === 'function') ctx.provide('whaleGirlLife', life)
   debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
-  ctx.effect(() => () => { if (g.__whaleGirlLife === life) delete g.__whaleGirlLife })
   const workspace = join(dir, 'workspace')
   const memoryDir = join(workspace, 'memory')
   const userPath = join(workspace, 'USER.md')

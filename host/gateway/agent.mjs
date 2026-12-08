@@ -22,7 +22,7 @@ function readGatewayDiscovery(home) {
 }
 
 function createGatewayFallbackAdapter(ctx, home) {
-  const gw = (typeof ctx.get === 'function' ? ctx.get('gateway') : ctx.gateway) ?? globalThis.__whaleGirlGateway ?? null
+  const gw = (typeof ctx.get === 'function' ? ctx.get('gateway') : ctx.gateway) ?? null
   const callHttp = async (path, body) => {
     const disc = readGatewayDiscovery(home)
     if (!disc) return null

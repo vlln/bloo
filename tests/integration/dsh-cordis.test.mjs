@@ -158,14 +158,8 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
       },
     },
   })
-  const prevLife = globalThis.__whaleGirlLife
-  // Intentionally leave __whaleGirlLife unset BEFORE agent.mjs mounts to prove lazy lookup
-  // survives agentScope activating before host startLife() attaches localWorkers!
-  delete globalThis.__whaleGirlLife
-  t.after(() => {
-    if (prevLife === undefined) delete globalThis.__whaleGirlLife
-    else globalThis.__whaleGirlLife = prevLife
-  })
+  // Intentionally leave `localWorkers` unprovided BEFORE workerAgentPlugin mounts to prove
+  // lazy Cordis DI lookup survives agentScope activating before host startLife() provides it!
 
   // Exact real dsh-schedule contract: timing.kind === 'rrule', patch object, paginated { items, total }, status: 'active'|'paused'.
   const schedules = new Map()
@@ -227,8 +221,8 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   agentScope.plugin(memoryContextPlugin)
   agentScope.plugin(historyReadPlugin)
   await new Promise((r) => setTimeout(r, 30))
-  // Attach localWorkers AFTER worker/agent mounted (exact real dsh startup order).
-  globalThis.__whaleGirlLife = { localWorkers }
+  // Provide localWorkers via Cordis DI AFTER worker/agent mounted (exact real dsh startup order).
+  root.provide('localWorkers', localWorkers)
 
   // 1. Inspect via Cordis-bound scoped context: exact 16 tools + live persona/memory assembly.
   let scopedTools = null

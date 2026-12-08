@@ -33,9 +33,7 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
 
 export function apply(ctx) {
   const getLocalWorkers = () =>
-    (typeof ctx.get === 'function' ? ctx.get('localWorkers') : ctx.localWorkers) ??
-    globalThis.__whaleGirlLife?.localWorkers ??
-    null
+    (typeof ctx.get === 'function' ? ctx.get('localWorkers') : ctx.localWorkers) ?? null
   // The host reads the installed types once it has booted (awaiting the preset registry here,
   // inside a preset's own mount, could wait on itself); the tool text reads that list when
   // projected, and it only changes when a preset is installed.
