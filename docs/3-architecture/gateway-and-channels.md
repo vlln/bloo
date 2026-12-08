@@ -106,6 +106,8 @@ interface ChannelAdapter {
 - `POST /gateway/presence`：上报 `desktop` / `pet` 在线态。
 - `POST /gateway/approval/:id`：提交审批决定。
 - `GET /gateway/status`：返回通道在线态与运行中 `Worker` 列表（标题栏“后台在做”唯一真相源）。
+- **通用宿主透传与插件自注册路由**：Gateway 通过 `proxyWhale` 统一鉴权透传 `/gateway/host/<subpath>`（及既有一对一 `/gateway/*` 路径）到宿主 `/whale/<subpath>`，后续新增宿主插件接口无需修改 Gateway；宿主侧通过 `plugins/http-router`（`ctx.whaleHttp`）允许各领域插件自注册并在卸载时自动注销其 `/whale/*` 路由。
+- **Host → Gateway 内部事件推送**：宿主提供 `GET /whale/events` SSE 推送 `outbox` / `turn_fact` / `presence` 唤醒信号，Gateway 订阅后实时响应并将轮询降级为 15s 低频对账兜底。
 
 ---
 
