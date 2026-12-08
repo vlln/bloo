@@ -292,13 +292,13 @@ export function apply(ctx, config = {}) {
     ))
     ctx.inject(['routines'], (scoped) => scoped.routines.register({
       key: 'dream:reflect',
-      label: '做梦推断',
+      title: '做梦推断',
       agent: {
         id: 'dream',
-        name: '做梦反思',
-        description: '离线 2 阶异步深度推断：广度多视角解读事实原文，再经批判性证伪提纯，绝不写入事实记忆库。',
+        title: '做梦反思',
       },
-      scheduleLabel: '夜间 / 深度闲置',
+      description: '离线 2 阶异步深度推断：广度多视角解读事实原文，再经批判性证伪提纯，绝不写入事实记忆库。',
+      deliver: 'silent',
       run: async ({ trigger, payload }) => {
         if (typeof config.runDream === 'function') {
           return config.runDream({ trigger, payload, dream: service })

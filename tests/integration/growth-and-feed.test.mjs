@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from '@deepseek-ai/cordis'
+import { createScope } from '@deepseek-ai/dsh-scope'
+import * as dshSystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as dshTools from '@deepseek-ai/dsh-tools'
+import * as dshToolExecutorNative from '@deepseek-ai/dsh-tool-executor-native'
+import * as httpRouterPlugin from 'whale-girl-bot/plugins/http-router'
+import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
+import * as feedPlugin from 'whale-girl-bot/plugins/feed'
+import * as learningPlugin from 'whale-girl-bot/plugins/learning'
+import * as learningAgentPlugin from 'whale-girl-bot/plugins/learning/agent'
+import * as dreamPlugin from 'whale-girl-bot/plugins/dream'
+
+function makeRes() {
+  let status = 0
+  let raw = ''
+  return {
+    writeHead(code) { status = code },
+    end(body) { raw = String(body || '') },
+    get status() { return status },
+    json() { return JSON.parse(raw) },
+  }
+}
+
+test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/agent + dream activate cleanly and complete proposal->accept roundtrip', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-m5-int-'))
+  const ctx = new Context()
+
+  try {
+    // Use real @deepseek-ai/dsh-tools + native executor so tool schema/output contracts are strictly validated.
+    ctx.plugin(dshSystemPrompt.default ?? dshSystemPrompt, { persona: 'default-host-persona' })
+    ctx.plugin(dshTools.default ?? dshTools)
+    ctx.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
+    ctx.plugin(httpRouterPlugin)
+    ctx.plugin(routinesPlugin, { statePath: join(dir, 'routines.json') })
+    ctx.plugin(feedPlugin, { dshHome: dir })
+    ctx.plugin(learningPlugin, { dshHome: dir })
+    ctx.plugin(dreamPlugin, { dshHome: dir })
+    await new Promise((r) => setTimeout(r, 15))
+
+    const scopeKey = 'whale-m5-agent-test'
+    const { ctx: agentScope } = createScope(ctx, scopeKey)
+    agentScope.plugin(learningAgentPlugin)
+    await new Promise((r) => setTimeout(r, 15))
+
+    let scopedTools = null
+    await new Promise((resolve) => {
+      agentScope.inject(['tools'], (scoped) => {
+        scopedTools = scoped.tools
+        resolve()
+      })
+    })
+    assert.ok(ctx.whaleHttp)
+    assert.ok(ctx.routines)
+    assert.ok(ctx.feed)
+    assert.ok(ctx.learning)
+    assert.ok(ctx.dream)
+    const proposeTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'learning_propose')
+    assert.ok(proposeTool, 'learning_propose must register cleanly in real @deepseek-ai/dsh-tools')
+
+    // 2. Background routines registered for L1 「后台」
+    const routineKeys = ctx.routines.list().map((r) => r.key).sort()
+    assert.deepEqual(routineKeys, ['dream:reflect', 'learning:review'])
+
+    // 3. Tool call -> pending draft + feed proposal -> HTTP dispatch accept -> live SKILL.md written
+    const toolRes = await proposeTool.execute({
+      kind: 'skill',
+      name: 'm5-smoke-skill',
+      summary: 'M5 smoke skill',
+      content: '---\nname: m5-smoke-skill\n---\n# Smoke Skill',
+      reason: 'Verified in real Cordis integration test.',
+      refs: ['whale://goal/g1'],
+    })
+    assert.equal(toolRes.ok, true)
+    assert.equal(toolRes.status, 'pending')
+    assert.ok(toolRes.entryId)
+
+    const liveSkillPath = join(dir, 'skills', 'm5-smoke-skill', 'SKILL.md')
+    assert.equal(existsSync(liveSkillPath), false, 'pending draft must not write live skill')
+
+    // Dispatch POST /whale/feed/proposal through real ctx.whaleHttp router
+    const res = makeRes()
+    const handled = await ctx.whaleHttp.dispatch(
+      { method: 'POST' },
+      res,
+      new URL('http://127.0.0.1/whale/feed/proposal'),
+      { readBody: async () => ({ entryId: toolRes.entryId, decision: 'accept' }) },
+    )
+    assert.equal(handled, true)
+    assert.equal(res.status, 200)
+    assert.equal(res.json().entry.proposal.status, 'accepted')
+    assert.equal(existsSync(liveSkillPath), true)
+    assert.match(readFileSync(liveSkillPath, 'utf8'), /# Smoke Skill/)
+
+    // 4. Dispatch GET /whale/self/index through real ctx.whaleHttp router
+    const rSelf = makeRes()
+    const handledSelf = await ctx.whaleHttp.dispatch(
+      { method: 'GET' },
+      rSelf,
+      new URL('http://127.0.0.1/whale/self/index'),
+      { readBody: async () => ({}) },
+    )
+    assert.equal(handledSelf, true)
+    assert.equal(rSelf.status, 200)
+    assert.equal(rSelf.json().selfPath, 'SELF.md')
+  } finally {
+    await ctx.scope?.dispose?.()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -287,8 +287,11 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
     method: 'POST', headers: { ...gHeaders, 'content-type': 'application/json' }, body: JSON.stringify(body),
   })
   const agents = await expect200('gw /gateway/agents', `${gw.origin}/gateway/agents`, gHeaders)
-  assert.deepEqual(agents.agents.filter((a) => a.kind !== 'worker').map((a) => [a.id, a.kind, a.title]), [['head', 'head', ''], ['memory', 'system', '记忆整理']],
-    'the agent list is HEAD plus the Agents that routines name')
+  assert.deepEqual(
+    agents.agents.filter((a) => a.kind !== 'worker').map((a) => [a.id, a.kind, a.title]),
+    [['head', 'head', ''], ['memory', 'system', '记忆整理'], ['learning', 'system', '持续学习'], ['dream', 'system', '做梦反思']],
+    'the agent list is HEAD plus the Agents that routines name',
+  )
   const memAgent = await expect200('gw /gateway/agents/detail?id=memory', `${gw.origin}/gateway/agents/detail?id=memory`, gHeaders)
   assert.deepEqual(Object.fromEntries(memAgent.wakeups.map((w) => [w.key, w.title])), { 'memory:capture': '记忆即时沉淀', 'memory:semantic': '记忆每日整理' }, 'routine titles come from host registration')
   const headAgent = await expect200('gw /gateway/agents/detail?id=head', `${gw.origin}/gateway/agents/detail?id=head`, gHeaders)
@@ -304,6 +307,16 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const ctxRead = await expect200('gw /gateway/head/context', `${gw.origin}/gateway/head/context`, gHeaders)
   assert.equal(ctxRead.sessionId, headNow, '/gateway/head/context reads the current HEAD session')
   assert.equal(typeof ctxRead.tokenUsage?.outputTokens, 'number', 'token meter projection reached through sessionController.projections')
+
+  // 5.95 M5 surfaces on the real stack: Feed & Self-Memory routes pass through /gateway/host/* cleanly.
+  const feedRes = await expect200('gw /gateway/host/feed', `${gw.origin}/gateway/host/feed`, gHeaders)
+  assert.equal(feedRes.ok, true)
+  assert.ok(Array.isArray(feedRes.entries), 'feed list is an array')
+  const selfWrite = await gPost('/gateway/host/self/file', { path: 'SELF.md', content: '# Self\n- E2E verified\n' })
+  assert.equal(selfWrite.status, 200)
+  const selfIndex = await expect200('gw /gateway/host/self/index', `${gw.origin}/gateway/host/self/index`, gHeaders)
+  assert.match(selfIndex.selfContent, /E2E verified/, 'SELF.md persists under DSH_HOME/self/ without touching memory/')
+  assert.equal(existsSync(join(root, 'dsh', 'self', 'SELF.md')), true)
 
   // No model credentials in this instance: the turn fails for real, and DSH's verdict must
   // reach the main-window stream as a turn_fact (the client's only error source).

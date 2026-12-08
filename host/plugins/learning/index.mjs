@@ -6,7 +6,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
-import z from '@deepseek-ai/schemastery'
 
 export const name = 'whale-learning'
 export const LEARNING_KINDS = Object.freeze(['skill', 'worker-template'])
@@ -208,19 +207,30 @@ export function createLearningService(options = {}) {
   }
 }
 
+const DEFAULT_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+}
+
 export function learningToolSpecs(learning) {
   return [
     {
       name: 'learning_propose',
       description: 'Propose a reusable SKILL.md or worker-template draft for the owner to review and accept in the Feed. Never writes directly to live skills.',
-      inputSchema: z.object({
-        kind: z.union([z.const('skill'), z.const('worker-template')]).description('Draft target type: skill or worker-template.'),
-        name: z.string().description('Lowercase slug name (a-z, 0-9, hyphens), e.g. weekly-digest.'),
-        summary: z.string().description('One-line summary shown in the Feed proposal card.'),
-        content: z.string().description('Full SKILL.md or worker template Markdown content.'),
-        reason: z.string().description('Why this pattern is worth saving based on real recent work.'),
-        refs: z.array(z.string()).description('Optional whale:// or memory file evidence anchors.').default([]),
-      }),
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['skill', 'worker-template'], description: 'Draft target type: skill or worker-template.' },
+          name: { type: 'string', description: 'Lowercase slug name (a-z, 0-9, hyphens), e.g. weekly-digest.' },
+          summary: { type: 'string', description: 'One-line summary shown in the Feed proposal card.' },
+          content: { type: 'string', description: 'Full SKILL.md or worker template Markdown content.' },
+          reason: { type: 'string', description: 'Why this pattern is worth saving based on real recent work.' },
+          refs: { type: 'array', items: { type: 'string' }, description: 'Optional whale:// or memory file evidence anchors.' },
+        },
+        required: ['kind', 'name', 'summary', 'content', 'reason'],
+        additionalProperties: false,
+      },
+      output: DEFAULT_OUTPUT,
       async execute(args) {
         const { draft, entry } = learning.propose({ ...args, author: 'whale' })
         return {
@@ -287,13 +297,13 @@ export function apply(ctx, config = {}) {
     ))
     ctx.inject(['routines'], (scoped) => scoped.routines.register({
       key: 'learning:review',
-      label: '持续学习复盘',
+      title: '持续学习复盘',
       agent: {
         id: 'learning',
-        name: '持续学习',
-        description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能或执行器草稿（经「动态」确认后生效）。',
+        title: '持续学习',
       },
-      scheduleLabel: '空闲 / 按需触发',
+      description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能或执行器草稿（经「动态」确认后生效）。',
+      deliver: 'silent',
       run: async ({ trigger, payload }) => {
         if (typeof config.runReview === 'function') {
           return config.runReview({ trigger, payload, learning: service })
