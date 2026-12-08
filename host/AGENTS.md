@@ -38,8 +38,7 @@
 
 ## 依赖
 
-- `optionalDependencies`（现仅 `@larksuiteoapi/node-sdk`）在安装侧解析；
-  仓库根 `devDependencies` 只为 `tests/` 直接 import 服务，两处分工见根 `AGENTS.md`「开发链接」。
+- 插件包自身零外部 npm 运行时依赖（飞书 SDK 由 `scripts/vendor-lark-sdk.mjs` 独立 vendor 给 gateway，避免 `dsh plugin add` 联网拉取 52 个包或触发 pnpm 10 构建脚本拦截）；仓库根 `devDependencies` 为 `tests/` 与 vendor 脚本服务。
 - 宿主 SDK（`@deepseek-ai/*`）树内解析：装好的包靠 profile `node_modules`，
   仓库内测试靠 `node_modules/@deepseek-ai` 的 SDK link（配方在根 AGENTS.md）。
 

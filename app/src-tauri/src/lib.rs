@@ -908,12 +908,32 @@ fn plugin_marker(profile_dir: &Path) -> PathBuf {
 }
 
 fn run_dsh(dsh: &Path, root: &Path, args: &[&str]) -> Result<(), String> {
-    let out = Command::new(dsh)
+    let mut child = Command::new(dsh)
         .args(args)
         .env("DSH_HOME", dsh_home(root))
         .env("PATH", augmented_path())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("run {}: {e}", dsh.display()))?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("dsh {} timed out after 60s", args.join(" ")));
+                }
+                thread::sleep(Duration::from_millis(150));
+            }
+            Err(e) => return Err(format!("wait {}: {e}", dsh.display())),
+        }
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("read output {}: {e}", dsh.display()))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -931,6 +951,21 @@ fn run_dsh(dsh: &Path, root: &Path, args: &[&str]) -> Result<(), String> {
             }
         ))
     }
+}
+
+/// pnpm 10 may leave `pkg: set this to true or false` placeholders in an existing
+/// profile's `pnpm-workspace.yaml`, causing `dsh plugin add` to fail with
+/// ERR_PNPM_IGNORED_BUILDS; normalize any such placeholder to `false` before installing.
+fn sanitize_pnpm_workspace(profile_dir: &Path) {
+    let path = profile_dir.join("pnpm-workspace.yaml");
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return;
+    };
+    if !raw.contains("set this to true or false") {
+        return;
+    }
+    let fixed = raw.replace("set this to true or false", "false");
+    let _ = fs::write(&path, fixed);
 }
 
 fn init_profile(dsh: &Path, root: &Path) -> Result<(), String> {
@@ -1043,6 +1078,7 @@ fn ensure_plugin(app: &tauri::AppHandle, root: &Path, dsh: &Path) -> Result<(), 
     };
 
     if needs_install {
+        sanitize_pnpm_workspace(&profile_dir);
         if installed.is_some() {
             run_dsh(
                 dsh,
