@@ -18,6 +18,7 @@ import { zstdDecompressSync } from 'node:zlib'
 import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
+import { cleanupDraftSessions, createInboxStore } from './lib/life-storage.mjs'
 import { readSessionLog } from './lib/session-read.mjs'
 import { handleLibraryHttp } from './lib/library-http.mjs'
 import { createDebugEventBus } from './lib/debug-bus.mjs'
@@ -712,72 +713,7 @@ export function startLife(ctx, config) {
     }
   }
 
-  /** Remove one session's log folder and its projection cache. */
-  async function removeSessionFiles(home, sessionId) {
-    try {
-      const root = join(home, 'sessions')
-      for (const dirName of await readdirSync(root)) {
-        const target = join(root, dirName, sessionId)
-        if (existsSync(target)) await rm(target, { recursive: true, force: true })
-      }
-    } catch {
-      // a missing sessions root only means there is nothing to remove
-    }
-    await rm(join(home, 'storages', 'session_projcache', 'sessions', `${sessionId}.json`), { force: true }).catch(() => {})
-  }
-
-  /** The durable header of a session log, or null when it cannot be read. */
-  async function sessionHeader(home, sessionId) {
-    try {
-      const root = join(home, 'sessions')
-      for (const dirName of await readdirSync(root)) {
-        const file = join(root, dirName, sessionId, 'session.v4.jsonl.zstd')
-        if (!existsSync(file)) continue
-        const first = zstdDecompressSync(await readFile(file)).toString('utf8').split('\n')[0]
-        return JSON.parse(first)
-      }
-    } catch {
-      // an unreadable log is left alone on purpose
-    }
-    return null
-  }
-
-  /**
-   * DSH leaves a blank conversation in her workspace every time the page is
-   * opened (the client half archives it so it is never seen). Archiving only
-   * hides it, and the id then stays forever, so the truly empty ones are
-   * deleted: no message of any kind, not her preset, untouched for half a
-   * minute. One line from the user and it is left alone.
-   */
-  async function cleanupDrafts() {
-    try {
-      const home = process.env.DSH_HOME || join(homedir(), '.dsh')
-      const listed = await ctx.sessionController.list({})
-      const items = Array.isArray(listed) ? listed : listed?.items ?? []
-      const entity = await ctx.workspaceRegistry.resolveByPath(workspace).catch(() => undefined)
-      const drafts = items.filter(
-        (item) =>
-          item?.blank === true &&
-          item.agentAvailable !== true &&
-          item.running !== true &&
-          item.sessionId !== room &&
-          item.cwd === workspace &&
-          Date.now() - (Number(item.updatedAt) || 0) > 30_000,
-      )
-      let removed = 0
-      for (const item of drafts) {
-        const header = await sessionHeader(home, item.sessionId)
-        if (!header || header.agentPreset === c.roomPreset) continue
-        await ctx.workspaceRegistry.unarchiveSession(item.sessionId).catch(() => {})
-        if (entity) await entity.detachSession(item.sessionId).catch(() => {})
-        await removeSessionFiles(home, item.sessionId)
-        removed += 1
-      }
-      if (removed) ctx.logger?.info?.(`[whale-girl] cleaned up ${removed} empty draft sessions`)
-    } catch {
-      // housekeeping only: never let it break boot
-    }
-  }
+  const cleanupDrafts = () => cleanupDraftSessions({ ctx, workspace, room, roomPreset: c.roomPreset })
 
   // Is she there, or asleep? The pet cannot see this process, so the clock
   // writes a small liveness file and the pet reads how old it is.
@@ -806,118 +742,8 @@ export function startLife(ctx, config) {
     }
   }
 
-  // The inbox is a dumb pipe: anything that arrives is stored verbatim with the
-  // way it arrived. No parsing, no classification, no scoring.
-  const inboxHash = (raw) => createHash('sha256').update(String(raw)).digest('hex')
-  let inboxCache = null
-
-  // `lastSeq` is a delivery watermark: only a batch that actually reached her
-  // moves it. An arrival the room already answered is marked in `skipped`
-  // instead, so it can never jump over an entry that is still waiting.
-  async function readInboxState() {
-    if (inboxCache) return inboxCache
-    try {
-      const saved = JSON.parse(await readFile(inboxStatePath, 'utf8'))
-      inboxCache = {
-        lastSeq: Number(saved?.lastSeq) || 0,
-        seen: Array.isArray(saved?.seen) ? saved.seen.filter((item) => typeof item === 'string').slice(-200) : [],
-        skipped: Array.isArray(saved?.skipped) ? saved.skipped.filter((seq) => typeof seq === 'number') : [],
-      }
-    } catch {
-      inboxCache = { lastSeq: 0, seen: [], skipped: [] }
-    }
-    return inboxCache
-  }
-
-  async function writeInboxState(state) {
-    const lastSeq = Math.max(state.lastSeq, inboxCache?.lastSeq ?? 0)
-    const skipped = [...new Set([...(inboxCache?.skipped ?? []), ...(state.skipped ?? [])])].filter((seq) => seq > lastSeq).slice(-500)
-    const committed = { lastSeq, seen: [...new Set([...(inboxCache?.seen ?? []), ...state.seen])].slice(-200), skipped }
-    inboxCache = committed
-    try {
-      await mkdir(dir, { recursive: true })
-      await writeRecoveryState(inboxStatePath, committed)
-      await compactJournal(inboxPath, committed.lastSeq, 200)
-    } catch {
-      // a lost state file only costs a duplicate wake
-    }
-  }
-
-  /** Append one arrival verbatim; identical bytes never enter twice. */
-  async function appendInbox(via, raw, { consume = false } = {}) {
-    const state = await readInboxState()
-    const hash = inboxHash(raw)
-    if (state.seen.includes(hash)) return { duplicate: true, state }
-    const text = String(raw)
-    let seq = state.lastSeq + 1
-    try {
-      const existing = await readFile(inboxPath, 'utf8')
-      const last = existing.trim().split('\n').filter(Boolean).at(-1)
-      if (last) seq = Math.max(seq, (JSON.parse(last).seq ?? 0) + 1)
-    } catch {
-      // first entry
-    }
-    const entry = { seq, at: new Date().toISOString(), via, raw: text }
-    try {
-      await mkdir(dir, { recursive: true })
-      await appendJournal(inboxPath, entry)
-    } catch {
-      return { duplicate: false, failed: true, state }
-    }
-    // A consumed arrival is handled by the turn that just produced it. It must
-    // not move the watermark: anything older is still waiting for a wake.
-    const next = {
-      lastSeq: state.lastSeq,
-      seen: [...state.seen, hash].slice(-200),
-      skipped: consume ? [...(state.skipped ?? []), seq] : state.skipped ?? [],
-    }
-    await writeInboxState(next)
-    return { duplicate: false, entry, state: next }
-  }
-
-  async function readNewInbox(lastSeq, limit = 5) {
-    const state = await readInboxState()
-    const skipped = new Set(state.skipped ?? [])
-    let raw = ''
-    try {
-      raw = await readFile(inboxPath, 'utf8')
-    } catch {
-      return []
-    }
-    const entries = []
-    for (const line of raw.split('\n')) {
-      if (!line.trim()) continue
-      let entry
-      try {
-        entry = JSON.parse(line)
-      } catch {
-        continue
-      }
-      if (typeof entry?.seq !== 'number' || entry.seq <= lastSeq) continue
-      if (skipped.has(entry.seq)) continue
-      entries.push({ seq: entry.seq, at: String(entry.at ?? ''), via: String(entry.via ?? 'event'), raw: String(entry.raw ?? '') })
-    }
-    // oldest first: what waited longest is delivered first, the rest next time
-    return entries.slice(0, limit)
-  }
-
-  /** Everything still waiting, oldest first. */
-  async function pendingInbox(state) {
-    return readNewInbox(state.lastSeq, Number.MAX_SAFE_INTEGER)
-  }
-
-  /**
-   * After a long downtime the queue can hold more than one wake is worth.
-   * Keep the newest five and say so; the rest are gone on purpose, not by
-   * accident.
-   */
-  async function pruneInbox() {
-    const state = await readInboxState()
-    const pending = await pendingInbox(state)
-    if (pending.length <= 5) return
-    const keep = pending.slice(-5)
-    await writeInboxState({ ...state, lastSeq: keep[0].seq - 1 })
-  }
+  const { readInboxState, writeInboxState, appendInbox, readNewInbox, pendingInbox, pruneInbox } =
+    createInboxStore({ dir, inboxPath, inboxStatePath })
 
   let waking = false
   let skippedWakes = 0
