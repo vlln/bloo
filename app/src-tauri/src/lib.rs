@@ -1,3 +1,5 @@
+mod macos_dialog;
+
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -1618,16 +1620,7 @@ fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
         let _ = win.show();
         win.set_focus().map_err(|e| e.to_string())?;
     }
-    #[cfg(target_os = "macos")]
-    {
-        let pid = std::process::id();
-        let script = format!(
-            "tell application \"System Events\" to set frontmost of the first process whose unix id is {pid} to true"
-        );
-        let _ = std::process::Command::new("osascript")
-            .args(["-e", &script])
-            .status();
-    }
+    macos_dialog::activate_app(&app);
     Ok(())
 }
 
@@ -1806,87 +1799,23 @@ fn set_pet_visibility_and_persist(win: &tauri::WebviewWindow, visible: bool) -> 
 }
 
 /// The paperclip's file picker: real paths of the files the user chose (the webview's
-/// own file input only exposes names). Cancelling yields an empty list. macOS uses the
-/// system chooser through osascript on a blocking worker thread so the AppKit main runloop
-/// never freezes while the chooser opens or stays on screen; focus returns to the main window.
+/// own file input only exposes names). Cancelling yields an empty list. Uses native
+/// `NSOpenPanel` (`beginWithCompletionHandler`) — instant open, zero subprocesses.
 #[tauri::command]
 async fn pick_files(app: tauri::AppHandle) -> Result<Vec<String>, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let out = tauri::async_runtime::spawn_blocking(|| {
-            let script = r#"activate
-set picked to choose file with multiple selections allowed
-set out to ""
-repeat with f in picked
-set out to out & POSIX path of f & linefeed
-end repeat
-return out"#;
-            Command::new("osascript")
-                .args(["-e", script])
-                .output()
-                .map_err(|e| format!("open file chooser: {e}"))
-        })
-        .await
-        .map_err(|e| format!("file chooser task: {e}"))??;
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.set_focus();
-        }
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr);
-            // -128 is "User canceled".
-            if err.contains("-128") {
-                return Ok(Vec::new());
-            }
-            return Err(err.trim().to_string());
-        }
-        Ok(String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(String::from)
-            .collect())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = app;
-        Err("file chooser is only available on macOS".into())
-    }
+    macos_dialog::open_panel(&app, true, false, true).await
 }
 
 /// Settings' note-library picker: the real path of one folder the user chose, or None
-/// when cancelled. Runs osascript off the main thread so the UI never beachballs; focus
-/// returns to the main window afterwards.
+/// when cancelled. Uses native `NSOpenPanel` — instant open, zero subprocesses.
 #[tauri::command]
 async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let out = tauri::async_runtime::spawn_blocking(|| {
-            Command::new("osascript")
-                .args(["-e", "activate\nreturn POSIX path of (choose folder)"])
-                .output()
-                .map_err(|e| format!("open folder chooser: {e}"))
-        })
-        .await
-        .map_err(|e| format!("folder chooser task: {e}"))??;
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.set_focus();
-        }
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr);
-            // -128 is "User canceled".
-            if err.contains("-128") {
-                return Ok(None);
-            }
-            return Err(err.trim().to_string());
-        }
-        let path = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
-        Ok(if path.is_empty() { None } else { Some(path) })
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = app;
-        Err("folder chooser is only available on macOS".into())
-    }
+    let paths = macos_dialog::open_panel(&app, false, true, false).await?;
+    Ok(paths
+        .into_iter()
+        .next()
+        .map(|p| p.trim_end_matches('/').to_string())
+        .filter(|p| !p.is_empty()))
 }
 
 #[tauri::command]
