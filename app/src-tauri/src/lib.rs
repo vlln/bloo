@@ -1547,23 +1547,27 @@ fn retry_boot(
 }
 
 #[tauri::command]
-fn open_path(path: String) -> Result<(), String> {
-    let target = path.trim();
+async fn open_path(path: String) -> Result<(), String> {
+    let target = path.trim().to_string();
     if target.is_empty() {
         return Err("empty path".to_string());
     }
-    #[cfg(target_os = "macos")]
-    let status = std::process::Command::new("open").arg(target).status();
-    #[cfg(target_os = "linux")]
-    let status = std::process::Command::new("xdg-open").arg(target).status();
-    #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("cmd")
-        .args(["/C", "start", "", target])
-        .status();
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        let status = std::process::Command::new("open").arg(&target).status();
+        #[cfg(target_os = "linux")]
+        let status = std::process::Command::new("xdg-open").arg(&target).status();
+        #[cfg(target_os = "windows")]
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &target])
+            .status();
 
-    status
-        .map_err(|e| e.to_string())
-        .and_then(|s| if s.success() { Ok(()) } else { Err(format!("exit {s}")) })
+        status
+            .map_err(|e| e.to_string())
+            .and_then(|s| if s.success() { Ok(()) } else { Err(format!("exit {s}")) })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1767,23 +1771,27 @@ fn set_pet_visibility_and_persist(win: &tauri::WebviewWindow, visible: bool) -> 
 
 /// The paperclip's file picker: real paths of the files the user chose (the webview's
 /// own file input only exposes names). Cancelling yields an empty list. macOS uses the
-/// system chooser through osascript, so no extra plugin is bundled; focus returns to
-/// the main window afterwards.
+/// system chooser through osascript on a blocking worker thread so the AppKit main runloop
+/// never freezes while the chooser opens or stays on screen; focus returns to the main window.
 #[tauri::command]
-fn pick_files(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+async fn pick_files(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     #[cfg(target_os = "macos")]
     {
-        let script = r#"activate
+        let out = tauri::async_runtime::spawn_blocking(|| {
+            let script = r#"activate
 set picked to choose file with multiple selections allowed
 set out to ""
 repeat with f in picked
 set out to out & POSIX path of f & linefeed
 end repeat
 return out"#;
-        let out = Command::new("osascript")
-            .args(["-e", script])
-            .output()
-            .map_err(|e| format!("open file chooser: {e}"))?;
+            Command::new("osascript")
+                .args(["-e", script])
+                .output()
+                .map_err(|e| format!("open file chooser: {e}"))
+        })
+        .await
+        .map_err(|e| format!("file chooser task: {e}"))??;
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.set_focus();
         }
@@ -1810,15 +1818,20 @@ return out"#;
 }
 
 /// Settings' note-library picker: the real path of one folder the user chose, or None
-/// when cancelled. Same osascript route as `pick_files`; focus returns to the main window.
+/// when cancelled. Runs osascript off the main thread so the UI never beachballs; focus
+/// returns to the main window afterwards.
 #[tauri::command]
-fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
-        let out = Command::new("osascript")
-            .args(["-e", "activate\nreturn POSIX path of (choose folder)"])
-            .output()
-            .map_err(|e| format!("open folder chooser: {e}"))?;
+        let out = tauri::async_runtime::spawn_blocking(|| {
+            Command::new("osascript")
+                .args(["-e", "activate\nreturn POSIX path of (choose folder)"])
+                .output()
+                .map_err(|e| format!("open folder chooser: {e}"))
+        })
+        .await
+        .map_err(|e| format!("folder chooser task: {e}"))??;
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.set_focus();
         }

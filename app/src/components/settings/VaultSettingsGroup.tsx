@@ -52,11 +52,15 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
   }
 
   const choose = async () => {
+    setBusy(true)
+    setError('')
     try {
       const path = await pickFolder()
       if (path) await save({ path, writable: writableDraft.trim() })
     } catch (err) {
       setError(humanizeError(err))
+    } finally {
+      setBusy(false)
     }
   }
 
