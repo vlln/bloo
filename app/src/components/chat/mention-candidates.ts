@@ -25,6 +25,9 @@ export interface MentionSources {
 }
 
 const RECENT_NOTES = 7
+const RECENT_FINISHED_WORKERS = 2
+
+const isActiveWorker = (status?: string) => status === 'running' || status === 'busy'
 
 /** `@` candidates: tool-domain objects carry whale:// handles, files carry absolute paths. */
 export function buildMentionCandidates({ goals, memory, artifacts, workers, skills }: MentionSources, hotLabel: string): MentionRef[] {
@@ -32,7 +35,9 @@ export function buildMentionCandidates({ goals, memory, artifacts, workers, skil
   for (const g of [...goals].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))) {
     out.push({ id: g.goal_id, kind: 'goal', label: g.title || g.slug, detail: g.current_state, target: formatWhaleUri('goal', [g.goal_id]) })
   }
-  for (const w of workers) {
+  const activeWorkers = workers.filter((w) => isActiveWorker(w.status))
+  const recentFinishedWorkers = workers.filter((w) => !isActiveWorker(w.status)).slice(0, RECENT_FINISHED_WORKERS)
+  for (const w of [...activeWorkers, ...recentFinishedWorkers]) {
     out.push({ id: w.id, kind: 'worker', label: w.name || w.id, detail: w.currentTask, target: formatWhaleUri('worker', [w.id]) })
   }
   for (const s of skills) {

@@ -127,18 +127,18 @@ export function MentionKindIcon({
   className?: string
 }) {
   if (kind === 'goal') {
-    return <FolderKanban className={cn('h-3 w-3 text-[var(--accent-primary)]', className)} />
+    return <FolderKanban className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
   }
   if (kind === 'worker') {
-    return <Cpu className={cn('h-3 w-3 text-[var(--status-warning)]', className)} />
+    return <Cpu className={cn('h-3 w-3 shrink-0 text-[var(--status-warning)]', className)} />
   }
   if (kind === 'file') {
-    return <FileText className={cn('h-3 w-3 text-[var(--text-secondary)]', className)} />
+    return <FileText className={cn('h-3 w-3 shrink-0 text-[var(--text-secondary)]', className)} />
   }
   if (kind === 'skill') {
-    return <Sparkles className={cn('h-3 w-3 text-[var(--status-info)]', className)} />
+    return <Sparkles className={cn('h-3 w-3 shrink-0 text-[var(--status-info)]', className)} />
   }
-  return <Terminal className={cn('h-3 w-3 text-[var(--accent-primary)]', className)} />
+  return <Terminal className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
 }
 
 function serializeEditor(root: HTMLElement): { text: string; mentions: MentionRef[] } {

@@ -124,3 +124,32 @@ test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, b
   assert.match(html, /<hr /)
   assert.match(html, /<blockquote[^>]*>[\s\S]*line one[\s\S]*line two[\s\S]*<\/blockquote>/)
 })
+
+test('MentionKindIcon keeps shrink-0 and buildMentionCandidates caps finished workers', async () => {
+  const { MentionKindIcon } = await vite.ssrLoadModule('/src/components/chat/PromptComposer.tsx')
+  const { buildMentionCandidates } = await vite.ssrLoadModule('/src/components/chat/mention-candidates.ts')
+  for (const kind of ['goal', 'worker', 'file', 'skill', 'command']) {
+    const html = renderToStaticMarkup(React.createElement(MentionKindIcon, { kind }))
+    assert.match(html, /shrink-0/, `${kind} icon must include shrink-0 to avoid flexbox squishing`)
+  }
+  const candidates = buildMentionCandidates(
+    {
+      goals: [],
+      memory: null,
+      artifacts: [],
+      skills: [{ id: 'im', name: 'im', description: 'Send via chat channel', path: '/tmp/im/SKILL.md' }],
+      sources: [],
+      workers: [
+        { id: 'wrk_run1', status: 'running', currentTask: 'active 1' },
+        { id: 'wrk_done1', status: 'completed', currentTask: 'old 1' },
+        { id: 'wrk_busy2', status: 'busy', currentTask: 'active 2' },
+        { id: 'wrk_done2', status: 'completed', currentTask: 'old 2' },
+        { id: 'wrk_done3', status: 'failed', currentTask: 'old 3' },
+        { id: 'wrk_done4', status: 'cancelled', currentTask: 'old 4' },
+      ],
+    },
+    '核心记忆',
+  )
+  const workerIds = candidates.filter((c) => c.kind === 'worker').map((c) => c.id)
+  assert.deepEqual(workerIds, ['wrk_run1', 'wrk_busy2', 'wrk_done1', 'wrk_done2'])
+})
