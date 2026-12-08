@@ -35,7 +35,6 @@ import {
   postReaction,
   sendInboundMessage,
   submitCardAction,
-  submitConfirmation,
   submitGatewayApproval,
   submitRichCardAction,
   syncTrayDnd,
@@ -742,11 +741,8 @@ export function App() {
   const handleConfirmation = async (cardId: string, approve: boolean) => {
     setMessages((prev) => setConfirmationStatus(prev, cardId, { status: approve ? 'approving' : 'rejecting' }))
     try {
-      if (cardId.startsWith('approval:')) {
-        await submitGatewayApproval(cardId.slice('approval:'.length), approve)
-      } else {
-        await submitConfirmation(cardId, approve)
-      }
+      const approvalId = cardId.startsWith('approval:') ? cardId.slice('approval:'.length) : cardId
+      await submitGatewayApproval(approvalId, approve)
       setMessages((prev) => setConfirmationStatus(prev, cardId, {
         status: approve ? 'approved' : 'rejected',
         decidedAt: new Date().toISOString(),

@@ -1501,7 +1501,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
-          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/agents', '/gateway/agents/detail', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/library/sources', '/gateway/library/list', '/gateway/library/read', '/gateway/library/search', '/gateway/library/thumb', '/gateway/vault', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/memory', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/confirmations', '/gateway/work/usages', '/gateway/work/activity', '/gateway/work/activity/artifact', '/gateway/work/connections'].includes(url.pathname)) {
+          if (['/gateway/preview', '/gateway/channels', '/gateway/send', '/gateway/action', '/gateway/cards/send', '/gateway/cards/update', '/gateway/persona', '/gateway/schedules', '/gateway/schedules/action', '/gateway/workers', '/gateway/workers/cancel', '/gateway/routines/toggle', '/gateway/head/context', '/gateway/agents', '/gateway/agents/detail', '/gateway/skills/read', '/gateway/goals', '/gateway/goals/detail', '/gateway/goals/status', '/gateway/artifacts', '/gateway/artifacts/read', '/gateway/library/sources', '/gateway/library/list', '/gateway/library/read', '/gateway/library/search', '/gateway/library/thumb', '/gateway/vault', '/gateway/model-auth', '/gateway/memory/cqrs', '/gateway/memory/cqrs/file', '/gateway/work', '/gateway/work/actions', '/gateway/work/receipts', '/gateway/work/files', '/gateway/work/settings', '/gateway/work/usages', '/gateway/work/connections'].includes(url.pathname)) {
             if (!secret) return sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
             const supplied = Buffer.from(String(req.headers.authorization || ''))
             const expected = Buffer.from(`Bearer ${secret}`)
@@ -1538,33 +1538,9 @@ export function createGateway(options = {}) {
               return sendJson(res, 200, await gateway.updateCard(body))
             }
             if (!workBridge) return sendJson(res, 503, { ok: false, error: 'Authenticated work gateway unavailable' })
-            if (url.pathname.startsWith('/gateway/work/activity')) {
-              if (req.method !== 'GET') return sendJson(res, 405, { error: 'Invalid activity method' })
-              const taskId = url.searchParams.get('taskId')
-              const runId = url.searchParams.get('runId')
-              const after = Number(url.searchParams.get('after') ?? 0)
-              if (![taskId, runId].every((id) => typeof id === 'string' && /^[\w-]{1,160}$/.test(id)) || !Number.isSafeInteger(after) || after < 0) return sendJson(res, 400, { error: 'Invalid activity reference' })
-              if (!workBridge.activity) return sendJson(res, 503, { error: 'Activity host unavailable' })
-              if (url.pathname.endsWith('/artifact')) {
-                const index = url.searchParams.get('index')
-                if (!/^\d{1,2}$/.test(index ?? '')) return sendJson(res, 400, { error: 'Invalid artifact index' })
-                return sendJson(res, 200, await workBridge.activityArtifact(taskId, runId, index))
-              }
-              return sendJson(res, 200, await workBridge.activity(taskId, runId, after))
-            }
             if (req.method === 'GET' && url.pathname === '/gateway/work/settings') {
               if (!workBridge.readSettings) return sendJson(res, 503, { ok: false, error: 'Work settings unavailable' })
               return sendJson(res, 200, await workBridge.readSettings())
-            }
-            if (req.method === 'POST' && url.pathname === '/gateway/work/settings' && workBridge.changeSettings) {
-              return sendJson(res, 200, await workBridge.changeSettings(await readJsonBody(req, 64 * 1024)))
-            }
-            if (url.pathname === '/gateway/work/confirmations') {
-              if (req.method === 'GET' && workBridge.readConfirmations) return sendJson(res, 200, await workBridge.readConfirmations())
-              if (req.method === 'POST' && workBridge.decideConfirmation) {
-                return sendJson(res, 200, await workBridge.decideConfirmation(await readJsonBody(req, 64 * 1024)))
-              }
-              return sendJson(res, 503, { ok: false, error: 'Confirmations unavailable' })
             }
             if (url.pathname === '/gateway/work/usages') {
               if (req.method === 'GET' && workBridge.readUsages) return sendJson(res, 200, await workBridge.readUsages())
@@ -1685,10 +1661,6 @@ export function createGateway(options = {}) {
                 return sendJson(res, 200, await workBridge.writeMemoryCqrsFile(await readJsonBody(req, 512 * 1024)))
               }
               return sendJson(res, 503, { ok: false, error: 'CQRS memory file unavailable' })
-            }
-            if (url.pathname === '/gateway/work/memory') {
-              if (req.method === 'GET') return sendJson(res, 200, await workBridge.readMemory())
-              if (req.method === 'POST') return sendJson(res, 200, await workBridge.changeMemory(await readJsonBody(req, 64 * 1024)))
             }
             if (req.method === 'GET' && url.pathname === '/gateway/work') {
               const after = Number(url.searchParams.get('after') ?? 0)

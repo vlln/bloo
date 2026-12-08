@@ -565,22 +565,6 @@ export function fetchWorkSettings(signal?: AbortSignal) {
   return fetchWork<WorkSettings>('/gateway/work/settings', { signal })
 }
 
-export function setConfirmationPreference(category: ConfirmationCategory, skip: boolean) {
-  return fetchWork<{ confirmations: Record<ConfirmationCategory, boolean> }>('/gateway/work/settings', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ category, skip }),
-  }, true)
-}
-
-export function fetchConfirmations(signal?: AbortSignal) {
-  return fetchWork<{ cards: ConfirmationCard[]; history?: DecidedConfirmation[] }>('/gateway/work/confirmations', { signal })
-}
-
-export function submitConfirmation(cardId: string, approve: boolean) {
-  return fetchWork('/gateway/work/confirmations', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cardId, approve }),
-  }, true)
-}
-
 export function submitGatewayApproval(approvalId: string, approve: boolean) {
   return fetchWork<{ ok: boolean; approvalId: string; decision: string }>(`/gateway/approval/${encodeURIComponent(approvalId)}`, {
     method: 'POST',
