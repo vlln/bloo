@@ -24,6 +24,19 @@
 - id: deliverable-file-references
   disabled: true
 
+# Resident HEAD receives heartbeats/schedules without user interjection;
+# repeat-tool-reminder only resets on `source.kind === 'user'`, so consecutive
+# quiet turns would trip on `no_reply` (and defeat `concludeTurn()` by queueing
+# `additionalContexts` into `nextStep`) or zero-arg list checks.
+- id: repeat-tool-reminder
+  config:
+    exclude:
+      - no_reply
+      - goal_list
+      - schedule_list
+      - worker_list
+      - channel_list
+
 - insert:
     # 1. Host-scope infrastructure, orthogonal Cordis services & Worker drivers
     - id: whale-head

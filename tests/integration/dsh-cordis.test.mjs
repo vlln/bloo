@@ -7,7 +7,7 @@
 // 4. Real dsh-schedule paginated { items, total } & status: 'active'|'paused' contract + head/rotated rebind.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -16,6 +16,8 @@ import * as dshSystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as dshTools from '@deepseek-ai/dsh-tools'
 import * as dshToolExecutorNative from '@deepseek-ai/dsh-tool-executor-native'
 import * as dshUserApproval from '@deepseek-ai/dsh-user-approval'
+import * as dshRepeatToolReminder from '@deepseek-ai/dsh-repeat-tool-reminder'
+import { noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
 
 import * as headPlugin from 'whale-girl-bot/plugins/head'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
@@ -565,4 +567,62 @@ test('real dsh-user-approval waterfall <-> live Gateway SSE bidirectional approv
   const sseText = frames.join('')
   assert.match(sseText, /event: approval_resolved[\s\S]*appr-int-1/, 'SSE must broadcast approval_resolved for allowed-once')
   assert.match(sseText, /event: approval_resolved[\s\S]*appr-int-2/, 'SSE must broadcast approval_resolved for rejected')
+})
+
+test('real dsh-repeat-tool-reminder: cordis.patch.yml excludes no_reply so consecutive quiet turns preserve concludeTurn() while real loops still remind', async (t) => {
+  const patchRaw = readFileSync(resolve(process.cwd(), 'host', 'cordis.patch.yml'), 'utf8')
+  const blockMatch = patchRaw.match(/- id: repeat-tool-reminder\n([\s\S]*?)(?:\n- |\n$)/)
+  assert.ok(blockMatch, 'host/cordis.patch.yml must configure repeat-tool-reminder')
+  const exclude = [...blockMatch[1].matchAll(/^\s*-\s+([a-z0-9_*]+)\s*$/gm)].map((m) => m[1])
+  assert.ok(exclude.includes('no_reply'), 'repeat-tool-reminder exclude must include no_reply')
+  assert.ok(exclude.includes('goal_list'), 'repeat-tool-reminder exclude must include goal_list')
+
+  const root = new Context()
+  t.after(() => root.scope?.dispose?.())
+
+  root.plugin(dshSystemPrompt.default ?? dshSystemPrompt, { persona: 'default-host-persona' })
+  root.plugin(dshTools.default ?? dshTools)
+  root.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
+  root.plugin(dshRepeatToolReminder.default ?? dshRepeatToolReminder, { exclude })
+
+  const tools = await new Promise((resolveTools) => {
+    root.inject(['tools'], (ctx) => resolveTools(ctx.tools))
+  })
+  tools.register(noReplyToolSpec())
+  tools.register({
+    name: 'probe_echo',
+    description: 'test tool for repeat detection',
+    parameters: { type: 'object', properties: { q: { type: 'string' } }, additionalProperties: false },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    async execute({ q }) { return { echoed: q } },
+  })
+
+  const fakeAgent = { id: 'whale-head-repeat-test' }
+
+  // 4 consecutive no_reply() calls (simulating 4 quiet heartbeats without user interjection):
+  // must concludeTurn and MUST NOT enqueue any additionalContexts.
+  for (let i = 1; i <= 4; i += 1) {
+    const batch = await tools.execute({
+      calls: [{ type: 'tool-call', id: `nr-${i}`, name: 'no_reply', arguments: {} }],
+      signal: new AbortController().signal,
+      agent: fakeAgent,
+    })
+    assert.equal(batch.concluded, true, `no_reply call #${i} must conclude turn`)
+    assert.equal(batch.additionalContexts.length, 0, `no_reply call #${i} must not inject repeat-tool-reminder`)
+  }
+
+  // Non-excluded tool repeated 3 times with identical args MUST still trigger repeat-tool-reminder.
+  let lastBatch
+  for (let i = 1; i <= 3; i += 1) {
+    lastBatch = await tools.execute({
+      calls: [{ type: 'tool-call', id: `echo-${i}`, name: 'probe_echo', arguments: { q: 'same' } }],
+      signal: new AbortController().signal,
+      agent: fakeAgent,
+    })
+  }
+  assert.equal(lastBatch.additionalContexts.length, 1, 'non-excluded tool must still trigger repeat-tool-reminder at threshold 3')
+  assert.equal(lastBatch.additionalContexts[0].source?.kind, 'repeat-tool-reminder')
 })
