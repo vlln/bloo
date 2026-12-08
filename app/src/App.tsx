@@ -4,6 +4,9 @@ import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
 import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
+import { FeedView } from '@/components/feed/FeedView'
+import { feedLocale, feedMessages } from '@/components/feed/feed-text'
+import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
 import { DEFAULT_MEMORY_PATH, MemoryView, memoryAddressToPath } from '@/components/memory/MemoryView'
 import { NotesView, notesAddressToSelection, type NotesSelection } from '@/components/library/NotesView'
 import { FilesView, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
@@ -77,6 +80,8 @@ export function App() {
 
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
+  const [feedUnreadCount, setFeedUnreadCount] = React.useState(0)
+  const [focusFeedId, setFocusFeedId] = React.useState<string | null>(null)
   // Lazy-mount each L1 view on first visit and keep it mounted with `hidden` so switching
   // tabs is instant (no remount flash / thumbnail refetch / scroll loss).
   const [visitedViews, setVisitedViews] = React.useState<Set<PrimaryView>>(() => new Set(['chat']))
@@ -161,6 +166,14 @@ export function App() {
   const [reconnectTick, setReconnectTick] = React.useState(0)
   const [statusRefreshTick, setStatusRefreshTick] = React.useState(0)
   const [dataSyncTick, setDataSyncTick] = React.useState(0)
+  React.useEffect(() => {
+    if (!connected) return
+    const ctrl = new AbortController()
+    fetchFeed({ limit: 1 }, ctrl.signal)
+      .then((res) => setFeedUnreadCount(res.unreadCount ?? 0))
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [connected, dataSyncTick])
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
   const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string } | null>(null)
   const [modelAuth, setModelAuth] = React.useState<ModelAuthSnapshot | null>(null)
@@ -544,25 +557,30 @@ export function App() {
         }
         if (e.key === '2') {
           e.preventDefault()
-          setPrimaryView('goals')
+          setPrimaryView('feed')
           return
         }
         if (e.key === '3') {
           e.preventDefault()
-          setPrimaryView('files')
+          setPrimaryView('goals')
           return
         }
         if (e.key === '4') {
           e.preventDefault()
-          if (notesMountedRef.current) setPrimaryView('notes')
+          setPrimaryView('files')
           return
         }
         if (e.key === '5') {
           e.preventDefault()
-          setPrimaryView('memory')
+          if (notesMountedRef.current) setPrimaryView('notes')
           return
         }
         if (e.key === '6') {
+          e.preventDefault()
+          setPrimaryView('memory')
+          return
+        }
+        if (e.key === '7') {
           e.preventDefault()
           setPrimaryView('agents')
           return
@@ -833,6 +851,11 @@ export function App() {
       }
       return true
     }
+    if (kind === 'feed') {
+      setFocusFeedId(id ?? null)
+      setPrimaryView('feed')
+      return true
+    }
     if (kind === 'goal' || kind === 'schedule') {
       if (kind === 'goal' && id) setSelectedGoalId(id)
       if (kind === 'schedule' && id) setScheduleFocus({ id, nonce: Date.now() })
@@ -1099,6 +1122,7 @@ export function App() {
         active={primaryView}
         onSelect={setPrimaryView}
         hasUnreadChat={unreadCount > 0}
+        hasUnreadFeed={feedUnreadCount > 0}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
         showNotes={notesMounted}
@@ -1271,6 +1295,30 @@ export function App() {
               onSelect={setNotesSelection}
               onOpenExternal={handleOpenExternalPath}
               refreshTick={dataSyncTick}
+            />
+          </div>
+        )}
+
+        {isViewMounted('feed') && (
+          <div className={primaryView === 'feed' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <FeedView
+              connected={connected}
+              focusEntryId={focusFeedId}
+              refreshTick={dataSyncTick}
+              onUnreadChange={setFeedUnreadCount}
+              onToast={pushToast}
+              onBringToChat={(entry: FeedEntry) => {
+                setPrimaryView('chat')
+                const snippet = (entry.title || entry.body).replace(/\s+/g, ' ').trim().slice(0, 120)
+                const refLine = feedMessages[feedLocale()].bringPrefix(entry.id, snippet)
+                window.requestAnimationFrame(() => {
+                  const el = inputRef.current
+                  if (!el) return
+                  el.focus()
+                  el.textContent = refLine
+                  el.dispatchEvent(new Event('input', { bubbles: true }))
+                })
+              }}
             />
           </div>
         )}

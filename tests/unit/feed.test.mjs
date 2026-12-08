@@ -1,0 +1,161 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createFeedService, handleFeedHttp } from 'whale-girl-bot/plugins/feed'
+import { parseWhaleUri } from 'whale-girl-bot/protocol/whale-uri'
+
+function makeTmpDir() {
+  return mkdtempSync(join(tmpdir(), 'whale-feed-test-'))
+}
+
+function makeRes() {
+  let status = 0
+  let raw = ''
+  return {
+    writeHead(code) { status = code },
+    end(body) { raw = String(body || '') },
+    get status() { return status },
+    json() { return JSON.parse(raw) },
+  }
+}
+
+test('feed contract: append, reverse paging, kind filter, unread cursor monotonicity, and cold reload', () => {
+  const dir = makeTmpDir()
+  try {
+    let t = Date.parse('2026-12-08T01:00:00.000Z')
+    const feed = createFeedService({ rootDir: dir, now: () => (t += 1000) })
+
+    const e1 = feed.post({ kind: 'thought', author: 'whale', body: 'first thought' })
+    const e2 = feed.post({ kind: 'dream', author: 'dream', title: 'pattern', body: 'dream insight', refs: ['notes/2026-12-08.md'] })
+    const e3 = feed.post({
+      kind: 'proposal',
+      author: 'learning',
+      title: 'Weekly digest skill',
+      body: 'Draft ready',
+      proposal: { draftId: 'drf_1', targetKind: 'skill', targetName: 'weekly-digest' },
+    })
+
+    // Reverse chronological paging
+    const p1 = feed.list({ limit: 2 })
+    assert.deepEqual(p1.entries.map((e) => e.id), [e3.id, e2.id])
+    assert.equal(p1.unreadCount, 3)
+    assert.equal(p1.nextCursor, e2.id)
+
+    const p2 = feed.list({ limit: 2, before: p1.nextCursor })
+    assert.deepEqual(p2.entries.map((e) => e.id), [e1.id])
+    assert.equal(p2.nextCursor, null)
+
+    // Kind filter
+    const dreams = feed.list({ kind: 'dream' })
+    assert.deepEqual(dreams.entries.map((e) => e.id), [e2.id])
+
+    // Read cursor advances monotonically and is idempotent
+    assert.equal(feed.markRead(e2.id).unreadCount, 1)
+    assert.equal(feed.markRead(e1.id).unreadCount, 1) // never moves backwards
+    assert.equal(feed.markRead().unreadCount, 0)
+
+    // Cold reload restores entries and readCursor from disk
+    const reloaded = createFeedService({ rootDir: dir })
+    assert.equal(reloaded.list().entries.length, 3)
+    assert.equal(reloaded.unreadCount(), 0)
+
+    // Proposal status update persists across reload
+    reloaded.updateProposalStatus(e3.id, { status: 'accepted', appliedPath: '/tmp/skills/weekly-digest/SKILL.md' })
+    const reloaded2 = createFeedService({ rootDir: dir })
+    const restored = reloaded2.get(e3.id)
+    assert.equal(restored.proposal.status, 'accepted')
+    assert.equal(restored.proposal.appliedPath, '/tmp/skills/weekly-digest/SKILL.md')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('feed HTTP contract: GET list, POST read, POST proposal delegates to learning and rejects invalid input', async () => {
+  const dir = makeTmpDir()
+  try {
+    const feed = createFeedService({ rootDir: dir })
+    const entry = feed.post({
+      kind: 'proposal',
+      author: 'whale',
+      body: 'Propose skill',
+      proposal: { draftId: 'drf_abc', targetKind: 'skill', targetName: 'demo-skill' },
+    })
+
+    // GET /whale/feed
+    const rGet = makeRes()
+    const handledGet = await handleFeedHttp(
+      { method: 'GET' },
+      rGet,
+      new URL('http://127.0.0.1/whale/feed?limit=10'),
+      { feed, learning: null, readBody: async () => ({}) },
+    )
+    assert.equal(handledGet, true)
+    assert.equal(rGet.status, 200)
+    assert.equal(rGet.json().entries.length, 1)
+    assert.equal(rGet.json().unreadCount, 1)
+
+    // POST /whale/feed/proposal without learning -> 503
+    const r503 = makeRes()
+    await handleFeedHttp(
+      { method: 'POST' },
+      r503,
+      new URL('http://127.0.0.1/whale/feed/proposal'),
+      { feed, learning: null, readBody: async () => ({ entryId: entry.id, decision: 'accept' }) },
+    )
+    assert.equal(r503.status, 503)
+
+    // Invalid decision -> 400
+    const r400 = makeRes()
+    await handleFeedHttp(
+      { method: 'POST' },
+      r400,
+      new URL('http://127.0.0.1/whale/feed/proposal'),
+      { feed, learning: { accept: async () => ({}) }, readBody: async () => ({ entryId: entry.id, decision: 'maybe' }) },
+    )
+    assert.equal(r400.status, 400)
+
+    // Accept via learning -> 200 and updates entry status
+    const accepted = []
+    const rOk = makeRes()
+    await handleFeedHttp(
+      { method: 'POST' },
+      rOk,
+      new URL('http://127.0.0.1/whale/feed/proposal'),
+      {
+        feed,
+        learning: {
+          accept: async (draftId) => {
+            accepted.push(draftId)
+            return { draftId, status: 'accepted', resolvedAt: '2026-12-08T02:00:00.000Z', appliedPath: '/skills/demo-skill/SKILL.md' }
+          },
+        },
+        readBody: async () => ({ entryId: entry.id, decision: 'accept' }),
+      },
+    )
+    assert.equal(rOk.status, 200)
+    assert.deepEqual(accepted, ['drf_abc'])
+    assert.equal(rOk.json().entry.proposal.status, 'accepted')
+    assert.equal(feed.get(entry.id).proposal.status, 'accepted')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('whale://feed URI parses view and entry addresses', () => {
+  assert.deepEqual(parseWhaleUri('whale://feed'), {
+    kind: 'feed',
+    id: null,
+    path: [],
+    anchor: null,
+    uri: 'whale://feed',
+  })
+  assert.deepEqual(parseWhaleUri('whale://feed/fd_abc_123'), {
+    kind: 'feed',
+    id: 'fd_abc_123',
+    path: [],
+    anchor: null,
+    uri: 'whale://feed/fd_abc_123',
+  })
+})

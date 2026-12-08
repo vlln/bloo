@@ -493,7 +493,7 @@ export function saveWorkKey(key: string) {
   else window.sessionStorage.removeItem(storageKey)
 }
 
-async function fetchWork<T>(path: string, init: RequestInit = {}, _showServerError = false): Promise<T> {
+export async function fetchWork<T>(path: string, init: RequestInit = {}, _showServerError = false): Promise<T> {
   const key = workKey()
   if (!key) throw new Error('未配置工作面板访问密钥')
   const url = new URL(apiUrl(path), window.location.origin)

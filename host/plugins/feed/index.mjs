@@ -1,0 +1,297 @@
+// Standalone Cordis plugin: ctx.feed (Slow-loop Asynchronous Feed · M5 §1).
+// Stores entries under <DSH_HOME>/feed/ (entries.jsonl + state.json), exposes a narrow
+// service contract (`ctx.feed`), and self-registers `/whale/feed*` via `ctx.whaleHttp`.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { randomBytes, randomUUID } from 'node:crypto'
+
+export const name = 'whale-feed'
+export const FEED_KINDS = Object.freeze(['thought', 'dream', 'proposal'])
+export const PROPOSAL_STATUSES = Object.freeze(['pending', 'accepted', 'discarded'])
+
+function defaultFeedRoot(config = {}) {
+  if (config.rootDir) return resolve(config.rootDir)
+  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
+  return resolve(join(dshHome, 'feed'))
+}
+
+function atomicWrite(filePath, content) {
+  mkdirSync(dirname(filePath), { recursive: true })
+  const tmp = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+  writeFileSync(tmp, content, 'utf8')
+  renameSync(tmp, filePath)
+}
+
+function makeEntryId(ms) {
+  return `fd_${ms.toString(36)}_${randomBytes(3).toString('hex')}`
+}
+
+function readJsonl(filePath) {
+  if (!existsSync(filePath)) return []
+  const raw = readFileSync(filePath, 'utf8')
+  const out = []
+  for (const line of raw.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object' && typeof parsed.id === 'string') out.push(parsed)
+    } catch {
+      // Skip torn trailing line without crashing startup.
+    }
+  }
+  return out
+}
+
+function readState(filePath) {
+  if (!existsSync(filePath)) return { readCursor: null, updatedAt: null }
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+    return {
+      readCursor: typeof parsed?.readCursor === 'string' ? parsed.readCursor : null,
+      updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : null,
+    }
+  } catch {
+    return { readCursor: null, updatedAt: null }
+  }
+}
+
+export function createFeedService(options = {}) {
+  const rootDir = defaultFeedRoot(options)
+  const entriesPath = join(rootDir, 'entries.jsonl')
+  const statePath = join(rootDir, 'state.json')
+  const now = () => Number(options.now?.() ?? Date.now())
+  const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {}
+
+  let entries = readJsonl(entriesPath)
+  let state = readState(statePath)
+
+  function persistAll() {
+    const payload = entries.map((e) => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : '')
+    atomicWrite(entriesPath, payload)
+  }
+
+  function persistState() {
+    atomicWrite(statePath, `${JSON.stringify(state, null, 2)}\n`)
+  }
+
+  function computeUnreadCount() {
+    if (!entries.length) return 0
+    if (!state.readCursor) return entries.length
+    const idx = entries.findIndex((e) => e.id === state.readCursor)
+    if (idx < 0) return entries.length
+    return Math.max(0, entries.length - 1 - idx)
+  }
+
+  function post(input = {}) {
+    const kind = String(input.kind || '').trim()
+    if (!FEED_KINDS.includes(kind)) {
+      throw new Error(`Invalid feed kind "${kind}"; expected one of ${FEED_KINDS.join(', ')}`)
+    }
+    const body = String(input.body ?? '').trim()
+    if (!body) throw new Error('Feed entry body is required')
+    const author = String(input.author || 'whale').trim() || 'whale'
+    const ms = now()
+    const entry = {
+      id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : makeEntryId(ms),
+      ts: typeof input.ts === 'string' && input.ts.trim() ? input.ts.trim() : new Date(ms).toISOString(),
+      author,
+      kind,
+      ...(input.title ? { title: String(input.title).trim() } : {}),
+      body,
+      refs: Array.isArray(input.refs) ? input.refs.map((r) => String(r).trim()).filter(Boolean) : [],
+    }
+    if (kind === 'proposal') {
+      const p = input.proposal || {}
+      if (!p.draftId || !p.targetKind || !p.targetName) {
+        throw new Error('Proposal feed entry requires proposal.{draftId, targetKind, targetName}')
+      }
+      entry.proposal = {
+        draftId: String(p.draftId),
+        targetKind: String(p.targetKind),
+        targetName: String(p.targetName),
+        status: PROPOSAL_STATUSES.includes(p.status) ? p.status : 'pending',
+        ...(p.resolvedAt ? { resolvedAt: String(p.resolvedAt) } : {}),
+        ...(p.appliedPath ? { appliedPath: String(p.appliedPath) } : {}),
+      }
+    }
+    mkdirSync(rootDir, { recursive: true })
+    appendFileSync(entriesPath, `${JSON.stringify(entry)}\n`, 'utf8')
+    entries.push(entry)
+    onUpdate({ type: 'posted', entry, unreadCount: computeUnreadCount() })
+    return entry
+  }
+
+  function list(opts = {}) {
+    const limit = Math.min(100, Math.max(1, Number(opts.limit) || 30))
+    const kind = opts.kind ? String(opts.kind).trim() : ''
+    const before = opts.before ? String(opts.before).trim() : ''
+
+    let filtered = kind ? entries.filter((e) => e.kind === kind) : entries
+    // Newest first
+    let desc = [...filtered].reverse()
+    if (before) {
+      const at = desc.findIndex((e) => e.id === before)
+      desc = at >= 0 ? desc.slice(at + 1) : []
+    }
+    const page = desc.slice(0, limit)
+    const hasMore = desc.length > limit
+    const nextCursor = hasMore && page.length > 0 ? page[page.length - 1].id : null
+    return {
+      entries: page,
+      unreadCount: computeUnreadCount(),
+      readCursor: state.readCursor,
+      nextCursor,
+    }
+  }
+
+  function get(id) {
+    return entries.find((e) => e.id === id) || null
+  }
+
+  function markRead(entryId) {
+    const targetId = entryId
+      ? String(entryId).trim()
+      : entries.length > 0
+        ? entries[entries.length - 1].id
+        : null
+    if (!targetId) {
+      return { ok: true, readCursor: state.readCursor, unreadCount: 0 }
+    }
+    const targetIdx = entries.findIndex((e) => e.id === targetId)
+    if (targetIdx < 0) {
+      throw new Error(`Feed entry not found: ${targetId}`)
+    }
+    const currentIdx = state.readCursor ? entries.findIndex((e) => e.id === state.readCursor) : -1
+    if (targetIdx > currentIdx) {
+      state = { readCursor: targetId, updatedAt: new Date(now()).toISOString() }
+      persistState()
+      onUpdate({ type: 'read', readCursor: state.readCursor, unreadCount: computeUnreadCount() })
+    }
+    return { ok: true, readCursor: state.readCursor, unreadCount: computeUnreadCount() }
+  }
+
+  function updateProposalStatus(entryId, patch = {}) {
+    const entry = entries.find((e) => e.id === entryId)
+    if (!entry) throw new Error(`Feed entry not found: ${entryId}`)
+    if (entry.kind !== 'proposal' || !entry.proposal) {
+      throw new Error(`Feed entry "${entryId}" is not a proposal`)
+    }
+    if (patch.status && !PROPOSAL_STATUSES.includes(patch.status)) {
+      throw new Error(`Invalid proposal status: ${patch.status}`)
+    }
+    entry.proposal = {
+      ...entry.proposal,
+      ...(patch.status ? { status: patch.status } : {}),
+      ...(patch.resolvedAt ? { resolvedAt: String(patch.resolvedAt) } : {}),
+      ...(patch.appliedPath ? { appliedPath: String(patch.appliedPath) } : {}),
+    }
+    persistAll()
+    onUpdate({ type: 'proposal', entry, unreadCount: computeUnreadCount() })
+    return entry
+  }
+
+  return {
+    rootDir,
+    post,
+    list,
+    get,
+    markRead,
+    updateProposalStatus,
+    unreadCount: computeUnreadCount,
+  }
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+  })
+  res.end(body)
+}
+
+export async function handleFeedHttp(req, res, url, { feed, learning, readBody }) {
+  if (!feed) return false
+  if (req.method === 'GET' && url.pathname === '/whale/feed') {
+    const limit = url.searchParams.get('limit')
+    const before = url.searchParams.get('before')
+    const kind = url.searchParams.get('kind')
+    sendJson(res, 200, { ok: true, ...feed.list({ limit, before, kind }) })
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/read') {
+    try {
+      const body = (await readBody(req)) || {}
+      sendJson(res, 200, feed.markRead(body.entryId))
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/proposal') {
+    try {
+      const body = (await readBody(req)) || {}
+      const entryId = String(body.entryId || '').trim()
+      const decision = String(body.decision || '').trim()
+      if (!entryId) {
+        sendJson(res, 400, { ok: false, error: 'entryId is required' })
+        return true
+      }
+      if (decision !== 'accept' && decision !== 'discard') {
+        sendJson(res, 400, { ok: false, error: 'decision must be "accept" or "discard"' })
+        return true
+      }
+      const entry = feed.get(entryId)
+      if (!entry || entry.kind !== 'proposal' || !entry.proposal) {
+        sendJson(res, 404, { ok: false, error: `Proposal entry not found: ${entryId}` })
+        return true
+      }
+      if (!learning) {
+        sendJson(res, 503, { ok: false, error: 'Learning service unavailable' })
+        return true
+      }
+      const result = decision === 'accept'
+        ? await learning.accept(entry.proposal.draftId)
+        : await learning.discard(entry.proposal.draftId)
+      const updated = feed.updateProposalStatus(entryId, {
+        status: decision === 'accept' ? 'accepted' : 'discarded',
+        resolvedAt: result.resolvedAt || new Date().toISOString(),
+        ...(result.appliedPath ? { appliedPath: result.appliedPath } : {}),
+      })
+      sendJson(res, 200, { ok: true, entry: updated, draft: result })
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  return false
+}
+
+export function apply(ctx, config = {}) {
+  const service = createFeedService({
+    ...config,
+    onUpdate: (detail) => {
+      try {
+        ctx.emit?.('whale/feed-updated', detail)
+      } catch {
+        // Ignore listener errors in event broadcast.
+      }
+    },
+  })
+  if (typeof ctx.provide === 'function') ctx.provide('feed', service)
+  else ctx.feed = service
+
+  if (typeof ctx.inject === 'function') {
+    let learning = null
+    ctx.inject(['learning'], (scoped) => {
+      learning = scoped.learning
+      return () => { learning = null }
+    })
+    ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
+      (req, res, url, { readBody }) => handleFeedHttp(req, res, url, { feed: service, learning, readBody }),
+    ))
+  }
+  return service
+}

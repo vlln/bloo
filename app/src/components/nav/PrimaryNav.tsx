@@ -1,13 +1,14 @@
-import { BookText, Bot, Brain, Files, MessageCircle, Settings, Target } from 'lucide-react'
+import { BookText, Bot, Brain, Files, MessageCircle, Settings, Sparkles, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { navLocale, navMessages } from './nav-text'
 
-export type PrimaryView = 'chat' | 'goals' | 'files' | 'notes' | 'memory' | 'agents' | 'settings'
+export type PrimaryView = 'chat' | 'feed' | 'goals' | 'files' | 'notes' | 'memory' | 'agents' | 'settings'
 
 interface PrimaryNavProps {
   active: PrimaryView
   onSelect: (view: PrimaryView) => void
   hasUnreadChat?: boolean
+  hasUnreadFeed?: boolean
   hasPendingApproval?: boolean
   /** A Worker is running: a dot on 「后台」. */
   hasRunningAgents?: boolean
@@ -20,6 +21,7 @@ export function PrimaryNav({
   active,
   onSelect,
   hasUnreadChat = false,
+  hasUnreadFeed = false,
   hasPendingApproval = false,
   hasRunningAgents = false,
   showNotes = false,
@@ -73,11 +75,12 @@ export function PrimaryNav({
           <MessageCircle className="h-[18px] w-[18px]" />,
           hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined,
         )}
-        {navBtn('goals', t.goals, '⌘2', <Target className="h-[18px] w-[18px]" />)}
-        {navBtn('files', t.files, '⌘3', <Files className="h-[18px] w-[18px]" />)}
-        {showNotes && navBtn('notes', t.notes, '⌘4', <BookText className="h-[18px] w-[18px]" />)}
-        {navBtn('memory', t.memory, '⌘5', <Brain className="h-[18px] w-[18px]" />)}
-        {navBtn('agents', t.agents, '⌘6', <Bot className="h-[18px] w-[18px]" />, hasRunningAgents ? 'accent' : undefined)}
+        {navBtn('feed', t.feed, '⌘2', <Sparkles className="h-[18px] w-[18px]" />, hasUnreadFeed ? 'accent' : undefined)}
+        {navBtn('goals', t.goals, '⌘3', <Target className="h-[18px] w-[18px]" />)}
+        {navBtn('files', t.files, '⌘4', <Files className="h-[18px] w-[18px]" />)}
+        {showNotes && navBtn('notes', t.notes, '⌘5', <BookText className="h-[18px] w-[18px]" />)}
+        {navBtn('memory', t.memory, '⌘6', <Brain className="h-[18px] w-[18px]" />)}
+        {navBtn('agents', t.agents, '⌘7', <Bot className="h-[18px] w-[18px]" />, hasRunningAgents ? 'accent' : undefined)}
       </div>
 
       <div className="flex flex-col items-center gap-2">

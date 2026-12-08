@@ -1,4 +1,4 @@
-export type WhaleKind = 'chat' | 'goal' | 'schedule' | 'worker' | 'agent' | 'files' | 'notes' | 'memory' | 'skill' | 'settings' | 'sticker'
+export type WhaleKind = 'chat' | 'feed' | 'goal' | 'schedule' | 'worker' | 'agent' | 'files' | 'notes' | 'memory' | 'skill' | 'settings' | 'sticker'
 export interface WhaleAddress {
   kind: WhaleKind
   id: string | null
