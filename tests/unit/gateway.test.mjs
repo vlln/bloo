@@ -1050,6 +1050,46 @@ test('Gateway generic /gateway/host/* proxy enforces Bearer auth and forwards ar
   }
 })
 
+test('Gateway reacts immediately to Host /whale/events SSE push without waiting for poll timer', async () => {
+  let pushFrame
+  let outboxReads = 0
+  let presenceReads = 0
+  const gw = createGateway({
+    replyPollMs: 60_000,
+    hyperAgent: {
+      readReplies: async () => { outboxReads += 1; return { entries: [], maxSeq: 0 } },
+    },
+    workBridge: {
+      presence: async () => { presenceReads += 1; return { ok: true, busy: false, running: false } },
+      openEventStream: async (signal) => {
+        const stream = new ReadableStream({
+          start(controller) {
+            const enc = new TextEncoder()
+            controller.enqueue(enc.encode(': connected\n\n'))
+            pushFrame = (name) => controller.enqueue(enc.encode(`event: ${name}\ndata: {}\n\n`))
+            signal?.addEventListener('abort', () => { try { controller.close() } catch {} })
+          },
+        })
+        return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+      },
+    },
+  })
+  await gw.registerChannel(createWebClientAdapter({ id: 'web' }))
+  const srv = await gw.startServer({ port: 0, host: '127.0.0.1', secret: 's' })
+  try {
+    await new Promise((r) => setTimeout(r, 40))
+    const baseOutbox = outboxReads
+    const basePresence = presenceReads
+    pushFrame('outbox')
+    pushFrame('presence')
+    await new Promise((r) => setTimeout(r, 50))
+    assert.ok(outboxReads > baseOutbox, 'event: outbox must trigger immediate reply sync')
+    assert.ok(presenceReads > basePresence, 'event: presence must trigger immediate presence sync')
+  } finally {
+    await srv.close()
+  }
+})
+
 test('channel_action on pet maps agent params onto the body cue contract', async () => {
   const gw = createGateway({ hyperAgent: { async submitInput() { return { text: '' } } } })
   await registerDesktopChannels(gw)

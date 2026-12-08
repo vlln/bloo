@@ -137,6 +137,14 @@ export function createDiscoveryBridge({
       readSystemSummary: () => requestWork('/system-summary'),
       presence: () => requestWork('/presence', undefined, Math.min(timeoutMs, 3_000)),
       turnFacts: (after) => requestWork(`/turn-facts?after=${encodeURIComponent(after)}`, undefined, Math.min(timeoutMs, 2_000)),
+      openEventStream: (signal) => {
+        const target = resolveTarget()
+        return fetch(`${target.origin}/events`, {
+          method: 'GET',
+          headers: { ...target.headers, accept: 'text/event-stream' },
+          signal,
+        })
+      },
       connectionsAction: (input) => requestWork('/connections/action', input),
       resolveApproval: (id, input) => requestWork(`/approval/${encodeURIComponent(id)}`, input),
       fetchWhale: (pathAndSearch, options = {}) => {

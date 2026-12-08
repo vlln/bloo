@@ -1992,7 +1992,62 @@ export function createGateway(options = {}) {
             void syncHostPresence().catch(() => {})
             void syncTurnFacts().catch(() => {})
           }
-          const replyTimer = setInterval(pollTick, Math.max(10, options.replyPollMs ?? 1_000))
+          // Prefer push over polling: when Host exposes `GET /whale/events` SSE, react
+          // immediately to `outbox` / `turn_fact` / `presence` events and demote the timer
+          // to a slow 15s reconciliation safety net.
+          let hostStreamConnected = false
+          let lastReconcileAt = 0
+          const hostStreamAbort = new AbortController()
+          if (typeof workBridge?.openEventStream === 'function') {
+            void (async () => {
+              let backoffMs = 500
+              while (!hostStreamAbort.signal.aborted) {
+                try {
+                  const res = await workBridge.openEventStream(hostStreamAbort.signal)
+                  if (!res?.ok || !res.body) throw new Error(`HTTP ${res?.status ?? 0}`)
+                  hostStreamConnected = true
+                  backoffMs = 500
+                  lastReconcileAt = Date.now()
+                  pollTick()
+                  const reader = res.body.getReader()
+                  const decoder = new TextDecoder()
+                  let buf = ''
+                  while (!hostStreamAbort.signal.aborted) {
+                    const { done, value } = await reader.read()
+                    if (done) break
+                    buf += decoder.decode(value, { stream: true })
+                    let idx
+                    while ((idx = buf.indexOf('\n\n')) >= 0) {
+                      const block = buf.slice(0, idx)
+                      buf = buf.slice(idx + 2)
+                      const evLine = block.split('\n').find((l) => l.startsWith('event:'))
+                      const evName = evLine ? evLine.slice('event:'.length).trim() : ''
+                      if (evName === 'outbox') void syncHostReplies().catch(() => {})
+                      else if (evName === 'turn_fact') void syncTurnFacts().catch(() => {})
+                      else if (evName === 'presence') void syncHostPresence().catch(() => {})
+                    }
+                  }
+                } catch {
+                  // Reconnect with bounded backoff; pollTick covers the gap while disconnected.
+                } finally {
+                  hostStreamConnected = false
+                }
+                if (hostStreamAbort.signal.aborted) break
+                await new Promise((r) => {
+                  const t = setTimeout(r, backoffMs)
+                  t.unref?.()
+                })
+                backoffMs = Math.min(backoffMs * 2, 10_000)
+              }
+            })()
+          }
+          const replyTimer = setInterval(() => {
+            if (hostStreamConnected) {
+              if (Date.now() - lastReconcileAt < 15_000) return
+              lastReconcileAt = Date.now()
+            }
+            pollTick()
+          }, Math.max(10, options.replyPollMs ?? 1_000))
           replyTimer.unref?.()
           pollTick()
           resolve({
@@ -2001,6 +2056,7 @@ export function createGateway(options = {}) {
             port: resolvedPort,
             url: origin,
             close: async () => {
+              hostStreamAbort.abort()
               clearInterval(replyTimer)
               await replySync?.catch(() => {})
               await presenceSync?.catch(() => {})

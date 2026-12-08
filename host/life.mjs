@@ -212,9 +212,33 @@ export function startLife(ctx, config) {
   // 没设 WHALE_HOME 的老安装继续用 <DSH_HOME>/whale-girl。
   const dir = dataHome(c)
   const debugBus = createDebugEventBus({ maxEvents: 500 })
+  // Internal Host -> Gateway SSE event stream (wakeup hints for outbox / turn_fact / presence)
+  // so Gateway reacts immediately instead of polling every second.
+  const hostEventClients = new Set()
+  const emitHostEvent = (event) => {
+    if (hostEventClients.size === 0) return
+    const frame = `event: ${event}\ndata: {}\n\n`
+    for (const write of [...hostEventClients]) {
+      try {
+        write(frame)
+      } catch {
+        hostEventClients.delete(write)
+      }
+    }
+  }
+  ctx.effect(() => () => {
+    for (const write of [...hostEventClients]) {
+      try { write(null) } catch {}
+    }
+    hostEventClients.clear()
+  })
   // DSH's verdicts on turns, kept in memory for the Gateway's `turn_fact` relay.
   const turnFacts = createTurnFactLog()
-  const recordTurnFact = (fact) => turnFacts.record(fact)
+  const recordTurnFact = (fact) => {
+    const out = turnFacts.record(fact)
+    emitHostEvent('turn_fact')
+    return out
+  }
   const life = { debugBus }
   if (typeof ctx.provide === 'function') ctx.provide('whaleGirlLife', life)
   debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
@@ -291,6 +315,7 @@ export function startLife(ctx, config) {
       await mkdir(dir, { recursive: true }).catch(() => {})
       await appendJournal(outboxPath, envelope)
     }
+    emitHostEvent('outbox')
     return envelope
   }
 
@@ -1079,6 +1104,7 @@ export function startLife(ctx, config) {
     const isHead = isHeadSessionId(id)
     if (isHead) {
       roomRunning.value = payload.status === 'running'
+      emitHostEvent('presence')
       if (payload.status === 'running') heartbeat?.onHeadRunning()
       else if (payload.status === 'idle') heartbeat?.onHeadIdle()
     }
@@ -1465,6 +1491,34 @@ export function startLife(ctx, config) {
         }
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({ ok: true, target, emoji, action, actor }))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/whale/events') {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          connection: 'keep-alive',
+        })
+        res.write(': connected\n\n')
+        const keepalive = setInterval(() => {
+          try { res.write(': keepalive\n\n') } catch {}
+        }, 25_000)
+        keepalive.unref?.()
+        const writer = (frame) => {
+          if (frame === null) {
+            clearInterval(keepalive)
+            try { res.end() } catch {}
+            return
+          }
+          res.write(frame)
+        }
+        hostEventClients.add(writer)
+        const cleanup = () => {
+          clearInterval(keepalive)
+          hostEventClients.delete(writer)
+        }
+        req.on('close', cleanup)
+        res.on('close', cleanup)
         return
       }
       if (req.method === 'GET' && url.pathname === '/whale/turn-facts') {
