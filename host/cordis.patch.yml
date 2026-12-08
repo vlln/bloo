@@ -51,6 +51,8 @@
       name: whale-girl-bot/plugins/memory
     - id: whale-feed
       name: whale-girl-bot/plugins/feed
+    - id: whale-learning
+      name: whale-girl-bot/plugins/learning
     - id: whale-persona-whale
       name: whale-girl-bot/plugins/persona-whale
     - id: whale-library
@@ -99,6 +101,9 @@
 
           - id: vault-agent
             name: whale-girl-bot/plugins/vault/agent
+
+          - id: learning-agent
+            name: whale-girl-bot/plugins/learning/agent
 
           - id: history-read
             name: whale-girl-bot/plugins/history-read

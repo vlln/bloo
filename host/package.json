@@ -27,6 +27,7 @@
     "./plugins/goal/agent": "./plugins/goal/agent.mjs",
     "./plugins/head/agent": "./plugins/head/agent.mjs",
     "./plugins/head/silence": "./plugins/head/silence.mjs",
+    "./plugins/learning/agent": "./plugins/learning/agent.mjs",
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",
     "./plugins/memory/context": "./plugins/memory/context.mjs",
     "./plugins/persona-whale/agent": "./plugins/persona-whale/agent.mjs",
