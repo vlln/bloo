@@ -6,6 +6,11 @@ export const memoryMessages = {
   zh: {
     title: '记忆',
     memorySource: (name: string) => `${name}的记忆`,
+    sectionFacts: '关于你（事实）',
+    sectionDreams: '推断与做梦',
+    sectionSelf: '她自己',
+    selfNote: '自身经历与成长',
+    dreamsEmpty: '暂无做梦推断',
     hot: '核心记忆',
     topics: '专题',
     notes: '每日笔记',
@@ -29,6 +34,11 @@ export const memoryMessages = {
   en: {
     title: 'Memory',
     memorySource: (name: string) => `${name}'s memory`,
+    sectionFacts: 'About you (facts)',
+    sectionDreams: 'Inferences & dreams',
+    sectionSelf: 'Herself',
+    selfNote: 'Self & growth',
+    dreamsEmpty: 'No dream inferences yet',
     hot: 'Core memory',
     topics: 'Topics',
     notes: 'Daily notes',

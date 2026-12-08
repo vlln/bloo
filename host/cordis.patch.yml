@@ -53,6 +53,8 @@
       name: whale-girl-bot/plugins/feed
     - id: whale-learning
       name: whale-girl-bot/plugins/learning
+    - id: whale-dream
+      name: whale-girl-bot/plugins/dream
     - id: whale-persona-whale
       name: whale-girl-bot/plugins/persona-whale
     - id: whale-library
