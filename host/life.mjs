@@ -17,7 +17,6 @@ import { randomUUID, createHash } from 'node:crypto'
 import { zstdDecompressSync } from 'node:zlib'
 import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { memoryPageHtml } from './lib/memory-page.mjs'
 import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
 import { readSessionLog } from './lib/session-read.mjs'
 import { handleLibraryHttp } from './lib/library-http.mjs'
@@ -32,8 +31,6 @@ import { projectTalkHistory } from './lib/talk-history.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, createCardStore } from './protocol/cards.mjs'
 import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
-import { isConfirmationRule } from './protocol/memory.mjs'
-import { bindConfirmationHistory } from './protocol/confirmation.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
@@ -1384,7 +1381,6 @@ export function startLife(ctx, config) {
     })
     ctx.inject(['memory'], (scoped) => {
       injectedMemory = scoped.memory
-      bindConfirmationHistory(scoped.memory, confirmationHistoryPath)
       return () => { injectedMemory = null }
     })
     ctx.inject(['memoryCqrs'], (scoped) => {
@@ -1485,7 +1481,6 @@ export function startLife(ctx, config) {
     injectedWorkers = ctx?.workers ?? null
     injectedTasks = ctx?.tasks ?? null
     injectedMemory = ctx?.memory ?? null
-    if (injectedMemory) bindConfirmationHistory(injectedMemory, confirmationHistoryPath)
     injectedExtensions = ctx?.extensions ?? null
     injectedPersistentAgent = ctx?.persistentAgent ?? null
     injectedTriggers = ctx?.triggers ?? null
@@ -1708,11 +1703,6 @@ export function startLife(ctx, config) {
         if (!result.duplicate && !waking) void wake({ via: 'event' })
         return
       }
-      if (req.method === 'GET' && url.pathname === '/whale/memory') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(memoryPageHtml)
-        return
-      }
       if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
         // Single source of truth: project pure user/assistant messages from the HEAD session chain.
         // Pagination (2026-12-05 owner ruling): the chain is walked in full — the cursor
@@ -1897,7 +1887,7 @@ export function startLife(ctx, config) {
             throw new Error('NOTES is retired; use the Task API')
           } else if (action.action === 'memory/clear') {
             for (const entry of injectedMemory?.facts?.records() ?? []) {
-              if (entry.status === 'active' && !isConfirmationRule(entry.name)) await injectedMemory.facts.change({ op: 'revoke', id: entry.id, revision: entry.revision }, { kind: 'user_said', ref: 'web:clear' })
+              if (entry.status === 'active') await injectedMemory.facts.change({ op: 'revoke', id: entry.id, revision: entry.revision }, { kind: 'user_said', ref: 'web:clear' })
             }
             const stamp = new Date().toISOString().replace(/[:.]/g, '-')
             const backup = join(dir, `memory-backup-${stamp}`)

@@ -2,10 +2,6 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { confirmationSettings, decideConfirmation, decidedConfirmations, pendingConfirmations, setConfirmationSetting } from '../protocol/confirmation.mjs'
-import { isConfirmationRule, prepareMemoryChange } from '../protocol/memory.mjs'
-import { activityId, activityPage } from '../protocol/activity.mjs'
-import { readActivityImage } from './work-artifact.mjs'
 import { agentDetail, collectAgents } from './agents.mjs'
 
 
@@ -72,13 +68,10 @@ async function collectSchedules(goals) {
 
 export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, listLiveSkills, readHeadContext, headState, doing, usages, readBody, modelAuth }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
-  const settings = url.pathname === '/whale/work/settings' && ['GET', 'POST'].includes(req.method)
-  const confirmations = url.pathname === '/whale/work/confirmations' && ['GET', 'POST'].includes(req.method)
+  const settings = url.pathname === '/whale/work/settings' && req.method === 'GET'
   const acting = req.method === 'POST' && url.pathname === '/whale/work/actions'
   const receiving = req.method === 'POST' && url.pathname === '/whale/work/receipts'
   const evidence = req.method === 'GET' && url.pathname === '/whale/work/evidence'
-  const activity = req.method === 'GET' && ['/whale/work/activity', '/whale/work/activity/artifact'].includes(url.pathname)
-  const memoryPath = url.pathname === '/whale/work/memory'
   const memoryCqrsPath = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
   const memoryCqrsFilePath = url.pathname === '/whale/memory/cqrs/file' && ['GET', 'POST'].includes(req.method)
   const personaPath = url.pathname === '/whale/persona' && ['GET', 'POST'].includes(req.method)
@@ -99,17 +92,15 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const skillReadPath = req.method === 'GET' && url.pathname === '/whale/skills/read'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
-  if (!reading && !settings && !confirmations && !acting && !receiving && !evidence && !activity && !memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files) return false
+  if (!reading && !settings && !acting && !receiving && !evidence && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
     res.end(JSON.stringify(body))
     return true
   }
-  if (memoryPath && !memory?.facts) return reply(503, { ok: false, error: 'Memory service unavailable' })
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
-  if ((confirmations || (settings && req.method === 'POST')) && !memory?.facts) return reply(503, { ok: false, error: 'Confirmation service unavailable' })
-  if (!memoryPath && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files && !settings && !confirmations && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files && !settings && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -695,25 +686,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         return reply(status, { ok: false, error: msg })
       }
     }
-    if (activity) {
-      const taskId = url.searchParams.get('taskId')
-      const runId = url.searchParams.get('runId')
-      const after = Number(url.searchParams.get('after') ?? 0)
-      if (!activityId(taskId) || !activityId(runId) || !Number.isSafeInteger(after) || after < 0) return reply(400, { error: 'Invalid activity reference' })
-      const task = await tasks.get(taskId)
-      const work = (await workers?.store?.list() ?? []).find((item) => item.id === runId)
-      if (!task || !work || work.taskId !== taskId || !task.runIds?.includes(runId)) return reply(404, { error: 'Activity run unavailable' })
-      const page = activityPage(work, task, after, workers.drivers.get(work.driver || 'dsh')?.capabilities.streamingEvents === true)
-      if (url.pathname.endsWith('/artifact')) {
-        const index = url.searchParams.get('index')
-        if (!/^\d{1,2}$/.test(index ?? '')) return reply(400, { error: 'Invalid artifact index' })
-        const image = await readActivityImage(work, task, page.fallback.artifacts[Number(index)])
-        return image ? reply(200, image) : reply(404, { error: 'Image artifact unavailable' })
-      }
-      workers.watchActivity(work)
-      return reply(200, page)
-    }
-    if (confirmations && req.method === 'GET') return reply(200, { ok: true, cards: pendingConfirmations(memory), history: decidedConfirmations(memory) })
     if (settings && req.method === 'GET') {
       const drivers = workers?.listDrivers().map(({ kind }) => kind) ?? []
       const [registered, paired] = await Promise.all([
@@ -722,7 +694,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       ])
       return reply(200, {
         ok: true,
-        ...(memory && { confirmations: confirmationSettings(memory) }),
         workerLimits: workers && { maxConcurrent: workers.maxConcurrent, dispatchTimeoutMs: workers.dispatchTimeoutMs },
         drivers,
         pairedHosts: paired.map(({ label }) => label),
@@ -745,8 +716,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       }
       return reply(200, { ok: true, file: await memory.files.write(input, { kind: 'user', ref: 'web:files' }) })
     }
-    if (memoryPath && req.method === 'GET') return reply(200, { ok: true, entries: memory.facts.records().filter((entry) => !isConfirmationRule(entry.name)) })
-    if (memoryPath && req.method !== 'POST') return reply(405, { ok: false, error: 'Invalid memory method' })
     if (evidence) {
       const taskId = url.searchParams.get('taskId')
       const cardId = url.searchParams.get('cardId')
@@ -781,22 +750,10 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       return reply(400, { ok: false, error: 'Invalid action body' })
     }
-    if (confirmations) {
-      decideConfirmation(memory, input)
-      return reply(200, { ok: true })
-    }
-    if (settings) return reply(200, { ok: true, confirmations: await setConfirmationSetting(memory, input) })
     if (receiving) return reply(200, { ok: true, fulfilled: await tasks.receiveDeliveries(input.receipts) })
-    if (memoryPath) {
-      if (isConfirmationRule(input.name) || memory.facts.records().some((entry) => entry.id === input.id && isConfirmationRule(entry.name))) {
-        return reply(400, { ok: false, error: 'Use confirmation settings to manage this rule' })
-      }
-      const change = await prepareMemoryChange(input, tasks)
-      return reply(200, { ok: true, entry: await memory.facts.change(change, { kind: 'user', ref: 'web:memory' }) })
-    }
     return reply(200, { ok: true, decision: await tasks.actOnWorkCard(input) })
   } catch (error) {
     const status = error.statusCode || 500
-    return reply(status, { ok: false, error: status >= 500 ? (memoryPath || files ? 'Memory service unavailable' : 'Task service unavailable') : error.message })
+    return reply(status, { ok: false, error: status >= 500 ? (files ? 'Memory service unavailable' : 'Task service unavailable') : error.message })
   }
 }
