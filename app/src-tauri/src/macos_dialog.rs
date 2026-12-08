@@ -34,6 +34,9 @@ mod imp {
                 let _ = tx.send(Vec::new());
                 return;
             };
+            let ns_app = NSApplication::sharedApplication(mtm);
+            #[allow(deprecated)]
+            ns_app.activateIgnoringOtherApps(true);
             let panel = NSOpenPanel::openPanel(mtm);
             panel.setCanChooseFiles(choose_files);
             panel.setCanChooseDirectories(choose_dirs);
@@ -57,6 +60,7 @@ mod imp {
                 }
             });
             panel.beginWithCompletionHandler(&handler);
+            panel.orderFrontRegardless();
         })
         .map_err(|e| format!("schedule open panel: {e}"))?;
 
