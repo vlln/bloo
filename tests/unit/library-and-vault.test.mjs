@@ -221,3 +221,42 @@ test('a stored image copy without an extension is still an image (the store veri
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('attachment source caches archived sessions and avoids N+1 chain scans on locate/read', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-att-cache-'))
+  try {
+    const copy = join(dir, 'shot.png')
+    writeFileSync(copy, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const bySession = new Map([
+      ['s-old', [{ seq: 1, time: 1_000, type: 'user/message', data: { content: [{ type: 'image', attachment: { attachmentId: 'a1', name: 'old.png', mediaType: 'image/png' } }], source: { kind: 'user' } } }]],
+      ['s-cur', [{ seq: 2, time: 2_000, type: 'user/message', data: { content: [{ type: 'image', attachment: { attachmentId: 'a2', name: 'cur.png', mediaType: 'image/png' } }], source: { kind: 'user' } } }]],
+    ])
+    const reads = []
+    const source = createAttachmentSource({
+      getChainIds: () => ({ ids: ['s-old', 's-cur'], currentSessionId: 's-cur' }),
+      readSession: async (id) => { reads.push(id); return bySession.get(id) ?? [] },
+      hostPath: () => copy,
+    })
+
+    // Cold locate(id) before list() reads ONLY that single session.
+    assert.deepEqual(await source.locate('s-old~1~0'), { absPath: copy, mime: 'image/png' })
+    assert.deepEqual(reads, ['s-old'])
+
+    // First list() reads both sessions once; subsequent locate/read hit memory with zero extra reads.
+    reads.length = 0
+    const listed = await source.list()
+    assert.deepEqual(listed.map((e) => e.path), ['s-cur~2~0', 's-old~1~0'])
+    assert.deepEqual(reads, ['s-old', 's-cur'])
+
+    reads.length = 0
+    await source.locate('s-cur~2~0')
+    await source.read('s-old~1~0')
+    assert.deepEqual(reads, [], 'locate/read after list must not re-scan sessions')
+
+    // Second list() re-reads only the active currentSessionId, not archived s-old.
+    await source.list()
+    assert.deepEqual(reads, ['s-cur'], 'archived sessions must be served from cache')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

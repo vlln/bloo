@@ -2,7 +2,8 @@
 // A projection of HEAD's session chain, not a list kept anywhere: one entry each time he sent a
 // file, with its name then, the channel and the message it came with - as in a chat app's file
 // list. DSH stores content once (by sha256); two sends of one file share the read-only copy.
-import { readHeadChain } from '../../lib/head-chain.mjs'
+import { headChainIds, readHeadChain } from '../../lib/head-chain.mjs'
+import { readSessionLog } from '../../lib/session-read.mjs'
 import { messageAttachments } from '../../lib/session-text.mjs'
 import { fileEntry, imageMime, readPreview } from '../../lib/file-preview.mjs'
 
@@ -52,11 +53,68 @@ export function projectAttachments(sessions, hostPath, warn = (m) => console.war
   return sends.reverse()
 }
 
-export function createAttachmentSource({ readChain, hostPath }) {
-  const collect = async () => projectAttachments(await readChain(), hostPath)
+export function createAttachmentSource({ readChain, getChainIds, readSession, hostPath }) {
+  // Archived (rotated) sessions are immutable: cache their projected sends by sessionId so
+  // repeated list() calls only re-read the active HEAD session, and populate `byId` so
+  // thumbnail locate(id) / detail read(id) avoid N+1 full-chain disk scans.
+  const archivedCache = new Map()
+  const byId = new Map()
+  let inflight = null
+
+  const projectOne = (sessionId, events) => projectAttachments([{ sessionId, events }], hostPath).reverse()
+
+  const collectFresh = async () => {
+    let sends
+    if (typeof getChainIds === 'function' && typeof readSession === 'function') {
+      const { ids, currentSessionId } = getChainIds()
+      const ordered = []
+      for (const sessionId of ids) {
+        if (sessionId !== currentSessionId && archivedCache.has(sessionId)) {
+          ordered.push(...archivedCache.get(sessionId))
+          continue
+        }
+        try {
+          const events = await readSession(sessionId)
+          const projected = projectOne(sessionId, events)
+          if (sessionId !== currentSessionId) archivedCache.set(sessionId, projected)
+          ordered.push(...projected)
+        } catch (err) {
+          console.warn(`[whale-girl] session ${sessionId} not readable: ${err?.message ?? err}`)
+        }
+      }
+      sends = ordered.reverse()
+    } else {
+      sends = projectAttachments(await readChain(), hostPath)
+    }
+    for (const item of sends) byId.set(item.id, item)
+    return sends
+  }
+
+  const collect = () => {
+    if (!inflight) {
+      inflight = collectFresh().finally(() => { inflight = null })
+    }
+    return inflight
+  }
+
   const hint = (a) => ({ name: a.name, ...(a.mime ? { mime: a.mime } : {}) })
   const entry = (a) => fileEntry(a.id, a.path, { title: a.name, origin: 'received', addedAt: a.at }, hint(a))
   const find = async (id) => {
+    const cached = byId.get(id)
+    if (cached) return cached
+    const sep = String(id).indexOf('~')
+    if (sep > 0 && typeof readSession === 'function') {
+      const sessionId = id.slice(0, sep)
+      try {
+        const events = await readSession(sessionId)
+        for (const item of projectOne(sessionId, events)) byId.set(item.id, item)
+        const hit = byId.get(id)
+        if (hit) return hit
+      } catch {
+        // Fall through to 404.
+      }
+      throw fail(404, `No attachment "${id}"`)
+    }
     const found = (await collect()).find((a) => a.id === id)
     if (!found) throw fail(404, `No attachment "${id}"`)
     return found
@@ -97,11 +155,13 @@ export function apply(ctx) {
   let controller = null
   let attachments = null
   const readChain = () => readHeadChain(head, controller)
+  const getChainIds = () => headChainIds(head)
+  const readSession = async (sessionId) => (controller ? (await readSessionLog(controller, sessionId)).events : [])
   const hostPath = (kind, ref) => (kind === 'image' ? attachments?.imageHostPath?.(ref) : attachments?.fileHostPath?.(ref))
   if (typeof ctx.inject === 'function') {
     ctx.inject(['head'], (s) => { head = s.head; return () => { head = null } })
     ctx.inject(['sessionController'], (s) => { controller = s.sessionController; return () => { controller = null } })
     ctx.inject(['attachments'], (s) => { attachments = s.attachments; return () => { attachments = null } })
-    ctx.inject(['librarySources'], (s) => s.librarySources.register(createAttachmentSource({ readChain, hostPath })))
+    ctx.inject(['librarySources'], (s) => s.librarySources.register(createAttachmentSource({ readChain, getChainIds, readSession, hostPath })))
   }
 }

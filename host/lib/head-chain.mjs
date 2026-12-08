@@ -2,11 +2,19 @@
 // her conversation (attachments, deliveries) read it from.
 import { readSessionLog } from './session-read.mjs'
 
+/** Oldest-first session ids in HEAD's chain, plus the active currentSessionId. */
+export function headChainIds(head) {
+  if (!head) return { ids: [], currentSessionId: null }
+  const snap = head.snapshot?.() ?? {}
+  const currentSessionId = snap.currentSessionId || null
+  const ids = [...new Set([...(snap.chain ?? []).map((e) => e.sessionId), currentSessionId].filter(Boolean))].reverse()
+  return { ids, currentSessionId }
+}
+
 /** @returns {Promise<Array<{ sessionId: string, events: any[] }>>} unreadable sessions are skipped with a warning. */
 export async function readHeadChain(head, controller) {
   if (!head || !controller) return []
-  const snap = head.snapshot?.() ?? {}
-  const ids = [...new Set([...(snap.chain ?? []).map((e) => e.sessionId), snap.currentSessionId].filter(Boolean))].reverse()
+  const { ids } = headChainIds(head)
   const sessions = []
   for (const sessionId of ids) {
     try {
