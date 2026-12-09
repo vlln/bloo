@@ -2,8 +2,10 @@ import * as React from 'react'
 import {
   Activity,
   AlertCircle,
+  CalendarClock,
   Check,
   CheckCircle2,
+  ChevronRight,
   Circle,
   ExternalLink,
   FileText,
@@ -11,6 +13,7 @@ import {
   Loader2,
   Maximize2,
   Sparkles,
+  Target,
   X,
   XCircle,
 } from 'lucide-react'
@@ -81,6 +84,30 @@ export function RichCard({
 
   const settled = card.status === 'resolved' || card.status === 'cancelled' || card.status === 'expired'
   const isHtmlWidget = card.mode === 'html' && Boolean(card.html)
+  const isGoalReceipt = card.card_id.startsWith('rcpt_goal_')
+  const isScheduleReceipt = card.card_id.startsWith('rcpt_schedule_')
+
+  if (isGoalReceipt || isScheduleReceipt) {
+    const openAction = card.actions?.find((a) => a.kind === 'open' && a.target)
+    const detail = card.summary && card.summary !== card.title ? card.summary : ''
+    return (
+      <button
+        type="button"
+        onClick={() => { if (openAction?.target) onOpenTarget?.(openAction.target, card.title) }}
+        className={cn(
+          'inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-left text-[12px] text-[var(--text-primary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer',
+          highlighted && 'ring-2 ring-[var(--accent-primary)]/40',
+        )}
+      >
+        {isScheduleReceipt
+          ? <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+          : <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
+        <span className="font-medium truncate">{card.title}</span>
+        {detail && <span className="text-[11px] text-[var(--text-muted)] truncate max-w-[220px]">{detail}</span>}
+        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+      </button>
+    )
+  }
 
   React.useEffect(() => {
     if (!expandedHtml) return

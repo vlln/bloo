@@ -72,6 +72,8 @@ export function createGoalService(options = {}) {
   const getTargetSessionId = options.getTargetSessionId || (() => options.head?.currentSessionId || null)
   const onPathsChange = typeof options.onPathsChange === 'function' ? options.onPathsChange : () => {}
   const onArtifactDelivered = typeof options.onArtifactDelivered === 'function' ? options.onArtifactDelivered : () => {}
+  const onGoalCreated = typeof options.onGoalCreated === 'function' ? options.onGoalCreated : () => {}
+  const onScheduleCreated = typeof options.onScheduleCreated === 'function' ? options.onScheduleCreated : () => {}
   const now = () => Number(options.now?.() ?? Date.now())
   const iso = (ms = now()) => new Date(ms).toISOString()
 
@@ -259,6 +261,7 @@ export function createGoalService(options = {}) {
         goals.set(goalId, goal)
         persist()
         if (goal.paths.length) onPathsChange(goal.paths)
+        try { onGoalCreated({ goal_id: goal.goal_id, title: goal.title, slug: goal.slug, created_at: at }) } catch {}
         return { goal_id: goal.goal_id, slug: goal.slug, paths: goal.paths, status: goal.status }
       })
     },
@@ -476,6 +479,7 @@ export function createGoalService(options = {}) {
         if (!goal.schedule_ids.includes(sid)) goal.schedule_ids.push(sid)
         goal.updated_at = iso()
         persist()
+        try { onScheduleCreated({ id: sid, title: String(title || '').trim(), rrule: rruleText, goal_id: goal.goal_id, goal_title: goal.title }) } catch {}
         return {
           id: sid,
           goal_id: goal.goal_id,
@@ -873,6 +877,8 @@ export function apply(ctx, config = {}) {
     getTargetSessionId: () => headSvc?.currentSessionId || null,
     onPathsChange: (paths) => grantPaths(paths),
     onArtifactDelivered: (record) => ctx.emit?.('artifact/delivered', record),
+    onGoalCreated: (record) => ctx.emit?.('goal/created', record),
+    onScheduleCreated: (record) => ctx.emit?.('schedule/created', record),
   })
   service.listGrantedPaths = () => {
     const liveSession = resolveHeadSession()

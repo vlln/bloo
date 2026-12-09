@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   buildArtifactCard,
+  buildObjectReceiptCard,
   createCardStore,
   degradeCardToText,
   normalizeCardRecord,
@@ -276,4 +277,21 @@ test('Rich Cards Phase 2: mode=html validates payload, loads html_path, merges s
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('buildObjectReceiptCard builds lightweight single-line receipt anchors for goal and schedule creation', () => {
+  const goalCard = buildObjectReceiptCard({ kind: 'goal', id: 'g_abc', title: '每日热点快讯' })
+  assert.equal(goalCard.card_id, 'rcpt_goal_g_abc')
+  assert.equal(goalCard.actions[0].kind, 'open')
+  assert.equal(goalCard.actions[0].target, 'whale://goal/g_abc')
+
+  const schedCard = buildObjectReceiptCard({
+    kind: 'schedule',
+    id: 'sch_1',
+    title: '早间快讯',
+    detail: 'FREQ=DAILY;BYHOUR=8 · 每日热点快讯',
+  })
+  assert.equal(schedCard.card_id, 'rcpt_schedule_sch_1')
+  assert.equal(schedCard.summary, 'FREQ=DAILY;BYHOUR=8 · 每日热点快讯')
+  assert.equal(schedCard.actions[0].target, 'whale://schedule/sch_1')
 })

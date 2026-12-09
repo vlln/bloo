@@ -264,6 +264,38 @@ export function buildArtifactCard({ artifactId, title, summary, path, goalTitle,
   })
 }
 
+/**
+ * Build a lightweight single-line receipt card for newly created persistent objects
+ * (`goal_create` / `schedule_create`), giving deterministic in-chat observability and
+ * one-click `whale://` navigation without flooding the conversation with heavy cards.
+ */
+export function buildObjectReceiptCard({ kind, id, title, detail, channelId = 'desktop', createdAt } = {}) {
+  const safeKind = kind === 'schedule' ? 'schedule' : 'goal'
+  const cleanId = cleanStr(id, 120)
+  const cleanTitle = cleanStr(title, 160) || (safeKind === 'schedule' ? '定时任务' : '目标')
+  const cleanDetail = cleanStr(detail, 240)
+  const target = cleanId ? formatWhaleUri(safeKind, [cleanId]) : formatWhaleUri(safeKind)
+  const summary = cleanDetail || (safeKind === 'schedule' ? `已设定时：${cleanTitle}` : `已创建目标：${cleanTitle}`)
+  return normalizeCardRecord({
+    card_id: `rcpt_${safeKind}_${cleanId || randomUUID().slice(0, 8)}`,
+    mode: 'structured',
+    title: cleanTitle,
+    summary,
+    status: 'active',
+    ...(channelId ? { channel_id: channelId } : {}),
+    ...(createdAt ? { created_at: createdAt, updated_at: createdAt } : {}),
+    actions: [
+      {
+        id: 'open_object',
+        label: '查看',
+        style: 'secondary',
+        kind: 'open',
+        target,
+      },
+    ],
+  })
+}
+
 const STEP_GLYPH = { done: '✓', running: '▸', pending: '·', failed: '✗' }
 
 /**

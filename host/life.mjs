@@ -29,7 +29,7 @@ import { createTurnFactLog } from './lib/turn-facts.mjs'
 import { inboundFileParts, stageInboundAttachments } from './lib/inbound-attachments.mjs'
 import { projectTalkHistory } from './lib/talk-history.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
-import { buildArtifactCard, createCardStore } from './protocol/cards.mjs'
+import { buildArtifactCard, buildObjectReceiptCard, createCardStore } from './protocol/cards.mjs'
 import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
@@ -326,24 +326,19 @@ export function startLife(ctx, config) {
       pathOrUrl: rec.path,
       ...(rec.summary ? { caption: rec.summary } : {}),
     }
-    const card = cardStore.upsert(buildArtifactCard({
-      artifactId: rec.artifact_id || randomUUID(),
-      title: rec.title || rec.name || 'artifact',
-      summary: rec.summary,
-      path: rec.path,
-      goalTitle: rec.goal_title,
-      channelId: 'desktop',
-    }))
+    const card = cardStore.upsert(buildArtifactCard({ artifactId: rec.artifact_id || randomUUID(), title: rec.title || rec.name || 'artifact', summary: rec.summary, path: rec.path, goalTitle: rec.goal_title, channelId: 'desktop' }))
     const line = rec.summary ? `已交付「${block.name}」：${rec.summary}` : `已交付「${block.name}」`
     void appendOutbox(line, injectedHead?.currentSessionId || room, rec.goal_title || '', card.card_id, undefined, [block], card)
-    debugBus.push({
-      source: 'host',
-      domain: 'goal',
-      event: 'artifact:delivered',
-      summary: `${block.name} -> ${rec.path}`,
-      data: { artifactId: rec.artifact_id, cardId: card.card_id, goalId: rec.goal_id, path: rec.path },
-    })
+    debugBus.push({ source: 'host', domain: 'goal', event: 'artifact:delivered', summary: `${block.name} -> ${rec.path}`, data: { artifactId: rec.artifact_id, cardId: card.card_id, goalId: rec.goal_id, path: rec.path } })
   })
+  const emitReceipt = (kind, rec) => {
+    const id = rec?.goal_id || rec?.id
+    if (!id) return
+    const card = cardStore.upsert(buildObjectReceiptCard({ kind, id, title: rec.title, detail: kind === 'schedule' ? [rec.rrule, rec.goal_title].filter(Boolean).join(' · ') : '', channelId: 'desktop' }))
+    void appendOutbox(card.summary, injectedHead?.currentSessionId || room, '', card.card_id, undefined, undefined, card)
+  }
+  ctx.on?.('goal/created', (rec) => emitReceipt('goal', rec))
+  ctx.on?.('schedule/created', (rec) => emitReceipt('schedule', rec))
 
   // Sessions whose words are hers: the room, plus any session the UI starts
   // under her preset. Standard sessions in her workspace are not her voice.
