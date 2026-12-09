@@ -219,18 +219,24 @@ test('feed like, image, and preferences.md persist across reload and HTTP routes
   }
 })
 
-test('whale/surface-event routes feed comments to HEAD getter sessionId and keeps likes silent', async () => {
+test('whale/surface-event routes feed likes and comments to HEAD with resume + AbortSignal', async () => {
   const dir = makeTmpDir()
   try {
     const listeners = new Map()
     const emittedEvents = []
+    const resumed = []
     const prompted = []
     const ctx = {
       head: {
         get currentSessionId() { return 'whale-head-live' },
       },
       sessionController: {
-        prompt: async (args) => {
+        resume: async (args, signal) => {
+          assert.ok(signal instanceof AbortSignal, 'resume must pass AbortSignal')
+          resumed.push(args)
+        },
+        prompt: async (args, signal) => {
+          assert.ok(signal instanceof AbortSignal, 'prompt must pass AbortSignal as 2nd arg')
           prompted.push(args)
           return { accepted: true }
         },
@@ -249,21 +255,31 @@ test('whale/surface-event routes feed comments to HEAD getter sessionId and keep
     const feed = applyFeed(ctx, { rootDir: dir })
     const entry = feed.post({ kind: 'dream', author: 'dream', title: '关于记忆边界的联想', body: '正文' })
 
-    // 1. Like emits whale/surface-event (reaction) and MUST NOT wake HEAD.
+    // 1. Like (liked=true) emits whale/surface-event and routes to HEAD via resume + prompt(req, signal).
     feed.toggleLike(entry.id, true)
+    await new Promise((r) => setTimeout(r, 10))
     assert.equal(emittedEvents.some((e) => e.event === 'whale/surface-event' && e.payload.kind === 'reaction'), true)
-    assert.equal(prompted.length, 0)
-
-    // 2. Owner comment emits whale/surface-event (comment) and wakes HEAD with a proper <system-reminder>.
-    feed.addComment(entry.id, { author: 'owner', body: '这个切入点很准，展开说说' })
+    assert.equal(resumed.length, 1)
     assert.equal(prompted.length, 1)
     assert.equal(prompted[0].sessionId, 'whale-head-live')
-    assert.equal(prompted[0].mode, 'queue')
-    const reminderText = prompted[0].content[0].text
+    assert.match(prompted[0].content[0].text, /^<system-reminder kind="whale:surface">\n\[whale:surface feed like\]/)
+
+    // 2. Unlike (liked=false) does not spam HEAD.
+    feed.toggleLike(entry.id, false)
+    await new Promise((r) => setTimeout(r, 10))
+    assert.equal(prompted.length, 1)
+    assert.equal(formatSurfaceEventReminder({ surface: 'feed', kind: 'reaction', reaction: 'like', active: false }), null)
+
+    // 3. Owner comment emits whale/surface-event (comment) and wakes HEAD with a proper <system-reminder>.
+    feed.addComment(entry.id, { author: 'owner', body: '这个切入点很准，展开说说' })
+    await new Promise((r) => setTimeout(r, 10))
+    assert.equal(prompted.length, 2)
+    assert.equal(prompted[1].sessionId, 'whale-head-live')
+    assert.equal(prompted[1].mode, 'queue')
+    const reminderText = prompted[1].content[0].text
     assert.match(reminderText, /^<system-reminder kind="whale:surface">\n\[whale:surface feed comment\]/)
     assert.ok(reminderText.includes('这个切入点很准，展开说说'))
     assert.ok(reminderText.includes(`feed_reply(entryId="${entry.id}"`))
-    assert.equal(formatSurfaceEventReminder({ surface: 'feed', kind: 'reaction' }), null)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

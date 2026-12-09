@@ -400,38 +400,56 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
 }
 
 export function formatSurfaceEventReminder(ev) {
-  if (!ev || ev.surface !== 'feed' || ev.kind !== 'comment' || !ev.comment?.body) return null
-  const lines = [
-    `[whale:surface feed comment] 用户在动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）下留言：`,
-    ev.comment.body,
-    `你可以用 feed_reply(entryId="${ev.entryId}", body="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
-  ]
-  return wrapSystemReminder({
-    kind: 'whale:surface',
-    body: lines.join('\n'),
-  })
+  if (!ev || ev.surface !== 'feed') return null
+  if (ev.kind === 'comment' && ev.comment?.body) {
+    const lines = [
+      `[whale:surface feed comment] 用户在动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）下留言：`,
+      ev.comment.body,
+      `你可以用 feed_reply(entryId="${ev.entryId}", body="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
+    ]
+    return wrapSystemReminder({
+      kind: 'whale:surface',
+      body: lines.join('\n'),
+    })
+  }
+  if (ev.kind === 'reaction' && ev.reaction === 'like' && ev.active === true) {
+    return wrapSystemReminder({
+      kind: 'whale:surface',
+      body: `[whale:surface feed like] 用户喜欢了动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）。无声正向反馈，记住偏好即可，无需在主对话回复，直接 no_reply() 静默收口。`,
+    })
+  }
+  return null
 }
 
 export function apply(ctx, config = {}) {
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
 
-  const dispatchSurfaceEvent = (ev) => {
-    // Only active user input (comments) wakes HEAD; passive reactions (likes) stay silent
-    // and are consumed by slow-loop routines (e.g. dream:reflect) as preference signals.
-    if (ev?.kind !== 'comment') return
+  const dispatchSurfaceEvent = async (ev) => {
     const sessionId = headSvc?.currentSessionId
     if (!sessionId || typeof controllerSvc?.prompt !== 'function') return
     const reminder = formatSurfaceEventReminder(ev)
     if (!reminder) return
-    void controllerSvc.prompt({
-      sessionId,
-      requestId: `feed-cmt-${ev.comment.id}`,
-      mode: 'queue',
-      content: [{ type: 'text', text: reminder }],
-    }).catch((err) => {
-      ctx.logger?.warn?.(`[whale-feed] failed to route comment to HEAD: ${err instanceof Error ? err.message : String(err)}`)
-    })
+    const signal = AbortSignal.timeout(30_000)
+    const requestId = ev.kind === 'comment'
+      ? `feed-cmt-${ev.comment.id}`
+      : `feed-like-${ev.entryId}-${Date.now().toString(36)}`
+    try {
+      if (typeof controllerSvc.resume === 'function') {
+        await controllerSvc.resume({ sessionId }, signal).catch(() => {})
+      }
+      await controllerSvc.prompt(
+        {
+          sessionId,
+          requestId,
+          mode: 'queue',
+          content: [{ type: 'text', text: reminder }],
+        },
+        signal,
+      )
+    } catch (err) {
+      ctx.logger?.warn?.(`[whale-feed] failed to route ${ev.kind} to HEAD: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   if (typeof ctx.on === 'function') {
