@@ -10,3 +10,5 @@
 - **禁止往 `host/package.json` 的 `optionalDependencies` 塞重型/需编译传递依赖（如 `@larksuiteoapi/node-sdk` / `protobufjs`）**：飞书 SDK 由 `scripts/vendor-lark-sdk.mjs` 打入 gateway vendor；若写入 `optionalDependencies`，`dsh plugin add` 在离线/pnpm 10 workspace 环境下会卡死启动。 · `7aaa143` · `Seen 1× (2026-12-08)`
 - **新增静默原语或只读枚举工具时，同步核对 `host/cordis.patch.yml` 的 `repeat-tool-reminder` exclude 列表**：防止重复工具提醒中间件在 `no_reply()` 或只读列表调用后触发多余重试。 · `48b82a1` · `Seen 1× (2026-12-06)`
 - **Flex 行内展示前缀图标（Lucide SVG）配可截断文字时，图标必须显式加 `shrink-0`**：否则长文本溢出时会把前缀图标压扁成 3–4px 圆点。 · `aa51c6f` · `Seen 1× (2026-12-08)`
+- **新交互面必须直接复用统一通道契约（入站 `head.noteInbound(gw-<ch>:...)` + 纯用户原话，出站 `channel_send`）**：严禁自造 `<system-reminder>` 旁路、专用回复工具或正则剥离，否则会同时导致裸气泡泄露与历史折叠断裂。 · `3920f94` / `589b3a2` · `Seen 1× (2026-12-09)`
+- **Context 注入只传纯事实增量、严禁混入指令句，且必用 `agent/pre-step` 集成测试锁住 `registerContextInjector` 签名（`kind` / `read`）**：传错参数名会静默退化为 no-op，混入指令句则会造成重复与难以维护。 · `d9cd554` / `080bc50` · `Seen 1× (2026-12-09)`
