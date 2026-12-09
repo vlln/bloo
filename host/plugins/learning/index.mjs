@@ -295,6 +295,36 @@ export function apply(ctx, config = {}) {
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url) => handleLearningHttp(req, res, url, { learning: service }),
     ))
+    ctx.inject(['debugRegistry'], (scoped) => scoped.debugRegistry.register({
+      id: 'learning',
+      title: 'Learning',
+      order: 60,
+      snapshot: () => ({
+        skillsDir: service.skillsDir,
+        workerTemplatesDir: service.workerTemplatesDir,
+        drafts: service.listDrafts().slice(0, 15),
+      }),
+      actions: [
+        {
+          id: 'learning.propose-test',
+          label: 'Propose Test Skill Draft',
+          params: [{ name: 'name', label: 'Skill slug', type: 'string', default: 'debug-demo-skill' }],
+          run: (p) => {
+            const slug = String(p.name || 'debug-demo-skill').trim()
+            const res = service.propose({
+              kind: 'skill',
+              name: slug,
+              summary: `调试测试技能草稿 (${slug})`,
+              content: `---\nname: ${slug}\ndescription: Debug test skill draft\n---\n# ${slug}\n\nCreated from DSH Debug Console.`,
+              reason: '通过 DSH 调试面一键生成，用于在「动态」页测试草稿预览与采纳/丢弃闭环。',
+              author: 'learning',
+            })
+            scoped.debugRegistry.emit({ domain: 'learning', event: 'learning:proposed', summary: `Draft ${res.draft.draftId} (${slug})`, data: res.draft })
+            return res
+          },
+        },
+      ],
+    }))
     ctx.inject(['routines'], (scoped) => scoped.routines.register({
       key: 'learning:review',
       title: '持续学习复盘',

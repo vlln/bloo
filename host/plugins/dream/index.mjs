@@ -290,6 +290,39 @@ export function apply(ctx, config = {}) {
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleDreamHttp(req, res, url, { dream: service, readBody }),
     ))
+    ctx.inject(['debugRegistry'], (scoped) => scoped.debugRegistry.register({
+      id: 'dream',
+      title: 'Dream & Self',
+      order: 70,
+      snapshot: () => service.getIndex(),
+      actions: [
+        {
+          id: 'dream.sample-reflect',
+          label: 'Run Sample 2-Stage Dream',
+          run: async () => {
+            const res = await service.runTwoStageDream({
+              facts: { source: 'debug_console' },
+              diverge: async () => [
+                {
+                  perspective: 'cross-link',
+                  title: '调试示例做梦推断',
+                  body: '这是一条经 2 阶广度发散与批判证伪管线生成的示例推断，已落盘至 self/dreams/，不写入事实记忆库。',
+                  refs: ['whale://memory/MEMORY.md'],
+                },
+              ],
+              critique: async ({ candidates }) => candidates.map((c) => ({
+                ...c,
+                verdict: 'keep',
+                publishToFeed: true,
+                critiqueNote: 'Debug console smoke verification',
+              })),
+            })
+            scoped.debugRegistry.emit({ domain: 'dream', event: 'dream:reflected', summary: `Dream kept=${res.keptCount}`, data: res })
+            return res
+          },
+        },
+      ],
+    }))
     ctx.inject(['routines'], (scoped) => scoped.routines.register({
       key: 'dream:reflect',
       title: '做梦推断',

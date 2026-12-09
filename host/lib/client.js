@@ -492,7 +492,7 @@ window.__ModuleLoader__.load({
 										onChange: (e) => setDomainFilter(e.target.value),
 										style: { height: "24px", fontSize: "11px", padding: "0 6px" },
 									},
-									["all", "head", "memory", "routine", "worker", "goal", "approval", "gateway", "pet", "system"].map((d) =>
+									["all", "head", "memory", "routine", "worker", "goal", "approval", "gateway", "pet", "feed", "learning", "dream", "system"].map((d) =>
 										h("option", { key: d, value: d }, d === "all" ? "All domains" : d),
 									),
 								),
@@ -534,6 +534,7 @@ window.__ModuleLoader__.load({
 
 				function WhaleRuntimePage() {
 					const [tab, setTab] = useState("memory");
+					const [panelInputs, setPanelInputs] = useState({});
 					const [state, setState] = useState(null);
 					const [loading, setLoading] = useState(true);
 					const [busyAction, setBusyAction] = useState("");
@@ -595,12 +596,87 @@ window.__ModuleLoader__.load({
 						await refresh();
 					};
 
+					const pluginPanels = Array.isArray(state?.panels) ? state.panels : [];
 					const tabs = [
 						{ id: "memory", label: "Memory" },
 						{ id: "head", label: "HEAD & Routines" },
 						{ id: "goals", label: "Goals & Sandbox" },
 						{ id: "gateway", label: "Gateway & Surfaces" },
+						...pluginPanels.map((p) => ({ id: `panel:${p.id}`, label: p.title || p.id })),
 					];
+
+					const renderPluginPanel = (panel) => {
+						if (!panel) return h("div", { className: "wd-empty" }, "Panel unavailable.");
+						const actions = Array.isArray(panel.actions) ? panel.actions : [];
+						return h(
+							"div",
+							{ style: { display: "flex", flexDirection: "column", gap: "16px" } },
+							actions.length > 0
+								? h(
+										"div",
+										{ className: "wd-section" },
+										h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, `${panel.title} Actions`)),
+										h(
+											"div",
+											{ className: "wd-section-body", style: { display: "flex", flexDirection: "column", gap: "10px" } },
+											actions.map((act) => {
+												const params = Array.isArray(act.params) ? act.params : [];
+												const curVals = panelInputs[act.id] || {};
+												const buildPayload = () => {
+													const out = {};
+													for (const p of params) {
+														out[p.name] = curVals[p.name] !== undefined ? curVals[p.name] : p.default;
+													}
+													return out;
+												};
+												return h(
+													"div",
+													{ key: act.id, style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+													params.map((p) =>
+														h("input", {
+															key: p.name,
+															className: "wd-input",
+															value: curVals[p.name] !== undefined ? String(curVals[p.name]) : String(p.default ?? ""),
+															placeholder: p.label || p.name,
+															onChange: (e) =>
+																setPanelInputs((prev) => ({
+																	...prev,
+																	[act.id]: { ...(prev[act.id] || {}), [p.name]: e.target.value },
+																})),
+															style: { flex: 1, minWidth: "180px" },
+														}),
+													),
+													h(
+														"button",
+														{
+															type: "button",
+															className: "wd-btn wd-btn-primary",
+															disabled: Boolean(busyAction),
+															onClick: () => runAction(act.id, buildPayload(), act.label),
+														},
+														act.label,
+													),
+												);
+											}),
+										),
+									)
+								: null,
+							h(
+								"div",
+								{ className: "wd-section" },
+								h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, `${panel.title} State Snapshot`)),
+								h(
+									"div",
+									{ className: "wd-section-body" },
+									h(
+										"pre",
+										{ style: { margin: 0, fontSize: "12px", lineHeight: 1.5, overflow: "auto", maxHeight: "520px", whiteSpace: "pre-wrap" } },
+										JSON.stringify(panel.snapshot ?? {}, null, 2),
+									),
+								),
+							),
+						);
+					};
 
 					const renderMemory = () => {
 						const m = state?.memory || {};
@@ -1074,7 +1150,15 @@ window.__ModuleLoader__.load({
 										h("button", { type: "button", className: "wd-btn wd-btn-ghost wd-btn-sm", onClick: () => setBanner(null) }, "Dismiss"),
 									)
 								: null,
-							tab === "memory" ? renderMemory() : tab === "head" ? renderHead() : tab === "goals" ? renderGoals() : renderGateway(),
+							tab === "memory"
+								? renderMemory()
+								: tab === "head"
+									? renderHead()
+									: tab === "goals"
+										? renderGoals()
+										: tab === "gateway"
+											? renderGateway()
+											: renderPluginPanel(pluginPanels.find((p) => `panel:${p.id}` === tab)),
 						),
 					);
 				}

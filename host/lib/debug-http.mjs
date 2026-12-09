@@ -106,11 +106,21 @@ export function createWhaleDebugHandler({
   getMemoryCqrs,
   getRoutines,
   getGoals,
+  getDebugRegistry,
   getPendingApprovals,
   rotateHead,
   triggerApprovalTest,
   resolveApproval,
 }) {
+  let sinkBoundReg = null
+  const ensureDebugReg = () => {
+    const reg = getDebugRegistry?.() ?? null
+    if (reg && reg !== sinkBoundReg && typeof reg.attachSink === 'function') {
+      sinkBoundReg = reg
+      reg.attachSink((ev) => debugBus.push({ source: 'host', ...ev }))
+    }
+    return reg
+  }
   return async function handleWhaleDebug(req, res) {
     if (!isLoopbackAddress(req?.socket?.remoteAddress)) {
       sendJson(res, 403, { ok: false, error: 'loopback_only' })
@@ -181,6 +191,8 @@ export function createWhaleDebugHandler({
         callGateway(dir, '/gateway/presence'),
       ])
       const pendingApprovals = getPendingApprovals ? getPendingApprovals() : []
+      const debugReg = ensureDebugReg()
+      const panels = debugReg?.collectPanels ? await debugReg.collectPanels() : []
 
       const staleCookies = staleDshAuthCookieHeaders(req?.headers?.cookie, String(req?.headers?.host || ''))
       sendJson(
@@ -216,6 +228,7 @@ export function createWhaleDebugHandler({
             presence: gwPresence.data ?? null,
             pendingApprovals,
           },
+          panels,
         },
         staleCookies.length ? { 'set-cookie': staleCookies } : {},
       )
@@ -374,6 +387,21 @@ export function createWhaleDebugHandler({
           debugBus.push({ source: 'client', domain: 'pet', event: 'pet:interact', summary: `Simulated pet ${params.kind || 'pet'} (${params.zone || 'head'})`, data: resGw })
           sendJson(res, 200, { ok: resGw.ok, action, result: resGw })
           return
+        }
+        const debugReg = ensureDebugReg()
+        if (debugReg?.runAction) {
+          const dispatched = await debugReg.runAction(action, params)
+          if (dispatched.found) {
+            debugBus.push({
+              source: 'host',
+              domain: dispatched.panelId || 'system',
+              event: `debug:${action}`,
+              summary: `${action} -> ok`,
+              data: dispatched.result,
+            })
+            sendJson(res, 200, { ok: true, action, result: dispatched.result })
+            return
+          }
         }
         sendJson(res, 400, { ok: false, error: `Unknown debug action: ${action}` })
       } catch (err) {

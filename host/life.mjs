@@ -2138,10 +2138,9 @@ export function startLife(ctx, config) {
     dir,
     uiSecret,
     debugBus,
-    getHead: () => injectedHead,
-    getMemoryCqrs: () => injectedMemoryCqrs,
-    getRoutines: () => injectedRoutines,
-    getGoals: () => injectedGoals,
+    getHead: () => injectedHead, getMemoryCqrs: () => injectedMemoryCqrs,
+    getRoutines: () => injectedRoutines, getGoals: () => injectedGoals,
+    getDebugRegistry: () => (typeof ctx.get === 'function' ? ctx.get('debugRegistry') : ctx.debugRegistry) ?? null,
     getPendingApprovals: () => [...pendingApprovals.values()].map(({ id, tool, summary, createdAt }) => ({ id, tool, summary, createdAt })),
     rotateHead: async (reason = 'debug_manual') => {
       if (!injectedHead?.rotate) throw new Error('HEAD plugin unavailable')

@@ -9,6 +9,7 @@ import * as dshSystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as dshTools from '@deepseek-ai/dsh-tools'
 import * as dshToolExecutorNative from '@deepseek-ai/dsh-tool-executor-native'
 import * as httpRouterPlugin from 'whale-girl-bot/plugins/http-router'
+import * as debugRegistryPlugin from 'whale-girl-bot/plugins/debug-registry'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
 import * as feedPlugin from 'whale-girl-bot/plugins/feed'
 import * as learningPlugin from 'whale-girl-bot/plugins/learning'
@@ -36,6 +37,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     ctx.plugin(dshTools.default ?? dshTools)
     ctx.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
     ctx.plugin(httpRouterPlugin)
+    ctx.plugin(debugRegistryPlugin)
     ctx.plugin(routinesPlugin, { statePath: join(dir, 'routines.json') })
     ctx.plugin(feedPlugin, { dshHome: dir })
     ctx.plugin(learningPlugin, { dshHome: dir })
@@ -107,6 +109,20 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.equal(handledSelf, true)
     assert.equal(rSelf.status, 200)
     assert.equal(rSelf.json().selfPath, 'SELF.md')
+
+    // 5. Data-driven Debug Registry: feed, learning, dream auto-register panels, actions & event sink
+    const events = []
+    ctx.debugRegistry.attachSink((ev) => events.push(ev))
+    const panels = await ctx.debugRegistry.collectPanels()
+    assert.deepEqual(panels.map((p) => p.id), ['feed', 'learning', 'dream'])
+    const postRes = await ctx.debugRegistry.runAction('feed.post-test', { body: 'Debug smoke' })
+    assert.equal(postRes.found, true)
+    assert.equal(postRes.panelId, 'feed')
+    assert.ok(events.some((e) => e.domain === 'feed' && e.event === 'feed:posted'))
+    const dreamRes = await ctx.debugRegistry.runAction('dream.sample-reflect', {})
+    assert.equal(dreamRes.found, true)
+    assert.equal(dreamRes.result.written, true)
+    assert.ok(events.some((e) => e.domain === 'dream' && e.event === 'dream:reflected'))
   } finally {
     await ctx.scope?.dispose?.()
     rmSync(dir, { recursive: true, force: true })

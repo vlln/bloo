@@ -39,6 +39,28 @@
 | **Goals & Sandbox** | 已向当前 HEAD `sandboxPolicy` 放行的目录列表、活跃 Goal 列表（标题、路径标签、关联定时任务数） | 【新建 Goal 并即时放行目录】、【标记 Goal Done（级联清理定时）】 |
 | **Gateway & Surfaces** | Gateway 在线状态、已注册通道、当前 `presence` 状态、当前挂起审批单列表 | 【发送测试审批卡】、【就地批准 / 拒绝挂起审批】、【自定义心情/文案发送桌宠 Cue】、【模拟桌宠交互（`pet/poke`）】 |
 
+### 3.1 插件自注册调试面（`ctx.debugRegistry` · 数据驱动扩展点）
+
+为避免每新增一个 Cordis 插件就硬编码修改 `debug-http.mjs` 与 `client.js`，`plugins/debug-registry` 提供极薄的 `ctx.debugRegistry` 服务，由各领域插件自行注册调试面板（如 `feed`、`learning`、`dream`、`vault`）：
+
+```ts
+interface DebugPanelSpec {
+  id: string                        // 唯一分区 id，如 'feed' | 'learning' | 'dream'
+  title: string                     // 调试面 Tab 显示名
+  order?: number                    // 排序权重（默认 100）
+  snapshot: () => Record<string, unknown> | Promise<Record<string, unknown>>
+  actions?: Array<{
+    id: string                      // 全局唯一动作 id，如 'feed.post-test'
+    label: string                   // 按钮文案
+    params?: Array<{ name: string; label?: string; type?: 'string' | 'boolean'; default?: unknown }>
+    run: (params: Record<string, unknown>) => unknown | Promise<unknown>
+  }>
+}
+```
+
+- `Whale Runtime` 自动将 `panels` 渲染为独立 Tab（顶部动作按钮栏 + 参数输入框 + 实时结构化 JSON 快照），零自定义前端代码。
+- `ctx.debugRegistry.emit({ domain, event, level?, summary, data? })` 直接汇入统一 `DebugEventBus`（右侧 `Events` 实时流），插件无需直接持有 `debugBus`。
+
 ---
 
 ## 4. 统一跨端事件流（`DebugEventBus`）
@@ -67,8 +89,8 @@
 
 | 端点 | 方法 | 作用 |
 |---|---|---|
-| `/whale-debug/state` | `GET` | 返回 4 个功能域的完整实时数据面快照（Memory / HEAD & Routines / Goals & Sandbox / Gateway & Surfaces） |
+| `/whale-debug/state` | `GET` | 返回 4 个核心功能域快照，以及所有经 `ctx.debugRegistry` 自注册的 `panels`（含 `id`、`title`、`actions` 元数据与实时 `snapshot`） |
 | `/whale-debug/events` | `GET` | SSE 实时事件流（首帧推送环形缓冲历史快照 `event: snapshot`，后续增量推送 `event: debug_event`） |
 | `/whale-debug/events/clear` | `POST` | 清空内存事件缓冲 |
-| `/whale-debug/action` | `POST` | 执行控制面动作：`memory.saveHot`、`memory.appendNote`、`head.rotate`、`routine.run`、`goal.create`、`goal.done`、`approval.test`、`approval.resolve`、`pet.cue`、`pet.interact` |
+| `/whale-debug/action` | `POST` | 执行核心控制面动作，或自动路由分发至 `ctx.debugRegistry` 中插件注册的自定义动作 |
 | `/whale/debug/event` | `POST` | （仅限 `uiServer` + `x-whale-secret`）供 Gateway 进程推送跨进程事件进入统一事件流 |

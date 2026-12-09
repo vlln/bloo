@@ -292,6 +292,29 @@ export function apply(ctx, config = {}) {
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleFeedHttp(req, res, url, { feed: service, learning, readBody }),
     ))
+    ctx.inject(['debugRegistry'], (scoped) => scoped.debugRegistry.register({
+      id: 'feed',
+      title: 'Feed',
+      order: 50,
+      snapshot: () => service.list({ limit: 15 }),
+      actions: [
+        {
+          id: 'feed.post-test',
+          label: 'Post Test Thought',
+          params: [{ name: 'body', label: 'Message', type: 'string', default: '来自调试面的一条测试轻感想。' }],
+          run: (p) => {
+            const entry = service.post({ kind: 'thought', author: 'whale', title: '调试测试动态', body: String(p.body || '测试动态') })
+            scoped.debugRegistry.emit({ domain: 'feed', event: 'feed:posted', summary: `Posted ${entry.kind} (${entry.id})`, data: entry })
+            return entry
+          },
+        },
+        {
+          id: 'feed.mark-read',
+          label: 'Mark All Read',
+          run: () => service.markRead(),
+        },
+      ],
+    }))
   }
   return service
 }
