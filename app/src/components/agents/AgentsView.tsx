@@ -342,7 +342,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
     const name = agent.kind === 'head' ? personaName : agent.title
     const isWorkerRunning = agent.kind === 'worker' && agent.status === 'running'
     return (
-      <div className="mx-auto max-w-[720px] space-y-5">
+      <div className="mx-auto max-w-[640px] space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className={cn('text-[16px] font-semibold text-[var(--text-primary)]', agent.kind === 'worker' && 'line-clamp-2')}>{name}</h2>
