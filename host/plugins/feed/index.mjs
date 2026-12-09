@@ -409,7 +409,7 @@ export function apply(ctx, config = {}) {
     const sessionId = headSvc?.currentSessionId
     if (!sessionId || typeof controllerSvc?.prompt !== 'function') return
     const signal = AbortSignal.timeout(30_000)
-    const requestId = `feed-cmt-${ev.comment.id}`
+    const requestId = `gw-feed:${ev.comment.id}`
     try {
       headSvc?.noteInbound?.(requestId, 'feed', {
         target: `whale://feed/${ev.entryId}`,

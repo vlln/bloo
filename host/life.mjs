@@ -1033,7 +1033,7 @@ export function startLife(ctx, config) {
             event?.data?.source?.kind === 'user'
             && typeof rpcId === 'string'
             && !rpcId.startsWith('gw-in_')
-            && !rpcId.startsWith('gw-feishu:')
+            && !rpcId.startsWith('gw-feishu:') && !rpcId.startsWith('gw-feed:')
             && !rpcId.startsWith('whale-promise-')
             && said
           ) {

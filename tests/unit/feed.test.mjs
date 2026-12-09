@@ -275,6 +275,7 @@ test('feed comments enter HEAD via unified whale:inbound + pure user words; like
     assert.equal(resumed.length, 1)
     assert.equal(prompted.length, 1)
     assert.equal(prompted[0].sessionId, 'whale-head-live')
+    assert.match(prompted[0].requestId, /^gw-feed:cmt_/)
     assert.equal(prompted[0].content[0].text, '这个切入点很准，展开说说')
 
     // 3. markInboundMessages stamps a separate whale:inbound marker and leaves user words untouched.
