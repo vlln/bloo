@@ -296,21 +296,32 @@ export function apply(ctx, config = {}) {
       id: 'feed',
       title: 'Feed',
       order: 50,
-      snapshot: () => service.list({ limit: 15 }),
+      snapshot: () => {
+        const list = service.list({ limit: 30 })
+        return {
+          unreadCount: list.unreadCount,
+          readCursor: list.readCursor,
+          browser: {
+            title: `Feed Entries (${list.entries.length} · ${list.unreadCount} unread)`,
+            empty: 'No feed entries yet. Run Dream or Learning routines to generate real entries.',
+            items: list.entries.map((e) => ({
+              key: e.id,
+              label: `[${e.kind}] ${e.title || e.id}`,
+              meta: `${e.author} · ${String(e.ts || '').slice(0, 16).replace('T', ' ')}${e.proposal ? ` · ${e.proposal.status}` : ''}`,
+              content: [
+                e.title ? `# ${e.title}` : '',
+                e.body,
+                e.refs?.length ? `\nRefs:\n${e.refs.map((r) => `- ${r}`).join('\n')}` : '',
+                e.proposal ? `\nProposal:\n- target: ${e.proposal.targetKind}/${e.proposal.targetName}\n- status: ${e.proposal.status}${e.proposal.appliedPath ? `\n- applied: ${e.proposal.appliedPath}` : ''}` : '',
+              ].filter(Boolean).join('\n\n'),
+            })),
+          },
+        }
+      },
       actions: [
         {
-          id: 'feed.post-test',
-          label: 'Post Test Thought',
-          params: [{ name: 'body', label: 'Message', type: 'string', default: '来自调试面的一条测试轻感想。' }],
-          run: (p) => {
-            const entry = service.post({ kind: 'thought', author: 'whale', title: '调试测试动态', body: String(p.body || '测试动态') })
-            scoped.debugRegistry.emit({ domain: 'feed', event: 'feed:posted', summary: `Posted ${entry.kind} (${entry.id})`, data: entry })
-            return entry
-          },
-        },
-        {
           id: 'feed.mark-read',
-          label: 'Mark All Read',
+          label: 'Mark all read',
           run: () => service.markRead(),
         },
       ],

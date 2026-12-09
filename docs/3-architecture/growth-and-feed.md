@@ -14,6 +14,10 @@
 2. **慢环统一出口，零打扰主对话**：后台反思、巡检发现与技能草稿提议统一写入 `plugins/feed`（「动态」），纯拉取式浏览；绝不弹窗、不强塞主对话；用户感兴趣时可一键「带入对话」。
 3. **草稿确认制（人在宏观环里拍板）**：持续学习只生成草稿，经用户在「动态」中显式点「采纳」后才原子落入正式技能或执行器模板目录；点「丢弃」即归档，零隐式自改。
 4. **高内聚小模块 + 极简显式契约**：三项能力全部作为独立 Cordis 插件实现，零改动 `host/life.mjs`，经 `ctx.whaleHttp` 自注册 HTTP 路由（自动走 `/gateway/host/*` 透传），经 `/whale/events` 推送实时增量。
+5. **后台域统一运行规范（对齐 `Memory` 基准）**：每个主动后台域在 DSH 后台拥有独立的工作区目录、独立的最小权限后台 Preset、标准的 `<域>:<动作>` Routine Key 与 `<中文动作> · <YYYY-MM-DD>` 会话标题：
+   - **Memory**：工作区 `记忆`（`<DSH_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
+   - **Learning**：工作区 `持续学习`（`<DSH_HOME>/learning`）、Preset `whale-learning`（只读 `memory/` 与 `goals` + `learning_propose` 工具，禁直接写 `skills/`）、`learning:review`（`复盘 · <日期>`）；
+   - **Dream**：工作区 `做梦反思`（`<DSH_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）。
 
 ---
 

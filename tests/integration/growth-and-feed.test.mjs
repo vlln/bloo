@@ -15,6 +15,7 @@ import * as feedPlugin from 'whale-girl-bot/plugins/feed'
 import * as learningPlugin from 'whale-girl-bot/plugins/learning'
 import * as learningAgentPlugin from 'whale-girl-bot/plugins/learning/agent'
 import * as dreamPlugin from 'whale-girl-bot/plugins/dream'
+import * as dreamAgentPlugin from 'whale-girl-bot/plugins/dream/agent'
 
 function makeRes() {
   let status = 0
@@ -32,6 +33,26 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
   const ctx = new Context()
 
   try {
+    // Provide lightweight workspaceRegistry & sessionController spies to verify real workspace & preset wiring
+    const createdWorkspaces = []
+    const createdSessions = []
+    ctx.provide('workspaceRegistry', {
+      async create(path, name) {
+        createdWorkspaces.push({ path, name })
+        return { id: `ws-${createdWorkspaces.length}`, path, name }
+      },
+    })
+    ctx.provide('sessionController', {
+      async create(opts) {
+        createdSessions.push(opts)
+        return { id: opts.sessionId }
+      },
+      async rename() {},
+      async prompt(req) {
+        ctx.emit('session/event', { header: { id: req.sessionId } }, { type: 'turn/end' })
+      },
+    })
+
     // Use real @deepseek-ai/dsh-tools + native executor so tool schema/output contracts are strictly validated.
     ctx.plugin(dshSystemPrompt.default ?? dshSystemPrompt, { persona: 'default-host-persona' })
     ctx.plugin(dshTools.default ?? dshTools)
@@ -47,6 +68,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     const scopeKey = 'whale-m5-agent-test'
     const { ctx: agentScope } = createScope(ctx, scopeKey)
     agentScope.plugin(learningAgentPlugin)
+    agentScope.plugin(dreamAgentPlugin)
     await new Promise((r) => setTimeout(r, 15))
 
     let scopedTools = null
@@ -62,7 +84,9 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.ok(ctx.learning)
     assert.ok(ctx.dream)
     const proposeTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'learning_propose')
+    const dreamPublishTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'dream_publish')
     assert.ok(proposeTool, 'learning_propose must register cleanly in real @deepseek-ai/dsh-tools')
+    assert.ok(dreamPublishTool, 'dream_publish must register cleanly in real @deepseek-ai/dsh-tools')
 
     // 2. Background routines registered for L1 「后台」
     const routineKeys = ctx.routines.list().map((r) => r.key).sort()
@@ -110,19 +134,28 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.equal(rSelf.status, 200)
     assert.equal(rSelf.json().selfPath, 'SELF.md')
 
-    // 5. Data-driven Debug Registry: feed, learning, dream auto-register panels, actions & event sink
-    const events = []
-    ctx.debugRegistry.attachSink((ev) => events.push(ev))
+    // 5. Data-driven 3-primitive Debug Registry + real workspace/preset background sessions
     const panels = await ctx.debugRegistry.collectPanels()
     assert.deepEqual(panels.map((p) => p.id), ['feed', 'learning', 'dream'])
-    const postRes = await ctx.debugRegistry.runAction('feed.post-test', { body: 'Debug smoke' })
-    assert.equal(postRes.found, true)
-    assert.equal(postRes.panelId, 'feed')
-    assert.ok(events.some((e) => e.domain === 'feed' && e.event === 'feed:posted'))
-    const dreamRes = await ctx.debugRegistry.runAction('dream.sample-reflect', {})
-    assert.equal(dreamRes.found, true)
-    assert.equal(dreamRes.result.written, true)
-    assert.ok(events.some((e) => e.domain === 'dream' && e.event === 'dream:reflected'))
+    assert.equal(panels.find((p) => p.id === 'learning').routinePrefix, 'learning:')
+    assert.equal(panels.find((p) => p.id === 'dream').routinePrefix, 'dream:')
+    assert.equal(panels.find((p) => p.id === 'dream').snapshot.editor.title, 'SELF.md')
+
+    // Trigger real learning:review & dream:reflect via debugRegistry actions
+    const revRes = await ctx.debugRegistry.runAction('learning.review', {})
+    assert.equal(revRes.found, true)
+    assert.equal(revRes.result.ok, true)
+    const refRes = await ctx.debugRegistry.runAction('dream.reflect', {})
+    assert.equal(refRes.found, true)
+    assert.equal(refRes.result.ok, true)
+
+    assert.deepEqual(createdWorkspaces.map((w) => w.name), ['持续学习', '做梦反思'])
+    assert.deepEqual(createdSessions.map((s) => s.agentPreset), ['whale-learning', 'whale-dream'])
+
+    // Online save SELF.md via dream.saveSelf
+    const saveSelf = await ctx.debugRegistry.runAction('dream.saveSelf', { content: '# Self\n- Updated from debug console\n' })
+    assert.equal(saveSelf.found, true)
+    assert.match(ctx.dream.readFile('SELF.md').content, /Updated from debug console/)
   } finally {
     await ctx.scope?.dispose?.()
     rmSync(dir, { recursive: true, force: true })

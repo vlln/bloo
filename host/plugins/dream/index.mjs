@@ -9,6 +9,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
+import { runRoutineSession } from '../../lib/routine-session.mjs'
 
 export const name = 'whale-dream'
 export const DREAM_PERSPECTIVES = Object.freeze([
@@ -275,6 +276,11 @@ export async function handleDreamHttp(req, res, url, { dream, readBody }) {
 
 export function apply(ctx, config = {}) {
   let feedSvc = typeof ctx.get === 'function' ? ctx.get('feed') : ctx.feed
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
+  let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
+  let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
+  let goalsSvc = typeof ctx.get === 'function' ? ctx.get('whaleGoals') : ctx.whaleGoals
+  let routinesSvc = typeof ctx.get === 'function' ? ctx.get('routines') : ctx.routines
   const service = createDreamService({
     ...config,
     getFeed: () => feedSvc,
@@ -282,10 +288,54 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.provide === 'function') ctx.provide('dream', service)
   else ctx.dream = service
 
+  const defaultRunDream = async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    const memoryRoot = memorySvc?.rootDir || join(defaultDshHome(config), 'memory')
+    const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(5).map((n) => n.path) : []
+    const activeGoals = goalsSvc?.list ? goalsSvc.list({ status: 'active' }).goals.slice(0, 8) : []
+    const prompt = [
+      `请执行一次 2 阶异步做梦推断（dream:reflect，日期：\`${today}\`）。`,
+      '',
+      `事实记忆目录（严格只读，严禁修改）：\`${memoryRoot}\``,
+      recentNotes.length ? `近期事实笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期事实笔记：（暂无）',
+      activeGoals.length ? `当前活跃目标：\n${activeGoals.map((g) => `- ${g.title} (\`whale://goal/${g.id}\`)`).join('\n')}` : '当前活跃目标：（暂无）',
+      '',
+      `步骤：先从 3 个视角做 1 阶广度推断，再对照原文做 2 阶批判证伪，仅将有明确证据锚点的高信噪比推断写入 \`dreams/${today}.md\`；如有值得用户看到的高价值洞察，调用 \`dream_publish\` 发布最多 1 条到动态。`,
+    ].join('\n')
+
+    return runRoutineSession({
+      ctx,
+      getSessionController: () => controllerSvc,
+      getWorkspaceRegistry: () => wsRegistrySvc,
+      workspaceDir: service.rootDir,
+      workspaceName: '做梦反思',
+      agentPreset: 'whale-dream',
+      sessionPrefix: 'whale-dream-reflect',
+      title: `推断 · ${today}`,
+      prompt,
+    })
+  }
+
   if (typeof ctx.inject === 'function') {
     ctx.inject(['feed'], (scoped) => {
       feedSvc = scoped.feed
       return () => { feedSvc = null }
+    })
+    ctx.inject(['sessionController'], (scoped) => {
+      controllerSvc = scoped.sessionController
+      return () => { controllerSvc = null }
+    })
+    ctx.inject(['workspaceRegistry'], (scoped) => {
+      wsRegistrySvc = scoped.workspaceRegistry
+      return () => { wsRegistrySvc = null }
+    })
+    ctx.inject(['memoryCqrs'], (scoped) => {
+      memorySvc = scoped.memoryCqrs
+      return () => { memorySvc = null }
+    })
+    ctx.inject(['whaleGoals'], (scoped) => {
+      goalsSvc = scoped.whaleGoals
+      return () => { goalsSvc = null }
     })
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleDreamHttp(req, res, url, { dream: service, readBody }),
@@ -294,51 +344,68 @@ export function apply(ctx, config = {}) {
       id: 'dream',
       title: 'Dream & Self',
       order: 70,
-      snapshot: () => service.getIndex(),
+      routinePrefix: 'dream:',
+      snapshot: () => {
+        const idx = service.getIndex()
+        const dreamItems = idx.dreams.slice(0, 20).map((d) => {
+          let content = ''
+          try { content = service.readFile(d.path).content } catch { content = '' }
+          return {
+            key: d.path,
+            label: d.name,
+            meta: `${d.size} B`,
+            content,
+          }
+        })
+        return {
+          editor: {
+            title: 'SELF.md',
+            meta: 'Self & growth memory',
+            content: idx.selfContent,
+            saveAction: 'dream.saveSelf',
+          },
+          browser: {
+            title: `Dreams (${dreamItems.length})`,
+            empty: 'No dream records yet. Click Run reflect to run a real 2-stage reflection session.',
+            items: dreamItems,
+          },
+        }
+      },
       actions: [
         {
-          id: 'dream.sample-reflect',
-          label: 'Run Sample 2-Stage Dream',
+          id: 'dream.reflect',
+          label: 'Run reflect',
           run: async () => {
-            const res = await service.runTwoStageDream({
-              facts: { source: 'debug_console' },
-              diverge: async () => [
-                {
-                  perspective: 'cross-link',
-                  title: '调试示例做梦推断',
-                  body: '这是一条经 2 阶广度发散与批判证伪管线生成的示例推断，已落盘至 self/dreams/，不写入事实记忆库。',
-                  refs: ['whale://memory/MEMORY.md'],
-                },
-              ],
-              critique: async ({ candidates }) => candidates.map((c) => ({
-                ...c,
-                verdict: 'keep',
-                publishToFeed: true,
-                critiqueNote: 'Debug console smoke verification',
-              })),
-            })
-            scoped.debugRegistry.emit({ domain: 'dream', event: 'dream:reflected', summary: `Dream kept=${res.keptCount}`, data: res })
-            return res
+            if (!routinesSvc?.trigger) throw new Error('Routines service unavailable')
+            return routinesSvc.trigger('dream:reflect', {}, 'debug')
           },
+        },
+        {
+          id: 'dream.saveSelf',
+          label: 'Save SELF.md',
+          run: (p) => service.writeFile('SELF.md', String(p.content ?? '')),
         },
       ],
     }))
-    ctx.inject(['routines'], (scoped) => scoped.routines.register({
-      key: 'dream:reflect',
-      title: '做梦推断',
-      agent: {
-        id: 'dream',
-        title: '做梦反思',
-      },
-      description: '离线 2 阶异步深度推断：广度多视角解读事实原文，再经批判性证伪提纯，绝不写入事实记忆库。',
-      deliver: 'silent',
-      run: async ({ trigger, payload }) => {
-        if (typeof config.runDream === 'function') {
-          return config.runDream({ trigger, payload, dream: service })
-        }
-        return { skipped: true, reason: 'no_dream_runner_configured' }
-      },
-    }))
+    ctx.inject(['routines'], (scoped) => {
+      routinesSvc = scoped.routines
+      return scoped.routines.register({
+        key: 'dream:reflect',
+        title: '做梦推断',
+        agent: {
+          id: 'dream',
+          title: '做梦反思',
+        },
+        description: '离线 2 阶异步深度推断：广度多视角解读事实原文，再经批判性证伪提纯，绝不写入事实记忆库。',
+        deliver: 'silent',
+        run: async ({ trigger, payload }) => {
+          if (typeof config.runDream === 'function') {
+            return config.runDream({ trigger, payload, dream: service })
+          }
+          return defaultRunDream()
+        },
+      })
+    })
   }
   return service
 }

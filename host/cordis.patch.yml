@@ -206,6 +206,69 @@
             config:
               sampleOverCapGlobResults: false
 
+    - id: preset-whale-learning
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: whale-learning
+        name: 持续学习
+        description: 独立后台持续学习 Agent，只读复盘近期笔记与目标，仅通过 learning_propose 产出待确认草稿。
+        order: 21
+        plugins:
+          - id: learning-review-agent
+            name: whale-girl-bot/plugins/learning/review-agent
+
+          - id: learning-agent
+            name: whale-girl-bot/plugins/learning/agent
+
+          - id: history-read
+            name: whale-girl-bot/plugins/history-read
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
+    - id: preset-whale-dream
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: whale-dream
+        name: 做梦反思
+        description: 独立后台异步深度推断 Agent，只读事实记忆库，在 self/ 沉淀 2 阶推断并克制发布至动态。
+        order: 22
+        plugins:
+          - id: dream-agent
+            name: whale-girl-bot/plugins/dream/agent
+
+          - id: history-read
+            name: whale-girl-bot/plugins/history-read
+
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              readImage: false
+              write: true
+              edit: true
+              applyPatch: false
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+
     # 4. Worker types (docs/3-architecture/hyperagent-runtime.md §2.2): every preset whose id
     #    starts with `worker-` is a type she may pick in worker_spawn; another plugin adds a type
     #    by declaring one more such row. Composed from DSH's `standard` preset, keeping its own

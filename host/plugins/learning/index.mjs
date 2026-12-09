@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { runRoutineSession } from '../../lib/routine-session.mjs'
 
 export const name = 'whale-learning'
 export const LEARNING_KINDS = Object.freeze(['skill', 'worker-template'])
@@ -280,6 +281,11 @@ export async function handleLearningHttp(req, res, url, { learning }) {
 
 export function apply(ctx, config = {}) {
   let feedSvc = typeof ctx.get === 'function' ? ctx.get('feed') : ctx.feed
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
+  let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
+  let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
+  let goalsSvc = typeof ctx.get === 'function' ? ctx.get('whaleGoals') : ctx.whaleGoals
+  let routinesSvc = typeof ctx.get === 'function' ? ctx.get('routines') : ctx.routines
   const service = createLearningService({
     ...config,
     getFeed: () => feedSvc,
@@ -287,10 +293,56 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.provide === 'function') ctx.provide('learning', service)
   else ctx.learning = service
 
+  const defaultRunReview = async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    const memoryRoot = memorySvc?.rootDir || join(defaultDshHome(config), 'memory')
+    const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(7).map((n) => n.path) : []
+    const doneGoals = goalsSvc?.list ? goalsSvc.list({ status: 'done' }).goals.slice(0, 8) : []
+    const existingDrafts = service.listDrafts('pending').map((d) => `${d.kind}/${d.name}`)
+    const prompt = [
+      `请执行一次持续学习复盘（learning:review，日期：\`${today}\`）。`,
+      '',
+      `事实记忆目录（只读）：\`${memoryRoot}\``,
+      recentNotes.length ? `近期笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期笔记：（暂无）',
+      doneGoals.length ? `近期已完成目标：\n${doneGoals.map((g) => `- ${g.title} (\`whale://goal/${g.id}\`)`).join('\n')}` : '近期已完成目标：（暂无）',
+      existingDrafts.length ? `已有待确认草稿（勿重复提议）：${existingDrafts.join(', ')}` : '已有待确认草稿：（暂无）',
+      '',
+      '如发现真实重复出现且步骤清晰的可复用流程，请调用 `learning_propose` 生成 1 份草稿；若暂无，简短回复「无新流程需要沉淀」。',
+    ].join('\n')
+
+    return runRoutineSession({
+      ctx,
+      getSessionController: () => controllerSvc,
+      getWorkspaceRegistry: () => wsRegistrySvc,
+      workspaceDir: service.rootDir,
+      workspaceName: '持续学习',
+      agentPreset: 'whale-learning',
+      sessionPrefix: 'whale-learning-review',
+      title: `复盘 · ${today}`,
+      prompt,
+    })
+  }
+
   if (typeof ctx.inject === 'function') {
     ctx.inject(['feed'], (scoped) => {
       feedSvc = scoped.feed
       return () => { feedSvc = null }
+    })
+    ctx.inject(['sessionController'], (scoped) => {
+      controllerSvc = scoped.sessionController
+      return () => { controllerSvc = null }
+    })
+    ctx.inject(['workspaceRegistry'], (scoped) => {
+      wsRegistrySvc = scoped.workspaceRegistry
+      return () => { wsRegistrySvc = null }
+    })
+    ctx.inject(['memoryCqrs'], (scoped) => {
+      memorySvc = scoped.memoryCqrs
+      return () => { memorySvc = null }
+    })
+    ctx.inject(['whaleGoals'], (scoped) => {
+      goalsSvc = scoped.whaleGoals
+      return () => { goalsSvc = null }
     })
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url) => handleLearningHttp(req, res, url, { learning: service }),
@@ -299,48 +351,60 @@ export function apply(ctx, config = {}) {
       id: 'learning',
       title: 'Learning',
       order: 60,
-      snapshot: () => ({
-        skillsDir: service.skillsDir,
-        workerTemplatesDir: service.workerTemplatesDir,
-        drafts: service.listDrafts().slice(0, 15),
-      }),
+      routinePrefix: 'learning:',
+      snapshot: () => {
+        const drafts = service.listDrafts().slice(0, 30)
+        return {
+          skillsDir: service.skillsDir,
+          workerTemplatesDir: service.workerTemplatesDir,
+          browser: {
+            title: `Drafts (${drafts.length})`,
+            empty: 'No learning drafts yet. Click Run review to run a real background review session.',
+            items: drafts.map((d) => ({
+              key: d.draftId,
+              label: `[${d.status}] ${d.kind === 'skill' ? `skill/${d.name}` : d.name}`,
+              meta: `${String(d.createdAt || '').slice(0, 16).replace('T', ' ')}${d.appliedPath ? ` · applied` : ''}`,
+              content: [
+                `# ${d.summary}`,
+                d.reason ? `> Reason: ${d.reason}` : '',
+                d.refs?.length ? `Refs: ${d.refs.join(', ')}` : '',
+                '---',
+                d.content,
+              ].filter(Boolean).join('\n\n'),
+            })),
+          },
+        }
+      },
       actions: [
         {
-          id: 'learning.propose-test',
-          label: 'Propose Test Skill Draft',
-          params: [{ name: 'name', label: 'Skill slug', type: 'string', default: 'debug-demo-skill' }],
-          run: (p) => {
-            const slug = String(p.name || 'debug-demo-skill').trim()
-            const res = service.propose({
-              kind: 'skill',
-              name: slug,
-              summary: `调试测试技能草稿 (${slug})`,
-              content: `---\nname: ${slug}\ndescription: Debug test skill draft\n---\n# ${slug}\n\nCreated from DSH Debug Console.`,
-              reason: '通过 DSH 调试面一键生成，用于在「动态」页测试草稿预览与采纳/丢弃闭环。',
-              author: 'learning',
-            })
-            scoped.debugRegistry.emit({ domain: 'learning', event: 'learning:proposed', summary: `Draft ${res.draft.draftId} (${slug})`, data: res.draft })
-            return res
+          id: 'learning.review',
+          label: 'Run review',
+          run: async () => {
+            if (!routinesSvc?.trigger) throw new Error('Routines service unavailable')
+            return routinesSvc.trigger('learning:review', {}, 'debug')
           },
         },
       ],
     }))
-    ctx.inject(['routines'], (scoped) => scoped.routines.register({
-      key: 'learning:review',
-      title: '持续学习复盘',
-      agent: {
-        id: 'learning',
-        title: '持续学习',
-      },
-      description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能或执行器草稿（经「动态」确认后生效）。',
-      deliver: 'silent',
-      run: async ({ trigger, payload }) => {
-        if (typeof config.runReview === 'function') {
-          return config.runReview({ trigger, payload, learning: service })
-        }
-        return { skipped: true, reason: 'no_review_runner_configured' }
-      },
-    }))
+    ctx.inject(['routines'], (scoped) => {
+      routinesSvc = scoped.routines
+      return scoped.routines.register({
+        key: 'learning:review',
+        title: '持续学习复盘',
+        agent: {
+          id: 'learning',
+          title: '持续学习',
+        },
+        description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能或执行器草稿（经「动态」确认后生效）。',
+        deliver: 'silent',
+        run: async ({ trigger, payload }) => {
+          if (typeof config.runReview === 'function') {
+            return config.runReview({ trigger, payload, learning: service })
+          }
+          return defaultRunReview()
+        },
+      })
+    })
   }
   return service
 }

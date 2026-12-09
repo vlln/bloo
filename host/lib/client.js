@@ -535,6 +535,8 @@ window.__ModuleLoader__.load({
 				function WhaleRuntimePage() {
 					const [tab, setTab] = useState("memory");
 					const [panelInputs, setPanelInputs] = useState({});
+					const [panelSelected, setPanelSelected] = useState({});
+					const [panelDrafts, setPanelDrafts] = useState({});
 					const [state, setState] = useState(null);
 					const [loading, setLoading] = useState(true);
 					const [busyAction, setBusyAction] = useState("");
@@ -607,74 +609,200 @@ window.__ModuleLoader__.load({
 
 					const renderPluginPanel = (panel) => {
 						if (!panel) return h("div", { className: "wd-empty" }, "Panel unavailable.");
+						const snap = panel.snapshot && typeof panel.snapshot === "object" ? panel.snapshot : {};
 						const actions = Array.isArray(panel.actions) ? panel.actions : [];
+						const editor = snap.editor && typeof snap.editor === "object" ? snap.editor : null;
+						const browser = snap.browser && typeof snap.browser === "object" ? snap.browser : null;
+						const saveActionId = editor?.saveAction || "";
+						const headerActions = actions.filter((a) => a.id !== saveActionId);
+						const allRuns = Array.isArray(state?.head?.routineRuns) ? state.head.routineRuns : [];
+						const domainRuns = panel.routinePrefix
+							? allRuns.filter((r) => String(r.key || "").startsWith(panel.routinePrefix))
+							: [];
+
+						const renderActionButtons = (acts) =>
+							acts.map((act) => {
+								const params = Array.isArray(act.params) ? act.params : [];
+								const curVals = panelInputs[act.id] || {};
+								const buildPayload = () => {
+									const out = {};
+									for (const p of params) out[p.name] = curVals[p.name] !== undefined ? curVals[p.name] : p.default;
+									return out;
+								};
+								return h(
+									"span",
+									{ key: act.id, style: { display: "inline-flex", alignItems: "center", gap: "6px" } },
+									params.map((p) =>
+										h("input", {
+											key: p.name,
+											className: "wd-input",
+											value: curVals[p.name] !== undefined ? String(curVals[p.name]) : String(p.default ?? ""),
+											placeholder: p.label || p.name,
+											onChange: (e) =>
+												setPanelInputs((prev) => ({
+													...prev,
+													[act.id]: { ...(prev[act.id] || {}), [p.name]: e.target.value },
+												})),
+											style: { width: "160px" },
+										}),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "wd-btn",
+											disabled: Boolean(busyAction),
+											onClick: () => runAction(act.id, buildPayload(), act.label),
+										},
+										act.label,
+									),
+								);
+							});
+
+						const editorDraft = panelDrafts[panel.id] !== undefined ? panelDrafts[panel.id] : String(editor?.content ?? "");
+						const editorDirty = editor ? editorDraft !== String(editor.content ?? "") : false;
+						const items = Array.isArray(browser?.items) ? browser.items : [];
+						const selIdx = Number(panelSelected[panel.id] || 0);
+						const activeItem = items[selIdx] || items[0] || null;
+
 						return h(
 							"div",
 							{ style: { display: "flex", flexDirection: "column", gap: "16px" } },
-							actions.length > 0
+							editor
 								? h(
 										"div",
 										{ className: "wd-section" },
-										h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, `${panel.title} Actions`)),
 										h(
 											"div",
-											{ className: "wd-section-body", style: { display: "flex", flexDirection: "column", gap: "10px" } },
-											actions.map((act) => {
-												const params = Array.isArray(act.params) ? act.params : [];
-												const curVals = panelInputs[act.id] || {};
-												const buildPayload = () => {
-													const out = {};
-													for (const p of params) {
-														out[p.name] = curVals[p.name] !== undefined ? curVals[p.name] : p.default;
-													}
-													return out;
-												};
-												return h(
-													"div",
-													{ key: act.id, style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
-													params.map((p) =>
-														h("input", {
-															key: p.name,
-															className: "wd-input",
-															value: curVals[p.name] !== undefined ? String(curVals[p.name]) : String(p.default ?? ""),
-															placeholder: p.label || p.name,
-															onChange: (e) =>
-																setPanelInputs((prev) => ({
-																	...prev,
-																	[act.id]: { ...(prev[act.id] || {}), [p.name]: e.target.value },
-																})),
-															style: { flex: 1, minWidth: "180px" },
-														}),
-													),
-													h(
-														"button",
-														{
-															type: "button",
-															className: "wd-btn wd-btn-primary",
-															disabled: Boolean(busyAction),
-															onClick: () => runAction(act.id, buildPayload(), act.label),
-														},
-														act.label,
-													),
-												);
+											{ className: "wd-section-head" },
+											h(
+												"div",
+												{ className: "wd-section-title" },
+												editor.title || panel.title,
+												editor.meta ? h("span", { className: "wd-section-meta" }, editor.meta) : null,
+											),
+											h(
+												"div",
+												{ style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+												renderActionButtons(headerActions),
+												saveActionId
+													? h(
+															"button",
+															{
+																type: "button",
+																className: "wd-btn wd-btn-primary",
+																disabled: Boolean(busyAction) || !editorDirty,
+																onClick: async () => {
+																	await runAction(saveActionId, { content: editorDraft }, `Save ${editor.title || panel.title}`);
+																	setPanelDrafts((prev) => {
+																		const next = { ...prev };
+																		delete next[panel.id];
+																		return next;
+																	});
+																},
+															},
+															"Save",
+														)
+													: null,
+											),
+										),
+										h(
+											"div",
+											{ className: "wd-section-body" },
+											h("textarea", {
+												className: "wd-textarea",
+												readOnly: Boolean(editor.readOnly),
+												value: editorDraft,
+												onChange: (e) => setPanelDrafts((prev) => ({ ...prev, [panel.id]: e.target.value })),
+												style: { minHeight: "180px" },
 											}),
 										),
 									)
+								: headerActions.length > 0
+									? h(
+											"div",
+											{ className: "wd-section" },
+											h(
+												"div",
+												{ className: "wd-section-head" },
+												h("div", { className: "wd-section-title" }, panel.title),
+												h("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, renderActionButtons(headerActions)),
+											),
+										)
+									: null,
+							browser
+								? h(
+										"div",
+										{ className: "wd-section" },
+										h(
+											"div",
+											{ className: "wd-section-head" },
+											h("div", { className: "wd-section-title" }, browser.title || "Items", h("span", { className: "wd-section-meta" }, `${items.length}`)),
+										),
+										items.length === 0
+											? h("div", { className: "wd-empty" }, browser.empty || "No items yet.")
+											: h(
+													"div",
+													{ className: "wd-split" },
+													h(
+														"div",
+														{ className: "wd-split-list" },
+														items.map((it, idx) =>
+															h(
+																"button",
+																{
+																	key: it.key || idx,
+																	type: "button",
+																	className: "wd-split-item",
+																	"data-active": idx === (items[selIdx] ? selIdx : 0) ? "true" : "false",
+																	onClick: () => setPanelSelected((prev) => ({ ...prev, [panel.id]: idx })),
+																},
+																h("div", null, it.label),
+																it.meta ? h("div", { style: { fontSize: "11px", opacity: 0.65, marginTop: "2px" } }, it.meta) : null,
+															),
+														),
+													),
+													h(
+														"pre",
+														{ className: "wd-split-view", style: { margin: 0, whiteSpace: "pre-wrap", fontSize: "12px", lineHeight: 1.6 } },
+														activeItem?.content || "(empty)",
+													),
+												),
+									)
 								: null,
-							h(
-								"div",
-								{ className: "wd-section" },
-								h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, `${panel.title} State Snapshot`)),
-								h(
-									"div",
-									{ className: "wd-section-body" },
-									h(
-										"pre",
-										{ style: { margin: 0, fontSize: "12px", lineHeight: 1.5, overflow: "auto", maxHeight: "520px", whiteSpace: "pre-wrap" } },
-										JSON.stringify(panel.snapshot ?? {}, null, 2),
-									),
-								),
-							),
+							panel.routinePrefix
+								? h(
+										"div",
+										{ className: "wd-section" },
+										h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, `${panel.title} Routine Runs`, h("span", { className: "wd-section-meta" }, `${domainRuns.length}`))),
+										domainRuns.length === 0
+											? h("div", { className: "wd-empty" }, `No ${panel.title.toLowerCase()} routine runs recorded yet.`)
+											: h(
+													"div",
+													{ className: "wd-section-body", style: { display: "flex", flexDirection: "column", gap: "6px" } },
+													domainRuns.slice(0, 15).map((r, i) =>
+														h(
+															"div",
+															{ key: `${r.key}-${r.startedAt}-${i}`, style: { display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "12px" } },
+															h("span", null, `${r.key} (${r.trigger || "manual"}) · ${r.status}${r.error ? ` — ${r.error}` : ""}`),
+															h("span", { style: { opacity: 0.65 } }, `${String(r.finishedAt || r.startedAt || "").slice(11, 19)} · ${r.durationMs ?? 0}ms`),
+														),
+													),
+												),
+									)
+								: null,
+							!editor && !browser
+								? h(
+										"div",
+										{ className: "wd-section" },
+										h("div", { className: "wd-section-head" }, h("div", { className: "wd-section-title" }, `${panel.title} State`)),
+										h(
+											"div",
+											{ className: "wd-section-body" },
+											h("pre", { style: { margin: 0, fontSize: "12px", lineHeight: 1.5, overflow: "auto", maxHeight: "480px", whiteSpace: "pre-wrap" } }, JSON.stringify(snap, null, 2)),
+										),
+									)
+								: null,
 						);
 					};
 

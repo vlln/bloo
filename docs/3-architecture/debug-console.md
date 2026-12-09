@@ -48,17 +48,25 @@ interface DebugPanelSpec {
   id: string                        // 唯一分区 id，如 'feed' | 'learning' | 'dream'
   title: string                     // 调试面 Tab 显示名
   order?: number                    // 排序权重（默认 100）
-  snapshot: () => Record<string, unknown> | Promise<Record<string, unknown>>
+  routinePrefix?: string            // 自动按前缀过滤并展示该域 Routine Runs 台账（如 'learning:' / 'dream:'）
+  snapshot: () => {
+    /** 顶部主文档区（可选，支持在线查看/保存，如 SELF.md） */
+    editor?: { title: string; meta?: string; content: string; saveAction?: string; readOnly?: boolean }
+    /** 左右分栏内容浏览器（如 Drafts / Dreams / Feed Entries） */
+    browser?: { title: string; empty?: string; items: Array<{ key: string; label: string; meta?: string; content: string }> }
+    /** 其余只读元数据（仅当未提供 editor/browser 时作兜底展示） */
+    [key: string]: unknown
+  } | Promise<Record<string, unknown>>
   actions?: Array<{
-    id: string                      // 全局唯一动作 id，如 'feed.post-test'
-    label: string                   // 按钮文案
+    id: string                      // 全局唯一动作 id（真实触发优先走 routine.run，如 Run review / Run reflect）
+    label: string                   // 标准按钮文案，如 'Run review' / 'Run reflect'
     params?: Array<{ name: string; label?: string; type?: 'string' | 'boolean'; default?: unknown }>
     run: (params: Record<string, unknown>) => unknown | Promise<unknown>
   }>
 }
 ```
 
-- `Whale Runtime` 自动将 `panels` 渲染为独立 Tab（顶部动作按钮栏 + 参数输入框 + 实时结构化 JSON 快照），零自定义前端代码。
+- `Whale Runtime` 使用统一的 3 原语渲染器呈现所有 `panels`（与 `Memory` 面板保持一致的视觉和可观察度）：**主文档/动作栏** → **左右分栏原文浏览器** → **本域 `Routine Runs` 执行台账**。
 - `ctx.debugRegistry.emit({ domain, event, level?, summary, data? })` 直接汇入统一 `DebugEventBus`（右侧 `Events` 实时流），插件无需直接持有 `debugBus`。
 
 ---

@@ -42,6 +42,7 @@ export function createDebugRegistry() {
       id,
       title,
       order: Number.isFinite(spec.order) ? Number(spec.order) : 100,
+      ...(spec.routinePrefix ? { routinePrefix: String(spec.routinePrefix) } : {}),
       snapshot: spec.snapshot,
       actions,
     }
@@ -65,6 +66,7 @@ export function createDebugRegistry() {
           id: panel.id,
           title: panel.title,
           order: panel.order,
+          ...(panel.routinePrefix ? { routinePrefix: panel.routinePrefix } : {}),
           actions: panel.actions.map(({ id, label, params }) => ({ id, label, params })),
           snapshot,
         }
