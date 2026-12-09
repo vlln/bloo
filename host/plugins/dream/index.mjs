@@ -294,6 +294,9 @@ export function apply(ctx, config = {}) {
     const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(5).map((n) => n.path) : []
     const activeGoals = goalsSvc?.list ? goalsSvc.list({ status: 'active' }).goals.slice(0, 8) : []
     const feedPrefs = feedSvc?.getPreferences ? feedSvc.getPreferences().content.trim() : ''
+    const likedEntries = feedSvc?.list
+      ? (feedSvc.list({ limit: 30 }).entries || []).filter((e) => e.liked).slice(0, 5)
+      : []
     const prompt = [
       `请执行一次 2 阶异步做梦推断（dream:reflect，日期：\`${today}\`）。`,
       '',
@@ -301,6 +304,7 @@ export function apply(ctx, config = {}) {
       recentNotes.length ? `近期事实笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期事实笔记：（暂无）',
       activeGoals.length ? `当前活跃目标：\n${activeGoals.map((g) => `- ${g.title} (\`whale://goal/${g.id}\`)`).join('\n')}` : '当前活跃目标：（暂无）',
       feedPrefs ? `\n用户对动态版块的偏好说明：\n${feedPrefs}` : '',
+      likedEntries.length ? `\n用户近期点过「喜欢」的动态（品味与兴趣偏好信号）：\n${likedEntries.map((e) => `- [${e.kind}] ${e.title || e.id}`).join('\n')}` : '',
       '',
       `步骤：先从 3 个视角做 1 阶广度推断，再对照原文做 2 阶批判证伪，仅将有明确证据锚点的高信噪比推断写入 \`dreams/${today}.md\`；如有值得用户看到的高价值洞察，调用 \`dream_publish\` 发布最多 1 条到动态。`,
     ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n')

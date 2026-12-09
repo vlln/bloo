@@ -399,36 +399,59 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
   return false
 }
 
+export function formatSurfaceEventReminder(ev) {
+  if (!ev || ev.surface !== 'feed' || ev.kind !== 'comment' || !ev.comment?.body) return null
+  const lines = [
+    `[whale:surface feed comment] 用户在动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）下留言：`,
+    ev.comment.body,
+    `你可以用 feed_reply(entryId="${ev.entryId}", body="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
+  ]
+  return wrapSystemReminder({
+    kind: 'whale:surface',
+    body: lines.join('\n'),
+  })
+}
+
 export function apply(ctx, config = {}) {
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
+
+  const dispatchSurfaceEvent = (ev) => {
+    // Only active user input (comments) wakes HEAD; passive reactions (likes) stay silent
+    // and are consumed by slow-loop routines (e.g. dream:reflect) as preference signals.
+    if (ev?.kind !== 'comment') return
+    const sessionId = headSvc?.currentSessionId
+    if (!sessionId || typeof controllerSvc?.prompt !== 'function') return
+    const reminder = formatSurfaceEventReminder(ev)
+    if (!reminder) return
+    void controllerSvc.prompt({
+      sessionId,
+      requestId: `feed-cmt-${ev.comment.id}`,
+      mode: 'queue',
+      content: [{ type: 'text', text: reminder }],
+    }).catch((err) => {
+      ctx.logger?.warn?.(`[whale-feed] failed to route comment to HEAD: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }
+
+  if (typeof ctx.on === 'function') {
+    ctx.on('whale/surface-event', dispatchSurfaceEvent)
+  }
+
   const service = createFeedService({
     ...config,
     onUpdate: (detail) => {
       try {
         ctx.emit?.('whale/feed-updated', detail)
         if (detail.surfaceEvent) {
-          ctx.emit?.('whale/surface-event', detail.surfaceEvent)
-        }
-        // Route owner feed comments into the unified HEAD subject (non-blocking).
-        if (detail.surfaceEvent?.kind === 'comment' && headSvc?.currentSessionId && controllerSvc?.prompt) {
-          const sessionId = headSvc.currentSessionId()
-          if (sessionId) {
-            const ev = detail.surfaceEvent
-            const reminder = wrapSystemReminder(
-              'whale:surface',
-              `surface=feed kind=comment entry=whale://feed/${ev.entryId}${ev.title ? ` title=${JSON.stringify(ev.title)}` : ''}\n用户在动态下留言：${ev.comment.body}\n你可以用 feed_reply(entryId="${ev.entryId}", body="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
-            )
-            void controllerSvc.prompt({
-              sessionId,
-              requestId: `feed-cmt-${ev.comment.id}`,
-              mode: 'queue',
-              content: [{ type: 'text', text: reminder }],
-            }).catch(() => {})
+          if (typeof ctx.emit === 'function') {
+            ctx.emit('whale/surface-event', detail.surfaceEvent)
+          } else {
+            dispatchSurfaceEvent(detail.surfaceEvent)
           }
         }
-      } catch {
-        // Ignore listener errors in event broadcast.
+      } catch (err) {
+        ctx.logger?.warn?.(`[whale-feed] onUpdate error: ${err instanceof Error ? err.message : String(err)}`)
       }
     },
   })
