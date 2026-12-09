@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { wrapSystemReminder } from '../../protocol/context-injection.mjs'
 
 export const name = 'whale-feed'
@@ -400,53 +401,56 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
 }
 
 export function formatSurfaceEventReminder(ev) {
-  if (!ev || ev.surface !== 'feed') return null
-  if (ev.kind === 'comment' && ev.comment?.body) {
-    const lines = [
-      `[whale:surface feed comment] 用户在动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）下留言：`,
-      ev.comment.body,
-      `你可以用 feed_reply(entryId="${ev.entryId}", body="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
-    ]
-    return wrapSystemReminder({
-      kind: 'whale:surface',
-      body: lines.join('\n'),
-    })
-  }
-  if (ev.kind === 'reaction' && ev.reaction === 'like' && ev.active === true) {
-    return wrapSystemReminder({
-      kind: 'whale:surface',
-      body: `[whale:surface feed like] 用户喜欢了动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）。无声正向反馈，记住偏好即可，无需在主对话回复，直接 no_reply() 静默收口。`,
-    })
-  }
-  return null
+  if (!ev || ev.surface !== 'feed' || ev.kind !== 'comment' || !ev.comment?.body) return null
+  const lines = [
+    `[whale:surface feed comment] 用户在动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）下留言：`,
+    ev.comment.body,
+    `你可以用 channel_send(channel="feed", reply_to="${ev.entryId}", text="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
+  ]
+  return wrapSystemReminder({
+    kind: 'whale:surface',
+    body: lines.join('\n'),
+  })
 }
 
 export function apply(ctx, config = {}) {
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
 
   const dispatchSurfaceEvent = async (ev) => {
+    // Only active user comments wake HEAD (via agent.followup with source.kind='whale:surface',
+    // never forging a user prompt); passive likes are injected via registerContextInjector.
+    if (ev?.kind !== 'comment') return
     const sessionId = headSvc?.currentSessionId
-    if (!sessionId || typeof controllerSvc?.prompt !== 'function') return
+    if (!sessionId) return
     const reminder = formatSurfaceEventReminder(ev)
     if (!reminder) return
     const signal = AbortSignal.timeout(30_000)
-    const requestId = ev.kind === 'comment'
-      ? `feed-cmt-${ev.comment.id}`
-      : `feed-like-${ev.entryId}-${Date.now().toString(36)}`
     try {
-      if (typeof controllerSvc.resume === 'function') {
+      let agent = agentsSvc?.get?.(sessionId)
+      if (!agent && typeof controllerSvc?.resume === 'function') {
         await controllerSvc.resume({ sessionId }, signal).catch(() => {})
+        agent = agentsSvc?.get?.(sessionId)
       }
-      await controllerSvc.prompt(
-        {
-          sessionId,
-          requestId,
-          mode: 'queue',
+      if (agent && typeof agent.followup === 'function') {
+        agent.followup(createUserMessage({
           content: [{ type: 'text', text: reminder }],
-        },
-        signal,
-      )
+          source: { kind: 'whale:surface' },
+        }))
+        return
+      }
+      if (typeof controllerSvc?.prompt === 'function') {
+        await controllerSvc.prompt(
+          {
+            sessionId,
+            requestId: `feed-cmt-${ev.comment.id}`,
+            mode: 'queue',
+            content: [{ type: 'text', text: reminder }],
+          },
+          signal,
+        )
+      }
     } catch (err) {
       ctx.logger?.warn?.(`[whale-feed] failed to route ${ev.kind} to HEAD: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -479,6 +483,7 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.inject === 'function') {
     let learning = null
     ctx.inject(['head'], (scoped) => { headSvc = scoped.head; return () => { headSvc = null } })
+    ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
     ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
     ctx.inject(['learning'], (scoped) => {
       learning = scoped.learning

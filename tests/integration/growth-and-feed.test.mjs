@@ -13,6 +13,7 @@ import * as debugRegistryPlugin from 'whale-girl-bot/plugins/debug-registry'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
 import * as feedPlugin from 'whale-girl-bot/plugins/feed'
 import * as feedAgentPlugin from 'whale-girl-bot/plugins/feed/agent'
+import * as gatewayAgentPlugin from 'whale-girl-bot/gateway/agent'
 import * as learningPlugin from 'whale-girl-bot/plugins/learning'
 import * as learningAgentPlugin from 'whale-girl-bot/plugins/learning/agent'
 import * as dreamPlugin from 'whale-girl-bot/plugins/dream'
@@ -70,6 +71,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     const scopeKey = 'whale-m5-agent-test'
     const { ctx: agentScope } = createScope(ctx, scopeKey)
     agentScope.plugin(feedAgentPlugin)
+    agentScope.plugin(gatewayAgentPlugin, { whaleHome: dir })
     agentScope.plugin(learningAgentPlugin)
     agentScope.plugin(dreamAgentPlugin)
     await new Promise((r) => setTimeout(r, 15))
@@ -88,10 +90,13 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.ok(ctx.dream)
     const proposeTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'learning_propose')
     const dreamPublishTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'dream_publish')
-    const feedReplyTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'feed_reply')
+    const channelListTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'channel_list')
+    const channelSendTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'channel_send')
+    const legacyFeedReply = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'feed_reply')
     assert.ok(proposeTool, 'learning_propose must register cleanly in real @deepseek-ai/dsh-tools')
     assert.ok(dreamPublishTool, 'dream_publish must register cleanly in real @deepseek-ai/dsh-tools')
-    assert.ok(feedReplyTool, 'feed_reply must register cleanly in real @deepseek-ai/dsh-tools')
+    assert.ok(channelListTool && channelSendTool, 'unified channel_* tools must register cleanly')
+    assert.equal(legacyFeedReply, undefined, 'feed_reply must not exist; feed uses channel_send')
 
     // 2. Background routines registered for L1 「后台」
     const routineKeys = ctx.routines.list().map((r) => r.key).sort()
@@ -162,9 +167,16 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.equal(saveSelf.found, true)
     assert.match(ctx.dream.readFile('SELF.md').content, /Updated from debug console/)
 
-    // 6. feed_reply posts whale comment under the entry; Worker title follows <trigger> · <task>
-    const replyRes = await feedReplyTool.execute({ entryId: `whale://feed/${toolRes.entryId}`, body: '记下了！' })
-    assert.equal(replyRes.ok, true)
+    // 6. Unified channel_list exposes feed; channel_send(channel="feed", reply_to=...) replies under entry
+    const chList = await channelListTool.execute({})
+    assert.equal(chList.channels.some((c) => c.id === 'feed'), true)
+    const replyRes = await channelSendTool.execute({
+      channel: 'feed',
+      reply_to: `whale://feed/${toolRes.entryId}`,
+      text: '记下了！',
+    })
+    assert.equal(replyRes.delivered, true)
+    assert.equal(replyRes.mode, 'reply')
     assert.equal(ctx.feed.get(toolRes.entryId).comments.at(-1).author, 'whale')
     assert.equal(formatWorkerSessionTitle({ kind: 'schedule' }, '收集今日热点快讯'), '定时 · 收集今日热点快讯')
     assert.equal(formatWorkerSessionTitle({ kind: 'chat' }, '修复测试'), '对话 · 修复测试')

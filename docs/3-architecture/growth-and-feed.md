@@ -19,7 +19,7 @@
    - **Learning**：工作区 `持续学习`（`<DSH_HOME>/learning`）、Preset `whale-learning`（只读 `memory/` 与 `goals` + `learning_propose` 工具，禁直接写 `skills/`）、`learning:review`（`复盘 · <日期>`）；
    - **Dream**：工作区 `做梦反思`（`<DSH_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）；
    - **Worker**：工作区 `后台任务`、会话标题采用 `<触发来源> · <任务摘要>`（触发来源 ∈ `对话` / `定时` / `主动`），同样接入 `ctx.debugRegistry` 可观察面。
-6. **去「聊天窗口中心论」· 多交互面统一主体**：桌面聊天、桌宠、飞书与「动态（`feed`）」全部是同一个主体的感知与表达面。动态上的点赞（`liked`）与留言（`comments`）不写点对点硬编码胶水，而是发射统一的交互面感知事件（`whale/surface-event`）汇入主体与慢环；主助手可通过 `feed_reply(entryId, body)` 在原帖子下直接回复留言，或静默收口。
+6. **去「聊天窗口中心论」· 多交互面统一主体**：桌面聊天、桌宠、飞书与「动态（`feed`）」全部是同一个主体的感知与表达面。动态上的点赞（`liked`）与留言（`comments`）统一发射 `whale/surface-event`：点赞通过 `registerContextInjector` 静默注入上下文（不唤醒额外回合），留言通过 `agent.followup(..., source: { kind: 'whale:surface' })` 唤醒主体；主助手复用统一的 `channel_send(channel="feed", reply_to=entryId, text=...)` 原地回复留言或发新动态，不增设专用工具。
 
 ---
 

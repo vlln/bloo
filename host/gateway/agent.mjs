@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { whaleHome } from '../protocol/home.mjs'
+import { whaleRefToId } from '../protocol/whale-uri.mjs'
 import { channelToolSpecs } from './channel-tools.mjs'
 
 export const name = 'whale-gateway-agent'
@@ -23,6 +24,7 @@ function readGatewayDiscovery(home) {
 
 function createGatewayFallbackAdapter(ctx, home) {
   const gw = (typeof ctx.get === 'function' ? ctx.get('gateway') : ctx.gateway) ?? null
+  const getFeed = () => (typeof ctx.get === 'function' ? ctx.get('feed') : ctx.feed) ?? null
   const callHttp = async (path, body) => {
     const disc = readGatewayDiscovery(home)
     if (!disc) return null
@@ -40,11 +42,33 @@ function createGatewayFallbackAdapter(ctx, home) {
   }
   return {
     async listChannelStates() {
-      if (typeof gw?.listChannelStates === 'function') return gw.listChannelStates()
-      const data = await callHttp('/gateway/channels')
-      return Array.isArray(data?.channels) ? data.channels : []
+      const base = typeof gw?.listChannelStates === 'function'
+        ? await gw.listChannelStates()
+        : ((await callHttp('/gateway/channels'))?.channels ?? [])
+      const list = Array.isArray(base) ? [...base] : []
+      if (getFeed() && !list.some((c) => c?.id === 'feed')) {
+        list.push({
+          id: 'feed',
+          label: '动态',
+          online: true,
+          capabilities: { send: true, replyToEntry: true },
+        })
+      }
+      return list
     },
     async sendToChannel(req) {
+      if (req?.channelId === 'feed') {
+        const feed = getFeed()
+        if (!feed) return { delivered: false, channel_id: 'feed', error: 'Feed service unavailable' }
+        const text = String(req.text || '').trim()
+        if (req.replyTo) {
+          const entryId = whaleRefToId(String(req.replyTo), 'feed') || String(req.replyTo).trim()
+          const { comment } = feed.addComment(entryId, { author: 'whale', body: text })
+          return { delivered: true, channel_id: 'feed', mode: 'reply', entryId, commentId: comment.id, uri: `whale://feed/${entryId}` }
+        }
+        const entry = feed.post({ author: 'whale', kind: 'thought', body: text })
+        return { delivered: true, channel_id: 'feed', mode: 'post', entryId: entry.id, uri: `whale://feed/${entry.id}` }
+      }
       if (typeof gw?.sendToChannel === 'function') return gw.sendToChannel(req)
       const data = await callHttp('/gateway/send', req)
       return data ?? { delivered: false, channel_id: req.channelId, error: 'Gateway unavailable' }

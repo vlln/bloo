@@ -41,7 +41,7 @@ export function channelToolSpecs(gateway) {
   return [
     {
       name: 'channel_list',
-      description: 'List connected channels (e.g. desktop, pet, feishu), their online/focused state, and supported capabilities.',
+      description: 'List connected channels (e.g. desktop, pet, feishu, feed), their online/focused state, and supported capabilities.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
       output: DEFAULT_OUTPUT,
       async execute() {
@@ -51,12 +51,13 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_send',
-      description: 'Send a message to a channel: "desktop" (the main window), "pet" (a bubble above the desktop pet) or "feishu" (the owner\'s Feishu chat). Your plain response text stays in the conversation in the main window and reaches no other channel; a message that should arrive somewhere else goes through this tool. Follow with no_reply() when this tool already carried your whole reply.',
+      description: 'Send a message to a channel: "desktop" (the main window), "pet" (a bubble above the desktop pet), "feishu" (the owner\'s Feishu chat), or "feed" (the Moments-style Feed; pass reply_to with an entryId or whale://feed/<id> to reply under a post, or omit reply_to to post a new thought). Your plain response text stays in the conversation in the main window and reaches no other channel; a message that should arrive somewhere else goes through this tool. Follow with no_reply() when this tool already carried your whole reply.',
       parameters: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'Message text to send.' },
-          channel: { type: 'string', description: 'Target channel id: "desktop", "pet" or "feishu" (see channel_list).' },
+          channel: { type: 'string', description: 'Target channel id: "desktop", "pet", "feishu", or "feed" (see channel_list).' },
+          reply_to: { type: 'string', description: 'Optional target id to reply to (e.g. for channel="feed", the entry id fd_... or whale://feed/<id>).' },
           quote: { type: 'string', description: 'Optional exact excerpt from a past user or assistant message to quote (most recent match wins).' },
           quote_role: { type: 'string', enum: ['user', 'assistant'], description: 'Optional role filter ("user" or "assistant") to disambiguate quote matching.' },
           attachments: { type: 'array', items: { type: 'string' }, description: 'Optional absolute local file paths to attach. Feishu receives them as native file messages; the client shows file rows.' },
@@ -67,7 +68,7 @@ export function channelToolSpecs(gateway) {
       output: DEFAULT_OUTPUT,
       async execute({ channel, channel_id, text, quote, quote_role, reply_to, attachments }) {
         const target = normalizeChannelId(channel ?? channel_id ?? '')
-        if (!target) throw new Error('channel_send requires a channel: "desktop", "pet" or "feishu"')
+        if (!target) throw new Error('channel_send requires a channel: "desktop", "pet", "feishu", or "feed"')
         const cleanText = String(text || '').trim()
         // Stickers are content, not commands: `![x](sticker:<ref>)` inside the text lifts
         // to a sticker block at emission. The dedicated param died 2026-12-05 — one
