@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -159,7 +158,7 @@ export function FeedView({
       const res = await postFeedComment(entryId, body)
       setEntries((prev) => prev.map((e) => (e.id === entryId ? res.entry : e)))
       setCommentDrafts((prev) => ({ ...prev, [entryId]: '' }))
-      setOpenComments((prev) => ({ ...prev, [entryId]: true }))
+      setOpenComments((prev) => ({ ...prev, [entryId]: false }))
     } catch (err) {
       onToast?.(err instanceof Error ? err.message : t.toastFailed)
     } finally {
@@ -215,13 +214,14 @@ export function FeedView({
             ]}
           />
           <Button
-            variant="ghost"
-            size="sm"
+            variant="secondary"
+            size="icon"
             onClick={() => void openPreferences()}
             aria-label={t.prefsButton}
             title={t.prefsButton}
+            className="h-8 w-8 rounded-full"
           >
-            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
           </Button>
         </div>
       </header>
@@ -380,81 +380,100 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Lightweight social action row: ♡ + 💬 Comment + Discuss in chat */}
-                    <div className="mt-3 flex items-center gap-4">
+                    {/* Uniform elevated action row: Like + Comment + Discuss in chat */}
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         aria-label={t.like}
                         aria-pressed={Boolean(entry.liked)}
                         onClick={() => void handleToggleLike(entry)}
                         className={cn(
-                          'inline-flex items-center gap-1.5 text-[12px] transition-colors cursor-pointer',
+                          'h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] border shadow-[var(--shadow-control)] transition-all cursor-pointer',
                           entry.liked
-                            ? 'text-[var(--status-danger)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                            ? 'border-[var(--status-danger)]/25 bg-[var(--status-danger)]/10 text-[var(--status-danger)] font-medium'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]',
                         )}
                       >
                         <Heart className={cn('h-3.5 w-3.5 shrink-0', entry.liked && 'fill-current')} />
+                        <span>{t.like}</span>
                       </button>
                       <button
                         type="button"
+                        aria-expanded={Boolean(openComments[entry.id])}
                         onClick={() => setOpenComments((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))}
-                        className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                        className={cn(
+                          'h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] border shadow-[var(--shadow-control)] transition-all cursor-pointer',
+                          openComments[entry.id]
+                            ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)]/50 text-[var(--text-primary)] font-medium'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]',
+                        )}
                       >
                         <MessageCircle className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {t.comment}
-                          {(entry.comments?.length ?? 0) > 0 ? ` (${entry.comments!.length})` : ''}
+                          {(entry.comments?.length ?? 0) > 0 ? ` · ${entry.comments!.length}` : ''}
                         </span>
                       </button>
                       <button
                         type="button"
                         onClick={() => onBringToChat(entry)}
-                        className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                        className="h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] shadow-[var(--shadow-control)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)] transition-all cursor-pointer"
                       >
                         <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
                         <span>{t.discuss}</span>
                       </button>
                     </div>
 
-                    {/* In-place comment thread & input */}
-                    {((entry.comments?.length ?? 0) > 0 || openComments[entry.id]) && (
-                      <div className="mt-3 rounded-[10px] bg-[var(--bg-canvas)]/70 px-3 py-2.5 space-y-2">
+                    {/* In-place comment thread */}
+                    {(entry.comments?.length ?? 0) > 0 && (
+                      <div className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 px-3.5 py-2.5 space-y-2">
                         {(entry.comments ?? []).map((c) => (
-                          <div key={c.id} className="text-[12px] leading-relaxed">
+                          <div key={c.id} className="text-[12.5px] leading-relaxed">
                             <span className="font-medium text-[var(--text-primary)] mr-1.5">
                               {c.author === 'whale' ? t.commentWhale : t.commentOwner}
                             </span>
                             <span className="text-[var(--text-secondary)]">{c.body}</span>
                           </div>
                         ))}
-                        {openComments[entry.id] && (
-                          <form
-                            className="flex items-center gap-2 pt-1"
-                            onSubmit={(e) => {
-                              e.preventDefault()
-                              void handleSubmitComment(entry.id)
-                            }}
-                          >
-                            <Input
-                              aria-label={t.comment}
-                              placeholder={t.commentPlaceholder}
-                              value={commentDrafts[entry.id] || ''}
-                              onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                              disabled={sendingCommentId === entry.id || !connected}
-                            />
-                            <Button
-                              type="submit"
-                              size="sm"
-                              variant="secondary"
-                              disabled={sendingCommentId === entry.id || !connected || !(commentDrafts[entry.id] || '').trim()}
-                              aria-label={t.send}
-                            >
-                              <Send className="h-3.5 w-3.5 shrink-0" />
-                            </Button>
-                          </form>
-                        )}
                       </div>
+                    )}
+
+                    {/* Standalone elevated comment composer (auto-closes on submit / Esc) */}
+                    {openComments[entry.id] && (
+                      <form
+                        className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] pl-3 pr-1.5 py-1.5 shadow-[var(--shadow-control)] transition-all focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/15"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void handleSubmitComment(entry.id)
+                        }}
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          aria-label={t.comment}
+                          placeholder={t.commentPlaceholder}
+                          value={commentDrafts[entry.id] || ''}
+                          onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault()
+                              setOpenComments((prev) => ({ ...prev, [entry.id]: false }))
+                            }
+                          }}
+                          disabled={sendingCommentId === entry.id || !connected}
+                          className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          variant="primary"
+                          disabled={sendingCommentId === entry.id || !connected || !(commentDrafts[entry.id] || '').trim()}
+                          className="h-7 px-3 rounded-[8px]"
+                        >
+                          <Send className="h-3 w-3 shrink-0" />
+                          <span>{t.send}</span>
+                        </Button>
+                      </form>
                     )}
                   </div>
                 </article>
