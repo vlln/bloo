@@ -82,28 +82,23 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
             }
           />
           <form
-            className="px-4 py-3 space-y-2"
+            className="px-4 py-3 flex items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault()
               void save({ path: vault.path, writable: writableDraft.trim() })
             }}
           >
-            <div className="flex items-center gap-2">
-              <FolderPen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-              <Input
-                aria-label={t.vaultWritable}
-                placeholder={t.vaultWritablePlaceholder}
-                value={writableDraft}
-                onChange={(e) => setWritableDraft(e.target.value)}
-                disabled={busy || !connected}
-              />
-              <Button type="submit" size="sm" variant="secondary" disabled={busy || !connected || writableDraft.trim() === (vault.writable ?? '')}>
-                {t.save}
-              </Button>
-            </div>
-            <p className="text-[11px] text-[var(--text-secondary)]">
-              {vault.writableDir ? t.vaultWritableHint(vault.writableDir) : t.vaultReadOnly}
-            </p>
+            <FolderPen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+            <Input
+              aria-label={t.vaultWritable}
+              placeholder={t.vaultWritablePlaceholder}
+              value={writableDraft}
+              onChange={(e) => setWritableDraft(e.target.value)}
+              disabled={busy || !connected}
+            />
+            <Button type="submit" size="sm" variant="secondary" disabled={busy || !connected || writableDraft.trim() === (vault.writable ?? '')}>
+              {t.save}
+            </Button>
           </form>
         </>
       ) : isTauri ? (
