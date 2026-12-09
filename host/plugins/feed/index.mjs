@@ -61,6 +61,7 @@ export function createFeedService(options = {}) {
   const rootDir = defaultFeedRoot(options)
   const entriesPath = join(rootDir, 'entries.jsonl')
   const statePath = join(rootDir, 'state.json')
+  const prefsPath = join(rootDir, 'preferences.md')
   const now = () => Number(options.now?.() ?? Date.now())
   const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {}
 
@@ -100,6 +101,8 @@ export function createFeedService(options = {}) {
       kind,
       ...(input.title ? { title: String(input.title).trim() } : {}),
       body,
+      ...(input.image ? { image: String(input.image).trim() } : {}),
+      liked: Boolean(input.liked),
       refs: Array.isArray(input.refs) ? input.refs.map((r) => String(r).trim()).filter(Boolean) : [],
     }
     if (kind === 'proposal') {
@@ -192,12 +195,35 @@ export function createFeedService(options = {}) {
     return entry
   }
 
+  function toggleLike(entryId, liked) {
+    const entry = entries.find((e) => e.id === entryId)
+    if (!entry) throw new Error(`Feed entry not found: ${entryId}`)
+    entry.liked = typeof liked === 'boolean' ? liked : !Boolean(entry.liked)
+    persistAll()
+    onUpdate({ type: 'liked', entry, unreadCount: computeUnreadCount() })
+    return entry
+  }
+
+  function getPreferences() {
+    const content = existsSync(prefsPath) ? readFileSync(prefsPath, 'utf8') : ''
+    return { content, path: prefsPath }
+  }
+
+  function setPreferences(content) {
+    const text = String(content ?? '').trim()
+    atomicWrite(prefsPath, text ? `${text}\n` : '')
+    return { content: text, path: prefsPath }
+  }
+
   return {
     rootDir,
     post,
     list,
     get,
     markRead,
+    toggleLike,
+    getPreferences,
+    setPreferences,
     updateProposalStatus,
     unreadCount: computeUnreadCount,
   }
@@ -225,6 +251,34 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
     try {
       const body = (await readBody(req)) || {}
       sendJson(res, 200, feed.markRead(body.entryId))
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/like') {
+    try {
+      const body = (await readBody(req)) || {}
+      const entryId = String(body.entryId || '').trim()
+      if (!entryId) {
+        sendJson(res, 400, { ok: false, error: 'entryId is required' })
+        return true
+      }
+      const entry = feed.toggleLike(entryId, typeof body.liked === 'boolean' ? body.liked : undefined)
+      sendJson(res, 200, { ok: true, entry })
+    } catch (err) {
+      sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  if (req.method === 'GET' && url.pathname === '/whale/feed/preferences') {
+    sendJson(res, 200, { ok: true, ...feed.getPreferences() })
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/preferences') {
+    try {
+      const body = (await readBody(req)) || {}
+      sendJson(res, 200, { ok: true, ...feed.setPreferences(body.content) })
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
     }

@@ -23,6 +23,8 @@ export interface FeedEntry {
   kind: FeedEntryKind
   title?: string
   body: string
+  image?: string
+  liked?: boolean
   refs?: string[]
   proposal?: FeedProposalRef
 }
@@ -82,6 +84,26 @@ export async function markFeedRead(entryId?: string): Promise<{ ok: boolean; rea
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entryId ? { entryId } : {}),
+  })
+}
+
+export async function toggleFeedLike(entryId: string, liked?: boolean): Promise<{ ok: boolean; entry: FeedEntry }> {
+  return fetchWork('/gateway/host/feed/like', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(typeof liked === 'boolean' ? { entryId, liked } : { entryId }),
+  })
+}
+
+export async function fetchFeedPreferences(signal?: AbortSignal): Promise<{ ok: boolean; content: string }> {
+  return fetchWork('/gateway/host/feed/preferences', { signal })
+}
+
+export async function saveFeedPreferences(content: string): Promise<{ ok: boolean; content: string }> {
+  return fetchWork('/gateway/host/feed/preferences', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content }),
   })
 }
 

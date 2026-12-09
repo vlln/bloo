@@ -25,8 +25,9 @@
 
 ### 2.1 存储布局
 - 目录：`<DSH_HOME>/feed/`
-  - `entries.jsonl`：单调追加的动态记录（单行 JSON；状态变更如提案 `accepted`/`discarded` 通过幂等重写或状态更新持久化）。
+  - `entries.jsonl`：单调追加的动态记录（单行 JSON；状态变更如点赞 `liked` 或提案 `accepted`/`discarded` 通过幂等重写持久化）。
   - `state.json`：`{ readCursor: string | null, updatedAt: string }`，记录用户已读游标，用于计算 L1「动态」的轻量未读数。
+  - `preferences.md`：用户用自然语言编写的「动态版块说明」，所有发帖 Agent 发动态前只读参考。
 
 ### 2.2 `FeedEntry` 显式契约
 ```ts
@@ -61,13 +62,15 @@ interface FeedEntry {
 ### 2.4 HTTP 路由（经 `ctx.whaleHttp` 自注册）
 - `GET /whale/feed?limit=&before=&kind=` → 返回列表、`unreadCount` 与 `nextCursor`。
 - `POST /whale/feed/read` `{ entryId? }` → 推进已读游标。
+- `POST /whale/feed/like` `{ entryId, liked? }` → 点赞/取消点赞（正向兴趣反馈信号）。
+- `GET / POST /whale/feed/preferences` → 读写 `<DSH_HOME>/feed/preferences.md`（动态版块偏好说明）。
 - `POST /whale/feed/proposal` `{ entryId, decision: 'accept' | 'discard' }` → 委托 `plugins/learning` 执行采纳或丢弃，并回写动态状态。
 
 ### 2.5 桌面端呈现（L1「动态」）
 - L1 导航紧跟「对话」下方：`对话 ⌘1 / 动态 ⌘2 / 目标 ⌘3 / 文件 ⌘4 / 笔记 ⌘5 / 记忆 ⌘6 / 后台 ⌘7`。
-- 侧栏仅在 `unreadCount > 0` 时显示克制小圆点/计数，绝不发系统通知或弹窗。
-- 单栏卡片流：作者标识 + 时间 + Markdown 正文 + 证据溯源芯片（可点击跳 `whale://`）+ **「带入对话」**按钮（以引用块填充主对话输入框并跳转 `whale://chat`）。
-- `kind === 'proposal'` 卡片附草稿预览（可展开查看完整 `SKILL.md` / 模板正文）与 **「采纳 / 丢弃」** 按钮（已处理态显示结果徽章）。
+- 侧栏仅在 `unreadCount > 0` 时显示克制小圆点，绝不发系统通知或弹窗。
+- **无边框朋友圈式时间线**：居中单栏流，左侧鲸鱼娘头像，右侧直接呈现加粗标题 + 简洁短评（Markdown + 行内链接）+ 可选圆角配图 + 右上角极轻的相对时间（`7小时前` / `1天前`）+ 底部极轻的 `♡` 点赞与 `💬 讨论`（带引用跳回 `whale://chat`）。
+- 右上角提供极轻的「动态版块说明」偏好弹窗按钮，编辑 `<DSH_HOME>/feed/preferences.md`；`kind === 'proposal'` 条目以内嵌紧凑附件块展示草稿预览与「采纳 / 丢弃」。
 
 ---
 

@@ -159,3 +159,47 @@ test('whale://feed URI parses view and entry addresses', () => {
     uri: 'whale://feed/fd_abc_123',
   })
 })
+
+test('feed like, image, and preferences.md persist across reload and HTTP routes', async () => {
+  const dir = makeTmpDir()
+  try {
+    const feed = createFeedService({ rootDir: dir })
+    const entry = feed.post({
+      kind: 'thought',
+      author: 'whale',
+      title: 'Visual post',
+      body: 'Short commentary.',
+      image: 'https://example.com/cover.png',
+    })
+    assert.equal(entry.liked, false)
+    assert.equal(entry.image, 'https://example.com/cover.png')
+
+    // Toggle like via HTTP
+    const rLike = makeRes()
+    await handleFeedHttp(
+      { method: 'POST' },
+      rLike,
+      new URL('http://127.0.0.1/whale/feed/like'),
+      { feed, learning: null, readBody: async () => ({ entryId: entry.id }) },
+    )
+    assert.equal(rLike.status, 200)
+    assert.equal(rLike.json().entry.liked, true)
+
+    // Save preferences via HTTP
+    const rPrefs = makeRes()
+    await handleFeedHttp(
+      { method: 'POST' },
+      rPrefs,
+      new URL('http://127.0.0.1/whale/feed/preferences'),
+      { feed, learning: null, readBody: async () => ({ content: 'Keep posts concise and skip fluff.' }) },
+    )
+    assert.equal(rPrefs.status, 200)
+
+    // Reload from disk and verify both persisted
+    const reloaded = createFeedService({ rootDir: dir })
+    assert.equal(reloaded.get(entry.id).liked, true)
+    assert.equal(reloaded.getPreferences().content.trim(), 'Keep posts concise and skip fluff.')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -4,12 +4,13 @@ import {
   ChevronDown,
   ChevronUp,
   FileCode2,
-  MessageSquarePlus,
-  Moon,
+  Heart,
+  MessageCircle,
+  SlidersHorizontal,
   Sparkles,
-  Wand2,
   X,
 } from 'lucide-react'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
@@ -18,9 +19,12 @@ import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
 import {
   fetchFeed,
+  fetchFeedPreferences,
   fetchLearningDraft,
   markFeedRead,
   resolveFeedProposal,
+  saveFeedPreferences,
+  toggleFeedLike,
   type FeedEntry,
   type FeedEntryKind,
   type LearningDraft,
@@ -38,6 +42,20 @@ export interface FeedViewProps {
 }
 
 type KindFilter = 'all' | FeedEntryKind
+
+function formatFeedAgo(iso: string, locale: string, t: (typeof feedMessages)['zh']): string {
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) return formatShortTime(iso, locale)
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
+  if (diffSec < 60) return t.justNow
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return t.minutesAgo(String(diffMin))
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return t.hoursAgo(String(diffHour))
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay < 14) return t.daysAgo(String(diffDay))
+  return formatShortTime(iso, locale)
+}
 
 export function FeedView({
   connected,
@@ -58,22 +76,11 @@ export function FeedView({
   const [expandedDrafts, setExpandedDrafts] = React.useState<Record<string, LearningDraft | 'loading' | 'error'>>({})
   const [busyProposalId, setBusyProposalId] = React.useState<string | null>(null)
 
-  const kindBadge = (kind: FeedEntryKind) => {
-    if (kind === 'proposal') {
-      return { label: t.badgeProposal, icon: <Wand2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" /> }
-    }
-    if (kind === 'dream') {
-      return { label: t.badgeDream, icon: <Moon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" /> }
-    }
-    return { label: t.badgeThought, icon: <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" /> }
-  }
-
-  const authorLabel = (author: string) => {
-    if (author === 'dream') return t.authorDream
-    if (author === 'learning') return t.authorLearning
-    if (author === 'whale') return t.authorWhale
-    return author
-  }
+  // Feed preferences modal state
+  const [prefsOpen, setPrefsOpen] = React.useState(false)
+  const [prefsDraft, setPrefsDraft] = React.useState('')
+  const [prefsSaving, setPrefsSaving] = React.useState(false)
+  const backdropDownRef = React.useRef(false)
 
   const loadFeed = React.useCallback(async (append = false, cursor?: string | null) => {
     if (!connected) return
@@ -100,6 +107,42 @@ export function FeedView({
   React.useEffect(() => {
     void loadFeed(false)
   }, [loadFeed, refreshTick])
+
+  const openPreferences = async () => {
+    setPrefsOpen(true)
+    if (!connected) return
+    try {
+      const res = await fetchFeedPreferences()
+      setPrefsDraft(res.content ?? '')
+    } catch {
+      // Keep current draft on transient error.
+    }
+  }
+
+  const handleSavePreferences = async () => {
+    setPrefsSaving(true)
+    try {
+      await saveFeedPreferences(prefsDraft)
+      setPrefsOpen(false)
+      onToast?.(t.prefsSaved)
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : t.toastFailed)
+    } finally {
+      setPrefsSaving(false)
+    }
+  }
+
+  const handleToggleLike = async (entry: FeedEntry) => {
+    const nextLiked = !Boolean(entry.liked)
+    setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, liked: nextLiked } : e)))
+    try {
+      const res = await toggleFeedLike(entry.id, nextLiked)
+      setEntries((prev) => prev.map((e) => (e.id === entry.id ? res.entry : e)))
+    } catch (err) {
+      setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, liked: !nextLiked } : e)))
+      onToast?.(err instanceof Error ? err.message : t.toastFailed)
+    }
+  }
 
   const toggleDraftPreview = async (draftId: string) => {
     if (expandedDrafts[draftId]) {
@@ -133,25 +176,36 @@ export function FeedView({
   }
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
       <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
         <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>
-        <SegmentedControl<KindFilter>
-          aria-label={t.title}
-          value={filter}
-          onValueChange={setFilter}
-          options={[
-            { value: 'all', label: t.filterAll },
-            { value: 'proposal', label: t.filterProposal },
-            { value: 'dream', label: t.filterDream },
-            { value: 'thought', label: t.filterThought },
-          ]}
-        />
+        <div className="flex items-center gap-2 shrink-0">
+          <SegmentedControl<KindFilter>
+            aria-label={t.title}
+            value={filter}
+            onValueChange={setFilter}
+            options={[
+              { value: 'all', label: t.filterAll },
+              { value: 'proposal', label: t.filterProposal },
+              { value: 'dream', label: t.filterDream },
+              { value: 'thought', label: t.filterThought },
+            ]}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void openPreferences()}
+            aria-label={t.prefsButton}
+            title={t.prefsButton}
+          >
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          </Button>
+        </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
-        <div className="mx-auto max-w-[720px] space-y-4">
-          {error && <StatusBanner message={error} />}
+      <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 pb-10 pt-2">
+        <div className="mx-auto max-w-[640px]">
+          {error && <div className="mb-4"><StatusBanner message={error} /></div>}
 
           {!loading && entries.length === 0 && !error && (
             <div className="py-16 text-center">
@@ -161,150 +215,181 @@ export function FeedView({
             </div>
           )}
 
-          {entries.map((entry) => {
-            const badge = kindBadge(entry.kind)
-            const isFocused = focusEntryId === entry.id
-            const proposal = entry.proposal
-            const draftPreview = proposal ? expandedDrafts[proposal.draftId] : undefined
-            const busy = busyProposalId === entry.id
+          <div className="divide-y divide-[var(--border-hairline)]">
+            {entries.map((entry) => {
+              const isFocused = focusEntryId === entry.id
+              const proposal = entry.proposal
+              const draftPreview = proposal ? expandedDrafts[proposal.draftId] : undefined
+              const busy = busyProposalId === entry.id
 
-            return (
-              <article
-                key={entry.id}
-                data-feed-id={entry.id}
-                className={cn(
-                  'rounded-[var(--radius-card)] border bg-[var(--bg-surface)] p-4 transition-colors',
-                  isFocused ? 'border-[var(--accent-primary)]' : 'border-[var(--border-hairline)]',
-                )}
-              >
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {badge.icon}
-                    <span className="text-[12px] font-medium text-[var(--text-primary)] truncate">
-                      {authorLabel(entry.author)}
-                    </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)] shrink-0">
-                      {badge.label}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-[var(--text-muted)] shrink-0">
-                    {formatShortTime(entry.ts, locale)}
-                  </span>
-                </div>
-
-                {entry.title && (
-                  <h2 className="text-[14px] font-semibold text-[var(--text-primary)] mb-1.5">
-                    {entry.title}
-                  </h2>
-                )}
-
-                <div className="text-[13px] leading-relaxed text-[var(--text-primary)]">
-                  <MarkdownText text={entry.body} />
-                </div>
-
-                {entry.refs && entry.refs.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {entry.refs.map((ref) => (
-                      <button
-                        key={ref}
-                        type="button"
-                        onClick={() => openNav?.(ref)}
-                        className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                      >
-                        <FileCode2 className="h-3 w-3 shrink-0" />
-                        <span className="truncate max-w-[240px]">{ref}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {proposal && (
-                  <div className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0 text-[12px]">
-                        <span className="font-mono text-[var(--text-primary)] truncate">
-                          {proposal.targetKind === 'skill' ? `skill/${proposal.targetName}` : proposal.targetName}
-                        </span>
-                        <span
-                          className={cn(
-                            'text-[11px] px-2 py-0.5 rounded-full shrink-0',
-                            proposal.status === 'accepted'
-                              ? 'bg-[var(--status-success)]/15 text-[var(--status-success)]'
-                              : proposal.status === 'discarded'
-                                ? 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
-                                : 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]',
-                          )}
-                        >
-                          {proposal.status === 'accepted' ? t.statusAccepted : proposal.status === 'discarded' ? t.statusDiscarded : t.statusPending}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void toggleDraftPreview(proposal.draftId)}
-                        className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                      >
-                        <span>{draftPreview ? t.hideDraft : t.viewDraft}</span>
-                        {draftPreview ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
-                      </button>
+              return (
+                <article
+                  key={entry.id}
+                  data-feed-id={entry.id}
+                  className={cn(
+                    'py-5 flex items-start gap-3.5 transition-colors',
+                    isFocused && 'bg-[var(--accent-soft)]/25 -mx-3 px-3 rounded-[12px]',
+                  )}
+                >
+                  <img
+                    src={whaleAvatarUrl}
+                    alt=""
+                    className="h-8 w-8 rounded-full object-cover shrink-0 mt-0.5 border border-[var(--border-hairline)]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    {/* Headline + relative time */}
+                    <div className="flex items-baseline justify-between gap-3">
+                      {entry.title ? (
+                        <h2 className="text-[14px] font-semibold text-[var(--text-primary)] leading-snug">
+                          {entry.title}
+                        </h2>
+                      ) : (
+                        <span className="text-[13px] font-medium text-[var(--text-primary)]">{t.title}</span>
+                      )}
+                      <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                        {formatFeedAgo(entry.ts, locale, t)}
+                      </span>
                     </div>
 
-                    {draftPreview === 'loading' && (
-                      <p className="mt-2 text-[12px] text-[var(--text-muted)]">{t.draftLoading}</p>
+                    {/* Concise post body */}
+                    <div className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      <MarkdownText text={entry.body} />
+                    </div>
+
+                    {/* Optional post image */}
+                    {entry.image && (
+                      <div className="mt-3">
+                        <img
+                          src={entry.image}
+                          alt=""
+                          loading="lazy"
+                          className="max-h-[280px] rounded-[12px] border border-[var(--border-hairline)] object-cover"
+                        />
+                      </div>
                     )}
-                    {draftPreview === 'error' && (
-                      <p className="mt-2 text-[12px] text-[var(--status-danger)]">{t.draftError}</p>
+
+                    {/* Subtle evidence refs */}
+                    {entry.refs && entry.refs.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {entry.refs.map((ref) => (
+                          <button
+                            key={ref}
+                            type="button"
+                            onClick={() => openNav?.(ref)}
+                            className="inline-flex items-center gap-1 rounded-[8px] bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <FileCode2 className="h-3 w-3 shrink-0" />
+                            <span className="truncate max-w-[240px]">{ref}</span>
+                          </button>
+                        ))}
+                      </div>
                     )}
-                    {draftPreview && typeof draftPreview === 'object' && (
-                      <div className="mt-2.5 border-t border-[var(--border-hairline)] pt-2.5 space-y-2">
-                        {draftPreview.reason && (
-                          <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
+
+                    {/* Inline compact draft attachment for learning proposals */}
+                    {proposal && (
+                      <div className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0 text-[12px]">
+                            <span className="font-mono text-[var(--text-primary)] truncate">
+                              {proposal.targetKind === 'skill' ? `skill/${proposal.targetName}` : proposal.targetName}
+                            </span>
+                            <span
+                              className={cn(
+                                'text-[11px] px-2 py-0.5 rounded-full shrink-0',
+                                proposal.status === 'accepted'
+                                  ? 'bg-[var(--status-success)]/15 text-[var(--status-success)]'
+                                  : proposal.status === 'discarded'
+                                    ? 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
+                                    : 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]',
+                              )}
+                            >
+                              {proposal.status === 'accepted' ? t.statusAccepted : proposal.status === 'discarded' ? t.statusDiscarded : t.statusPending}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void toggleDraftPreview(proposal.draftId)}
+                            className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                          >
+                            <span>{draftPreview ? t.hideDraft : t.viewDraft}</span>
+                            {draftPreview ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
+                          </button>
+                        </div>
+
+                        {draftPreview === 'loading' && (
+                          <p className="mt-2 text-[12px] text-[var(--text-muted)]">{t.draftLoading}</p>
                         )}
-                        <pre className="max-h-60 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
-                          {draftPreview.content}
-                        </pre>
+                        {draftPreview === 'error' && (
+                          <p className="mt-2 text-[12px] text-[var(--status-danger)]">{t.draftError}</p>
+                        )}
+                        {draftPreview && typeof draftPreview === 'object' && (
+                          <div className="mt-2.5 border-t border-[var(--border-hairline)] pt-2.5 space-y-2">
+                            {draftPreview.reason && (
+                              <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
+                            )}
+                            <pre className="max-h-60 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
+                              {draftPreview.content}
+                            </pre>
+                          </div>
+                        )}
+
+                        {proposal.status === 'pending' && (
+                          <div className="mt-3 flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => void handleProposalDecision(entry, 'accept')}
+                              disabled={busy}
+                            >
+                              <Check className="h-3.5 w-3.5 shrink-0 mr-1" />
+                              {t.accept}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handleProposalDecision(entry, 'discard')}
+                              disabled={busy}
+                            >
+                              <X className="h-3.5 w-3.5 shrink-0 mr-1" />
+                              {t.discard}
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     )}
 
-                    {proposal.status === 'pending' && (
-                      <div className="mt-3 flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => void handleProposalDecision(entry, 'accept')}
-                          disabled={busy}
-                        >
-                          <Check className="h-3.5 w-3.5 shrink-0 mr-1" />
-                          {t.accept}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleProposalDecision(entry, 'discard')}
-                          disabled={busy}
-                        >
-                          <X className="h-3.5 w-3.5 shrink-0 mr-1" />
-                          {t.discard}
-                        </Button>
-                      </div>
-                    )}
+                    {/* Lightweight social action row: ♡ + 💬 Discuss */}
+                    <div className="mt-3 flex items-center gap-4">
+                      <button
+                        type="button"
+                        aria-label={t.like}
+                        aria-pressed={Boolean(entry.liked)}
+                        onClick={() => void handleToggleLike(entry)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 text-[12px] transition-colors cursor-pointer',
+                          entry.liked
+                            ? 'text-[var(--status-danger)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                        )}
+                      >
+                        <Heart className={cn('h-3.5 w-3.5 shrink-0', entry.liked && 'fill-current')} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onBringToChat(entry)}
+                        className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t.discuss}</span>
+                      </button>
+                    </div>
                   </div>
-                )}
-
-                <div className="mt-3 pt-2.5 border-t border-[var(--border-hairline)] flex items-center justify-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onBringToChat(entry)}
-                  >
-                    <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 mr-1.5" />
-                    {t.bringToChat}
-                  </Button>
-                </div>
-              </article>
-            )
-          })}
+                </article>
+              )
+            })}
+          </div>
 
           {nextCursor && (
-            <div className="flex justify-center pt-1">
+            <div className="flex justify-center pt-4">
               <Button variant="ghost" size="sm" onClick={() => void loadFeed(true, nextCursor)} disabled={loading}>
                 {t.loadMore}
               </Button>
@@ -312,6 +397,54 @@ export function FeedView({
           )}
         </div>
       </div>
+
+      {/* Feed Preferences Modal */}
+      {prefsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.prefsTitle}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-4"
+          onMouseDown={(e) => {
+            backdropDownRef.current = e.target === e.currentTarget
+          }}
+          onMouseUp={(e) => {
+            if (backdropDownRef.current && e.target === e.currentTarget) setPrefsOpen(false)
+            backdropDownRef.current = false
+          }}
+        >
+          <div className="w-full max-w-[440px] rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] p-5 shadow-[var(--shadow-panel)]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.prefsTitle}</h2>
+                <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{t.prefsHint}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={t.cancel}
+                onClick={() => setPrefsOpen(false)}
+                className="h-7 w-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+              >
+                <X className="h-4 w-4 shrink-0" />
+              </button>
+            </div>
+            <textarea
+              value={prefsDraft}
+              onChange={(e) => setPrefsDraft(e.target.value)}
+              placeholder={t.prefsPlaceholder}
+              className="mt-4 w-full min-h-[140px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
+            />
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setPrefsOpen(false)} disabled={prefsSaving}>
+                {t.cancel}
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void handleSavePreferences()} disabled={prefsSaving}>
+                {prefsSaving ? t.saving : t.save}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
