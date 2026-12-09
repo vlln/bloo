@@ -132,7 +132,7 @@ test('what he attached is shown from the attachment store, and a file alone is s
   assert.deepEqual(msgs(items).map((m) => [m.role, m.text, m.attachments]), [['user', '', [{ kind: 'file', name: 'a.pdf', path: '/dsh/attachments/v1/abc/a.pdf' }]]])
 })
 
-test('feed surface comments fold into the feed transcript alongside her channel_send(feed) reply', () => {
+test('feed comments stamped with whale:inbound fold into the feed transcript alongside her channel_send(feed) reply', () => {
   const events = [
     turn(1, 1000),
     {
@@ -140,12 +140,21 @@ test('feed surface comments fold into the feed transcript alongside her channel_
       time: 1001,
       type: 'user/message',
       data: {
-        source: { kind: 'whale:surface' },
-        content: [{ type: 'text', text: '<system-reminder kind="whale:surface">\n[whale:surface feed comment] whale://feed/fd_1 「标题」\nhi\n</system-reminder>' }],
+        source: { kind: 'whale:inbound', form: 'context', channel: 'feed', replyTo: { target: 'whale://feed/fd_1', title: '标题' } },
+        content: [{ type: 'text', text: '<system-reminder kind="whale:inbound" channel="feed">\nThe next user message arrived via feed (whale://feed/fd_1 「标题」).\n</system-reminder>' }],
       },
     },
     {
       seq: 3,
+      time: 1001,
+      type: 'user/message',
+      data: {
+        source: { kind: 'user', rpcId: 'feed-cmt-1' },
+        content: [{ type: 'text', text: 'hi' }],
+      },
+    },
+    {
+      seq: 4,
       time: 1002,
       type: 'tool/call',
       data: {

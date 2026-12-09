@@ -5,8 +5,6 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { wrapSystemReminder } from '../../protocol/context-injection.mjs'
 
 export const name = 'whale-feed'
 export const FEED_KINDS = Object.freeze(['thought', 'dream', 'proposal'])
@@ -400,55 +398,37 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
   return false
 }
 
-export function formatSurfaceEventReminder(ev) {
-  if (!ev || ev.surface !== 'feed' || ev.kind !== 'comment' || !ev.comment?.body) return null
-  const header = `[whale:surface feed comment] whale://feed/${ev.entryId}${ev.title ? ` 「${ev.title}」` : ''}`
-  return wrapSystemReminder({
-    kind: 'whale:surface',
-    body: `${header}\n${ev.comment.body}`,
-  })
-}
-
 export function apply(ctx, config = {}) {
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
-  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
 
   const dispatchSurfaceEvent = async (ev) => {
-    // Only active user comments wake HEAD (via agent.followup with source.kind='whale:surface',
-    // never forging a user prompt); passive likes are injected via registerContextInjector.
-    if (ev?.kind !== 'comment') return
+    // Active user comments enter HEAD through the exact same `whale:inbound` + pure user
+    // prompt pipeline as desktop/pet/feishu; passive likes go via registerContextInjector.
+    if (ev?.kind !== 'comment' || !ev.comment?.body) return
     const sessionId = headSvc?.currentSessionId
-    if (!sessionId) return
-    const reminder = formatSurfaceEventReminder(ev)
-    if (!reminder) return
+    if (!sessionId || typeof controllerSvc?.prompt !== 'function') return
     const signal = AbortSignal.timeout(30_000)
+    const requestId = `feed-cmt-${ev.comment.id}`
     try {
-      let agent = agentsSvc?.get?.(sessionId)
-      if (!agent && typeof controllerSvc?.resume === 'function') {
+      headSvc?.noteInbound?.(requestId, 'feed', {
+        target: `whale://feed/${ev.entryId}`,
+        ...(ev.title ? { title: ev.title } : {}),
+      })
+      if (typeof controllerSvc.resume === 'function') {
         await controllerSvc.resume({ sessionId }, signal).catch(() => {})
-        agent = agentsSvc?.get?.(sessionId)
       }
-      if (agent && typeof agent.followup === 'function') {
-        agent.followup(createUserMessage({
-          content: [{ type: 'text', text: reminder }],
-          source: { kind: 'whale:surface' },
-        }))
-        return
-      }
-      if (typeof controllerSvc?.prompt === 'function') {
-        await controllerSvc.prompt(
-          {
-            sessionId,
-            requestId: `feed-cmt-${ev.comment.id}`,
-            mode: 'queue',
-            content: [{ type: 'text', text: reminder }],
-          },
-          signal,
-        )
-      }
+      await controllerSvc.prompt(
+        {
+          sessionId,
+          requestId,
+          mode: 'queue',
+          content: [{ type: 'text', text: ev.comment.body }],
+        },
+        signal,
+      )
     } catch (err) {
-      ctx.logger?.warn?.(`[whale-feed] failed to route ${ev.kind} to HEAD: ${err instanceof Error ? err.message : String(err)}`)
+      ctx.logger?.warn?.(`[whale-feed] failed to route comment to HEAD: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -479,7 +459,6 @@ export function apply(ctx, config = {}) {
   if (typeof ctx.inject === 'function') {
     let learning = null
     ctx.inject(['head'], (scoped) => { headSvc = scoped.head; return () => { headSvc = null } })
-    ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
     ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
     ctx.inject(['learning'], (scoped) => {
       learning = scoped.learning

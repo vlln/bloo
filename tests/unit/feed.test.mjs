@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apply as applyFeed, createFeedService, formatSurfaceEventReminder, handleFeedHttp } from 'whale-girl-bot/plugins/feed'
+import { apply as applyFeed, createFeedService, handleFeedHttp } from 'whale-girl-bot/plugins/feed'
+import { markInboundMessages } from 'whale-girl-bot/protocol/context-injection'
 import { parseWhaleUri } from 'whale-girl-bot/protocol/whale-uri'
 
 function makeTmpDir() {
@@ -219,31 +220,34 @@ test('feed like, image, and preferences.md persist across reload and HTTP routes
   }
 })
 
-test('whale/surface-event wakes HEAD via agent.followup on comment and keeps likes passive', async () => {
+test('feed comments enter HEAD via unified whale:inbound + pure user words; likes stay passive', async () => {
   const dir = makeTmpDir()
   try {
     const listeners = new Map()
-    const emittedEvents = []
+    const inbound = new Map()
     const resumed = []
-    const followups = []
-    let loaded = false
+    const prompted = []
     const ctx = {
       head: {
         get currentSessionId() { return 'whale-head-live' },
-      },
-      agents: {
-        get(id) {
-          if (!loaded || id !== 'whale-head-live') return null
-          return {
-            followup(msg) { followups.push(msg) },
-          }
+        noteInbound(requestId, channel, replyTo) {
+          inbound.set(String(requestId), { channel, ...(replyTo ? { replyTo } : {}) })
+        },
+        takeInbound(requestId) {
+          const hit = inbound.get(String(requestId))
+          inbound.delete(String(requestId))
+          return hit ?? null
         },
       },
       sessionController: {
         resume: async (args, signal) => {
           assert.ok(signal instanceof AbortSignal, 'resume must pass AbortSignal')
           resumed.push(args)
-          loaded = true
+        },
+        prompt: async (args, signal) => {
+          assert.ok(signal instanceof AbortSignal, 'prompt must pass AbortSignal')
+          prompted.push(args)
+          return { accepted: true }
         },
       },
       on(event, fn) {
@@ -252,7 +256,6 @@ test('whale/surface-event wakes HEAD via agent.followup on comment and keeps lik
         listeners.set(event, list)
       },
       emit(event, payload) {
-        emittedEvents.push({ event, payload })
         for (const fn of listeners.get(event) || []) fn(payload)
       },
     }
@@ -260,25 +263,30 @@ test('whale/surface-event wakes HEAD via agent.followup on comment and keeps lik
     const feed = applyFeed(ctx, { rootDir: dir })
     const entry = feed.post({ kind: 'dream', author: 'dream', title: '关于记忆边界的联想', body: '正文' })
 
-    // 1. Like emits whale/surface-event (reaction) and MUST NOT wake HEAD (handled by context injection).
+    // 1. Like stays passive (context injection only; never wakes HEAD).
     feed.toggleLike(entry.id, true)
     await new Promise((r) => setTimeout(r, 10))
-    assert.equal(emittedEvents.some((e) => e.event === 'whale/surface-event' && e.payload.kind === 'reaction'), true)
     assert.equal(resumed.length, 0)
-    assert.equal(followups.length, 0)
-    assert.equal(formatSurfaceEventReminder({ surface: 'feed', kind: 'reaction', reaction: 'like', active: true }), null)
+    assert.equal(prompted.length, 0)
 
-    // 2. Owner comment resumes HEAD and injects via agent.followup with source.kind='whale:surface'.
+    // 2. Owner comment calls head.noteInbound + prompts pure user words.
     feed.addComment(entry.id, { author: 'owner', body: '这个切入点很准，展开说说' })
     await new Promise((r) => setTimeout(r, 10))
     assert.equal(resumed.length, 1)
-    assert.equal(followups.length, 1)
-    assert.equal(followups[0].source?.kind, 'whale:surface')
-    const reminderText = followups[0].content[0].text
-    assert.match(reminderText, /^<system-reminder kind="whale:surface">\n\[whale:surface feed comment\]/)
-    assert.ok(reminderText.includes(`whale://feed/${entry.id}`))
-    assert.ok(reminderText.includes('这个切入点很准，展开说说'))
-    assert.equal(reminderText.includes('你可以用'), false, 'surface reminder must carry pure facts without directives')
+    assert.equal(prompted.length, 1)
+    assert.equal(prompted[0].sessionId, 'whale-head-live')
+    assert.equal(prompted[0].content[0].text, '这个切入点很准，展开说说')
+
+    // 3. markInboundMessages stamps a separate whale:inbound marker and leaves user words untouched.
+    const batch = markInboundMessages(
+      [{ source: { kind: 'user', rpcId: prompted[0].requestId }, content: prompted[0].content }],
+      (id) => ctx.head.takeInbound(id),
+    )
+    assert.equal(batch.length, 2)
+    assert.equal(batch[0].source.kind, 'whale:inbound')
+    assert.equal(batch[0].source.channel, 'feed')
+    assert.match(batch[0].content[0].text, /The next user message arrived via feed \(whale:\/\/feed\/fd_.* 「关于记忆边界的联想」\)\./)
+    assert.equal(batch[1].content[0].text, '这个切入点很准，展开说说')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

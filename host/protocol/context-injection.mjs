@@ -192,8 +192,11 @@ export function markInboundMessages(messages, channelFor) {
     if (channel) {
       marked = true
       const replyTo = typeof origin === 'object' ? origin.replyTo : undefined
+      const targetHint = replyTo?.target
+        ? ` (${replyTo.target}${replyTo.title ? ` 「${replyTo.title}」` : ''})`
+        : ''
       out.push(createUserMessage({
-        content: [{ type: 'text', text: wrapSystemReminder({ kind: 'whale:inbound', attrs: { channel }, body: `The next user message arrived via ${channel}.` }) }],
+        content: [{ type: 'text', text: wrapSystemReminder({ kind: 'whale:inbound', attrs: { channel }, body: `The next user message arrived via ${channel}${targetHint}.` }) }],
         source: { kind: 'whale:inbound', form: 'context', channel, ...(replyTo ? { replyTo } : {}) },
       }))
     }

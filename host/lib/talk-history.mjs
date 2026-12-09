@@ -144,28 +144,6 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         })
         continue
       }
-      if (event?.data?.source?.kind === 'whale:surface') {
-        const inner = String(raw || '')
-          .replace(/^<system-reminder\b[^>]*>\s*/, '')
-          .replace(/\s*<\/system-reminder>\s*$/, '')
-          .trim()
-        const feedMatch = inner.match(/^\[whale:surface feed comment\][^\n]*\n([\s\S]+)$/)
-        if (feedMatch) {
-          const text = feedMatch[1].trim()
-          if (text) {
-            turnHasUser = true
-            addLine({
-              channel: 'feed',
-              who: 'owner',
-              text,
-              at: new Date(Number(event?.time) || Date.now()).toISOString(),
-              seq: event?.seq ?? 0,
-              ref: refOf(event),
-            })
-          }
-        }
-        continue
-      }
       if (event?.data?.source?.kind !== 'user') continue
       // The marker belongs to exactly the next words he typed, shown or not.
       const marked = inboundChannel
