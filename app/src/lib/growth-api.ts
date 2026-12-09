@@ -16,6 +16,13 @@ export interface FeedProposalRef {
   appliedPath?: string
 }
 
+export interface FeedComment {
+  id: string
+  ts: string
+  author: 'owner' | 'whale'
+  body: string
+}
+
 export interface FeedEntry {
   id: string
   ts: string
@@ -25,6 +32,7 @@ export interface FeedEntry {
   body: string
   image?: string
   liked?: boolean
+  comments?: FeedComment[]
   refs?: string[]
   proposal?: FeedProposalRef
 }
@@ -92,6 +100,14 @@ export async function toggleFeedLike(entryId: string, liked?: boolean): Promise<
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(typeof liked === 'boolean' ? { entryId, liked } : { entryId }),
+  })
+}
+
+export async function postFeedComment(entryId: string, body: string): Promise<{ ok: boolean; entry: FeedEntry; comment: FeedComment }> {
+  return fetchWork('/gateway/host/feed/comment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ entryId, body }),
   })
 }
 

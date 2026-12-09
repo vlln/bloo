@@ -109,6 +109,9 @@
           - id: learning-agent
             name: whale-girl-bot/plugins/learning/agent
 
+          - id: feed-agent
+            name: whale-girl-bot/plugins/feed/agent
+
           - id: history-read
             name: whale-girl-bot/plugins/history-read
 

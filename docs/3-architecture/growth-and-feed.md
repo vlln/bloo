@@ -17,7 +17,9 @@
 5. **后台域统一运行规范（对齐 `Memory` 基准）**：每个主动后台域在 DSH 后台拥有独立的工作区目录、独立的最小权限后台 Preset、标准的 `<域>:<动作>` Routine Key 与 `<中文动作> · <YYYY-MM-DD>` 会话标题：
    - **Memory**：工作区 `记忆`（`<DSH_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
    - **Learning**：工作区 `持续学习`（`<DSH_HOME>/learning`）、Preset `whale-learning`（只读 `memory/` 与 `goals` + `learning_propose` 工具，禁直接写 `skills/`）、`learning:review`（`复盘 · <日期>`）；
-   - **Dream**：工作区 `做梦反思`（`<DSH_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）。
+   - **Dream**：工作区 `做梦反思`（`<DSH_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）；
+   - **Worker**：工作区 `后台任务`、会话标题采用 `<触发来源> · <任务摘要>`（触发来源 ∈ `对话` / `定时` / `主动`），同样接入 `ctx.debugRegistry` 可观察面。
+6. **去「聊天窗口中心论」· 多交互面统一主体**：桌面聊天、桌宠、飞书与「动态（`feed`）」全部是同一个主体的感知与表达面。动态上的点赞（`liked`）与留言（`comments`）不写点对点硬编码胶水，而是发射统一的交互面感知事件（`whale/surface-event`）汇入主体与慢环；主助手可通过 `feed_reply(entryId, body)` 在原帖子下直接回复留言，或静默收口。
 
 ---
 
@@ -62,7 +64,8 @@ interface FeedEntry {
 ### 2.4 HTTP 路由（经 `ctx.whaleHttp` 自注册）
 - `GET /whale/feed?limit=&before=&kind=` → 返回列表、`unreadCount` 与 `nextCursor`。
 - `POST /whale/feed/read` `{ entryId? }` → 推进已读游标。
-- `POST /whale/feed/like` `{ entryId, liked? }` → 点赞/取消点赞（正向兴趣反馈信号）。
+- `POST /whale/feed/like` `{ entryId, liked? }` → 点赞/取消点赞，发射统一交互面信号 `whale/surface-event`（`surface: 'feed', kind: 'reaction'`）。
+- `POST /whale/feed/comment` `{ entryId, body }` → 用户在帖子下留言，落盘 `entry.comments[]` 并发射统一交互面信号 `whale/surface-event`（`surface: 'feed', kind: 'comment'`）。
 - `GET / POST /whale/feed/preferences` → 读写 `<DSH_HOME>/feed/preferences.md`（动态版块偏好说明）。
 - `POST /whale/feed/proposal` `{ entryId, decision: 'accept' | 'discard' }` → 委托 `plugins/learning` 执行采纳或丢弃，并回写动态状态。
 

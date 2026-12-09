@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { wrapSystemReminder } from '../../protocol/context-injection.mjs'
 
 export const name = 'whale-feed'
 export const FEED_KINDS = Object.freeze(['thought', 'dream', 'proposal'])
@@ -103,6 +104,7 @@ export function createFeedService(options = {}) {
       body,
       ...(input.image ? { image: String(input.image).trim() } : {}),
       liked: Boolean(input.liked),
+      comments: Array.isArray(input.comments) ? input.comments : [],
       refs: Array.isArray(input.refs) ? input.refs.map((r) => String(r).trim()).filter(Boolean) : [],
     }
     if (kind === 'proposal') {
@@ -200,8 +202,64 @@ export function createFeedService(options = {}) {
     if (!entry) throw new Error(`Feed entry not found: ${entryId}`)
     entry.liked = typeof liked === 'boolean' ? liked : !Boolean(entry.liked)
     persistAll()
-    onUpdate({ type: 'liked', entry, unreadCount: computeUnreadCount() })
+    onUpdate({
+      type: 'liked',
+      entry,
+      unreadCount: computeUnreadCount(),
+      surfaceEvent: {
+        surface: 'feed',
+        kind: 'reaction',
+        reaction: 'like',
+        active: entry.liked,
+        entryId: entry.id,
+        title: entry.title || '',
+      },
+    })
     return entry
+  }
+
+  function addComment(entryId, { author = 'owner', body } = {}) {
+    const entry = entries.find((e) => e.id === entryId)
+    if (!entry) throw new Error(`Feed entry not found: ${entryId}`)
+    const text = String(body ?? '').trim()
+    if (!text) throw new Error('Comment body is required')
+    const who = author === 'whale' ? 'whale' : 'owner'
+    const ms = now()
+    const comment = {
+      id: `cmt_${ms.toString(36)}_${randomBytes(2).toString('hex')}`,
+      ts: new Date(ms).toISOString(),
+      author: who,
+      body: text,
+    }
+    if (!Array.isArray(entry.comments)) entry.comments = []
+    entry.comments.push(comment)
+    persistAll()
+    onUpdate({
+      type: 'commented',
+      entry,
+      comment,
+      unreadCount: computeUnreadCount(),
+      ...(who === 'owner'
+        ? {
+            surfaceEvent: {
+              surface: 'feed',
+              kind: 'comment',
+              entryId: entry.id,
+              title: entry.title || '',
+              comment,
+            },
+          }
+        : {}),
+    })
+    return { entry, comment }
+  }
+
+  function recentLiked(limit = 8) {
+    return [...entries]
+      .reverse()
+      .filter((e) => Boolean(e.liked))
+      .slice(0, limit)
+      .map((e) => ({ id: e.id, kind: e.kind, title: e.title || '', excerpt: String(e.body || '').slice(0, 140) }))
   }
 
   function getPreferences() {
@@ -222,6 +280,8 @@ export function createFeedService(options = {}) {
     get,
     markRead,
     toggleLike,
+    addComment,
+    recentLiked,
     getPreferences,
     setPreferences,
     updateProposalStatus,
@@ -266,6 +326,22 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
       }
       const entry = feed.toggleLike(entryId, typeof body.liked === 'boolean' ? body.liked : undefined)
       sendJson(res, 200, { ok: true, entry })
+    } catch (err) {
+      sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/comment') {
+    try {
+      const body = (await readBody(req)) || {}
+      const entryId = String(body.entryId || '').trim()
+      const text = String(body.body || '').trim()
+      if (!entryId || !text) {
+        sendJson(res, 400, { ok: false, error: 'entryId and body are required' })
+        return true
+      }
+      const result = feed.addComment(entryId, { author: 'owner', body: text })
+      sendJson(res, 200, { ok: true, ...result })
     } catch (err) {
       sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) })
     }
@@ -324,11 +400,33 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
 }
 
 export function apply(ctx, config = {}) {
+  let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   const service = createFeedService({
     ...config,
     onUpdate: (detail) => {
       try {
         ctx.emit?.('whale/feed-updated', detail)
+        if (detail.surfaceEvent) {
+          ctx.emit?.('whale/surface-event', detail.surfaceEvent)
+        }
+        // Route owner feed comments into the unified HEAD subject (non-blocking).
+        if (detail.surfaceEvent?.kind === 'comment' && headSvc?.currentSessionId && controllerSvc?.prompt) {
+          const sessionId = headSvc.currentSessionId()
+          if (sessionId) {
+            const ev = detail.surfaceEvent
+            const reminder = wrapSystemReminder(
+              'whale:surface',
+              `surface=feed kind=comment entry=whale://feed/${ev.entryId}${ev.title ? ` title=${JSON.stringify(ev.title)}` : ''}\n用户在动态下留言：${ev.comment.body}\n你可以用 feed_reply(entryId="${ev.entryId}", body="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
+            )
+            void controllerSvc.prompt({
+              sessionId,
+              requestId: `feed-cmt-${ev.comment.id}`,
+              mode: 'queue',
+              content: [{ type: 'text', text: reminder }],
+            }).catch(() => {})
+          }
+        }
       } catch {
         // Ignore listener errors in event broadcast.
       }
@@ -339,6 +437,8 @@ export function apply(ctx, config = {}) {
 
   if (typeof ctx.inject === 'function') {
     let learning = null
+    ctx.inject(['head'], (scoped) => { headSvc = scoped.head; return () => { headSvc = null } })
+    ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
     ctx.inject(['learning'], (scoped) => {
       learning = scoped.learning
       return () => { learning = null }

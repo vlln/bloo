@@ -12,10 +12,12 @@ import * as httpRouterPlugin from 'whale-girl-bot/plugins/http-router'
 import * as debugRegistryPlugin from 'whale-girl-bot/plugins/debug-registry'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
 import * as feedPlugin from 'whale-girl-bot/plugins/feed'
+import * as feedAgentPlugin from 'whale-girl-bot/plugins/feed/agent'
 import * as learningPlugin from 'whale-girl-bot/plugins/learning'
 import * as learningAgentPlugin from 'whale-girl-bot/plugins/learning/agent'
 import * as dreamPlugin from 'whale-girl-bot/plugins/dream'
 import * as dreamAgentPlugin from 'whale-girl-bot/plugins/dream/agent'
+import { formatWorkerSessionTitle } from 'whale-girl-bot/plugins/worker/local-runtime'
 
 function makeRes() {
   let status = 0
@@ -67,6 +69,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
 
     const scopeKey = 'whale-m5-agent-test'
     const { ctx: agentScope } = createScope(ctx, scopeKey)
+    agentScope.plugin(feedAgentPlugin)
     agentScope.plugin(learningAgentPlugin)
     agentScope.plugin(dreamAgentPlugin)
     await new Promise((r) => setTimeout(r, 15))
@@ -85,8 +88,10 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.ok(ctx.dream)
     const proposeTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'learning_propose')
     const dreamPublishTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'dream_publish')
+    const feedReplyTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'feed_reply')
     assert.ok(proposeTool, 'learning_propose must register cleanly in real @deepseek-ai/dsh-tools')
     assert.ok(dreamPublishTool, 'dream_publish must register cleanly in real @deepseek-ai/dsh-tools')
+    assert.ok(feedReplyTool, 'feed_reply must register cleanly in real @deepseek-ai/dsh-tools')
 
     // 2. Background routines registered for L1 「后台」
     const routineKeys = ctx.routines.list().map((r) => r.key).sort()
@@ -156,6 +161,14 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     const saveSelf = await ctx.debugRegistry.runAction('dream.saveSelf', { content: '# Self\n- Updated from debug console\n' })
     assert.equal(saveSelf.found, true)
     assert.match(ctx.dream.readFile('SELF.md').content, /Updated from debug console/)
+
+    // 6. feed_reply posts whale comment under the entry; Worker title follows <trigger> · <task>
+    const replyRes = await feedReplyTool.execute({ entryId: `whale://feed/${toolRes.entryId}`, body: '记下了！' })
+    assert.equal(replyRes.ok, true)
+    assert.equal(ctx.feed.get(toolRes.entryId).comments.at(-1).author, 'whale')
+    assert.equal(formatWorkerSessionTitle({ kind: 'schedule' }, '收集今日热点快讯'), '定时 · 收集今日热点快讯')
+    assert.equal(formatWorkerSessionTitle({ kind: 'chat' }, '修复测试'), '对话 · 修复测试')
+    assert.equal(formatWorkerSessionTitle({ kind: 'heartbeat' }, '巡检论文'), '主动 · 巡检论文')
   } finally {
     await ctx.scope?.dispose?.()
     rmSync(dir, { recursive: true, force: true })

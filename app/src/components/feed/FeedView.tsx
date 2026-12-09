@@ -6,12 +6,15 @@ import {
   FileCode2,
   Heart,
   MessageCircle,
+  MessageSquarePlus,
+  Send,
   SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -22,6 +25,7 @@ import {
   fetchFeedPreferences,
   fetchLearningDraft,
   markFeedRead,
+  postFeedComment,
   resolveFeedProposal,
   saveFeedPreferences,
   toggleFeedLike,
@@ -75,6 +79,9 @@ export function FeedView({
   const [error, setError] = React.useState<string | null>(null)
   const [expandedDrafts, setExpandedDrafts] = React.useState<Record<string, LearningDraft | 'loading' | 'error'>>({})
   const [busyProposalId, setBusyProposalId] = React.useState<string | null>(null)
+  const [openComments, setOpenComments] = React.useState<Record<string, boolean>>({})
+  const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({})
+  const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null)
 
   // Feed preferences modal state
   const [prefsOpen, setPrefsOpen] = React.useState(false)
@@ -141,6 +148,22 @@ export function FeedView({
     } catch (err) {
       setEntries((prev) => prev.map((e) => (e.id === entry.id ? { ...e, liked: !nextLiked } : e)))
       onToast?.(err instanceof Error ? err.message : t.toastFailed)
+    }
+  }
+
+  const handleSubmitComment = async (entryId: string) => {
+    const body = (commentDrafts[entryId] || '').trim()
+    if (!body || sendingCommentId === entryId) return
+    setSendingCommentId(entryId)
+    try {
+      const res = await postFeedComment(entryId, body)
+      setEntries((prev) => prev.map((e) => (e.id === entryId ? res.entry : e)))
+      setCommentDrafts((prev) => ({ ...prev, [entryId]: '' }))
+      setOpenComments((prev) => ({ ...prev, [entryId]: true }))
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : t.toastFailed)
+    } finally {
+      setSendingCommentId(null)
     }
   }
 
@@ -357,7 +380,7 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Lightweight social action row: ♡ + 💬 Discuss */}
+                    {/* Lightweight social action row: ♡ + 💬 Comment + Discuss in chat */}
                     <div className="mt-3 flex items-center gap-4">
                       <button
                         type="button"
@@ -375,13 +398,64 @@ export function FeedView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onBringToChat(entry)}
+                        onClick={() => setOpenComments((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))}
                         className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                       >
                         <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {t.comment}
+                          {(entry.comments?.length ?? 0) > 0 ? ` (${entry.comments!.length})` : ''}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onBringToChat(entry)}
+                        className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      >
+                        <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
                         <span>{t.discuss}</span>
                       </button>
                     </div>
+
+                    {/* In-place comment thread & input */}
+                    {((entry.comments?.length ?? 0) > 0 || openComments[entry.id]) && (
+                      <div className="mt-3 rounded-[10px] bg-[var(--bg-canvas)]/70 px-3 py-2.5 space-y-2">
+                        {(entry.comments ?? []).map((c) => (
+                          <div key={c.id} className="text-[12px] leading-relaxed">
+                            <span className="font-medium text-[var(--text-primary)] mr-1.5">
+                              {c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                            </span>
+                            <span className="text-[var(--text-secondary)]">{c.body}</span>
+                          </div>
+                        ))}
+                        {openComments[entry.id] && (
+                          <form
+                            className="flex items-center gap-2 pt-1"
+                            onSubmit={(e) => {
+                              e.preventDefault()
+                              void handleSubmitComment(entry.id)
+                            }}
+                          >
+                            <Input
+                              aria-label={t.comment}
+                              placeholder={t.commentPlaceholder}
+                              value={commentDrafts[entry.id] || ''}
+                              onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                              disabled={sendingCommentId === entry.id || !connected}
+                            />
+                            <Button
+                              type="submit"
+                              size="sm"
+                              variant="secondary"
+                              disabled={sendingCommentId === entry.id || !connected || !(commentDrafts[entry.id] || '').trim()}
+                              aria-label={t.send}
+                            >
+                              <Send className="h-3.5 w-3.5 shrink-0" />
+                            </Button>
+                          </form>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </article>
               )

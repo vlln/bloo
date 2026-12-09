@@ -199,6 +199,21 @@ test('feed like, image, and preferences.md persist across reload and HTTP routes
     const reloaded = createFeedService({ rootDir: dir })
     assert.equal(reloaded.get(entry.id).liked, true)
     assert.equal(reloaded.getPreferences().content.trim(), 'Keep posts concise and skip fluff.')
+
+    // Owner comment via HTTP persists and emits unified surfaceEvent
+    const emitted = []
+    const feedWithEvents = createFeedService({ rootDir: dir, onUpdate: (d) => emitted.push(d) })
+    const rCmt = makeRes()
+    await handleFeedHttp(
+      { method: 'POST' },
+      rCmt,
+      new URL('http://127.0.0.1/whale/feed/comment'),
+      { feed: feedWithEvents, learning: null, readBody: async () => ({ entryId: entry.id, body: '帮我记一下这个思路' }) },
+    )
+    assert.equal(rCmt.status, 200)
+    assert.equal(rCmt.json().comment.author, 'owner')
+    assert.equal(emitted.some((e) => e.surfaceEvent?.surface === 'feed' && e.surfaceEvent?.kind === 'comment'), true)
+    assert.equal(createFeedService({ rootDir: dir }).get(entry.id).comments.length, 1)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

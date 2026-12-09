@@ -19,6 +19,19 @@ function extractText(content) {
 // `onFact` receives DSH's own verdict on each Worker turn, verbatim: `{ reason }` from a
 // `turn/end`, or `{ error }` when DSH refused the prompt. Worker stops we initiated are
 // not reported back — the user asked for them.
+export function formatWorkerSessionTitle(owner, prompt) {
+  const kind = String(owner?.kind || 'chat').trim().toLowerCase()
+  const prefix = kind === 'schedule'
+    ? '定时'
+    : kind === 'heartbeat' || kind === 'routine' || kind === 'proactive'
+      ? '主动'
+      : kind === 'goal'
+        ? '目标'
+        : '对话'
+  const preview = String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 28)
+  return preview ? `${prefix} · ${preview}` : prefix
+}
+
 export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), getWorkspaceId = async () => '', listPresets = async () => [], onFact = () => {} } = {}) {
   const byWorkerId = new Map()
   const bySessionId = new Map()
@@ -95,8 +108,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           : { sessionId, cwd: workspace || defaultCwd, agentPreset: workerType.id },
       )
       try {
-        const titlePreview = cleanPrompt.replace(/\s+/g, ' ').slice(0, 32)
-        await ctx.sessionController.rename?.({ sessionId, title: titlePreview })
+        await ctx.sessionController.rename?.({ sessionId, title: formatWorkerSessionTitle(owner, cleanPrompt) })
       } catch {
         // Cosmetic title rename is best-effort.
       }
@@ -251,6 +263,39 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
         emitWorkerCompleted(ctx, record)
       }
     },
+  }
+
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['debugRegistry'], (scoped) => scoped.debugRegistry.register({
+      id: 'workers',
+      title: 'Workers',
+      order: 45,
+      snapshot: () => {
+        const list = runtime.list(30)
+        return {
+          browser: {
+            title: `Workers (${list.length})`,
+            empty: 'No background worker runs recorded in this host session.',
+            items: list.map((w) => ({
+              key: w.worker_id,
+              label: `[${w.status}] ${w.worker_id} · ${w.type_name || w.type || 'worker'}`,
+              meta: `${w.owner?.kind || 'chat'} · ${String(w.created_at || '').slice(0, 16).replace('T', ' ')}`,
+              content: [
+                `# ${formatWorkerSessionTitle(w.owner, w.prompt || w.prompt_preview)}`,
+                `- worker_id: ${w.worker_id}`,
+                `- sessionId: ${w.sessionId || '(none)'}`,
+                `- preset: ${w.type || 'worker-general'}`,
+                `- status: ${w.status}`,
+                '',
+                '## Task',
+                w.prompt || w.prompt_preview || '',
+                w.result_preview ? `\n## Result\n${w.result_preview}` : '',
+              ].filter(Boolean).join('\n'),
+            })),
+          },
+        }
+      },
+    }))
   }
 
   return runtime
