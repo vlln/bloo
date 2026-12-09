@@ -67,15 +67,14 @@ interface MemoryDoc {
 
 interface MemoryViewProps {
   connected: boolean
-  personaName: string
   path: string
   onSelectPath: (path: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
 }
 
-/** L1 「记忆」: her memory of you, grouped under her name; core memory, topics and daily notes, editable. */
-export function MemoryView({ connected, personaName, path: selectedPath, onSelectPath, refreshTick, onToast }: MemoryViewProps) {
+/** L1 「记忆」: two peer sections — facts about you (core memory, topics, daily notes) and herself. */
+export function MemoryView({ connected, path: selectedPath, onSelectPath, refreshTick, onToast }: MemoryViewProps) {
   const words = memoryMessages[memoryLocale()]
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
   const [loaded, setLoaded] = React.useState(false)
@@ -281,9 +280,8 @@ export function MemoryView({ connected, personaName, path: selectedPath, onSelec
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.title}</h1>
         </header>
         <nav aria-label={words.title} className="flex-1 overflow-y-auto scroll-hover px-3 pb-4 space-y-4">
-          {group(words.memorySource(personaName), (
+          {group(words.sectionFacts, (
             <>
-              <div className="px-2 text-[11px] text-[var(--text-muted)]">{words.sectionFacts}</div>
               {row('hot', words.hot, DEFAULT_MEMORY_PATH, { icon: <BookOpen className="h-4 w-4 shrink-0" /> })}
               {topics.length > 0 && (
                 <div className="pt-2 space-y-1">

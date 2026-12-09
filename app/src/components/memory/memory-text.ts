@@ -5,8 +5,7 @@ export const memoryLocale = detectLocale
 export const memoryMessages = {
   zh: {
     title: '记忆',
-    memorySource: (name: string) => `${name}的记忆`,
-    sectionFacts: '关于你（事实）',
+    sectionFacts: '关于你',
     sectionSelf: '她自己',
     selfNote: '自身经历与成长',
     hot: '核心记忆',
@@ -31,8 +30,7 @@ export const memoryMessages = {
   },
   en: {
     title: 'Memory',
-    memorySource: (name: string) => `${name}'s memory`,
-    sectionFacts: 'About you (facts)',
+    sectionFacts: 'About you',
     sectionSelf: 'Herself',
     selfNote: 'Self & growth',
     hot: 'Core memory',

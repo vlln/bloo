@@ -1327,7 +1327,6 @@ export function App() {
           <div className={primaryView === 'memory' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <MemoryView
               connected={connected}
-              personaName={personaName}
               path={memoryPath}
               onSelectPath={setMemoryPath}
               refreshTick={dataSyncTick}
