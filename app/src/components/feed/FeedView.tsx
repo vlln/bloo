@@ -114,6 +114,18 @@ export function FeedView({
     void loadFeed(false)
   }, [loadFeed, refreshTick])
 
+  const hasOpenComment = Object.values(openComments).some(Boolean)
+  React.useEffect(() => {
+    if (!hasOpenComment) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('[data-feed-comment-box], [data-feed-comment-trigger]')) return
+      setOpenComments({})
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [hasOpenComment])
+
   const openPreferences = async () => {
     setPrefsOpen(true)
     if (!connected) return
@@ -380,53 +392,55 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Uniform elevated action row: Like + Comment + Discuss in chat */}
-                    <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                    {/* Subtle icon-only ghost action row (matching chat copy/quote buttons) */}
+                    <div className="mt-2.5 flex items-center gap-1.5 text-[var(--text-muted)]">
                       <button
                         type="button"
                         aria-label={t.like}
+                        title={t.like}
                         aria-pressed={Boolean(entry.liked)}
                         onClick={() => void handleToggleLike(entry)}
                         className={cn(
-                          'h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] border shadow-[var(--shadow-control)] transition-all cursor-pointer',
+                          'inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all',
                           entry.liked
-                            ? 'border-[var(--status-danger)]/25 bg-[var(--status-danger)]/10 text-[var(--status-danger)] font-medium'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]',
+                            ? 'text-[var(--status-danger)] hover:text-[var(--status-danger)]'
+                            : 'hover:text-[var(--text-primary)]',
                         )}
                       >
                         <Heart className={cn('h-3.5 w-3.5 shrink-0', entry.liked && 'fill-current')} />
-                        <span>{t.like}</span>
                       </button>
                       <button
                         type="button"
+                        data-feed-comment-trigger={entry.id}
+                        aria-label={t.comment}
+                        title={t.comment}
                         aria-expanded={Boolean(openComments[entry.id])}
-                        onClick={() => setOpenComments((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))}
+                        onClick={() => setOpenComments((prev) => (prev[entry.id] ? {} : { [entry.id]: true }))}
                         className={cn(
-                          'h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] border shadow-[var(--shadow-control)] transition-all cursor-pointer',
-                          openComments[entry.id]
-                            ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)]/50 text-[var(--text-primary)] font-medium'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]',
+                          'inline-flex h-6 items-center justify-center gap-1 rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all',
+                          (entry.comments?.length ?? 0) > 0 ? 'px-1.5' : 'w-6',
+                          openComments[entry.id] && 'bg-[var(--bg-pill)] text-[var(--text-primary)]',
                         )}
                       >
                         <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                          {t.comment}
-                          {(entry.comments?.length ?? 0) > 0 ? ` · ${entry.comments!.length}` : ''}
-                        </span>
+                        {(entry.comments?.length ?? 0) > 0 && (
+                          <span className="text-[11px] font-mono leading-none">{entry.comments!.length}</span>
+                        )}
                       </button>
                       <button
                         type="button"
+                        aria-label={t.discuss}
+                        title={t.discuss}
                         onClick={() => onBringToChat(entry)}
-                        className="h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] shadow-[var(--shadow-control)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)] transition-all cursor-pointer"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
                       >
                         <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-                        <span>{t.discuss}</span>
                       </button>
                     </div>
 
                     {/* In-place comment thread */}
                     {(entry.comments?.length ?? 0) > 0 && (
-                      <div className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 px-3.5 py-2.5 space-y-2">
+                      <div className="mt-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 px-3.5 py-2.5 space-y-2">
                         {(entry.comments ?? []).map((c) => (
                           <div key={c.id} className="text-[12.5px] leading-relaxed">
                             <span className="font-medium text-[var(--text-primary)] mr-1.5">
@@ -438,9 +452,10 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Standalone elevated comment composer (auto-closes on submit / Esc) */}
+                    {/* Standalone elevated comment composer (auto-closes on submit / outside click / Esc) */}
                     {openComments[entry.id] && (
                       <form
+                        data-feed-comment-box={entry.id}
                         className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] pl-3 pr-1.5 py-1.5 shadow-[var(--shadow-control)] transition-all focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/15"
                         onSubmit={(e) => {
                           e.preventDefault()

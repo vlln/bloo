@@ -12,13 +12,13 @@ export function apply(ctx) {
     kind: 'whale:feed-likes',
     mode: 'snapshot',
     clearWhenEmpty: true,
-    emptyNotice: '用户近期在「动态」暂无喜欢的条目。',
+    emptyNotice: 'Liked feed entries: none.',
     read: () => {
       const entries = ctx.feed?.list?.({ limit: 30 })?.entries || []
       const liked = entries.filter((e) => e.liked).slice(0, 8)
       if (!liked.length) return ''
       const lines = liked.map((e) => `- [${e.kind}] ${e.title || e.id} (whale://feed/${e.id})`)
-      return `用户近期在「动态」点过喜欢的条目（静默偏好信号，无需专门回复）：\n${lines.join('\n')}`
+      return `Liked feed entries:\n${lines.join('\n')}`
     },
   })
   if (typeof ctx.effect === 'function') {

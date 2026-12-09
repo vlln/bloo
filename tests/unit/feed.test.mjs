@@ -276,8 +276,9 @@ test('whale/surface-event wakes HEAD via agent.followup on comment and keeps lik
     assert.equal(followups[0].source?.kind, 'whale:surface')
     const reminderText = followups[0].content[0].text
     assert.match(reminderText, /^<system-reminder kind="whale:surface">\n\[whale:surface feed comment\]/)
+    assert.ok(reminderText.includes(`whale://feed/${entry.id}`))
     assert.ok(reminderText.includes('这个切入点很准，展开说说'))
-    assert.ok(reminderText.includes(`channel_send(channel="feed", reply_to="${entry.id}"`))
+    assert.equal(reminderText.includes('你可以用'), false, 'surface reminder must carry pure facts without directives')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

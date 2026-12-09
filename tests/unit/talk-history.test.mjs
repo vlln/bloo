@@ -131,3 +131,38 @@ test('what he attached is shown from the attachment store, and a file alone is s
   })
   assert.deepEqual(msgs(items).map((m) => [m.role, m.text, m.attachments]), [['user', '', [{ kind: 'file', name: 'a.pdf', path: '/dsh/attachments/v1/abc/a.pdf' }]]])
 })
+
+test('feed surface comments fold into the feed transcript alongside her channel_send(feed) reply', () => {
+  const events = [
+    turn(1, 1000),
+    {
+      seq: 2,
+      time: 1001,
+      type: 'user/message',
+      data: {
+        source: { kind: 'whale:surface' },
+        content: [{ type: 'text', text: '<system-reminder kind="whale:surface">\n[whale:surface feed comment] whale://feed/fd_1 「标题」\nhi\n</system-reminder>' }],
+      },
+    },
+    {
+      seq: 3,
+      time: 1002,
+      type: 'tool/call',
+      data: {
+        name: 'channel_send',
+        arguments: JSON.stringify({ channel: 'feed', reply_to: 'fd_1', text: '收到啦' }),
+      },
+    },
+  ]
+  const { items } = projectTalkHistory({
+    sessions: [{ sessionId: 's', events }],
+    cardStore: { get: () => undefined },
+  })
+  const fold = items.find((i) => i.kind === 'transcript')
+  assert.ok(fold, 'feed exchange should fold into a transcript episode')
+  assert.equal(fold.channel, 'feed')
+  assert.deepEqual(fold.lines.map((l) => [l.who, l.text]), [
+    ['owner', 'hi'],
+    ['her', '收到啦'],
+  ])
+})

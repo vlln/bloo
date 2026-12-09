@@ -402,14 +402,10 @@ export async function handleFeedHttp(req, res, url, { feed, learning, readBody }
 
 export function formatSurfaceEventReminder(ev) {
   if (!ev || ev.surface !== 'feed' || ev.kind !== 'comment' || !ev.comment?.body) return null
-  const lines = [
-    `[whale:surface feed comment] 用户在动态「${ev.title || ev.entryId}」（whale://feed/${ev.entryId}）下留言：`,
-    ev.comment.body,
-    `你可以用 channel_send(channel="feed", reply_to="${ev.entryId}", text="...") 直接在这条动态下回复留言，或用 no_reply() 静默记在心里。`,
-  ]
+  const header = `[whale:surface feed comment] whale://feed/${ev.entryId}${ev.title ? ` 「${ev.title}」` : ''}`
   return wrapSystemReminder({
     kind: 'whale:surface',
-    body: lines.join('\n'),
+    body: `${header}\n${ev.comment.body}`,
   })
 }
 

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Sparkles } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import type { ChatMessage } from '@/components/chat/message-model'
@@ -21,7 +21,14 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
   const [open, setOpen] = React.useState(false)
   const words = chatMessages[chatLocale()]
   const t = msg.transcript!
-  const icon = t.channel === 'feishu' ? '✈' : t.channel === 'pet' ? '🫧' : '·'
+  const channelLabel = words.channelNames[t.channel] ?? t.channel
+  const icon = t.channel === 'feed'
+    ? <Sparkles className="h-3 w-3 shrink-0" />
+    : t.channel === 'feishu'
+      ? '✈'
+      : t.channel === 'pet'
+        ? '🫧'
+        : '·'
   return (
     <div className="py-1 animate-fade-up">
       <button
@@ -30,9 +37,9 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
         aria-expanded={open}
         className="group flex w-full items-center gap-2 px-4 text-left cursor-pointer"
       >
-        <span aria-hidden="true" className="text-[11px] text-[var(--text-muted)]">{icon}</span>
+        <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[11px] text-[var(--text-muted)]">{icon}</span>
         <span className="text-[11px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
-          {t.channel} · {words.transcriptLines(t.lines.length)}
+          {channelLabel} · {words.transcriptLines(t.lines.length)}
         </span>
         <span className="h-px flex-1 bg-[var(--border-hairline)]" />
         <ChevronDown
