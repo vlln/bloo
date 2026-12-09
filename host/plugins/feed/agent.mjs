@@ -9,15 +9,16 @@ export const inject = ['feed']
 
 export function apply(ctx) {
   const dispose = registerContextInjector(ctx, {
-    name: 'whale-feed-likes',
-    sourceKind: 'whale:feed-likes',
+    kind: 'whale:feed-likes',
     mode: 'snapshot',
-    render() {
+    clearWhenEmpty: true,
+    emptyNotice: '用户近期在「动态」暂无喜欢的条目。',
+    read: () => {
       const entries = ctx.feed?.list?.({ limit: 30 })?.entries || []
       const liked = entries.filter((e) => e.liked).slice(0, 8)
       if (!liked.length) return ''
       const lines = liked.map((e) => `- [${e.kind}] ${e.title || e.id} (whale://feed/${e.id})`)
-      return `[whale:feed-likes] 用户近期在「动态」点过喜欢的条目（静默偏好信号，无需专门回复）：\n${lines.join('\n')}`
+      return `用户近期在「动态」点过喜欢的条目（静默偏好信号，无需专门回复）：\n${lines.join('\n')}`
     },
   })
   if (typeof ctx.effect === 'function') {

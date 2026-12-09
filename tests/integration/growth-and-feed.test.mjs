@@ -178,6 +178,29 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.equal(replyRes.delivered, true)
     assert.equal(replyRes.mode, 'reply')
     assert.equal(ctx.feed.get(toolRes.entryId).comments.at(-1).author, 'whale')
+
+    // 7. Passive like context injection fires on agent/pre-step (add -> snapshot, cancel -> cleared)
+    ctx.feed.toggleLike(toolRes.entryId, true)
+    const sessionEvents = []
+    const fakeAgent = {
+      id: 'head-int-test',
+      session: {
+        id: 'head-int-test',
+        snapshotEvents: () => sessionEvents,
+      },
+    }
+    const step1 = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
+    const likeMsg1 = (step1?.messages || []).find((m) => m?.source?.kind === 'whale:feed-likes')
+    assert.ok(likeMsg1, 'adding like must inject whale:feed-likes on agent/pre-step')
+    assert.ok(likeMsg1.content[0].text.includes(`whale://feed/${toolRes.entryId}`))
+    sessionEvents.push({ seq: 1, type: 'user/message', data: likeMsg1 })
+
+    ctx.feed.toggleLike(toolRes.entryId, false)
+    const step2 = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
+    const likeMsg2 = (step2?.messages || []).find((m) => m?.source?.kind === 'whale:feed-likes')
+    assert.ok(likeMsg2, 'canceling all likes must inject cleared notice on agent/pre-step')
+    assert.equal(likeMsg2.source.mode, 'cleared')
+
     assert.equal(formatWorkerSessionTitle({ kind: 'schedule' }, '收集今日热点快讯'), '定时 · 收集今日热点快讯')
     assert.equal(formatWorkerSessionTitle({ kind: 'chat' }, '修复测试'), '对话 · 修复测试')
     assert.equal(formatWorkerSessionTitle({ kind: 'heartbeat' }, '巡检论文'), '主动 · 巡检论文')
