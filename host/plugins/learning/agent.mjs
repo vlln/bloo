@@ -1,5 +1,5 @@
 // Agent-scope plugin for `plugins/learning`:
-// Exposes `learning_propose` to HyperAgent so she can propose SKILL.md or worker-template
+// Exposes `learning_propose` to HyperAgent so she can propose SKILL.md
 // drafts to the Feed (draft-confirmed; never writes directly to live skills).
 import { learningToolSpecs } from './index.mjs'
 

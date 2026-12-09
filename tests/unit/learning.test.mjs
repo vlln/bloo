@@ -24,8 +24,6 @@ function makeRes() {
 test('learning target name boundary table: rejects traversal, uppercase, spaces, and empty slugs', () => {
   const cases = [
     { kind: 'skill', input: 'weekly-digest', ok: true, expected: 'weekly-digest' },
-    { kind: 'worker-template', input: 'code-review', ok: true, expected: 'worker-code-review' },
-    { kind: 'worker-template', input: 'worker-research', ok: true, expected: 'worker-research' },
     { kind: 'skill', input: '../escape', ok: false },
     { kind: 'skill', input: 'a/b', ok: false },
     { kind: 'skill', input: 'UpperCase', ok: false },
@@ -88,33 +86,40 @@ test('learning draft-confirmed contract: propose leaves live skills untouched; a
     assert.match(readFileSync(acceptedV2.backupPath, 'utf8'), /# Daily Brief\n/)
     assert.match(readFileSync(liveSkillPath, 'utf8'), /# Daily Brief v2/)
 
-    // 4. Worker template discard leaves worker-templates untouched
-    const { draft: wDraft } = learning.propose({
-      kind: 'worker-template',
+    // 4. Discarding a skill draft leaves live skills untouched and blocks re-accept
+    const { draft: dDraft } = learning.propose({
+      kind: 'skill',
       name: 'paper-check',
-      summary: 'Paper checker worker',
-      content: '# worker-paper-check',
+      summary: 'Paper checker skill',
+      content: '---\nname: paper-check\n---\n# Paper Check',
       reason: 'Frequent check.',
     })
-    const discarded = learning.discard(wDraft.draftId)
+    const discarded = learning.discard(dDraft.draftId)
     assert.equal(discarded.status, 'discarded')
-    assert.equal(existsSync(join(dir, 'worker-templates', 'worker-paper-check.md')), false)
-    assert.throws(() => learning.accept(wDraft.draftId), /already discarded/)
+    assert.equal(existsSync(join(dir, 'skills', 'paper-check', 'SKILL.md')), false)
+    assert.throws(() => learning.accept(dDraft.draftId), /already discarded/)
+    assert.throws(() => learning.propose({
+      kind: 'worker-template',
+      name: 'legacy',
+      summary: 'Deprecated',
+      content: '# legacy',
+      reason: 'Should reject',
+    }), /Invalid learning kind/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('feed <-> learning HTTP roundtrip: preview draft and accept via /whale/feed/proposal writes live file', async () => {
+test('feed <-> learning HTTP roundtrip: preview draft and accept via /whale/feed/proposal writes live SKILL.md', async () => {
   const dir = makeTmpDir()
   try {
     const feed = createFeedService({ rootDir: join(dir, 'feed') })
     const learning = createLearningService({ dshHome: dir, feed })
     const { draft, entry } = learning.propose({
-      kind: 'worker-template',
+      kind: 'skill',
       name: 'release-check',
-      summary: 'Release verifier template',
-      content: '# worker-release-check\nVerify build artifacts.',
+      summary: 'Release verifier skill',
+      content: '---\nname: release-check\n---\n# Release Check\nVerify build artifacts.',
       reason: 'Used on every milestone.',
     })
 
@@ -127,7 +132,7 @@ test('feed <-> learning HTTP roundtrip: preview draft and accept via /whale/feed
       { learning },
     )
     assert.equal(rDraft.status, 200)
-    assert.equal(rDraft.json().draft.name, 'worker-release-check')
+    assert.equal(rDraft.json().draft.name, 'release-check')
 
     // Accept through /whale/feed/proposal
     const rAccept = makeRes()
@@ -139,7 +144,7 @@ test('feed <-> learning HTTP roundtrip: preview draft and accept via /whale/feed
     )
     assert.equal(rAccept.status, 200)
     assert.equal(rAccept.json().entry.proposal.status, 'accepted')
-    const applied = join(dir, 'worker-templates', 'worker-release-check.md')
+    const applied = join(dir, 'skills', 'release-check', 'SKILL.md')
     assert.equal(existsSync(applied), true)
     assert.match(readFileSync(applied, 'utf8'), /Verify build artifacts/)
   } finally {

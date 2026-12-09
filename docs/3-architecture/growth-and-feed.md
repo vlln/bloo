@@ -12,7 +12,7 @@
    - **推断层（`<DSH_HOME>/self/dreams/`）**：由 `plugins/dream` 维护，站在事实与原文之上做**有证据锚点的合理推测**（异步 System 2）；**只读事实层，严禁回写污染事实层**。
    - **自身记忆层（`<DSH_HOME>/self/SELF.md`）**：她自己的经历与成长脉络，与“关于用户的事实”物理分离。
 2. **慢环统一出口，零打扰主对话**：后台反思、巡检发现与技能草稿提议统一写入 `plugins/feed`（「动态」），纯拉取式浏览；绝不弹窗、不强塞主对话；用户感兴趣时可一键「带入对话」。
-3. **草稿确认制（人在宏观环里拍板）**：持续学习只生成草稿，经用户在「动态」中显式点「采纳」后才原子落入正式技能或执行器模板目录；点「丢弃」即归档，零隐式自改。
+3. **草稿确认制（人在宏观环里拍板）**：持续学习只生成技能草稿，经用户在「动态」中显式点「采纳」后才原子落入正式技能目录；点「丢弃」即归档，零隐式自改。
 4. **高内聚小模块 + 极简显式契约**：三项能力全部作为独立 Cordis 插件实现，零改动 `host/life.mjs`，经 `ctx.whaleHttp` 自注册 HTTP 路由（自动走 `/gateway/host/*` 透传），经 `/whale/events` 推送实时增量。
 5. **后台域统一运行规范（对齐 `Memory` 基准）**：每个主动后台域在 DSH 后台拥有独立的工作区目录、独立的最小权限后台 Preset、标准的 `<域>:<动作>` Routine Key 与 `<中文动作> · <YYYY-MM-DD>` 会话标题：
    - **Memory**：工作区 `记忆`（`<DSH_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
@@ -46,8 +46,8 @@ interface FeedEntry {
   refs?: string[]             // 原文/证据溯源锚点（whale://... 或相对事实路径）
   proposal?: {
     draftId: string           // 指向 plugins/learning 的草稿 id
-    targetKind: 'skill' | 'worker-template'
-    targetName: string        // 技能名或 worker-<slug>
+    targetKind: 'skill'
+    targetName: string        // 技能名 slug
     status: ProposalStatus
     resolvedAt?: string
     appliedPath?: string      // 采纳后落盘路径
@@ -83,11 +83,10 @@ interface FeedEntry {
 - **草稿目录**：`<DSH_HOME>/learning/drafts/<draftId>.json`，保存 `{ draftId, kind, name, summary, content, reason, refs, status, createdAt, resolvedAt?, appliedPath? }`。
 - **采纳后的唯一合法落盘目标**（严禁越界写代码或任意路径）：
   - `kind === 'skill'`：校验 `name` 为安全 slug（`/^[a-z0-9][a-z0-9-]{0,62}$/`），原子写入 `<DSH_HOME>/skills/<name>/SKILL.md`（若已存在同名文件，先在 `<DSH_HOME>/learning/backups/` 留一份时间戳备份再覆盖）。
-  - `kind === 'worker-template'`：校验 `name` 为安全 slug（自动规范为 `worker-<slug>`），原子写入 `<DSH_HOME>/worker-templates/<worker-slug>.md`（或宿主约定的模板配置目录，作为可扩展执行器模板源）。
 
 ### 3.2 两条触发路径
 1. **主助手显式工具（`learning_propose`）**：
-   - 参数：`{ kind: 'skill' | 'worker-template', name, summary, content, reason, refs? }`。
+   - 参数：`{ kind?: 'skill', name, summary, content, reason, refs? }`。
    - 行为：校验名称与非空正文 → 落盘草稿 → 调用 `ctx.feed.post({ author: 'whale', kind: 'proposal', ... })` → 返回 `{ draftId, entryId, status: 'pending' }`。
 2. **后台例行作业（`learning:review`）**：
    - 挂接 `ctx.routines`（在 L1「后台」展示、可独立开关），空闲/定期只读扫描近期结案 `Goal` 与 `notes/`；仅当识别出可复用的重复流程时调用同一草稿提案流程，无发现即静默收口。

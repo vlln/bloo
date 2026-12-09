@@ -1,6 +1,6 @@
 // Standalone Cordis plugin: ctx.learning (Draft-Confirmed Continuous Learning · M5 §2).
-// Saves skill and worker-template proposals as drafts under <DSH_HOME>/learning/drafts/
-// and posts a proposal card to `ctx.feed`. Nothing touches live skills or templates until
+// Saves SKILL.md proposals as drafts under <DSH_HOME>/learning/drafts/
+// and posts a proposal card to `ctx.feed`. Nothing touches live skills until
 // the owner explicitly accepts the draft in the Feed view.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
 
 export const name = 'whale-learning'
-export const LEARNING_KINDS = Object.freeze(['skill', 'worker-template'])
+export const LEARNING_KINDS = Object.freeze(['skill'])
 const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/
 
 function defaultDshHome(config = {}) {
@@ -37,13 +37,6 @@ export function normalizeTargetName(kind, rawName) {
   if (!SAFE_SLUG.test(clean)) {
     throw new Error(`Invalid ${kind} name "${clean}": must match ${SAFE_SLUG}`)
   }
-  if (kind === 'worker-template') {
-    const normalized = clean.startsWith('worker-') ? clean : `worker-${clean}`
-    if (!SAFE_SLUG.test(normalized)) {
-      throw new Error(`Invalid worker-template name "${normalized}"`)
-    }
-    return normalized
-  }
   return clean
 }
 
@@ -57,7 +50,6 @@ export function createLearningService(options = {}) {
   const draftsDir = join(rootDir, 'drafts')
   const backupsDir = join(rootDir, 'backups')
   const skillsDir = resolve(options.skillsDir || join(dshHome, 'skills'))
-  const workerTemplatesDir = resolve(options.workerTemplatesDir || join(dshHome, 'worker-templates'))
   const now = () => Number(options.now?.() ?? Date.now())
   const getFeed = typeof options.getFeed === 'function'
     ? options.getFeed
@@ -72,9 +64,6 @@ export function createLearningService(options = {}) {
   function resolveLiveTargetPath(kind, targetName) {
     if (kind === 'skill') {
       return assertInside(skillsDir, join(skillsDir, targetName, 'SKILL.md'))
-    }
-    if (kind === 'worker-template') {
-      return assertInside(workerTemplatesDir, join(workerTemplatesDir, `${targetName}.md`))
     }
     throw new Error(`Unsupported learning kind: ${kind}`)
   }
@@ -199,7 +188,6 @@ export function createLearningService(options = {}) {
   return {
     rootDir,
     skillsDir,
-    workerTemplatesDir,
     propose,
     getDraft,
     listDrafts,
@@ -217,23 +205,23 @@ export function learningToolSpecs(learning) {
   return [
     {
       name: 'learning_propose',
-      description: 'Propose a reusable SKILL.md or worker-template draft for the owner to review and accept in the Feed. Never writes directly to live skills.',
+      description: 'Propose a reusable SKILL.md draft for the owner to review and accept in the Feed. Never writes directly to live skills.',
       parameters: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['skill', 'worker-template'], description: 'Draft target type: skill or worker-template.' },
+          kind: { type: 'string', enum: ['skill'], description: 'Draft target type (defaults to skill).' },
           name: { type: 'string', description: 'Lowercase slug name (a-z, 0-9, hyphens), e.g. weekly-digest.' },
           summary: { type: 'string', description: 'One-line summary shown in the Feed proposal card.' },
-          content: { type: 'string', description: 'Full SKILL.md or worker template Markdown content.' },
+          content: { type: 'string', description: 'Full SKILL.md Markdown content.' },
           reason: { type: 'string', description: 'Why this pattern is worth saving based on real recent work.' },
           refs: { type: 'array', items: { type: 'string' }, description: 'Optional whale:// or memory file evidence anchors.' },
         },
-        required: ['kind', 'name', 'summary', 'content', 'reason'],
+        required: ['name', 'summary', 'content', 'reason'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
       async execute(args) {
-        const { draft, entry } = learning.propose({ ...args, author: 'whale' })
+        const { draft, entry } = learning.propose({ kind: 'skill', ...args, author: 'whale' })
         return {
           ok: true,
           draftId: draft.draftId,
@@ -356,7 +344,6 @@ export function apply(ctx, config = {}) {
         const drafts = service.listDrafts().slice(0, 30)
         return {
           skillsDir: service.skillsDir,
-          workerTemplatesDir: service.workerTemplatesDir,
           browser: {
             title: `Drafts (${drafts.length})`,
             empty: 'No learning drafts yet. Click Run review to run a real background review session.',

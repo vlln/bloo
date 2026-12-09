@@ -9,7 +9,7 @@ export type ProposalStatus = 'pending' | 'accepted' | 'discarded'
 
 export interface FeedProposalRef {
   draftId: string
-  targetKind: 'skill' | 'worker-template'
+  targetKind: 'skill'
   targetName: string
   status: ProposalStatus
   resolvedAt?: string
@@ -47,7 +47,7 @@ export interface FeedListResponse {
 
 export interface LearningDraft {
   draftId: string
-  kind: 'skill' | 'worker-template'
+  kind: 'skill'
   name: string
   summary: string
   content: string
