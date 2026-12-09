@@ -6,12 +6,13 @@ import {
   FileCode2,
   MessageSquarePlus,
   Moon,
-  RefreshCw,
   Sparkles,
   Wand2,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
@@ -36,7 +37,7 @@ export interface FeedViewProps {
   onToast?: (msg: string) => void
 }
 
-type KindFilter = '' | FeedEntryKind
+type KindFilter = 'all' | FeedEntryKind
 
 export function FeedView({
   connected,
@@ -46,22 +47,16 @@ export function FeedView({
   onUnreadChange,
   onToast,
 }: FeedViewProps) {
-  const t = feedMessages[feedLocale()]
+  const locale = feedLocale()
+  const t = feedMessages[locale]
   const openNav = useWhaleNav()
-  const [filter, setFilter] = React.useState<KindFilter>('')
+  const [filter, setFilter] = React.useState<KindFilter>('all')
   const [entries, setEntries] = React.useState<FeedEntry[]>([])
   const [nextCursor, setNextCursor] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [expandedDrafts, setExpandedDrafts] = React.useState<Record<string, LearningDraft | 'loading' | 'error'>>({})
   const [busyProposalId, setBusyProposalId] = React.useState<string | null>(null)
-
-  const filterTabs: Array<{ id: KindFilter; label: string }> = [
-    { id: '', label: t.filterAll },
-    { id: 'proposal', label: t.filterProposal },
-    { id: 'dream', label: t.filterDream },
-    { id: 'thought', label: t.filterThought },
-  ]
 
   const kindBadge = (kind: FeedEntryKind) => {
     if (kind === 'proposal') {
@@ -85,11 +80,12 @@ export function FeedView({
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchFeed({ limit: 30, before: append ? cursor : null, kind: filter })
+      const apiKind = filter === 'all' ? '' : filter
+      const res = await fetchFeed({ limit: 30, before: append ? cursor : null, kind: apiKind })
       setEntries((prev) => (append ? [...prev, ...res.entries] : res.entries))
       setNextCursor(res.nextCursor)
       onUnreadChange?.(res.unreadCount)
-      if (!append && res.unreadCount > 0 && res.entries.length > 0 && !filter) {
+      if (!append && res.unreadCount > 0 && res.entries.length > 0 && filter === 'all') {
         markFeedRead(res.entries[0].id)
           .then((r) => onUnreadChange?.(r.unreadCount))
           .catch(() => {})
@@ -137,52 +133,31 @@ export function FeedView({
   }
 
   return (
-    <div className="flex-1 min-w-0 h-full flex flex-col bg-[var(--bg-canvas)]">
-      <header className="shrink-0 h-14 px-6 border-b border-[var(--border-subtle)] flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <h1 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">{t.title}</h1>
-          <div className="flex items-center gap-1 rounded-[10px] bg-[var(--bg-pill)] p-1">
-            {filterTabs.map((tab) => (
-              <button
-                key={tab.id || 'all'}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={cn(
-                  'px-2.5 py-1 rounded-[8px] text-[12px] font-medium transition-colors cursor-pointer',
-                  filter === tab.id
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void loadFeed(false)}
-          disabled={loading || !connected}
-          aria-label={t.refresh}
-        >
-          <RefreshCw className={cn('h-3.5 w-3.5 shrink-0', loading && 'animate-spin')} />
-        </Button>
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+      <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
+        <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>
+        <SegmentedControl<KindFilter>
+          aria-label={t.title}
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: 'all', label: t.filterAll },
+            { value: 'proposal', label: t.filterProposal },
+            { value: 'dream', label: t.filterDream },
+            { value: 'thought', label: t.filterThought },
+          ]}
+        />
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-        <div className="max-w-2xl mx-auto flex flex-col gap-4">
-          {error && (
-            <div className="rounded-[12px] border border-[var(--status-error)]/30 bg-[var(--status-error)]/10 px-4 py-3 text-[13px] text-[var(--status-error)]">
-              {error}
-            </div>
-          )}
+      <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
+        <div className="mx-auto max-w-[720px] space-y-4">
+          {error && <StatusBanner message={error} />}
 
           {!loading && entries.length === 0 && !error && (
-            <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-10 text-center">
-              <Sparkles className="h-6 w-6 mx-auto mb-3 text-[var(--text-tertiary)]" />
-              <p className="text-[14px] font-medium text-[var(--text-primary)]">{t.emptyTitle}</p>
-              <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">{t.emptyHint}</p>
+            <div className="py-16 text-center">
+              <Sparkles className="h-5 w-5 mx-auto mb-2.5 text-[var(--text-muted)]" />
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">{t.emptyTitle}</p>
+              <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{t.emptyHint}</p>
             </div>
           )}
 
@@ -198,8 +173,8 @@ export function FeedView({
                 key={entry.id}
                 data-feed-id={entry.id}
                 className={cn(
-                  'rounded-[16px] border bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] transition-colors',
-                  isFocused ? 'border-[var(--accent-primary)]' : 'border-[var(--border-subtle)]',
+                  'rounded-[var(--radius-card)] border bg-[var(--bg-surface)] p-4 transition-colors',
+                  isFocused ? 'border-[var(--accent-primary)]' : 'border-[var(--border-hairline)]',
                 )}
               >
                 <div className="flex items-center justify-between gap-3 mb-2">
@@ -212,8 +187,8 @@ export function FeedView({
                       {badge.label}
                     </span>
                   </div>
-                  <span className="text-[11px] text-[var(--text-tertiary)] shrink-0">
-                    {formatShortTime(entry.ts, feedLocale())}
+                  <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                    {formatShortTime(entry.ts, locale)}
                   </span>
                 </div>
 
@@ -234,7 +209,7 @@ export function FeedView({
                         key={ref}
                         type="button"
                         onClick={() => openNav?.(ref)}
-                        className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         <FileCode2 className="h-3 w-3 shrink-0" />
                         <span className="truncate max-w-[240px]">{ref}</span>
@@ -244,7 +219,7 @@ export function FeedView({
                 )}
 
                 {proposal && (
-                  <div className="mt-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                  <div className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0 text-[12px]">
                         <span className="font-mono text-[var(--text-primary)] truncate">
@@ -256,7 +231,7 @@ export function FeedView({
                             proposal.status === 'accepted'
                               ? 'bg-[var(--status-success)]/15 text-[var(--status-success)]'
                               : proposal.status === 'discarded'
-                                ? 'bg-[var(--bg-pill)] text-[var(--text-tertiary)]'
+                                ? 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
                                 : 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]',
                           )}
                         >
@@ -274,17 +249,17 @@ export function FeedView({
                     </div>
 
                     {draftPreview === 'loading' && (
-                      <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">{t.draftLoading}</p>
+                      <p className="mt-2 text-[12px] text-[var(--text-muted)]">{t.draftLoading}</p>
                     )}
                     {draftPreview === 'error' && (
-                      <p className="mt-2 text-[12px] text-[var(--status-error)]">{t.draftError}</p>
+                      <p className="mt-2 text-[12px] text-[var(--status-danger)]">{t.draftError}</p>
                     )}
                     {draftPreview && typeof draftPreview === 'object' && (
-                      <div className="mt-2.5 border-t border-[var(--border-subtle)] pt-2.5 flex flex-col gap-2">
+                      <div className="mt-2.5 border-t border-[var(--border-hairline)] pt-2.5 space-y-2">
                         {draftPreview.reason && (
                           <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
                         )}
-                        <pre className="max-h-60 overflow-auto rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
+                        <pre className="max-h-60 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
                           {draftPreview.content}
                         </pre>
                       </div>
@@ -314,7 +289,7 @@ export function FeedView({
                   </div>
                 )}
 
-                <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-end">
+                <div className="mt-3 pt-2.5 border-t border-[var(--border-hairline)] flex items-center justify-end">
                   <Button
                     variant="ghost"
                     size="sm"

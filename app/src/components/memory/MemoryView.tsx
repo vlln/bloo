@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { BookOpen, ChevronDown, ChevronRight, FileText, Moon, Pencil, Save, Sparkles } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronRight, FileText, Pencil, Save, Sparkles } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -7,10 +7,8 @@ import {
   type MemoryCqrsSnapshot,
 } from '@/lib/gateway'
 import {
-  fetchSelfMemoryIndex,
   readSelfMemoryFile,
   writeSelfMemoryFile,
-  type SelfMemoryIndex,
 } from '@/lib/growth-api'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
@@ -46,14 +44,12 @@ export function memoryAddressToPath(address: WhaleAddress): string | null {
 export function resolveMemoryPath(
   path: string | null,
   memory: Pick<MemoryCqrsSnapshot, 'notes' | 'topics'> | null,
-  selfIndex?: Pick<SelfMemoryIndex, 'dreams'> | null,
 ): string {
   if (!path || path === DEFAULT_MEMORY_PATH) return DEFAULT_MEMORY_PATH
   if (path === SELF_MEMORY_PATH) return SELF_MEMORY_PATH
   const known = [
     ...(memory?.notes ?? []).map((n) => `notes/${n.name}`),
     ...(memory?.topics ?? []).map((t) => `topics/${t.name}`),
-    ...(selfIndex?.dreams ?? []).map((d) => `self/${d.path}`),
   ]
   return known.includes(path) ? path : DEFAULT_MEMORY_PATH
 }
@@ -82,7 +78,6 @@ interface MemoryViewProps {
 export function MemoryView({ connected, personaName, path: selectedPath, onSelectPath, refreshTick, onToast }: MemoryViewProps) {
   const words = memoryMessages[memoryLocale()]
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
-  const [selfIndex, setSelfIndex] = React.useState<SelfMemoryIndex | null>(null)
   const [loaded, setLoaded] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
@@ -95,11 +90,6 @@ export function MemoryView({ connected, personaName, path: selectedPath, onSelec
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    void fetchSelfMemoryIndex(controller.signal)
-      .then((idx) => {
-        if (!controller.signal.aborted) setSelfIndex(idx)
-      })
-      .catch(() => {})
     void fetchMemoryCqrs(controller.signal)
       .then((snap) => {
         if (controller.signal.aborted) return
@@ -137,11 +127,11 @@ export function MemoryView({ connected, personaName, path: selectedPath, onSelec
 
   React.useEffect(() => {
     if (!loaded) return
-    const resolved = resolveMemoryPath(selectedPath, memory, selfIndex)
+    const resolved = resolveMemoryPath(selectedPath, memory)
     if (resolved === selectedPath) return
     onToast?.(words.notFound)
     onSelectPath(resolved)
-  }, [loaded, selectedPath, memory, selfIndex, onSelectPath, onToast, words.notFound])
+  }, [loaded, selectedPath, memory, onSelectPath, onToast, words.notFound])
 
   const memoryPath = selectedPath
   const loadDoc = React.useCallback(async (path: string) => {
@@ -280,10 +270,8 @@ export function MemoryView({ connected, personaName, path: selectedPath, onSelec
   const memoryLabel = (path: string) => {
     if (path === 'MEMORY.md') return words.hot
     if (path === SELF_MEMORY_PATH) return words.selfNote
-    if (path.startsWith('self/dreams/')) return path.slice('self/dreams/'.length).replace(/\.md$/i, '')
     return path.replace(/^(notes|topics)\//, '').replace(/\.md$/i, '')
   }
-  const dreams = selfIndex?.dreams ?? []
   const headerTitle = memoryLabel(selectedPath)
 
   return (
@@ -325,14 +313,6 @@ export function MemoryView({ connected, personaName, path: selectedPath, onSelec
                 </div>
               )}
             </>
-          ))}
-          {group(words.sectionDreams, (
-            dreams.length > 0
-              ? dreams.map((d) => row(`d:${d.date}`, d.date, `self/${d.path}`, {
-                icon: <Moon className="h-3.5 w-3.5 shrink-0 opacity-70" />,
-                mono: true,
-              }))
-              : <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">{words.dreamsEmpty}</div>
           ))}
           {group(words.sectionSelf, (
             row('self', words.selfNote, SELF_MEMORY_PATH, { icon: <Sparkles className="h-4 w-4 shrink-0" /> })

@@ -108,14 +108,13 @@ interface FeedEntry {
      - 留下真正高信噪比的推断写入 `<DSH_HOME>/self/dreams/<YYYY-MM-DD>.md`（含原文证据引用）。
    - 若存在值得用户看到的高价值洞察，最多向 `ctx.feed` 推送 **1 条** `kind: 'dream'` 动态；否则静默完成，绝不为了刷存在感硬发。
 
-### 4.2 自身记忆（`SELF.md`）与 L1「记忆」三分区
+### 4.2 自身记忆（`SELF.md`）与 L1「记忆」双分区
 - 目录：`<DSH_HOME>/self/`
-  - `SELF.md`：她的经历与成长笔记（可由用户在 L1「记忆」查看与编辑，与 `MEMORY.md` 物理隔离）。
-  - `dreams/<YYYY-MM-DD>.md`：每日做梦推断记录（只读或带哈希冲突保护的可编辑查看）。
-- **L1「记忆」三分区展示**（不新增一级页面）：
+  - `SELF.md`：她的经历与成长笔记（与 `MEMORY.md` 物理隔离）。
+  - `dreams/<YYYY-MM-DD>.md`：每日做梦推断归档（推断层产物统一在 L1「动态 → 做梦」中浏览，不混入「记忆」页）。
+- **L1「记忆」双分区展示**（保持「记忆」语义纯粹，不与推断混杂）：
   1. **关于你（事实）**：现有 `MEMORY.md`、`notes/`、`topics/`（无推测底座）。
-  2. **推断与做梦**：`<DSH_HOME>/self/dreams/` 列表与正文（标明「推断层 · 附原文证据」）。
-  3. **她自己**：`<DSH_HOME>/self/SELF.md`。
+  2. **她自己**：`<DSH_HOME>/self/SELF.md`。
 - 后台例行作业 `dream:reflect` 挂接 `ctx.routines`，在 L1「后台」作为独立 Agent/例行项可见、可开关、可手动触发一次运行用于调试验收。
 
 ---

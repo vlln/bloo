@@ -114,6 +114,7 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
 
   const filtered = filter === 'all' ? entries : entries.filter((e) => e.type === filter)
   const recent = filter === 'all' ? entries.slice(0, RECENT) : []
+  const remaining = filter === 'all' ? entries.slice(RECENT) : filtered
 
   const card = (entry: Entry, key: string) => (
     <button
@@ -179,13 +180,15 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">{recent.map((e) => card(e, `r:${e.source}:${e.path}`))}</div>
                 </section>
               )}
-              <section aria-label={words.all} className="space-y-2">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">{words.all}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">{filtered.slice(0, shown).map((e) => card(e, `a:${e.source}:${e.path}`))}</div>
-                {filtered.length > shown && (
-                  <div className="pt-2 text-center"><Button size="sm" variant="ghost" onClick={() => setShown((n) => n + PAGE)}>{words.loadMore}</Button></div>
-                )}
-              </section>
+              {remaining.length > 0 && (
+                <section aria-label={words.all} className="space-y-2">
+                  {recent.length > 0 && <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">{words.all}</h2>}
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">{remaining.slice(0, shown).map((e) => card(e, `a:${e.source}:${e.path}`))}</div>
+                  {remaining.length > shown && (
+                    <div className="pt-2 text-center"><Button size="sm" variant="ghost" onClick={() => setShown((n) => n + PAGE)}>{words.loadMore}</Button></div>
+                  )}
+                </section>
+              )}
             </>
           )}
         </div>
