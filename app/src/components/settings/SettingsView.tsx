@@ -91,42 +91,42 @@ export function SettingsView({
   const hostUrl = gatewayStatus?.hostUrl
 
   return (
-    <div className="flex-1 min-w-0 h-full flex gap-2.5">
-      {/* 左 Z1 抬升面板 204px：三大系统设置分类 */}
-      <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
-        <header
-          data-tauri-drag-region="deep"
-          className="h-12 shrink-0 px-4 flex items-center select-none"
-        >
-          <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>
-        </header>
-        <div className="flex-1 px-2.5 pb-4 space-y-1">
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+      {/* Layer 2: Top Floating Liquid Glass Category Segment (No redundant second gray sidebar!) */}
+      <header
+        data-tauri-drag-region="deep"
+        className="h-14 shrink-0 px-6 flex items-center justify-center select-none"
+      >
+        <div role="tablist" aria-label={t.title} className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
           {CATEGORIES.map(({ id, label, icon: Icon }) => {
             const selected = category === id
             return (
               <button
                 key={id}
                 type="button"
+                role="tab"
+                aria-selected={selected}
                 aria-current={selected ? 'page' : undefined}
                 onClick={() => onSelectCategory(id)}
                 className={cn(
-                  'w-full flex items-center gap-2.5 rounded-[10px] border border-transparent px-3 py-2 text-[13px] transition-colors duration-150 cursor-pointer focus:outline-none',
+                  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[13px] transition-all cursor-pointer focus:outline-none',
                   selected
-                    ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
+                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
                 )}
               >
-                <Icon className={cn('h-4 w-4 shrink-0', selected && 'text-[var(--accent-primary)]')} />
+                <Icon className={cn('h-3.5 w-3.5 shrink-0', selected && 'text-[var(--accent-primary)]')} />
                 <span>{t[label]}</span>
               </button>
             )
           })}
         </div>
-      </aside>
+      </header>
 
-      {/* 右 Z1 抬升面板：macOS Grouped Inset List */}
-      <div className="elevated-panel flex-1 min-w-0 h-full overflow-y-auto scroll-none px-6 py-6">
-        <div className="mx-auto max-w-[620px] space-y-5">
+      {/* 纯白纸面设置区（去框化 Things 3 分节） */}
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-none px-8 pb-10 pt-3">
+        <div className="mx-auto max-w-[620px] space-y-7">
+          <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{t.title}</h1>
             {!connected && category !== 'appearance' && (
               <StatusBanner message={t.offlineBanner} />
             )}

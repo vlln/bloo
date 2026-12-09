@@ -14,7 +14,6 @@ import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
@@ -65,6 +64,19 @@ function useFileEntries(connected: boolean, sources: LibrarySource[], refreshTic
   return { entries, loaded: loaded || !ids, error, retry: () => setReload((n) => n + 1) }
 }
 
+/** Strip raw markdown punctuation so text thumbnails read like clean document previews. */
+function cleanMarkdownExcerpt(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~>]+/g, '')
+    .replace(/^\s*[-*+]\s+/gm, '· ')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+}
+
 /** An image card loads its picture through the local preview address only when it is shown. */
 function Thumb({ entry }: { entry: Entry }) {
   const [url, setUrl] = React.useState<string | null>(null)
@@ -82,10 +94,16 @@ function Thumb({ entry }: { entry: Entry }) {
       : <div className="h-full w-full bg-[var(--bg-pill)]" />
   }
   if (entry.type === 'text' && entry.excerpt) {
-    return <pre className="h-full w-full overflow-hidden p-3 text-[10.5px] leading-snug font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words">{entry.excerpt}</pre>
+    return (
+      <div className="h-full w-full overflow-hidden p-3.5 bg-[var(--bg-panel)]">
+        <p className="text-[11.5px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-line break-words line-clamp-5">
+          {cleanMarkdownExcerpt(entry.excerpt)}
+        </p>
+      </div>
+    )
   }
   return (
-    <div className="h-full w-full flex items-center justify-center text-[var(--text-muted)]">
+    <div className="h-full w-full flex items-center justify-center text-[var(--text-muted)] bg-[var(--bg-panel)]">
       <File className="h-8 w-8" aria-hidden="true" />
     </div>
   )
@@ -151,22 +169,37 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
 
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
-      <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
-        <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.filesTitle}</h1>
-        <SegmentedControl<Filter>
-          aria-label={words.filesTitle}
-          value={filter}
-          onValueChange={(v) => { setFilter(v); setShown(PAGE) }}
-          options={[
+      <header data-tauri-drag-region="deep" className="h-14 shrink-0 px-6 flex items-center justify-center select-none">
+        <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
+          {([
             { value: 'all', label: words.filterAll },
             { value: 'image', label: words.filterImage },
             { value: 'text', label: words.filterText },
             { value: 'other', label: words.filterOther },
-          ]}
-        />
+          ] as Array<{ value: Filter; label: string }>).map((opt) => {
+            const active = filter === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => { setFilter(opt.value); setShown(PAGE) }}
+                className={cn(
+                  'px-3.5 py-1 rounded-full text-[13px] transition-all cursor-pointer',
+                  active
+                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
+                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
+                )}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
       </header>
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
-        <div className="mx-auto max-w-[960px] space-y-6">
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-2">
+        <div className="mx-auto max-w-[920px] space-y-7">
+          <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{words.filesTitle}</h1>
           {error && <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={retry}>{words.retry}</Button>} />}
           {!loaded ? (
             <p role="status" className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</p>
@@ -175,15 +208,15 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
           ) : (
             <>
               {recent.length > 0 && (
-                <section aria-label={words.recent} className="space-y-2">
-                  <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">{words.recent}</h2>
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">{recent.map((e) => card(e, `r:${e.source}:${e.path}`))}</div>
+                <section aria-label={words.recent} className="space-y-3">
+                  <h2 className="section-heading-things">{words.recent}</h2>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">{recent.map((e) => card(e, `r:${e.source}:${e.path}`))}</div>
                 </section>
               )}
               {remaining.length > 0 && (
-                <section aria-label={words.all} className="space-y-2">
-                  {recent.length > 0 && <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">{words.all}</h2>}
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">{remaining.slice(0, shown).map((e) => card(e, `a:${e.source}:${e.path}`))}</div>
+                <section aria-label={words.all} className="space-y-3">
+                  {recent.length > 0 && <h2 className="section-heading-things">{words.all}</h2>}
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">{remaining.slice(0, shown).map((e) => card(e, `a:${e.source}:${e.path}`))}</div>
                   {remaining.length > shown && (
                     <div className="pt-2 text-center"><Button size="sm" variant="ghost" onClick={() => setShown((n) => n + PAGE)}>{words.loadMore}</Button></div>
                   )}

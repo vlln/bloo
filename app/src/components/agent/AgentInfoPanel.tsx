@@ -13,7 +13,6 @@ import {
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { SectionPanel } from '@/components/ui/section-panel'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -294,23 +293,28 @@ export function AgentInfoPanel({
 
   return (
     <>
-      <aside className="elevated-panel-side flex-1 h-full flex flex-col overflow-hidden">
+      <aside className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-panel)] border-l border-[var(--border-subtle)]">
         <div
           data-tauri-drag-region="deep"
           className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{words.title}</span>
             {!connected && <Badge tone="warning">{words.offline}</Badge>}
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label={words.collapse} title={words.collapseHint}>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={words.collapse}
+              title={words.collapseHint}
+              className="liquid-glass-btn flex h-8 w-8 items-center justify-center rounded-full cursor-pointer"
+            >
               <PanelRight className="h-4 w-4" />
-            </Button>
+            </button>
           </div>
         </div>
 
-        <div className="scroll-hover flex-1 overflow-y-auto p-4 space-y-5">
+        <div className="scroll-hover flex-1 overflow-y-auto px-4 pb-5 pt-1 space-y-6">
           {memError && (
             <StatusBanner
               message={memError}
@@ -318,8 +322,8 @@ export function AgentInfoPanel({
             />
           )}
 
-          {/* 对象头（Hero）：独立成块，不与开关/列表拼在同一张卡 */}
-          <div className="px-1 flex items-center justify-between gap-3">
+          {/* 对象头（Hero）：独立成块，简洁亲和 */}
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span
                 aria-hidden="true"
@@ -328,7 +332,7 @@ export function AgentInfoPanel({
                 <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
               </span>
               <div className="min-w-0">
-                <div className="text-[14px] font-semibold text-[var(--text-primary)] truncate">{personaName}</div>
+                <div className="text-[14.5px] font-bold text-[var(--text-primary)] truncate">{personaName}</div>
                 <div className="text-[12px] text-[var(--text-secondary)] truncate">
                   {persona?.summary || words.defaultSummary}
                 </div>
@@ -340,13 +344,14 @@ export function AgentInfoPanel({
             </Button>
           </div>
 
-          {/* 分组 2：正在执行（按需出现；详情与停止在 L1 后台） */}
+          {/* 正在执行（按需出现） */}
           {runningWorkers.length > 0 && (
-            <SectionPanel title={words.running}>
+            <section aria-label={words.running}>
+              <div className="section-heading-things mb-2">{words.running}</div>
               <button
                 type="button"
                 onClick={() => onOpenBackground?.()}
-                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                className="w-full px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <Cpu className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
@@ -354,75 +359,79 @@ export function AgentInfoPanel({
                 </span>
                 <ChevronRight className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
               </button>
-            </SectionPanel>
+            </section>
           )}
 
-          {/* 记忆摘要（完整浏览与编辑在 L1 资源库） */}
-          <SectionPanel title={words.memory}>
-            <button
-              type="button"
-              onClick={() => onOpenLibrary?.()}
-              className="w-full p-3.5 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer space-y-2"
-            >
+          {/* 记忆摘要（低密度，仅前 3 条要点 + 钴蓝跳转入口） */}
+          <section aria-label={words.memory}>
+            <div className="section-heading-things mb-2.5">{words.memory}</div>
+            <div className="space-y-2">
               {memoryItems.length > 0 ? (
                 <ul className="space-y-2">
-                  {memoryItems.map((item, idx) => (
-                    <li key={idx} className="text-[12.5px] leading-relaxed text-[var(--text-body)] [&_p]:m-0">
+                  {memoryItems.slice(0, 3).map((item, idx) => (
+                    <li key={idx} className="text-[13px] leading-relaxed text-[var(--text-body)] line-clamp-2 [&_p]:m-0">
                       <MarkdownText text={item} />
                     </li>
                   ))}
                 </ul>
               ) : hotPreview ? (
-                <div className="text-[12.5px] leading-relaxed text-[var(--text-body)] [&_p]:m-0">
+                <div className="text-[13px] leading-relaxed text-[var(--text-body)] line-clamp-3 [&_p]:m-0">
                   <MarkdownText text={hotPreview} />
                 </div>
               ) : (
                 <p className="text-[12px] text-[var(--text-muted)]">{words.memoryEmpty}</p>
               )}
-              <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-                <span className="inline-flex items-center gap-1 min-w-0">
-                  <BookOpen className="h-3 w-3 shrink-0" />
+              <button
+                type="button"
+                onClick={() => onOpenLibrary?.()}
+                className="pt-1 flex w-full items-center justify-between gap-2 text-[12.5px] font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{words.openLibrary}</span>
                 </span>
-                <span className="inline-flex items-center gap-1 shrink-0">
+                <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-normal text-[var(--text-muted)]">
                   {lastConsolidatedAt !== null && <span>{words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}</span>}
                   <ChevronRight className="h-3.5 w-3.5" />
                 </span>
-              </div>
-            </button>
-          </SectionPanel>
+              </button>
+            </div>
+          </section>
 
-          {/* 近期文件（与 L1「文件」共用数据源，点击跳至文件详情） */}
+          {/* 近期文件（去框化清爽列表） */}
           {recentFiles.length > 0 && (
-            <SectionPanel title={words.recentFiles}>
-              {recentFiles.slice(0, 5).map((item) => (
-                <button
-                  key={`${item.source}:${item.id}`}
-                  type="button"
-                  onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
-                  title={item.name}
-                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    {item.kind === 'image'
-                      ? <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
-                      : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
-                    <span className="text-[13px] text-[var(--text-primary)] truncate">{item.name}</span>
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-                </button>
-              ))}
-              {onOpenFiles && (
-                <button
-                  type="button"
-                  onClick={onOpenFiles}
-                  className="w-full px-4 py-2 flex items-center justify-between gap-2 text-left text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-pill)]/50 transition-colors cursor-pointer"
-                >
-                  <span className="truncate">{words.openFiles}</span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                </button>
-              )}
-            </SectionPanel>
+            <section aria-label={words.recentFiles}>
+              <div className="section-heading-things mb-2">{words.recentFiles}</div>
+              <div className="space-y-0.5">
+                {recentFiles.slice(0, 5).map((item) => (
+                  <button
+                    key={`${item.source}:${item.id}`}
+                    type="button"
+                    onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
+                    title={item.name}
+                    className="w-full px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {item.kind === 'image'
+                        ? <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                        : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
+                      <span className="text-[13px] text-[var(--text-body)] truncate">{item.name}</span>
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                  </button>
+                ))}
+                {onOpenFiles && (
+                  <button
+                    type="button"
+                    onClick={onOpenFiles}
+                    className="pt-1 flex w-full items-center justify-between gap-2 text-left text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <span className="truncate">{words.openFiles}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                )}
+              </div>
+            </section>
           )}
         </div>
       </aside>

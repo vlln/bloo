@@ -3,7 +3,6 @@ import { PanelRight } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import type { CoreAgentState, WorkerRunItem } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
@@ -81,16 +80,16 @@ export function TopBar({
         type="button"
         onClick={handleIdentityClick}
         title={tooltip}
-        className="group flex items-center gap-2 rounded-[10px] px-2.5 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+        className="group flex items-center gap-2 rounded-full px-3 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
       >
         <span
           aria-hidden="true"
-          className="h-7 w-7 rounded-[8px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
+          className="h-6 w-6 rounded-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
         >
           <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
         </span>
         <span className="flex flex-col items-start leading-tight min-w-0">
-          <span className="text-[13px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">
+          <span className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">
             {personaName}
           </span>
           {status && (
@@ -135,16 +134,16 @@ export function TopBar({
         )}
 
         {!inspectorOpen && (
-          <Button
-            variant="ghost"
-            size="icon"
+          <button
+            type="button"
             onClick={onToggleInspector}
             aria-label={cw.assistantInfo}
             aria-pressed={false}
             title={cw.assistantInfoHint}
+            className="liquid-glass-btn flex h-8 w-8 items-center justify-center rounded-full cursor-pointer"
           >
             <PanelRight className="h-4 w-4" />
-          </Button>
+          </button>
         )}
       </div>
     </header>

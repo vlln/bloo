@@ -60,6 +60,7 @@ export const agentsMessages = {
     usedTool: (name: string) => `调用 ${name}`,
     noProcess: '还没有过程记录',
     triggerLabel: (t: string) => ({ 'cron:daily': '每日定时', 'head/rotated': '换窗', 'compaction/before': '压缩前', idle: '空闲', event: '事件' } as Record<string, string>)[t] ?? t,
+    close: '关闭',
   },
   en: {
     title: 'Background',
@@ -118,5 +119,6 @@ export const agentsMessages = {
     usedTool: (name: string) => `Called ${name}`,
     noProcess: 'Nothing recorded yet',
     triggerLabel: (t: string) => ({ 'cron:daily': 'Daily', 'head/rotated': 'Window change', 'compaction/before': 'Before compaction', idle: 'Idle', event: 'Event' } as Record<string, string>)[t] ?? t,
+    close: 'Close',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

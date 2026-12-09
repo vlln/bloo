@@ -45,6 +45,9 @@ export const feedMessages = {
     hoursAgo: (n: string) => `${n}小时前`,
     daysAgo: (n: string) => `${n}天前`,
     bringPrefix: (id: string, snippet: string) => `关于这条动态（whale://feed/${id}）：「${snippet}」\n`,
+    refCoreMemory: '核心记忆',
+    refNoteDay: (date: string) => `${date} 笔记`,
+    refChatDay: (date: string) => `${date} 对话`,
   },
   en: {
     title: 'Feed',
@@ -88,5 +91,8 @@ export const feedMessages = {
     hoursAgo: (n: string) => `${n}h ago`,
     daysAgo: (n: string) => `${n}d ago`,
     bringPrefix: (id: string, snippet: string) => `About this feed entry (whale://feed/${id}): "${snippet}"\n`,
+    refCoreMemory: 'Core memory',
+    refNoteDay: (date: string) => `${date} note`,
+    refChatDay: (date: string) => `${date} chat`,
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: string[]) => string)>>

@@ -105,6 +105,7 @@ export function App() {
   // ⌘4 opens 「笔记」 only while a note library is mounted (the shortcut handler reads this).
   const notesMountedRef = React.useRef(false)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
   const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
   const [inspectorWidth, setInspectorWidth] = React.useState(initialPrefs.inspectorWidth)
   const [resizingInspector, setResizingInspector] = React.useState(false)
@@ -1116,22 +1117,29 @@ export function App() {
 
   return (
     <WhaleNavProvider value={(target) => handleRichCardOpen(target)}>
-    <div className="h-screen w-screen overflow-hidden flex p-2.5 gap-2.5 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* L1 最左侧一级导航（落在 Z0 画布，无分割线） */}
+    <div
+      data-sidebar-collapsed={sidebarCollapsed ? 'true' : undefined}
+      data-tauri={isTauri ? 'true' : undefined}
+      className="h-screen w-screen overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+    >
+      {/* L1 左侧固定主导航（永不自动隐藏，保持空间恒常性；仅响应用户主动收起） */}
       <PrimaryNav
         active={primaryView}
         onSelect={setPrimaryView}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         hasUnreadChat={unreadCount > 0}
         hasUnreadFeed={feedUnreadCount > 0}
+        feedUnreadCount={feedUnreadCount}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
         showNotes={notesMounted}
         isTauri={isTauri}
       />
 
-      {/* L2 主内容区（Z1 抬升面板，面板间以物理间隙分隔） */}
+      {/* L2 主内容纸面（Layer 0 满窗平贴） */}
       <div className="flex-1 min-w-0 h-full flex relative">
-        <div className={cn('flex-1 min-w-0 h-full flex gap-2.5', primaryView !== 'chat' && 'hidden')}>
+        <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
           <main className="elevated-panel flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
             <TopBar
               personaName={personaName}

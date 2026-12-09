@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { BookOpen, ChevronDown, ChevronRight, FileText, Pencil, Save, Sparkles } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronRight, FileText, Pencil, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -183,15 +183,6 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
 
   const dirty = Boolean(doc?.editing && doc.draft !== doc.original)
 
-  const requestSelect = (next: string) => {
-    if (next === selectedPath) return
-    if (dirty) {
-      setPending(next)
-      return
-    }
-    onSelectPath(next)
-  }
-
   const handleSave = React.useCallback(async () => {
     if (!doc || doc.saving || !doc.editing) return
     const { path, draft, hash } = doc
@@ -236,157 +227,291 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
   const recentNotes = notes.slice(0, RECENT_NOTES)
   const earlierNotes = notes.slice(RECENT_NOTES)
 
-  const row = (key: string, label: string, target: string, opts: { icon?: React.ReactNode; mono?: boolean; subtitle?: string } = {}) => {
-    const selected = target === selectedPath
-    return (
-      <button
-        key={key}
-        type="button"
-        onClick={() => requestSelect(target)}
-        className={cn(
-          'w-full flex items-center gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
-          selected
-            ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-        )}
-      >
-        {opts.icon}
-        <span className="flex-1 min-w-0">
-          <span className={cn('block truncate text-[13px]', opts.mono && 'font-mono text-[12px]')}>{label}</span>
-          {opts.subtitle && <span className="block truncate text-[11px] text-[var(--text-muted)]">{opts.subtitle}</span>}
-        </span>
-      </button>
-    )
+  const [activeTab, setActiveTab] = React.useState<'facts' | 'notes' | 'self'>('facts')
+  const [sheetOpen, setSheetOpen] = React.useState(false)
+  const sheetBackdropDownRef = React.useRef(false)
+
+  const openDocSheet = (target: string) => {
+    if (dirty && target !== selectedPath) {
+      setPending(target)
+      return
+    }
+    onSelectPath(target)
+    setSheetOpen(true)
   }
 
-  const group = (label: string, children: React.ReactNode) => (
-    <div className="space-y-1">
-      <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{label}</div>
-      {children}
-    </div>
-  )
+  const closeDocSheet = React.useCallback(() => {
+    if (dirty) {
+      setPending('__close__')
+      return
+    }
+    setSheetOpen(false)
+  }, [dirty])
 
-  const memoryLabel = (path: string) => {
-    if (path === 'MEMORY.md') return words.hot
-    if (path === SELF_MEMORY_PATH) return words.selfNote
-    return path.replace(/^(notes|topics)\//, '').replace(/\.md$/i, '')
+  React.useEffect(() => {
+    if (!sheetOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeDocSheet()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sheetOpen, closeDocSheet])
+
+  const memoryLabel = (p: string) => {
+    if (p === 'MEMORY.md') return words.hot
+    if (p === SELF_MEMORY_PATH) return words.selfNote
+    return p.replace(/^(notes|topics)\//, '').replace(/\.md$/i, '')
   }
   const headerTitle = memoryLabel(selectedPath)
 
+  const itemRow = (key: string, label: string, target: string, opts: { icon?: React.ReactNode; mono?: boolean } = {}) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => openDocSheet(target)}
+      className="group w-full flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+    >
+      <span className="flex items-center gap-2.5 min-w-0">
+        {opts.icon}
+        <span className={cn('truncate text-[14px] font-medium text-[var(--text-primary)]', opts.mono && 'font-mono text-[13px]')}>
+          {label}
+        </span>
+      </span>
+      <ChevronRight className="h-4 w-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+    </button>
+  )
+
   return (
-    <div className="flex-1 min-w-0 h-full flex gap-2.5">
-      <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
-        <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-4 flex items-center select-none">
-          <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.title}</h1>
-        </header>
-        <nav aria-label={words.title} className="flex-1 overflow-y-auto scroll-hover px-3 pb-4 space-y-4">
-          {group(words.sectionFacts, (
-            <>
-              {row('hot', words.hot, DEFAULT_MEMORY_PATH, { icon: <BookOpen className="h-4 w-4 shrink-0" /> })}
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
+      {/* Layer 2: Top Floating Liquid Glass Segmented Bar */}
+      <header data-tauri-drag-region="deep" className="h-14 shrink-0 px-6 flex items-center justify-center select-none">
+        <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
+          {([
+            { value: 'facts', label: words.sectionFacts },
+            { value: 'notes', label: words.notes },
+            { value: 'self', label: words.sectionSelf },
+          ] as const).map((tab) => {
+            const active = activeTab === tab.value
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setActiveTab(tab.value)
+                  if (tab.value === 'facts') onSelectPath(DEFAULT_MEMORY_PATH)
+                  if (tab.value === 'self') onSelectPath(SELF_MEMORY_PATH)
+                }}
+                className={cn(
+                  'px-3.5 py-1 rounded-full text-[13px] transition-all cursor-pointer',
+                  active
+                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
+                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
+                )}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+      </header>
+
+      {error && (
+        <div className="px-6 pt-1 pb-2">
+          <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>} />
+        </div>
+      )}
+
+      {/* Single-column Pure White Paper */}
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-3">
+        <div className="mx-auto max-w-[660px] space-y-8">
+          <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{words.title}</h1>
+
+          {activeTab === 'facts' && (
+            <div className="space-y-8">
+              <section aria-label={words.hot} className="space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-hairline)]">
+                  <span className="text-[13.5px] font-bold text-[var(--accent-primary)]">{words.hot}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => openDocSheet(DEFAULT_MEMORY_PATH)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {words.edit}
+                  </Button>
+                </div>
+                {memory?.hot?.content?.trim() ? (
+                  <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
+                    <MarkdownText text={memory.hot.content} />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openDocSheet(DEFAULT_MEMORY_PATH)}
+                    className="flex items-center gap-2 text-[13.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <BookOpen className="h-4 w-4 text-[var(--accent-primary)]" />
+                    <span>{words.hot}</span>
+                  </button>
+                )}
+              </section>
+
               {topics.length > 0 && (
+                <section aria-label={words.topics} className="space-y-1">
+                  <div className="section-heading-things mb-2">{words.topics}</div>
+                  {topics.map((t) => itemRow(`t:${t.name}`, memoryLabel(`topics/${t.name}`), `topics/${t.name}`, {
+                    icon: <FileText className="h-4 w-4 text-[var(--text-muted)] shrink-0" />,
+                  }))}
+                </section>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'notes' && (
+            <section aria-label={words.notes} className="space-y-1">
+              <div className="section-heading-things mb-2">{words.notes}</div>
+              {recentNotes.map((n) => itemRow(`n:${n.name}`, memoryLabel(`notes/${n.name}`), `notes/${n.name}`, {
+                icon: <FileText className="h-4 w-4 text-[var(--text-muted)] shrink-0" />,
+                mono: true,
+              }))}
+              {earlierNotes.length > 0 && (
                 <div className="pt-2 space-y-1">
-                  <div className="px-2 text-[11px] text-[var(--text-muted)]">{words.topics}</div>
-                  {topics.map((t) => row(`t:${t.name}`, memoryLabel(`topics/${t.name}`), `topics/${t.name}`, {
-                    icon: <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />,
+                  <button
+                    type="button"
+                    onClick={() => setShowEarlierNotes((v) => !v)}
+                    className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {showEarlierNotes ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    <span>{words.earlierNotes(earlierNotes.length)}</span>
+                  </button>
+                  {showEarlierNotes && earlierNotes.map((n) => itemRow(`n:${n.name}`, memoryLabel(`notes/${n.name}`), `notes/${n.name}`, {
+                    icon: <FileText className="h-4 w-4 text-[var(--text-muted)] shrink-0" />,
+                    mono: true,
                   }))}
                 </div>
               )}
-              {notes.length > 0 && (
-                <div className="pt-2 space-y-1">
-                  <div className="px-2 text-[11px] text-[var(--text-muted)]">{words.notes}</div>
-                  {recentNotes.map((n) => row(`n:${n.name}`, memoryLabel(`notes/${n.name}`), `notes/${n.name}`, { mono: true }))}
-                  {earlierNotes.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowEarlierNotes((v) => !v)}
-                        className="w-full px-2 py-1 flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                      >
-                        {showEarlierNotes ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                        <span>{words.earlierNotes(earlierNotes.length)}</span>
-                      </button>
-                      {showEarlierNotes && earlierNotes.map((n) => row(`n:${n.name}`, memoryLabel(`notes/${n.name}`), `notes/${n.name}`, { mono: true }))}
-                    </>
-                  )}
+            </section>
+          )}
+
+          {activeTab === 'self' && (
+            <section aria-label={words.sectionSelf} className="space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-hairline)]">
+                <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[var(--accent-primary)]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {words.selfNote}
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => openDocSheet(SELF_MEMORY_PATH)}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  {words.edit}
+                </Button>
+              </div>
+              {selectedPath === SELF_MEMORY_PATH && doc && !doc.loading && doc.original.trim() ? (
+                <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
+                  <MarkdownText text={doc.original} />
                 </div>
+              ) : (
+                <div className="py-6 text-[13px] text-[var(--text-muted)]">{doc?.loading ? words.loading : ''}</div>
               )}
-            </>
-          ))}
-          {group(words.sectionSelf, (
-            row('self', words.selfNote, SELF_MEMORY_PATH, { icon: <Sparkles className="h-4 w-4 shrink-0" /> })
-          ))}
-        </nav>
-      </aside>
+            </section>
+          )}
+        </div>
+      </div>
 
-      <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
-        <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{headerTitle}</span>
-            {dirty && <span aria-label={words.unsaved} className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />}
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {doc && (doc.editing ? (
-              <>
-                <Button size="sm" variant="ghost" disabled={doc.saving} onClick={() => setDoc((cur) => (cur ? { ...cur, draft: cur.original, editing: false } : cur))}>
-                  {words.cancel}
-                </Button>
-                <Button size="sm" variant="primary" disabled={doc.saving || doc.loading} onClick={() => void handleSave()}>
-                  <Save className="h-3.5 w-3.5" />
-                  {doc.saving ? words.saving : words.save}
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" variant="secondary" disabled={doc.loading} onClick={() => setDoc((cur) => (cur ? { ...cur, editing: true } : cur))}>
-                <Pencil className="h-3.5 w-3.5" />
-                {words.edit}
-              </Button>
-            ))}
-          </div>
-        </header>
-
-        {error && (
-          <div className="px-6 pt-1 pb-2">
-            <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>} />
-          </div>
-        )}
-
-        {pending && (
-          <div className="px-5 py-2.5 bg-[var(--status-warning-soft)] border-y border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[12px]">
-            <span className="text-[var(--text-primary)]">{words.discardPrompt}</span>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setPending(null)}>{words.keepEditing}</Button>
-              <Button size="sm" variant="destructive" onClick={() => { const next = pending; setPending(null); setDoc(null); onSelectPath(next) }}>
-                {words.discard}
-              </Button>
+      {/* Centered OS 26 Memory Document Reader / Editor Sheet */}
+      {sheetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={headerTitle}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6"
+          onMouseDown={(e) => { sheetBackdropDownRef.current = e.target === e.currentTarget }}
+          onMouseUp={(e) => {
+            if (sheetBackdropDownRef.current && e.target === e.currentTarget) closeDocSheet()
+            sheetBackdropDownRef.current = false
+          }}
+        >
+          <div className="liquid-glass-sheet w-full max-w-[660px] max-h-[84vh] flex flex-col overflow-hidden animate-fade-up">
+            <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-[17px] font-bold text-[var(--text-primary)] truncate">{headerTitle}</h2>
+                {dirty && <span aria-label={words.unsaved} className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {doc && (doc.editing ? (
+                  <>
+                    <Button size="sm" variant="ghost" disabled={doc.saving} onClick={() => setDoc((cur) => (cur ? { ...cur, draft: cur.original, editing: false } : cur))}>
+                      {words.cancel}
+                    </Button>
+                    <Button size="sm" variant="primary" className="rounded-full px-4" disabled={doc.saving || doc.loading} onClick={() => void handleSave()}>
+                      <Save className="h-3.5 w-3.5" />
+                      {doc.saving ? words.saving : words.save}
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="sm" variant="secondary" disabled={doc.loading} onClick={() => setDoc((cur) => (cur ? { ...cur, editing: true } : cur))}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    {words.edit}
+                  </Button>
+                ))}
+                <button
+                  type="button"
+                  aria-label={words.close}
+                  onClick={closeDocSheet}
+                  className="h-8 w-8 rounded-full flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-          </div>
-        )}
 
-        {doc?.error && (
-          <div role="alert" className="px-5 py-2 text-[12px] text-[var(--status-danger)]">{doc.error}</div>
-        )}
+            {pending && (
+              <div className="px-6 py-2.5 bg-[var(--status-warning-soft)] border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[12px]">
+                <span className="text-[var(--text-primary)]">{words.discardPrompt}</span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setPending(null)}>{words.keepEditing}</Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      const next = pending
+                      setPending(null)
+                      setDoc(null)
+                      if (next === '__close__') setSheetOpen(false)
+                      else onSelectPath(next)
+                    }}
+                  >
+                    {words.discard}
+                  </Button>
+                </div>
+              </div>
+            )}
 
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
-          <div className="mx-auto max-w-[720px]">
-            {!doc || doc.loading ? (
-                <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</div>
+            {doc?.error && (
+              <div role="alert" className="px-6 py-2 text-[12px] text-[var(--status-danger)]">{doc.error}</div>
+            )}
+
+            <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 py-5">
+              {!doc || doc.loading ? (
+                <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</div>
               ) : doc.editing ? (
                 <textarea
                   value={doc.draft}
                   onChange={(e) => setDoc((cur) => (cur ? { ...cur, draft: e.target.value } : cur))}
                   aria-label={headerTitle}
-                  className="w-full min-h-[420px] rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)]/80 p-3 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
+                  className="w-full min-h-[380px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 font-mono text-[13.5px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
                 />
               ) : doc.original.trim() ? (
-                <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
+                <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
                   <MarkdownText text={doc.original} />
                 </div>
               ) : (
                 <div className="py-12" />
               )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
+import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
@@ -72,6 +72,23 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const [detailError, setDetailError] = React.useState<DetailError | null>(null)
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
   const [detailTick, setDetailTick] = React.useState(0)
+  const [sheetOpen, setSheetOpen] = React.useState(false)
+  const [showEarlier, setShowEarlier] = React.useState(false)
+  const sheetBackdropDownRef = React.useRef(false)
+
+  const openAgentSheet = React.useCallback((id: string) => {
+    onSelect(id)
+    setSheetOpen(true)
+  }, [onSelect])
+
+  React.useEffect(() => {
+    if (!sheetOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSheetOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sheetOpen])
 
   React.useEffect(() => {
     if (!connected || !selectedId) return
@@ -107,31 +124,167 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
     }
   }
 
+  const head = agents.find((a) => a.kind === 'head')
+  const systems = agents.filter((a) => a.kind === 'system')
+  const workers = agents.filter((a) => a.kind === 'worker')
+  const running = workers.filter((a) => a.status === 'running')
+  const settled = workers.filter((a) => a.status !== 'running')
+  const byDay = {
+    today: settled.filter((a) => dayBucket(a.createdAt) === 'today'),
+    yesterday: settled.filter((a) => dayBucket(a.createdAt) === 'yesterday'),
+    earlier: settled.filter((a) => dayBucket(a.createdAt) === 'earlier'),
+  }
+  const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
+
+  const singleRow = (agent: AgentItem, icon: React.ReactNode, title: string, subtitle: string) => {
+    const status = agentStatus(agent, w)
+    return (
+      <button
+        key={agent.id}
+        type="button"
+        onClick={() => openAgentSheet(agent.id)}
+        className="group w-full flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+      >
+        <span className="flex items-center gap-3 min-w-0 flex-1">
+          <span className="text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)] transition-colors shrink-0">{icon}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-medium text-[var(--text-primary)] truncate">{title}</span>
+            {subtitle && <span className="block text-[12px] text-[var(--text-muted)] truncate">{subtitle}</span>}
+          </span>
+        </span>
+        <span className="flex items-center gap-2 shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+            <span className={cn('h-1.5 w-1.5 rounded-full', dotTone[status.tone])} />
+            <span>{status.label}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
+        </span>
+      </button>
+    )
+  }
+
+  const workerCardRow = (agent: AgentItem) =>
+    singleRow(
+      agent,
+      <Cpu className="h-4 w-4" />,
+      agent.title,
+      [agent.typeName, formatElapsed(agent.createdAt, agent.status === 'running' ? null : agent.lastActiveAt)].filter(Boolean).join(' · '),
+    )
+
   return (
-    <>
-      <AgentListPane
-        agents={agents}
-        loaded={loaded}
-        error={listError ? humanizeError(listError, locale) : ''}
-        onReload={reload}
-        selectedId={selectedId}
-        onSelect={onSelect}
-        personaName={personaName}
-      />
-      <AgentDetailPane
-        connected={connected}
-        selectedId={selectedId}
-        detail={detail && detail.agent.id === selectedId ? detail : null}
-        error={detailError?.id === selectedId ? detailError : null}
-        onRetry={() => setDetailTick((t) => t + 1)}
-        headContext={selectedId === HEAD_AGENT_ID ? headContext : null}
-        personaName={personaName}
-        onToggleRoutine={toggleRoutine}
-        onStopWorker={handleStop}
-        onOpenGoals={onOpenGoals}
-        onOpenMemory={onOpenMemory}
-      />
-    </>
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
+      <div data-tauri-drag-region="deep" className="h-12 shrink-0 select-none" />
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-2">
+        <div className="mx-auto max-w-[660px] space-y-8">
+          <div className="flex items-baseline justify-between gap-3">
+            <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{w.title}</h1>
+            {running.length > 0 && (
+              <span className="text-[12px] font-mono tabular-nums text-[var(--accent-primary)]">
+                {running.length} {w.statusRunning}
+              </span>
+            )}
+          </div>
+
+          {listError ? (
+            <StatusBanner message={humanizeError(listError, locale)} action={<Button size="sm" variant="ghost" onClick={reload}>{w.retry}</Button>} />
+          ) : !loaded ? (
+            <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
+          ) : (
+            <div className="space-y-8">
+              {head && (
+                <section className="space-y-1">
+                  <div className="section-heading-things mb-2">{w.groupHead}</div>
+                  {singleRow(head, <Bot className="h-4 w-4" />, personaName, '')}
+                </section>
+              )}
+
+              {systems.length > 0 && (
+                <section className="space-y-1">
+                  <div className="section-heading-things mb-2">{w.groupSystem}</div>
+                  {systems.map((a) => singleRow(a, <Activity className="h-4 w-4" />, a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
+                </section>
+              )}
+
+              <section className="space-y-1">
+                <div className="section-heading-things mb-2">{w.groupWorkers}</div>
+                {workers.length === 0 && <p className="py-2 text-[13px] text-[var(--text-muted)]">{w.noWorkers}</p>}
+                {running.map(workerCardRow)}
+                {byDay.today.length > 0 && (
+                  <div className="pt-2 space-y-1">
+                    <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{w.today}</div>
+                    {byDay.today.map(workerCardRow)}
+                  </div>
+                )}
+                {byDay.yesterday.length > 0 && (
+                  <div className="pt-2 space-y-1">
+                    <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{w.yesterday}</div>
+                    {byDay.yesterday.map(workerCardRow)}
+                  </div>
+                )}
+                {byDay.earlier.length > 0 && (
+                  <div className="pt-2 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowEarlier((v) => !v)}
+                      className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      {showEarlier ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                      <span>{w.earlier(byDay.earlier.length)}</span>
+                    </button>
+                    {showEarlier && byDay.earlier.map(workerCardRow)}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Centered OS 26 Agent Detail Sheet */}
+      {sheetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={detail?.agent.title || w.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6"
+          onMouseDown={(e) => { sheetBackdropDownRef.current = e.target === e.currentTarget }}
+          onMouseUp={(e) => {
+            if (sheetBackdropDownRef.current && e.target === e.currentTarget) setSheetOpen(false)
+            sheetBackdropDownRef.current = false
+          }}
+        >
+          <div className="liquid-glass-sheet w-full max-w-[620px] max-h-[84vh] flex flex-col overflow-hidden relative animate-fade-up">
+            <button
+              type="button"
+              aria-label={w.close}
+              onClick={() => setSheetOpen(false)}
+              className="absolute top-3.5 right-4 z-10 h-8 w-8 rounded-full flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <AgentDetailPane
+              connected={connected}
+              selectedId={selectedId}
+              detail={detail && detail.agent.id === selectedId ? detail : null}
+              error={detailError?.id === selectedId ? detailError : null}
+              onRetry={() => setDetailTick((t) => t + 1)}
+              headContext={selectedId === HEAD_AGENT_ID ? headContext : null}
+              personaName={personaName}
+              onToggleRoutine={toggleRoutine}
+              onStopWorker={handleStop}
+              onOpenGoals={() => {
+                setSheetOpen(false)
+                onOpenGoals()
+              }}
+              onOpenMemory={() => {
+                setSheetOpen(false)
+                onOpenMemory()
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -174,10 +327,10 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
         onClick={() => onSelect(agent.id)}
         aria-current={selected ? 'true' : undefined}
         className={cn(
-          'w-full flex items-start gap-2 rounded-[10px] border border-transparent px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
+          'w-full flex items-start gap-2 rounded-[8px] px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
           selected
-            ? 'glass-surface text-[var(--text-primary)] shadow-[var(--shadow-control)]'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+            ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
+            : 'text-[var(--text-body)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
         )}
       >
         <span className={cn('mt-0.5 shrink-0', selected && 'text-[var(--accent-primary)]')}>{icon}</span>
@@ -458,7 +611,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
         <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center select-none">
           <span className="text-[12px] text-[var(--text-secondary)]">{w.title}</span>
         </header>
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">{renderDetail()}</div>
+        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-3">{renderDetail()}</div>
       </div>
   )
 }

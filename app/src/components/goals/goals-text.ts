@@ -54,6 +54,8 @@ export const goalsMessages = {
     paths: '关联路径',
     openPath: (p: string) => `打开 ${p}`,
     timeline: '推进时间线',
+    doneTab: '已完成',
+    close: '关闭',
   },
   en: {
     retry: 'Retry',
@@ -105,5 +107,7 @@ export const goalsMessages = {
     paths: 'Linked paths',
     openPath: (p: string) => `Open ${p}`,
     timeline: 'Timeline',
+    doneTab: 'Completed',
+    close: 'Close',
   },
 } as const

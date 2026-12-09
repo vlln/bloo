@@ -88,31 +88,93 @@
   }
 }
 
+/* Layer 0: Flat Edge-to-Edge Content Panels (Things OS 26 × Apple HIG) */
 .elevated-panel {
   background: var(--bg-panel-main);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--highlight-rim), var(--shadow-panel);
 }
 
 .elevated-panel-side {
-  width: var(--l2-sidebar-width, 240px);
+  width: var(--l2-sidebar-width, 224px);
   background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--highlight-rim), var(--shadow-panel);
+  border-right: 1px solid var(--border-subtle);
 }
 
+/* When L1 sidebar is manually collapsed by user, keep headers clear of macOS traffic lights + toggle */
+[data-sidebar-collapsed="true"] .elevated-panel-side > header {
+  padding-left: 52px;
+}
+
+[data-sidebar-collapsed="true"][data-tauri="true"] .elevated-panel-side > header {
+  padding-left: 118px;
+}
+
+/* Layer 1: Quiet In-Content Surface (zero heavy elevation) */
 .glass-surface {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--highlight-rim), var(--shadow-surface);
 }
 
 .glass-elevated {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--highlight-rim), var(--shadow-elevated);
+  background: var(--sheet-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--sheet-shadow);
+}
+
+/* Layer 1.5: Focus-Elevated Card (static flat, lifts cleanly on focus/edit) */
+.focus-card {
+  border-radius: 16px;
+  transition: background-color 200ms var(--ease-panel), box-shadow 200ms var(--ease-panel), transform 200ms var(--ease-panel);
+}
+
+.focus-card-active {
+  background: var(--focus-card-bg);
+  box-shadow: var(--focus-card-shadow);
+  transform: translateY(-2px);
+}
+
+/* Layer 2: Top-Level Liquid Glass Chrome (ONLY for top controls, composer, & OS 26 sheets) */
+.liquid-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--glass-shadow);
+}
+
+.liquid-glass-btn {
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--glass-shadow);
+  color: var(--text-primary);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.liquid-glass-btn:hover:not(:disabled) {
+  background: var(--glass-bg-hover);
+  transform: scale(1.03);
+}
+
+.liquid-glass-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.liquid-glass-sheet {
+  background: var(--sheet-bg);
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  box-shadow: var(--sheet-shadow);
+  border-radius: var(--radius-sheet);
+}
+
+/* Things 3 Cobalt Section Heading + 1px bottom hairline */
+.section-heading-things {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 /* Mechanism ticket: independent flat panel for system-reported state (confirmation

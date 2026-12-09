@@ -1,4 +1,4 @@
-import { BookText, Bot, Brain, Files, MessageCircle, Settings, Sparkles, Target } from 'lucide-react'
+import { BookText, Brain, Files, MessageCircle, PanelLeft, Settings, Sparkles, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { navLocale, navMessages } from './nav-text'
 
@@ -7,8 +7,11 @@ export type PrimaryView = 'chat' | 'feed' | 'goals' | 'files' | 'notes' | 'memor
 interface PrimaryNavProps {
   active: PrimaryView
   onSelect: (view: PrimaryView) => void
+  collapsed?: boolean
+  onToggleCollapse?: () => void
   hasUnreadChat?: boolean
   hasUnreadFeed?: boolean
+  feedUnreadCount?: number
   hasPendingApproval?: boolean
   /** A Worker is running: a dot on 「后台」. */
   hasRunningAgents?: boolean
@@ -20,15 +23,26 @@ interface PrimaryNavProps {
 export function PrimaryNav({
   active,
   onSelect,
+  collapsed = false,
+  onToggleCollapse,
   hasUnreadChat = false,
   hasUnreadFeed = false,
+  feedUnreadCount = 0,
   hasPendingApproval = false,
   hasRunningAgents = false,
   showNotes = false,
   isTauri = false,
 }: PrimaryNavProps) {
   const t = navMessages[navLocale()]
-  const navBtn = (view: PrimaryView, label: string, shortcut: string, icon: React.ReactNode, badgeTone?: 'accent' | 'warning') => {
+
+  const navRow = (
+    view: PrimaryView,
+    label: string,
+    shortcut: string,
+    icon: React.ReactNode,
+    iconColorVar: string,
+    opts?: { badgeCount?: number; badgeTone?: 'accent' | 'warning' },
+  ) => {
     const selected = active === view
     return (
       <button
@@ -38,54 +52,162 @@ export function PrimaryNav({
         title={`${label} (${shortcut})`}
         onClick={() => onSelect(view)}
         className={cn(
-          'relative flex h-10 w-10 items-center justify-center rounded-[12px] border transition-colors duration-150 focus:outline-none cursor-pointer',
+          'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] text-[13.5px] transition-colors duration-150 focus:outline-none cursor-pointer',
           selected
-            ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-[var(--shadow-control)]'
-            : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]',
+            ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
+            : 'text-[var(--text-body)] font-medium hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
         )}
       >
-        {icon}
-        {!selected && badgeTone && (
+        <span
+          aria-hidden="true"
+          className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"
+          style={{ color: iconColorVar }}
+        >
+          {icon}
+        </span>
+        <span className="flex-1 truncate text-left">{label}</span>
+        {!selected && opts?.badgeCount && opts.badgeCount > 0 ? (
+          <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[var(--status-danger)] text-white text-[11px] font-semibold leading-[18px] text-center tabular-nums">
+            {opts.badgeCount > 99 ? '99+' : opts.badgeCount}
+          </span>
+        ) : !selected && opts?.badgeTone ? (
           <span
             aria-hidden="true"
             className={cn(
-              'absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-canvas)]',
-              badgeTone === 'warning' ? 'bg-[var(--status-warning)]' : 'bg-[var(--accent-primary)]',
+              'h-2 w-2 rounded-full',
+              opts.badgeTone === 'warning' ? 'bg-[var(--status-warning)]' : 'bg-[var(--accent-primary)]',
             )}
           />
-        )}
+        ) : null}
       </button>
     )
   }
 
   return (
-    <nav
-      aria-label={t.primary}
-      data-tauri-drag-region="deep"
-      className={cn(
-        'w-[60px] shrink-0 h-full flex flex-col items-center justify-between pb-2 select-none z-20',
-        isTauri ? 'pt-9' : 'pt-2',
+    <>
+      {collapsed && onToggleCollapse && (
+        <div
+          data-tauri-drag-region="deep"
+          className={cn(
+            'fixed top-2.5 z-30 flex items-center',
+            isTauri ? 'left-[78px]' : 'left-3',
+          )}
+        >
+          <button
+            type="button"
+            aria-label={t.expandSidebar}
+            title={t.expandSidebar}
+            onClick={onToggleCollapse}
+            className="liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full cursor-pointer"
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
-    >
-      <div className="flex flex-col items-center gap-2">
-        {navBtn(
-          'chat',
-          t.chat,
-          '⌘1',
-          <MessageCircle className="h-[18px] w-[18px]" />,
-          hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined,
-        )}
-        {navBtn('feed', t.feed, '⌘2', <Sparkles className="h-[18px] w-[18px]" />, hasUnreadFeed ? 'accent' : undefined)}
-        {navBtn('goals', t.goals, '⌘3', <Target className="h-[18px] w-[18px]" />)}
-        {navBtn('files', t.files, '⌘4', <Files className="h-[18px] w-[18px]" />)}
-        {showNotes && navBtn('notes', t.notes, '⌘5', <BookText className="h-[18px] w-[18px]" />)}
-        {navBtn('memory', t.memory, '⌘6', <Brain className="h-[18px] w-[18px]" />)}
-        {navBtn('agents', t.agents, '⌘7', <Bot className="h-[18px] w-[18px]" />, hasRunningAgents ? 'accent' : undefined)}
-      </div>
 
-      <div className="flex flex-col items-center gap-2">
-        {navBtn('settings', t.settings, '⌘,', <Settings className="h-[18px] w-[18px]" />)}
-      </div>
-    </nav>
+      <nav
+        aria-label={t.primary}
+        className={cn(
+          'shrink-0 h-full flex flex-col justify-between bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] select-none z-20 transition-[width,opacity] duration-200 ease-[var(--ease-panel)] overflow-hidden',
+          collapsed ? 'w-0 border-r-0 opacity-0 pointer-events-none' : 'w-[192px] opacity-100',
+        )}
+      >
+        <div className="flex flex-col min-h-0 flex-1">
+          {/* Top macOS traffic-light safe area + Liquid Glass sidebar toggle */}
+          <div
+            data-tauri-drag-region="deep"
+            className={cn(
+              'h-12 shrink-0 flex items-center justify-end px-3',
+              isTauri ? 'pl-[76px]' : 'pl-3',
+            )}
+          >
+            {onToggleCollapse && (
+              <button
+                type="button"
+                aria-label={t.collapseSidebar}
+                title={t.collapseSidebar}
+                onClick={onToggleCollapse}
+                className="liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full cursor-pointer"
+              >
+                <PanelLeft className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Grouped navigation items: Core 3 (Chat / Feed / Goals) clearly separated from library items */}
+          <div className="flex-1 overflow-y-auto scroll-hover px-2.5 pt-1 pb-3 flex flex-col">
+            <div className="flex flex-col gap-0.5">
+              {navRow(
+                'chat',
+                t.chat,
+                '⌘1',
+                <MessageCircle className="h-[17px] w-[17px]" strokeWidth={2.1} />,
+                'var(--nav-chat)',
+                { badgeTone: hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined },
+              )}
+              {navRow(
+                'feed',
+                t.feed,
+                '⌘2',
+                <Sparkles className="h-[17px] w-[17px]" strokeWidth={2.1} />,
+                'var(--nav-feed)',
+                { badgeCount: feedUnreadCount, badgeTone: hasUnreadFeed ? 'accent' : undefined },
+              )}
+              {navRow('goals', t.goals, '⌘3', <Target className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-goals)')}
+            </div>
+
+            <div className="my-4 mx-2 border-t border-[var(--border-hairline)]" />
+
+            <div className="flex flex-col gap-0.5">
+              {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-files)')}
+              {showNotes && navRow('notes', t.notes, '⌘5', <BookText className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-notes)')}
+              {navRow('memory', t.memory, '⌘6', <Brain className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-memory)')}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer pinned: Background status + Settings (Things 3 / Apple sidebar bottom) */}
+        <div className="h-11 shrink-0 px-2.5 flex items-center justify-between gap-1">
+          <button
+            type="button"
+            aria-label={t.agents}
+            title={`${t.agents} (⌘7)`}
+            aria-current={active === 'agents' ? 'page' : undefined}
+            onClick={() => onSelect('agents')}
+            className={cn(
+              'flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-[12.5px] transition-colors cursor-pointer',
+              active === 'agents'
+                ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'h-2 w-2 rounded-full',
+                hasRunningAgents ? 'bg-[var(--accent-primary)] animate-pulse' : 'bg-[var(--status-success)]',
+              )}
+            />
+            <span>{t.agents}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={t.settings}
+            title={`${t.settings} (⌘,)`}
+            aria-current={active === 'settings' ? 'page' : undefined}
+            onClick={() => onSelect('settings')}
+            className={cn(
+              'flex h-8 w-8 items-center justify-center rounded-[7px] transition-colors cursor-pointer',
+              active === 'settings'
+                ? 'bg-[var(--bg-pill)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+            )}
+          >
+            <Settings className="h-4 w-4" strokeWidth={1.9} />
+          </button>
+        </div>
+      </nav>
+    </>
   )
 }

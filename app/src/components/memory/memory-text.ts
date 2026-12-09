@@ -27,6 +27,7 @@ export const memoryMessages = {
     retry: '重试',
     unavailable: '记忆暂不可用',
     notFound: '找不到了',
+    close: '关闭',
   },
   en: {
     title: 'Memory',
@@ -52,5 +53,6 @@ export const memoryMessages = {
     retry: 'Retry',
     unavailable: 'Memory is unavailable',
     notFound: 'Not found',
+    close: 'Close',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

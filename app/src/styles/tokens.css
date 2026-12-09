@@ -1,147 +1,201 @@
 :root {
   color-scheme: light;
 
-  /* Z0 -> Z1 -> Z2 -> Z3: Neutral cool-stone matte progression (zero blue tint wash) */
-  --bg-canvas: #e8eaef;
+  /* Layer 0: Flat Edge-to-Edge Paper & Sidebar (Things OS 26 × Apple HIG) */
+  --bg-canvas: #ffffff;
   --bg-canvas-ambient: none;
-  --bg-panel: #f5f6f8;
-  --bg-panel-main: #fafafb;
+  --bg-panel: #f4f6f9;
+  --bg-panel-main: #ffffff;
 
-  /* Z2 & Z3: Matte elevated cards and floating controls */
+  /* Layer 1: In-content surfaces & ordinary flat controls */
   --bg-surface: #ffffff;
   --bg-surface-solid: #ffffff;
-  --bg-surface-hover: #efeff2;
+  --bg-surface-hover: rgba(29, 32, 36, 0.045);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
-  --bg-btn-glass: #ffffff;
-  --bg-btn-primary: rgba(63, 94, 135, 0.12);
-  --bg-user-bubble: #eceff4;
-  --bg-pill: rgba(20, 23, 30, 0.055);
-  --bg-track: rgba(20, 23, 30, 0.14);
+  --bg-btn-glass: #f3f5f8;
+  --bg-btn-primary: rgba(54, 118, 214, 0.11);
+  --bg-user-bubble: #edf2f8;
+  --bg-pill: rgba(29, 32, 36, 0.055);
+  --bg-track: rgba(29, 32, 36, 0.14);
 
-  /* 4-step neutral grayscale ink ladder */
-  --text-primary: #16181d;
-  --text-body: #323640;
-  --text-secondary: #6c7280;
-  --text-muted: #989fad;
+  /* Crisp, confident ink ladder */
+  --text-primary: #1d2024;
+  --text-body: #2c3036;
+  --text-secondary: #616874;
+  --text-muted: #939aa6;
 
-  /* Matte edges, subtle top rim & physical Z-axis shadows (zero neon glow) */
-  --border-subtle: rgba(20, 23, 30, 0.075);
-  --border-hairline: rgba(20, 23, 30, 0.07);
-  --border-strong: rgba(20, 23, 30, 0.13);
-  --highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow-panel:
-    0 1px 2px rgba(15, 18, 24, 0.04),
-    0 8px 22px -10px rgba(15, 18, 24, 0.09);
+  /* Whisper-thin structural hairlines */
+  --border-subtle: rgba(29, 32, 36, 0.08);
+  --border-hairline: rgba(29, 32, 36, 0.075);
+  --border-strong: rgba(29, 32, 36, 0.14);
+  --highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  /* Shadows: flat at rest, soft lift only on focused cards / floating layers */
+  --shadow-panel: none;
   --shadow-surface:
-    0 1px 2px rgba(15, 18, 24, 0.05),
-    0 4px 12px -6px rgba(15, 18, 24, 0.08);
+    0 1px 2px rgba(15, 28, 48, 0.04),
+    0 3px 10px -4px rgba(15, 28, 48, 0.07);
   --shadow-elevated:
-    0 2px 6px rgba(15, 18, 24, 0.06),
-    0 16px 36px -12px rgba(15, 18, 24, 0.16);
+    0 2px 6px rgba(15, 28, 48, 0.06),
+    0 18px 42px -10px rgba(15, 28, 48, 0.16);
   --shadow-control:
-    0 1px 2px rgba(15, 18, 24, 0.05),
-    0 3px 8px -3px rgba(15, 18, 24, 0.08);
-  /* Ghost-button hover lift — weaker than control shadow, a "can be picked up" hint
-     that must not read as a true floating layer (spec: ghost-button rule). */
-  --shadow-ghost-lift: 0 1px 3px rgb(0 0 0 / 0.10);
-  --shadow-btn-primary: 0 1px 2px rgba(15, 18, 24, 0.06);
+    0 1px 2px rgba(15, 28, 48, 0.04);
+  --shadow-ghost-lift: 0 1px 3px rgb(0 0 0 / 0.09);
+  --shadow-btn-primary: 0 1px 2px rgba(15, 28, 48, 0.08);
 
-  /* Desaturated Slate-Cerulean accent (restrained, zero loud AI blue) */
-  --accent-primary: #3f5e87;
-  --accent-soft: rgba(63, 94, 135, 0.1);
-  --accent-edge: rgba(63, 94, 135, 0.25);
-  --status-success: #2d7a57;
-  --status-success-soft: rgba(45, 122, 87, 0.1);
-  --status-warning: #9e6218;
-  --status-warning-soft: rgba(158, 98, 24, 0.1);
-  --status-danger: #b34b54;
-  --status-danger-soft: rgba(179, 75, 84, 0.1);
+  /* Layer 1.5: Focus-Elevated Card (static flat, lifts on focus/edit) */
+  --focus-card-bg: #ffffff;
+  --focus-card-shadow:
+    0 1px 3px rgba(15, 28, 48, 0.05),
+    0 14px 36px -8px rgba(15, 28, 48, 0.14),
+    0 0 0 0.5px rgba(15, 28, 48, 0.07);
+  --action-dock-bg: #252932;
+  --action-dock-fg: #f3f5f8;
 
-  /* Mechanism tickets (confirmation/work/delivery/routine cards): flat matte panel,
-     clearly stronger edge than speech bubbles, no personality color wash */
-  --bg-ticket: #fcfcfd;
-  --border-ticket: rgba(20, 23, 30, 0.17);
-  --shadow-ticket:
-    0 1px 2px rgba(15, 18, 24, 0.05),
-    0 5px 14px -7px rgba(15, 18, 24, 0.12);
+  /* Layer 2: Top-Level Liquid Glass (reserved for top chrome, composer, popovers) */
+  --glass-bg: rgba(255, 255, 255, 0.74);
+  --glass-bg-hover: rgba(255, 255, 255, 0.90);
+  --glass-pill-active: rgba(255, 255, 255, 0.98);
+  --glass-shadow:
+    0 2px 12px rgba(15, 28, 48, 0.09),
+    0 0.5px 1px rgba(15, 28, 48, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --sheet-bg: rgba(255, 255, 255, 0.92);
+  --sheet-backdrop: rgba(15, 24, 38, 0.16);
+  --sheet-shadow:
+    0 28px 68px rgba(15, 28, 48, 0.22),
+    0 4px 14px rgba(15, 28, 48, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+
+  /* Approachable Low-Saturation Cobalt & Semantic Tones */
+  --accent-primary: #3676d6;
+  --accent-soft: rgba(54, 118, 214, 0.10);
+  --accent-edge: rgba(54, 118, 214, 0.24);
+  --status-success: #2b7a57;
+  --status-success-soft: #dff2e8;
+  --status-warning: #a86c1b;
+  --status-warning-soft: rgba(168, 108, 27, 0.11);
+  --status-danger: #c95256;
+  --status-danger-soft: rgba(201, 82, 86, 0.11);
+
+  /* Friendly Low-Saturation Nav Micro-Icon Tones */
+  --nav-chat: #4a8be0;
+  --nav-feed: #e5b336;
+  --nav-goals: #df6982;
+  --nav-files: #4fa686;
+  --nav-notes: #8691a0;
+  --nav-memory: #52ae78;
+  --nav-agents: #6b7d94;
+
+  /* Mechanism tickets: quiet flat inset surface, zero card-in-card noise */
+  --bg-ticket: #f4f6f9;
+  --border-ticket: rgba(29, 32, 36, 0.10);
+  --shadow-ticket: none;
 
   /* Shape & Motion */
-  --radius-window: 16px;
-  --radius-panel: 14px;
+  --radius-window: 14px;
+  --radius-panel: 0px;
   --radius-card: 12px;
-  --radius-ticket: 8px;
-  --radius-composer: 16px;
-  --radius-control: 8px;
-  --ease-panel: cubic-bezier(0.2, 0, 0, 1);
+  --radius-ticket: 10px;
+  --radius-composer: 20px;
+  --radius-control: 7px;
+  --radius-sheet: 20px;
+  --ease-panel: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-panel: 200ms;
   --duration-enter: 140ms;
   --duration-press: 80ms;
+  --l2-sidebar-width: 224px;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Neutral charcoal matte (NO deep-blue-black, NO radial blue gradient, NO neon glow) */
-  --bg-canvas: #16181d;
+  /* Layer 0: Apple Dark Mode Flat Surfaces */
+  --bg-canvas: #131519;
   --bg-canvas-ambient: none;
-  --bg-panel: #1d2026;
-  --bg-panel-main: #20232a;
+  --bg-panel: #1c1f26;
+  --bg-panel-main: #131519;
 
-  --bg-surface: #272b33;
-  --bg-surface-solid: #272b33;
-  --bg-surface-hover: #2e333d;
-  --bg-elevated: #2a2e37;
-  --bg-control-white: #2e333d;
-  --bg-btn-glass: #272b33;
-  --bg-btn-primary: rgba(127, 158, 196, 0.16);
-  --bg-user-bubble: #2d323c;
-  --bg-pill: rgba(255, 255, 255, 0.06);
+  --bg-surface: #1b1e25;
+  --bg-surface-solid: #1b1e25;
+  --bg-surface-hover: rgba(255, 255, 255, 0.055);
+  --bg-elevated: #22262f;
+  --bg-control-white: #232730;
+  --bg-btn-glass: #1e222a;
+  --bg-btn-primary: rgba(98, 156, 240, 0.16);
+  --bg-user-bubble: #1f2735;
+  --bg-pill: rgba(255, 255, 255, 0.065);
   --bg-track: rgba(255, 255, 255, 0.14);
 
-  /* 4-step refined charcoal ink ladder */
-  --text-primary: #e6e8ef;
-  --text-body: #c5c8d2;
-  --text-secondary: #8b909e;
-  --text-muted: #626774;
+  /* Crisp Dark Ink Ladder */
+  --text-primary: #f0f3f7;
+  --text-body: #d3d9e3;
+  --text-secondary: #9098a6;
+  --text-muted: #646c79;
 
-  --border-subtle: rgba(255, 255, 255, 0.065);
-  --border-hairline: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.12);
-  --highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.055);
-  --shadow-panel:
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 10px 26px -10px rgba(0, 0, 0, 0.45);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-panel: none;
   --shadow-surface:
     0 1px 2px rgba(0, 0, 0, 0.28),
     0 6px 16px -6px rgba(0, 0, 0, 0.38);
   --shadow-elevated:
-    0 4px 10px rgba(0, 0, 0, 0.36),
-    0 18px 40px -12px rgba(0, 0, 0, 0.58);
-  --shadow-control:
-    0 1px 2px rgba(0, 0, 0, 0.28),
-    0 3px 8px -3px rgba(0, 0, 0, 0.32);
+    0 4px 12px rgba(0, 0, 0, 0.42),
+    0 20px 48px -12px rgba(0, 0, 0, 0.62);
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-ghost-lift: 0 1px 3px rgb(0 0 0 / 0.35);
   --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.28);
 
-  --bg-ticket: #20232a;
-  --border-ticket: rgba(255, 255, 255, 0.16);
-  --shadow-ticket:
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 7px 18px -8px rgba(0, 0, 0, 0.46);
+  --focus-card-bg: #1b1f27;
+  --focus-card-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 0.5px rgba(255, 255, 255, 0.09);
+  --action-dock-bg: #2c323e;
+  --action-dock-fg: #f3f5f8;
 
-  --accent-primary: #7f9ec4;
-  --accent-soft: rgba(127, 158, 196, 0.13);
-  --accent-edge: rgba(127, 158, 196, 0.28);
-  --status-success: #68b08e;
-  --status-success-soft: rgba(104, 176, 142, 0.12);
+  /* Layer 2: Dark Liquid Glass (Apple Calendar / OS 26) */
+  --glass-bg: rgba(44, 49, 59, 0.66);
+  --glass-bg-hover: rgba(60, 66, 80, 0.78);
+  --glass-pill-active: rgba(255, 255, 255, 0.16);
+  --glass-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --sheet-bg: rgba(34, 38, 46, 0.88);
+  --sheet-backdrop: rgba(0, 0, 0, 0.44);
+  --sheet-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12);
+
+  --bg-ticket: #1c1f26;
+  --border-ticket: rgba(255, 255, 255, 0.10);
+  --shadow-ticket: none;
+
+  --accent-primary: #629cf0;
+  --accent-soft: rgba(98, 156, 240, 0.15);
+  --accent-edge: rgba(98, 156, 240, 0.28);
+  --status-success: #68b891;
+  --status-success-soft: rgba(104, 184, 145, 0.15);
   --status-warning: #d49b54;
-  --status-warning-soft: rgba(212, 155, 84, 0.12);
-  --status-danger: #d47a82;
-  --status-danger-soft: rgba(212, 122, 130, 0.12);
+  --status-warning-soft: rgba(212, 155, 84, 0.14);
+  --status-danger: #e2787b;
+  --status-danger-soft: rgba(226, 120, 123, 0.14);
+
+  --nav-chat: #68a4f2;
+  --nav-feed: #ecc14f;
+  --nav-goals: #e57a92;
+  --nav-files: #62ba9b;
+  --nav-notes: #97a3b3;
+  --nav-memory: #6ac28e;
+  --nav-agents: #8598b0;
 }
 
-/* Theme Palette: Sage (鼠尾草) — neutral matte canvas, only muted accent changes */
+/* Theme Palette: Sage (鼠尾草) */
 :root[data-theme="sage"] {
   --bg-btn-primary: rgba(63, 122, 98, 0.12);
   --accent-primary: #3f7a62;

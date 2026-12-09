@@ -437,7 +437,7 @@ export function PromptComposer({
             if (!isTauriRuntime()) void addFileList(e.dataTransfer.files)
           }}
           className={cn(
-            'pointer-events-auto glass-elevated rounded-[var(--radius-composer)] px-4 pt-3 pb-2.5',
+            'pointer-events-auto liquid-glass rounded-[var(--radius-composer)] px-4 pt-3 pb-2.5',
             'transition-all duration-150 ease-[var(--ease-panel)]',
             focused && !dragging && 'ring-2 ring-[var(--accent-soft)]',
             dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
@@ -594,7 +594,7 @@ export function PromptComposer({
               disabled={!canSend}
               onClick={() => void submit()}
               aria-label={words.send}
-              className="h-7 w-7"
+              className="h-7 w-7 rounded-full"
             >
               <ArrowUp className="h-3.5 w-3.5" />
             </Button>

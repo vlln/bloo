@@ -102,10 +102,10 @@ function SourceTree({ source, selection, onSelect, refreshTick, words }: {
           onClick={() => onSelect({ source: source.id, path: entry.path })}
           aria-current={selected ? 'true' : undefined}
           className={cn(
-            'w-full flex items-center gap-1.5 rounded-[8px] border border-transparent px-2 py-1.5 text-left text-[13px] transition-colors cursor-pointer focus:outline-none',
+            'w-full flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] transition-colors cursor-pointer focus:outline-none',
             selected
-              ? 'glass-surface text-[var(--text-primary)] font-medium shadow-[var(--shadow-control)]'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+              ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
+              : 'text-[var(--text-body)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
           )}
           style={{ paddingLeft: 8 + depth * 12 }}
         >
@@ -154,7 +154,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
   const title = selection?.path ? baseName(selection.path) : sources.find((s) => s.id === selection?.source)?.title ?? words.notesTitle
 
   return (
-    <div className="flex-1 min-w-0 h-full flex gap-2.5">
+    <div className="flex-1 min-w-0 h-full flex">
       <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
         <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-4 flex items-center select-none">
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.notesTitle}</h1>
@@ -185,8 +185,8 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
             </div>
           )}
         </header>
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
-          <div className="mx-auto max-w-[720px]">
+        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-12 pt-4">
+          <div className="mx-auto max-w-[660px]">
             {!selection?.path ? (
               <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.pickNote}</div>
             ) : error ? (
