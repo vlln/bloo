@@ -1,11 +1,14 @@
 import * as React from 'react'
 import {
+  Bell,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Circle,
   FileText,
   FolderOpen,
+  Repeat,
   RotateCcw,
   Target,
   Trash2,
@@ -417,6 +420,9 @@ export function GoalsView({
   const renderGoalCardRow = (g: GoalItem, indented = false) => {
     const summary = (g.current_state || '').replace(/[#*_`>\[\]]+/g, '').replace(/\s+/g, ' ').trim()
     const done = g.status === 'done'
+    const isRoutine = (g.schedule_count ?? 0) > 0
+    const childCount = activeTree.childrenByParent.get(g.goal_id)?.length ?? 0
+    const hasPaths = (g.paths?.length ?? 0) > 0
     const cadence = !done ? (scheduleLabelByGoalId.get(g.goal_id) ?? []).slice(0, 2).join(' · ') : ''
     return (
       <button
@@ -428,23 +434,53 @@ export function GoalsView({
           indented && 'pl-8',
         )}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'mt-1.5 h-3.5 w-3.5 rounded-[4px] border shrink-0 flex items-center justify-center',
-            done
-              ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
-              : 'border-[var(--border-strong)] group-hover:border-[var(--accent-primary)]',
-          )}
-        >
-          {done && <CheckCircle2 className="h-2.5 w-2.5" />}
-        </span>
+        {done ? (
+          <span
+            aria-hidden="true"
+            className="mt-1.5 h-3.5 w-3.5 rounded-[4px] border shrink-0 flex items-center justify-center border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]"
+          >
+            <CheckCircle2 className="h-2.5 w-2.5" />
+          </span>
+        ) : isRoutine ? (
+          <Repeat
+            aria-hidden="true"
+            className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]/80 group-hover:text-[var(--accent-primary)] transition-colors"
+            strokeWidth={2.2}
+          />
+        ) : childCount > 0 ? (
+          <Circle
+            aria-hidden="true"
+            className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]/80 group-hover:text-[var(--accent-primary)] transition-colors"
+            strokeWidth={2.2}
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="mt-1.5 h-3.5 w-3.5 rounded-[4px] border shrink-0 border-[var(--border-strong)] group-hover:border-[var(--accent-primary)] transition-colors"
+          />
+        )}
         <span className="min-w-0 flex-1">
-          <span className={cn(
-            'block text-[14.5px] font-medium leading-snug',
-            done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
-          )}>
-            {g.title || g.slug}
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className={cn(
+              'truncate text-[14.5px] font-medium leading-snug',
+              done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
+            )}>
+              {g.title || g.slug}
+            </span>
+            {!done && isRoutine && (
+              <Bell aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+            )}
+            {childCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums"
+              >
+                {childCount}
+              </span>
+            )}
+            {hasPaths && (
+              <FolderOpen aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+            )}
           </span>
           {summary && (
             <span className="mt-1 block text-[13px] leading-relaxed text-[var(--text-secondary)] line-clamp-2">

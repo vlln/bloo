@@ -362,28 +362,27 @@ export function AgentInfoPanel({
             </section>
           )}
 
-          {/* 记忆摘要（标题右侧统一「全部 >」入口，零底部尾巴） */}
+          {/* 记忆摘要（Things 3 风格：hover 标题浮现 >，零右侧常驻按钮） */}
           <section aria-label={words.memory}>
             <div className="section-heading-things mb-2.5 flex items-center justify-between gap-2">
-              <span>{words.memory}</span>
-              <span className="inline-flex items-center gap-2 shrink-0">
-                {lastConsolidatedAt !== null && (
-                  <span className="text-[11px] font-normal text-[var(--text-muted)] tabular-nums">
-                    {words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}
-                  </span>
-                )}
-                {onOpenLibrary && (
-                  <button
-                    type="button"
-                    aria-label={words.openLibrary}
-                    onClick={() => onOpenLibrary()}
-                    className="inline-flex items-center gap-0.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                  >
-                    <span>{words.viewAll}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                  </button>
-                )}
-              </span>
+              {onOpenLibrary ? (
+                <button
+                  type="button"
+                  aria-label={words.openLibrary}
+                  onClick={() => onOpenLibrary()}
+                  className="group/sec inline-flex items-center gap-0.5 hover:opacity-80 transition-opacity cursor-pointer"
+                >
+                  <span>{words.memory}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 group-hover/sec:opacity-100 transition-opacity" />
+                </button>
+              ) : (
+                <span>{words.memory}</span>
+              )}
+              {lastConsolidatedAt !== null && (
+                <span className="text-[11px] font-normal text-[var(--text-muted)] tabular-nums shrink-0">
+                  {words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}
+                </span>
+              )}
             </div>
             <div className="space-y-2">
               {memoryItems.length > 0 ? (
@@ -404,21 +403,22 @@ export function AgentInfoPanel({
             </div>
           </section>
 
-          {/* 近期文件（标题右侧统一「全部 >」，列表右箭头垂直严丝合缝） */}
+          {/* 近期文件（Things 3 风格：hover 标题浮现 >） */}
           {recentFiles.length > 0 && (
             <section aria-label={words.recentFiles}>
               <div className="section-heading-things mb-2 flex items-center justify-between gap-2">
-                <span>{words.recentFiles}</span>
-                {onOpenFiles && (
+                {onOpenFiles ? (
                   <button
                     type="button"
                     aria-label={words.openFiles}
                     onClick={onOpenFiles}
-                    className="inline-flex items-center gap-0.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0"
+                    className="group/sec inline-flex items-center gap-0.5 hover:opacity-80 transition-opacity cursor-pointer"
                   >
-                    <span>{words.viewAll}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                    <span>{words.recentFiles}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 group-hover/sec:opacity-100 transition-opacity" />
                   </button>
+                ) : (
+                  <span>{words.recentFiles}</span>
                 )}
               </div>
               <div className="space-y-0.5">
