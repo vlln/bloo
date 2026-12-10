@@ -14,7 +14,8 @@ import { DEFAULT_MEMORY_PATH, MemoryView, memoryAddressToPath } from '@/componen
 import { NotesView, notesAddressToSelection, type NotesSelection } from '@/components/library/NotesView'
 import { FilesView, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
-import { GoalsView } from '@/components/goals/GoalsView'
+import { MattersView } from '@/components/matters/MattersView'
+import { mattersLocale, mattersMessages } from '@/components/matters/matters-text'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
 import { DeepSeekAuthModal } from '@/components/settings/DeepSeekAuthModal'
 import { SetupScreen } from '@/components/setup/SetupScreen'
@@ -112,11 +113,9 @@ export function App() {
   const isViewMounted = (view: PrimaryView) => primaryView === view || visitedViews.has(view)
   const [selectedAgentId, setSelectedAgentId] = React.useState<string>(HEAD_AGENT_ID)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
-  const [scheduleFocus, setScheduleFocus] = React.useState<{ id: string; nonce: number } | null>(null)
   const [skillPreview, setSkillPreview] = React.useState<string | null>(null)
   // One-shot navigation requests: once the user leaves that view, a later remount must not replay them.
   React.useEffect(() => {
-    if (primaryView !== 'goals') setScheduleFocus(null)
     if (primaryView !== 'chat') setChatJump(null)
   }, [primaryView])
   const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
@@ -885,9 +884,8 @@ export function App() {
       jumpToView('feed')
       return true
     }
-    if (kind === 'goal' || kind === 'schedule') {
-      if (kind === 'goal' && id) setSelectedGoalId(id)
-      if (kind === 'schedule' && id) setScheduleFocus({ id, nonce: Date.now() })
+    if (kind === 'matter' || kind === 'goal' || kind === 'schedule') {
+      if (id) setSelectedGoalId(id)
       jumpToView('goals')
       return true
     }
@@ -1406,18 +1404,22 @@ export function App() {
 
         {isViewMounted('goals') && (
           <div className={primaryView === 'goals' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
-            <GoalsView
+            <MattersView
               connected={connected}
-              selectedGoalId={selectedGoalId}
-              onSelectGoal={setSelectedGoalId}
-              onOpenPath={handleOpenPath}
-              onOpenArtifact={(id) => {
-                setFilesSelection({ source: 'artifacts', id })
-                setPrimaryView('files')
-              }}
+              focusId={selectedGoalId}
               refreshTick={dataSyncTick}
               onToast={pushToast}
-              focusSchedule={scheduleFocus}
+              onBringToChat={(id, title) => {
+                setPrimaryView('chat')
+                const refLine = mattersMessages[mattersLocale()].bringPrefix(id, title)
+                window.requestAnimationFrame(() => {
+                  const el = inputRef.current
+                  if (!el) return
+                  el.focus()
+                  el.textContent = refLine
+                  el.dispatchEvent(new Event('input', { bubbles: true }))
+                })
+              }}
             />
           </div>
         )}

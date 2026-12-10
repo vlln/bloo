@@ -2,10 +2,10 @@
 // Pure parsing shared by Gateway, host plugins and the App; `app://` is accepted as an alias.
 
 export const WHALE_SCHEME = 'whale://'
-export const WHALE_KINDS = Object.freeze(['chat', 'feed', 'goal', 'schedule', 'worker', 'agent', 'files', 'notes', 'memory', 'skill', 'settings', 'sticker'])
+export const WHALE_KINDS = Object.freeze(['chat', 'feed', 'matter', 'goal', 'schedule', 'worker', 'agent', 'files', 'notes', 'memory', 'skill', 'settings', 'sticker'])
 
 const ALIAS_SCHEMES = ['whale://', 'app://']
-const LEGACY_KINDS = { goals: 'goal', schedules: 'schedule', workers: 'worker', skills: 'skill' }
+const LEGACY_KINDS = { matters: 'matter', goals: 'goal', schedules: 'schedule', workers: 'worker', skills: 'skill' }
 const LEGACY_SETTINGS = { feishu: 'channels' }
 /** `whale://files/<source>/<id>`: the file sources. */
 const FILE_SOURCE = /^(?:artifacts|attachments)$/
