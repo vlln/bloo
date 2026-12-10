@@ -410,7 +410,7 @@ export function GoalsView({
         type="button"
         onClick={() => openGoalSheet(g.goal_id)}
         className={cn(
-          'group w-full flex items-start gap-3 rounded-[10px] px-3 py-3 -mx-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer focus:outline-none',
+          'group w-[calc(100%+24px)] flex items-start gap-3 rounded-[10px] px-3 py-3 -mx-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer focus:outline-none',
           indented && 'pl-8',
         )}
       >
@@ -721,7 +721,7 @@ export function GoalsView({
                               else onOpenPath(art.path)
                             }}
                             title={art.path}
-                            className="w-full px-2 py-2.5 -mx-2 rounded-[8px] flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                            className="w-[calc(100%+16px)] px-2 py-2.5 -mx-2 rounded-[8px] flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                           >
                             <span className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
                               <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
@@ -754,7 +754,7 @@ export function GoalsView({
                             key={child.goal_id}
                             type="button"
                             onClick={() => openGoalSheet(child.goal_id)}
-                            className="w-full px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                            className="w-[calc(100%+16px)] px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                           >
                             <span className="flex items-center gap-2 min-w-0">
                               <span className={cn('h-2 w-2 rounded-full shrink-0', child.status === 'done' ? 'bg-[var(--status-success)]' : 'bg-[var(--accent-primary)]')} />
@@ -779,7 +779,7 @@ export function GoalsView({
                             type="button"
                             onClick={() => onOpenPath(p)}
                             title={words.openPath(p)}
-                            className="w-full px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                            className="w-[calc(100%+16px)] px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                           >
                             <span className="flex items-center gap-2 min-w-0">
                               <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />

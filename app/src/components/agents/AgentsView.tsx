@@ -144,7 +144,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
         key={agent.id}
         type="button"
         onClick={() => openAgentSheet(agent.id)}
-        className="group w-full flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+        className="group w-[calc(100%+24px)] flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
       >
         <span className="flex items-center gap-3 min-w-0 flex-1">
           <span className="text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)] transition-colors shrink-0">{icon}</span>

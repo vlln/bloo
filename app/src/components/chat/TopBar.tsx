@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { PanelRight } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import type { CoreAgentState, WorkerRunItem } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
@@ -57,7 +56,7 @@ export function TopBar({
 }: TopBarProps) {
   const cw = chatMessages[chatLocale()]
   const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
-  const tooltip = doing?.text || status?.label || personaName
+  const tooltip = doing?.text || status?.label || cw.assistantInfoHint
   const runningWorkers = React.useMemo(
     () => workers.filter((w) => w.running || w.status === 'running'),
     [workers],
@@ -76,6 +75,7 @@ export function TopBar({
       center={
         <ChromePill
           onClick={handleIdentityClick}
+          aria-expanded={inspectorOpen}
           title={tooltip}
           className="group pl-1.5 pr-3.5"
         >
@@ -130,18 +130,6 @@ export function TopBar({
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-warning)]" />
               <span>{cw.pendingConfirm(pendingCount)}</span>
-            </Button>
-          )}
-
-          {!inspectorOpen && (
-            <Button
-              variant="chrome"
-              onClick={onToggleInspector}
-              aria-label={cw.assistantInfo}
-              aria-pressed={false}
-              tooltip={cw.assistantInfoHint}
-            >
-              <PanelRight className="h-4 w-4" />
             </Button>
           )}
         </>

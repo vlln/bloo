@@ -271,7 +271,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
       key={key}
       type="button"
       onClick={() => openDocSheet(target)}
-      className="group w-full flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+      className="group w-[calc(100%+24px)] flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
     >
       <span className="flex items-center gap-2.5 min-w-0">
         {opts.icon}
@@ -417,7 +417,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
             sheetBackdropDownRef.current = false
           }}
         >
-          <div className="liquid-glass-sheet w-full max-w-[660px] max-h-[84vh] flex flex-col overflow-hidden animate-sheet-in">
+          <div className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden animate-sheet-in">
             <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-[17px] font-bold text-[var(--text-primary)] truncate">{headerTitle}</h2>
@@ -472,22 +472,26 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
               <div role="alert" className="px-6 py-2 text-[12px] text-[var(--status-danger)]">{doc.error}</div>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 py-5">
+            <div className="flex-1 min-h-0 flex">
               {!doc || doc.loading ? (
-                <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</div>
+                <div className="flex-1 py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</div>
               ) : doc.editing ? (
                 <textarea
                   value={doc.draft}
                   onChange={(e) => setDoc((cur) => (cur ? { ...cur, draft: e.target.value } : cur))}
                   aria-label={headerTitle}
-                  className="w-full min-h-[380px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 font-mono text-[13.5px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
+                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-6 py-5 text-[14.5px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-hover"
                 />
-              ) : doc.original.trim() ? (
-                <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
-                  <MarkdownText text={doc.original} />
-                </div>
               ) : (
-                <div className="py-12" />
+                <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 py-5">
+                  {doc.original.trim() ? (
+                    <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
+                      <MarkdownText text={doc.original} />
+                    </div>
+                  ) : (
+                    <div className="py-12" />
+                  )}
+                </div>
               )}
             </div>
           </div>

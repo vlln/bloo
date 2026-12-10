@@ -72,6 +72,9 @@ export function lintBusinessFile(rel, content) {
     if (/-mx-4\s+-my-3/.test(line)) {
       errors.push(`[B-List] ${rel}:${lineNo} 禁止使用 -mx-4 -my-3 负边距 hack，请使用标准 <PanelRow compact>`)
     }
+    if (/\bw-full\b/.test(line) && /(?:^|[\s'"`])-mx-(?:\d+(?:\.\d+)?|\[\d+px\])/.test(line)) {
+      errors.push(`[B-List] ${rel}:${lineNo} 禁止 w-full 与 -mx-* 混用（会导致右缘偏移错位），请改为 w-[calc(100%+...)]`)
+    }
 
     // ── [B-Motion] 动效物理矩阵规范 ─────────────────────────────────────────
     if (/\btransition-all\b/.test(line)) {

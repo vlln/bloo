@@ -53,6 +53,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-List]',
     },
     {
+      name: '[B-List] w-full combined with -mx-* right-edge drift',
+      bad: '<button className="w-full px-2 -mx-2 flex justify-between" />',
+      good: '<button className="w-[calc(100%+16px)] px-2 -mx-2 flex justify-between" />',
+      tag: '[B-List]',
+    },
+    {
       name: '[B-Motion] transition-all',
       bad: '<button className="transition-all" />',
       good: '<button className="transition-colors duration-150" />',

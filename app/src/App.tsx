@@ -1,9 +1,12 @@
 import * as React from 'react'
+import { ChevronLeft } from 'lucide-react'
 import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
 import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
+import { navLocale, navMessages } from '@/components/nav/nav-text'
+import { ChromePill } from '@/components/ui/view-top-bar'
 import { FeedView } from '@/components/feed/FeedView'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
@@ -80,6 +83,24 @@ export function App() {
 
   // L1 / L2 / L3 Navigation & Continuity
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
+  const [returnView, setReturnView] = React.useState<PrimaryView | null>(null)
+  const navWords = navMessages[navLocale()]
+  const selectPrimaryView = React.useCallback((view: PrimaryView) => {
+    setReturnView(null)
+    setPrimaryView(view)
+  }, [])
+  const jumpToView = React.useCallback((target: PrimaryView) => {
+    setPrimaryView((cur) => {
+      if (target !== cur) setReturnView(cur)
+      return target
+    })
+  }, [])
+  const handleReturnView = React.useCallback(() => {
+    setReturnView((origin) => {
+      if (origin) setPrimaryView(origin)
+      return null
+    })
+  }, [])
   const [feedUnreadCount, setFeedUnreadCount] = React.useState(0)
   const [focusFeedId, setFocusFeedId] = React.useState<string | null>(null)
   // Lazy-mount each L1 view on first visit and keep it mounted with `hidden` so switching
@@ -553,42 +574,49 @@ export function App() {
       if (e.metaKey || e.ctrlKey) {
         if (e.key === '1') {
           e.preventDefault()
-          setPrimaryView('chat')
+          selectPrimaryView('chat')
           return
         }
         if (e.key === '2') {
           e.preventDefault()
-          setPrimaryView('feed')
+          selectPrimaryView('feed')
           return
         }
         if (e.key === '3') {
           e.preventDefault()
-          setPrimaryView('goals')
+          selectPrimaryView('goals')
           return
         }
         if (e.key === '4') {
           e.preventDefault()
-          setPrimaryView('files')
+          selectPrimaryView('files')
           return
         }
         if (e.key === '5') {
           e.preventDefault()
-          if (notesMountedRef.current) setPrimaryView('notes')
+          if (notesMountedRef.current) selectPrimaryView('notes')
           return
         }
         if (e.key === '6') {
           e.preventDefault()
-          setPrimaryView('memory')
+          selectPrimaryView('memory')
           return
         }
         if (e.key === '7') {
           e.preventDefault()
-          setPrimaryView('agents')
+          selectPrimaryView('agents')
           return
         }
         if (e.key === ',') {
           e.preventDefault()
-          setPrimaryView('settings')
+          selectPrimaryView('settings')
+          return
+        }
+        if (e.key === '[') {
+          if (returnView) {
+            e.preventDefault()
+            handleReturnView()
+          }
           return
         }
         if (e.key === '.') {
@@ -609,7 +637,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [quoteTarget, narrowWindow, inspectorOpen])
+  }, [quoteTarget, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
 
   const pendingCards = React.useMemo(
     () => messages.filter((m) => (m.confirmation ? isOpenConfirmation(m.confirmation) : m.pendingCard && !m.resolvedLabel)),
@@ -815,7 +843,7 @@ export function App() {
     })
     if (route.kind === 'source') {
       setNotesSelection({ source: route.source, path: route.path })
-      setPrimaryView('notes')
+      jumpToView('notes')
       return
     }
     if (route.kind === 'skill') {
@@ -828,7 +856,7 @@ export function App() {
     }
     if (route.kind === 'memory') {
       setMemoryPath(route.path)
-      setPrimaryView('memory')
+      jumpToView('memory')
       return
     }
     handleOpenExternalPath(pathOrUrl)
@@ -843,7 +871,7 @@ export function App() {
       return true
     }
     if (kind === 'chat') {
-      setPrimaryView('chat')
+      jumpToView('chat')
       const seq = address.anchor ? Number(address.anchor.slice('seq:'.length)) : NaN
       if (id && Number.isSafeInteger(seq)) {
         const hit = findAnchoredMessage(messages, id, seq)
@@ -854,23 +882,23 @@ export function App() {
     }
     if (kind === 'feed') {
       setFocusFeedId(id ?? null)
-      setPrimaryView('feed')
+      jumpToView('feed')
       return true
     }
     if (kind === 'goal' || kind === 'schedule') {
       if (kind === 'goal' && id) setSelectedGoalId(id)
       if (kind === 'schedule' && id) setScheduleFocus({ id, nonce: Date.now() })
-      setPrimaryView('goals')
+      jumpToView('goals')
       return true
     }
     if (kind === 'worker' || kind === 'agent') {
       if (id) setSelectedAgentId(kind === 'worker' ? workerAgentId(id) : id)
-      setPrimaryView('agents')
+      jumpToView('agents')
       return true
     }
     if (kind === 'memory') {
       setMemoryPath(memoryAddressToPath(address) ?? DEFAULT_MEMORY_PATH)
-      setPrimaryView('memory')
+      jumpToView('memory')
       return true
     }
     if (kind === 'notes') {
@@ -1020,17 +1048,17 @@ export function App() {
 
   const openMemoryHome = () => {
     setMemoryPath(DEFAULT_MEMORY_PATH)
-    setPrimaryView('memory')
+    jumpToView('memory')
   }
 
   const openFilesHome = () => {
     setFilesSelection(null)
-    setPrimaryView('files')
+    jumpToView('files')
   }
 
   const handleOpenRecentFile = (sel: { source: string; id: string }) => {
     setFilesSelection(sel)
-    setPrimaryView('files')
+    jumpToView('files')
   }
 
   const openWhaleUri = (uri: string) => {
@@ -1125,7 +1153,7 @@ export function App() {
       {/* L1 左侧固定主导航（永不自动隐藏，保持空间恒常性；仅响应用户主动收起） */}
       <PrimaryNav
         active={primaryView}
-        onSelect={setPrimaryView}
+        onSelect={selectPrimaryView}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         hasUnreadChat={unreadCount > 0}
@@ -1139,6 +1167,26 @@ export function App() {
 
       {/* L2 主内容纸面（Layer 0 满窗平贴） */}
       <div className="flex-1 min-w-0 h-full flex relative">
+        {returnView && returnView !== primaryView && (
+          <div
+            className={cn(
+              'fixed top-2 z-30 flex items-center animate-popover-in',
+              sidebarCollapsed
+                ? isTauri ? 'left-[122px]' : 'left-[56px]'
+                : 'left-[208px]',
+            )}
+          >
+            <ChromePill
+              onClick={handleReturnView}
+              aria-label={navWords.returnTo(navWords[returnView])}
+              title={navWords.returnToHint(navWords[returnView])}
+              className="px-3 text-[12.5px] font-medium"
+            >
+              <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
+              <span>{navWords[returnView]}</span>
+            </ChromePill>
+          </div>
+        )}
         <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
           <main className="elevated-panel flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
             <TopBar
@@ -1148,7 +1196,7 @@ export function App() {
               activity={presence.activity}
               pendingCount={pendingCards.length}
               workers={presence.workers ?? []}
-              onOpenBackground={() => setPrimaryView('agents')}
+              onOpenBackground={() => jumpToView('agents')}
               inspectorOpen={inspectorOpen}
               onJumpToPending={handleJumpToPending}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
@@ -1214,46 +1262,58 @@ export function App() {
             />
           </main>
 
-          {/* L3 当前助手信息栏（宽窗贴边齐平顶栏，窄窗 <860px 自动退化为覆盖浮层） */}
-          {inspectorOpen && !narrowWindow && (
-            <div className="relative h-full shrink-0 flex" style={{ width: inspectorWidth }}>
-              <div
-                role="separator"
-                aria-orientation="vertical"
-                aria-label={chatWords.resizeSidebar}
-                onPointerDown={startInspectorResize}
-                className={cn(
-                  'absolute left-0 top-0 bottom-0 w-1.5 -translate-x-1/2 z-20 cursor-col-resize hover:bg-[var(--accent-soft)]/50 transition-colors',
-                  resizingInspector && 'bg-[var(--accent-primary)]/40',
-                )}
-              />
-              <AgentInfoPanel
-                personaName={personaName}
-                connected={connected}
-                dnd={dnd}
-                onToggleDnd={handleToggleDnd}
-                onClose={() => setInspectorOpen(false)}
-                workers={gatewayStatus?.workers ?? []}
-                routines={gatewayStatus?.routines ?? []}
-                onOpenLibrary={openMemoryHome}
-                onOpenBackground={() => setPrimaryView('agents')}
-                recentFiles={recentFiles}
-                onOpenFile={handleOpenRecentFile}
-                onOpenFiles={openFilesHome}
-                refreshTick={dataSyncTick}
-                onToast={pushToast}
-              />
+          {/* L3 当前助手信息栏（宽窗平滑滑出/收回，窄窗 <860px 自动退化为覆盖浮层） */}
+          {!narrowWindow && (
+            <div
+              aria-hidden={!inspectorOpen}
+              className={cn(
+                'relative h-full shrink-0 flex overflow-hidden',
+                !resizingInspector && 'transition-[width,opacity] duration-200 ease-[var(--ease-panel)]',
+                inspectorOpen ? 'opacity-100' : 'opacity-0 pointer-events-none',
+              )}
+              style={{ width: inspectorOpen ? inspectorWidth : 0 }}
+            >
+              {inspectorOpen && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={chatWords.resizeSidebar}
+                  onPointerDown={startInspectorResize}
+                  className={cn(
+                    'absolute left-0 top-0 bottom-0 w-1.5 -translate-x-1/2 z-20 cursor-col-resize hover:bg-[var(--accent-soft)]/50 transition-colors',
+                    resizingInspector && 'bg-[var(--accent-primary)]/40',
+                  )}
+                />
+              )}
+              <div className="h-full shrink-0 flex" style={{ width: inspectorWidth }}>
+                <AgentInfoPanel
+                  personaName={personaName}
+                  connected={connected}
+                  dnd={dnd}
+                  onToggleDnd={handleToggleDnd}
+                  onClose={() => setInspectorOpen(false)}
+                  workers={gatewayStatus?.workers ?? []}
+                  routines={gatewayStatus?.routines ?? []}
+                  onOpenLibrary={openMemoryHome}
+                  onOpenBackground={() => jumpToView('agents')}
+                  recentFiles={recentFiles}
+                  onOpenFile={handleOpenRecentFile}
+                  onOpenFiles={openFilesHome}
+                  refreshTick={dataSyncTick}
+                  onToast={pushToast}
+                />
+              </div>
             </div>
           )}
 
           {inspectorOpen && narrowWindow && (
             <div
               onClick={() => setInspectorOpen(false)}
-              className="absolute inset-0 z-40 bg-black/20 backdrop-blur-[1px] flex justify-end p-2.5 animate-fade-up"
+              className="absolute inset-0 z-40 bg-black/20 backdrop-blur-[1px] flex justify-end p-2.5 animate-backdrop-in"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="h-full w-[320px] max-w-[90vw] flex"
+                className="h-full w-[320px] max-w-[90vw] flex animate-drawer-in-right"
               >
                 <AgentInfoPanel
                   personaName={personaName}
@@ -1264,7 +1324,7 @@ export function App() {
                   workers={gatewayStatus?.workers ?? []}
                   routines={gatewayStatus?.routines ?? []}
                   onOpenLibrary={openMemoryHome}
-                  onOpenBackground={() => setPrimaryView('agents')}
+                  onOpenBackground={() => jumpToView('agents')}
                   recentFiles={recentFiles}
                   onOpenFile={handleOpenRecentFile}
                   onOpenFiles={openFilesHome}
@@ -1369,7 +1429,7 @@ export function App() {
               selectedId={selectedAgentId}
               onSelect={setSelectedAgentId}
               refreshKey={`${dataSyncTick}:${workerStateKey}`}
-              onOpenGoals={() => setPrimaryView('goals')}
+              onOpenGoals={() => jumpToView('goals')}
               onOpenMemory={openMemoryHome}
               onToast={pushToast}
             />
