@@ -26,8 +26,9 @@ pub struct PetState {
     pub ignoring: Mutex<bool>,
     /// "tap"（macOS CGEventTap 全局事件）| "poll"（cursor_position 轮询回退）
     pub source: Mutex<&'static str>,
-    /// 事件/轮询线程最后一次 emit 时刻（nanos，0 = 从未收到）。
-    pub last_emit_ns: std::sync::atomic::AtomicU64,
+    /// CGEventTap 事件源最后一次触发时刻（nanos，0 = 从未收到）；
+    /// 仅由事件源写入，严禁在轮询回退路径写入，防止轮询自锁 1.5s。
+    pub last_tap_ns: std::sync::atomic::AtomicU64,
 }
 
 impl PetState {
@@ -36,7 +37,7 @@ impl PetState {
             regions: Mutex::new(Vec::new()),
             ignoring: Mutex::new(true),
             source: Mutex::new("poll"),
-            last_emit_ns: std::sync::atomic::AtomicU64::new(0),
+            last_tap_ns: std::sync::atomic::AtomicU64::new(0),
         }
     }
 }
@@ -85,9 +86,6 @@ pub fn apply_passthrough(win: &WebviewWindow, state: &PetState, pos: LogicalPosi
 }
 
 fn emit_cursor(app: &tauri::AppHandle, state: &PetState, logical: LogicalPosition<f64>) {
-    state
-        .last_emit_ns
-        .store(now_ns(), std::sync::atomic::Ordering::Relaxed);
     if let Some(win) = app.get_webview_window("pet") {
         apply_passthrough(&win, state, logical);
         let _ = app.emit("pet://cursor", json!({ "x": logical.x, "y": logical.y }));
@@ -113,20 +111,28 @@ fn emit_cursor_physical(app: &tauri::AppHandle, state: &PetState, phys: Physical
 /// 轮询回退路径（~40ms）：事件源从未成功、或 1.5s 内没再产出事件时生效。
 /// Tauri 无法取消线程；线程与进程同生命周期，退出时一并终止。
 fn spawn_cursor_poll(app: tauri::AppHandle, state: &'static PetState) {
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_millis(40));
-        let quiet = {
-            let last = state
-                .last_emit_ns
-                .load(std::sync::atomic::Ordering::Relaxed);
-            last == 0 || now_ns().saturating_sub(last) > 1_500_000_000
-        };
-        if !quiet {
-            continue;
-        }
-        if let Some(win) = app.get_webview_window("pet") {
-            if let Ok(phys) = win.cursor_position() {
-                emit_cursor_physical(&app, state, phys);
+    thread::spawn(move || {
+        let mut last_phys: Option<(i64, i64)> = None;
+        loop {
+            thread::sleep(Duration::from_millis(40));
+            let quiet = {
+                let last = state
+                    .last_tap_ns
+                    .load(std::sync::atomic::Ordering::Relaxed);
+                last == 0 || now_ns().saturating_sub(last) > 1_500_000_000
+            };
+            if !quiet {
+                last_phys = None;
+                continue;
+            }
+            if let Some(win) = app.get_webview_window("pet") {
+                if let Ok(phys) = win.cursor_position() {
+                    let key = (phys.x.round() as i64, phys.y.round() as i64);
+                    if last_phys != Some(key) {
+                        last_phys = Some(key);
+                        emit_cursor_physical(&app, state, phys);
+                    }
+                }
             }
         }
     });
@@ -222,6 +228,7 @@ mod macos_cursor_tap {
         thread::spawn(move || {
             let app_cb = app.clone();
             let _ = TAP_HANDLER.set(Box::new(move |x, y| {
+                state.last_tap_ns.store(super::now_ns(), Ordering::Relaxed);
                 if let Ok(mut src) = state.source.lock() {
                     *src = "tap";
                 }
