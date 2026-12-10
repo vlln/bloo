@@ -5,7 +5,23 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { whaleHome } from '../protocol/home.mjs'
 import { whaleRefToId } from '../protocol/whale-uri.mjs'
+import { normalizeCardRecord } from '../protocol/cards.mjs'
 import { channelToolSpecs } from './channel-tools.mjs'
+
+const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v|ogv)$/i
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg)$/i
+
+function attachmentsToFeedMedia(attachments) {
+  if (!Array.isArray(attachments)) return []
+  const media = []
+  for (const raw of attachments) {
+    const url = String(raw || '').trim()
+    if (!url) continue
+    if (VIDEO_EXT_RE.test(url)) media.push({ kind: 'video', url })
+    else if (IMAGE_EXT_RE.test(url)) media.push({ kind: 'image', url })
+  }
+  return media
+}
 
 export const name = 'whale-gateway-agent'
 export const inject = ['tools']
@@ -66,7 +82,8 @@ function createGatewayFallbackAdapter(ctx, home) {
           const { comment } = feed.addComment(entryId, { author: 'whale', body: text })
           return { delivered: true, channel_id: 'feed', mode: 'reply', entryId, commentId: comment.id, uri: `whale://feed/${entryId}` }
         }
-        const entry = feed.post({ author: 'whale', kind: 'thought', body: text })
+        const media = attachmentsToFeedMedia(req.attachments)
+        const entry = feed.post({ author: 'whale', body: text, ...(media.length ? { media } : {}) })
         return { delivered: true, channel_id: 'feed', mode: 'post', entryId: entry.id, uri: `whale://feed/${entry.id}` }
       }
       if (typeof gw?.sendToChannel === 'function') return gw.sendToChannel(req)
@@ -79,6 +96,13 @@ function createGatewayFallbackAdapter(ctx, home) {
       return data ?? { ok: false, reason: 'gateway_unavailable' }
     },
     async sendCard(req) {
+      if (req?.channel === 'feed') {
+        const feed = getFeed()
+        if (!feed) return { delivered: false, channel_id: 'feed', error: 'Feed service unavailable' }
+        const card = normalizeCardRecord({ ...req, channelId: 'feed' })
+        const entry = feed.post({ author: 'whale', body: String(req.text || '').trim(), card })
+        return { delivered: true, channel_id: 'feed', mode: 'card', entryId: entry.id, card_id: card.card_id, uri: `whale://feed/${entry.id}` }
+      }
       if (typeof gw?.sendCard === 'function') return gw.sendCard(req)
       const data = await callHttp('/gateway/cards/send', req)
       return data ?? { delivered: false, error: 'Gateway unavailable' }

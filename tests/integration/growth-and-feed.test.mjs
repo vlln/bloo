@@ -102,7 +102,9 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     const routineKeys = ctx.routines.list().map((r) => r.key).sort()
     assert.deepEqual(routineKeys, ['dream:reflect', 'learning:review'])
 
-    // 3. Tool call -> pending draft + feed proposal -> HTTP dispatch accept -> live SKILL.md written
+    // 3. Tool call -> pending draft + main chat approval card -> card/action accept -> live SKILL.md written
+    const deliveredCards = []
+    ctx.on('card/deliver', (card) => deliveredCards.push(card))
     const toolRes = await proposeTool.execute({
       kind: 'skill',
       name: 'm5-smoke-skill',
@@ -113,22 +115,16 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     })
     assert.equal(toolRes.ok, true)
     assert.equal(toolRes.status, 'pending')
-    assert.ok(toolRes.entryId)
+    assert.ok(toolRes.cardId)
+    assert.equal(deliveredCards.length, 1)
+    assert.equal(deliveredCards[0].card_id, toolRes.cardId)
 
     const liveSkillPath = join(dir, 'skills', 'm5-smoke-skill', 'SKILL.md')
     assert.equal(existsSync(liveSkillPath), false, 'pending draft must not write live skill')
 
-    // Dispatch POST /whale/feed/proposal through real ctx.whaleHttp router
-    const res = makeRes()
-    const handled = await ctx.whaleHttp.dispatch(
-      { method: 'POST' },
-      res,
-      new URL('http://127.0.0.1/whale/feed/proposal'),
-      { readBody: async () => ({ entryId: toolRes.entryId, decision: 'accept' }) },
-    )
-    assert.equal(handled, true)
-    assert.equal(res.status, 200)
-    assert.equal(res.json().entry.proposal.status, 'accepted')
+    // Accept via real Cordis card/action event (main chat card click)
+    ctx.emit('card/action', { card: deliveredCards[0], actionId: 'accept' })
+    assert.equal(ctx.learning.getDraft(toolRes.draftId).status, 'accepted')
     assert.equal(existsSync(liveSkillPath), true)
     assert.match(readFileSync(liveSkillPath, 'utf8'), /# Smoke Skill/)
 
@@ -167,20 +163,27 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.equal(saveSelf.found, true)
     assert.match(ctx.dream.readFile('SELF.md').content, /Updated from debug console/)
 
-    // 6. Unified channel_list exposes feed; channel_send(channel="feed", reply_to=...) replies under entry
+    // 6. Unified channel_list exposes feed; channel_send(channel="feed") posts a Moment and replies under it
     const chList = await channelListTool.execute({})
     assert.equal(chList.channels.some((c) => c.id === 'feed'), true)
+    const postRes = await channelSendTool.execute({
+      channel: 'feed',
+      text: '今天夕阳很好看',
+    })
+    assert.equal(postRes.delivered, true)
+    assert.equal(postRes.mode, 'post')
+    assert.ok(postRes.entryId)
     const replyRes = await channelSendTool.execute({
       channel: 'feed',
-      reply_to: `whale://feed/${toolRes.entryId}`,
+      reply_to: `whale://feed/${postRes.entryId}`,
       text: '记下了！',
     })
     assert.equal(replyRes.delivered, true)
     assert.equal(replyRes.mode, 'reply')
-    assert.equal(ctx.feed.get(toolRes.entryId).comments.at(-1).author, 'whale')
+    assert.equal(ctx.feed.get(postRes.entryId).comments.at(-1).author, 'whale')
 
     // 7. Passive like context injection fires on agent/pre-step (add -> snapshot, cancel -> cleared)
-    ctx.feed.toggleLike(toolRes.entryId, true)
+    ctx.feed.toggleLike(postRes.entryId, true)
     const sessionEvents = []
     const fakeAgent = {
       id: 'head-int-test',
@@ -192,10 +195,10 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     const step1 = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
     const likeMsg1 = (step1?.messages || []).find((m) => m?.source?.kind === 'whale:feed-likes')
     assert.ok(likeMsg1, 'adding like must inject whale:feed-likes on agent/pre-step')
-    assert.ok(likeMsg1.content[0].text.includes(`whale://feed/${toolRes.entryId}`))
+    assert.ok(likeMsg1.content[0].text.includes(`whale://feed/${postRes.entryId}`))
     sessionEvents.push({ seq: 1, type: 'user/message', data: likeMsg1 })
 
-    ctx.feed.toggleLike(toolRes.entryId, false)
+    ctx.feed.toggleLike(postRes.entryId, false)
     const step2 = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
     const likeMsg2 = (step2?.messages || []).find((m) => m?.source?.kind === 'whale:feed-likes')
     assert.ok(likeMsg2, 'canceling all likes must inject cleared notice on agent/pre-step')

@@ -11,8 +11,8 @@
    - **事实层（`<DSH_HOME>/memory/`）**：`MEMORY.md` / `notes/` / `topics/`，由 `plugins/memory` 独占维护，100% 无推测、可溯源原文。
    - **推断层（`<DSH_HOME>/self/dreams/`）**：由 `plugins/dream` 维护，站在事实与原文之上做**有证据锚点的合理推测**（异步 System 2）；**只读事实层，严禁回写污染事实层**。
    - **自身记忆层（`<DSH_HOME>/self/SELF.md`）**：她自己的经历与成长脉络，与“关于用户的事实”物理分离。
-2. **慢环统一出口，零打扰主对话**：后台反思、巡检发现与技能草稿提议统一写入 `plugins/feed`（「动态」），纯拉取式浏览；绝不弹窗、不强塞主对话；用户感兴趣时可一键「带入对话」。
-3. **草稿确认制（人在宏观环里拍板）**：持续学习只生成技能草稿，经用户在「动态」中显式点「采纳」后才原子落入正式技能目录；点「丢弃」即归档，零隐式自改。
+2. **动态是朋友圈式异步表达通道，而非机制汇报口**：桌面聊天、桌宠、飞书与「动态（`feed`）」同为主体的表达与感知面。「动态」承载她日常随手分享的短文、图片、视频与卡片，纯拉取式浏览、零弹窗；后台机制（如 `dream`）若有值得分享的想法，也以她的自然口吻发普通动态，不在前台暴露内部机制分类或审计 `refs`。
+3. **草稿确认制（主对话审批闭环）**：持续学习只生成技能草稿，并向**主对话**发送一张可交互的技能审批卡（含草稿预览与「采纳生效 / 丢弃」）；仅在用户显式点击「采纳生效」后原子落入正式技能目录，点击「丢弃」即归档，零隐式自改，不污染动态流。
 4. **高内聚小模块 + 极简显式契约**：三项能力全部作为独立 Cordis 插件实现，零改动 `host/life.mjs`，经 `ctx.whaleHttp` 自注册 HTTP 路由（自动走 `/gateway/host/*` 透传），经 `/whale/events` 推送实时增量。
 5. **后台域统一运行规范（对齐 `Memory` 基准）**：每个主动后台域在 DSH 后台拥有独立的工作区目录、独立的最小权限后台 Preset、标准的 `<域>:<动作>` Routine Key 与 `<中文动作> · <YYYY-MM-DD>` 会话标题：
    - **Memory**：工作区 `记忆`（`<DSH_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
@@ -23,57 +23,52 @@
 
 ---
 
-## 2. `plugins/feed` · 动态流（慢环出口）
+## 2. `plugins/feed` · 动态（朋友圈式异步表达通道）
 
 ### 2.1 存储布局
 - 目录：`<DSH_HOME>/feed/`
-  - `entries.jsonl`：单调追加的动态记录（单行 JSON；状态变更如点赞 `liked` 或提案 `accepted`/`discarded` 通过幂等重写持久化）。
+  - `entries.jsonl`：单调追加的动态记录（单行 JSON；点赞 `liked` 或评论追加通过幂等重写持久化）。
   - `state.json`：`{ readCursor: string | null, updatedAt: string }`，记录用户已读游标，用于计算 L1「动态」的轻量未读数。
   - `preferences.md`：用户用自然语言编写的「动态版块说明」，所有发帖 Agent 发动态前只读参考。
 
 ### 2.2 `FeedEntry` 显式契约
 ```ts
-type FeedEntryKind = 'thought' | 'dream' | 'proposal'
-type ProposalStatus = 'pending' | 'accepted' | 'discarded'
+interface FeedMedia {
+  kind: 'image' | 'video'
+  url: string                 // 本地路径或 data:/https: 地址
+  alt?: string
+}
 
 interface FeedEntry {
   id: string                  // 例如 fd_<timestamp36>_<rand6>
   ts: string                  // ISO-8601
-  author: string              // Agent id，如 'whale' | 'dream' | 'learning'
-  kind: FeedEntryKind
-  title?: string              // 可选短标题（1 行）
-  body: string                // Markdown 简短正文，可含 whale:// 链接
-  refs?: string[]             // 原文/证据溯源锚点（whale://... 或相对事实路径）
-  proposal?: {
-    draftId: string           // 指向 plugins/learning 的草稿 id
-    targetKind: 'skill'
-    targetName: string        // 技能名 slug
-    status: ProposalStatus
-    resolvedAt?: string
-    appliedPath?: string      // 采纳后落盘路径
-  }
+  author: string              // 默认 'whale'
+  body: string                // 自然短文（无默认标题；支持轻 Markdown 与行内链接）
+  media?: FeedMedia[]         // 可选图片 / 视频附件
+  card?: RichCardSpec         // 可选富媒体 / 交付物 / 小组件卡片（复用 RichCard）
+  liked?: boolean
+  comments?: FeedComment[]
 }
 ```
+> 历史 `entries.jsonl` 中的旧 `kind === 'proposal'` 条目在列表接口中过滤不展示；旧 `image` 字段读取时自动映射为 `media: [{ kind: 'image', url }]`。
 
 ### 2.3 Cordis 服务契约（`ctx.feed`）
-- `post(input)`：校验字段、生成唯一 `id` 与 `ts`，原子追加写入 `entries.jsonl`，并通过宿主事件总线发射 `feed/updated`。
-- `list({ limit?, before?, kind? })`：倒序分页返回 `{ entries, unreadCount, readCursor, nextCursor }`。
+- `post(input)`：校验正文或附件非空、生成唯一 `id` 与 `ts`，原子追加写入 `entries.jsonl`，并通过宿主事件总线发射 `feed/updated`。
+- `list({ limit?, before? })`：倒序分页返回 `{ entries, unreadCount, readCursor, nextCursor }`（过滤历史 `proposal` 条目）。
 - `markRead(entryId?)`：将 `readCursor` 推进至最新或指定 `entryId`，发射 `feed/updated`。
-- `updateProposalStatus(entryId, patch)`：由 `plugins/learning` 在采纳/丢弃完成后回写提案状态，保持 `entries.jsonl` 与草稿状态一致。
 
 ### 2.4 HTTP 路由（经 `ctx.whaleHttp` 自注册）
-- `GET /whale/feed?limit=&before=&kind=` → 返回列表、`unreadCount` 与 `nextCursor`。
+- `GET /whale/feed?limit=&before=` → 返回列表、`unreadCount` 与 `nextCursor`。
 - `POST /whale/feed/read` `{ entryId? }` → 推进已读游标。
 - `POST /whale/feed/like` `{ entryId, liked? }` → 点赞/取消点赞，发射统一交互面信号 `whale/surface-event`（`surface: 'feed', kind: 'reaction'`）。
 - `POST /whale/feed/comment` `{ entryId, body }` → 用户在帖子下留言，落盘 `entry.comments[]` 并发射统一交互面信号 `whale/surface-event`（`surface: 'feed', kind: 'comment'`）。
 - `GET / POST /whale/feed/preferences` → 读写 `<DSH_HOME>/feed/preferences.md`（动态版块偏好说明）。
-- `POST /whale/feed/proposal` `{ entryId, decision: 'accept' | 'discard' }` → 委托 `plugins/learning` 执行采纳或丢弃，并回写动态状态。
 
 ### 2.5 桌面端呈现（L1「动态」）
 - L1 导航紧跟「对话」下方：`对话 ⌘1 / 动态 ⌘2 / 目标 ⌘3 / 文件 ⌘4 / 笔记 ⌘5 / 记忆 ⌘6 / 后台 ⌘7`。
 - 侧栏仅在 `unreadCount > 0` 时显示克制小圆点，绝不发系统通知或弹窗。
-- **无边框朋友圈式时间线**：居中单栏流，左侧鲸鱼娘头像，右侧直接呈现加粗标题 + 简洁短评（Markdown + 行内链接）+ 可选圆角配图 + 右上角极轻的相对时间（`7小时前` / `1天前`）+ 底部极轻的 `♡` 点赞与 `💬 讨论`（带引用跳回 `whale://chat`）。
-- 右上角提供极轻的「动态版块说明」偏好弹窗按钮，编辑 `<DSH_HOME>/feed/preferences.md`；`kind === 'proposal'` 条目以内嵌紧凑附件块展示草稿预览与「采纳 / 丢弃」。
+- **无边框朋友圈式时间线**：去掉顶部机制分类分段条与身份后缀；居中单栏流，左侧鲸鱼娘头像，右侧顶部左侧名字、右侧 `tabular-nums` 相对时间；正文无默认标题，超过 5 行自动折叠并显示「展开全文 / 收起」；下方支持图片网格、视频或内嵌 `RichCard` 卡片；底部 3 项轻量操作栏（`💬 数量` 展开无框时间线评论与顶部回复行、`♡` 点赞不显示数字、`Share` 一键带入对话）。
+- 右上角提供极轻的「动态偏好设置」按钮，编辑 `<DSH_HOME>/feed/preferences.md`。
 
 ---
 
@@ -87,13 +82,14 @@ interface FeedEntry {
 ### 3.2 两条触发路径
 1. **主助手显式工具（`learning_propose`）**：
    - 参数：`{ kind?: 'skill', name, summary, content, reason, refs? }`。
-   - 行为：校验名称与非空正文 → 落盘草稿 → 调用 `ctx.feed.post({ author: 'whale', kind: 'proposal', ... })` → 返回 `{ draftId, entryId, status: 'pending' }`。
+   - 行为：校验名称与非空正文 → 落盘草稿 → 向主对话 `cardStore` 推送一张技能草稿审批卡（展示名称、摘要、原因与完整 `SKILL.md` 预览，提供「丢弃 / 采纳生效」两个动作）→ 返回 `{ draftId, cardId, status: 'pending' }`。
 2. **后台例行作业（`learning:review`）**：
    - 挂接 `ctx.routines`（在 L1「后台」展示、可独立开关），空闲/定期只读扫描近期结案 `Goal` 与 `notes/`；仅当识别出可复用的重复流程时调用同一草稿提案流程，无发现即静默收口。
 
 ### 3.3 HTTP 路由与服务契约（`ctx.learning`）
 - `propose(input)` / `getDraft(draftId)` / `listDrafts(status?)` / `accept(draftId)` / `discard(draftId)`。
-- `GET /whale/learning/draft?id=<draftId>`：供「动态」卡片展开预览草稿正文与与现存版本的对比摘要。
+- `GET /whale/learning/draft?id=<draftId>`：供主对话审批卡展开预览草稿正文与现存版本的对比摘要。
+- 主对话卡片动作（`POST /whale/card-action`）：当动作携带 `learningDraftId`（`accept` / `discard`）时，直接委托 `ctx.learning` 原子落盘或丢弃，并结算卡片为已处理状态。
 
 ---
 
@@ -115,12 +111,12 @@ interface FeedEntry {
      - 缺乏原文支撑、过度脑补的 → **直接剔除**；
      - 显而易见的车轱辘话 → **直接剔除**；
      - 留下真正高信噪比的推断写入 `<DSH_HOME>/self/dreams/<YYYY-MM-DD>.md`（含原文证据引用）。
-   - 若存在值得用户看到的高价值洞察，最多向 `ctx.feed` 推送 **1 条** `kind: 'dream'` 动态；否则静默完成，绝不为了刷存在感硬发。
+   - 若存在值得用户看到的高价值洞察，最多向 `ctx.feed` 以她的自然口吻推送 **1 条**普通动态（无报告标题、不在前台暴露 `refs` 审计胶囊，证据链保留在 `self/dreams/` 归档中）；否则静默完成，绝不为了刷存在感硬发。
 
 ### 4.2 自身记忆（`SELF.md`）与 L1「记忆」双分区
 - 目录：`<DSH_HOME>/self/`
   - `SELF.md`：她的经历与成长笔记（与 `MEMORY.md` 物理隔离）。
-  - `dreams/<YYYY-MM-DD>.md`：每日做梦推断归档（推断层产物统一在 L1「动态 → 做梦」中浏览，不混入「记忆」页）。
+  - `dreams/<YYYY-MM-DD>.md`：每日做梦推断归档（保留完整 `refs` 原文证据锚点，不混入「记忆」事实库）。
 - **L1「记忆」双分区展示**（保持「记忆」语义纯粹，不与推断混杂）：
   1. **关于你（事实）**：现有 `MEMORY.md`、`notes/`、`topics/`（无推测底座）。
   2. **她自己**：`<DSH_HOME>/self/SELF.md`。
@@ -130,7 +126,7 @@ interface FeedEntry {
 
 ## 5. 验收与测试契约（黑盒契约 + 边界白盒）
 
-1. **`plugins/feed` 契约测试**：追加、倒序分页、`unreadCount` 与 `markRead` 幂等性、重启后持久化恢复、`proposal` 状态回写、`whale://feed` 解析。
-2. **`plugins/learning` 契约与安全边界测试**：`name` 路径穿越/非法字符拦截（表格驱动）、草稿未采纳前正式技能目录零变更、采纳后原子落盘且同名覆盖自动备份、丢弃后状态终结不可重复采纳。
-3. **`plugins/dream` 物理隔离与 2 阶管线测试**：验证 `dream:reflect` 严禁写入 `<DSH_HOME>/memory/`（只读验证）、1 阶候选经 2 阶证伪过滤后最多发 1 条动态、无高价值发现时发 0 条动态、每条落盘推断带 `refs` 证据字段。
-4. **真 `.app` E2E**：L1「动态」渲染、`learning_propose` → 动态卡片出现 → 点击「采纳」后正式 `SKILL.md` 落盘且卡片状态变为已采纳、点击「带入对话」正确跳转并带引用。
+1. **`plugins/feed` 契约测试**：追加、倒序分页（过滤历史 `proposal` 条目）、`media[]` / `card` 持久化与旧 `image` 兼容、`unreadCount` 与 `markRead` 幂等性、重启后持久化恢复、`whale://feed` 解析。
+2. **`plugins/learning` 契约与安全边界测试**：`name` 路径穿越/非法字符拦截（表格驱动）、草稿未采纳前正式技能目录零变更、`propose` 向主对话生成审批卡、采纳后原子落盘且同名覆盖自动备份、丢弃后状态终结不可重复采纳。
+3. **`plugins/dream` 物理隔离与 2 阶管线测试**：验证 `dream:reflect` 严禁写入 `<DSH_HOME>/memory/`（只读验证）、1 阶候选经 2 阶证伪过滤后最多发 1 条普通动态、无高价值发现时发 0 条动态、每条落盘归档推断带 `refs` 证据字段。
+4. **真 `.app` E2E**：L1「动态」无框时间线与长文折叠渲染、`learning_propose` → 主对话审批卡出现 → 点击「采纳生效」后正式 `SKILL.md` 落盘且卡片结算、点击「带入对话」正确跳转并带引用。

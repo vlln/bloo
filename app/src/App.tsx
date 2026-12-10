@@ -1378,7 +1378,7 @@ export function App() {
               onToast={pushToast}
               onBringToChat={(entry: FeedEntry) => {
                 setPrimaryView('chat')
-                const snippet = (entry.title || entry.body).replace(/\s+/g, ' ').trim().slice(0, 120)
+                const snippet = (entry.body || entry.card?.title || '').replace(/\s+/g, ' ').trim().slice(0, 120)
                 const refLine = feedMessages[feedLocale()].bringPrefix(entry.id, snippet)
                 window.requestAnimationFrame(() => {
                   const el = inputRef.current

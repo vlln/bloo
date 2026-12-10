@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createFeedService, handleFeedHttp } from 'whale-girl-bot/plugins/feed'
-import { createLearningService, handleLearningHttp, normalizeTargetName } from 'whale-girl-bot/plugins/learning'
+import { apply as applyLearning, createLearningService, handleLearningHttp, normalizeTargetName } from 'whale-girl-bot/plugins/learning'
 
 function makeTmpDir() {
   return mkdtempSync(join(tmpdir(), 'whale-learning-test-'))
@@ -44,11 +43,11 @@ test('learning target name boundary table: rejects traversal, uppercase, spaces,
 test('learning draft-confirmed contract: propose leaves live skills untouched; accept writes atomically with backup; discard is terminal', () => {
   const dir = makeTmpDir()
   try {
-    const feed = createFeedService({ rootDir: join(dir, 'feed') })
-    const learning = createLearningService({ dshHome: dir, feed })
+    const deliveredCards = []
+    const learning = createLearningService({ dshHome: dir, onDeliverCard: (c) => deliveredCards.push(c) })
 
-    // 1. Propose new skill -> live dir stays untouched
-    const { draft, entry } = learning.propose({
+    // 1. Propose new skill -> live dir stays untouched, delivers approval card for main chat
+    const { draft, card } = learning.propose({
       kind: 'skill',
       name: 'daily-brief',
       summary: 'Daily briefing skill',
@@ -58,9 +57,10 @@ test('learning draft-confirmed contract: propose leaves live skills untouched; a
     })
     const liveSkillPath = join(dir, 'skills', 'daily-brief', 'SKILL.md')
     assert.equal(existsSync(liveSkillPath), false, 'unaccepted draft must not touch live skills')
-    assert.equal(entry.kind, 'proposal')
-    assert.equal(entry.proposal.draftId, draft.draftId)
-    assert.equal(entry.proposal.status, 'pending')
+    assert.equal(deliveredCards.length, 1)
+    assert.equal(card.card_id, `crd_learn_${draft.draftId}`)
+    assert.equal(card.actions.length, 2)
+    assert.equal(card.actions[1].id, 'accept')
 
     // 2. Accept -> writes live SKILL.md
     const accepted = learning.accept(draft.draftId)
@@ -110,12 +110,24 @@ test('learning draft-confirmed contract: propose leaves live skills untouched; a
   }
 })
 
-test('feed <-> learning HTTP roundtrip: preview draft and accept via /whale/feed/proposal writes live SKILL.md', async () => {
+test('learning chat-card roundtrip: propose emits card/deliver, card/action accept writes live SKILL.md', async () => {
   const dir = makeTmpDir()
   try {
-    const feed = createFeedService({ rootDir: join(dir, 'feed') })
-    const learning = createLearningService({ dshHome: dir, feed })
-    const { draft, entry } = learning.propose({
+    const listeners = new Map()
+    const delivered = []
+    const ctx = {
+      on(event, fn) {
+        const list = listeners.get(event) || []
+        list.push(fn)
+        listeners.set(event, list)
+      },
+      emit(event, payload) {
+        if (event === 'card/deliver') delivered.push(payload)
+        for (const fn of listeners.get(event) || []) fn(payload)
+      },
+    }
+    const learning = applyLearning(ctx, { dshHome: dir })
+    const { draft, card } = learning.propose({
       kind: 'skill',
       name: 'release-check',
       summary: 'Release verifier skill',
@@ -133,20 +145,14 @@ test('feed <-> learning HTTP roundtrip: preview draft and accept via /whale/feed
     )
     assert.equal(rDraft.status, 200)
     assert.equal(rDraft.json().draft.name, 'release-check')
+    assert.equal(delivered.length, 1)
 
-    // Accept through /whale/feed/proposal
-    const rAccept = makeRes()
-    await handleFeedHttp(
-      { method: 'POST' },
-      rAccept,
-      new URL('http://127.0.0.1/whale/feed/proposal'),
-      { feed, learning, readBody: async () => ({ entryId: entry.id, decision: 'accept' }) },
-    )
-    assert.equal(rAccept.status, 200)
-    assert.equal(rAccept.json().entry.proposal.status, 'accepted')
+    // Accept through main chat card/action event
+    ctx.emit('card/action', { card, actionId: 'accept' })
     const applied = join(dir, 'skills', 'release-check', 'SKILL.md')
     assert.equal(existsSync(applied), true)
     assert.match(readFileSync(applied, 'utf8'), /Verify build artifacts/)
+    assert.equal(learning.getDraft(draft.draftId).status, 'accepted')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

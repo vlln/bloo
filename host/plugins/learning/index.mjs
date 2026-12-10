@@ -1,12 +1,13 @@
 // Standalone Cordis plugin: ctx.learning (Draft-Confirmed Continuous Learning · M5 §2).
 // Saves SKILL.md proposals as drafts under <DSH_HOME>/learning/drafts/
-// and posts a proposal card to `ctx.feed`. Nothing touches live skills until
-// the owner explicitly accepts the draft in the Feed view.
+// and delivers an interactive approval card to main chat. Nothing touches live skills
+// until the owner explicitly accepts the draft on the card.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
+import { normalizeCardRecord } from '../../protocol/cards.mjs'
 
 export const name = 'whale-learning'
 export const LEARNING_KINDS = Object.freeze(['skill'])
@@ -51,9 +52,7 @@ export function createLearningService(options = {}) {
   const backupsDir = join(rootDir, 'backups')
   const skillsDir = resolve(options.skillsDir || join(dshHome, 'skills'))
   const now = () => Number(options.now?.() ?? Date.now())
-  const getFeed = typeof options.getFeed === 'function'
-    ? options.getFeed
-    : () => options.feed || null
+  const onDeliverCard = typeof options.onDeliverCard === 'function' ? options.onDeliverCard : null
 
   function draftPath(draftId) {
     const id = String(draftId ?? '').trim()
@@ -105,27 +104,25 @@ export function createLearningService(options = {}) {
       createdAt: new Date(ms).toISOString(),
     }
 
-    const feed = getFeed()
-    let entry = null
-    if (feed && typeof feed.post === 'function') {
-      entry = feed.post({
-        author: input.author || 'learning',
-        kind: 'proposal',
-        title: summary,
-        body: reason ? `${summary}\n\n${reason}` : summary,
-        refs,
-        proposal: {
-          draftId,
-          targetKind: kind,
-          targetName,
-          status: 'pending',
-        },
-      })
-      draft.entryId = entry.id
-    }
-
+    const card = normalizeCardRecord({
+      card_id: `crd_learn_${draftId}`,
+      mode: 'structured',
+      title: `新技能草稿：${targetName}`,
+      summary,
+      body: [
+        reason ? `> ${reason}` : '',
+        '```markdown\n' + content + '\n```',
+      ].filter(Boolean).join('\n\n'),
+      actions: [
+        { id: 'discard', label: '丢弃', style: 'default', payload: { learningDraftId: draftId, decision: 'discard' } },
+        { id: 'accept', label: '采纳生效', style: 'primary', payload: { learningDraftId: draftId, decision: 'accept' } },
+      ],
+      channelId: 'desktop',
+    })
+    draft.cardId = card.card_id
     saveDraftRaw(draft)
-    return { draft, entry }
+    if (onDeliverCard) onDeliverCard(card)
+    return { draft, card }
   }
 
   function getDraft(draftId) {
@@ -205,13 +202,13 @@ export function learningToolSpecs(learning) {
   return [
     {
       name: 'learning_propose',
-      description: 'Propose a reusable SKILL.md draft for the owner to review and accept in the Feed. Never writes directly to live skills.',
+      description: 'Propose a reusable SKILL.md draft as an interactive approval card in main chat. Never writes directly to live skills.',
       parameters: {
         type: 'object',
         properties: {
           kind: { type: 'string', enum: ['skill'], description: 'Draft target type (defaults to skill).' },
           name: { type: 'string', description: 'Lowercase slug name (a-z, 0-9, hyphens), e.g. weekly-digest.' },
-          summary: { type: 'string', description: 'One-line summary shown in the Feed proposal card.' },
+          summary: { type: 'string', description: 'One-line summary shown on the chat approval card.' },
           content: { type: 'string', description: 'Full SKILL.md Markdown content.' },
           reason: { type: 'string', description: 'Why this pattern is worth saving based on real recent work.' },
           refs: { type: 'array', items: { type: 'string' }, description: 'Optional whale:// or memory file evidence anchors.' },
@@ -221,14 +218,14 @@ export function learningToolSpecs(learning) {
       },
       output: DEFAULT_OUTPUT,
       async execute(args) {
-        const { draft, entry } = learning.propose({ kind: 'skill', ...args, author: 'whale' })
+        const { draft, card } = learning.propose({ kind: 'skill', ...args, author: 'whale' })
         return {
           ok: true,
           draftId: draft.draftId,
-          entryId: entry?.id || null,
+          cardId: card?.card_id || null,
           name: draft.name,
           status: draft.status,
-          note: 'Saved as a pending draft in the Feed; takes effect only after the owner accepts it.',
+          note: 'Sent as an approval card in main chat; takes effect only after the owner accepts it.',
         }
       },
     },
@@ -268,7 +265,6 @@ export async function handleLearningHttp(req, res, url, { learning }) {
 }
 
 export function apply(ctx, config = {}) {
-  let feedSvc = typeof ctx.get === 'function' ? ctx.get('feed') : ctx.feed
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
   let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
@@ -276,10 +272,26 @@ export function apply(ctx, config = {}) {
   let routinesSvc = typeof ctx.get === 'function' ? ctx.get('routines') : ctx.routines
   const service = createLearningService({
     ...config,
-    getFeed: () => feedSvc,
+    onDeliverCard: (card) => ctx.emit?.('card/deliver', card),
   })
   if (typeof ctx.provide === 'function') ctx.provide('learning', service)
   else ctx.learning = service
+
+  if (typeof ctx.on === 'function') {
+    ctx.on('card/action', ({ card, actionId }) => {
+      const action = Array.isArray(card?.actions) ? card.actions.find((a) => a.id === actionId) : null
+      const draftId = action?.payload?.learningDraftId
+        || (typeof card?.card_id === 'string' && card.card_id.startsWith('crd_learn_') ? card.card_id.slice('crd_learn_'.length) : '')
+      const decision = action?.payload?.decision || (actionId === 'accept' || actionId === 'discard' ? actionId : '')
+      if (!draftId || (decision !== 'accept' && decision !== 'discard')) return
+      try {
+        if (decision === 'accept') service.accept(draftId)
+        else service.discard(draftId)
+      } catch (err) {
+        ctx.logger?.warn?.(`[whale-learning] card action failed for ${draftId}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    })
+  }
 
   const defaultRunReview = async () => {
     const today = new Date().toISOString().slice(0, 10)
@@ -312,10 +324,6 @@ export function apply(ctx, config = {}) {
   }
 
   if (typeof ctx.inject === 'function') {
-    ctx.inject(['feed'], (scoped) => {
-      feedSvc = scoped.feed
-      return () => { feedSvc = null }
-    })
     ctx.inject(['sessionController'], (scoped) => {
       controllerSvc = scoped.sessionController
       return () => { controllerSvc = null }
@@ -382,7 +390,7 @@ export function apply(ctx, config = {}) {
           id: 'learning',
           title: '持续学习',
         },
-        description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能或执行器草稿（经「动态」确认后生效）。',
+        description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能草稿（经主对话审批卡确认后生效）。',
         deliver: 'silent',
         run: async ({ trigger, payload }) => {
           if (typeof config.runReview === 'function') {

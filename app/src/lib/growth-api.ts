@@ -2,18 +2,14 @@
  * M5 Growth & Feed frontend API client (docs/3-architecture/growth-and-feed.md).
  * Calls the generic `/gateway/host/*` pass-through so Gateway needs zero per-route wrappers.
  */
-import { fetchWork } from '@/lib/gateway'
+import { fetchWork, type RichCardRecord } from '@/lib/gateway'
 
-export type FeedEntryKind = 'thought' | 'dream' | 'proposal'
 export type ProposalStatus = 'pending' | 'accepted' | 'discarded'
 
-export interface FeedProposalRef {
-  draftId: string
-  targetKind: 'skill'
-  targetName: string
-  status: ProposalStatus
-  resolvedAt?: string
-  appliedPath?: string
+export interface FeedMedia {
+  kind: 'image' | 'video'
+  url: string
+  alt?: string
 }
 
 export interface FeedComment {
@@ -27,14 +23,11 @@ export interface FeedEntry {
   id: string
   ts: string
   author: string
-  kind: FeedEntryKind
-  title?: string
   body: string
-  image?: string
+  media?: FeedMedia[]
+  card?: RichCardRecord
   liked?: boolean
   comments?: FeedComment[]
-  refs?: string[]
-  proposal?: FeedProposalRef
 }
 
 export interface FeedListResponse {
@@ -76,13 +69,12 @@ export interface SelfFileResponse {
 }
 
 export async function fetchFeed(
-  opts: { limit?: number; before?: string | null; kind?: FeedEntryKind | '' } = {},
+  opts: { limit?: number; before?: string | null } = {},
   signal?: AbortSignal,
 ): Promise<FeedListResponse> {
   const params = new URLSearchParams()
   if (opts.limit) params.set('limit', String(opts.limit))
   if (opts.before) params.set('before', opts.before)
-  if (opts.kind) params.set('kind', opts.kind)
   const qs = params.toString()
   return fetchWork<FeedListResponse>(`/gateway/host/feed${qs ? `?${qs}` : ''}`, { signal })
 }
@@ -120,17 +112,6 @@ export async function saveFeedPreferences(content: string): Promise<{ ok: boolea
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content }),
-  })
-}
-
-export async function resolveFeedProposal(
-  entryId: string,
-  decision: 'accept' | 'discard',
-): Promise<{ ok: boolean; entry: FeedEntry; draft: LearningDraft }> {
-  return fetchWork('/gateway/host/feed/proposal', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ entryId, decision }),
   })
 }
 

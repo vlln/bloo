@@ -195,11 +195,8 @@ export function createDreamService(options = {}) {
     const feed = getFeed()
     if (top && feed && typeof feed.post === 'function') {
       publishedEntry = feed.post({
-        author: 'dream',
-        kind: 'dream',
-        title: top.title || `做梦联想 · ${date}`,
+        author: 'whale',
         body: top.body,
-        refs: top.refs,
       })
     }
 

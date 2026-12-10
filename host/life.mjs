@@ -339,6 +339,11 @@ export function startLife(ctx, config) {
   }
   ctx.on?.('goal/created', (rec) => emitReceipt('goal', rec))
   ctx.on?.('schedule/created', (rec) => emitReceipt('schedule', rec))
+  ctx.on?.('card/deliver', (raw) => {
+    if (!raw || typeof raw !== 'object') return
+    const card = cardStore.upsert(raw)
+    void appendOutbox(card.summary || card.title, injectedHead?.currentSessionId || room, '', card.card_id, undefined, undefined, card)
+  })
 
   // Sessions whose words are hers: the room, plus any session the UI starts
   // under her preset. Standard sessions in her workspace are not her voice.
@@ -1862,6 +1867,7 @@ export function startLife(ctx, config) {
           return
         }
         const card = resolved.card
+        ctx.emit?.('card/action', { card, actionId: body?.action_id ?? body?.actionId, values: body?.values })
         const lines = [
           `[Card Action] 用户在卡片「${card.title}」(card_id=${card.card_id}) 上完成了操作：${card.resolved_summary || '已提交'}`,
         ]

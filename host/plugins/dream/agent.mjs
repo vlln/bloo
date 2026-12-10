@@ -62,11 +62,8 @@ export function apply(ctx) {
         return { ok: false, error: 'At least one evidence ref is required to publish a dream insight.' }
       }
       const entry = ctx.feed.post({
-        author: 'dream',
-        kind: 'dream',
-        title: String(args.title || '').trim(),
+        author: 'whale',
         body: String(args.body || '').trim(),
-        refs,
       })
       publishedInScope = true
       return { ok: true, entryId: entry.id, uri: `whale://feed/${entry.id}` }
