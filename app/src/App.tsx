@@ -1254,6 +1254,7 @@ export function App() {
                 text: quoteTarget.card?.title || quoteTarget.text,
               } : null}
               onCancelQuote={() => setQuoteTarget(null)}
+              onJumpToQuote={(id) => setChatJump({ id, nonce: Date.now() })}
               onAttachError={(name) => pushToast(chatWords.attachFailed(name))}
               onSend={handleSend}
               mentionCandidates={mentionCandidates}

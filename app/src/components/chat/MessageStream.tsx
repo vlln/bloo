@@ -19,7 +19,7 @@ import { FullPickerOverlay } from './FullPickerOverlay'
 import { LocalPanelCard } from './LocalPanelCard'
 import { TranscriptRow } from './TranscriptRow'
 import { TurnProblemCards } from './TurnProblemCards'
-import { REACTION_EMOJIS, groupMessages, shouldShowTimeDivider, type ChatMessage, type MessageGroup } from './message-model'
+import { REACTION_EMOJIS, groupMessages, shouldShowTimeDivider, stripMarkdownForExcerpt, type ChatMessage, type MessageGroup } from './message-model'
 
 function artifactLink(pathOrUrl: string) {
   try {
@@ -245,7 +245,7 @@ export function MessageStream({
       : (msg.replyTo ? (personaName || words.replyPlaceholder) : '')
     return {
       sender,
-      text: target?.card?.title || target?.text?.replace(/\s+/g, ' ').trim() || rawExcerpt || words.quoteEmpty,
+      text: stripMarkdownForExcerpt(target?.card?.title || target?.text || rawExcerpt) || words.quoteEmpty,
       targetId: target?.id || (msg.replyTo?.envelopeId && byId.has(msg.replyTo.envelopeId) ? msg.replyTo.envelopeId : ''),
     }
   }

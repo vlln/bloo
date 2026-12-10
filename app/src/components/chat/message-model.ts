@@ -123,3 +123,23 @@ export function groupMessages(messages: ChatMessage[]): MessageGroup[] {
   }
   return groups
 }
+
+/**
+ * Strip Markdown syntax into a clean single-line plain-text excerpt for quote previews
+ * and footnotes so raw syntax (`**bold**`, `[label](url)`, `` `code` ``, `# heading`) never leaks.
+ */
+export function stripMarkdownForExcerpt(raw: string): string {
+  if (!raw) return ''
+  return raw
+    .replace(/@\[([^\]\n]+)\]\([^)\n]+\)/g, '@$1')
+    .replace(/!\[([^\]\n]*)\]\([^)\n]+\)/g, '$1')
+    .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, '$1')
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/(\*\*|__)([^\n]+?)\1/g, '$2')
+    .replace(/~~([^\n]+?)~~/g, '$1')
+    .replace(/(^|[\s(])([*_])([^\s*_][^\n]*?)\2(?=$|[\s).,!?])/g, '$1$3')
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

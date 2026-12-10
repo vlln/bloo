@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Button, IconAction } from '@/components/ui/button'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
+import { stripMarkdownForExcerpt } from '@/components/chat/message-model'
 import { useImeGuard } from '@/lib/ime'
 import { fileToAttachment, isTauriRuntime, localImagePreview, onWindowFileDrop, pickFiles, type OutgoingAttachment, type ReplyRef } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
@@ -105,6 +106,7 @@ interface PromptComposerProps {
   /** The message this draft answers; a strip above the editor shows it and can be cancelled. */
   quoting?: { ref: ReplyRef; sender: string; text: string } | null
   onCancelQuote?: () => void
+  onJumpToQuote?: (envelopeId: string) => void
   /** A pasted or browser-picked file could not be read. */
   onAttachError?: (name: string) => void
   onSend: (text: string, files: AttachmentDraft[], mentions: MentionRef[], replyTo?: ReplyRef) => Promise<void> | void
@@ -205,6 +207,7 @@ export function PromptComposer({
   onMentionQuery,
   quoting = null,
   onCancelQuote,
+  onJumpToQuote,
   onAttachError,
   onSend,
 }: PromptComposerProps) {
@@ -420,10 +423,19 @@ export function PromptComposer({
         {quoting && (
           <div className="mb-2 flex items-center gap-2.5">
             <span className="w-9 shrink-0" aria-hidden="true" />
-            <div className="pointer-events-auto inline-flex min-w-0 max-w-full items-center gap-2 h-8 liquid-glass rounded-full pl-3 pr-1.5 text-[12px] animate-fade-up">
-              <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-              <span className="shrink-0 font-medium text-[var(--text-primary)]">{quoting.sender}</span>
-              <span className="min-w-0 truncate text-[var(--text-secondary)]">{quoting.text || words.quoteEmpty}</span>
+            <div className="pointer-events-auto inline-flex min-w-0 max-w-full items-center gap-1 h-8 liquid-glass rounded-full pl-3 pr-1.5 text-[12px] animate-fade-up">
+              <button
+                type="button"
+                onClick={() => quoting.ref.envelopeId && onJumpToQuote?.(quoting.ref.envelopeId)}
+                disabled={!quoting.ref.envelopeId || !onJumpToQuote}
+                className="inline-flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer disabled:cursor-default focus:outline-none"
+              >
+                <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                <span className="shrink-0 font-medium text-[var(--text-primary)]">{quoting.sender}</span>
+                <span className="min-w-0 truncate text-[var(--text-secondary)]">
+                  {stripMarkdownForExcerpt(quoting.text) || words.quoteEmpty}
+                </span>
+              </button>
               <IconAction size="sm" label={words.replyPlaceholder} onClick={onCancelQuote}>
                 <X className="h-3.5 w-3.5" />
               </IconAction>

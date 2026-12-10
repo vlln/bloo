@@ -450,6 +450,14 @@ test('MessageStream keeps full 16px corners on assistant bubbles adjacent to a c
   assert.doesNotMatch(html, /rounded-tl-\[4px\]/, 'bubble below a card must not flatten its top-left corner')
 })
 
+test('stripMarkdownForExcerpt strips bold, code, links, mentions, and headings for clean quote previews', async () => {
+  const { stripMarkdownForExcerpt } = await vite.ssrLoadModule('/src/components/chat/message-model.ts')
+  assert.equal(
+    stripMarkdownForExcerpt('### 标题\n发了，**两个按钮**，见 [文档](https://a.com) 和 @[今日快讯](whale://files/1) 与 `code`'),
+    '标题 发了，两个按钮，见 文档 和 @今日快讯 与 code',
+  )
+})
+
 test('RichCard mode=html renders strict sandbox iframe without allow-same-origin and enforces widget security helpers', () => {
   const html = renderToStaticMarkup(React.createElement(RichCard, {
     card: {
