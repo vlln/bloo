@@ -9,7 +9,6 @@ import {
   RotateCcw,
   Target,
   Trash2,
-  X,
 } from 'lucide-react'
 import {
   actOnSchedule,
@@ -656,12 +655,12 @@ export function GoalsView({
             sheetBackdropDownRef.current = false
           }}
         >
-          <div className="liquid-glass-sheet w-full max-w-[600px] max-h-[82vh] flex flex-col overflow-hidden animate-sheet-in">
+          <div className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden animate-sheet-in">
             {/* Sheet Header */}
-            <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] shrink-0">
+            <div className="px-6 pt-4 pb-3.5 flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] shrink-0">
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-[18px] font-bold text-[var(--text-primary)] break-words">
+                  <h2 className="text-[17px] font-bold text-[var(--text-primary)] break-words">
                     {detail?.title || detail?.slug || words.loadingDetail}
                   </h2>
                   {detail && (
@@ -671,13 +670,13 @@ export function GoalsView({
                   )}
                 </div>
                 {detail?.updated_at && (
-                  <div className="text-[12px] font-mono text-[var(--text-muted)]">
+                  <div className="text-[11px] tabular-nums text-[var(--text-muted)]">
                     {words.updatedAt(new Date(detail.updated_at).toLocaleString())}
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {detail && (
+              {detail && (
+                <div className="flex items-center gap-2 shrink-0">
                   <Button
                     size="sm"
                     variant="secondary"
@@ -688,11 +687,8 @@ export function GoalsView({
                       ? <><CheckCircle2 className="h-3.5 w-3.5" />{words.complete}</>
                       : <><RotateCcw className="h-3.5 w-3.5" />{words.reopen}</>}
                   </Button>
-                )}
-                <IconAction size="md" label={words.close} onClick={closeGoalSheet}>
-                  <X className="h-4 w-4" />
-                </IconAction>
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Sheet Scrollable Body */}

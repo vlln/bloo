@@ -1,7 +1,7 @@
 import * as React from 'react'
-import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square, X } from 'lucide-react'
+import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button, IconAction } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { ListMoreToggle, SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
@@ -251,15 +251,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
             sheetBackdropDownRef.current = false
           }}
         >
-          <div className="liquid-glass-sheet w-full max-w-[620px] max-h-[84vh] flex flex-col overflow-hidden relative animate-sheet-in">
-            <IconAction
-              size="md"
-              label={w.close}
-              onClick={() => setSheetOpen(false)}
-              className="absolute top-3.5 right-4 z-10"
-            >
-              <X className="h-4 w-4" />
-            </IconAction>
+          <div className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden relative animate-sheet-in">
             <AgentDetailPane
               connected={connected}
               selectedId={selectedId}

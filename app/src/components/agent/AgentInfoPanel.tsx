@@ -12,7 +12,7 @@ import {
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
-import { Button, IconAction } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -460,9 +460,9 @@ export function AgentInfoPanel({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-sheet w-full max-w-[700px] h-[78vh] flex flex-col overflow-hidden animate-sheet-in"
+            className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden animate-sheet-in"
           >
-            <div className="h-[56px] shrink-0 px-5 border-b border-[var(--border-hairline)] grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <div className="h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] grid grid-cols-[1fr_auto_1fr] items-center gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-[15px] font-bold text-[var(--text-primary)] truncate">{words.personaEditor}</span>
                 {isDirty && (
@@ -512,9 +512,6 @@ export function AgentInfoPanel({
                     {words.edit}
                   </Button>
                 )}
-                <IconAction size="md" label={words.close} onClick={requestCloseEditor}>
-                  <X className="h-4 w-4" />
-                </IconAction>
               </div>
             </div>
 

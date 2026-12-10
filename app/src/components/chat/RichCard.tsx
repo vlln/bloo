@@ -15,11 +15,10 @@ import {
   Loader2,
   Sparkles,
   Target,
-  X,
   XCircle,
 } from 'lucide-react'
 import type { RichCardAction, RichCardInput, RichCardRecord } from '@/lib/gateway'
-import { Button, IconAction } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { HtmlWidgetFrame } from '@/components/chat/HtmlWidgetFrame'
 import { cn } from '@/lib/utils'
@@ -481,16 +480,11 @@ export function RichCard({
           >
             <div
               onClick={(ev) => ev.stopPropagation()}
-              className="w-full max-w-[420px] max-h-[82vh] rounded-[16px] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
+              className="w-full max-w-[460px] max-h-[80vh] rounded-[16px] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
             >
-              <div className="h-[52px] px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 shrink-0">
-                <div className="flex min-w-0 items-center gap-2">
-                  <CardKindIcon card={card} />
-                  <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
-                </div>
-                <IconAction size="md" label={cw.cardCollapse} onClick={() => setFormSheetOpen(false)}>
-                  <X className="h-4 w-4" />
-                </IconAction>
+              <div className="h-[52px] px-5 border-b border-[var(--border-hairline)] flex items-center gap-2 shrink-0">
+                <CardKindIcon card={card} />
+                <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
               </div>
               <div className="scroll-hover flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-3.5">
                 {card.summary && (
@@ -797,14 +791,9 @@ export function RichCard({
             onClick={(ev) => ev.stopPropagation()}
             className="w-[92vw] max-w-[900px] h-[80vh] rounded-[16px] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
           >
-            <div className="h-[52px] px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <CardKindIcon card={card} />
-                <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
-              </div>
-              <IconAction size="md" label={cw.cardCollapse} onClick={() => setExpandedHtml(false)}>
-                <X className="h-4 w-4" />
-              </IconAction>
+            <div className="h-[52px] px-5 border-b border-[var(--border-hairline)] flex items-center gap-2 shrink-0">
+              <CardKindIcon card={card} />
+              <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
             </div>
             <div className="flex-1 min-h-0 p-4">
               <HtmlWidgetFrame

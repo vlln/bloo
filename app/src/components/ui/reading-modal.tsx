@@ -1,8 +1,6 @@
 import * as React from 'react'
-import { FileText, X } from 'lucide-react'
-import { IconAction } from '@/components/ui/button'
+import { FileText } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
-import { uiLocale, uiMessages } from './ui-text'
 
 /** The single read-only document overlay (680px): deliverables, skills. Callers own loading and actions. */
 export function ReadingModal({
@@ -32,7 +30,6 @@ export function ReadingModal({
   actions?: React.ReactNode
   onClose: () => void
 }) {
-  const t = uiMessages[uiLocale()]
   const backdropPressRef = React.useRef(false)
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,9 +57,9 @@ export function ReadingModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[680px] max-h-[80vh] glass-elevated rounded-[14px] flex flex-col overflow-hidden animate-sheet-in"
+        className="w-full max-w-[680px] h-[80vh] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
       >
-        <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
+        <div className="h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             {icon ?? <FileText className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />}
             {/* 截断纪律同 mention 候选行：标题 shrink-0 完整优先，副标题 min-w-0
@@ -70,12 +67,11 @@ export function ReadingModal({
             <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate shrink-0">{title}</span>
             {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">· {subtitle}</span>}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {actions}
-            <IconAction size="md" label={t.close} onClick={onClose}>
-              <X className="h-4 w-4" />
-            </IconAction>
-          </div>
+          {actions && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {actions}
+            </div>
+          )}
         </div>
 
         <div className="scroll-hover flex-1 overflow-y-auto p-5">

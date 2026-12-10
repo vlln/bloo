@@ -9,7 +9,7 @@ import {
   type ModelApiProtocol,
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
-import { Button, IconAction } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
@@ -353,9 +353,9 @@ export function DeepSeekAuthModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] glass-elevated rounded-[16px] animate-sheet-in"
+        className="w-full max-w-[460px] max-h-[80vh] overflow-y-auto scroll-hover liquid-glass-sheet animate-sheet-in"
       >
-        <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
+        <div className="px-5 pt-5 pb-4 flex items-start gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img src={whaleLogoMarkUrl} alt={t.authLogoAlt} className="h-10 w-10 rounded-[10px] object-contain shrink-0" />
             <div className="min-w-0">
@@ -367,9 +367,6 @@ export function DeepSeekAuthModal({
               </p>
             </div>
           </div>
-          <IconAction size="md" label={t.close} onClick={onClose}>
-            <X className="h-4 w-4" />
-          </IconAction>
         </div>
 
         <div className="px-5 pb-5 space-y-4">

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { BookOpen, ChevronRight, FileText, Pencil, Save, Sparkles, X } from 'lucide-react'
+import { BookOpen, ChevronRight, FileText, Pencil, Save, Sparkles } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -12,7 +12,7 @@ import {
 } from '@/lib/growth-api'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
-import { Button, IconAction } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { ListMoreToggle } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
@@ -418,9 +418,9 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
           }}
         >
           <div className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden animate-sheet-in">
-            <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] shrink-0">
+            <div className="h-[52px] px-5 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <h2 className="text-[17px] font-bold text-[var(--text-primary)] truncate">{headerTitle}</h2>
+                <h2 className="text-[15px] font-bold text-[var(--text-primary)] truncate">{headerTitle}</h2>
                 {dirty && <span aria-label={words.unsaved} className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />}
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -440,9 +440,6 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
                     {words.edit}
                   </Button>
                 ))}
-                <IconAction size="md" label={words.close} onClick={closeDocSheet}>
-                  <X className="h-4 w-4" />
-                </IconAction>
               </div>
             </div>
 

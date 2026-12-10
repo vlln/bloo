@@ -545,16 +545,11 @@ export function FeedView({
           role="dialog"
           aria-label={t.prefsTitle}
           data-feed-prefs-popover="true"
-          className="liquid-glass-sheet absolute top-[56px] right-4 z-40 w-[380px] max-w-[calc(100%-32px)] p-5 origin-top-right animate-popover-in"
+          className="liquid-glass-sheet absolute top-[56px] right-4 z-40 w-[460px] max-w-[calc(100%-32px)] p-5 origin-top-right animate-popover-in"
         >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-[15px] font-bold text-[var(--text-primary)]">{t.prefsTitle}</h2>
-              <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{t.prefsHint}</p>
-            </div>
-            <IconAction size="md" label={t.cancel} onClick={() => setPrefsOpen(false)}>
-              <X className="h-4 w-4 shrink-0" />
-            </IconAction>
+          <div>
+            <h2 className="text-[15px] font-bold text-[var(--text-primary)]">{t.prefsTitle}</h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{t.prefsHint}</p>
           </div>
           <textarea
             value={prefsDraft}
