@@ -79,7 +79,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[13px] font-semibold leading-tight text-[var(--text-primary)]">{info.title}</h3>
-          {at && <p className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">{at}</p>}
+          {at && <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">{at}</p>}
         </div>
         {decided
           ? <Badge tone={decided.tone}><decided.Icon className="h-3 w-3" />{decided.label}</Badge>
@@ -133,7 +133,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
             <decided.Icon className={cn('h-3.5 w-3.5 shrink-0', status === 'approved' && 'text-[var(--status-success)]')} />
             <span>
               {decided.label}
-              {state.decidedAt && <span className="font-mono"> · {new Date(state.decidedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+              {state.decidedAt && <span className="tabular-nums"> · {new Date(state.decidedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
               {status === 'gone' && ` · ${messages['confirmation.goneHint']}`}
             </span>
           </p>

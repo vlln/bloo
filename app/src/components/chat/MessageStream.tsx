@@ -481,7 +481,7 @@ export function MessageStream({
           visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
         )}
       >
-        {showTime && msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
+        {showTime && msg.at && <span className="tabular-nums font-medium">{formatTime(msg.at)}</span>}
         {copyText && (
           <IconAction
             label={words.copy}
@@ -770,7 +770,7 @@ export function MessageStream({
       <div className="group relative" onMouseLeave={() => setHoveredMsgId(null)}>
         {/* 组时间戳：整批气泡外侧左上角，hover 到哪条显示哪条的时间。 */}
         {stamped?.at && (
-          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 text-[11px] font-medium tabular-nums leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
           </span>
         )}
@@ -1005,7 +1005,7 @@ export function MessageStream({
       // 同组消息（含同轮富卡片与普通文字）保持各自独立容器，通过 4px 紧间距 + 左侧 4px 圆角收敛表达归属。
       <div className="group relative flex flex-col items-start gap-1.5 pr-[88px]" onMouseLeave={() => setHoveredMsgId(null)}>
         {stamped?.at && (
-          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 font-mono text-[10px] leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 text-[11px] font-medium tabular-nums leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
           </span>
         )}
@@ -1112,7 +1112,7 @@ export function MessageStream({
                 className={cn('flex flex-col', groupIndex > 0 && 'mt-5')}
               >
                 {divider && (
-                  <p className="mb-3 text-center font-mono text-[11px] text-[var(--text-muted)]">{divider}</p>
+                  <p className="mb-3 text-center text-[11px] font-medium tabular-nums text-[var(--text-muted)]">{divider}</p>
                 )}
                 {hasUnreadAnchor && (
                   <div className="mb-3 flex items-center gap-3 select-none animate-fade-up" role="separator">
