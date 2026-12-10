@@ -8,6 +8,7 @@ import {
   FileText,
   Flag,
   FolderOpen,
+  ListChecks,
   Plus,
   Repeat,
   Share,
@@ -114,6 +115,27 @@ function formatShortDateLabel(isoDate: string, todayStr: string, t: (typeof matt
   const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (!m) return isoDate
   return t.monthDay(String(Number(m[2])), String(Number(m[3])))
+}
+
+function diffCalendarDays(targetIso: string, todayIso: string): number | null {
+  const m1 = targetIso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const m2 = todayIso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m1 || !m2) return null
+  const t1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]))
+  const t2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]))
+  return Math.round((t1 - t2) / 86_400_000)
+}
+
+function formatDeadlineCountdown(
+  deadlineIso: string,
+  todayStr: string,
+  t: (typeof mattersMessages)['zh'],
+): { text: string; overdue: boolean } {
+  const diff = diffCalendarDays(deadlineIso, todayStr)
+  if (diff === null) return { text: deadlineIso, overdue: false }
+  if (diff === 0) return { text: t.deadlineToday, overdue: false }
+  if (diff > 0) return { text: t.deadlineDaysLeft(String(diff)), overdue: false }
+  return { text: t.deadlineOverdue(String(Math.abs(diff))), overdue: true }
 }
 
 function dayBucket(iso?: string): 'today' | 'yesterday' | 'earlier' {
@@ -234,11 +256,13 @@ export function MattersView({
     repeatTime: string
     prompt: string
     showAutomation: boolean
-    openPicker: 'when' | 'deadline' | null
+    showChecklist: boolean
+    openPicker: 'when' | 'deadline' | 'parent' | null
     checklist: MatterChecklistItem[]
     newCheckItem: string
   } | null>(null)
   const [savingTodo, setSavingTodo] = React.useState(false)
+  const [showProjectLogged, setShowProjectLogged] = React.useState(false)
 
   // Project Detail Sheet
   const [sheetProjectId, setSheetProjectId] = React.useState<string | null>(null)
@@ -313,13 +337,16 @@ export function MattersView({
 
   // Close Project Sheet on Esc
   React.useEffect(() => {
-    if (!sheetProjectId) return
+    if (!sheetProjectId) {
+      setShowProjectLogged(false)
+      return
+    }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSheetProjectId(null)
+      if (e.key === 'Escape' && !editingTodoId) setSheetProjectId(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheetProjectId])
+  }, [sheetProjectId, editingTodoId])
 
   const openTodoEditor = (td: MatterTodo) => {
     const parsed = parseRrule(td.rrule)
@@ -334,7 +361,8 @@ export function MattersView({
       repeatFreq: parsed.freq,
       repeatTime: parsed.time,
       prompt: td.prompt || '',
-      showAutomation: Boolean(td.rrule || td.prompt),
+      showAutomation: false,
+      showChecklist: (td.checklist?.length ?? 0) > 0,
       openPicker: null,
       checklist: td.checklist ? [...td.checklist] : [],
       newCheckItem: '',
@@ -369,10 +397,13 @@ export function MattersView({
     }
   }
 
-  const handleSaveTodoDraft = async (td: MatterTodo) => {
+  const handleSaveTodoDraft = React.useCallback(async (td: MatterTodo, { silent = false } = {}) => {
     if (!todoDraft || savingTodo) return
     const cleanTitle = todoDraft.title.trim()
-    if (!cleanTitle) return
+    if (!cleanTitle) {
+      closeTodoEditor()
+      return
+    }
     setSavingTodo(true)
     try {
       let project_id: string | null = null
@@ -397,14 +428,39 @@ export function MattersView({
         checklist: todoDraft.checklist,
       })
       closeTodoEditor()
-      onToast?.(t.toastSaved)
+      if (!silent) onToast?.(t.toastSaved)
       await refresh()
     } catch (err) {
       onToast?.(err instanceof Error ? err.message : t.toastFailed)
     } finally {
       setSavingTodo(false)
     }
-  }
+  }, [todoDraft, savingTodo, onToast, t.toastSaved, t.toastFailed, refresh])
+
+  // Things 3 auto-save & collapse when clicking outside the floating To-Do card or pressing Esc
+  React.useEffect(() => {
+    if (!editingTodoId || !todoDraft) return
+    const activeTd = todos.find((x) => x.id === editingTodoId)
+    if (!activeTd) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('[data-matter-todo-card]')) return
+      void handleSaveTodoDraft(activeTd, { silent: true })
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        void handleSaveTodoDraft(activeTd, { silent: true })
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [editingTodoId, todoDraft, todos, handleSaveTodoDraft])
 
   const handleDeleteTodo = async (id: string) => {
     try {
@@ -523,6 +579,29 @@ export function MattersView({
       })
   }, [todos, todayStr])
 
+  const upcomingGroups = React.useMemo(() => {
+    const routines: MatterTodo[] = []
+    const tomorrow: MatterTodo[] = []
+    const thisWeek: MatterTodo[] = []
+    const thisMonth: MatterTodo[] = []
+    const later: MatterTodo[] = []
+    const todayMonth = todayStr.slice(0, 7)
+
+    for (const td of upcomingTodos) {
+      if (td.rrule && td.active) {
+        routines.push(td)
+        continue
+      }
+      const dateKey = td.when && td.when !== 'someday' ? td.when : td.deadline || ''
+      const diff = dateKey ? diffCalendarDays(dateKey, todayStr) : null
+      if (diff !== null && diff <= 1) tomorrow.push(td)
+      else if (diff !== null && diff <= 7) thisWeek.push(td)
+      else if (dateKey.slice(0, 7) === todayMonth) thisMonth.push(td)
+      else later.push(td)
+    }
+    return { routines, tomorrow, thisWeek, thisMonth, later }
+  }, [upcomingTodos, todayStr])
+
   const unfiledTodos = React.useMemo(
     () => todos.filter((td) => td.status === 'open' && td.when !== 'someday' && !td.project_id && !td.area_id),
     [todos],
@@ -572,226 +651,137 @@ export function MattersView({
       : ''
 
     if (isEditing && todoDraft) {
+      const draftParentTitle = todoDraft.parentKey.startsWith('project:')
+        ? projectById.get(todoDraft.parentKey.slice('project:'.length))?.title
+        : todoDraft.parentKey.startsWith('area:')
+          ? areaById.get(todoDraft.parentKey.slice('area:'.length))?.title
+          : ''
+      const draftDeadlineInfo = todoDraft.deadline ? formatDeadlineCountdown(todoDraft.deadline, todayStr, t) : null
+      const draftRruleShort =
+        todoDraft.repeatFreq !== 'none'
+          ? formatRruleShort(buildRrule(todoDraft.repeatFreq, todoDraft.repeatTime, todoDraft.originalRrule), t)
+          : ''
+
       return (
         <div
           key={td.id}
-          className="my-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 shadow-[0_6px_24px_rgba(0,0,0,0.08)] space-y-3 animate-fade-up"
+          data-matter-todo-card
+          className="my-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3.5 shadow-[0_6px_24px_rgba(0,0,0,0.08)] space-y-2.5 animate-fade-up"
         >
-          <input
-            type="text"
-            autoFocus
-            value={todoDraft.title}
-            onChange={(e) => setTodoDraft((d) => (d ? { ...d, title: e.target.value } : d))}
-            placeholder={t.titlePlaceholderTodo}
-            className="w-full bg-transparent text-[15px] font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-          />
-          <textarea
-            value={todoDraft.notes}
-            onChange={(e) => setTodoDraft((d) => (d ? { ...d, notes: e.target.value } : d))}
-            placeholder={t.notesPlaceholder}
-            rows={2}
-            className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
-          />
+          <div className="flex items-start gap-2.5">
+            {isRecurring && !done && !canceled ? (
+              <Repeat className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={2.2} />
+            ) : (
+              <button
+                type="button"
+                aria-label={done ? t.markOpen : t.markDone}
+                onClick={() => void handleToggleTodoDone(td)}
+                className={cn(
+                  'mt-1 h-3.5 w-3.5 rounded-[4px] border shrink-0 flex items-center justify-center transition-colors cursor-pointer',
+                  done
+                    ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                    : 'border-[var(--border-strong)] hover:border-[var(--accent-primary)]',
+                )}
+              >
+                {done && <Check className="h-2.5 w-2.5" strokeWidth={2.6} />}
+              </button>
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <input
+                type="text"
+                autoFocus
+                value={todoDraft.title}
+                onChange={(e) => setTodoDraft((d) => (d ? { ...d, title: e.target.value } : d))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void handleSaveTodoDraft(td, { silent: true })
+                  }
+                }}
+                placeholder={t.titlePlaceholderTodo}
+                className="w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+              <textarea
+                value={todoDraft.notes}
+                onChange={(e) => setTodoDraft((d) => (d ? { ...d, notes: e.target.value } : d))}
+                placeholder={t.notesPlaceholder}
+                rows={todoDraft.notes ? 2 : 1}
+                className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+            </div>
+          </div>
 
-          {/* Checklist inside floating card */}
-          <div className="space-y-1.5 pt-1 border-t border-[var(--border-hairline)]">
-            {todoDraft.checklist.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 text-[13px]">
-                <button
-                  type="button"
-                  onClick={() =>
+          {/* Checklist: only shown if items exist or user clicked Checklist icon */}
+          {(todoDraft.showChecklist || todoDraft.checklist.length > 0) && (
+            <div className="pl-6 space-y-1.5 pt-1">
+              {todoDraft.checklist.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 text-[13px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTodoDraft((d) =>
+                        d
+                          ? {
+                              ...d,
+                              checklist: d.checklist.map((c) => (c.id === item.id ? { ...c, done: !c.done } : c)),
+                            }
+                          : d,
+                      )
+                    }
+                    className={cn(
+                      'h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer',
+                      item.done
+                        ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                        : 'border-[var(--border-strong)]',
+                    )}
+                  >
+                    {item.done && <Check className="h-2.5 w-2.5" />}
+                  </button>
+                  <span className={cn('flex-1 min-w-0 truncate', item.done && 'line-through text-[var(--text-muted)]')}>
+                    {item.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTodoDraft((d) =>
+                        d ? { ...d, checklist: d.checklist.filter((c) => c.id !== item.id) } : d,
+                      )
+                    }
+                    className="text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              <input
+                type="text"
+                value={todoDraft.newCheckItem}
+                onChange={(e) => setTodoDraft((d) => (d ? { ...d, newCheckItem: e.target.value } : d))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    const text = todoDraft.newCheckItem.trim()
+                    if (!text) return
                     setTodoDraft((d) =>
                       d
                         ? {
                             ...d,
-                            checklist: d.checklist.map((c) => (c.id === item.id ? { ...c, done: !c.done } : c)),
+                            checklist: [...d.checklist, { id: `chk_${Date.now()}`, title: text, done: false }],
+                            newCheckItem: '',
                           }
                         : d,
                     )
                   }
-                  className={cn(
-                    'h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer',
-                    item.done
-                      ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
-                      : 'border-[var(--border-strong)]',
-                  )}
-                >
-                  {item.done && <Check className="h-2.5 w-2.5" />}
-                </button>
-                <span className={cn('flex-1 min-w-0 truncate', item.done && 'line-through text-[var(--text-muted)]')}>
-                  {item.title}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setTodoDraft((d) =>
-                      d ? { ...d, checklist: d.checklist.filter((c) => c.id !== item.id) } : d,
-                    )
-                  }
-                  className="text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-            <input
-              type="text"
-              value={todoDraft.newCheckItem}
-              onChange={(e) => setTodoDraft((d) => (d ? { ...d, newCheckItem: e.target.value } : d))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  const text = todoDraft.newCheckItem.trim()
-                  if (!text) return
-                  setTodoDraft((d) =>
-                    d
-                      ? {
-                          ...d,
-                          checklist: [...d.checklist, { id: `chk_${Date.now()}`, title: text, done: false }],
-                          newCheckItem: '',
-                        }
-                      : d,
-                  )
-                }
-              }}
-              placeholder={t.checklistPlaceholder}
-              className="w-full bg-transparent py-1 text-[12.5px] text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
-            />
-          </div>
-
-          {/* Things 3-style compact metadata chips (When / Deadline / Parent / Repeat) */}
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
-            {/* When chip + inline picker */}
-            <div className="relative inline-flex items-center">
-              <button
-                type="button"
-                onClick={() =>
-                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'when' ? null : 'when' } : d))
-                }
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors cursor-pointer',
-                  todoDraft.when
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                <Calendar className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {todoDraft.when ? formatShortDateLabel(todoDraft.when, todayStr, t) : t.whenLabel}
-                </span>
-              </button>
-              {todoDraft.when && (
-                <button
-                  type="button"
-                  aria-label={t.whenClear}
-                  onClick={() => setTodoDraft((d) => (d ? { ...d, when: '', openPicker: null } : d))}
-                  className="-ml-1 mr-1 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-              {todoDraft.openPicker === 'when' && (
-                <div className="absolute left-0 top-8 z-30 flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: todayStr, openPicker: null } : d))}
-                  >
-                    {t.whenToday}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: 'someday', openPicker: null } : d))}
-                  >
-                    {t.whenSomeday}
-                  </Button>
-                  <input
-                    type="date"
-                    value={todoDraft.when === 'someday' ? '' : todoDraft.when}
-                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, when: e.target.value, openPicker: null } : d))}
-                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Deadline chip + inline picker */}
-            <div className="relative inline-flex items-center">
-              <button
-                type="button"
-                onClick={() =>
-                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'deadline' ? null : 'deadline' } : d))
-                }
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors cursor-pointer',
-                  todoDraft.deadline
-                    ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] font-medium'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                <Flag className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {todoDraft.deadline ? formatShortDateLabel(todoDraft.deadline, todayStr, t) : t.deadlineLabel}
-                </span>
-              </button>
-              {todoDraft.deadline && (
-                <button
-                  type="button"
-                  aria-label={t.whenClear}
-                  onClick={() => setTodoDraft((d) => (d ? { ...d, deadline: '', openPicker: null } : d))}
-                  className="-ml-1 mr-1 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-              {todoDraft.openPicker === 'deadline' && (
-                <div className="absolute left-0 top-8 z-30 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
-                  <input
-                    type="date"
-                    value={todoDraft.deadline}
-                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, deadline: e.target.value, openPicker: null } : d))}
-                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="inline-flex items-center gap-1.5">
-              <Select
-                aria-label={t.parentLabel}
-                value={todoDraft.parentKey}
-                onValueChange={(next) => setTodoDraft((d) => (d ? { ...d, parentKey: next } : d))}
-                options={[
-                  { value: '', label: t.parentNone },
-                  ...areas.map((a) => ({ value: `area:${a.id}`, label: a.title })),
-                  ...projects
-                    .filter((p) => p.status === 'active' || p.status === 'someday')
-                    .map((p) => ({ value: `project:${p.id}`, label: p.title })),
-                ]}
+                }}
+                placeholder={t.checklistPlaceholder}
+                className="w-full bg-transparent py-0.5 text-[12.5px] text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setTodoDraft((d) => (d ? { ...d, showAutomation: !d.showAutomation } : d))}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] transition-colors cursor-pointer',
-                todoDraft.showAutomation
-                  ? 'bg-[var(--bg-panel)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-              )}
-            >
-              <Repeat className="h-3.5 w-3.5" />
-              <span>{t.automationToggle}</span>
-            </button>
-          </div>
-
-          {/* Human-friendly Repeat Frequency + Time + Agent Prompt */}
+          {/* Automation panel: only shown when user clicks Repeat icon */}
           {todoDraft.showAutomation && (
-            <div className="space-y-2.5 rounded-lg bg-[var(--bg-panel)]/60 p-3 text-[12px]">
+            <div className="ml-6 space-y-2.5 rounded-lg bg-[var(--bg-panel)]/60 p-3 text-[12px]">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="inline-flex items-center gap-1.5">
                   <span className="text-[var(--text-muted)]">{t.rruleLabel}</span>
@@ -833,27 +823,177 @@ export function MattersView({
             </div>
           )}
 
-          {/* Card Footer Actions */}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-1">
-              <Button size="sm" variant="ghost" onClick={() => void handleDeleteTodo(td.id)} className="text-[var(--status-danger)]">
-                <Trash2 className="h-3.5 w-3.5" />
-                {t.delete}
-              </Button>
-              {onBringToChat && (
-                <Button size="sm" variant="ghost" onClick={() => onBringToChat(td.id, td.title)}>
-                  <Share className="h-3.5 w-3.5" />
-                  {t.bringToChat}
-                </Button>
+          {/* Things 3 minimal bottom bar: left = active set attributes only; right = subtle icon triggers */}
+          <div className="pl-6 flex items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              {todoDraft.when && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent-primary)]">
+                  <Calendar className="h-3 w-3 shrink-0" />
+                  <span>{formatShortDateLabel(todoDraft.when, todayStr, t)}</span>
+                  <button
+                    type="button"
+                    aria-label={t.whenClear}
+                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: '' } : d))}
+                    className="ml-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
+              {todoDraft.deadline && draftDeadlineInfo && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 text-[12px] tabular-nums',
+                    draftDeadlineInfo.overdue ? 'text-[var(--status-danger)] font-medium' : 'text-[var(--text-primary)]',
+                  )}
+                >
+                  <Flag className="h-3 w-3 shrink-0" />
+                  <span>{formatShortDateLabel(todoDraft.deadline, todayStr, t)}</span>
+                  <span className="text-[var(--text-muted)]">· {draftDeadlineInfo.text}</span>
+                  <button
+                    type="button"
+                    aria-label={t.whenClear}
+                    onClick={() => setTodoDraft((d) => (d ? { ...d, deadline: '' } : d))}
+                    className="ml-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
+              {draftRruleShort && (
+                <button
+                  type="button"
+                  onClick={() => setTodoDraft((d) => (d ? { ...d, showAutomation: !d.showAutomation } : d))}
+                  className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums cursor-pointer"
+                >
+                  <Repeat className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                  <span>{draftRruleShort}</span>
+                </button>
+              )}
+              {draftParentTitle && (
+                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
+                  <FolderOpen className="h-3 w-3 shrink-0" />
+                  <span>{draftParentTitle}</span>
+                </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={closeTodoEditor} disabled={savingTodo}>
-                {t.cancel}
-              </Button>
-              <Button size="sm" variant="solid" onClick={() => void handleSaveTodoDraft(td)} disabled={savingTodo}>
-                {t.save}
-              </Button>
+
+            {/* Right icon-only action strip (Things 3 style) */}
+            <div className="relative flex items-center gap-0.5 shrink-0">
+              <IconAction
+                label={t.whenLabel}
+                active={todoDraft.openPicker === 'when' || Boolean(todoDraft.when)}
+                onClick={() =>
+                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'when' ? null : 'when' } : d))
+                }
+              >
+                <Calendar className="h-3.5 w-3.5" />
+              </IconAction>
+              <IconAction
+                label={t.deadlineLabel}
+                active={todoDraft.openPicker === 'deadline' || Boolean(todoDraft.deadline)}
+                onClick={() =>
+                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'deadline' ? null : 'deadline' } : d))
+                }
+              >
+                <Flag className="h-3.5 w-3.5" />
+              </IconAction>
+              <IconAction
+                label={t.checklistToggle}
+                active={todoDraft.showChecklist}
+                onClick={() => setTodoDraft((d) => (d ? { ...d, showChecklist: !d.showChecklist } : d))}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+              </IconAction>
+              <IconAction
+                label={t.automationToggle}
+                active={todoDraft.showAutomation || todoDraft.repeatFreq !== 'none'}
+                onClick={() => setTodoDraft((d) => (d ? { ...d, showAutomation: !d.showAutomation } : d))}
+              >
+                <Repeat className="h-3.5 w-3.5" />
+              </IconAction>
+              <IconAction
+                label={t.parentLabel}
+                active={todoDraft.openPicker === 'parent' || Boolean(todoDraft.parentKey)}
+                onClick={() =>
+                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'parent' ? null : 'parent' } : d))
+                }
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+              </IconAction>
+              {onBringToChat && (
+                <IconAction
+                  label={t.bringToChat}
+                  onClick={() => {
+                    void handleSaveTodoDraft(td, { silent: true })
+                    onBringToChat(td.id, todoDraft.title.trim() || td.title)
+                  }}
+                >
+                  <Share className="h-3.5 w-3.5" />
+                </IconAction>
+              )}
+              <IconAction
+                label={t.delete}
+                tone="danger"
+                onClick={() => void handleDeleteTodo(td.id)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </IconAction>
+
+              {/* Anchored inline pickers */}
+              {todoDraft.openPicker === 'when' && (
+                <div className="absolute right-0 top-8 z-30 flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: todayStr, openPicker: null } : d))}
+                  >
+                    {t.whenToday}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: 'someday', openPicker: null } : d))}
+                  >
+                    {t.whenSomeday}
+                  </Button>
+                  <input
+                    type="date"
+                    value={todoDraft.when === 'someday' ? '' : todoDraft.when}
+                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, when: e.target.value, openPicker: null } : d))}
+                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
+                  />
+                </div>
+              )}
+              {todoDraft.openPicker === 'deadline' && (
+                <div className="absolute right-0 top-8 z-30 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
+                  <input
+                    type="date"
+                    value={todoDraft.deadline}
+                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, deadline: e.target.value, openPicker: null } : d))}
+                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
+                  />
+                </div>
+              )}
+              {todoDraft.openPicker === 'parent' && (
+                <div className="absolute right-0 top-8 z-30 min-w-[180px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
+                  <Select
+                    aria-label={t.parentLabel}
+                    value={todoDraft.parentKey}
+                    onValueChange={(next) => setTodoDraft((d) => (d ? { ...d, parentKey: next, openPicker: null } : d))}
+                    className="w-full"
+                    options={[
+                      { value: '', label: t.parentNone },
+                      ...areas.map((a) => ({ value: `area:${a.id}`, label: a.title })),
+                      ...projects
+                        .filter((p) => p.status === 'active' || p.status === 'someday')
+                        .map((p) => ({ value: `project:${p.id}`, label: p.title })),
+                    ]}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -930,30 +1070,40 @@ export function MattersView({
               <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             )}
           </span>
-          {(parentLabel || td.notes || td.deadline) && (
+          {(parentLabel || td.notes) && (
             <span className="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
-              {parentLabel && <span className="truncate">{parentLabel}</span>}
-              {parentLabel && td.deadline && <span aria-hidden>·</span>}
-              {td.deadline && (
-                <span className="inline-flex items-center gap-1 tabular-nums">
-                  <Flag className="h-3 w-3" />
-                  {td.deadline}
-                </span>
-              )}
-              {!parentLabel && !td.deadline && td.notes && (
+              {parentLabel ? (
+                <span className="truncate">{parentLabel}</span>
+              ) : (
                 <span className="truncate text-[var(--text-secondary)]">{td.notes}</span>
               )}
             </span>
           )}
         </button>
 
-        {/* Right controls: cadence + inline Switch for recurring, hover Share to chat */}
+        {/* Right controls: deadline countdown / cadence + inline Switch for recurring, hover Share to chat */}
         <div className="flex items-center gap-2 shrink-0">
+          {td.deadline && !done && !canceled && (() => {
+            const info = formatDeadlineCountdown(td.deadline, todayStr, t)
+            return (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 text-[12px] tabular-nums',
+                  info.overdue ? 'text-[var(--status-danger)] font-medium' : 'text-[var(--text-muted)]',
+                )}
+              >
+                <Flag className="h-3 w-3 shrink-0" />
+                <span>{info.text}</span>
+              </span>
+            )
+          })()}
           {cadence && !done && !canceled && (
             <span className="text-[12px] text-[var(--text-muted)] tabular-nums">{cadence}</span>
           )}
-          {td.when && td.when !== 'someday' && !cadence && !done && !canceled && activeTab === 'upcoming' && (
-            <span className="text-[12px] text-[var(--text-muted)] tabular-nums">{td.when}</span>
+          {td.when && td.when !== 'someday' && !td.deadline && !cadence && !done && !canceled && activeTab === 'upcoming' && (
+            <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+              {formatShortDateLabel(td.when, todayStr, t)}
+            </span>
           )}
           {onBringToChat && (
             <IconAction
@@ -1159,12 +1309,40 @@ export function MattersView({
               </div>
             )}
 
-            {/* VIEW 2: Upcoming */}
+            {/* VIEW 2: Upcoming (grouped timeline like Things 3) */}
             {activeTab === 'upcoming' && (
-              <div className="space-y-1">
-                {upcomingTodos.length > 0 ? (
-                  upcomingTodos.map((td) => renderTodoRow(td, { showParent: true }))
-                ) : (
+              <div className="space-y-8">
+                {upcomingGroups.routines.length > 0 && (
+                  <section aria-label={t.upcomingRoutines} className="space-y-1">
+                    <h2 className="section-heading-things mb-2">{t.upcomingRoutines}</h2>
+                    {upcomingGroups.routines.map((td) => renderTodoRow(td, { showParent: true }))}
+                  </section>
+                )}
+                {upcomingGroups.tomorrow.length > 0 && (
+                  <section aria-label={t.upcomingTomorrow} className="space-y-1">
+                    <h2 className="section-heading-things mb-2">{t.upcomingTomorrow}</h2>
+                    {upcomingGroups.tomorrow.map((td) => renderTodoRow(td, { showParent: true }))}
+                  </section>
+                )}
+                {upcomingGroups.thisWeek.length > 0 && (
+                  <section aria-label={t.upcomingThisWeek} className="space-y-1">
+                    <h2 className="section-heading-things mb-2">{t.upcomingThisWeek}</h2>
+                    {upcomingGroups.thisWeek.map((td) => renderTodoRow(td, { showParent: true }))}
+                  </section>
+                )}
+                {upcomingGroups.thisMonth.length > 0 && (
+                  <section aria-label={t.upcomingThisMonth} className="space-y-1">
+                    <h2 className="section-heading-things mb-2">{t.upcomingThisMonth}</h2>
+                    {upcomingGroups.thisMonth.map((td) => renderTodoRow(td, { showParent: true }))}
+                  </section>
+                )}
+                {upcomingGroups.later.length > 0 && (
+                  <section aria-label={t.upcomingLater} className="space-y-1">
+                    <h2 className="section-heading-things mb-2">{t.upcomingLater}</h2>
+                    {upcomingGroups.later.map((td) => renderTodoRow(td, { showParent: true }))}
+                  </section>
+                )}
+                {upcomingTodos.length === 0 && (
                   <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyUpcoming}</p>
                 )}
               </div>
@@ -1334,19 +1512,36 @@ export function MattersView({
                 </div>
               )}
 
-              {/* Child To-Dos grouped by Headings */}
+              {/* Child To-Dos grouped by Headings (open by default; logged items folded below) */}
               <section className="space-y-3">
                 <h3 className="section-heading-things">{t.todosHeading}</h3>
-                {activeSheetTodos.filter((td) => !td.heading_id).map((td) => renderTodoRow(td))}
+                {activeSheetTodos.filter((td) => td.status === 'open' && !td.heading_id).map((td) => renderTodoRow(td))}
                 {activeSheetProject.headings.map((hdg) => (
                   <div key={hdg.id} className="pt-2 space-y-1">
                     <div className="section-heading-things mb-1">{hdg.title}</div>
-                    {activeSheetTodos.filter((td) => td.heading_id === hdg.id).map((td) => renderTodoRow(td))}
+                    {activeSheetTodos.filter((td) => td.status === 'open' && td.heading_id === hdg.id).map((td) => renderTodoRow(td))}
                   </div>
                 ))}
-                {activeSheetTodos.length === 0 && (
+                {activeSheetTodos.filter((td) => td.status === 'open').length === 0 && (
                   <p className="text-[12.5px] text-[var(--text-muted)]">{t.noTodosInProject}</p>
                 )}
+
+                {(() => {
+                  const logged = activeSheetTodos.filter((td) => td.status !== 'open')
+                  if (logged.length === 0) return null
+                  return (
+                    <div className="pt-1 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowProjectLogged((v) => !v)}
+                        className="text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      >
+                        {showProjectLogged ? t.hideLoggedItems : t.showLoggedItems(String(logged.length))}
+                      </button>
+                      {showProjectLogged && logged.map((td) => renderTodoRow(td))}
+                    </div>
+                  )
+                })()}
 
                 {/* Borderless Things 3-style inline add To-Do / Heading inside Project */}
                 <div className="flex items-center gap-4 pt-2 border-t border-[var(--border-hairline)]">
