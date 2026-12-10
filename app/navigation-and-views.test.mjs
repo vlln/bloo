@@ -379,6 +379,47 @@ test('TopBar shows running Worker capsule only when background workers are activ
   assert.match(runningHtml, esc(cw.activitiesRunning(1)))
 })
 
+test('RichCard keeps all hooks before early returns (pending -> resolved never triggers React #310)', () => {
+  const src = readFileSync(new URL('./src/components/chat/RichCard.tsx', import.meta.url), 'utf8')
+  const fnStart = src.indexOf('export function RichCard')
+  assert.ok(fnStart > 0)
+  const body = src.slice(fnStart)
+  const firstEarlyReturn = body.indexOf('if (isGoalReceipt || isScheduleReceipt)')
+  assert.ok(firstEarlyReturn > 0)
+  const afterEarlyReturn = body.slice(firstEarlyReturn)
+  assert.doesNotMatch(
+    afterEarlyReturn,
+    /\b(?:React\.)?use(?:State|Effect|Memo|Callback|Ref|LayoutEffect|Reducer)\s*\(/,
+    'No React hooks may appear after early returns in RichCard.tsx',
+  )
+  const pendingHtml = renderToStaticMarkup(React.createElement(RichCard, {
+    card: {
+      card_id: 'card_form_1',
+      mode: 'structured',
+      title: '周末计划',
+      status: 'pending',
+      inputs: [{ name: 'plan', label: '周末想干嘛', kind: 'single_select', options: [{ value: 'code', label: '写代码' }] }],
+      actions: [{ id: 'ok', label: '安排!', style: 'primary', kind: 'submit' }],
+      created_at: '2026-12-10T00:00:00Z',
+      updated_at: '2026-12-10T00:00:00Z',
+    },
+  }))
+  assert.match(pendingHtml, /周末计划/)
+  const resolvedHtml = renderToStaticMarkup(React.createElement(RichCard, {
+    card: {
+      card_id: 'card_form_1',
+      mode: 'structured',
+      title: '周末计划',
+      status: 'resolved',
+      resolved_summary: '安排!（周末想干嘛：写代码）',
+      created_at: '2026-12-10T00:00:00Z',
+      updated_at: '2026-12-10T00:00:00Z',
+    },
+  }))
+  assert.match(resolvedHtml, /周末计划/)
+  assert.match(resolvedHtml, /写代码/)
+})
+
 test('RichCard mode=html renders strict sandbox iframe without allow-same-origin and enforces widget security helpers', () => {
   const html = renderToStaticMarkup(React.createElement(RichCard, {
     card: {

@@ -226,9 +226,9 @@
   box-shadow: var(--shadow-ticket);
 }
 
-/* Perforated stub divider inside tickets: dashed separator instead of a solid hairline. */
+/* Subtle solid hairline divider inside tickets (confirmation footers, HTML widget canvas). */
 .ticket-divider {
-  border-top: 1px dashed var(--border-ticket);
+  border-top: 1px solid var(--border-hairline);
 }
 
 .btn-primary-surface {
@@ -242,6 +242,17 @@
   background: var(--accent-primary);
   border-color: var(--accent-primary);
   color: #ffffff;
+}
+
+.btn-solid-surface {
+  background: var(--accent-primary);
+  color: #ffffff;
+  border: 1px solid transparent;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
+}
+
+.btn-solid-surface:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 .btn-glass-surface {

@@ -43,16 +43,18 @@ test('CardStore persists across restarts, updates in-place, and enforces 5-state
     assert.equal(updated.card_id, created.card_id)
     assert.equal(updated.created_at, created.created_at)
 
-    // First resolve succeeds and folds summary; second resolve is rejected idempotently.
+    // First resolve succeeds and folds summary using human-readable labels, omitting blanks & machine payloads.
     const r1 = store1.resolve(created.card_id, {
       actionId: 'confirm',
       label: '确认订阅',
-      values: { time: '17:00' },
+      values: { time: '17:00', note: '', choice: 'wait' },
     })
     assert.equal(r1.ok, true)
     assert.equal(r1.card.status, 'resolved')
     assert.match(r1.card.resolved_summary, /确认订阅/)
-    assert.match(r1.card.resolved_summary, /17:00/)
+    assert.match(r1.card.resolved_summary, /推送时间：每天 17:00/)
+    assert.equal(r1.card.resolved_summary.includes('note'), false, 'empty fields are omitted from resolved_summary')
+    assert.equal(r1.card.resolved_summary.includes('choice'), false, 'machine action payload keys never leak into resolved_summary')
 
     const r2 = store1.resolve(created.card_id, { actionId: 'confirm', label: '重复点击' })
     assert.equal(r2.ok, false)
@@ -78,10 +80,15 @@ test('buildArtifactCard & degradeCardToText enforce title/summary fallback and o
   })
   assert.equal(art.card_id, 'art_abc123')
   assert.equal(art.status, 'active')
+  assert.equal(art.actions?.length, 1, 'artifact card keeps a single primary open action without redundant file-view button')
   assert.equal(art.actions?.[0]?.kind, 'open')
   assert.equal(art.actions?.[0]?.label, '阅读全文')
-  assert.deepEqual([art.actions?.[1]?.kind, art.actions?.[1]?.target], ['open', 'whale://files/artifacts/abc123'], 'the card leads to the file in 「文件」')
-  assert.equal(degradeCardToText(art).includes('whale://'), false, 'plain-text channels drop the in-app link')
+  const navCard = normalizeCardRecord({
+    title: '目标更新',
+    summary: '已更新目标状态',
+    actions: [{ id: 'view', label: '查看', kind: 'open', target: 'whale://files/artifacts/abc123' }],
+  })
+  assert.equal(degradeCardToText(navCard).includes('whale://'), false, 'plain-text channels drop the in-app link')
 
   const mixed = normalizeCardRecord({
     title: '调研进展',

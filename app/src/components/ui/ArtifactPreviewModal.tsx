@@ -57,7 +57,6 @@ export function ArtifactPreviewModal({
   return (
     <ReadingModal
       title={data?.title || title || path.split('/').pop() || t.artifactTitle}
-      subtitle={data?.goal_title}
       loading={loading}
       loadingText={t.artifactLoading}
       error={error}

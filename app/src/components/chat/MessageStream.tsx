@@ -945,7 +945,7 @@ export function MessageStream({
                 })
               }
             }}
-            className="w-full px-3 py-2 rounded-[8px] bg-[var(--bg-pill)] border border-dashed border-[var(--border-ticket)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
+            className="w-full px-3 py-2 rounded-[8px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
           >
             <span className="flex items-center gap-2 min-w-0">
               <FileText className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />

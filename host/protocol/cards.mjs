@@ -253,13 +253,6 @@ export function buildArtifactCard({ artifactId, title, summary, path, goalTitle,
         kind: 'open',
         target: path,
       },
-      ...(artifactId ? [{
-        id: 'view_in_files',
-        label: '在文件中查看',
-        style: 'secondary',
-        kind: 'open',
-        target: formatWhaleUri('files', ['artifacts', String(artifactId)]),
-      }] : []),
     ],
   })
 }
@@ -423,16 +416,32 @@ export function createCardStore(filePath = '') {
       if (existing.status === 'resolved' || existing.status === 'cancelled' || existing.status === 'expired') {
         return { ok: false, alreadySettled: true, reason: `card_already_${existing.status}`, card: existing }
       }
-      const valueSummary = values && typeof values === 'object' && Object.keys(values).length
+      const inputByName = new Map((existing.inputs ?? []).map((inp) => [inp.name, inp]))
+      const valueSummary = values && typeof values === 'object' && inputByName.size > 0
         ? Object.entries(values)
-            .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+            .filter(([k]) => inputByName.has(k))
+            .map(([k, v]) => {
+              const inp = inputByName.get(k)
+              const fieldLabel = inp?.label || k
+              const optionLabelOf = (rawVal) => {
+                const s = String(rawVal ?? '').trim()
+                if (!s) return ''
+                const match = inp?.options?.find((opt) => opt.value === s)
+                return match?.label || s
+              }
+              const formatted = Array.isArray(v)
+                ? v.map(optionLabelOf).filter(Boolean).join('、')
+                : optionLabelOf(v)
+              return formatted ? `${fieldLabel}：${formatted}` : ''
+            })
+            .filter(Boolean)
             .join('；')
         : ''
       const resolvedSummary = cleanStr(summary, 300)
-        || (label && valueSummary ? `✓ ${label}（${valueSummary}）`
-          : label ? `✓ ${label}`
-            : valueSummary ? `✓ 已提交：${valueSummary}`
-              : '✓ 已处理')
+        || (label && valueSummary ? `${label}（${valueSummary}）`
+          : label ? label
+            : valueSummary ? valueSummary
+              : '已处理')
       const resolvedPayload = {
         ...(actionId ? { actionId } : {}),
         ...(label ? { label } : {}),

@@ -5,9 +5,12 @@ import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 export interface WidgetThemeTokens {
   bgSurface: string
   bgElevated: string
+  bgPanel: string
+  bgPill: string
   textPrimary: string
   textSecondary: string
   textMuted: string
+  borderHairline: string
   borderSubtle: string
   accent: string
   colorScheme: 'light' | 'dark'
@@ -15,11 +18,14 @@ export interface WidgetThemeTokens {
 
 const DEFAULT_LIGHT_TOKENS: WidgetThemeTokens = {
   bgSurface: '#ffffff',
-  bgElevated: '#f8fafc',
-  textPrimary: '#111827',
-  textSecondary: '#4b5563',
-  textMuted: '#6b7280',
-  borderSubtle: 'rgba(15, 23, 42, 0.1)',
+  bgElevated: '#f6f7f9',
+  bgPanel: '#f7f8fa',
+  bgPill: '#eef0f4',
+  textPrimary: '#1d2024',
+  textSecondary: '#656c77',
+  textMuted: '#98a0ad',
+  borderHairline: 'rgba(29, 32, 36, 0.055)',
+  borderSubtle: 'rgba(29, 32, 36, 0.09)',
   accent: '#2563eb',
   colorScheme: 'light',
 }
@@ -27,11 +33,14 @@ const DEFAULT_LIGHT_TOKENS: WidgetThemeTokens = {
 const DEFAULT_DARK_TOKENS: WidgetThemeTokens = {
   bgSurface: '#181a1f',
   bgElevated: '#1f2229',
+  bgPanel: '#1b1e25',
+  bgPill: '#252933',
   textPrimary: '#f3f4f6',
   textSecondary: '#cbd5e1',
   textMuted: '#94a3b8',
+  borderHairline: 'rgba(255, 255, 255, 0.06)',
   borderSubtle: 'rgba(255, 255, 255, 0.1)',
-  accent: '#60a5fa',
+  accent: '#3b82f6',
   colorScheme: 'dark',
 }
 
@@ -52,9 +61,12 @@ export function readCurrentWidgetThemeTokens(): WidgetThemeTokens {
   return {
     bgSurface: readVar('--bg-surface', fallback.bgSurface),
     bgElevated: readVar('--bg-elevated', fallback.bgElevated),
+    bgPanel: readVar('--bg-panel', fallback.bgPanel),
+    bgPill: readVar('--bg-pill', fallback.bgPill),
     textPrimary: readVar('--text-primary', fallback.textPrimary),
     textSecondary: readVar('--text-secondary', fallback.textSecondary),
     textMuted: readVar('--text-muted', fallback.textMuted),
+    borderHairline: readVar('--border-hairline', fallback.borderHairline),
     borderSubtle: readVar('--border-subtle', fallback.borderSubtle),
     accent: readVar('--accent-primary', readVar('--accent', fallback.accent)),
     colorScheme: isDark ? 'dark' : 'light',
@@ -84,9 +96,12 @@ function buildThemeCssVars(tokens: WidgetThemeTokens): string {
     `color-scheme: ${tokens.colorScheme};`,
     `--bg-surface: ${tokens.bgSurface};`,
     `--bg-elevated: ${tokens.bgElevated};`,
+    `--bg-panel: ${tokens.bgPanel};`,
+    `--bg-pill: ${tokens.bgPill};`,
     `--text-primary: ${tokens.textPrimary};`,
     `--text-secondary: ${tokens.textSecondary};`,
     `--text-muted: ${tokens.textMuted};`,
+    `--border-hairline: ${tokens.borderHairline};`,
     `--border-subtle: ${tokens.borderSubtle};`,
     `--accent: ${tokens.accent};`,
     `--accent-primary: ${tokens.accent};`,
@@ -160,9 +175,12 @@ export function buildWidgetSrcDoc({
       if (t.colorScheme) r.colorScheme = t.colorScheme;
       if (t.bgSurface) r.setProperty('--bg-surface', t.bgSurface);
       if (t.bgElevated) r.setProperty('--bg-elevated', t.bgElevated);
+      if (t.bgPanel) r.setProperty('--bg-panel', t.bgPanel);
+      if (t.bgPill) r.setProperty('--bg-pill', t.bgPill);
       if (t.textPrimary) r.setProperty('--text-primary', t.textPrimary);
       if (t.textSecondary) r.setProperty('--text-secondary', t.textSecondary);
       if (t.textMuted) r.setProperty('--text-muted', t.textMuted);
+      if (t.borderHairline) r.setProperty('--border-hairline', t.borderHairline);
       if (t.borderSubtle) r.setProperty('--border-subtle', t.borderSubtle);
       if (t.accent) { r.setProperty('--accent', t.accent); r.setProperty('--accent-primary', t.accent); }
     } else if (msg.type === 'state' && msg.state && typeof msg.state === 'object') {
@@ -170,11 +188,31 @@ export function buildWidgetSrcDoc({
       notifyState();
     }
   });
-  window.addEventListener('load', function () {
+  function measureHeight() {
     try {
-      var h = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+      var body = document.body;
+      if (!body) return;
+      var maxBottom = 0;
+      var children = body.children;
+      for (var i = 0; i < children.length; i++) {
+        var r = children[i].getBoundingClientRect();
+        if (r.bottom > maxBottom) maxBottom = r.bottom;
+      }
+      var cs = window.getComputedStyle(body);
+      var pb = parseFloat(cs.paddingBottom) || 0;
+      var h = Math.ceil(maxBottom > 0 ? maxBottom + pb : (body.offsetHeight || document.documentElement.scrollHeight || 0));
       if (h > 0) post('resize', { height: h, auto: true });
     } catch (_) {}
+  }
+  window.addEventListener('load', function () {
+    measureHeight();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(measureHeight);
+    if (typeof ResizeObserver === 'function' && document.body) {
+      try {
+        var ro = new ResizeObserver(measureHeight);
+        ro.observe(document.body);
+      } catch (_) {}
+    }
   });
 })();
 `.trim()
@@ -198,7 +236,7 @@ export function buildWidgetSrcDoc({
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    body { padding: 4px 2px; }
+    body { padding: 0; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     button, input, select, textarea {
@@ -361,7 +399,7 @@ export function HtmlWidgetFrame({
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
       style={{ height: expanded ? '100%' : `${height}px` }}
-      className="w-full border-0 rounded-[8px] bg-transparent block"
+      className="w-full border-0 bg-transparent block"
     />
   )
 }

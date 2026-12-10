@@ -58,6 +58,9 @@ export function lintBusinessFile(rel, content) {
     if (/\b(?:btn-glass-surface|btn-primary-surface)\b/.test(line) || /shadow-\[var\(--shadow-ghost-lift\)\]/.test(line)) {
       errors.push(`[B-Button] ${rel}:${lineNo} 业务组件禁止手写按钮材质类，请使用 <Button> 或 <IconAction>`)
     }
+    if (/\bborder-dashed\b/.test(line) && /\bcursor-pointer\b/.test(line)) {
+      errors.push(`[B-Button] ${rel}:${lineNo} 交互按钮禁止使用 border-dashed 虚线框，请使用实线 Tier 1 按钮或标准卡片行`)
+    }
     const btnTextMatch = line.match(/<Button\b[^>]*>([^<{]+)<\/Button>/)
     if (btnTextMatch) {
       const label = btnTextMatch[1].trim()
@@ -84,6 +87,11 @@ export function lintBusinessFile(rel, content) {
       errors.push(`[B-Motion] ${rel}:${lineNo} 禁止硬编码毫秒时长，请使用 tokens.css 动效令牌或标准 Tailwind 时长`)
     }
   })
+
+  // ── [B-Card] 卡片嵌套层级规范 ─────────────────────────────────────────────
+  if (/<div[^>]*\bborder\b[^>]*>\s*<HtmlWidgetFrame\b/.test(content)) {
+    errors.push(`[B-Card] ${rel} 禁止在卡片内给 <HtmlWidgetFrame> 再套一层带 border 的容器（卡片套卡片），请直接以 ticket-divider 分隔挂载`)
+  }
 
   return { errors, warnings }
 }

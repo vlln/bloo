@@ -65,6 +65,18 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Motion]',
     },
     {
+      name: '[B-Button] dashed border on interactive button',
+      bad: '<button className="w-full rounded-[10px] border border-dashed cursor-pointer" />',
+      good: '<Button size="sm" variant="secondary">Confirm</Button>',
+      tag: '[B-Button]',
+    },
+    {
+      name: '[B-Card] nested bordered box around HtmlWidgetFrame',
+      bad: '<div className="rounded-[10px] border border-[var(--border-subtle)] p-1.5">\n  <HtmlWidgetFrame cardId="c1" title="t" html="<p/>" />\n</div>',
+      good: '<div className="ticket-divider px-4 py-3 overflow-hidden">\n  <HtmlWidgetFrame cardId="c1" title="t" html="<p/>" />\n</div>',
+      tag: '[B-Card]',
+    },
+    {
       name: '[B-Motion] hardcoded millisecond duration',
       bad: '<div className="transition-opacity duration-[180ms]" />',
       good: '<div className="transition-opacity duration-[var(--duration-panel)]" />',
