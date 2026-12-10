@@ -2,12 +2,10 @@ import * as React from 'react'
 import {
   Check,
   ChevronDown,
-  ChevronUp,
   FileCode2,
   Heart,
   MessageCircle,
   MessageSquarePlus,
-  Send,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -60,14 +58,17 @@ function formatFeedAgo(iso: string, locale: string, t: (typeof feedMessages)['zh
   return formatShortTime(iso, locale)
 }
 
+function normalizeForDedupe(s: string): string {
+  return s.replace(/[\s「」『』""''.,，。:：;；!?！？`*_~#]/g, '').toLowerCase()
+}
+
 function dedupeFeedBody(title: string | undefined, body: string): string {
   const cleanTitle = (title || '').trim()
   const cleanBody = (body || '').trim()
   if (!cleanTitle || !cleanBody) return cleanBody
   const firstBreak = cleanBody.search(/\n\s*\n/)
   const firstPara = (firstBreak >= 0 ? cleanBody.slice(0, firstBreak) : cleanBody).trim()
-  const norm = (s: string) => s.replace(/[\s「」『』""''.,，。:：;；!?！？`*_~#]/g, '').toLowerCase()
-  if (firstBreak >= 0 && norm(firstPara) === norm(cleanTitle)) {
+  if (firstBreak >= 0 && normalizeForDedupe(firstPara) === normalizeForDedupe(cleanTitle)) {
     return cleanBody.slice(firstBreak).trim()
   }
   return cleanBody
@@ -78,8 +79,11 @@ function humanizeFeedRef(ref: string, t: (typeof feedMessages)['zh']): string {
   if (/^MEMORY\.md$/i.test(clean)) return t.refCoreMemory
   const noteMatch = clean.match(/notes\/(\d{4}-)?(\d{2}-\d{2})\.md$/i)
   if (noteMatch) return t.refNoteDay(noteMatch[2])
-  const chatMatch = clean.match(/whale-(\d{4})(\d{2})(\d{2})-/i)
-  if (chatMatch) return t.refChatDay(`${chatMatch[2]}-${chatMatch[3]}`)
+  const headChatMatch = clean.match(/whale-head-(\d{4})(\d{2})(\d{2})-/i)
+  if (headChatMatch) return t.refChatDay(`${headChatMatch[2]}-${headChatMatch[3]}`)
+  // COMPAT: legacy pre-v0.10 session IDs without `head-` infix (`whale-YYYYMMDD-...`). Remove at v1.0.0.
+  const legacyChatMatch = clean.match(/whale-(\d{4})(\d{2})(\d{2})-/i)
+  if (legacyChatMatch) return t.refChatDay(`${legacyChatMatch[2]}-${legacyChatMatch[3]}`)
   const topicMatch = clean.match(/topics\/([^/]+)\.md$/i)
   if (topicMatch) return topicMatch[1]
   return clean.split('/').pop() || clean
@@ -369,36 +373,36 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Inline compact draft attachment for learning proposals */}
+                    {/* Inline borderless proposal draft section (no nested gray/white boxes, Markdown rendered) */}
                     {proposal && (
-                      <div className="mt-3 rounded-[10px] bg-[var(--bg-panel)] p-3">
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="mt-3 border-t border-[var(--border-hairline)] pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => void toggleDraftPreview(proposal.draftId)}
+                          className="group/draft w-[calc(100%+16px)] -mx-2 px-2 py-1 rounded-[8px] flex items-center justify-between gap-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                        >
                           <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
-                            <span className="font-mono text-[var(--text-primary)] truncate">
-                              {proposal.targetKind === 'skill' ? `skill/${proposal.targetName}` : proposal.targetName}
+                            <span className="font-medium text-[var(--text-primary)] truncate">
+                              {proposal.targetName}
                             </span>
                             <span
                               className={cn(
-                                'text-[11.5px] px-2.5 py-0.5 rounded-full shrink-0 font-medium',
+                                'text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium',
                                 proposal.status === 'accepted'
                                   ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
                                   : proposal.status === 'discarded'
                                     ? 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
-                                    : 'bg-[var(--status-success-soft)] text-[var(--status-success)]',
+                                    : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
                               )}
                             >
                               {proposal.status === 'accepted' ? t.statusAccepted : proposal.status === 'discarded' ? t.statusDiscarded : t.statusPending}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => void toggleDraftPreview(proposal.draftId)}
-                            className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                          >
+                          <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] group-hover/draft:text-[var(--text-primary)] transition-colors shrink-0">
                             <span>{draftPreview ? t.hideDraft : t.viewDraft}</span>
-                            {draftPreview ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
-                          </button>
-                        </div>
+                            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform duration-150', draftPreview && 'rotate-180')} />
+                          </span>
+                        </button>
 
                         {draftPreview === 'loading' && (
                           <p className="mt-2 text-[12px] text-[var(--text-muted)]">{t.draftLoading}</p>
@@ -407,13 +411,13 @@ export function FeedView({
                           <p className="mt-2 text-[12px] text-[var(--status-danger)]">{t.draftError}</p>
                         )}
                         {draftPreview && typeof draftPreview === 'object' && (
-                          <div className="mt-2.5 border-t border-[var(--border-hairline)] pt-2.5 space-y-2">
-                            {draftPreview.reason && (
+                          <div className="mt-2 border-l-2 border-[var(--border-hairline)] pl-3.5 space-y-2">
+                            {draftPreview.reason && !normalizeForDedupe(displayBody).includes(normalizeForDedupe(draftPreview.reason)) && (
                               <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
                             )}
-                            <pre className="max-h-60 overflow-auto scroll-hover rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
-                              {draftPreview.content}
-                            </pre>
+                            <div className="max-h-72 overflow-y-auto scroll-hover pr-1 text-[13px] leading-[1.65] text-[var(--text-body)]">
+                              <MarkdownText text={draftPreview.content} />
+                            </div>
                           </div>
                         )}
 
@@ -421,6 +425,7 @@ export function FeedView({
                           <div className="mt-3 flex items-center gap-2">
                             <Button
                               size="sm"
+                              variant="solid"
                               onClick={() => void handleProposalDecision(entry, 'accept')}
                               disabled={busy}
                               className="rounded-full"
@@ -485,11 +490,11 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Standalone elevated comment composer (auto-closes on submit / outside click / Esc) */}
+                    {/* Quiet Things 3 underline comment input (Enter to send, Esc / outside click to close) */}
                     {openComments[entry.id] && (
                       <form
                         data-feed-comment-box={entry.id}
-                        className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] pl-3 pr-1.5 py-1.5 shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/15"
+                        className="mt-2.5 flex items-center border-b border-[var(--border-subtle)] pb-1.5 transition-colors focus-within:border-[var(--accent-primary)] animate-fade-up"
                         onSubmit={(e) => {
                           e.preventDefault()
                           void handleSubmitComment(entry.id)
@@ -511,16 +516,6 @@ export function FeedView({
                           disabled={sendingCommentId === entry.id || !connected}
                           className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                         />
-                        <Button
-                          type="submit"
-                          size="sm"
-                          variant="primary"
-                          disabled={sendingCommentId === entry.id || !connected || !(commentDrafts[entry.id] || '').trim()}
-                          className="h-7 px-3 rounded-[8px]"
-                        >
-                          <Send className="h-3 w-3 shrink-0" />
-                          <span>{t.send}</span>
-                        </Button>
                       </form>
                     )}
                   </div>
