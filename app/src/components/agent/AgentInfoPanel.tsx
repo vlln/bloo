@@ -432,7 +432,7 @@ export function AgentInfoPanel({
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       {item.kind === 'image'
-                        ? <ImageIcon className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+                        ? <ImageIcon className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
                         : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
                       <span className="text-[13px] text-[var(--text-body)] truncate">{item.name}</span>
                     </span>

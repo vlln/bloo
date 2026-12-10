@@ -88,9 +88,12 @@ export function lintBusinessFile(rel, content) {
     }
   })
 
-  // ── [B-Card] 卡片嵌套层级规范 ─────────────────────────────────────────────
+  // ── [B-Card] 卡片嵌套层级与弹层规范 ────────────────────────────────────────
   if (/<div[^>]*\bborder\b[^>]*>\s*<HtmlWidgetFrame\b/.test(content)) {
     errors.push(`[B-Card] ${rel} 禁止在卡片内给 <HtmlWidgetFrame> 再套一层带 border 的容器（卡片套卡片），请直接以 ticket-divider 分隔挂载`)
+  }
+  if (/Card\.tsx$/.test(rel) && /role=["']dialog["']/.test(content) && !/\bcreatePortal\s*\(/.test(content)) {
+    errors.push(`[B-Card] ${rel} 卡片内的 role="dialog" 弹层必须通过 createPortal(..., document.body) 挂载，防止被卡片 overflow-hidden / transform 裁切`)
   }
 
   return { errors, warnings }

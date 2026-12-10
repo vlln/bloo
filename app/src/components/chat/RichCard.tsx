@@ -231,7 +231,7 @@ export function RichCard({
           )}
         </div>
         {canExpand && (
-          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover:bg-[var(--bg-pill)] group-hover:text-[var(--text-primary)]">
+          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
             <ChevronDown className={cn('h-4 w-4 transition-transform duration-150', settledExpanded && 'rotate-180')} />
           </span>
         )}
@@ -251,7 +251,7 @@ export function RichCard({
             type="button"
             aria-expanded={settledExpanded}
             onClick={() => setSettledExpanded((prev) => !prev)}
-            className="group w-full px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
+            className="group/card w-full px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
           >
             {headerContent}
           </button>
@@ -312,7 +312,7 @@ export function RichCard({
         type="button"
         onClick={() => void handleAction(primaryOpen)}
         className={cn(
-          'group w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer animate-fade-up',
+          'group/card w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer animate-fade-up',
           highlighted && 'animate-card-pulse',
         )}
         data-card-id={card.card_id}
@@ -329,14 +329,14 @@ export function RichCard({
             </span>
           )}
         </div>
-        <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover:bg-[var(--bg-pill)] group-hover:text-[var(--text-primary)]">
-          <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+        <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
+          <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
         </span>
       </button>
     )
   }
 
-  // Reusable Things 3 open-paper Form renderer: colored section title + hairline + left-aligned controls + underline text input.
+  // Reusable Things 3 open-paper Form renderer: quiet neutral section title + hairline + left-aligned controls + underline text input.
   const renderGroupedInputs = () => {
     if (!card.inputs?.length) return null
     return (
@@ -346,7 +346,7 @@ export function RichCard({
           if (inp.kind === 'text') {
             return (
               <label key={inp.name} className="flex flex-col gap-1">
-                <span className="text-[11.5px] font-semibold text-[var(--accent-primary)]">
+                <span className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
                   {inp.label}
                 </span>
                 <input
@@ -364,7 +364,7 @@ export function RichCard({
           const selectedSet = new Set(Array.isArray(current) ? current : current ? [current] : [])
           return (
             <div key={inp.name} className="flex flex-col">
-              <span className="pb-1 border-b border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--accent-primary)]">
+              <span className="pb-1 border-b border-[var(--border-hairline)] text-[11.5px] font-semibold text-[var(--text-secondary)]">
                 {inp.label}
               </span>
               <div className="pt-1 flex flex-col gap-0.5">
@@ -443,7 +443,7 @@ export function RichCard({
           type="button"
           onClick={() => setFormSheetOpen(true)}
           className={cn(
-            'group w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer animate-fade-up',
+            'group/card w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer animate-fade-up',
             highlighted && 'animate-card-pulse',
           )}
           data-card-id={card.card_id}
@@ -460,8 +460,8 @@ export function RichCard({
               </span>
             )}
           </div>
-          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover:bg-[var(--bg-pill)] group-hover:text-[var(--text-primary)]">
-            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
+            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
           </span>
         </button>
 
@@ -574,7 +574,7 @@ export function RichCard({
           onClick={() => setExpandedHtml(true)}
           aria-label={cw.cardExpand}
           title={cw.cardExpand}
-          className="group w-full flex items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
+          className="group/card w-full flex items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
         >
           <CardKindTile card={card} />
           <div className="min-w-0 flex-1 flex flex-col gap-0.5">
@@ -587,8 +587,8 @@ export function RichCard({
               </div>
             )}
           </div>
-          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover:bg-[var(--bg-pill)] group-hover:text-[var(--text-primary)]">
-            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
+            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
           </span>
         </button>
       ) : (

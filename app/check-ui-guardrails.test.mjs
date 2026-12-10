@@ -110,4 +110,9 @@ test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guard
 
   const goodCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '// 中文注释允许\n<span>{t.label}</span>')
   assert.deepEqual(goodCopy, [])
+
+  const badCardModal = lintBusinessFile('src/components/chat/SampleCard.tsx', '<div role="dialog" className="fixed inset-0" />')
+  assert.ok(badCardModal.errors.some((e) => e.includes('[B-Card]')), 'inline dialog in *Card.tsx without createPortal must FAIL')
+  const goodCardModal = lintBusinessFile('src/components/chat/SampleCard.tsx', 'createPortal(<div role="dialog" className="fixed inset-0" />, document.body)')
+  assert.deepEqual(goodCardModal.errors, [], 'portal-mounted dialog in *Card.tsx must PASS')
 })

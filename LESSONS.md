@@ -12,3 +12,4 @@
 - **Flex 行内展示前缀图标（Lucide SVG）配可截断文字时，图标必须显式加 `shrink-0`**：否则长文本溢出时会把前缀图标压扁成 3–4px 圆点。 · `aa51c6f` · `Seen 1× (2026-12-08)`
 - **新交互面必须直接复用统一通道契约（入站 `head.noteInbound(gw-<ch>:...)` + 纯用户原话，出站 `channel_send`）**：严禁自造 `<system-reminder>` 旁路、专用回复工具或正则剥离，否则会同时导致裸气泡泄露与历史折叠断裂。 · `3920f94` / `589b3a2` · `Seen 1× (2026-12-09)`
 - **Context 注入只传纯事实增量、严禁混入指令句，且必用 `agent/pre-step` 集成测试锁住 `registerContextInjector` 签名（`kind` / `read`）**：传错参数名会静默退化为 no-op，混入指令句则会造成重复与难以维护。 · `d9cd554` / `080bc50` · `Seen 1× (2026-12-09)`
+- **React 组件的所有 Hook（`useState`/`useEffect`/`useMemo`/`useRef`）必须写在任何提前 `return` 之前**：`App.tsx` 与 `RichCard.tsx` 均因在提前返回后挂 Hook 导致状态切换时 React #310 整页白屏（SSR 单次渲染测不出，须靠静态断言或状态切换测试守卫）。 · `6b71a6d` · `Seen 2× (2026-12-10)`

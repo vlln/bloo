@@ -420,6 +420,36 @@ test('RichCard keeps all hooks before early returns (pending -> resolved never t
   assert.match(resolvedHtml, /写代码/)
 })
 
+test('MessageStream keeps full 16px corners on assistant bubbles adjacent to a card', () => {
+  const html = renderToStaticMarkup(React.createElement(MessageStream, {
+    messages: [
+      { id: 'a1', role: 'assistant', text: '快讯在准备了', at: '2026-12-10T08:00:00Z' },
+      {
+        id: 'c1',
+        role: 'assistant',
+        text: '',
+        at: '2026-12-10T08:00:05Z',
+        card: {
+          card_id: 'art_1',
+          mode: 'structured',
+          title: '今日快讯',
+          summary: '12 条热点',
+          status: 'active',
+          actions: [{ id: 'open_artifact', label: '阅读全文', style: 'primary', kind: 'open', target: '/tmp/a.md' }],
+          created_at: '2026-12-10T08:00:05Z',
+          updated_at: '2026-12-10T08:00:05Z',
+        },
+      },
+      { id: 'a2', role: 'assistant', text: '今日快讯到了', at: '2026-12-10T08:00:10Z' },
+    ],
+    connected: true,
+    busy: false,
+    personaName: '鲸鱼娘',
+  }))
+  assert.doesNotMatch(html, /rounded-bl-\[4px\]/, 'bubble above a card must not flatten its bottom-left corner')
+  assert.doesNotMatch(html, /rounded-tl-\[4px\]/, 'bubble below a card must not flatten its top-left corner')
+})
+
 test('RichCard mode=html renders strict sandbox iframe without allow-same-origin and enforces widget security helpers', () => {
   const html = renderToStaticMarkup(React.createElement(RichCard, {
     card: {
