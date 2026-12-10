@@ -1010,16 +1010,14 @@ export function MessageStream({
           </span>
         )}
         {group.messages.map((msg, idx) => {
-          const isFirst = idx === 0
-          const isLast = idx === total - 1
-          const radiusClass =
-            total === 1
-              ? 'rounded-[16px]'
-              : isFirst
-                ? 'rounded-[16px] rounded-bl-[4px]'
-                : isLast
-                  ? 'rounded-[16px] rounded-tl-[4px]'
-                  : 'rounded-[16px] rounded-l-[4px]'
+          const isCardItem = (m?: typeof msg) => Boolean(m && (m.card || m.workCard || m.confirmation))
+          const mergeTop = idx > 0 && !isCardItem(group.messages[idx - 1])
+          const mergeBottom = idx < total - 1 && !isCardItem(group.messages[idx + 1])
+          const radiusClass = cn(
+            'rounded-[16px]',
+            mergeTop && 'rounded-tl-[4px]',
+            mergeBottom && 'rounded-bl-[4px]',
+          )
           if (msg.card) {
             return (
               <div

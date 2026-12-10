@@ -13,7 +13,6 @@ import {
   FileText,
   List,
   Loader2,
-  Maximize2,
   Sparkles,
   Target,
   X,
@@ -589,7 +588,7 @@ export function RichCard({
             )}
           </div>
           <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover:bg-[var(--bg-pill)] group-hover:text-[var(--text-primary)]">
-            <Maximize2 className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
           </span>
         </button>
       ) : (
