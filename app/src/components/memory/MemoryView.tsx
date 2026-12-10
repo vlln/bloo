@@ -323,7 +323,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
                   <span className="text-[13.5px] font-bold text-[var(--accent-primary)]">{words.hot}</span>
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="secondary"
                     onClick={() => openDocSheet(DEFAULT_MEMORY_PATH)}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -387,7 +387,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
                   <Sparkles className="h-3.5 w-3.5" />
                   {words.selfNote}
                 </span>
-                <Button size="sm" variant="ghost" onClick={() => openDocSheet(SELF_MEMORY_PATH)}>
+                <Button size="sm" variant="secondary" onClick={() => openDocSheet(SELF_MEMORY_PATH)}>
                   <Pencil className="h-3.5 w-3.5" />
                   {words.edit}
                 </Button>

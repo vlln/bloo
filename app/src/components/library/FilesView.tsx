@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
+import { ChromePill, TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
 
@@ -244,25 +244,34 @@ function FileDetail({ selection, refreshTick, onBack, onOpenExternal, onOpenGoal
 
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
-        <div className="flex items-center gap-2 min-w-0">
-          <Button size="sm" variant="ghost" onClick={onBack} aria-label={words.back}><ArrowLeft className="h-3.5 w-3.5" />{words.back}</Button>
-          <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{file?.title || file?.name || ''}</span>
-        </div>
-        {file && (
-          <div className="flex items-center gap-2 shrink-0">
-            <Button size="sm" variant="ghost" onClick={() => onOpenExternal(file.absPath.replace(/\/[^/]*$/, '') || '/')}>
-              <FolderOpen className="h-3.5 w-3.5" />
-              {words.revealFolder}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => onOpenExternal(file.absPath)}>
-              <ExternalLink className="h-3.5 w-3.5" />
-              {words.openExternal}
-            </Button>
-          </div>
-        )}
-      </header>
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-2">
+      <ViewTopBar
+        leading={
+          <ChromePill onClick={onBack} aria-label={words.back} className="px-3 text-[12.5px] font-medium">
+            <ArrowLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
+            <span>{words.back}</span>
+          </ChromePill>
+        }
+        center={
+          <span className="text-[13.5px] font-semibold text-[var(--text-primary)] truncate max-w-[260px]">
+            {file?.title || file?.name || ''}
+          </span>
+        }
+        trailing={
+          file ? (
+            <>
+              <Button size="sm" variant="secondary" onClick={() => onOpenExternal(file.absPath.replace(/\/[^/]*$/, '') || '/')}>
+                <FolderOpen className="h-3.5 w-3.5" />
+                {words.revealFolder}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => onOpenExternal(file.absPath)}>
+                <ExternalLink className="h-3.5 w-3.5" />
+                {words.openExternal}
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-[64px]">
         <div className="mx-auto max-w-[720px] space-y-4">
           {error ? (
             <StatusBanner message={error} />

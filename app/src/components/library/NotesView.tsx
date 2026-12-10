@@ -174,7 +174,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
           <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{title}</span>
           {open && (
             <div className="flex items-center gap-2 shrink-0">
-              <Button size="sm" variant="ghost" onClick={() => onOpenExternal(parentDir(open.absPath))}>
+              <Button size="sm" variant="secondary" onClick={() => onOpenExternal(parentDir(open.absPath))}>
                 <FolderOpen className="h-3.5 w-3.5" />
                 {words.revealFolder}
               </Button>

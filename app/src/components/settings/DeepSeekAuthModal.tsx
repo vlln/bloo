@@ -401,7 +401,7 @@ export function DeepSeekAuthModal({
                       <CheckCircle2 className="h-4 w-4 text-[var(--status-success)] shrink-0" />
                       <span className="text-[13px] font-medium text-[var(--text-primary)]">{t.authSignedIn}</span>
                     </div>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleSignOut()}>
+                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => void handleSignOut()}>
                       <LogOut className="h-3.5 w-3.5" />
                       {t.authSignOut}
                     </Button>

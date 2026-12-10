@@ -442,7 +442,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
           icon={<span className={tile}><CalendarClock aria-hidden="true" className="h-3.5 w-3.5" /></span>}
           title={w.wakeSchedules}
           subtitle={w.wakeSchedulesHint(x.count, when(x.nextRunAt))}
-          control={<Button size="sm" variant="ghost" onClick={onOpenGoals}>{w.view}</Button>}
+          onClick={onOpenGoals}
         />
       )
     }
@@ -535,7 +535,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
         {agent.kind === 'system' && (
           <SectionPanel title={w.sectionStatus}>
             <PanelRow title={w.rowLastRun} control={<span className="text-[12px] text-[var(--text-secondary)]">{agent.lastActiveAt ? when(agent.lastActiveAt) : w.never}</span>} />
-            {agent.id === 'memory' && <PanelRow title={w.openMemory} control={<Button size="sm" variant="ghost" onClick={onOpenMemory}>{w.view}</Button>} />}
+            {agent.id === 'memory' && <PanelRow title={w.openMemory} onClick={onOpenMemory} />}
           </SectionPanel>
         )}
 
