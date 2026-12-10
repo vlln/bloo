@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { Button, IconAction } from '@/components/ui/button'
+import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
 import { PageShell } from '@/components/ui/page-shell'
 import { Select } from '@/components/ui/select'
 import { StatusBanner } from '@/components/ui/status-banner'
@@ -255,9 +256,8 @@ export function MattersView({
     repeatFreq: RepeatFreq
     repeatTime: string
     prompt: string
-    showAutomation: boolean
     showChecklist: boolean
-    openPicker: 'when' | 'deadline' | 'parent' | null
+    openPicker: 'when' | 'deadline' | 'automation' | 'parent' | null
     checklist: MatterChecklistItem[]
     newCheckItem: string
   } | null>(null)
@@ -361,7 +361,6 @@ export function MattersView({
       repeatFreq: parsed.freq,
       repeatTime: parsed.time,
       prompt: td.prompt || '',
-      showAutomation: false,
       showChecklist: (td.checklist?.length ?? 0) > 0,
       openPicker: null,
       checklist: td.checklist ? [...td.checklist] : [],
@@ -779,57 +778,21 @@ export function MattersView({
             </div>
           )}
 
-          {/* Automation panel: only shown when user clicks Repeat icon */}
-          {todoDraft.showAutomation && (
-            <div className="ml-6 space-y-2.5 rounded-lg bg-[var(--bg-panel)]/60 p-3 text-[12px]">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="inline-flex items-center gap-1.5">
-                  <span className="text-[var(--text-muted)]">{t.rruleLabel}</span>
-                  <Select
-                    aria-label={t.rruleLabel}
-                    value={todoDraft.repeatFreq}
-                    onValueChange={(next) => setTodoDraft((d) => (d ? { ...d, repeatFreq: next as RepeatFreq } : d))}
-                    options={[
-                      { value: 'none', label: t.repeatNone },
-                      { value: 'daily', label: t.repeatDaily },
-                      { value: 'weekly', label: t.repeatWeekly },
-                      { value: 'monthly', label: t.repeatMonthly },
-                      { value: 'hourly', label: t.repeatHourly },
-                    ]}
-                  />
-                </div>
-                {todoDraft.repeatFreq !== 'none' && todoDraft.repeatFreq !== 'hourly' && (
-                  <label className="inline-flex items-center gap-1.5">
-                    <span className="text-[var(--text-muted)]">{t.repeatTimeLabel}</span>
-                    <input
-                      type="time"
-                      value={todoDraft.repeatTime}
-                      onChange={(e) => setTodoDraft((d) => (d ? { ...d, repeatTime: e.target.value } : d))}
-                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[12px] text-[var(--text-primary)] tabular-nums outline-none"
-                    />
-                  </label>
-                )}
-              </div>
-              <label className="block space-y-1">
-                <span className="text-[var(--text-muted)]">{t.promptLabel}</span>
-                <textarea
-                  value={todoDraft.prompt}
-                  onChange={(e) => setTodoDraft((d) => (d ? { ...d, prompt: e.target.value } : d))}
-                  placeholder={t.promptPlaceholder}
-                  rows={2}
-                  className="w-full resize-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12.5px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                />
-              </label>
-            </div>
-          )}
-
-          {/* Things 3 minimal bottom bar: left = active set attributes only; right = subtle icon triggers */}
+          {/* Things 3 minimal bottom bar: pure white card (zero nested gray boxes); all pickers float as single-layer popovers */}
           <div className="pl-6 flex items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap items-center gap-2 text-[12px]">
               {todoDraft.when && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent-primary)]">
-                  <Calendar className="h-3 w-3 shrink-0" />
-                  <span>{formatShortDateLabel(todoDraft.when, todayStr, t)}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'when' ? null : 'when' } : d))
+                    }
+                    className="inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Calendar className="h-3 w-3 shrink-0" />
+                    <span>{formatShortDateLabel(todoDraft.when, todayStr, t)}</span>
+                  </button>
                   <button
                     type="button"
                     aria-label={t.whenClear}
@@ -847,9 +810,17 @@ export function MattersView({
                     draftDeadlineInfo.overdue ? 'text-[var(--status-danger)] font-medium' : 'text-[var(--text-primary)]',
                   )}
                 >
-                  <Flag className="h-3 w-3 shrink-0" />
-                  <span>{formatShortDateLabel(todoDraft.deadline, todayStr, t)}</span>
-                  <span className="text-[var(--text-muted)]">· {draftDeadlineInfo.text}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'deadline' ? null : 'deadline' } : d))
+                    }
+                    className="inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Flag className="h-3 w-3 shrink-0" />
+                    <span>{formatShortDateLabel(todoDraft.deadline, todayStr, t)}</span>
+                    <span className="text-[var(--text-muted)]">· {draftDeadlineInfo.text}</span>
+                  </button>
                   <button
                     type="button"
                     aria-label={t.whenClear}
@@ -863,7 +834,9 @@ export function MattersView({
               {draftRruleShort && (
                 <button
                   type="button"
-                  onClick={() => setTodoDraft((d) => (d ? { ...d, showAutomation: !d.showAutomation } : d))}
+                  onClick={() =>
+                    setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'automation' ? null : 'automation' } : d))
+                  }
                   className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums cursor-pointer"
                 >
                   <Repeat className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
@@ -871,10 +844,16 @@ export function MattersView({
                 </button>
               )}
               {draftParentTitle && (
-                <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'parent' ? null : 'parent' } : d))
+                  }
+                  className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
                   <FolderOpen className="h-3 w-3 shrink-0" />
                   <span>{draftParentTitle}</span>
-                </span>
+                </button>
               )}
             </div>
 
@@ -901,14 +880,16 @@ export function MattersView({
               <IconAction
                 label={t.checklistToggle}
                 active={todoDraft.showChecklist}
-                onClick={() => setTodoDraft((d) => (d ? { ...d, showChecklist: !d.showChecklist } : d))}
+                onClick={() => setTodoDraft((d) => (d ? { ...d, showChecklist: !d.showChecklist, openPicker: null } : d))}
               >
                 <ListChecks className="h-3.5 w-3.5" />
               </IconAction>
               <IconAction
                 label={t.automationToggle}
-                active={todoDraft.showAutomation || todoDraft.repeatFreq !== 'none'}
-                onClick={() => setTodoDraft((d) => (d ? { ...d, showAutomation: !d.showAutomation } : d))}
+                active={todoDraft.openPicker === 'automation' || todoDraft.repeatFreq !== 'none'}
+                onClick={() =>
+                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'automation' ? null : 'automation' } : d))
+                }
               >
                 <Repeat className="h-3.5 w-3.5" />
               </IconAction>
@@ -940,45 +921,82 @@ export function MattersView({
                 <Trash2 className="h-3.5 w-3.5" />
               </IconAction>
 
-              {/* Anchored inline pickers */}
+              {/* Single-layer Liquid Glass Popovers (zero nested card boxes) */}
               {todoDraft.openPicker === 'when' && (
-                <div className="absolute right-0 top-8 z-30 flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: todayStr, openPicker: null } : d))}
-                  >
-                    {t.whenToday}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: 'someday', openPicker: null } : d))}
-                  >
-                    {t.whenSomeday}
-                  </Button>
-                  <input
-                    type="date"
-                    value={todoDraft.when === 'someday' ? '' : todoDraft.when}
-                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, when: e.target.value, openPicker: null } : d))}
-                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
-                  />
-                </div>
+                <MiniCalendarPopover
+                  className="absolute right-0 top-9 z-40"
+                  value={todoDraft.when}
+                  todayStr={todayStr}
+                  allowSomeday
+                  labels={{
+                    today: t.whenToday,
+                    tomorrow: t.whenTomorrow,
+                    someday: t.whenSomeday,
+                    clear: t.whenClear,
+                    weekdays: t.weekdays.split(','),
+                    monthYear: t.monthYear,
+                  }}
+                  onSelect={(next) => setTodoDraft((d) => (d ? { ...d, when: next, openPicker: null } : d))}
+                />
               )}
               {todoDraft.openPicker === 'deadline' && (
-                <div className="absolute right-0 top-8 z-30 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
-                  <input
-                    type="date"
-                    value={todoDraft.deadline}
-                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, deadline: e.target.value, openPicker: null } : d))}
-                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
-                  />
+                <MiniCalendarPopover
+                  className="absolute right-0 top-9 z-40"
+                  value={todoDraft.deadline}
+                  todayStr={todayStr}
+                  labels={{
+                    today: t.whenToday,
+                    tomorrow: t.whenTomorrow,
+                    someday: t.whenSomeday,
+                    clear: t.whenClear,
+                    weekdays: t.weekdays.split(','),
+                    monthYear: t.monthYear,
+                  }}
+                  onSelect={(next) => setTodoDraft((d) => (d ? { ...d, deadline: next, openPicker: null } : d))}
+                />
+              )}
+              {todoDraft.openPicker === 'automation' && (
+                <div className="absolute right-0 top-9 z-40 w-[300px] liquid-glass-sheet rounded-[14px] p-3.5 space-y-3 text-[12px] animate-popover-in">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-muted)]">{t.rruleLabel}</span>
+                    <Select
+                      aria-label={t.rruleLabel}
+                      value={todoDraft.repeatFreq}
+                      onValueChange={(next) => setTodoDraft((d) => (d ? { ...d, repeatFreq: next as RepeatFreq } : d))}
+                      options={[
+                        { value: 'none', label: t.repeatNone },
+                        { value: 'daily', label: t.repeatDaily },
+                        { value: 'weekly', label: t.repeatWeekly },
+                        { value: 'monthly', label: t.repeatMonthly },
+                        { value: 'hourly', label: t.repeatHourly },
+                      ]}
+                    />
+                  </div>
+                  {todoDraft.repeatFreq !== 'none' && todoDraft.repeatFreq !== 'hourly' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--text-muted)]">{t.repeatTimeLabel}</span>
+                      <input
+                        type="time"
+                        value={todoDraft.repeatTime}
+                        onChange={(e) => setTodoDraft((d) => (d ? { ...d, repeatTime: e.target.value } : d))}
+                        className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2 py-1 text-[12px] text-[var(--text-primary)] tabular-nums outline-none"
+                      />
+                    </div>
+                  )}
+                  <label className="block space-y-1">
+                    <span className="text-[var(--text-muted)]">{t.promptLabel}</span>
+                    <textarea
+                      value={todoDraft.prompt}
+                      onChange={(e) => setTodoDraft((d) => (d ? { ...d, prompt: e.target.value } : d))}
+                      placeholder={t.promptPlaceholder}
+                      rows={3}
+                      className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2.5 py-1.5 text-[12.5px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                    />
+                  </label>
                 </div>
               )}
               {todoDraft.openPicker === 'parent' && (
-                <div className="absolute right-0 top-8 z-30 min-w-[180px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
+                <div className="absolute right-0 top-9 z-40 min-w-[190px] liquid-glass-sheet rounded-[14px] p-2.5 animate-popover-in">
                   <Select
                     aria-label={t.parentLabel}
                     value={todoDraft.parentKey}
