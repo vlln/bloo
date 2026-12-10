@@ -401,9 +401,23 @@ export function GoalsView({
     return { today, yesterday, earlier }
   }, [doneGoals])
 
+  const scheduleLabelByGoalId = React.useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const sch of schedules) {
+      if (!(sch.active ?? sch.enabled ?? true)) continue
+      const label = formatScheduleRrule(sch.rrule) || sch.cron || sch.expr || ''
+      if (!label) continue
+      const list = map.get(sch.goal_id) ?? []
+      if (!list.includes(label)) list.push(label)
+      map.set(sch.goal_id, list)
+    }
+    return map
+  }, [schedules])
+
   const renderGoalCardRow = (g: GoalItem, indented = false) => {
     const summary = (g.current_state || '').replace(/[#*_`>\[\]]+/g, '').replace(/\s+/g, ' ').trim()
     const done = g.status === 'done'
+    const cadence = !done ? (scheduleLabelByGoalId.get(g.goal_id) ?? []).slice(0, 2).join(' · ') : ''
     return (
       <button
         key={g.goal_id}
@@ -438,6 +452,11 @@ export function GoalsView({
             </span>
           )}
         </span>
+        {cadence && (
+          <span className="mt-0.5 shrink-0 text-[12px] text-[var(--text-muted)] tabular-nums">
+            {cadence}
+          </span>
+        )}
         <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
       </button>
     )
@@ -449,7 +468,7 @@ export function GoalsView({
   return (
     <>
       <PageShell
-        title={activeTab === 'schedules' ? words.schedules : words.title}
+        title={words.title}
         icon={<Target className="h-[22px] w-[22px]" strokeWidth={2.1} />}
         iconColor="var(--nav-goals)"
         contentKey={activeTab}
@@ -494,12 +513,7 @@ export function GoalsView({
               <div className="space-y-8">
                 {routineRoots.length > 0 && (
                   <section aria-label={words.routine} className="space-y-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[var(--status-success)]/25 flex items-center justify-center">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-success)]" />
-                      </span>
-                      <h2 className="text-[13.5px] font-bold text-[var(--status-success)]">{words.routine}</h2>
-                    </div>
+                    <h2 className="section-heading-things mb-2">{words.routine}</h2>
                     {routineRoots.map((root) => {
                       const children = activeTree.childrenByParent.get(root.goal_id) ?? []
                       return (
@@ -514,12 +528,7 @@ export function GoalsView({
 
                 {plainRoots.length > 0 && (
                   <section aria-label={words.active} className="space-y-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[var(--accent-soft)] flex items-center justify-center">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
-                      </span>
-                      <h2 className="text-[13.5px] font-bold text-[var(--accent-primary)]">{words.active}</h2>
-                    </div>
+                    <h2 className="section-heading-things mb-2">{words.active}</h2>
                     {plainRoots.map((root) => {
                       const children = activeTree.childrenByParent.get(root.goal_id) ?? []
                       return (
@@ -549,26 +558,23 @@ export function GoalsView({
                   return (
                     <div key={`${sch.goal_id}-${sch.id}`} id={`schedule-${sch.id}`} className={cn('group py-3.5 flex items-center justify-between gap-3', pulseScheduleId === sch.id && 'animate-card-pulse')}>
                       <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {cycle && (
-                            <span className="px-2 py-0.5 rounded-[5px] bg-[var(--bg-pill)] text-[12px] font-medium text-[var(--text-secondary)]">
-                              {cycle}
-                            </span>
-                          )}
-                          <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">
-                            {sch.title || sch.name || cycle || words.schedule}
-                          </span>
+                        <div className="text-[14.5px] font-medium text-[var(--text-primary)] truncate">
+                          {sch.title || sch.name || cycle || words.schedule}
                         </div>
-                        <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[12px] text-[var(--text-secondary)]">
-                          {nextAt && <span className="font-mono text-[var(--text-muted)]">{words.nextAt(nextAt)}</span>}
-                          {nextAt && <span>·</span>}
-                          <button
-                            type="button"
-                            onClick={() => openGoalSheet(sch.goal_id)}
-                            className="text-[var(--accent-primary)] hover:underline cursor-pointer"
-                          >
-                            {words.ownerGoal(sch.goal_title)}
-                          </button>
+                        <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+                          {cycle && <span>{cycle}</span>}
+                          {cycle && nextAt && <span aria-hidden>·</span>}
+                          {nextAt && <span>{words.nextAt(nextAt)}</span>}
+                          {(cycle || nextAt) && sch.goal_title && <span aria-hidden>·</span>}
+                          {sch.goal_title && (
+                            <button
+                              type="button"
+                              onClick={() => openGoalSheet(sch.goal_id)}
+                              className="text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline transition-colors cursor-pointer"
+                            >
+                              {sch.goal_title}
+                            </button>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
