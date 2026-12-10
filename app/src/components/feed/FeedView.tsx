@@ -5,7 +5,7 @@ import {
   FileCode2,
   Heart,
   MessageCircle,
-  MessageSquarePlus,
+  Share,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -114,7 +114,6 @@ export function FeedView({
   const [expandedDrafts, setExpandedDrafts] = React.useState<Record<string, LearningDraft | 'loading' | 'error'>>({})
   const [busyProposalId, setBusyProposalId] = React.useState<string | null>(null)
   const [openComments, setOpenComments] = React.useState<Record<string, boolean>>({})
-  const [expandedAllComments, setExpandedAllComments] = React.useState<Record<string, boolean>>({})
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({})
   const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null)
 
@@ -316,9 +315,6 @@ export function FeedView({
               const displayBody = dedupeFeedBody(entry.title, entry.body)
               const comments = entry.comments ?? []
               const commentOpen = Boolean(openComments[entry.id])
-              const showAllComments = Boolean(expandedAllComments[entry.id])
-              const hiddenCommentCount = !showAllComments && comments.length > 3 ? comments.length - 3 : 0
-              const visibleComments = hiddenCommentCount > 0 ? comments.slice(-3) : comments
               const kindLabel = feedKindLabel(entry.kind, t)
 
               return (
@@ -484,7 +480,6 @@ export function FeedView({
                         tone="danger"
                         active={Boolean(entry.liked)}
                         aria-pressed={Boolean(entry.liked)}
-                        badge={entry.liked ? <span className="text-[12px] tabular-nums">1</span> : undefined}
                         onClick={() => void handleToggleLike(entry)}
                       >
                         <Heart className={cn('h-4 w-4 shrink-0', entry.liked && 'fill-current')} />
@@ -493,68 +488,70 @@ export function FeedView({
                         label={t.discuss}
                         onClick={() => onBringToChat(entry)}
                       >
-                        <MessageSquarePlus className="h-4 w-4 shrink-0" />
+                        <Share className="h-4 w-4 shrink-0" />
                       </IconAction>
                     </div>
 
-                    {/* Borderless timeline comments with top reply composer */}
+                    {/* Borderless timeline comments with top reply composer and thread connector */}
                     {commentOpen && (
                       <div
                         data-feed-comment-box={entry.id}
                         className="mt-3 border-t border-[var(--border-hairline)] pt-3 animate-fade-up"
                       >
-                        <form
-                          className="flex items-center gap-2"
-                          onSubmit={(e) => {
-                            e.preventDefault()
-                            void handleSubmitComment(entry.id)
-                          }}
-                        >
-                          <span className="h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
-                            {t.commentOwner}
-                          </span>
-                          <input
-                            type="text"
-                            autoFocus
-                            aria-label={t.comment}
-                            placeholder={t.commentPlaceholder}
-                            value={commentDrafts[entry.id] || ''}
-                            onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                e.preventDefault()
-                                setOpenComments((prev) => ({ ...prev, [entry.id]: false }))
-                              }
-                            }}
-                            disabled={sendingCommentId === entry.id || !connected}
-                            className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                          />
-                          {(commentDrafts[entry.id] || '').trim().length > 0 && (
-                            <Button
-                              type="submit"
-                              variant="solid"
-                              size="sm"
-                              disabled={sendingCommentId === entry.id || !connected}
-                              className="h-7 rounded-full px-3 text-[12px] shrink-0"
-                            >
-                              {t.send}
-                            </Button>
-                          )}
-                        </form>
-
-                        {(hiddenCommentCount > 0 || visibleComments.length > 0) && (
-                          <div className="mt-2.5 border-t border-[var(--border-hairline)]/60 pt-3 space-y-3">
-                            {hiddenCommentCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setExpandedAllComments((prev) => ({ ...prev, [entry.id]: true }))}
-                                className="pl-8 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                              >
-                                {t.earlierComments(String(hiddenCommentCount))}
-                              </button>
+                        <div className="flex items-stretch gap-2">
+                          <div className="flex flex-col items-center shrink-0">
+                            <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                              {t.commentOwner}
+                            </span>
+                            {comments.length > 0 && (
+                              <span aria-hidden className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--border-subtle)]" />
                             )}
-                            {visibleComments.map((c) => (
-                              <div key={c.id} className="flex items-start gap-2">
+                          </div>
+                          <form
+                            className={cn(
+                              'flex flex-1 min-w-0 items-center gap-2',
+                              comments.length > 0 && 'pb-3',
+                            )}
+                            onSubmit={(e) => {
+                              e.preventDefault()
+                              void handleSubmitComment(entry.id)
+                            }}
+                          >
+                            <input
+                              type="text"
+                              autoFocus
+                              aria-label={t.comment}
+                              placeholder={t.commentPlaceholder}
+                              value={commentDrafts[entry.id] || ''}
+                              onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault()
+                                  setOpenComments((prev) => ({ ...prev, [entry.id]: false }))
+                                }
+                              }}
+                              disabled={sendingCommentId === entry.id || !connected}
+                              className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                            />
+                            {(commentDrafts[entry.id] || '').trim().length > 0 && (
+                              <Button
+                                type="submit"
+                                variant="solid"
+                                size="sm"
+                                disabled={sendingCommentId === entry.id || !connected}
+                                className="h-7 rounded-full px-3 text-[12px] shrink-0"
+                              >
+                                {t.send}
+                              </Button>
+                            )}
+                          </form>
+                        </div>
+
+                        {comments.map((c, idx) => {
+                          const hasNext = idx < comments.length - 1
+                          return (
+                            <div key={c.id} className="flex items-stretch gap-2">
+                              <div className="flex flex-col items-center shrink-0">
                                 {c.author === 'whale' ? (
                                   <img
                                     src={whaleAvatarUrl}
@@ -566,25 +563,28 @@ export function FeedView({
                                     {t.commentOwner}
                                   </span>
                                 )}
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-baseline justify-between gap-2">
-                                    <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                                      {c.author === 'whale' ? t.commentWhale : t.commentOwner}
-                                    </span>
-                                    {c.ts && (
-                                      <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
-                                        {formatFeedAgo(c.ts, locale, t)}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
-                                    {c.body}
-                                  </p>
-                                </div>
+                                {hasNext && (
+                                  <span aria-hidden className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--border-subtle)]" />
+                                )}
                               </div>
-                            ))}
-                          </div>
-                        )}
+                              <div className={cn('min-w-0 flex-1', hasNext && 'pb-3')}>
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                                    {c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                                  </span>
+                                  {c.ts && (
+                                    <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                                      {formatFeedAgo(c.ts, locale, t)}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                                  {c.body}
+                                </p>
+                              </div>
+                            </div>
+                          )
+                        })}
                       </div>
                     )}
                   </div>
