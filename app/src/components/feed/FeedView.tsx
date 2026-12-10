@@ -497,43 +497,22 @@ export function FeedView({
                       </IconAction>
                     </div>
 
-                    {/* Secondary collapsible comment drawer (visually subordinate to the post) */}
+                    {/* Borderless timeline comments with top reply composer */}
                     {commentOpen && (
                       <div
                         data-feed-comment-box={entry.id}
-                        className="mt-3 rounded-[10px] bg-[var(--bg-panel)]/75 px-3.5 py-2.5 space-y-2 animate-fade-up"
+                        className="mt-3 border-t border-[var(--border-hairline)] pt-3 animate-fade-up"
                       >
-                        {hiddenCommentCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedAllComments((prev) => ({ ...prev, [entry.id]: true }))}
-                            className="text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                          >
-                            {t.earlierComments(String(hiddenCommentCount))}
-                          </button>
-                        )}
-                        {visibleComments.length > 0 && (
-                          <div className="space-y-1.5">
-                            {visibleComments.map((c) => (
-                              <div key={c.id} className="text-[12.5px] leading-relaxed">
-                                <span className="font-medium text-[var(--text-primary)] mr-1.5">
-                                  {c.author === 'whale' ? t.commentWhale : t.commentOwner}
-                                </span>
-                                <span className="text-[var(--text-secondary)]">{c.body}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
                         <form
-                          className={cn(
-                            'flex items-center border-b border-[var(--border-subtle)] pb-1 transition-colors focus-within:border-[var(--accent-primary)]',
-                            visibleComments.length > 0 && 'pt-1',
-                          )}
+                          className="flex items-center gap-2"
                           onSubmit={(e) => {
                             e.preventDefault()
                             void handleSubmitComment(entry.id)
                           }}
                         >
+                          <span className="h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                            {t.commentOwner}
+                          </span>
                           <input
                             type="text"
                             autoFocus
@@ -548,9 +527,64 @@ export function FeedView({
                               }
                             }}
                             disabled={sendingCommentId === entry.id || !connected}
-                            className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                            className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                           />
+                          {(commentDrafts[entry.id] || '').trim().length > 0 && (
+                            <Button
+                              type="submit"
+                              variant="solid"
+                              size="sm"
+                              disabled={sendingCommentId === entry.id || !connected}
+                              className="h-7 rounded-full px-3 text-[12px] shrink-0"
+                            >
+                              {t.send}
+                            </Button>
+                          )}
                         </form>
+
+                        {(hiddenCommentCount > 0 || visibleComments.length > 0) && (
+                          <div className="mt-2.5 border-t border-[var(--border-hairline)]/60 pt-3 space-y-3">
+                            {hiddenCommentCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedAllComments((prev) => ({ ...prev, [entry.id]: true }))}
+                                className="pl-8 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                              >
+                                {t.earlierComments(String(hiddenCommentCount))}
+                              </button>
+                            )}
+                            {visibleComments.map((c) => (
+                              <div key={c.id} className="flex items-start gap-2">
+                                {c.author === 'whale' ? (
+                                  <img
+                                    src={whaleAvatarUrl}
+                                    alt=""
+                                    className="mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                                  />
+                                ) : (
+                                  <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                                    {t.commentOwner}
+                                  </span>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-baseline justify-between gap-2">
+                                    <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                                      {c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                                    </span>
+                                    {c.ts && (
+                                      <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                                        {formatFeedAgo(c.ts, locale, t)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                                    {c.body}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
