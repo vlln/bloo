@@ -74,6 +74,12 @@ function dedupeFeedBody(title: string | undefined, body: string): string {
   return cleanBody
 }
 
+function feedKindLabel(kind: string, t: (typeof feedMessages)['zh']): string {
+  if (kind === 'proposal') return t.filterProposal
+  if (kind === 'dream') return t.filterDream
+  return t.filterThought
+}
+
 function humanizeFeedRef(ref: string, t: (typeof feedMessages)['zh']): string {
   const clean = ref.replace(/^whale:\/\/[^/]+\//i, '').trim()
   if (/^MEMORY\.md$/i.test(clean)) return t.refCoreMemory
@@ -301,200 +307,247 @@ export function FeedView({
             </div>
           )}
 
-          <div className="space-y-6">
+          <div className="divide-y divide-[var(--border-hairline)]">
             {entries.map((entry) => {
               const proposal = entry.proposal
               const draftPreview = proposal ? expandedDrafts[proposal.draftId] : undefined
-              const isFocused = focusEntryId === entry.id || Boolean(openComments[entry.id]) || Boolean(draftPreview)
               const busy = busyProposalId === entry.id
               const displayBody = dedupeFeedBody(entry.title, entry.body)
+              const comments = entry.comments ?? []
+              const commentOpen = Boolean(openComments[entry.id])
+              const hasThread = comments.length > 0 || commentOpen
+              const kindLabel = feedKindLabel(entry.kind, t)
 
               return (
                 <article
                   key={entry.id}
                   data-feed-id={entry.id}
                   className={cn(
-                    'focus-card -mx-4 px-4 py-4 flex items-start gap-3.5',
-                    isFocused && 'focus-card-active',
+                    'py-5 transition-colors',
+                    focusEntryId === entry.id && 'animate-card-pulse',
                   )}
                 >
-                  <img
-                    src={whaleAvatarUrl}
-                    alt=""
-                    className="h-8 w-8 rounded-full object-cover shrink-0 mt-0.5 border border-[var(--border-hairline)]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    {/* Headline + relative time */}
-                    <div className="flex items-baseline justify-between gap-3">
-                      {entry.title ? (
-                        <h2 className="text-[15.5px] font-bold text-[var(--text-primary)] leading-snug">
+                  {/* Main post row: X-style left avatar rail + right identity/content/action columns */}
+                  <div className="flex items-stretch gap-3">
+                    <div className="w-10 shrink-0 flex flex-col items-center">
+                      <img
+                        src={whaleAvatarUrl}
+                        alt=""
+                        className="h-10 w-10 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                      />
+                      {hasThread && (
+                        <span aria-hidden="true" className="mt-1.5 w-[2px] flex-1 min-h-4 rounded-full bg-[var(--border-hairline)]" />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1 pb-1">
+                      {/* Identity eyebrow + top-right action */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-baseline gap-1.5 text-[13px]">
+                          <span className="font-bold text-[var(--text-primary)] truncate">
+                            {t.commentWhale}
+                          </span>
+                          <span className="text-[var(--text-muted)] shrink-0">·</span>
+                          <span className="text-[var(--text-muted)] shrink-0">{kindLabel}</span>
+                          <span className="text-[var(--text-muted)] shrink-0">·</span>
+                          <span className="text-[var(--text-muted)] shrink-0 tabular-nums">
+                            {formatFeedAgo(entry.ts, locale, t)}
+                          </span>
+                        </div>
+                        <IconAction
+                          label={t.discuss}
+                          onClick={() => onBringToChat(entry)}
+                        >
+                          <MessageSquarePlus className="h-4 w-4 shrink-0" />
+                        </IconAction>
+                      </div>
+
+                      {/* Optional lead title inside body flow */}
+                      {entry.title && (
+                        <h2 className="mt-1 text-[14.5px] font-semibold leading-snug text-[var(--text-primary)]">
                           {entry.title}
                         </h2>
-                      ) : (
-                        <span className="text-[14px] font-semibold text-[var(--text-primary)]">{t.title}</span>
                       )}
-                      <span className="text-[12px] text-[var(--text-muted)] shrink-0 tabular-nums">
-                        {formatFeedAgo(entry.ts, locale, t)}
-                      </span>
-                    </div>
 
-                    {/* Concise post body (deduplicated against title) */}
-                    <div className="mt-2 text-[14.5px] leading-[1.72] text-[var(--text-body)]">
-                      <MarkdownText text={displayBody} />
-                    </div>
-
-                    {/* Optional post image */}
-                    {entry.image && (
-                      <div className="mt-3">
-                        <img
-                          src={entry.image}
-                          alt=""
-                          loading="lazy"
-                          className="max-h-[280px] rounded-[12px] border border-[var(--border-hairline)] object-cover"
-                        />
+                      {/* Concise post body (deduplicated against title) */}
+                      <div className="mt-1 text-[14px] leading-[1.68] text-[var(--text-body)]">
+                        <MarkdownText text={displayBody} />
                       </div>
-                    )}
 
-                    {/* Clean human-readable outlined tags (Things 3 style) */}
-                    {entry.refs && entry.refs.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {entry.refs.map((ref) => (
+                      {/* Optional post image */}
+                      {entry.image && (
+                        <div className="mt-3">
+                          <img
+                            src={entry.image}
+                            alt=""
+                            loading="lazy"
+                            className="max-h-[280px] rounded-[12px] border border-[var(--border-hairline)] object-cover"
+                          />
+                        </div>
+                      )}
+
+                      {/* Clean human-readable outlined tags */}
+                      {entry.refs && entry.refs.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {entry.refs.map((ref) => (
+                            <button
+                              key={ref}
+                              type="button"
+                              title={ref}
+                              onClick={() => openNav?.(ref)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 py-0.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                            >
+                              <FileCode2 className="h-3 w-3 shrink-0" />
+                              <span className="truncate max-w-[180px]">{humanizeFeedRef(ref, t)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Inline borderless proposal draft section */}
+                      {proposal && (
+                        <div className="mt-3 border-t border-[var(--border-hairline)] pt-2.5">
                           <button
-                            key={ref}
                             type="button"
-                            title={ref}
-                            onClick={() => openNav?.(ref)}
-                            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 py-0.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                            onClick={() => void toggleDraftPreview(proposal.draftId)}
+                            className="group/draft w-[calc(100%+16px)] -mx-2 px-2 py-1 rounded-[8px] flex items-center justify-between gap-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                           >
-                            <FileCode2 className="h-3 w-3 shrink-0" />
-                            <span className="truncate max-w-[180px]">{humanizeFeedRef(ref, t)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Inline borderless proposal draft section (no nested gray/white boxes, Markdown rendered) */}
-                    {proposal && (
-                      <div className="mt-3 border-t border-[var(--border-hairline)] pt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => void toggleDraftPreview(proposal.draftId)}
-                          className="group/draft w-[calc(100%+16px)] -mx-2 px-2 py-1 rounded-[8px] flex items-center justify-between gap-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
-                            <span className="font-medium text-[var(--text-primary)] truncate">
-                              {proposal.targetName}
-                            </span>
-                            <span
-                              className={cn(
-                                'text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium',
-                                proposal.status === 'accepted'
-                                  ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
-                                  : proposal.status === 'discarded'
-                                    ? 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
-                                    : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
-                              )}
-                            >
-                              {proposal.status === 'accepted' ? t.statusAccepted : proposal.status === 'discarded' ? t.statusDiscarded : t.statusPending}
-                            </span>
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] group-hover/draft:text-[var(--text-primary)] transition-colors shrink-0">
-                            <span>{draftPreview ? t.hideDraft : t.viewDraft}</span>
-                            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform duration-150', draftPreview && 'rotate-180')} />
-                          </span>
-                        </button>
-
-                        {draftPreview === 'loading' && (
-                          <p className="mt-2 text-[12px] text-[var(--text-muted)]">{t.draftLoading}</p>
-                        )}
-                        {draftPreview === 'error' && (
-                          <p className="mt-2 text-[12px] text-[var(--status-danger)]">{t.draftError}</p>
-                        )}
-                        {draftPreview && typeof draftPreview === 'object' && (
-                          <div className="mt-2 border-l-2 border-[var(--border-hairline)] pl-3.5 space-y-2">
-                            {draftPreview.reason && !normalizeForDedupe(displayBody).includes(normalizeForDedupe(draftPreview.reason)) && (
-                              <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
-                            )}
-                            <div className="max-h-72 overflow-y-auto scroll-hover pr-1 text-[13px] leading-[1.65] text-[var(--text-body)]">
-                              <MarkdownText text={draftPreview.content} />
+                            <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
+                              <span className="font-medium text-[var(--text-primary)] truncate">
+                                {proposal.targetName}
+                              </span>
+                              <span
+                                className={cn(
+                                  'text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium',
+                                  proposal.status === 'accepted'
+                                    ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                                    : proposal.status === 'discarded'
+                                      ? 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
+                                      : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
+                                )}
+                              >
+                                {proposal.status === 'accepted' ? t.statusAccepted : proposal.status === 'discarded' ? t.statusDiscarded : t.statusPending}
+                              </span>
                             </div>
-                          </div>
-                        )}
-
-                        {proposal.status === 'pending' && (
-                          <div className="mt-3 flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              variant="solid"
-                              onClick={() => void handleProposalDecision(entry, 'accept')}
-                              disabled={busy}
-                              className="rounded-full"
-                            >
-                              <Check className="h-3.5 w-3.5 shrink-0 mr-1" />
-                              {t.accept}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => void handleProposalDecision(entry, 'discard')}
-                              disabled={busy}
-                            >
-                              <X className="h-3.5 w-3.5 shrink-0 mr-1" />
-                              {t.discard}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Tier 0: Subtle icon-only ghost action row */}
-                    <div className="mt-2.5 flex items-center gap-1.5">
-                      <IconAction
-                        label={t.like}
-                        tone="danger"
-                        active={Boolean(entry.liked)}
-                        aria-pressed={Boolean(entry.liked)}
-                        onClick={() => void handleToggleLike(entry)}
-                      >
-                        <Heart className={cn('h-3.5 w-3.5 shrink-0', entry.liked && 'fill-current')} />
-                      </IconAction>
-                      <IconAction
-                        label={t.comment}
-                        data-feed-comment-trigger={entry.id}
-                        active={Boolean(openComments[entry.id])}
-                        aria-expanded={Boolean(openComments[entry.id])}
-                        badge={(entry.comments?.length ?? 0) > 0 ? entry.comments!.length : undefined}
-                        onClick={() => setOpenComments((prev) => (prev[entry.id] ? {} : { [entry.id]: true }))}
-                      >
-                        <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-                      </IconAction>
-                      <IconAction
-                        label={t.discuss}
-                        onClick={() => onBringToChat(entry)}
-                      >
-                        <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-                      </IconAction>
-                    </div>
-
-                    {/* In-place comment thread */}
-                    {(entry.comments?.length ?? 0) > 0 && (
-                      <div className="mt-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 px-3.5 py-2.5 space-y-2">
-                        {(entry.comments ?? []).map((c) => (
-                          <div key={c.id} className="text-[12.5px] leading-relaxed">
-                            <span className="font-medium text-[var(--text-primary)] mr-1.5">
-                              {c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                            <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] group-hover/draft:text-[var(--text-primary)] transition-colors shrink-0">
+                              <span>{draftPreview ? t.hideDraft : t.viewDraft}</span>
+                              <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform duration-150', draftPreview && 'rotate-180')} />
                             </span>
-                            <span className="text-[var(--text-secondary)]">{c.body}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                          </button>
 
-                    {/* Quiet Things 3 underline comment input (Enter to send, Esc / outside click to close) */}
-                    {openComments[entry.id] && (
+                          {draftPreview === 'loading' && (
+                            <p className="mt-2 text-[12px] text-[var(--text-muted)]">{t.draftLoading}</p>
+                          )}
+                          {draftPreview === 'error' && (
+                            <p className="mt-2 text-[12px] text-[var(--status-danger)]">{t.draftError}</p>
+                          )}
+                          {draftPreview && typeof draftPreview === 'object' && (
+                            <div className="mt-2 border-l-2 border-[var(--border-hairline)] pl-3.5 space-y-2">
+                              {draftPreview.reason && !normalizeForDedupe(displayBody).includes(normalizeForDedupe(draftPreview.reason)) && (
+                                <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
+                              )}
+                              <div className="max-h-72 overflow-y-auto scroll-hover pr-1 text-[13px] leading-[1.65] text-[var(--text-body)]">
+                                <MarkdownText text={draftPreview.content} />
+                              </div>
+                            </div>
+                          )}
+
+                          {proposal.status === 'pending' && (
+                            <div className="mt-3 flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="solid"
+                                onClick={() => void handleProposalDecision(entry, 'accept')}
+                                disabled={busy}
+                                className="rounded-full"
+                              >
+                                <Check className="h-3.5 w-3.5 shrink-0 mr-1" />
+                                {t.accept}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => void handleProposalDecision(entry, 'discard')}
+                                disabled={busy}
+                              >
+                                <X className="h-3.5 w-3.5 shrink-0 mr-1" />
+                                {t.discard}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* X-style spaced bottom action row (icon + tabular count) */}
+                      <div className="mt-3 -ml-1.5 flex items-center gap-12">
+                        <IconAction
+                          label={t.comment}
+                          data-feed-comment-trigger={entry.id}
+                          active={commentOpen}
+                          aria-expanded={commentOpen}
+                          badge={comments.length > 0 ? <span className="text-[12px] tabular-nums">{comments.length}</span> : undefined}
+                          onClick={() => setOpenComments((prev) => (prev[entry.id] ? {} : { [entry.id]: true }))}
+                        >
+                          <MessageCircle className="h-4 w-4 shrink-0" />
+                        </IconAction>
+                        <IconAction
+                          label={t.like}
+                          tone="danger"
+                          active={Boolean(entry.liked)}
+                          aria-pressed={Boolean(entry.liked)}
+                          badge={entry.liked ? <span className="text-[12px] tabular-nums">1</span> : undefined}
+                          onClick={() => void handleToggleLike(entry)}
+                        >
+                          <Heart className={cn('h-4 w-4 shrink-0', entry.liked && 'fill-current')} />
+                        </IconAction>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* X-style connected reply thread (no boxed container) */}
+                  {comments.map((c, idx) => {
+                    const hasMoreBelow = idx < comments.length - 1 || commentOpen
+                    return (
+                      <div key={c.id} className="mt-2.5 flex items-stretch gap-3">
+                        <div className="w-10 shrink-0 flex flex-col items-center">
+                          {c.author === 'whale' ? (
+                            <img
+                              src={whaleAvatarUrl}
+                              alt=""
+                              className="h-7 w-7 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                            />
+                          ) : (
+                            <span className="h-7 w-7 rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)] text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                              {t.commentOwner}
+                            </span>
+                          )}
+                          {hasMoreBelow && (
+                            <span aria-hidden="true" className="mt-1.5 w-[2px] flex-1 min-h-3 rounded-full bg-[var(--border-hairline)]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 pt-0.5 pb-1">
+                          <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
+                            {c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                          </div>
+                          <div className="mt-0.5 text-[13.5px] leading-[1.6] text-[var(--text-body)]">
+                            {c.body}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  {/* Quiet Things 3 underline comment input aligned with the thread */}
+                  {commentOpen && (
+                    <div className="mt-2.5 flex items-center gap-3 animate-fade-up">
+                      <div className="w-10 shrink-0 flex justify-center">
+                        <span className="h-7 w-7 rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)] text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                          {t.commentOwner}
+                        </span>
+                      </div>
                       <form
                         data-feed-comment-box={entry.id}
-                        className="mt-2.5 flex items-center border-b border-[var(--border-subtle)] pb-1.5 transition-colors focus-within:border-[var(--accent-primary)] animate-fade-up"
+                        className="flex-1 min-w-0 flex items-center border-b border-[var(--border-subtle)] pb-1.5 transition-colors focus-within:border-[var(--accent-primary)]"
                         onSubmit={(e) => {
                           e.preventDefault()
                           void handleSubmitComment(entry.id)
@@ -517,8 +570,8 @@ export function FeedView({
                           className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                         />
                       </form>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </article>
               )
             })}
