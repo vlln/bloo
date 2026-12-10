@@ -10,7 +10,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { useImeGuard } from '@/lib/ime'
 import { fileToAttachment, isTauriRuntime, localImagePreview, onWindowFileDrop, pickFiles, type OutgoingAttachment, type ReplyRef } from '@/lib/gateway'
@@ -417,6 +417,20 @@ export function PromptComposer({
           </div>
         )}
 
+        {quoting && (
+          <div className="mb-2 flex items-center gap-2.5">
+            <span className="w-9 shrink-0" aria-hidden="true" />
+            <div className="pointer-events-auto inline-flex min-w-0 max-w-full items-center gap-2 h-8 liquid-glass rounded-full pl-3 pr-1.5 text-[12px] animate-fade-up">
+              <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+              <span className="shrink-0 font-medium text-[var(--text-primary)]">{quoting.sender}</span>
+              <span className="min-w-0 truncate text-[var(--text-secondary)]">{quoting.text || words.quoteEmpty}</span>
+              <IconAction size="sm" label={words.replyPlaceholder} onClick={onCancelQuote}>
+                <X className="h-3.5 w-3.5" />
+              </IconAction>
+            </div>
+          </div>
+        )}
+
         <div className="flex items-end gap-2.5">
           <input
             ref={fileInputRef}
@@ -459,24 +473,6 @@ export function PromptComposer({
               dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
             )}
           >
-            {quoting && (
-              <div className="mb-2 flex items-center gap-2 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 py-1.5 animate-fade-up">
-                <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] font-medium text-[var(--accent-primary)]">{quoting.sender}</div>
-                  <div className="truncate text-[11px] text-[var(--text-secondary)]">{quoting.text || words.quoteEmpty}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onCancelQuote}
-                  aria-label={words.replyPlaceholder}
-                  className="shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
             {files.length > 0 && (
               <div className="flex flex-wrap items-end gap-1.5 mb-2">
                 {files.map((f) => {

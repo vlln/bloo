@@ -628,7 +628,7 @@ export function MessageStream({
             <span
               key={`${r.emoji}|${r.actor}`}
               aria-label={`${r.emoji}`}
-              className="inline-flex h-[18px] items-center rounded-full border border-[var(--accent-primary)]/40 bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-panel)]"
+              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] px-1 text-[13px] leading-none shadow-[var(--shadow-panel)] ring-2 ring-[var(--bg-canvas)]"
             >
               {r.emoji}
             </span>
@@ -641,7 +641,7 @@ export function MessageStream({
                 e.stopPropagation()
                 onReactMessage(msg, r.emoji)
               }}
-              className="inline-flex h-[18px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 text-[12px] leading-none shadow-[var(--shadow-panel)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[13px] leading-none shadow-[var(--shadow-panel)] ring-2 ring-[var(--bg-canvas)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
             >
               {r.emoji}
             </button>
