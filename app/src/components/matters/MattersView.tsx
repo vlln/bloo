@@ -56,19 +56,64 @@ function todayIsoDate(): string {
   return `${y}-${m}-${day}`
 }
 
+type RepeatFreq = 'none' | 'daily' | 'weekly' | 'monthly' | 'hourly'
+
+function parseRrule(rrule: string | null | undefined): { freq: RepeatFreq; time: string } {
+  if (!rrule) return { freq: 'none', time: '09:00' }
+  const upper = rrule.toUpperCase()
+  let freq: RepeatFreq = 'none'
+  if (upper.includes('FREQ=DAILY')) freq = 'daily'
+  else if (upper.includes('FREQ=WEEKLY')) freq = 'weekly'
+  else if (upper.includes('FREQ=MONTHLY')) freq = 'monthly'
+  else if (upper.includes('FREQ=HOURLY')) freq = 'hourly'
+
+  const byHour = upper.match(/BYHOUR=(\d{1,2})/)
+  const byMin = upper.match(/BYMINUTE=(\d{1,2})/)
+  const dtStart = upper.match(/DTSTART[^:]*:\d{8}T(\d{2})(\d{2})/)
+  let time = ''
+  if (byHour) {
+    time = `${byHour[1].padStart(2, '0')}:${(byMin?.[1] || '0').padStart(2, '0')}`
+  } else if (dtStart) {
+    time = `${dtStart[1]}:${dtStart[2]}`
+  }
+  return { freq, time: time || '09:00' }
+}
+
+function buildRrule(freq: RepeatFreq, time: string, original: string | null): string | null {
+  if (freq === 'none') return null
+  if (original) {
+    const prev = parseRrule(original)
+    if (prev.freq === freq && (freq === 'hourly' || prev.time === time)) return original
+  }
+  if (freq === 'hourly') return 'FREQ=HOURLY'
+  const [hh = '9', mm = '0'] = (time || '09:00').split(':')
+  return `FREQ=${freq.toUpperCase()};BYHOUR=${Number(hh)};BYMINUTE=${Number(mm)}`
+}
+
 function formatRruleShort(rrule: string | null | undefined, t: (typeof mattersMessages)['zh']): string {
   if (!rrule) return ''
   const upper = rrule.toUpperCase()
-  const hourMatch = upper.match(/BYHOUR=(\d{1,2})/)
-  const minMatch = upper.match(/BYMINUTE=(\d{1,2})/)
-  const hhmm = hourMatch
-    ? `${hourMatch[1].padStart(2, '0')}:${(minMatch?.[1] || '0').padStart(2, '0')}`
-    : ''
-  if (upper.includes('FREQ=DAILY')) return hhmm ? t.dailyAt(hhmm) : t.dailyAt('00:00')
+  const byHour = upper.match(/BYHOUR=(\d{1,2})/)
+  const byMin = upper.match(/BYMINUTE=(\d{1,2})/)
+  const dtStart = upper.match(/DTSTART[^:]*:\d{8}T(\d{2})(\d{2})/)
+  const hhmm = byHour
+    ? `${byHour[1].padStart(2, '0')}:${(byMin?.[1] || '0').padStart(2, '0')}`
+    : dtStart
+      ? `${dtStart[1]}:${dtStart[2]}`
+      : ''
+  if (upper.includes('FREQ=DAILY')) return hhmm ? t.dailyAt(hhmm) : t.daily
   if (upper.includes('FREQ=HOURLY')) return t.hourly
   if (upper.includes('FREQ=WEEKLY')) return hhmm ? `${t.weekly} ${hhmm}` : t.weekly
   if (upper.includes('FREQ=MONTHLY')) return hhmm ? `${t.monthly} ${hhmm}` : t.monthly
   return rrule
+}
+
+function formatShortDateLabel(isoDate: string, todayStr: string, t: (typeof mattersMessages)['zh']): string {
+  if (isoDate === 'someday') return t.whenSomeday
+  if (isoDate === todayStr) return t.whenToday
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return isoDate
+  return t.monthDay(String(Number(m[2])), String(Number(m[3])))
 }
 
 function dayBucket(iso?: string): 'today' | 'yesterday' | 'earlier' {
@@ -184,9 +229,12 @@ export function MattersView({
     when: string
     deadline: string
     parentKey: string // '' | 'area:<id>' | 'project:<id>'
-    rrule: string
+    originalRrule: string | null
+    repeatFreq: RepeatFreq
+    repeatTime: string
     prompt: string
     showAutomation: boolean
+    openPicker: 'when' | 'deadline' | null
     checklist: MatterChecklistItem[]
     newCheckItem: string
   } | null>(null)
@@ -274,6 +322,7 @@ export function MattersView({
   }, [sheetProjectId])
 
   const openTodoEditor = (td: MatterTodo) => {
+    const parsed = parseRrule(td.rrule)
     setEditingTodoId(td.id)
     setTodoDraft({
       title: td.title,
@@ -281,9 +330,12 @@ export function MattersView({
       when: td.when || '',
       deadline: td.deadline || '',
       parentKey: td.project_id ? `project:${td.project_id}` : td.area_id ? `area:${td.area_id}` : '',
-      rrule: td.rrule || '',
+      originalRrule: td.rrule || null,
+      repeatFreq: parsed.freq,
+      repeatTime: parsed.time,
       prompt: td.prompt || '',
       showAutomation: Boolean(td.rrule || td.prompt),
+      openPicker: null,
       checklist: td.checklist ? [...td.checklist] : [],
       newCheckItem: '',
     })
@@ -330,6 +382,7 @@ export function MattersView({
       } else if (todoDraft.parentKey.startsWith('area:')) {
         area_id = todoDraft.parentKey.slice('area:'.length)
       }
+      const nextRrule = buildRrule(todoDraft.repeatFreq, todoDraft.repeatTime, todoDraft.originalRrule)
       await updateMatter({
         id: td.id,
         kind: 'todo',
@@ -339,7 +392,7 @@ export function MattersView({
         deadline: todoDraft.deadline.trim() || null,
         project_id,
         area_id,
-        rrule: todoDraft.rrule.trim() || null,
+        rrule: nextRrule,
         prompt: todoDraft.prompt.trim() || null,
         checklist: todoDraft.checklist,
       })
@@ -606,37 +659,107 @@ export function MattersView({
             />
           </div>
 
-          {/* Dates & Parent metadata row */}
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
-            <label className="inline-flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              <span>{t.whenLabel}</span>
-              <input
-                type="date"
-                value={todoDraft.when === 'someday' ? '' : todoDraft.when}
-                onChange={(e) => setTodoDraft((d) => (d ? { ...d, when: e.target.value } : d))}
-                className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
-              />
+          {/* Things 3-style compact metadata chips (When / Deadline / Parent / Repeat) */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)]">
+            {/* When chip + inline picker */}
+            <div className="relative inline-flex items-center">
               <button
                 type="button"
-                onClick={() => setTodoDraft((d) => (d ? { ...d, when: d.when === todayStr ? 'someday' : todayStr } : d))}
-                className="text-[11.5px] text-[var(--accent-primary)] hover:underline cursor-pointer"
+                onClick={() =>
+                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'when' ? null : 'when' } : d))
+                }
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors cursor-pointer',
+                  todoDraft.when
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                )}
               >
-                {todoDraft.when === todayStr ? t.whenSomeday : t.whenToday}
+                <Calendar className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {todoDraft.when ? formatShortDateLabel(todoDraft.when, todayStr, t) : t.whenLabel}
+                </span>
               </button>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <Flag className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              <span>{t.deadlineLabel}</span>
-              <input
-                type="date"
-                value={todoDraft.deadline}
-                onChange={(e) => setTodoDraft((d) => (d ? { ...d, deadline: e.target.value } : d))}
-                className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
-              />
-            </label>
+              {todoDraft.when && (
+                <button
+                  type="button"
+                  aria-label={t.whenClear}
+                  onClick={() => setTodoDraft((d) => (d ? { ...d, when: '', openPicker: null } : d))}
+                  className="-ml-1 mr-1 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {todoDraft.openPicker === 'when' && (
+                <div className="absolute left-0 top-8 z-30 flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: todayStr, openPicker: null } : d))}
+                  >
+                    {t.whenToday}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setTodoDraft((d) => (d ? { ...d, when: 'someday', openPicker: null } : d))}
+                  >
+                    {t.whenSomeday}
+                  </Button>
+                  <input
+                    type="date"
+                    value={todoDraft.when === 'someday' ? '' : todoDraft.when}
+                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, when: e.target.value, openPicker: null } : d))}
+                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Deadline chip + inline picker */}
+            <div className="relative inline-flex items-center">
+              <button
+                type="button"
+                onClick={() =>
+                  setTodoDraft((d) => (d ? { ...d, openPicker: d.openPicker === 'deadline' ? null : 'deadline' } : d))
+                }
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors cursor-pointer',
+                  todoDraft.deadline
+                    ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] font-medium'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                )}
+              >
+                <Flag className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {todoDraft.deadline ? formatShortDateLabel(todoDraft.deadline, todayStr, t) : t.deadlineLabel}
+                </span>
+              </button>
+              {todoDraft.deadline && (
+                <button
+                  type="button"
+                  aria-label={t.whenClear}
+                  onClick={() => setTodoDraft((d) => (d ? { ...d, deadline: '', openPicker: null } : d))}
+                  className="-ml-1 mr-1 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {todoDraft.openPicker === 'deadline' && (
+                <div className="absolute left-0 top-8 z-30 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2 shadow-md">
+                  <input
+                    type="date"
+                    value={todoDraft.deadline}
+                    onChange={(e) => setTodoDraft((d) => (d ? { ...d, deadline: e.target.value, openPicker: null } : d))}
+                    className="rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[12px] text-[var(--text-primary)] outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
             <div className="inline-flex items-center gap-1.5">
-              <span>{t.parentLabel}</span>
               <Select
                 aria-label={t.parentLabel}
                 value={todoDraft.parentKey}
@@ -650,29 +773,53 @@ export function MattersView({
                 ]}
               />
             </div>
+
             <button
               type="button"
               onClick={() => setTodoDraft((d) => (d ? { ...d, showAutomation: !d.showAutomation } : d))}
-              className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] transition-colors cursor-pointer',
+                todoDraft.showAutomation
+                  ? 'bg-[var(--bg-panel)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+              )}
             >
               <Repeat className="h-3.5 w-3.5" />
               <span>{t.automationToggle}</span>
             </button>
           </div>
 
-          {/* Optional RRULE & Agent Automation Prompt */}
+          {/* Human-friendly Repeat Frequency + Time + Agent Prompt */}
           {todoDraft.showAutomation && (
-            <div className="space-y-2 rounded-lg bg-[var(--bg-panel)]/60 p-3 text-[12px]">
-              <label className="block space-y-1">
-                <span className="text-[var(--text-muted)]">{t.rruleLabel}</span>
-                <input
-                  type="text"
-                  value={todoDraft.rrule}
-                  onChange={(e) => setTodoDraft((d) => (d ? { ...d, rrule: e.target.value } : d))}
-                  placeholder={t.rrulePlaceholder}
-                  className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono text-[12px] text-[var(--text-primary)] outline-none"
-                />
-              </label>
+            <div className="space-y-2.5 rounded-lg bg-[var(--bg-panel)]/60 p-3 text-[12px]">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-[var(--text-muted)]">{t.rruleLabel}</span>
+                  <Select
+                    aria-label={t.rruleLabel}
+                    value={todoDraft.repeatFreq}
+                    onValueChange={(next) => setTodoDraft((d) => (d ? { ...d, repeatFreq: next as RepeatFreq } : d))}
+                    options={[
+                      { value: 'none', label: t.repeatNone },
+                      { value: 'daily', label: t.repeatDaily },
+                      { value: 'weekly', label: t.repeatWeekly },
+                      { value: 'monthly', label: t.repeatMonthly },
+                      { value: 'hourly', label: t.repeatHourly },
+                    ]}
+                  />
+                </div>
+                {todoDraft.repeatFreq !== 'none' && todoDraft.repeatFreq !== 'hourly' && (
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="text-[var(--text-muted)]">{t.repeatTimeLabel}</span>
+                    <input
+                      type="time"
+                      value={todoDraft.repeatTime}
+                      onChange={(e) => setTodoDraft((d) => (d ? { ...d, repeatTime: e.target.value } : d))}
+                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[12px] text-[var(--text-primary)] tabular-nums outline-none"
+                    />
+                  </label>
+                )}
+              </div>
               <label className="block space-y-1">
                 <span className="text-[var(--text-muted)]">{t.promptLabel}</span>
                 <textarea
@@ -680,7 +827,7 @@ export function MattersView({
                   onChange={(e) => setTodoDraft((d) => (d ? { ...d, prompt: e.target.value } : d))}
                   placeholder={t.promptPlaceholder}
                   rows={2}
-                  className="w-full resize-none rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[12.5px] text-[var(--text-primary)] outline-none"
+                  className="w-full resize-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12.5px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
                 />
               </label>
             </div>
@@ -1201,34 +1348,40 @@ export function MattersView({
                   <p className="text-[12.5px] text-[var(--text-muted)]">{t.noTodosInProject}</p>
                 )}
 
-                {/* Inline quick-add To-Do or Heading inside Project */}
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="text"
-                    value={newProjectTodoTitle}
-                    onChange={(e) => setNewProjectTodoTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        void handleAddProjectTodo(activeSheetProject.id)
-                      }
-                    }}
-                    placeholder={t.addTodo}
-                    className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-3 py-1.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
-                  />
-                  <input
-                    type="text"
-                    value={newHeadingTitle}
-                    onChange={(e) => setNewHeadingTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        void handleAddHeading(activeSheetProject.id)
-                      }
-                    }}
-                    placeholder={t.headingPlaceholder}
-                    className="w-[150px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2.5 py-1.5 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
-                  />
+                {/* Borderless Things 3-style inline add To-Do / Heading inside Project */}
+                <div className="flex items-center gap-4 pt-2 border-t border-[var(--border-hairline)]">
+                  <div className="flex flex-1 min-w-0 items-center gap-2 py-1">
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <input
+                      type="text"
+                      value={newProjectTodoTitle}
+                      onChange={(e) => setNewProjectTodoTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void handleAddProjectTodo(activeSheetProject.id)
+                        }
+                      }}
+                      placeholder={t.addTodo}
+                      className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                    />
+                  </div>
+                  <div className="flex w-[140px] shrink-0 items-center gap-1.5 py-1 border-l border-[var(--border-hairline)] pl-3">
+                    <Plus className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <input
+                      type="text"
+                      value={newHeadingTitle}
+                      onChange={(e) => setNewHeadingTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void handleAddHeading(activeSheetProject.id)
+                        }
+                      }}
+                      placeholder={t.headingPlaceholder}
+                      className="w-full bg-transparent text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                    />
+                  </div>
                 </div>
               </section>
 
