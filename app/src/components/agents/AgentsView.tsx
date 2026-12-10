@@ -2,10 +2,10 @@ import * as React from 'react'
 import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageShell } from '@/components/ui/page-shell'
 import { ListMoreToggle, SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
-import { ViewTopBar } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import {
   cancelWorker,
@@ -173,18 +173,20 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
     )
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      <ViewTopBar />
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
-        <div className="mx-auto max-w-[660px] space-y-8">
-          <div className="flex items-baseline justify-between gap-3">
-            <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{w.title}</h1>
-            {running.length > 0 && (
-              <span className="text-[12px] font-mono tabular-nums text-[var(--accent-primary)]">
-                {running.length} {w.statusRunning}
-              </span>
-            )}
-          </div>
+    <>
+      <PageShell
+        title={w.title}
+        icon={<Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        iconColor="var(--accent-primary)"
+        contentClassName="space-y-8"
+        titleAside={
+          running.length > 0 ? (
+            <span className="text-[12px] font-mono tabular-nums text-[var(--accent-primary)]">
+              {running.length} {w.statusRunning}
+            </span>
+          ) : undefined
+        }
+      >
 
           {listError ? (
             <StatusBanner message={humanizeError(listError, locale)} action={<Button size="sm" variant="ghost" onClick={reload}>{w.retry}</Button>} />
@@ -235,8 +237,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
               </section>
             </div>
           )}
-        </div>
-      </div>
+      </PageShell>
 
       {/* Centered OS 26 Agent Detail Sheet */}
       {sheetOpen && (
@@ -274,7 +275,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }
 

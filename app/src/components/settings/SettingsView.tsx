@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ExternalLink, Globe, KeyRound, Monitor, Palette, Shield, Sparkles } from 'lucide-react'
+import { ExternalLink, Globe, KeyRound, Monitor, Palette, Settings, Shield, Sparkles } from 'lucide-react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -13,10 +13,11 @@ import { THEME_PALETTES, type ThemePalette } from '@/lib/theme'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageShell } from '@/components/ui/page-shell'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
-import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
+import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { cn } from '@/lib/utils'
@@ -92,28 +93,26 @@ export function SettingsView({
   const hostUrl = gatewayStatus?.hostUrl
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      {/* Layer 2: Top Floating Liquid Glass Category Segment */}
-      <ViewTopBar
-        center={
-          <TopSegmentedTabs
-            role="tablist"
-            ariaLabel={t.title}
-            value={category}
-            onChange={onSelectCategory}
-            options={CATEGORIES.map(({ id, label, icon: Icon }) => ({
-              value: id,
-              label: t[label],
-              icon: <Icon className={cn('h-3.5 w-3.5 shrink-0', category === id && 'text-[var(--accent-primary)]')} />,
-            }))}
-          />
-        }
-      />
-
-      {/* 纯白纸面设置区（去框化 Things 3 分节） */}
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-[64px]">
-        <div key={category} className="mx-auto max-w-[620px] space-y-7 animate-view-in">
-          <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{t.title}</h1>
+    <PageShell
+      title={t.title}
+      icon={<Settings className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      iconColor="var(--text-secondary)"
+      contentKey={category}
+      contentClassName="space-y-7"
+      center={
+        <TopSegmentedTabs
+          role="tablist"
+          ariaLabel={t.title}
+          value={category}
+          onChange={onSelectCategory}
+          options={CATEGORIES.map(({ id, label, icon: Icon }) => ({
+            value: id,
+            label: t[label],
+            icon: <Icon className={cn('h-3.5 w-3.5 shrink-0', category === id && 'text-[var(--accent-primary)]')} />,
+          }))}
+        />
+      }
+    >
             {!connected && category !== 'appearance' && (
               <StatusBanner message={t.offlineBanner} />
             )}
@@ -341,8 +340,6 @@ export function SettingsView({
                 </SettingsGroup>
               </>
             )}
-          </div>
-        </div>
-    </div>
+    </PageShell>
   )
 }

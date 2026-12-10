@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { BookOpen, ChevronRight, FileText, Pencil, Save, Sparkles } from 'lucide-react'
+import { BookOpen, Brain, ChevronRight, FileText, Pencil, Save, Sparkles } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -13,9 +13,10 @@ import {
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { PageShell } from '@/components/ui/page-shell'
 import { ListMoreToggle } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
+import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { memoryLocale, memoryMessages } from './memory-text'
 import { humanizeError, isRetryableError } from '@/lib/humanize-error'
@@ -284,9 +285,13 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
   )
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      {/* Layer 2: Top Floating Liquid Glass Segmented Bar */}
-      <ViewTopBar
+    <>
+      <PageShell
+        title={words.title}
+        icon={<Brain className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        iconColor="var(--nav-memory)"
+        contentKey={activeTab}
+        contentClassName="space-y-8"
         center={
           <TopSegmentedTabs
             value={activeTab}
@@ -303,18 +308,10 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
             ]}
           />
         }
-      />
-
-      {error && (
-        <div className="px-6 pt-1 pb-2">
+      >
+        {error && (
           <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>} />
-        </div>
-      )}
-
-      {/* Single-column Pure White Paper */}
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
-        <div className="mx-auto max-w-[660px] space-y-8">
-          <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{words.title}</h1>
+        )}
 
           {activeTab === 'facts' && (
             <div className="space-y-8">
@@ -401,8 +398,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
               )}
             </section>
           )}
-        </div>
-      </div>
+      </PageShell>
 
       {/* Centered OS 26 Memory Document Reader / Editor Sheet */}
       {sheetOpen && (
@@ -494,6 +490,6 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

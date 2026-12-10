@@ -8,8 +8,8 @@ import {
 } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
+import { PageShell } from '@/components/ui/page-shell'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { ViewTopBar } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
@@ -244,64 +244,59 @@ export function FeedView({
   }
 
   return (
-    <div className="relative flex flex-1 flex-col min-w-0 min-h-0 bg-[var(--bg-canvas)]">
-      <ViewTopBar
-        trailing={
-          <div className="relative flex items-center">
-            <Button
-              variant="chrome"
-              size="icon"
-              data-feed-prefs-trigger
-              aria-expanded={prefsOpen}
-              onClick={() => void handleOpenPrefs()}
-              title={t.prefsButton}
-              aria-label={t.prefsButton}
-              className={cn(prefsOpen && 'text-[var(--text-primary)]')}
+    <PageShell
+      title={t.title}
+      icon={<Sparkles className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      iconColor="var(--nav-feed)"
+      trailing={
+        <div className="relative flex items-center">
+          <Button
+            variant="chrome"
+            size="icon"
+            data-feed-prefs-trigger
+            aria-expanded={prefsOpen}
+            onClick={() => void handleOpenPrefs()}
+            title={t.prefsButton}
+            aria-label={t.prefsButton}
+            className={cn(prefsOpen && 'text-[var(--text-primary)]')}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </Button>
+
+          {prefsOpen && (
+            <div
+              role="dialog"
+              aria-modal="false"
+              aria-label={t.prefsTitle}
+              data-feed-prefs-popover
+              className="absolute right-0 top-[44px] z-40 w-[340px] max-w-[calc(100vw-32px)] liquid-glass-sheet rounded-[16px] overflow-hidden animate-popover-in"
             >
-              <SlidersHorizontal className="h-4 w-4" />
-            </Button>
-
-            {prefsOpen && (
-              <div
-                role="dialog"
-                aria-modal="false"
-                aria-label={t.prefsTitle}
-                data-feed-prefs-popover
-                className="absolute right-0 top-[44px] z-40 w-[340px] max-w-[calc(100vw-32px)] liquid-glass-sheet rounded-[16px] overflow-hidden animate-popover-in"
-              >
-                <div className="px-4 pt-3.5 pb-1">
-                  <div className="text-[13px] font-semibold text-[var(--text-primary)]">{t.prefsTitle}</div>
-                  <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">{t.prefsHint}</p>
-                </div>
-                <div className="px-4 py-2.5">
-                  <textarea
-                    value={prefsDraft}
-                    onChange={(e) => setPrefsDraft(e.target.value)}
-                    placeholder={t.prefsPlaceholder}
-                    rows={5}
-                    className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-3 py-2 text-[12.5px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-                  />
-                </div>
-                <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-0.5">
-                  <Button variant="ghost" size="sm" onClick={() => setPrefsOpen(false)} disabled={prefsSaving}>
-                    {t.cancel}
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={() => void handleSavePrefs()} disabled={prefsSaving}>
-                    {prefsSaving ? t.saving : t.save}
-                  </Button>
-                </div>
+              <div className="px-4 pt-3.5 pb-1">
+                <div className="text-[13px] font-semibold text-[var(--text-primary)]">{t.prefsTitle}</div>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">{t.prefsHint}</p>
               </div>
-            )}
-          </div>
-        }
-      />
-
-      <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
-        <div className="mx-auto max-w-[640px] animate-view-in">
-          <h1 className="mb-6 flex items-center gap-2.5 text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
-            <Sparkles className="h-5 w-5 shrink-0" style={{ color: 'var(--nav-feed)' }} />
-            <span>{t.title}</span>
-          </h1>
+              <div className="px-4 py-2.5">
+                <textarea
+                  value={prefsDraft}
+                  onChange={(e) => setPrefsDraft(e.target.value)}
+                  placeholder={t.prefsPlaceholder}
+                  rows={5}
+                  className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-3 py-2 text-[12.5px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-0.5">
+                <Button variant="ghost" size="sm" onClick={() => setPrefsOpen(false)} disabled={prefsSaving}>
+                  {t.cancel}
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => void handleSavePrefs()} disabled={prefsSaving}>
+                  {prefsSaving ? t.saving : t.save}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      }
+    >
           {error && <div className="mb-4"><StatusBanner message={error} /></div>}
 
           {!loading && entries.length === 0 && !error && (
@@ -411,99 +406,93 @@ export function FeedView({
                       </IconAction>
                     </div>
 
-                    {/* Borderless timeline comments with top reply composer and thread connector */}
+                    {/* Borderless reply composer separated from historical comment timeline */}
                     {commentOpen && (
                       <div
                         data-feed-comment-box={entry.id}
                         className="mt-3 border-t border-[var(--border-hairline)] pt-3 animate-fade-up"
                       >
-                        <div className="flex items-stretch gap-2">
-                          <div className="flex flex-col items-center shrink-0">
-                            <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
-                              {t.commentOwner}
-                            </span>
-                            {comments.length > 0 && (
-                              <span aria-hidden className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--border-subtle)]" />
-                            )}
-                          </div>
-                          <form
-                            className={cn(
-                              'flex flex-1 min-w-0 items-center gap-2',
-                              comments.length > 0 && 'pb-3',
-                            )}
-                            onSubmit={(e) => {
-                              e.preventDefault()
-                              void handleSubmitComment(entry.id)
+                        <form
+                          className="flex items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            void handleSubmitComment(entry.id)
+                          }}
+                        >
+                          <span className="h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                            {t.commentOwner}
+                          </span>
+                          <input
+                            type="text"
+                            autoFocus
+                            aria-label={t.comment}
+                            placeholder={t.commentPlaceholder}
+                            value={commentDrafts[entry.id] || ''}
+                            onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault()
+                                setOpenComments((prev) => ({ ...prev, [entry.id]: false }))
+                              }
                             }}
-                          >
-                            <input
-                              type="text"
-                              autoFocus
-                              aria-label={t.comment}
-                              placeholder={t.commentPlaceholder}
-                              value={commentDrafts[entry.id] || ''}
-                              onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Escape') {
-                                  e.preventDefault()
-                                  setOpenComments((prev) => ({ ...prev, [entry.id]: false }))
-                                }
-                              }}
+                            disabled={sendingCommentId === entry.id || !connected}
+                            className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                          />
+                          {(commentDrafts[entry.id] || '').trim().length > 0 && (
+                            <Button
+                              type="submit"
+                              variant="solid"
+                              size="sm"
                               disabled={sendingCommentId === entry.id || !connected}
-                              className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                            />
-                            {(commentDrafts[entry.id] || '').trim().length > 0 && (
-                              <Button
-                                type="submit"
-                                variant="solid"
-                                size="sm"
-                                disabled={sendingCommentId === entry.id || !connected}
-                                className="h-7 rounded-full px-3 text-[12px] shrink-0"
-                              >
-                                {t.send}
-                              </Button>
-                            )}
-                          </form>
-                        </div>
+                              className="h-7 rounded-full px-3 text-[12px] shrink-0"
+                            >
+                              {t.send}
+                            </Button>
+                          )}
+                        </form>
 
-                        {comments.map((c, idx) => {
-                          const hasNext = idx < comments.length - 1
-                          return (
-                            <div key={c.id} className="flex items-stretch gap-2">
-                              <div className="flex flex-col items-center shrink-0">
-                                {c.author === 'whale' ? (
-                                  <img
-                                    src={whaleAvatarUrl}
-                                    alt=""
-                                    className="mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
-                                  />
-                                ) : (
-                                  <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
-                                    {t.commentOwner}
-                                  </span>
-                                )}
-                                {hasNext && (
-                                  <span aria-hidden className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--border-subtle)]" />
-                                )}
-                              </div>
-                              <div className={cn('min-w-0 flex-1', hasNext && 'pb-3')}>
-                                <div className="flex items-baseline justify-between gap-2">
-                                  <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                                    {c.author === 'whale' ? t.commentWhale : t.commentOwner}
-                                  </span>
-                                  {c.ts && (
-                                    <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
-                                      {formatFeedAgo(c.ts, locale, t)}
-                                    </span>
-                                  )}
+                        {comments.length > 0 && (
+                          <div className="mt-3 border-t border-[var(--border-hairline)] pt-3">
+                            {comments.map((c, idx) => {
+                              const hasNext = idx < comments.length - 1
+                              return (
+                                <div key={c.id} className="flex items-stretch gap-2">
+                                  <div className="flex flex-col items-center shrink-0">
+                                    {c.author === 'whale' ? (
+                                      <img
+                                        src={whaleAvatarUrl}
+                                        alt=""
+                                        className="mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                                      />
+                                    ) : (
+                                      <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                                        {t.commentOwner}
+                                      </span>
+                                    )}
+                                    {hasNext && (
+                                      <span aria-hidden className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--border-subtle)]" />
+                                    )}
+                                  </div>
+                                  <div className={cn('min-w-0 flex-1', hasNext && 'pb-3')}>
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                                        {c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                                      </span>
+                                      {c.ts && (
+                                        <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                                          {formatFeedAgo(c.ts, locale, t)}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                                      {c.body}
+                                    </p>
+                                  </div>
                                 </div>
-                                <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
-                                  {c.body}
-                                </p>
-                              </div>
-                            </div>
-                          )
-                        })}
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -519,8 +508,6 @@ export function FeedView({
               </Button>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </PageShell>
   )
 }

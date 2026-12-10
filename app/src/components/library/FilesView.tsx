@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowLeft, ExternalLink, File, FileText, FolderOpen } from 'lucide-react'
+import { ArrowLeft, ExternalLink, File, Files, FileText, FolderOpen } from 'lucide-react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -14,6 +14,7 @@ import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageShell } from '@/components/ui/page-shell'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { ChromePill, TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
@@ -169,26 +170,28 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
   }
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      <ViewTopBar
-        center={
-          <TopSegmentedTabs
-            value={filter}
-            onChange={(v) => { setFilter(v); setShown(PAGE) }}
-            ariaLabel={words.filesTitle}
-            options={[
-              { value: 'all', label: words.filterAll },
-              { value: 'image', label: words.filterImage },
-              { value: 'text', label: words.filterText },
-              { value: 'other', label: words.filterOther },
-            ]}
-          />
-        }
-      />
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-[64px]">
-        <div key={filter} className="mx-auto max-w-[920px] space-y-7 animate-view-in">
-          <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{words.filesTitle}</h1>
-          {error && <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={retry}>{words.retry}</Button>} />}
+    <PageShell
+      title={words.filesTitle}
+      icon={<Files className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      iconColor="var(--nav-files)"
+      size="wide"
+      contentKey={filter}
+      contentClassName="space-y-7"
+      center={
+        <TopSegmentedTabs
+          value={filter}
+          onChange={(v) => { setFilter(v); setShown(PAGE) }}
+          ariaLabel={words.filesTitle}
+          options={[
+            { value: 'all', label: words.filterAll },
+            { value: 'image', label: words.filterImage },
+            { value: 'text', label: words.filterText },
+            { value: 'other', label: words.filterOther },
+          ]}
+        />
+      }
+    >
+      {error && <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={retry}>{words.retry}</Button>} />}
           {!loaded ? (
             <p role="status" className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</p>
           ) : entries.length === 0 && !error ? (
@@ -212,9 +215,7 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
               )}
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </PageShell>
   )
 }
 

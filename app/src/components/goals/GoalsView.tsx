@@ -23,7 +23,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button, IconAction } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
+import { PageShell } from '@/components/ui/page-shell'
+import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
@@ -446,9 +447,13 @@ export function GoalsView({
   const plainRoots = activeTree.roots.filter((r) => (r.schedule_count ?? 0) === 0)
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      {/* Layer 2: Top Floating Liquid Glass Segmented Bar */}
-      <ViewTopBar
+    <>
+      <PageShell
+        title={activeTab === 'schedules' ? words.schedules : words.title}
+        icon={<Target className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        iconColor="var(--nav-goals)"
+        contentKey={activeTab}
+        contentClassName="space-y-8"
         center={
           loaded && !error && (goals.length > 0 || schedules.length > 0) ? (
             <TopSegmentedTabs
@@ -463,34 +468,27 @@ export function GoalsView({
             />
           ) : undefined
         }
-      />
-
-      {error && (
-        <div className="px-6 pt-1 pb-2">
+      >
+        {error && (
           <StatusBanner
             message={error}
             action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>}
           />
-        </div>
-      )}
+        )}
 
-      {!loaded || error || (goals.length === 0 && schedules.length === 0) ? (
-        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none">
-          <span className="h-10 w-10 rounded-[12px] bg-[var(--bg-panel)] flex items-center justify-center text-[var(--accent-primary)] mb-3">
-            <Target className="h-5 w-5" />
-          </span>
-          {!loaded ? (
-            <div role="status" className="text-[13px] text-[var(--text-secondary)]">{words.loading}</div>
-          ) : error ? null : (
-            <div className="text-[14px] font-medium text-[var(--text-primary)]">{words.emptyTitle}</div>
-          )}
-        </div>
-      ) : (
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
-          <div className="mx-auto max-w-[660px] space-y-8">
-            <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
-              {activeTab === 'schedules' ? words.schedules : words.title}
-            </h1>
+        {!loaded || error || (goals.length === 0 && schedules.length === 0) ? (
+          <div className="py-16 flex flex-col items-center justify-center text-center select-none">
+            <span className="h-10 w-10 rounded-[12px] bg-[var(--bg-panel)] flex items-center justify-center text-[var(--accent-primary)] mb-3">
+              <Target className="h-5 w-5" />
+            </span>
+            {!loaded ? (
+              <div role="status" className="text-[13px] text-[var(--text-secondary)]">{words.loading}</div>
+            ) : error ? null : (
+              <div className="text-[14px] font-medium text-[var(--text-primary)]">{words.emptyTitle}</div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-8">
 
             {activeTab === 'active' && (
               <div className="space-y-8">
@@ -639,8 +637,8 @@ export function GoalsView({
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </PageShell>
 
       {/* Centered OS 26 Goal Detail Sheet (Z-axis depth instead of a second gray sidebar!) */}
       {sheetGoalId && (
@@ -877,6 +875,6 @@ export function GoalsView({
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

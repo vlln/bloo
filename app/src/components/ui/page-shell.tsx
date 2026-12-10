@@ -1,0 +1,80 @@
+import * as React from 'react'
+import { ViewTopBar } from '@/components/ui/view-top-bar'
+import { cn } from '@/lib/utils'
+
+export type PageShellSize = 'reading' | 'wide'
+
+export interface PageShellProps {
+  title: React.ReactNode
+  icon?: React.ReactNode
+  iconColor?: string
+  /** Optional inline element aligned to the right of the page title row */
+  titleAside?: React.ReactNode
+  leading?: React.ReactNode
+  center?: React.ReactNode
+  trailing?: React.ReactNode
+  /** 'reading' = 660px single-column (default); 'wide' = 920px grid/gallery */
+  size?: PageShellSize
+  /** Optional key on the inner content wrapper to replay animate-view-in on tab switch */
+  contentKey?: string
+  contentClassName?: string
+  /** Optional modals/sheets rendered alongside the scroll viewport */
+  overlay?: React.ReactNode
+  children: React.ReactNode
+}
+
+/**
+ * Unified L1 page layout primitive (Things 3 / macOS native cadence):
+ * - Floating transparent ViewTopBar
+ * - Consistent scroll viewport padding (px-8 pt-[64px] pb-14)
+ * - 2-tier content width (reading 660px / wide 920px) so switching L1 tabs never shifts layout
+ * - Unified 24px bold page title with optional semantic colored icon
+ */
+export function PageShell({
+  title,
+  icon,
+  iconColor,
+  titleAside,
+  leading,
+  center,
+  trailing,
+  size = 'reading',
+  contentKey,
+  contentClassName,
+  overlay,
+  children,
+}: PageShellProps) {
+  return (
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
+      <ViewTopBar leading={leading} center={center} trailing={trailing} />
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
+        <div
+          key={contentKey}
+          className={cn(
+            'mx-auto w-full animate-view-in',
+            size === 'wide' ? 'max-w-[920px]' : 'max-w-[660px]',
+            contentClassName,
+          )}
+        >
+          <div className="mb-6 flex items-baseline justify-between gap-3">
+            <h1 className="flex min-w-0 items-center gap-2.5 text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
+              {icon && (
+                <span
+                  aria-hidden="true"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center"
+                  style={iconColor ? { color: iconColor } : undefined}
+                >
+                  {icon}
+                </span>
+              )}
+              <span className="min-w-0 truncate">{title}</span>
+            </h1>
+            {titleAside}
+          </div>
+          {children}
+        </div>
+      </div>
+      {overlay}
+    </div>
+  )
+}
