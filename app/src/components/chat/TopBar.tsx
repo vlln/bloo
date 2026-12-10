@@ -3,6 +3,8 @@ import { PanelRight } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import type { CoreAgentState, WorkerRunItem } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
+import { Button } from '@/components/ui/button'
+import { ChromePill, ViewTopBar } from '@/components/ui/view-top-bar'
 import { cn } from '@/lib/utils'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
@@ -70,82 +72,80 @@ export function TopBar({
   }
 
   return (
-    <header
-      data-tauri-drag-region="deep"
-      className="h-12 shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center select-none z-10"
-    >
-      <div />
-
-      <button
-        type="button"
-        onClick={handleIdentityClick}
-        title={tooltip}
-        className="group flex items-center gap-2 rounded-full px-3 py-1 hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
-      >
-        <span
-          aria-hidden="true"
-          className="h-6 w-6 rounded-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
+    <ViewTopBar
+      center={
+        <ChromePill
+          onClick={handleIdentityClick}
+          title={tooltip}
+          className="group pl-1.5 pr-3.5"
         >
-          <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
-        </span>
-        <span className="flex flex-col items-start leading-tight min-w-0">
-          <span className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">
-            {personaName}
+          <span
+            aria-hidden="true"
+            className="h-6 w-6 rounded-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
+          >
+            <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
           </span>
-          {status && (
-            <span
-              role="status"
-              data-doing={doing?.tone}
-              className={cn(
-                'text-[11px] font-normal leading-tight truncate max-w-[180px]',
-                status.tone === 'danger' && 'text-[var(--status-danger)]',
-                status.tone === 'warning' && 'text-[var(--status-warning)]',
-                status.tone === 'accent' && 'text-[var(--text-secondary)]',
-                status.tone === 'muted' && 'text-[var(--text-muted)]',
-              )}
-            >
-              {status.label}
+          <span className="flex flex-col items-start leading-tight min-w-0">
+            <span className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">
+              {personaName}
             </span>
+            {status && (
+              <span
+                role="status"
+                data-doing={doing?.tone}
+                className={cn(
+                  'text-[10.5px] font-normal leading-tight truncate max-w-[180px]',
+                  status.tone === 'danger' && 'text-[var(--status-danger)]',
+                  status.tone === 'warning' && 'text-[var(--status-warning)]',
+                  status.tone === 'accent' && 'text-[var(--text-secondary)]',
+                  status.tone === 'muted' && 'text-[var(--text-muted)]',
+                )}
+              >
+                {status.label}
+              </span>
+            )}
+          </span>
+        </ChromePill>
+      }
+      trailing={
+        <>
+          {runningWorkers.length > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onOpenBackground}
+              className="border-transparent"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+              <span>{cw.activitiesRunning(runningWorkers.length)}</span>
+            </Button>
           )}
-        </span>
-      </button>
 
-      <div className="flex items-center justify-end gap-1.5">
-        {runningWorkers.length > 0 && (
-          <button
-            type="button"
-            onClick={onOpenBackground}
-            className="btn-glass-surface border border-transparent h-7 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-transform duration-[var(--duration-press)] active:scale-[0.985] focus:outline-none"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
-            <span>{cw.activitiesRunning(runningWorkers.length)}</span>
-          </button>
-        )}
+          {pendingCount > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onJumpToPending}
+              className="border-transparent"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-warning)]" />
+              <span>{cw.pendingConfirm(pendingCount)}</span>
+            </Button>
+          )}
 
-        {pendingCount > 0 && (
-          <button
-            type="button"
-            onClick={onJumpToPending}
-            className="btn-glass-surface border border-transparent h-7 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer transition-transform duration-[var(--duration-press)] active:scale-[0.985] focus:outline-none"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-warning)]" />
-            <span>{cw.pendingConfirm(pendingCount)}</span>
-          </button>
-        )}
-
-        {!inspectorOpen && (
-          <button
-            type="button"
-            onClick={onToggleInspector}
-            aria-label={cw.assistantInfo}
-            aria-pressed={false}
-            title={cw.assistantInfoHint}
-            className="liquid-glass-btn flex h-8 w-8 items-center justify-center rounded-full cursor-pointer"
-          >
-            <PanelRight className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-    </header>
+          {!inspectorOpen && (
+            <Button
+              variant="chrome"
+              onClick={onToggleInspector}
+              aria-label={cw.assistantInfo}
+              aria-pressed={false}
+              tooltip={cw.assistantInfoHint}
+            >
+              <PanelRight className="h-4 w-4" />
+            </Button>
+          )}
+        </>
+      }
+    />
   )
 }

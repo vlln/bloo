@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { IconAction } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 // Full emoji picker behind the "+" affordance (owner's reference: the quick strip
@@ -85,11 +86,10 @@ export function EmojiPickerPanel({
           nobody knows the emoji they picture is called 'facepalm'. */}
       <div className="flex items-center gap-0.5 border-b border-[var(--border-hairline)] px-1.5 py-1">
         {GROUP_TABS.filter((t) => groups.some((g) => g.group === t.group)).map((t) => (
-          <button
+          <IconAction
             key={t.group}
-            type="button"
-            title={copy.groups[t.group] ?? ''}
-            aria-label={copy.groups[t.group] ?? ''}
+            label={copy.groups[t.group] ?? t.group}
+            active={activeGroup === t.group}
             onClick={() => {
               // scrollIntoView scrolls EVERY scrollable ancestor — it would drag the whole
               // chat stream along and push the picker's own tab row out of view. Scroll only
@@ -100,13 +100,10 @@ export function EmojiPickerPanel({
               const target = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 4
               container.scrollTo({ top: target, behavior: 'smooth' })
             }}
-            className={cn(
-              'flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none',
-              activeGroup === t.group && 'bg-[var(--bg-pill)]',
-            )}
+            className="text-[14px] leading-none"
           >
             {t.icon}
-          </button>
+          </IconAction>
         ))}
       </div>
       {/* spec §9: overscroll-behavior contain — without it, hitting the boundary

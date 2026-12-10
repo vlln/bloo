@@ -67,7 +67,7 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
   if (!loaded && connected) return null
   return (
     <SettingsGroup title={t.vaultGroup}>
-      {error && <p role="alert" className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{error}</p>}
+      {error && <p role="alert" className="py-2 text-[12px] text-[var(--status-danger)]">{error}</p>}
       {vault ? (
         <>
           <SettingsRow
@@ -75,31 +75,37 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
             title={vault.name}
             subtitle={vault.error ? <span className="text-[var(--status-danger)]">{vault.error}</span> : vault.root || vault.path}
             control={
-              <span className="inline-flex items-center gap-1.5">
-                {isTauri && <Button size="sm" variant="ghost" disabled={busy || !connected} onClick={() => void choose()}>{t.vaultChange}</Button>}
-                <Button size="sm" variant="ghost" disabled={busy || !connected} onClick={() => void save({ remove: true })}>{t.vaultRemove}</Button>
+              <span className="inline-flex items-center gap-2">
+                {isTauri && <Button size="sm" variant="secondary" disabled={busy || !connected} onClick={() => void choose()}>{t.vaultChange}</Button>}
+                <Button size="sm" variant="destructive" disabled={busy || !connected} onClick={() => void save({ remove: true })}>{t.vaultRemove}</Button>
               </span>
             }
           />
-          <form
-            className="px-4 py-3 flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void save({ path: vault.path, writable: writableDraft.trim() })
-            }}
-          >
-            <FolderPen aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-            <Input
-              aria-label={t.vaultWritable}
-              placeholder={t.vaultWritablePlaceholder}
-              value={writableDraft}
-              onChange={(e) => setWritableDraft(e.target.value)}
-              disabled={busy || !connected}
-            />
-            <Button type="submit" size="sm" variant="secondary" disabled={busy || !connected || writableDraft.trim() === (vault.writable ?? '')}>
-              {t.save}
-            </Button>
-          </form>
+          <SettingsRow
+            icon={<span className={tile}><FolderPen aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+            title={t.vaultWritable}
+            control={
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void save({ path: vault.path, writable: writableDraft.trim() })
+                }}
+              >
+                <Input
+                  aria-label={t.vaultWritable}
+                  placeholder={t.vaultWritablePlaceholder}
+                  value={writableDraft}
+                  onChange={(e) => setWritableDraft(e.target.value)}
+                  disabled={busy || !connected}
+                  className="w-44 h-7 text-[12px]"
+                />
+                <Button type="submit" size="sm" variant="secondary" disabled={busy || !connected || writableDraft.trim() === (vault.writable ?? '')}>
+                  {t.save}
+                </Button>
+              </form>
+            }
+          />
         </>
       ) : isTauri ? (
         <SettingsRow
@@ -109,16 +115,22 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
           control={<Button size="sm" variant="secondary" disabled={busy || !connected} onClick={() => void choose()}>{t.vaultChoose}</Button>}
         />
       ) : (
-        <form
-          className="px-4 py-3 flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (pathDraft.trim()) void save({ path: pathDraft.trim() })
-          }}
-        >
-          <Input aria-label={t.vaultPath} placeholder={t.vaultPathPlaceholder} value={pathDraft} onChange={(e) => setPathDraft(e.target.value)} disabled={busy || !connected} />
-          <Button type="submit" size="sm" variant="primary" disabled={busy || !connected || !pathDraft.trim()}>{t.vaultMount}</Button>
-        </form>
+        <SettingsRow
+          icon={<span className={tile}><BookOpen aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+          title={t.vaultNone}
+          control={
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (pathDraft.trim()) void save({ path: pathDraft.trim() })
+              }}
+            >
+              <Input aria-label={t.vaultPath} placeholder={t.vaultPathPlaceholder} value={pathDraft} onChange={(e) => setPathDraft(e.target.value)} disabled={busy || !connected} className="w-52 h-7 text-[12px]" />
+              <Button type="submit" size="sm" variant="primary" disabled={busy || !connected || !pathDraft.trim()}>{t.vaultMount}</Button>
+            </form>
+          }
+        />
       )}
     </SettingsGroup>
   )

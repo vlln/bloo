@@ -9,7 +9,7 @@ import {
   type ModelApiProtocol,
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
@@ -349,11 +349,11 @@ export function DeepSeekAuthModal({
         if (e.target === e.currentTarget && backdropPressRef.current) onClose()
         backdropPressRef.current = false
       }}
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-fade-up"
+      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-backdrop-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[520px] glass-elevated rounded-[16px]"
+        className="w-full max-w-[520px] glass-elevated rounded-[16px] animate-sheet-in"
       >
         <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -367,9 +367,9 @@ export function DeepSeekAuthModal({
               </p>
             </div>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t.close}>
+          <IconAction size="md" label={t.close} onClick={onClose}>
             <X className="h-4 w-4" />
-          </Button>
+          </IconAction>
         </div>
 
         <div className="px-5 pb-5 space-y-4">
@@ -419,7 +419,7 @@ export function DeepSeekAuthModal({
                               type="button"
                               onClick={() => void handleSelectAccountModel(opt.id)}
                               className={cn(
-                                'px-3 py-2 rounded-[9px] border text-left transition-all cursor-pointer',
+                                'px-3 py-2 rounded-[9px] border text-left transition-colors duration-150 cursor-pointer',
                                 active
                                   ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-medium'
                                   : 'bg-[var(--bg-surface-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
@@ -598,7 +598,7 @@ export function DeepSeekAuthModal({
                   </button>
                 </div>
                 {apiListOpen && apiFetchedModels.length > 0 && (
-                  <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] divide-y divide-[var(--border-hairline)] max-h-36 overflow-y-auto">
+                  <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] divide-y divide-[var(--border-hairline)] max-h-36 overflow-y-auto scroll-hover">
                     {apiFetchedModels.slice(0, 24).map((opt) => {
                       const active = apiModel === opt.id
                       return (

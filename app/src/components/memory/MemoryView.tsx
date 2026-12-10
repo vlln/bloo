@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { BookOpen, ChevronDown, ChevronRight, FileText, Pencil, Save, Sparkles, X } from 'lucide-react'
+import { BookOpen, ChevronRight, FileText, Pencil, Save, Sparkles, X } from 'lucide-react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -12,8 +12,10 @@ import {
 } from '@/lib/growth-api'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
+import { ListMoreToggle } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { memoryLocale, memoryMessages } from './memory-text'
 import { humanizeError, isRetryableError } from '@/lib/humanize-error'
@@ -284,37 +286,24 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
       {/* Layer 2: Top Floating Liquid Glass Segmented Bar */}
-      <header data-tauri-drag-region="deep" className="h-14 shrink-0 px-6 flex items-center justify-center select-none">
-        <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
-          {([
-            { value: 'facts', label: words.sectionFacts },
-            { value: 'notes', label: words.notes },
-            { value: 'self', label: words.sectionSelf },
-          ] as const).map((tab) => {
-            const active = activeTab === tab.value
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setActiveTab(tab.value)
-                  if (tab.value === 'facts') onSelectPath(DEFAULT_MEMORY_PATH)
-                  if (tab.value === 'self') onSelectPath(SELF_MEMORY_PATH)
-                }}
-                className={cn(
-                  'px-3.5 py-1 rounded-full text-[13px] transition-all cursor-pointer',
-                  active
-                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
-                )}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
-      </header>
+      <ViewTopBar
+        center={
+          <TopSegmentedTabs
+            value={activeTab}
+            ariaLabel={words.title}
+            onChange={(tab) => {
+              setActiveTab(tab)
+              if (tab === 'facts') onSelectPath(DEFAULT_MEMORY_PATH)
+              if (tab === 'self') onSelectPath(SELF_MEMORY_PATH)
+            }}
+            options={[
+              { value: 'facts', label: words.sectionFacts },
+              { value: 'notes', label: words.notes },
+              { value: 'self', label: words.sectionSelf },
+            ]}
+          />
+        }
+      />
 
       {error && (
         <div className="px-6 pt-1 pb-2">
@@ -323,7 +312,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
       )}
 
       {/* Single-column Pure White Paper */}
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-3">
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
         <div className="mx-auto max-w-[660px] space-y-8">
           <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{words.title}</h1>
 
@@ -377,14 +366,11 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
               }))}
               {earlierNotes.length > 0 && (
                 <div className="pt-2 space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowEarlierNotes((v) => !v)}
-                    className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                  >
-                    {showEarlierNotes ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                    <span>{words.earlierNotes(earlierNotes.length)}</span>
-                  </button>
+                  <ListMoreToggle
+                    open={showEarlierNotes}
+                    label={words.earlierNotes(earlierNotes.length)}
+                    onToggle={() => setShowEarlierNotes((v) => !v)}
+                  />
                   {showEarlierNotes && earlierNotes.map((n) => itemRow(`n:${n.name}`, memoryLabel(`notes/${n.name}`), `notes/${n.name}`, {
                     icon: <FileText className="h-4 w-4 text-[var(--text-muted)] shrink-0" />,
                     mono: true,
@@ -424,14 +410,14 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
           role="dialog"
           aria-modal="true"
           aria-label={headerTitle}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6 animate-backdrop-in"
           onMouseDown={(e) => { sheetBackdropDownRef.current = e.target === e.currentTarget }}
           onMouseUp={(e) => {
             if (sheetBackdropDownRef.current && e.target === e.currentTarget) closeDocSheet()
             sheetBackdropDownRef.current = false
           }}
         >
-          <div className="liquid-glass-sheet w-full max-w-[660px] max-h-[84vh] flex flex-col overflow-hidden animate-fade-up">
+          <div className="liquid-glass-sheet w-full max-w-[660px] max-h-[84vh] flex flex-col overflow-hidden animate-sheet-in">
             <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-[17px] font-bold text-[var(--text-primary)] truncate">{headerTitle}</h2>
@@ -454,14 +440,9 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
                     {words.edit}
                   </Button>
                 ))}
-                <button
-                  type="button"
-                  aria-label={words.close}
-                  onClick={closeDocSheet}
-                  className="h-8 w-8 rounded-full flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                >
+                <IconAction size="md" label={words.close} onClick={closeDocSheet}>
                   <X className="h-4 w-4" />
-                </button>
+                </IconAction>
               </div>
             </div>
 

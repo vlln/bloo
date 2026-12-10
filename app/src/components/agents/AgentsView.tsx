@@ -1,10 +1,11 @@
 import * as React from 'react'
 import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
+import { Button, IconAction } from '@/components/ui/button'
+import { ListMoreToggle, SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
+import { ViewTopBar } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import {
   cancelWorker,
@@ -173,8 +174,8 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
 
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      <div data-tauri-drag-region="deep" className="h-12 shrink-0 select-none" />
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-2">
+      <ViewTopBar />
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
         <div className="mx-auto max-w-[660px] space-y-8">
           <div className="flex items-baseline justify-between gap-3">
             <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{w.title}</h1>
@@ -223,14 +224,11 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
                 )}
                 {byDay.earlier.length > 0 && (
                   <div className="pt-2 space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowEarlier((v) => !v)}
-                      className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      {showEarlier ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                      <span>{w.earlier(byDay.earlier.length)}</span>
-                    </button>
+                    <ListMoreToggle
+                      open={showEarlier}
+                      label={w.earlier(byDay.earlier.length)}
+                      onToggle={() => setShowEarlier((v) => !v)}
+                    />
                     {showEarlier && byDay.earlier.map(workerCardRow)}
                   </div>
                 )}
@@ -246,22 +244,22 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
           role="dialog"
           aria-modal="true"
           aria-label={detail?.agent.title || w.title}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6 animate-backdrop-in"
           onMouseDown={(e) => { sheetBackdropDownRef.current = e.target === e.currentTarget }}
           onMouseUp={(e) => {
             if (sheetBackdropDownRef.current && e.target === e.currentTarget) setSheetOpen(false)
             sheetBackdropDownRef.current = false
           }}
         >
-          <div className="liquid-glass-sheet w-full max-w-[620px] max-h-[84vh] flex flex-col overflow-hidden relative animate-fade-up">
-            <button
-              type="button"
-              aria-label={w.close}
+          <div className="liquid-glass-sheet w-full max-w-[620px] max-h-[84vh] flex flex-col overflow-hidden relative animate-sheet-in">
+            <IconAction
+              size="md"
+              label={w.close}
               onClick={() => setSheetOpen(false)}
-              className="absolute top-3.5 right-4 z-10 h-8 w-8 rounded-full flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="absolute top-3.5 right-4 z-10"
             >
               <X className="h-4 w-4" />
-            </button>
+            </IconAction>
             <AgentDetailPane
               connected={connected}
               selectedId={selectedId}

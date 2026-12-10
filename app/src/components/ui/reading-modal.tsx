@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { FileText, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { IconAction } from '@/components/ui/button'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { uiLocale, uiMessages } from './ui-text'
 
@@ -56,11 +56,11 @@ export function ReadingModal({
         if (e.target === e.currentTarget && backdropPressRef.current) onClose()
         backdropPressRef.current = false
       }}
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-fade-up"
+      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-backdrop-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[680px] max-h-[80vh] glass-elevated rounded-[14px] flex flex-col overflow-hidden"
+        className="w-full max-w-[680px] max-h-[80vh] glass-elevated rounded-[14px] flex flex-col overflow-hidden animate-sheet-in"
       >
         <div className="h-12 shrink-0 px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -72,9 +72,9 @@ export function ReadingModal({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {actions}
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t.close}>
+            <IconAction size="md" label={t.close} onClick={onClose}>
               <X className="h-4 w-4" />
-            </Button>
+            </IconAction>
           </div>
         </div>
 

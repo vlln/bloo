@@ -1,0 +1,95 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { lintBusinessFile, lintHardcodedCopy, lintShortcutFormat } from './scripts/check-ui-guardrails.mjs'
+
+test('anti-false-green: every layered UI guardrail rejects bad samples and accepts compliant samples', () => {
+  const cases = [
+    {
+      name: '[A-Token] hardcoded hex color',
+      bad: '<div className="bg-[#ff00aa]" />',
+      good: '<div className="bg-[var(--bg-surface)]" />',
+      tag: '[A-Token]',
+    },
+    {
+      name: '[A-Token] non-4px grid spacing',
+      bad: '<div className="px-[13px]" />',
+      good: '<div className="px-[16px]" />',
+      tag: '[A-Token]',
+    },
+    {
+      name: '[B-Scroll] bare overflow-y-auto without scroll-hover/scroll-none',
+      bad: '<div className="flex-1 overflow-y-auto px-4" />',
+      good: '<div className="flex-1 overflow-y-auto scroll-hover px-4" />',
+      tag: '[B-Scroll]',
+    },
+    {
+      name: '[B-Chrome] non-52px drag header',
+      bad: '<header data-tauri-drag-region="deep" className="h-14 px-6" />',
+      good: '<header data-tauri-drag-region="deep" className="h-[52px] px-4" />',
+      tag: '[B-Chrome]',
+    },
+    {
+      name: '[B-Chrome] hand-written liquid-glass-btn in business view',
+      bad: '<button className="liquid-glass-btn h-8 w-8 rounded-full" />',
+      good: '<Button variant="chrome" tooltip="Settings" />',
+      tag: '[B-Chrome]',
+    },
+    {
+      name: '[B-Button] deprecated variant="danger"',
+      bad: '<Button variant="danger">Delete</Button>',
+      good: '<Button variant="destructive">Delete</Button>',
+      tag: '[B-Button]',
+    },
+    {
+      name: '[B-Button] hand-written button surface classes',
+      bad: '<button className="btn-glass-surface hover:shadow-[var(--shadow-ghost-lift)]" />',
+      good: '<IconAction label="Like" />',
+      tag: '[B-Button]',
+    },
+    {
+      name: '[B-List] negative margin hack -mx-4 -my-3',
+      bad: '<div className="-mx-4 -my-3 divide-y" />',
+      good: '<div className="divide-y" />',
+      tag: '[B-List]',
+    },
+    {
+      name: '[B-Motion] transition-all',
+      bad: '<button className="transition-all" />',
+      good: '<button className="transition-colors duration-150" />',
+      tag: '[B-Motion]',
+    },
+    {
+      name: '[B-Motion] hardcoded millisecond duration',
+      bad: '<div className="transition-opacity duration-[180ms]" />',
+      good: '<div className="transition-opacity duration-[var(--duration-panel)]" />',
+      tag: '[B-Motion]',
+    },
+  ]
+
+  for (const c of cases) {
+    const badRes = lintBusinessFile('src/components/sample/Sample.tsx', c.bad)
+    assert.ok(
+      badRes.errors.some((e) => e.includes(c.tag)),
+      `expected ${c.name} to FAIL with ${c.tag}, got: ${JSON.stringify(badRes.errors)}`,
+    )
+    const goodRes = lintBusinessFile('src/components/sample/Sample.tsx', c.good)
+    assert.deepEqual(goodRes.errors, [], `expected ${c.name} compliant sample to PASS, got: ${JSON.stringify(goodRes.errors)}`)
+  }
+})
+
+test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guardrails', () => {
+  const fullWidth = lintShortcutFormat('src/components/sample/sample-text.ts', "collapseHint: '收起（⌘.）'")
+  assert.ok(fullWidth.some((e) => e.includes('[B-Chrome]')))
+
+  const middleDot = lintShortcutFormat('src/components/sample/sample-text.ts', "infoHint: '助手信息 · ⌘.'")
+  assert.ok(middleDot.some((e) => e.includes('[B-Chrome]')))
+
+  const valid = lintShortcutFormat('src/components/sample/sample-text.ts', "collapseHint: '收起 (⌘.)'")
+  assert.deepEqual(valid, [])
+
+  const badCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '<span>写死文案</span>')
+  assert.ok(badCopy.some((e) => e.includes('[B-Copy]')))
+
+  const goodCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '// 中文注释允许\n<span>{t.label}</span>')
+  assert.deepEqual(goodCopy, [])
+})

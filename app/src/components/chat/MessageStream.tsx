@@ -4,7 +4,8 @@ import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
+import { ChromePill } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
@@ -482,29 +483,26 @@ export function MessageStream({
       >
         {showTime && msg.at && <span className="font-mono">{formatTime(msg.at)}</span>}
         {copyText && (
-          <button
-            type="button"
+          <IconAction
+            label={words.copy}
             onClick={() => void copyMessageText(msg.id, copyText)}
-            aria-label={words.copy}
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
+            className="h-5 w-5"
           >
             {copiedMsgId === msg.id ? (
               <Check className="h-3 w-3 text-[var(--status-success)]" />
             ) : (
               <Copy className="h-3 w-3" />
             )}
-          </button>
+          </IconAction>
         )}
         {onQuoteMessage && !msg.confirmation && !msg.sendState && (
-          <button
-            type="button"
+          <IconAction
+            label={words.quote}
             onClick={() => onQuoteMessage(msg)}
-            aria-label={words.quote}
-            title={words.quote}
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
+            className="h-5 w-5"
           >
             <Quote className="h-3 w-3" />
-          </button>
+          </IconAction>
         )}
         {onReactMessage && copyText && !msg.confirmation && !msg.sendState && (
           // Safe triangle (spec §8): trigger and picker share one hover container;
@@ -515,15 +513,13 @@ export function MessageStream({
             onMouseEnter={() => cancelReactionClose()}
             onMouseLeave={() => scheduleReactionClose()}
           >
-            <button
-              type="button"
+            <IconAction
+              label={words.react}
               onClick={() => setReactionPickerFor(reactionPickerFor === msg.id ? null : msg.id)}
-              aria-label={words.react}
-              title={words.react}
-              className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
+              className="h-5 w-5"
             >
               <SmilePlus className="h-3 w-3" />
-            </button>
+            </IconAction>
             {reactionPickerFor === msg.id && fullPickerFor !== msg.id && (
               <>
                 {/* invisible bridge: fills the mb-1 gap so the pointer never crosses vacuum */}
@@ -558,25 +554,20 @@ export function MessageStream({
                   }}
                   className="absolute bottom-full mb-1 left-0 z-30 flex flex-nowrap items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-0.5 py-0.5 shadow-[var(--shadow-panel)]">
                   {REACTION_EMOJIS.map((emoji) => (
-                    <button
+                    <IconAction
                       key={emoji}
-                      type="button"
-                      aria-label={emoji}
+                      label={emoji}
                       onClick={() => {
                         setReactionPickerFor(null)
                         onReactMessage(msg, emoji)
                       }}
-                      // Hit area independent of glyph size (spec §6): 24×24 minimum,
-                      // the emoji itself stays 14px.
-                      className="flex h-6 w-6 items-center justify-center rounded-full text-[14px] leading-none cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none"
+                      className="text-[14px] leading-none"
                     >
                       {emoji}
-                    </button>
+                    </IconAction>
                   ))}
-                  <button
-                    type="button"
-                    aria-label={words.reactMore}
-                    title={words.reactMore}
+                  <IconAction
+                    label={words.reactMore}
                     onClick={(e) => {
                       e.stopPropagation()
                       setReactionPickerFor(null)
@@ -584,10 +575,9 @@ export function MessageStream({
                       setFullPickerFor(opening ? msg.id : null)
                       setFullPickerAnchor(opening ? (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-react-anchor]') : null)
                     }}
-                    className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none text-[var(--text-secondary)] cursor-pointer transition-all hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                  </button>
+                  </IconAction>
                 </span>
               </>
             )}
@@ -719,7 +709,7 @@ export function MessageStream({
               : 'rounded-[16px] rounded-r-[4px]',
             // Attachments alone (an image, a file) show bare like any IM, not inside a bubble.
             displayUserText
-              ? 'bg-[var(--bg-user-bubble)] border border-[var(--border-subtle)] shadow-[var(--highlight-rim),var(--shadow-control)]'
+              ? 'bg-[var(--bg-user-bubble)]'
               : 'p-0',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
             msg.sendState === 'sending' && 'opacity-70',
@@ -844,7 +834,7 @@ export function MessageStream({
                     act.style === 'primary'
                       ? 'primary'
                       : act.style === 'danger'
-                        ? 'danger'
+                        ? 'destructive'
                         : 'secondary'
                   }
                   onClick={() => {
@@ -1060,9 +1050,9 @@ export function MessageStream({
               <div
                 className={cn(
                   'relative',
-                  hasCard ? 'ticket-surface' : cn('glass-surface', radiusClass),
+                  hasCard ? 'ticket-surface' : cn('assistant-bubble-surface glass-surface', radiusClass),
                   hasCard ? 'w-full' : 'w-fit max-w-full',
-                  'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+                  'transition-[box-shadow,border-color,background-color] duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
                   highlightedCardId === msg.id && 'animate-card-pulse',
                   jumpedMsgId === msg.id && 'ring-2 ring-[var(--accent-primary)]/50',
                 )}
@@ -1101,7 +1091,7 @@ export function MessageStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-5 pb-36"
+        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-[68px] pb-24"
         // overflow-anchor:none is load-bearing (owner acceptance 2026-12-05): the
         // browser's native scroll anchoring re-anchors to the most salient element
         // when the surface is re-shown — the unread divider, which sits right after
@@ -1157,7 +1147,7 @@ export function MessageStream({
               role="status"
               aria-label={doingText || words.replying}
               title={doingText || words.replying}
-              className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-[16px] rounded-bl-[6px] glass-surface px-3.5 py-2.5 animate-fade-up"
+              className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-[16px] rounded-bl-[6px] assistant-bubble-surface px-3.5 py-2.5 animate-fade-up"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] animate-breathe" />
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] animate-breathe [animation-delay:180ms]" />
@@ -1172,35 +1162,34 @@ export function MessageStream({
           multiplies — 2026-12-05 acceptance: state flip-flop while scrolled up
           read as two interfering buttons. */}
       {(!atBottom || hasNewBelow) && messages.length > 0 && (
-        <div className="absolute bottom-[104px] left-1/2 -translate-x-1/2 z-20">
-          <Button
-            size="sm"
-            variant="secondary"
-            className="rounded-full px-3 h-7 text-[12px]"
+        <div className="absolute bottom-[68px] left-1/2 -translate-x-1/2 z-20 animate-fade-up">
+          <ChromePill
+            className="h-8 px-3.5 text-[12px] font-medium bg-[var(--sheet-bg)]"
             onClick={() => {
               scrollToBottom(true)
               onClearUnread?.()
             }}
           >
-            <ArrowDown className="h-3 w-3" />
-            {unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}
-          </Button>
+            <ArrowDown className="h-3.5 w-3.5" />
+            <span>{unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}</span>
+          </ChromePill>
         </div>
       )}
 
       {lightboxSrc && (
         <div
           onClick={() => setLightboxSrc(null)}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-fade-up"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-backdrop-in"
         >
-          <button
-            type="button"
+          <Button
+            variant="chrome"
             aria-label={words.closePreview}
+            tooltip={words.closePreview}
             onClick={() => setLightboxSrc(null)}
-            className="btn-glass-surface absolute top-4 right-4 h-8 w-8 rounded-full flex items-center justify-center cursor-pointer"
+            className="absolute top-4 right-4"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
           <img
             src={lightboxSrc}
             alt=""
@@ -1213,11 +1202,11 @@ export function MessageStream({
       {previewFile && (
         <div
           onClick={() => setPreviewFile(null)}
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-6 animate-fade-up"
+          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-6 animate-backdrop-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] glass-elevated rounded-[var(--radius-window)] p-4 space-y-3"
+            className="w-full max-w-[460px] glass-elevated rounded-[var(--radius-window)] p-4 space-y-3 animate-sheet-in"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -1226,9 +1215,9 @@ export function MessageStream({
                   {previewFile.name}
                 </span>
               </div>
-              <Button variant="ghost" size="icon" onClick={() => setPreviewFile(null)}>
+              <IconAction size="md" label={words.closePreview} onClick={() => setPreviewFile(null)}>
                 <X className="h-4 w-4" />
-              </Button>
+              </IconAction>
             </div>
             <div className="px-3 py-2.5 rounded-[var(--radius-control)] bg-[var(--bg-pill)] border border-[var(--border-hairline)] font-mono text-[12px] text-[var(--text-secondary)] break-all">
               {previewFile.pathOrUrl || previewFile.name}

@@ -42,31 +42,30 @@
     box-shadow: 0 0 0 2px var(--accent-soft);
   }
 
-  /* Scrollable without a visible scrollbar (settings pane: content is expected to fit). */
+  /* Scrollable without a visible scrollbar (only for horizontal bars / guaranteed short containers). */
   .scroll-none {
     scrollbar-width: none;
+    overscroll-behavior: contain;
   }
 
   .scroll-none::-webkit-scrollbar {
     display: none;
   }
 
+  /* Default macOS-style overlay thin scrollbar with nested overscroll containment */
   .scroll-hover {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
+    overscroll-behavior: contain;
   }
 
   .scroll-hover:hover {
-    scrollbar-color: rgba(15, 23, 42, 0.18) transparent;
-  }
-
-  .dark .scroll-hover:hover {
-    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 
   .scroll-hover::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
   }
 
   .scroll-hover::-webkit-scrollbar-track {
@@ -76,15 +75,15 @@
   .scroll-hover::-webkit-scrollbar-thumb {
     background: transparent;
     border-radius: 9999px;
-    transition: background-color 180ms ease;
+    transition: background-color var(--duration-enter) ease;
   }
 
   .scroll-hover:hover::-webkit-scrollbar-thumb {
-    background: rgba(15, 23, 42, 0.18);
+    background: var(--scrollbar-thumb);
   }
 
-  .dark .scroll-hover:hover::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.18);
+  .scroll-hover::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
   }
 }
 
@@ -108,10 +107,15 @@
   padding-left: 118px;
 }
 
-/* Layer 1: Quiet In-Content Surface (zero heavy elevation) */
+/* Layer 1: Quiet In-Content Surface & Assistant Chat Bubble */
 .glass-surface {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
+}
+
+.assistant-bubble-surface {
+  background: var(--bg-assistant-bubble);
+  border: none;
 }
 
 .glass-elevated {
@@ -134,30 +138,64 @@
   transform: translateY(-2px);
 }
 
-/* Layer 2: Top-Level Liquid Glass Chrome (ONLY for top controls, composer, & OS 26 sheets) */
-.liquid-glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: var(--glass-shadow);
+/* Layer 2: Top-Level Liquid Glass Chrome (crystal-clear lensing + diagonal specular rim) */
+@layer components {
+  .liquid-glass {
+    position: relative;
+    background-color: var(--glass-bg);
+    background-image: var(--glass-specular);
+    backdrop-filter: blur(12px) saturate(210%) brightness(1.03);
+    -webkit-backdrop-filter: blur(12px) saturate(210%) brightness(1.03);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .liquid-glass::before,
+  .liquid-glass-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--glass-rim);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .liquid-glass-btn {
+    position: relative;
+    background-color: var(--glass-bg);
+    background-image: var(--glass-specular);
+    backdrop-filter: blur(12px) saturate(210%) brightness(1.03);
+    -webkit-backdrop-filter: blur(12px) saturate(210%) brightness(1.03);
+    box-shadow: var(--glass-shadow);
+    color: var(--text-primary);
+    transition: background-color var(--duration-press) ease-out, transform var(--duration-press) ease-out, box-shadow var(--duration-press) ease-out;
+  }
+
+  .liquid-glass-btn:hover:not(:disabled) {
+    background-color: var(--glass-bg-hover);
+    transform: scale(1.035);
+  }
+
+  .liquid-glass-btn:active:not(:disabled) {
+    transform: scale(0.955);
+  }
 }
 
-.liquid-glass-btn {
-  background: var(--glass-bg);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: var(--glass-shadow);
-  color: var(--text-primary);
-  transition: background-color 140ms ease, transform 140ms ease;
+/* macOS 26 Top Drag Strip: 100% pure transparent at rest, reveals airy frosted drag bar ONLY on top-edge hover */
+.top-drag-chrome {
+  background: var(--glass-drag-bar-bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid var(--glass-drag-bar-border);
+  opacity: 0;
+  transition: opacity 180ms ease-out;
 }
 
-.liquid-glass-btn:hover:not(:disabled) {
-  background: var(--glass-bg-hover);
-  transform: scale(1.03);
-}
-
-.liquid-glass-btn:active:not(:disabled) {
-  transform: scale(0.96);
+.group\/topbar:hover .top-drag-chrome {
+  opacity: 1;
 }
 
 .liquid-glass-sheet {
@@ -214,7 +252,7 @@
 }
 
 .btn-glass-surface:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
+  background: var(--bg-btn-glass-hover);
 }
 
 .control-white-surface {
@@ -256,6 +294,48 @@
   }
 }
 
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes card-pulse {
   0% {
     box-shadow: var(--highlight-rim), 0 0 0 2px var(--accent-primary), var(--shadow-surface);
@@ -270,11 +350,55 @@
 }
 
 .animate-fade-up {
-  animation: fade-up var(--duration-enter) ease-out both;
+  animation: fade-up var(--duration-enter) var(--ease-spring) both;
+}
+
+.animate-view-in {
+  animation: view-in var(--duration-enter) var(--ease-spring) both;
+}
+
+.animate-popover-in {
+  animation: popover-in var(--duration-enter) var(--ease-spring) both;
+}
+
+.animate-sheet-in {
+  animation: sheet-in var(--duration-sheet) var(--ease-panel) both;
+}
+
+.animate-backdrop-in {
+  animation: backdrop-in 180ms ease-out both;
 }
 
 .animate-card-pulse {
   animation: card-pulse 600ms ease-out;
+}
+
+/* M3 Smooth Disclosure Grid (replaces abrupt native <details> snap) */
+.disclosure-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--duration-panel) var(--ease-panel), opacity var(--duration-enter) ease-out;
+}
+
+.disclosure-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.disclosure-grid > .disclosure-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .composer-editor:empty::before {

@@ -12,7 +12,7 @@ import {
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -296,21 +296,20 @@ export function AgentInfoPanel({
       <aside className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-panel)] border-l border-[var(--border-subtle)]">
         <div
           data-tauri-drag-region="deep"
-          className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none"
+          className="h-[52px] shrink-0 px-4 flex items-center justify-between gap-2 select-none"
         >
           <div className="flex items-center gap-2 min-w-0">
             {!connected && <Badge tone="warning">{words.offline}</Badge>}
           </div>
           <div className="flex items-center gap-1">
-            <button
-              type="button"
+            <Button
+              variant="chrome"
               onClick={onClose}
               aria-label={words.collapse}
-              title={words.collapseHint}
-              className="liquid-glass-btn flex h-8 w-8 items-center justify-center rounded-full cursor-pointer"
+              tooltip={words.collapseHint}
             >
               <PanelRight className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -497,9 +496,9 @@ export function AgentInfoPanel({
                     {words.edit}
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" onClick={requestCloseEditor} aria-label={words.close}>
+                <IconAction size="md" label={words.close} onClick={requestCloseEditor}>
                   <X className="h-4 w-4" />
-                </Button>
+                </IconAction>
               </div>
             </div>
 

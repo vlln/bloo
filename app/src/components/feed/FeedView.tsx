@@ -13,8 +13,9 @@ import {
   X,
 } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
@@ -253,52 +254,36 @@ export function FeedView({
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
       {/* Layer 2: Top Floating Liquid Glass Chrome */}
-      <header
-        data-tauri-drag-region="deep"
-        className="h-14 shrink-0 px-6 flex items-center justify-between gap-3 select-none"
-      >
-        <div className="w-8 shrink-0" />
-        <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
-          {([
-            { value: 'all', label: t.filterAll },
-            { value: 'proposal', label: t.filterProposal },
-            { value: 'dream', label: t.filterDream },
-            { value: 'thought', label: t.filterThought },
-          ] as Array<{ value: KindFilter; label: string }>).map((opt) => {
-            const active = filter === opt.value
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(opt.value)}
-                className={cn(
-                  'px-3.5 py-1 rounded-full text-[13px] transition-all cursor-pointer',
-                  active
-                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
-        <button
-          type="button"
-          data-feed-prefs-trigger="true"
-          onClick={() => (prefsOpen ? setPrefsOpen(false) : void openPreferences())}
-          aria-label={t.prefsButton}
-          aria-expanded={prefsOpen}
-          title={t.prefsButton}
-          className="liquid-glass-btn flex h-8 w-8 items-center justify-center rounded-full cursor-pointer shrink-0"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-        </button>
-      </header>
+      <ViewTopBar
+        center={
+          <TopSegmentedTabs
+            value={filter}
+            onChange={setFilter}
+            ariaLabel={t.title}
+            options={[
+              { value: 'all', label: t.filterAll },
+              { value: 'proposal', label: t.filterProposal },
+              { value: 'dream', label: t.filterDream },
+              { value: 'thought', label: t.filterThought },
+            ]}
+          />
+        }
+        trailing={
+          <Button
+            variant="chrome"
+            data-feed-prefs-trigger="true"
+            onClick={() => (prefsOpen ? setPrefsOpen(false) : void openPreferences())}
+            aria-label={t.prefsButton}
+            aria-expanded={prefsOpen}
+            tooltip={t.prefsButton}
+          >
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          </Button>
+        }
+      />
 
-      <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-8 pb-14 pt-3">
-        <div className="mx-auto max-w-[640px]">
+      <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
+        <div key={filter} className="mx-auto max-w-[640px] animate-view-in">
           <h1 className="mb-6 flex items-center gap-2.5 text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
             <Sparkles className="h-5 w-5 shrink-0" style={{ color: 'var(--nav-feed)' }} />
             <span>{t.title}</span>
@@ -426,7 +411,7 @@ export function FeedView({
                             {draftPreview.reason && (
                               <p className="text-[12px] text-[var(--text-secondary)]">{t.draftReason(draftPreview.reason)}</p>
                             )}
-                            <pre className="max-h-60 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
+                            <pre className="max-h-60 overflow-auto scroll-hover rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px] font-mono text-[var(--text-primary)] whitespace-pre-wrap">
                               {draftPreview.content}
                             </pre>
                           </div>
@@ -457,50 +442,33 @@ export function FeedView({
                       </div>
                     )}
 
-                    {/* Subtle icon-only ghost action row (matching chat copy/quote buttons) */}
-                    <div className="mt-2.5 flex items-center gap-1.5 text-[var(--text-muted)]">
-                      <button
-                        type="button"
-                        aria-label={t.like}
-                        title={t.like}
+                    {/* Tier 0: Subtle icon-only ghost action row */}
+                    <div className="mt-2.5 flex items-center gap-1.5">
+                      <IconAction
+                        label={t.like}
+                        tone="danger"
+                        active={Boolean(entry.liked)}
                         aria-pressed={Boolean(entry.liked)}
                         onClick={() => void handleToggleLike(entry)}
-                        className={cn(
-                          'inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all',
-                          entry.liked
-                            ? 'text-[var(--status-danger)] hover:text-[var(--status-danger)]'
-                            : 'hover:text-[var(--text-primary)]',
-                        )}
                       >
                         <Heart className={cn('h-3.5 w-3.5 shrink-0', entry.liked && 'fill-current')} />
-                      </button>
-                      <button
-                        type="button"
+                      </IconAction>
+                      <IconAction
+                        label={t.comment}
                         data-feed-comment-trigger={entry.id}
-                        aria-label={t.comment}
-                        title={t.comment}
+                        active={Boolean(openComments[entry.id])}
                         aria-expanded={Boolean(openComments[entry.id])}
+                        badge={(entry.comments?.length ?? 0) > 0 ? entry.comments!.length : undefined}
                         onClick={() => setOpenComments((prev) => (prev[entry.id] ? {} : { [entry.id]: true }))}
-                        className={cn(
-                          'inline-flex h-6 items-center justify-center gap-1 rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all',
-                          (entry.comments?.length ?? 0) > 0 ? 'px-1.5' : 'w-6',
-                          openComments[entry.id] && 'bg-[var(--bg-pill)] text-[var(--text-primary)]',
-                        )}
                       >
                         <MessageCircle className="h-3.5 w-3.5 shrink-0" />
-                        {(entry.comments?.length ?? 0) > 0 && (
-                          <span className="text-[11px] font-mono leading-none">{entry.comments!.length}</span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t.discuss}
-                        title={t.discuss}
+                      </IconAction>
+                      <IconAction
+                        label={t.discuss}
                         onClick={() => onBringToChat(entry)}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)] hover:shadow-[var(--shadow-ghost-lift)] active:shadow-none cursor-pointer transition-all"
                       >
                         <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-                      </button>
+                      </IconAction>
                     </div>
 
                     {/* In-place comment thread */}
@@ -521,7 +489,7 @@ export function FeedView({
                     {openComments[entry.id] && (
                       <form
                         data-feed-comment-box={entry.id}
-                        className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] pl-3 pr-1.5 py-1.5 shadow-[var(--shadow-control)] transition-all focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/15"
+                        className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] pl-3 pr-1.5 py-1.5 shadow-[var(--shadow-control)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--accent-primary)] focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/15"
                         onSubmit={(e) => {
                           e.preventDefault()
                           void handleSubmitComment(entry.id)
@@ -571,33 +539,28 @@ export function FeedView({
         </div>
       </div>
 
-      {/* Feed Preferences Anchored Liquid Glass Popover (No heavy full-screen dark backdrop!) */}
+      {/* Feed Preferences Anchored Liquid Glass Popover */}
       {prefsOpen && (
         <div
           role="dialog"
           aria-label={t.prefsTitle}
           data-feed-prefs-popover="true"
-          className="liquid-glass-sheet absolute top-14 right-6 z-40 w-[380px] max-w-[calc(100%-32px)] p-5 animate-fade-up"
+          className="liquid-glass-sheet absolute top-[56px] right-4 z-40 w-[380px] max-w-[calc(100%-32px)] p-5 origin-top-right animate-popover-in"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-[15px] font-bold text-[var(--text-primary)]">{t.prefsTitle}</h2>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{t.prefsHint}</p>
             </div>
-            <button
-              type="button"
-              aria-label={t.cancel}
-              onClick={() => setPrefsOpen(false)}
-              className="h-7 w-7 rounded-full flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-            >
+            <IconAction size="md" label={t.cancel} onClick={() => setPrefsOpen(false)}>
               <X className="h-4 w-4 shrink-0" />
-            </button>
+            </IconAction>
           </div>
           <textarea
             value={prefsDraft}
             onChange={(e) => setPrefsDraft(e.target.value)}
             placeholder={t.prefsPlaceholder}
-            className="mt-3.5 w-full min-h-[128px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
+            className="mt-3.5 w-full min-h-[128px] overflow-y-auto scroll-hover rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] resize-y"
           />
           <div className="mt-3.5 flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setPrefsOpen(false)} disabled={prefsSaving}>

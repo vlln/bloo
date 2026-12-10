@@ -1,0 +1,124 @@
+import * as React from 'react'
+import { cn } from '@/lib/utils'
+
+/**
+ * Layer B 顶栏结构原语（Apple macOS 26 Tahoe Underlap + Scroll Edge + Hover Drag Bar）：
+ * - 全应用顶栏统一高度 h-[52px]（52px），左右安全边距 px-4（16px），三段 Grid (1fr auto 1fr)；
+ * - 默认绝对悬浮于主内容区顶部（floating=true），内容流通顶滚动从玻璃控件下方穿过：
+ *   1. 底层 scroll-edge-top 提供渐进式羽化虚化（无硬横线）；
+ *   2. 鼠标移入顶部区域时，top-drag-chrome 自动浮现柔和毛玻璃拖拽带，移开恢复通透全屏。
+ */
+export function ViewTopBar({
+  leading,
+  center,
+  trailing,
+  floating = true,
+  className,
+}: {
+  leading?: React.ReactNode
+  center?: React.ReactNode
+  trailing?: React.ReactNode
+  floating?: boolean
+  className?: string
+}) {
+  return (
+    <header
+      data-tauri-drag-region="deep"
+      className={cn(
+        'group/topbar h-[52px] shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 select-none z-20',
+        floating ? 'absolute top-0 inset-x-0' : 'relative',
+        className,
+      )}
+    >
+      {/* macOS 26 frosted drag bar: 100% pure transparent at rest, fades in ONLY on top-edge hover */}
+      {floating && (
+        <div
+          aria-hidden="true"
+          data-tauri-drag-region="deep"
+          className="top-drag-chrome pointer-events-none absolute inset-0"
+        />
+      )}
+
+      <div className="relative z-10 flex items-center justify-start gap-1.5 min-w-0">{leading}</div>
+      <div className="relative z-10 flex items-center justify-center min-w-0">{center}</div>
+      <div className="relative z-10 flex items-center justify-end gap-1.5 min-w-0">{trailing}</div>
+    </header>
+  )
+}
+
+export interface TopSegmentOption<T extends string> {
+  value: T
+  label: string
+  icon?: React.ReactNode
+}
+
+/**
+ * Layer 2 顶层液态玻璃交互胶囊（如对话顶部的角色头胶囊，与 36px 玻璃圆钮等高共线）。
+ */
+export function ChromePill({
+  className,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'liquid-glass-btn h-9 rounded-full inline-flex items-center gap-2 cursor-pointer',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Layer 2 顶层液态玻璃分段胶囊（L2 视图内切换统一原语，高度与 36px 玻璃圆钮对齐）。
+ */
+export function TopSegmentedTabs<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  role = 'group',
+  className,
+}: {
+  value: T
+  options: Array<TopSegmentOption<T>>
+  onChange: (value: T) => void
+  ariaLabel?: string
+  role?: 'tablist' | 'group'
+  className?: string
+}) {
+  const isTablist = role === 'tablist'
+  return (
+    <div
+      role={role}
+      aria-label={ariaLabel}
+      className={cn('liquid-glass h-9 rounded-full p-1 inline-flex items-center gap-0.5', className)}
+    >
+      {options.map((opt) => {
+        const active = value === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role={isTablist ? 'tab' : undefined}
+            aria-selected={isTablist ? active : undefined}
+            aria-pressed={!isTablist ? active : undefined}
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              'h-7 px-3.5 rounded-full text-[13px] inline-flex items-center gap-1.5 cursor-pointer',
+              'transition-[background-color,color,box-shadow] duration-150 ease-out',
+              active
+                ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
+                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
+            )}
+          >
+            {opt.icon}
+            <span>{opt.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

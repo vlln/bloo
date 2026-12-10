@@ -1,4 +1,5 @@
 import { BookText, Brain, Files, MessageCircle, PanelLeft, Settings, Sparkles, Target } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { navLocale, navMessages } from './nav-text'
 
@@ -89,19 +90,18 @@ export function PrimaryNav({
         <div
           data-tauri-drag-region="deep"
           className={cn(
-            'fixed top-2.5 z-30 flex items-center',
+            'fixed top-2 z-30 flex items-center',
             isTauri ? 'left-[78px]' : 'left-3',
           )}
         >
-          <button
-            type="button"
+          <Button
+            variant="chrome"
             aria-label={t.expandSidebar}
-            title={t.expandSidebar}
+            tooltip={t.expandSidebar}
             onClick={onToggleCollapse}
-            className="liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full cursor-pointer"
           >
-            <PanelLeft className="h-3.5 w-3.5" />
-          </button>
+            <PanelLeft className="h-4 w-4" />
+          </Button>
         </div>
       )}
 
@@ -117,20 +117,19 @@ export function PrimaryNav({
           <div
             data-tauri-drag-region="deep"
             className={cn(
-              'h-12 shrink-0 flex items-center justify-end px-3',
+              'h-[52px] shrink-0 flex items-center justify-end px-3',
               isTauri ? 'pl-[76px]' : 'pl-3',
             )}
           >
             {onToggleCollapse && (
-              <button
-                type="button"
+              <Button
+                variant="chrome"
                 aria-label={t.collapseSidebar}
-                title={t.collapseSidebar}
+                tooltip={t.collapseSidebar}
                 onClick={onToggleCollapse}
-                className="liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full cursor-pointer"
               >
-                <PanelLeft className="h-3.5 w-3.5" />
-              </button>
+                <PanelLeft className="h-4 w-4" />
+              </Button>
             )}
           </div>
 

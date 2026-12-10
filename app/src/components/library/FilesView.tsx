@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
 
@@ -168,37 +169,24 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
   }
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
-      <header data-tauri-drag-region="deep" className="h-14 shrink-0 px-6 flex items-center justify-center select-none">
-        <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
-          {([
-            { value: 'all', label: words.filterAll },
-            { value: 'image', label: words.filterImage },
-            { value: 'text', label: words.filterText },
-            { value: 'other', label: words.filterOther },
-          ] as Array<{ value: Filter; label: string }>).map((opt) => {
-            const active = filter === opt.value
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => { setFilter(opt.value); setShown(PAGE) }}
-                className={cn(
-                  'px-3.5 py-1 rounded-full text-[13px] transition-all cursor-pointer',
-                  active
-                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
-      </header>
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-2">
-        <div className="mx-auto max-w-[920px] space-y-7">
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
+      <ViewTopBar
+        center={
+          <TopSegmentedTabs
+            value={filter}
+            onChange={(v) => { setFilter(v); setShown(PAGE) }}
+            ariaLabel={words.filesTitle}
+            options={[
+              { value: 'all', label: words.filterAll },
+              { value: 'image', label: words.filterImage },
+              { value: 'text', label: words.filterText },
+              { value: 'other', label: words.filterOther },
+            ]}
+          />
+        }
+      />
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-[64px]">
+        <div key={filter} className="mx-auto max-w-[920px] space-y-7 animate-view-in">
           <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{words.filesTitle}</h1>
           {error && <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={retry}>{words.retry}</Button>} />}
           {!loaded ? (
@@ -255,7 +243,7 @@ function FileDetail({ selection, refreshTick, onBack, onOpenExternal, onOpenGoal
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
       <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
         <div className="flex items-center gap-2 min-w-0">
           <Button size="sm" variant="ghost" onClick={onBack} aria-label={words.back}><ArrowLeft className="h-3.5 w-3.5" />{words.back}</Button>

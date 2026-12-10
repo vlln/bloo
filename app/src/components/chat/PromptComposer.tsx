@@ -1,11 +1,10 @@
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  ArrowUp,
   Cpu,
   FileText,
   FolderKanban,
-  Paperclip,
+  Plus,
   Quote,
   Sparkles,
   Terminal,
@@ -209,7 +208,7 @@ export function PromptComposer({
   onAttachError,
   onSend,
 }: PromptComposerProps) {
-  const [hasContent, setHasContent] = React.useState(false)
+  const [, setHasContent] = React.useState(false)
   const [files, setFiles] = React.useState<AttachmentDraft[]>([])
   const [triggerMode, setTriggerMode] = React.useState<'@' | '/' | null>(null)
   const [mentionQuery, setMentionQuery] = React.useState('')
@@ -375,14 +374,9 @@ export function PromptComposer({
   }
   React.useEffect(() => onWindowFileDrop({ over: setDragging, drop: addPaths }), [addPaths])
 
-  const canSend = !disabled && !sending && (hasContent || files.length > 0)
-
   return (
-    <div
-      className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-8 z-30"
-      style={{ background: 'linear-gradient(to bottom, transparent 0%, var(--bg-panel-main) 34%, var(--bg-panel-main) 100%)' }}
-    >
-      <div className="mx-auto max-w-[680px] relative">
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-4 z-30">
+      <div className="mx-auto max-w-[680px] relative z-10">
         {mentionOpen && filteredMentions.length > 0 && (
           <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 glass-elevated rounded-[16px] p-1.5 max-h-[240px] overflow-y-auto scroll-hover animate-fade-up">
             {filteredMentions.map((item, idx) => (
@@ -423,181 +417,168 @@ export function PromptComposer({
           </div>
         )}
 
-        <div
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDragging(false)
-            // Inside the app the window delivers drops with real paths (onWindowFileDrop);
-            // this path only serves a plain browser.
-            if (!isTauriRuntime()) void addFileList(e.dataTransfer.files)
-          }}
-          className={cn(
-            'pointer-events-auto liquid-glass rounded-[var(--radius-composer)] px-4 pt-3 pb-2.5',
-            'transition-all duration-150 ease-[var(--ease-panel)]',
-            focused && !dragging && 'ring-2 ring-[var(--accent-soft)]',
-            dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
-          )}
-        >
-          {quoting && (
-            <div className="mb-2 flex items-center gap-2 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 py-1.5 animate-fade-up">
-              <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[11px] font-medium text-[var(--accent-primary)]">{quoting.sender}</div>
-                <div className="truncate text-[11px] text-[var(--text-secondary)]">{quoting.text || words.quoteEmpty}</div>
-              </div>
-              <button
-                type="button"
-                onClick={onCancelQuote}
-                aria-label={words.replyPlaceholder}
-                className="shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-
-          {files.length > 0 && (
-            <div className="flex flex-wrap items-end gap-1.5 mb-2">
-              {files.map((f) => {
-                const remove = (
-                  <button
-                    type="button"
-                    aria-label={words.removeAttachment(f.name)}
-                    onClick={() => setFiles((prev) => prev.filter((item) => item.id !== f.id))}
-                    className="hover:text-[var(--text-primary)] cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )
-                // Images show as a small preview; anything else is a file name.
-                return f.preview ? (
-                  <span key={f.id} title={f.name} className="group relative inline-block">
-                    <img src={f.preview} alt={f.name} className="h-14 w-14 rounded-[8px] object-cover border border-[var(--border-hairline)]" />
-                    <span className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] border border-[var(--border-subtle)] shadow-[var(--shadow-control)] group-hover:flex group-focus-within:flex">{remove}</span>
-                  </span>
-                ) : (
-                  <span
-                    key={f.id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]"
-                  >
-                    <span className="truncate max-w-[160px]">{f.name}</span>
-                    {remove}
-                  </span>
-                )
-              })}
-            </div>
-          )}
+        <div className="flex items-end gap-2.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void addFileList(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <Button
+            variant="chrome"
+            onClick={() => void pickAttachments()}
+            disabled={disabled}
+            aria-label={words.attach}
+            tooltip={words.attach}
+            className="pointer-events-auto shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
 
           <div
-            ref={editorRef}
-            contentEditable={!disabled}
-            suppressContentEditableWarning
-            role="textbox"
-            aria-multiline="true"
-            aria-label={words.input}
-            data-placeholder={disabled ? words.placeholderOffline : words.placeholder}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onCompositionStart={ime.onCompositionStart}
-            onCompositionEnd={() => {
-              ime.onCompositionEnd()
-              syncEditorState()
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
             }}
-            onInput={syncEditorState}
-            onPaste={(e) => {
-              const items = e.clipboardData?.files
-              if (items && items.length > 0) {
-                e.preventDefault()
-                void addFileList(items)
-                return
-              }
-              const plain = e.clipboardData?.getData('text/plain')
-              if (plain !== undefined) {
-                e.preventDefault()
-                document.execCommand('insertText', false, plain)
-              }
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              // Inside the app the window delivers drops with real paths (onWindowFileDrop);
+              // this path only serves a plain browser.
+              if (!isTauriRuntime()) void addFileList(e.dataTransfer.files)
             }}
-            onKeyDown={(e) => {
-              if (ime.guard(e.nativeEvent)) return
-              if (mentionOpen && filteredMentions.length > 0) {
-                if (e.key === 'ArrowDown') {
+            className={cn(
+              'pointer-events-auto flex-1 min-w-0 liquid-glass rounded-[18px] px-4 py-1.5',
+              'transition-[box-shadow,transform] duration-150 ease-[var(--ease-panel)]',
+              focused && !dragging && 'ring-2 ring-[var(--accent-soft)]',
+              dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
+            )}
+          >
+            {quoting && (
+              <div className="mb-2 flex items-center gap-2 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 py-1.5 animate-fade-up">
+                <Quote aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[11px] font-medium text-[var(--accent-primary)]">{quoting.sender}</div>
+                  <div className="truncate text-[11px] text-[var(--text-secondary)]">{quoting.text || words.quoteEmpty}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCancelQuote}
+                  aria-label={words.replyPlaceholder}
+                  className="shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {files.length > 0 && (
+              <div className="flex flex-wrap items-end gap-1.5 mb-2">
+                {files.map((f) => {
+                  const remove = (
+                    <button
+                      type="button"
+                      aria-label={words.removeAttachment(f.name)}
+                      onClick={() => setFiles((prev) => prev.filter((item) => item.id !== f.id))}
+                      className="hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )
+                  // Images show as a small preview; anything else is a file name.
+                  return f.preview ? (
+                    <span key={f.id} title={f.name} className="group relative inline-block">
+                      <img src={f.preview} alt={f.name} className="h-14 w-14 rounded-[8px] object-cover border border-[var(--border-hairline)]" />
+                      <span className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[var(--bg-surface-solid)] text-[var(--text-secondary)] border border-[var(--border-subtle)] shadow-[var(--shadow-control)] group-hover:flex group-focus-within:flex">{remove}</span>
+                    </span>
+                  ) : (
+                    <span
+                      key={f.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[var(--bg-pill)] text-[var(--text-secondary)] border border-[var(--border-hairline)]"
+                    >
+                      <span className="truncate max-w-[160px]">{f.name}</span>
+                      {remove}
+                    </span>
+                  )
+                })}
+              </div>
+            )}
+
+            <div
+              ref={editorRef}
+              contentEditable={!disabled}
+              suppressContentEditableWarning
+              role="textbox"
+              aria-multiline="true"
+              aria-label={words.input}
+              data-placeholder={disabled ? words.placeholderOffline : words.placeholder}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onCompositionStart={ime.onCompositionStart}
+              onCompositionEnd={() => {
+                ime.onCompositionEnd()
+                syncEditorState()
+              }}
+              onInput={syncEditorState}
+              onPaste={(e) => {
+                const items = e.clipboardData?.files
+                if (items && items.length > 0) {
                   e.preventDefault()
-                  setMentionIndex((i) => (i + 1) % filteredMentions.length)
+                  void addFileList(items)
                   return
                 }
-                if (e.key === 'ArrowUp') {
+                const plain = e.clipboardData?.getData('text/plain')
+                if (plain !== undefined) {
                   e.preventDefault()
-                  setMentionIndex((i) => (i - 1 + filteredMentions.length) % filteredMentions.length)
+                  document.execCommand('insertText', false, plain)
+                }
+              }}
+              onKeyDown={(e) => {
+                if (ime.guard(e.nativeEvent)) return
+                if (mentionOpen && filteredMentions.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    setMentionIndex((i) => (i + 1) % filteredMentions.length)
+                    return
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    setMentionIndex((i) => (i - 1 + filteredMentions.length) % filteredMentions.length)
+                    return
+                  }
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    const target = filteredMentions[mentionIndex] ?? filteredMentions[0]
+                    if (target) insertInlineMention(target)
+                    return
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setTriggerMode(null)
+                    return
+                  }
+                }
+                if (e.key === 'Backspace' && editorRef.current && removeChipBeforeCaret(editorRef.current, window.getSelection())) {
+                  e.preventDefault()
+                  syncEditorState()
                   return
                 }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
-                  const target = filteredMentions[mentionIndex] ?? filteredMentions[0]
-                  if (target) insertInlineMention(target)
-                  return
+                  void submit()
                 }
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  setTriggerMode(null)
-                  return
-                }
-              }
-              if (e.key === 'Backspace' && editorRef.current && removeChipBeforeCaret(editorRef.current, window.getSelection())) {
-                e.preventDefault()
-                syncEditorState()
-                return
-              }
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void submit()
-              }
-            }}
-            className={cn(
-              'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-hover outline-none',
-              'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
-              disabled && 'opacity-50 pointer-events-none',
-            )}
-          />
-
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-0.5 -ml-1.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  void addFileList(e.target.files)
-                  e.target.value = ''
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => void pickAttachments()}
-                disabled={disabled}
-                aria-label={words.attach}
-                className="h-7 w-7"
-              >
-                <Paperclip className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-
-            <Button
-              variant={canSend ? 'primary' : 'secondary'}
-              size="icon"
-              disabled={!canSend}
-              onClick={() => void submit()}
-              aria-label={words.send}
-              className="h-7 w-7 rounded-full"
-            >
-              <ArrowUp className="h-3.5 w-3.5" />
-            </Button>
+              }}
+              className={cn(
+                'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-hover outline-none',
+                'text-[14px] leading-[24px] text-[var(--text-primary)] whitespace-pre-wrap break-words',
+                disabled && 'opacity-50 pointer-events-none',
+              )}
+            />
           </div>
         </div>
       </div>

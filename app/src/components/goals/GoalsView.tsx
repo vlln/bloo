@@ -22,8 +22,9 @@ import {
   type GoalItem,
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { cn } from '@/lib/utils'
@@ -447,39 +448,23 @@ export function GoalsView({
 
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
-      {/* Layer 2: Top Floating Liquid Glass Segmented Bar (L2 replaces redundant second gray sidebar!) */}
-      <header
-        data-tauri-drag-region="deep"
-        className="h-14 shrink-0 px-6 flex items-center justify-center select-none"
-      >
-        {loaded && !error && (goals.length > 0 || schedules.length > 0) && (
-          <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
-            {([
-              { value: 'active', label: words.active },
-              { value: 'schedules', label: words.schedules },
-              { value: 'done', label: words.doneTab },
-            ] as const).map((tab) => {
-              const selected = activeTab === tab.value
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setActiveTab(tab.value)}
-                  className={cn(
-                    'px-3.5 py-1 rounded-full text-[13px] transition-all cursor-pointer',
-                    selected
-                      ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                      : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </header>
+      {/* Layer 2: Top Floating Liquid Glass Segmented Bar */}
+      <ViewTopBar
+        center={
+          loaded && !error && (goals.length > 0 || schedules.length > 0) ? (
+            <TopSegmentedTabs
+              value={activeTab}
+              onChange={setActiveTab}
+              ariaLabel={words.title}
+              options={[
+                { value: 'active', label: words.active },
+                { value: 'schedules', label: words.schedules },
+                { value: 'done', label: words.doneTab },
+              ]}
+            />
+          ) : undefined
+        }
+      />
 
       {error && (
         <div className="px-6 pt-1 pb-2">
@@ -502,7 +487,7 @@ export function GoalsView({
           )}
         </div>
       ) : (
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-3">
+        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
           <div className="mx-auto max-w-[660px] space-y-8">
             <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
               {activeTab === 'schedules' ? words.schedules : words.title}
@@ -592,7 +577,7 @@ export function GoalsView({
                       <div className="flex items-center gap-2 shrink-0">
                         {confirmingDelete ? (
                           <div className="flex items-center gap-1.5">
-                            <Button size="sm" variant="danger" disabled={busy} onClick={() => void handleDeleteSchedule(sch.id)}>
+                            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void handleDeleteSchedule(sch.id)}>
                               {words.confirmDelete}
                             </Button>
                             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDeleteScheduleId(null)}>
@@ -601,16 +586,15 @@ export function GoalsView({
                           </div>
                         ) : (
                           <>
-                            <button
-                              type="button"
+                            <IconAction
+                              label={words.deleteSchedule}
+                              tone="danger"
                               disabled={busy || !connected}
                               onClick={() => setConfirmDeleteScheduleId(sch.id)}
-                              title={words.deleteSchedule}
-                              aria-label={words.deleteSchedule}
-                              className="p-1.5 rounded-[8px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] transition-all cursor-pointer disabled:opacity-40"
+                              className="opacity-0 group-hover:opacity-100 focus:opacity-100"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            </IconAction>
                             <Switch
                               checked={isActive}
                               disabled={busy || !connected}
@@ -665,14 +649,14 @@ export function GoalsView({
           role="dialog"
           aria-modal="true"
           aria-label={detail?.title || words.title}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6 animate-backdrop-in"
           onMouseDown={(e) => { sheetBackdropDownRef.current = e.target === e.currentTarget }}
           onMouseUp={(e) => {
             if (sheetBackdropDownRef.current && e.target === e.currentTarget) closeGoalSheet()
             sheetBackdropDownRef.current = false
           }}
         >
-          <div className="liquid-glass-sheet w-full max-w-[600px] max-h-[82vh] flex flex-col overflow-hidden animate-fade-up">
+          <div className="liquid-glass-sheet w-full max-w-[600px] max-h-[82vh] flex flex-col overflow-hidden animate-sheet-in">
             {/* Sheet Header */}
             <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] shrink-0">
               <div className="min-w-0 space-y-1">
@@ -705,14 +689,9 @@ export function GoalsView({
                       : <><RotateCcw className="h-3.5 w-3.5" />{words.reopen}</>}
                   </Button>
                 )}
-                <button
-                  type="button"
-                  aria-label={words.close}
-                  onClick={closeGoalSheet}
-                  className="h-8 w-8 rounded-full flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                >
+                <IconAction size="md" label={words.close} onClick={closeGoalSheet}>
                   <X className="h-4 w-4" />
-                </button>
+                </IconAction>
               </div>
             </div>
 
@@ -840,21 +819,20 @@ export function GoalsView({
                               <div className="flex items-center gap-2 shrink-0">
                                 {confirmingDelete ? (
                                   <div className="flex items-center gap-1.5">
-                                    <Button size="sm" variant="danger" disabled={busy} onClick={() => void handleDeleteSchedule(sch.id)}>{words.confirmDelete}</Button>
+                                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => void handleDeleteSchedule(sch.id)}>{words.confirmDelete}</Button>
                                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDeleteScheduleId(null)}>{words.cancel}</Button>
                                   </div>
                                 ) : (
                                   <>
-                                    <button
-                                      type="button"
+                                    <IconAction
+                                      label={words.deleteSchedule}
+                                      tone="danger"
                                       disabled={busy || !connected}
                                       onClick={() => setConfirmDeleteScheduleId(sch.id)}
-                                      title={words.deleteSchedule}
-                                      aria-label={words.deleteSchedule}
-                                      className="p-1.5 rounded-[8px] text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] transition-all cursor-pointer disabled:opacity-40"
+                                      className="opacity-0 group-hover:opacity-100 focus:opacity-100"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
+                                    </IconAction>
                                     <Switch
                                       checked={isActive}
                                       disabled={busy || !connected}

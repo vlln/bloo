@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
+import { TopSegmentedTabs, ViewTopBar } from '@/components/ui/view-top-bar'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { cn } from '@/lib/utils'
@@ -91,41 +92,27 @@ export function SettingsView({
   const hostUrl = gatewayStatus?.hostUrl
 
   return (
-    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
-      {/* Layer 2: Top Floating Liquid Glass Category Segment (No redundant second gray sidebar!) */}
-      <header
-        data-tauri-drag-region="deep"
-        className="h-14 shrink-0 px-6 flex items-center justify-center select-none"
-      >
-        <div role="tablist" aria-label={t.title} className="liquid-glass rounded-full p-1 inline-flex items-center gap-0.5">
-          {CATEGORIES.map(({ id, label, icon: Icon }) => {
-            const selected = category === id
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-current={selected ? 'page' : undefined}
-                onClick={() => onSelectCategory(id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[13px] transition-all cursor-pointer focus:outline-none',
-                  selected
-                    ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                    : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
-                )}
-              >
-                <Icon className={cn('h-3.5 w-3.5 shrink-0', selected && 'text-[var(--accent-primary)]')} />
-                <span>{t[label]}</span>
-              </button>
-            )
-          })}
-        </div>
-      </header>
+    <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
+      {/* Layer 2: Top Floating Liquid Glass Category Segment */}
+      <ViewTopBar
+        center={
+          <TopSegmentedTabs
+            role="tablist"
+            ariaLabel={t.title}
+            value={category}
+            onChange={onSelectCategory}
+            options={CATEGORIES.map(({ id, label, icon: Icon }) => ({
+              value: id,
+              label: t[label],
+              icon: <Icon className={cn('h-3.5 w-3.5 shrink-0', category === id && 'text-[var(--accent-primary)]')} />,
+            }))}
+          />
+        }
+      />
 
       {/* 纯白纸面设置区（去框化 Things 3 分节） */}
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-none px-8 pb-10 pt-3">
-        <div className="mx-auto max-w-[620px] space-y-7">
+      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-[64px]">
+        <div key={category} className="mx-auto max-w-[620px] space-y-7 animate-view-in">
           <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{t.title}</h1>
             {!connected && category !== 'appearance' && (
               <StatusBanner message={t.offlineBanner} />
@@ -240,9 +227,10 @@ export function SettingsView({
                     title={t.pet}
                     trailing={<Badge tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</Badge>}
                   >
-                    <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
+                    <div className="divide-y divide-[var(--border-hairline)]">
                       {isTauri && (
                         <SettingsRow
+                          compact
                           title={t.petWindow}
                           subtitle={t.petWindowSubtitle}
                           control={
@@ -305,17 +293,15 @@ export function SettingsView({
                       title={t.skillsTitle(skills.length)}
                       defaultOpen={false}
                     >
-                      <div className="-mx-4 -my-3 divide-y divide-[var(--border-hairline)]">
+                      <div className="divide-y divide-[var(--border-hairline)]">
                         {skills.map((sk) => (
                           <SettingsRow
                             key={sk.id}
+                            compact
                             title={sk.name}
                             subtitle={sk.description || undefined}
-                            control={sk.path && onOpenSkill ? (
-                              <Button size="sm" variant="ghost" aria-label={t.viewSkill(sk.name)} onClick={() => onOpenSkill(sk.name)}>
-                                {t.view}
-                              </Button>
-                            ) : undefined}
+                            ariaLabel={sk.path && onOpenSkill ? t.viewSkill(sk.name) : undefined}
+                            onClick={sk.path && onOpenSkill ? () => onOpenSkill(sk.name) : undefined}
                           />
                         ))}
                       </div>

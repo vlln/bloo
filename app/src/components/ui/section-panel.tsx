@@ -3,8 +3,8 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * macOS 分区面板根容器（4px 网格）：
- * 始终是同一个圆角分组容器，内部按 PanelRow 排布与分隔，不拆成多个碎片卡片。
+ * L0 分组容器（4px 网格）：
+ * 钴蓝分节标题 + 1px 底线，永不折叠；内部按 PanelRow / CollapsibleSectionRow 排布。
  */
 export function SectionPanel({
   title,
@@ -19,64 +19,120 @@ export function SectionPanel({
 }) {
   return (
     <section aria-label={title} className={cn('space-y-2', className)}>
-      {title && (
-        <h2 className="section-heading-things">
-          {title}
-        </h2>
-      )}
+      {title && <h2 className="section-heading-things">{title}</h2>}
       {description && (
         <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
           {description}
         </p>
       )}
-      <div className="divide-y divide-[var(--border-hairline)]">
-        {children}
-      </div>
+      <div className="divide-y divide-[var(--border-hairline)]">{children}</div>
     </section>
   )
 }
 
-/** 标准水平行（上下 10px、最小高度 40px，无多余白盒套娃）。 */
+/**
+ * L1 标准列表行（三种互斥形态）：
+ * - 进入型（传入 onClick）：整行可点，hover 浅底，右侧静音 ChevronRight；
+ * - 控件型（传入 control）：右侧放 Switch / SegmentedControl / secondary·destructive 按钮；
+ * - compact：用于折叠行内部二级子行，紧凑密度以拉开父子视觉层次。
+ */
 export function PanelRow({
   icon,
   title,
   subtitle,
+  trailingText,
   control,
+  onClick,
+  compact = false,
   highlighted = false,
+  ariaLabel,
   className,
 }: {
   icon?: React.ReactNode
   title: React.ReactNode
   subtitle?: React.ReactNode
+  trailingText?: React.ReactNode
   control?: React.ReactNode
+  onClick?: () => void
+  compact?: boolean
   highlighted?: boolean
+  ariaLabel?: string
   className?: string
 }) {
-  return (
-    <div
-      className={cn(
-        'flex min-h-10 items-center justify-between gap-3 py-2.5 text-xs',
-        highlighted && 'bg-[var(--accent-soft)]/35 rounded-[8px] px-2 -mx-2',
-        className,
-      )}
-    >
+  const inner = (
+    <>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         {icon}
         <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">{title}</div>
+          <div
+            className={cn(
+              'font-medium leading-snug text-[var(--text-primary)] truncate',
+              compact ? 'text-[13px]' : 'text-[13.5px]',
+            )}
+          >
+            {title}
+          </div>
           {subtitle && (
-            <div className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">{subtitle}</div>
+            <div className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)] truncate">
+              {subtitle}
+            </div>
           )}
         </div>
       </div>
-      {control && <div className="shrink-0">{control}</div>}
+      {(trailingText || control || onClick) && (
+        <div className="flex shrink-0 items-center gap-2">
+          {trailingText && (
+            <span className="text-[12px] text-[var(--text-muted)] tabular-nums">{trailingText}</span>
+          )}
+          {control}
+          {onClick && !control && (
+            <ChevronRight
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150 group-hover/listrow:translate-x-0.5"
+            />
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        onClick={onClick}
+        className={cn(
+          'group/listrow flex w-full items-center justify-between gap-3 text-left rounded-[10px] -mx-2.5 px-2.5 cursor-pointer',
+          'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
+          compact ? 'min-h-9 py-2' : 'min-h-[44px] py-2.5',
+          highlighted && 'bg-[var(--accent-soft)]/35',
+          className,
+        )}
+      >
+        {inner}
+      </button>
+    )
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex items-center justify-between gap-3 text-xs',
+        compact ? 'min-h-9 py-2' : 'min-h-[44px] py-2.5',
+        highlighted && 'bg-[var(--accent-soft)]/35 rounded-[10px] px-2.5 -mx-2.5',
+        className,
+      )}
+    >
+      {inner}
     </div>
   )
 }
 
 /**
- * 可折叠分区行 / 面板（单一根容器 + macOS 右侧标准 Disclosure Chevron）：
- * 收起时显示标题与右侧摘要，展开时在同一容器内显示子表单。
+ * L2 可折叠行（CSS Grid 平滑展开 + 统一父子缩进层次）：
+ * - 右侧固定状态摘要 + 顺时针旋转 90° 的 ChevronRight；
+ * - 展开区与父标题左缘对齐缩进（有图标时 pl-[38px]，无图标时 pl-2），告别瞬切与负边距 hack。
  */
 export function CollapsibleSectionRow({
   icon,
@@ -95,9 +151,18 @@ export function CollapsibleSectionRow({
   className?: string
   children: React.ReactNode
 }) {
+  const [open, setOpen] = React.useState(defaultOpen)
   return (
-    <details open={defaultOpen} className={cn('group/row min-w-0', className)}>
-      <summary className="flex min-h-10 w-full cursor-pointer list-none items-center justify-between gap-3 py-2.5 text-left text-xs select-none transition-colors hover:bg-[var(--bg-surface-hover)] rounded-[8px] px-2 -mx-2 [&::-webkit-details-marker]:hidden">
+    <div className={cn('min-w-0', className)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          'flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 py-2.5 text-left text-xs select-none',
+          'rounded-[10px] -mx-2.5 px-2.5 transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
+        )}
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {icon}
           <div className="min-w-0 flex-1">
@@ -111,13 +176,57 @@ export function CollapsibleSectionRow({
           {trailing}
           <ChevronRight
             aria-hidden="true"
-            className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-150 group-open/row:rotate-90"
+            className={cn(
+              'h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+              open && 'rotate-90',
+            )}
           />
         </div>
-      </summary>
-      <div className="pt-2 pb-3 pl-2 space-y-3 text-xs">
-        {children}
+      </button>
+      <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
+        <div className="disclosure-inner">
+          <div className={cn('pt-1.5 pb-3 space-y-2 text-xs', icon ? 'pl-[38px]' : 'pl-2')}>
+            {children}
+          </div>
+        </div>
       </div>
-    </details>
+    </div>
+  )
+}
+
+/**
+ * 列表尾部「更早 N 项」统一折叠开关：左侧旋转 ChevronRight + 弱灰小字。
+ */
+export function ListMoreToggle({
+  open,
+  label,
+  onToggle,
+  className,
+}: {
+  open: boolean
+  label: string
+  onToggle: () => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cn(
+        'inline-flex items-center gap-1.5 py-1 text-[12.5px] font-medium text-[var(--text-secondary)]',
+        'hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer focus:outline-none',
+        className,
+      )}
+    >
+      <ChevronRight
+        aria-hidden="true"
+        className={cn(
+          'h-3.5 w-3.5 shrink-0 transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+          open && 'rotate-90',
+        )}
+      />
+      <span>{label}</span>
+    </button>
   )
 }

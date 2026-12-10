@@ -464,7 +464,7 @@ export function RichCard({
                     act.style === 'primary'
                       ? 'primary'
                       : act.style === 'danger'
-                        ? 'danger'
+                        ? 'destructive'
                         : 'secondary'
                   }
                   disabled={(act.kind !== 'open' && disabled) || Boolean(submittingId)}

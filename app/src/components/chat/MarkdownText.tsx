@@ -138,7 +138,7 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
           <span>{copied ? cw.copied : cw.copy}</span>
         </button>
       </div>
-      <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)] m-0">
+      <pre className="overflow-x-auto scroll-hover p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)] m-0">
         <code>{code}</code>
       </pre>
     </div>
@@ -351,7 +351,7 @@ export function MarkdownText({ text, className, quiet = false }: { text: string;
         if (block.type === 'table') {
           const colCount = Math.max(block.headers.length, block.aligns.length)
           return (
-            <div key={idx} className="my-2 overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border-hairline)]">
+            <div key={idx} className="my-2 overflow-x-auto scroll-hover rounded-[var(--radius-card)] border border-[var(--border-hairline)]">
               <table className="w-full border-collapse text-[13px]">
                 <thead>
                   <tr className="bg-[var(--bg-pill)]/70 border-b border-[var(--border-hairline)]">

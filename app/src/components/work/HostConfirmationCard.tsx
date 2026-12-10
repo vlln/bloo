@@ -65,7 +65,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
       className={cn(
         'w-full overflow-hidden',
         embedded ? '' : 'max-w-[540px] ticket-surface',
-        'transition-all duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
+        'transition-[border-color,box-shadow] duration-[var(--duration-panel)] ease-[var(--ease-panel)]',
         open && !embedded && 'border-[var(--border-ticket)]',
         highlighted && !embedded && 'animate-card-pulse',
       )}
