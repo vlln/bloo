@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { OverlayScrollbar } from '@/components/ui/overlay-scrollbar'
 import { ViewTopBar } from '@/components/ui/view-top-bar'
 import { cn } from '@/lib/utils'
 
@@ -44,10 +45,11 @@ export function PageShell({
   overlay,
   children,
 }: PageShellProps) {
+  const scrollRef = React.useRef<HTMLDivElement | null>(null)
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
       <ViewTopBar leading={leading} center={center} trailing={trailing} />
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-14 pt-[64px]">
+      <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scroll-none px-8 pb-14 pt-[64px]">
         <div
           key={contentKey}
           className={cn(
@@ -74,6 +76,7 @@ export function PageShell({
           {children}
         </div>
       </div>
+      <OverlayScrollbar scrollRef={scrollRef} topInset={56} />
       {overlay}
     </div>
   )

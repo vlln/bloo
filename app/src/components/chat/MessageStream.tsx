@@ -5,6 +5,7 @@ import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconAction } from '@/components/ui/button'
+import { OverlayScrollbar } from '@/components/ui/overlay-scrollbar'
 import { ChromePill } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
@@ -531,7 +532,7 @@ export function MessageStream({
                     // shift the picker back into the visible region of the scroll container.
                     if (!el) return
                     const rect = el.getBoundingClientRect()
-                    const viewport = el.closest('.scroll-hover')?.getBoundingClientRect()
+                    const viewport = el.closest('.scroll-hover, .scroll-none')?.getBoundingClientRect()
                     if (!viewport) return
                     // Panel shadow bleeds ~10px past the rect — clamp with room for it,
                     // otherwise the picker body fits but its shadow gets visibly sheared.
@@ -1089,7 +1090,7 @@ export function MessageStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="scroll-hover flex-1 overflow-y-auto px-3 sm:px-5 pt-[68px] pb-24"
+        className="scroll-none flex-1 overflow-y-auto px-3 sm:px-5 pt-[68px] pb-24"
         // overflow-anchor:none is load-bearing (owner acceptance 2026-12-05): the
         // browser's native scroll anchoring re-anchors to the most salient element
         // when the surface is re-shown — the unread divider, which sits right after
@@ -1226,6 +1227,7 @@ export function MessageStream({
           </div>
         </div>
       )}
+      <OverlayScrollbar scrollRef={scrollRef} topInset={56} bottomInset={84} />
     </div>
   )
 }
