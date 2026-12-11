@@ -53,7 +53,7 @@ export function Select<T extends string = string>({
   }, [open])
 
   return (
-    <div ref={rootRef} className={cn('relative inline-block', className)}>
+    <div ref={rootRef} className={cn('relative inline-flex h-8 min-w-[104px]', className)}>
       <button
         type="button"
         role="combobox"
@@ -63,7 +63,7 @@ export function Select<T extends string = string>({
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          'btn-glass-surface inline-flex h-8 min-w-[120px] items-center justify-between gap-2 rounded-[9px] px-3 text-[12px] font-medium text-[var(--text-primary)]',
+          'btn-glass-surface inline-flex h-full w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-[12px] font-medium text-[var(--text-primary)]',
           'cursor-pointer outline-none transition-colors disabled:opacity-45 disabled:pointer-events-none',
         )}
       >
@@ -77,7 +77,7 @@ export function Select<T extends string = string>({
       {open && (
         <ul
           role="listbox"
-          className="absolute right-0 z-40 mt-1.5 min-w-[180px] max-w-[260px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface-solid)] p-1 shadow-[var(--shadow-popover)]"
+          className="absolute right-0 top-full z-40 mt-1.5 min-w-full w-max max-w-[240px] space-y-0.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-1.5 text-[12.5px] shadow-[var(--focus-card-shadow)] select-none animate-popover-in"
         >
           {options.map((opt) => {
             const selected = opt.value === value
@@ -91,21 +91,28 @@ export function Select<T extends string = string>({
                     setOpen(false)
                   }}
                   className={cn(
-                    'flex w-full items-start gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] cursor-pointer transition-colors',
+                    'flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] font-medium cursor-pointer transition-colors',
                     selected
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
-                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-pill)]',
+                      ? 'bg-[var(--accent-primary)] text-white'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
                     'disabled:opacity-45 disabled:pointer-events-none',
                   )}
                 >
                   <Check
                     aria-hidden="true"
-                    className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', selected ? 'opacity-100' : 'opacity-0')}
+                    className={cn('h-3.5 w-3.5 shrink-0', selected ? 'opacity-100' : 'opacity-0')}
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{opt.label}</span>
                     {opt.description && (
-                      <span className="block text-[11px] font-normal text-[var(--text-secondary)]">{opt.description}</span>
+                      <span
+                        className={cn(
+                          'block text-[11px] font-normal',
+                          selected ? 'text-white/80' : 'text-[var(--text-secondary)]',
+                        )}
+                      >
+                        {opt.description}
+                      </span>
                     )}
                   </span>
                 </button>
