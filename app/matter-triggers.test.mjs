@@ -2,11 +2,12 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
-let vite, triggers
+let vite, triggers, tooltip
 
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true, ws: false } })
   triggers = await vite.ssrLoadModule('/src/components/matters/matter-triggers.ts')
+  tooltip = await vite.ssrLoadModule('/src/components/ui/tooltip-host.tsx')
 })
 after(async () => { await vite?.close() })
 
@@ -115,4 +116,11 @@ test('classifyScheduleBucket assigns shortest-unique natural calendar buckets wi
   assert.deepEqual(triggers.classifyScheduleBucket('2026-12-20', today), { key: 'next_week' }) // Next Sunday
   assert.deepEqual(triggers.classifyScheduleBucket('2026-12-25', today), { key: 'this_month' })
   assert.deepEqual(triggers.classifyScheduleBucket('2027-01-05', today), { key: 'month:2027-01', year: 2027, month: 1 })
+})
+
+test('parseTooltipText extracts trailing and parenthesized shortcuts cleanly', () => {
+  assert.deepEqual(tooltip.parseTooltipText('对话 (⌘1)'), { label: '对话', shortcut: '⌘1' })
+  assert.deepEqual(tooltip.parseTooltipText('Move ⇧⌘M'), { label: 'Move', shortcut: '⇧⌘M' })
+  assert.deepEqual(tooltip.parseTooltipText('发送 (⏎)'), { label: '发送', shortcut: '⏎' })
+  assert.deepEqual(tooltip.parseTooltipText('新建事项'), { label: '新建事项' })
 })

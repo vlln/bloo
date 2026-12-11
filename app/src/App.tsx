@@ -20,6 +20,7 @@ import { SettingsView, type ColorMode, type SettingsCategory } from '@/component
 import { DeepSeekAuthModal } from '@/components/settings/DeepSeekAuthModal'
 import { SetupScreen } from '@/components/setup/SetupScreen'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
+import { TooltipHost } from '@/components/ui/tooltip-host'
 import { ArtifactPreviewModal } from '@/components/ui/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
@@ -1494,6 +1495,7 @@ export function App() {
       )}
 
       <ToastStack items={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))} />
+      <TooltipHost />
     </div>
     </WhaleNavProvider>
   )
