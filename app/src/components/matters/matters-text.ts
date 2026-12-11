@@ -5,6 +5,7 @@ export const mattersLocale = detectLocale
 export const mattersMessages = {
   zh: {
     title: '事项',
+    tabToday: '今天',
     tabSchedule: '日程',
     tabProjects: '项目',
     tabCompleted: '已完成',
@@ -35,6 +36,7 @@ export const mattersMessages = {
     upcomingRoutines: '周期例行',
     sectionUnfiled: '未归类',
     sectionSomeday: (n: string) => `以后再说 (${n})`,
+    emptyToday: '今天暂无待办事项。',
     emptySchedule: '今天和近期暂无排期或定时事项。',
     emptyProjects: '还没有任何项目或待办。点右上角 + 新建一条，或在对话里交给鲸鱼娘。',
     newMatter: '新建事项',
@@ -102,6 +104,7 @@ export const mattersMessages = {
   },
   en: {
     title: 'Matters',
+    tabToday: 'Today',
     tabSchedule: 'Schedule',
     tabProjects: 'Projects',
     tabCompleted: 'Completed',
@@ -132,6 +135,7 @@ export const mattersMessages = {
     upcomingRoutines: 'Recurring',
     sectionUnfiled: 'Unfiled',
     sectionSomeday: (n: string) => `Someday (${n})`,
+    emptyToday: 'Nothing on your plate today.',
     emptySchedule: 'Nothing scheduled for today or upcoming.',
     emptyProjects: 'No projects or to-dos yet. Click + to add one or tell Whale Girl in chat.',
     newMatter: 'New To-Do',

@@ -2169,7 +2169,7 @@ export function MattersView({
   const t = mattersMessages[locale]
   const today = useMemo(() => todayIsoDate(), [])
 
-  const [tab, setTab] = useState<MatterTab>('schedule')
+  const [tab, setTab] = useState<MatterTab>('today')
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
   const [areaOverflowOpen, setAreaOverflowOpen] = useState(false)
   const [projects, setProjects] = useState<MatterProject[]>([])
@@ -2421,7 +2421,7 @@ export function MattersView({
   }) => {
     try {
       const finalPayload = payload.kind === 'matter'
-        && tab === 'schedule'
+        && (tab === 'today' || tab === 'schedule')
         && !payload.when
         && !payload.rrule
         && payload.status !== 'someday'
@@ -2565,7 +2565,7 @@ export function MattersView({
                   <span>{deadlineBadge.text}</span>
                 </span>
               )}
-              {!deadlineBadge && whenBadge && !isDone && (tab !== 'schedule' || whenBadge.time) && (
+              {!deadlineBadge && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
                 <span
                   className={cn(
                     'tabular-nums',
@@ -2576,7 +2576,7 @@ export function MattersView({
                         : 'text-[var(--text-muted)]',
                   )}
                 >
-                  {tab === 'schedule' && whenBadge.time ? whenBadge.time : whenBadge.text}
+                  {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
                 </span>
               )}
             </>
@@ -2629,6 +2629,7 @@ export function MattersView({
             onChange={setTab}
             ariaLabel={t.title}
             options={[
+              { value: 'today', label: t.tabToday },
               { value: 'schedule', label: t.tabSchedule },
               { value: 'projects', label: t.tabProjects },
               { value: 'completed', label: t.tabCompleted },
@@ -2771,7 +2772,28 @@ export function MattersView({
               )
             })()}
 
-            {tab === 'schedule' ? (
+            {tab === 'today' ? (
+              <div>
+                {creatingKind === 'matter' && (
+                  <NewDraftCard
+                    kind="matter"
+                    today={today}
+                    area={selectedArea}
+                    availableAreas={availableAreas}
+                    t={t}
+                    onCancel={() => setCreatingKind(null)}
+                    onCreate={handleCreateDraft}
+                  />
+                )}
+                {todayMatters.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {todayMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                  </div>
+                ) : !creatingKind && (
+                  <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyToday}</p>
+                )}
+              </div>
+            ) : tab === 'schedule' ? (
               <div className="space-y-8">
                 {/* Time Dimension Block 1: Today */}
                 {(todayMatters.length > 0 || creatingKind === 'matter') && (
