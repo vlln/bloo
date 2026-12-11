@@ -1,253 +1,297 @@
-import test from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createMatterService, handleMatterHttp, migrateFromLegacyGoals } from 'whale-girl-bot/plugins/matter'
-import { parseWhaleUri } from 'whale-girl-bot/protocol/whale-uri'
-
-function makeTmpDir() {
-  return mkdtempSync(join(tmpdir(), 'whale-matter-test-'))
-}
-
-function makeRes() {
-  let status = 0
-  let raw = ''
-  return {
-    writeHead(code) { status = code },
-    end(body) { raw = String(body || '') },
-    get status() { return status },
-    json() { return JSON.parse(raw) },
-  }
-}
+import {
+  createMatterService,
+  handleMatterHttp,
+} from 'whale-girl-bot/plugins/matter'
+import { matterToolSpecs } from 'whale-girl-bot/plugins/matter/agent'
 
 function makeFakeSchedule() {
-  const map = new Map()
+  const items = new Map()
   let seq = 0
   return {
-    map,
-    async catalog() {
-      return [...map.values()]
-    },
-    async create(spec) {
+    items,
+    async create(payload) {
       const id = `sch_${++seq}`
-      const rec = { id, active: true, next_run_at: '2026-12-11T08:00:00.000Z', ...spec }
-      map.set(id, rec)
+      const rec = {
+        id,
+        title: payload.title,
+        rrule: payload.rrule,
+        prompt: payload.prompt,
+        targetSessionId: payload.targetSessionId || null,
+        active: true,
+        nextRunAt: '2026-12-11T08:00:00.000Z',
+      }
+      items.set(id, rec)
       return rec
     },
     async update(id, patch) {
-      const cur = map.get(id)
-      if (!cur) return null
-      const next = { ...cur, ...patch }
-      map.set(id, next)
-      return next
+      const rec = items.get(id)
+      if (!rec) return null
+      Object.assign(rec, patch)
+      return rec
     },
-    async delete(id) {
-      map.delete(id)
-      return { ok: true }
+    async remove(id) {
+      items.delete(id)
+      return true
+    },
+    catalog() {
+      return [...items.values()]
     },
   }
 }
 
-test('matter domain model: Area -> Project (Heading) -> To-Do (Checklist), auto progress, and 4-state lifecycle reversibility', async () => {
-  const dir = makeTmpDir()
+test('matter v2: single atom, assignee/schedule 2x2, depth <= 1, reversible parent pause & schedule sync', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-v2-'))
   try {
-    const schedule = makeFakeSchedule()
-    const matters = createMatterService({
-      dshHome: dir,
-      schedule,
-      getTargetSessionId: () => 'head-s1',
-      now: () => Date.parse('2026-12-10T10:00:00.000Z'),
+    const sch = makeFakeSchedule()
+    const svc = createMatterService({
+      storePath: join(dir, 'matters.json'),
+      legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
+      schedule: sch,
+      getTargetSessionId: () => 'sess_head_1',
     })
 
-    // 1. Area -> Project -> Heading -> To-Do (with checklist)
-    const { item: work } = await matters.create({ kind: 'area', title: '工作' })
-    const { item: proj } = await matters.create({
-      kind: 'project',
-      title: '发布 v0.13',
-      description: '完成事项系统并打包发布',
-      area_id: work.id,
-      paths: ['/tmp/repo'],
+    // 1. Composite parent matter (Tokyo trip) with mixed user & agent sub-matters
+    const { item: trip } = await svc.create({
+      title: '东京自由行',
+      assignee: 'user',
+      area: '旅行',
+      notes: '下个月出发',
     })
-    assert.equal(proj.area_id, work.id)
-    assert.equal(proj.status, 'active')
-    assert.deepEqual(proj.progress, { done: 0, total: 0, ratio: 0 })
+    assert.equal(trip.assignee, 'user')
+    assert.equal(trip.area, '旅行')
+    assert.equal(trip.progress, undefined)
 
-    const { item: hdg } = await matters.create({ kind: 'heading', parent: proj.id, title: '收尾验证' })
-    const { item: t1 } = await matters.create({
-      kind: 'todo',
-      project_id: proj.id,
-      heading_id: hdg.id,
-      title: '跑全套测试',
-      when: '2026-12-10',
-      checklist: ['单元测试', 'E2E 冒烟'],
-    })
-    const { item: t2 } = await matters.create({
-      kind: 'todo',
-      project_id: proj.id,
-      title: '每日构建巡检',
+    const { item: flights } = await svc.create({
+      title: '查机票和酒店对比',
+      assignee: 'agent',
+      parent_id: trip.id,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      prompt: '检查 CI 构建状态',
+      prompt: '检查东京机票低价并汇报',
     })
-    const { item: t3 } = await matters.create({
-      kind: 'todo',
-      project_id: proj.id,
-      title: '废弃草案',
+    assert.equal(flights.parent_id, trip.id)
+    assert.equal(flights.assignee, 'agent')
+    assert.ok(flights.schedule?.schedule_id)
+    assert.equal(sch.items.get(flights.schedule.schedule_id).targetSessionId, 'sess_head_1')
+
+    const { item: visa } = await svc.create({
+      title: '办理日本签证',
+      assignee: 'user',
+      parent_id: trip.id,
+      deadline: '2026-12-20',
     })
 
-    assert.ok(t2.schedule_id, 'recurring todo with prompt must sync to ctx.schedule')
-    assert.equal(schedule.map.get(t2.schedule_id).active, true)
+    // Depth constraint: sub-matter cannot have children
+    await assert.rejects(
+      () => svc.create({ title: '非法第三层', parent_id: visa.id }),
+      /more than 1 level deep/i,
+    )
 
-    // 2. Progress = done / (open + done), excluding canceled
-    await matters.update({ id: t1.id, status: 'done' })
-    await matters.update({ id: t3.id, status: 'canceled' })
-    const projAfter = await matters.get(proj.id)
-    assert.deepEqual(projAfter.item.progress, { done: 1, total: 2, ratio: 0.5 })
+    // Progress computed only when parent has sub-matters
+    let detail = await svc.get(trip.id)
+    assert.deepEqual(detail.matter.progress, { done: 0, total: 2, ratio: 0 })
+    assert.equal(detail.submatters.length, 2)
 
-    // 3. Project lifecycle transition to someday pauses project-owned recurring To-Dos; returning to active resumes them
-    await matters.update({ id: proj.id, status: 'someday' })
-    assert.equal((await matters.get(t2.id)).item.active, false)
-    assert.equal(schedule.map.get(t2.schedule_id).active, false)
+    // Mark agent sub-matter done + append entry with middle-layer ref
+    await svc.update({
+      id: flights.id,
+      status: 'done',
+      entry: { text: '已整理 3 家航司对比表', uri: 'whale://file/tokyo-flights.md' },
+    })
+    detail = await svc.get(trip.id)
+    assert.deepEqual(detail.matter.progress, { done: 1, total: 2, ratio: 0.5 })
+    assert.equal(sch.items.get(flights.schedule.schedule_id).active, false)
 
-    await matters.update({ id: proj.id, status: 'active' })
-    assert.equal((await matters.get(t2.id)).item.active, true)
-    assert.equal(schedule.map.get(t2.schedule_id).active, true)
+    // Re-open flights so it's active again, then test reversible parent pause
+    await svc.update({ id: flights.id, status: 'active' })
+    assert.equal(sch.items.get(flights.schedule.schedule_id).active, true)
 
-    // 4. Cold reload preserves all entities
-    const reloaded = createMatterService({ dshHome: dir, schedule })
-    const snap = await reloaded.snapshot()
-    assert.equal(snap.areas.length, 1)
-    assert.equal(snap.projects.length, 1)
-    assert.equal(snap.todos.length, 3)
-    assert.deepEqual(snap.projects[0].progress, { done: 1, total: 2, ratio: 0.5 })
+    await svc.update({ id: trip.id, status: 'someday' })
+    assert.equal(sch.items.get(flights.schedule.schedule_id).active, false)
+
+    await svc.update({ id: trip.id, status: 'active' })
+    assert.equal(sch.items.get(flights.schedule.schedule_id).active, true)
+
+    // Head rotation rebinds active schedule targetSessionId
+    await svc.rebindHeadSession('sess_head_2')
+    assert.equal(sch.items.get(flights.schedule.schedule_id).targetSessionId, 'sess_head_2')
+
+    // Deleting parent cascades to sub-matters and removes managed schedule
+    await svc.remove({ id: trip.id })
+    const snap = await svc.snapshot()
+    assert.equal(snap.matters.length, 0)
+    assert.equal(sch.items.size, 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('matter views & HTTP contract: today/upcoming/anytime/logbook and CRUD routes', async () => {
-  const dir = makeTmpDir()
+test('matter v2: v1 single-shell recurring project flattens into single agent routine Matter', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-v1-mig-'))
   try {
-    const matters = createMatterService({
-      dshHome: dir,
-      now: () => Date.parse('2026-12-10T10:00:00.000Z'),
-    })
+    const storePath = join(dir, 'matters.json')
+    writeFileSync(storePath, JSON.stringify({
+      version: 1,
+      areas: [{ id: 'area_1', title: '资讯', order: 10, created_at: '2026-12-01T00:00:00.000Z' }],
+      projects: [
+        {
+          id: 'prj_news',
+          slug: 'daily-news',
+          title: '每日热点快讯',
+          description: '每天早上收集今日热点新闻，整理成快讯交付给他。',
+          area_id: 'area_1',
+          status: 'active',
+          paths: [],
+          headings: [],
+          entries: [
+            { id: 'e1', at: '2026-12-09T08:01:00.000Z', author: 'whale', text: '交付产物：今日快讯 · 2026-12-09 — 国内外要闻 8 条' },
+            { id: 'e0', at: '2026-12-08T04:29:00.000Z', author: 'whale', text: 'Goal created: 每日热点快讯' },
+          ],
+          order: 10,
+          created_at: '2026-12-08T04:29:00.000Z',
+          updated_at: '2026-12-09T08:01:00.000Z',
+        },
+      ],
+      todos: [
+        {
+          id: 'td_news',
+          title: '每日热点快讯',
+          notes: '',
+          status: 'open',
+          project_id: 'prj_news',
+          heading_id: null,
+          area_id: null,
+          when: null,
+          deadline: null,
+          rrule: 'DTSTART;TZID=America/Los_Angeles:20261208T080000\nRRULE:FREQ=DAILY',
+          active: true,
+          prompt: '搜集热点并交付快讯',
+          schedule_id: 'sch_old_1',
+          checklist: [],
+          tags: [],
+          order: 10,
+          created_at: '2026-12-08T04:29:00.000Z',
+          updated_at: '2026-12-09T08:01:00.000Z',
+        },
+        {
+          id: 'td_water',
+          title: '每日喝水提醒',
+          notes: '每天早上 3:00 通过桌宠提醒他喝水。',
+          status: 'open',
+          project_id: null,
+          heading_id: null,
+          area_id: null,
+          when: null,
+          deadline: null,
+          rrule: 'DTSTART;TZID=America/Los_Angeles:20261205T030000\nRRULE:FREQ=DAILY',
+          active: true,
+          prompt: '用桌宠提醒他喝水',
+          schedule_id: 'sch_old_2',
+          checklist: [],
+          tags: [],
+          order: 20,
+          created_at: '2026-12-05T03:00:00.000Z',
+          updated_at: '2026-12-05T03:00:00.000Z',
+        },
+      ],
+    }, null, 2))
 
-    const rCreate = makeRes()
-    await handleMatterHttp(
-      { method: 'POST' },
-      rCreate,
-      new URL('http://127.0.0.1/whale/matters/create'),
-      { matters, readBody: async () => ({ kind: 'todo', title: '买咖啡豆', when: '2026-12-10' }) },
-    )
-    assert.equal(rCreate.status, 200)
-    const id = rCreate.json().item.id
+    const svc = createMatterService({ storePath, legacyGoalsPath: join(dir, 'none.json') })
+    const snap = await svc.snapshot()
+    assert.equal(snap.version, 2)
+    assert.equal(snap.matters.length, 2)
 
-    await matters.create({ kind: 'todo', title: '下周复盘', when: '2026-12-15' })
+    const news = snap.matters.find((m) => m.title === '每日热点快讯')
+    assert.ok(news)
+    assert.equal(news.assignee, 'agent')
+    assert.equal(news.parent_id, null)
+    assert.equal(news.area, '资讯')
+    assert.equal(news.progress, undefined)
+    assert.equal(news.schedule?.schedule_id, 'sch_old_1')
+    assert.match(news.schedule?.last_summary || '', /国内外要闻 8 条/)
+    assert.equal(news.entries.length, 2)
 
-    const rToday = makeRes()
-    await handleMatterHttp(
-      { method: 'GET' },
-      rToday,
-      new URL('http://127.0.0.1/whale/matters?view=today'),
-      { matters, readBody: async () => ({}) },
-    )
-    assert.equal(rToday.status, 200)
-    assert.deepEqual(rToday.json().todos.map((t) => t.title), ['买咖啡豆'])
-
-    const rUpcoming = makeRes()
-    await handleMatterHttp(
-      { method: 'GET' },
-      rUpcoming,
-      new URL('http://127.0.0.1/whale/matters?view=upcoming'),
-      { matters, readBody: async () => ({}) },
-    )
-    assert.deepEqual(rUpcoming.json().todos.map((t) => t.title), ['下周复盘'])
-
-    // Toggle done via HTTP
-    const rUpd = makeRes()
-    await handleMatterHttp(
-      { method: 'POST' },
-      rUpd,
-      new URL('http://127.0.0.1/whale/matters/update'),
-      { matters, readBody: async () => ({ id, status: 'done' }) },
-    )
-    assert.equal(rUpd.status, 200)
-    assert.equal(rUpd.json().item.status, 'done')
-
-    // whale://matter URI parses cleanly
-    assert.deepEqual(parseWhaleUri(`whale://matter/${id}`), {
-      kind: 'matter',
-      id,
-      path: [],
-      anchor: null,
-      uri: `whale://matter/${id}`,
-    })
+    const water = snap.matters.find((m) => m.title === '每日喝水提醒')
+    assert.ok(water)
+    assert.equal(water.assignee, 'agent')
+    assert.equal(water.schedule?.schedule_id, 'sch_old_2')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('cold-start migration: single-schedule legacy goals become standalone recurring To-Dos; rich goals become Projects', () => {
-  const dir = makeTmpDir()
+test('matter v2: HTTP routes, tools, and cold-start migration from legacy goals.json', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-http-'))
   try {
     const goalsDir = join(dir, 'goals')
     mkdirSync(goalsDir, { recursive: true })
-    const legacyPath = join(goalsDir, 'goals.json')
-    writeFileSync(legacyPath, JSON.stringify({
+    const goalsPath = join(goalsDir, 'goals.json')
+    writeFileSync(goalsPath, JSON.stringify({
+      version: 1,
       goals: [
         {
-          goal_id: 'goal_water',
-          slug: 'water',
-          title: '每日喝水提醒',
-          description: '每天 3:00 提醒喝水',
+          goal_id: 'g_news',
+          slug: 'daily-news',
+          title: '每日热点快讯',
+          description: '每天整理热点',
           status: 'active',
-          schedule_ids: ['sch_water'],
-          paths: [],
-          entries: [],
-        },
-        {
-          goal_id: 'goal_paper',
-          slug: 'paper',
-          title: '撰写论文',
-          description: '完成投稿',
-          status: 'active',
-          schedule_ids: [],
-          paths: ['/tmp/paper'],
-          entries: [],
-        },
-        {
-          goal_id: 'goal_paper_exp',
-          parent_id: 'goal_paper',
-          slug: 'paper-exp',
-          title: '跑消融实验',
-          description: '',
-          status: 'active',
-          schedule_ids: [],
-          paths: [],
-          entries: [],
+          schedule_ids: ['sch_1'],
+          entries: [{ id: 'e1', at: '2026-12-09T08:00:00Z', author: 'whale', text: '交付产物：今日快讯' }],
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-09T08:00:00Z',
         },
       ],
       artifacts: [],
     }))
 
-    const migrated = migrateFromLegacyGoals(legacyPath, [
-      { id: 'sch_water', title: '喝水提醒', rrule: 'FREQ=DAILY;BYHOUR=3;BYMINUTE=0', prompt: '提醒喝水', active: true },
-    ])
+    const sch = makeFakeSchedule()
+    sch.items.set('sch_1', {
+      id: 'sch_1',
+      title: '每日热点快讯',
+      rrule: 'FREQ=DAILY;BYHOUR=8;BYMINUTE=0',
+      prompt: '整理热点快讯',
+      active: true,
+      nextRunAt: '2026-12-10T08:00:00Z',
+    })
 
-    assert.equal(migrated.projects.length, 1)
-    assert.equal(migrated.projects[0].title, '撰写论文')
-    assert.equal(migrated.todos.length, 2)
+    const svc = createMatterService({
+      storePath: join(dir, 'matters', 'matters.json'),
+      legacyGoalsPath: goalsPath,
+      schedule: sch,
+    })
 
-    const water = migrated.todos.find((t) => t.title === '每日喝水提醒')
-    assert.ok(water)
-    assert.equal(water.project_id, null, 'single-schedule legacy goal migrates as standalone recurring To-Do')
-    assert.equal(water.schedule_id, 'sch_water')
-    assert.equal(water.rrule, 'FREQ=DAILY;BYHOUR=3;BYMINUTE=0')
+    // Tools surface
+    const tools = Object.fromEntries(matterToolSpecs(svc).map((t) => [t.name, t]))
+    const created = await tools.matter_create.execute({ title: '周五交报税材料', assignee: 'user', area: '财务', deadline: '2026-12-18' })
+    assert.equal(created.item.assignee, 'user')
 
-    const exp = migrated.todos.find((t) => t.title === '跑消融实验')
-    assert.ok(exp)
-    assert.equal(exp.project_id, migrated.projects[0].id)
+    const listed = await tools.matter_list.execute({ view: 'active', assignee: 'user' })
+    assert.equal(listed.matters.length, 1)
+    assert.equal(listed.matters[0].title, '周五交报税材料')
+
+    // HTTP GET /whale/matters
+    let resCode = 0
+    let resBody = ''
+    const fakeRes = {
+      writeHead(code) { resCode = code },
+      end(body) { resBody = body },
+    }
+    const handled = await handleMatterHttp(
+      { method: 'GET' },
+      fakeRes,
+      new URL('http://localhost/whale/matters'),
+      { matters: svc, readBody: async () => ({}) },
+    )
+    assert.equal(handled, true)
+    assert.equal(resCode, 200)
+    const parsed = JSON.parse(resBody)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.version, 2)
+    assert.equal(parsed.matters.length, 2)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

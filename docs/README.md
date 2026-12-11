@@ -48,7 +48,7 @@
 | [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) | 单大脑 `HEAD` 懒换窗、后台活动四参数统一模型与实现对照、心跳、纯粹 `user` 上下文注入与 `no_reply` |
 | [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、入站来源标记与出站规则、SSE、`ctx.approval` 与 `channel_*` 规格 |
 | [富交互卡片系统架构](3-architecture/rich-cards.md) | 统一 `CardRecord` 双轨架构（原生结构化卡 + 沙箱 HTML Widget）、`card_send / card_update`、5 态机双向回传与跨通道渐进降级 |
-| [事项系统架构规格](3-architecture/matters.md) | 独立插件 `plugins/matter`：Area → Project (Heading) → To-Do (Checklist) 领域模型、纯视图切分与 `matter_*`（4 动作） |
+| [事项系统架构规格](3-architecture/matters.md) | 独立插件 `plugins/matter`：三层信息定位、唯一原子 `Matter` × `assignee(user/agent)` × 可选 `schedule` × 1 层子事项与 `matter_*`（4 动作） |
 | [目标与归属定时规格](3-architecture/goal-and-schedule.md) | （旧版参考 / `artifact_deliver`）独立插件 `plugins/goal` |
 | [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
