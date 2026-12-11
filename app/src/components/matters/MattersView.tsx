@@ -1343,7 +1343,7 @@ export function MattersView({
   const t = mattersMessages[locale]
   const today = useMemo(() => todayIsoDate(), [])
 
-  const [tab, setTab] = useState<MatterTab>('current')
+  const [tab, setTab] = useState<MatterTab>('schedule')
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
   const [projects, setProjects] = useState<MatterProject[]>([])
   const [matters, setMatters] = useState<Matter[]>([])
@@ -1354,6 +1354,7 @@ export function MattersView({
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
   const [somedayOpen, setSomedayOpen] = useState(false)
+  const [expandedProjectDone, setExpandedProjectDone] = useState<Record<string, boolean>>({})
 
   const reload = useCallback(async () => {
     try {
@@ -1388,21 +1389,23 @@ export function MattersView({
     if (!focusId || (matters.length === 0 && projects.length === 0)) return
     const p = projects.find((x) => x.id === focusId)
     if (p) {
-      setTab(p.status === 'done' || p.status === 'canceled' ? 'completed' : 'current')
+      setTab(p.status === 'done' || p.status === 'canceled' ? 'completed' : 'projects')
       setOpenProjectId(p.id)
       return
     }
     const m = matters.find((x) => x.id === focusId)
     if (m) {
-      if (m.project_id) {
-        setOpenProjectId(m.project_id)
-      } else {
-        setTab(m.status === 'done' || m.status === 'canceled' ? 'completed' : 'current')
-        if (m.status === 'someday') setSomedayOpen(true)
-        setEditingId(m.id)
-      }
+      if (m.status === 'done' || m.status === 'canceled') setTab('completed')
+      else setTab('projects')
+      if (m.status === 'someday') setSomedayOpen(true)
+      setEditingId(m.id)
     }
   }, [focusId, matters, projects])
+
+  const projectById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p])),
+    [projects],
+  )
 
   const availableAreas = useMemo(() => {
     const set = new Set<string>()
@@ -1410,7 +1413,7 @@ export function MattersView({
       if (p.status === 'active') (p.areas || []).forEach((a) => set.add(a))
     }
     for (const m of matters) {
-      if (m.status === 'active' && !m.project_id) (m.areas || []).forEach((a) => set.add(a))
+      if (m.status === 'active') (m.areas || []).forEach((a) => set.add(a))
     }
     return [...set]
   }, [matters, projects])
@@ -1420,18 +1423,58 @@ export function MattersView({
     [selectedArea],
   )
 
+  // Time dimension: Today + Upcoming
+  const { todayMatters, upcomingGroups } = useMemo(() => {
+    const activeAll = matters.filter((m) => m.status === 'active')
+    const todayList: Matter[] = []
+    const tomorrowList: Matter[] = []
+    const weekList: Matter[] = []
+    const laterList: Matter[] = []
+    const routineList: Matter[] = []
+
+    const todayMs = new Date(`${today}T00:00:00`).getTime()
+
+    for (const m of activeAll) {
+      const dueDate = m.when || m.deadline
+      const isDailyOrHourly = Boolean(
+        m.schedule?.active
+        && (m.schedule.rrule.toUpperCase().includes('FREQ=DAILY') || m.schedule.rrule.toUpperCase().includes('FREQ=HOURLY')),
+      )
+      const nextRunIsToday = Boolean(m.schedule?.active && m.schedule.next_run_at && m.schedule.next_run_at.slice(0, 10) <= today)
+
+      if ((m.when && m.when <= today) || (m.deadline && m.deadline <= today) || isDailyOrHourly || nextRunIsToday) {
+        todayList.push(m)
+        continue
+      }
+
+      if (dueDate) {
+        const dMs = new Date(`${dueDate}T00:00:00`).getTime()
+        const diffDays = Number.isFinite(dMs) ? Math.round((dMs - todayMs) / 86400000) : 99
+        if (diffDays === 1) tomorrowList.push(m)
+        else if (diffDays <= 7) weekList.push(m)
+        else laterList.push(m)
+      } else if (m.schedule?.active) {
+        routineList.push(m)
+      }
+    }
+
+    const groups: Array<{ key: string; label: string; items: Matter[] }> = []
+    if (tomorrowList.length > 0) groups.push({ key: 'tomorrow', label: t.upcomingTomorrow, items: tomorrowList })
+    if (weekList.length > 0) groups.push({ key: 'week', label: t.upcomingThisWeek, items: weekList })
+    if (laterList.length > 0) groups.push({ key: 'later', label: t.upcomingLater, items: laterList })
+    if (routineList.length > 0) groups.push({ key: 'routines', label: t.upcomingRoutines, items: routineList })
+
+    return { todayMatters: todayList, upcomingGroups: groups }
+  }, [matters, t.upcomingLater, t.upcomingRoutines, t.upcomingThisWeek, t.upcomingTomorrow, today])
+
+  // Space dimension: Projects (each as a heading) + Unfiled + Someday
   const activeProjects = useMemo(
     () => projects.filter((p) => p.status === 'active' && matchesArea(p.areas)),
     [matchesArea, projects],
   )
 
-  const standaloneTodos = useMemo(
-    () => matters.filter((m) => m.status === 'active' && !m.project_id && !m.schedule && matchesArea(m.areas)),
-    [matchesArea, matters],
-  )
-
-  const standaloneRoutines = useMemo(
-    () => matters.filter((m) => m.status === 'active' && !m.project_id && Boolean(m.schedule) && matchesArea(m.areas)),
+  const unfiledMatters = useMemo(
+    () => matters.filter((m) => m.status === 'active' && !m.project_id && matchesArea(m.areas)),
     [matchesArea, matters],
   )
 
@@ -1493,15 +1536,19 @@ export function MattersView({
     areas?: string[]
   }) => {
     try {
-      const res = await createMatter(payload)
+      const finalPayload = payload.kind === 'matter' && tab === 'schedule' && !payload.when
+        ? { ...payload, when: today }
+        : payload
+      const res = await createMatter(finalPayload)
       await reload()
       if (payload.kind === 'project' && res.item?.id) {
+        setTab('projects')
         setOpenProjectId(res.item.id)
       }
     } catch {
       onToast?.(t.toastFailed)
     }
-  }, [onToast, reload, t.toastFailed])
+  }, [onToast, reload, t.toastFailed, tab, today])
 
   const handleCreateInProject = useCallback(async (projectId: string, title: string) => {
     try {
@@ -1512,7 +1559,7 @@ export function MattersView({
     }
   }, [onToast, reload, t.toastFailed])
 
-  const renderMatterRow = (m: Matter) => {
+  const renderMatterRow = (m: Matter, opts?: { showProjectBadge?: boolean }) => {
     if (editingId === m.id) {
       return (
         <MatterEditorCard
@@ -1538,6 +1585,7 @@ export function MattersView({
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
     const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
     const hasChecklist = (m.checklist?.length ?? 0) > 0
+    const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
 
     return (
       <div
@@ -1579,7 +1627,12 @@ export function MattersView({
           </span>
           {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
           {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-          {!selectedArea && (m.areas || []).map((a) => (
+          {ownerProject && (
+            <span className="shrink-0 truncate max-w-[140px] text-[11.5px] text-[var(--text-muted)]">
+              {ownerProject.title}
+            </span>
+          )}
+          {!ownerProject && !selectedArea && (m.areas || []).map((a) => (
             <span
               key={a}
               className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
@@ -1618,7 +1671,7 @@ export function MattersView({
                   <span>{deadlineBadge.text}</span>
                 </span>
               )}
-              {!deadlineBadge && whenBadge && !isDone && (
+              {!deadlineBadge && whenBadge && !isDone && tab !== 'schedule' && (
                 <span
                   className={cn(
                     'tabular-nums',
@@ -1660,14 +1713,6 @@ export function MattersView({
           <span className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums">
             {p.progress.done}/{p.progress.total}
           </span>
-          {!selectedArea && (p.areas || []).map((a) => (
-            <span
-              key={a}
-              className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
-            >
-              {a}
-            </span>
-          ))}
         </div>
         <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100" />
       </div>
@@ -1690,13 +1735,14 @@ export function MattersView({
             onChange={setTab}
             ariaLabel={t.title}
             options={[
-              { value: 'current', label: t.tabCurrent },
+              { value: 'schedule', label: t.tabSchedule },
+              { value: 'projects', label: t.tabProjects },
               { value: 'completed', label: t.tabCompleted },
             ]}
           />
         }
         trailing={
-          tab === 'current' ? (
+          tab !== 'completed' ? (
             <div className="relative flex items-center">
               <Button
                 variant="chrome"
@@ -1730,6 +1776,7 @@ export function MattersView({
                     onClick={() => {
                       setAddMenuOpen(false)
                       setEditingId(null)
+                      setTab('projects')
                       setCreatingKind('project')
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
@@ -1754,7 +1801,47 @@ export function MattersView({
               {t.retry}
             </Button>
           </div>
-        ) : tab === 'current' ? (
+        ) : tab === 'schedule' ? (
+          <div className="space-y-8">
+            {/* Time Dimension Block 1: Today */}
+            {(todayMatters.length > 0 || creatingKind === 'matter') && (
+              <section>
+                <SectionHeading title={t.sectionToday} />
+                {creatingKind === 'matter' && (
+                  <NewDraftCard
+                    kind="matter"
+                    today={today}
+                    area={selectedArea}
+                    t={t}
+                    onCancel={() => setCreatingKind(null)}
+                    onCreate={handleCreateDraft}
+                  />
+                )}
+                <div className="space-y-0.5">
+                  {todayMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                </div>
+              </section>
+            )}
+
+            {/* Time Dimension Block 2: Upcoming */}
+            {upcomingGroups.length > 0 && (
+              <section className="space-y-6">
+                {upcomingGroups.map((g) => (
+                  <div key={g.key}>
+                    <SectionHeading title={g.label} />
+                    <div className="space-y-0.5">
+                      {g.items.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {todayMatters.length === 0 && upcomingGroups.length === 0 && !creatingKind && (
+              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptySchedule}</p>
+            )}
+          </div>
+        ) : tab === 'projects' ? (
           <div className="space-y-8">
             {availableAreas.length >= 2 && (
               <div className="-mt-2 flex flex-wrap items-center gap-1.5">
@@ -1788,55 +1875,92 @@ export function MattersView({
               </div>
             )}
 
-            {/* Block 1: To-Dos */}
-            {(standaloneTodos.length > 0 || creatingKind === 'matter') && (
+            {creatingKind && (
+              <NewDraftCard
+                kind={creatingKind}
+                today={today}
+                area={selectedArea}
+                t={t}
+                onCancel={() => setCreatingKind(null)}
+                onCreate={handleCreateDraft}
+              />
+            )}
+
+            {/* Space Dimension: each Project IS a clickable Section Heading with its matters directly beneath */}
+            {activeProjects.map((p) => {
+              const pMatters = matters.filter((m) => m.project_id === p.id)
+              const openItems = pMatters.filter((m) => m.status === 'active' || m.status === 'someday')
+              const doneItems = pMatters.filter((m) => m.status === 'done' || m.status === 'canceled')
+              const showDone = Boolean(expandedProjectDone[p.id])
+
+              return (
+                <section key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenProjectId(p.id)}
+                    className="group/prj mb-2 flex w-full items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left cursor-pointer"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ProjectProgressRing ratio={p.progress.ratio} status={p.status} />
+                      <span className="truncate text-[13.5px] font-semibold text-[var(--accent-primary)]">
+                        {p.title}
+                      </span>
+                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">
+                        {p.progress.done}/{p.progress.total}
+                      </span>
+                      {!selectedArea && (p.areas || []).map((a) => (
+                        <span
+                          key={a}
+                          className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+                        >
+                          {a}
+                        </span>
+                      ))}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/prj:opacity-100" />
+                  </button>
+
+                  <div className="space-y-0.5">
+                    {openItems.map((m) => renderMatterRow(m))}
+                  </div>
+
+                  {doneItems.length > 0 && (
+                    <div className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedProjectDone((prev) => ({ ...prev, [p.id]: !prev[p.id] }))
+                        }
+                        className="text-[11.5px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {showDone ? t.hideDoneInProject : t.showDoneInProject(String(doneItems.length))}
+                      </button>
+                      {showDone && (
+                        <div className="mt-1 space-y-0.5">
+                          {doneItems.map((m) => renderMatterRow(m))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )
+            })}
+
+            {/* Unfiled standalone matters */}
+            {unfiledMatters.length > 0 && (
               <section>
-                <SectionHeading title={t.sectionTodos} />
-                {creatingKind === 'matter' && (
-                  <NewDraftCard
-                    kind="matter"
-                    today={today}
-                    area={selectedArea}
-                    t={t}
-                    onCancel={() => setCreatingKind(null)}
-                    onCreate={handleCreateDraft}
-                  />
-                )}
-                <div className="space-y-0.5">{standaloneTodos.map(renderMatterRow)}</div>
+                <SectionHeading title={t.sectionUnfiled} />
+                <div className="space-y-0.5">
+                  {unfiledMatters.map((m) => renderMatterRow(m))}
+                </div>
               </section>
             )}
 
-            {/* Block 2: Projects (only shown when active Projects exist or creating one) */}
-            {(activeProjects.length > 0 || creatingKind === 'project') && (
-              <section>
-                <SectionHeading title={t.sectionProjects} />
-                {creatingKind === 'project' && (
-                  <NewDraftCard
-                    kind="project"
-                    today={today}
-                    area={selectedArea}
-                    t={t}
-                    onCancel={() => setCreatingKind(null)}
-                    onCreate={handleCreateDraft}
-                  />
-                )}
-                <div className="space-y-0.5">{activeProjects.map(renderProjectRow)}</div>
-              </section>
+            {activeProjects.length === 0 && unfiledMatters.length === 0 && somedayCount === 0 && !creatingKind && (
+              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyProjects}</p>
             )}
 
-            {/* Block 3: Routines */}
-            {standaloneRoutines.length > 0 && (
-              <section>
-                <SectionHeading title={t.sectionRoutines} />
-                <div className="space-y-0.5">{standaloneRoutines.map(renderMatterRow)}</div>
-              </section>
-            )}
-
-            {standaloneTodos.length === 0 && activeProjects.length === 0 && standaloneRoutines.length === 0 && somedayCount === 0 && !creatingKind && (
-              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCurrent}</p>
-            )}
-
-            {/* Block 4: Someday */}
+            {/* Folded Someday */}
             {somedayCount > 0 && (
               <section className="pt-2">
                 <button
@@ -1850,7 +1974,7 @@ export function MattersView({
                 {somedayOpen && (
                   <div className="mt-2 space-y-0.5">
                     {somedayProjects.map(renderProjectRow)}
-                    {somedayMatters.map(renderMatterRow)}
+                    {somedayMatters.map((m) => renderMatterRow(m))}
                   </div>
                 )}
               </section>
@@ -1863,7 +1987,7 @@ export function MattersView({
             ) : (
               <>
                 {completedProjects.map(renderProjectRow)}
-                {completedMatters.map(renderMatterRow)}
+                {completedMatters.map((m) => renderMatterRow(m))}
               </>
             )}
           </div>

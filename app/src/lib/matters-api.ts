@@ -5,7 +5,7 @@
 import { fetchWork } from '@/lib/gateway'
 
 export type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'
-export type MatterTab = 'current' | 'completed'
+export type MatterTab = 'schedule' | 'projects' | 'completed'
 
 export interface ChecklistItem {
   id: string
