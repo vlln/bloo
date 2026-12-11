@@ -20,6 +20,7 @@ import {
   Target,
   Trash2,
   User,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
@@ -717,38 +718,121 @@ function MatterEditorCard({
         </div>
       </div>
 
-      {/* Footer: left chips + right 4 icons & "..." overflow */}
+      {/* Footer: left interactive Things-style date chips + right icons & "..." overflow */}
       <div className="mt-5 flex items-center justify-between gap-2 pl-7">
-        <div className="flex flex-wrap items-center gap-2.5 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {!isRoutine && whenBadge && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 font-medium',
-                whenBadge.tone === 'overdue'
-                  ? 'text-[var(--status-danger)]'
-                  : whenBadge.tone === 'today'
-                    ? 'text-[var(--accent-primary)]'
-                    : 'text-[var(--text-secondary)]',
+            <div className="relative">
+              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 font-medium cursor-pointer',
+                    whenBadge.tone === 'overdue'
+                      ? 'text-[var(--status-danger)]'
+                      : whenBadge.tone === 'today'
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-primary)]',
+                  )}
+                >
+                  <Calendar className={cn('h-3.5 w-3.5', whenBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />
+                  <span>{whenBadge.text}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dirtyRef.current = true
+                    setWhen(null)
+                    if (activePopover === 'when') setActivePopover(null)
+                  }}
+                  aria-label={t.whenClear}
+                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              {activePopover === 'when' && (
+                <div className="absolute left-0 top-8 z-40">
+                  <MiniCalendarPopover
+                    value={when ?? ''}
+                    todayStr={today}
+                    allowSomeday
+                    labels={{
+                      today: t.whenToday,
+                      tomorrow: t.whenTomorrow,
+                      someday: t.whenSomeday,
+                      clear: t.whenClear,
+                      weekdays: t.weekdays.split(','),
+                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                    }}
+                    onSelect={(val) => {
+                      setActivePopover(null)
+                      if (val === 'someday') {
+                        void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
+                      } else {
+                        dirtyRef.current = true
+                        setWhen(val || null)
+                      }
+                    }}
+                  />
+                </div>
               )}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>{whenBadge.text}</span>
-            </span>
+            </div>
           )}
           {!isRoutine && deadlineBadge && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1',
-                deadlineBadge.tone === 'overdue'
-                  ? 'font-medium text-[var(--status-danger)]'
-                  : deadlineBadge.tone === 'today'
-                    ? 'font-medium text-[var(--status-warning)]'
-                    : 'text-[var(--text-secondary)]',
+            <div className="relative">
+              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 font-medium cursor-pointer',
+                    deadlineBadge.tone === 'overdue'
+                      ? 'text-[var(--status-danger)]'
+                      : deadlineBadge.tone === 'today'
+                        ? 'text-[var(--status-warning)]'
+                        : 'text-[var(--text-primary)]',
+                  )}
+                >
+                  <Flag className="h-3 w-3 text-[var(--status-warning)]" />
+                  <span>{deadlineBadge.text}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dirtyRef.current = true
+                    setDeadline(null)
+                    if (activePopover === 'deadline') setActivePopover(null)
+                  }}
+                  aria-label={t.whenClear}
+                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              {activePopover === 'deadline' && (
+                <div className="absolute left-0 top-8 z-40">
+                  <MiniCalendarPopover
+                    value={deadline ?? ''}
+                    todayStr={today}
+                    labels={{
+                      today: t.whenToday,
+                      tomorrow: t.whenTomorrow,
+                      someday: t.whenSomeday,
+                      clear: t.whenClear,
+                      weekdays: t.weekdays.split(','),
+                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                    }}
+                    onSelect={(val) => {
+                      setActivePopover(null)
+                      dirtyRef.current = true
+                      setDeadline(val && val !== 'someday' ? val : null)
+                    }}
+                  />
+                </div>
               )}
-            >
-              <Flag className="h-3 w-3" />
-              <span>{deadlineBadge.text}</span>
-            </span>
+            </div>
           )}
           {(matter.areas || []).map((a) => (
             <span
@@ -763,80 +847,84 @@ function MatterEditorCard({
         <div className="relative flex items-center gap-1">
           {!isRoutine && (
             <>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
-                  title={t.whenLabel}
-                  className={cn(
-                    'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                    (when || activePopover === 'when') && 'text-[var(--accent-primary)]',
+              {!whenBadge && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
+                    title={t.whenLabel}
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                      activePopover === 'when' && 'text-[var(--accent-primary)]',
+                    )}
+                  >
+                    <Calendar className="h-4 w-4" />
+                  </button>
+                  {activePopover === 'when' && (
+                    <div className="absolute right-0 top-9 z-40">
+                      <MiniCalendarPopover
+                        value={when ?? ''}
+                        todayStr={today}
+                        allowSomeday
+                        labels={{
+                          today: t.whenToday,
+                          tomorrow: t.whenTomorrow,
+                          someday: t.whenSomeday,
+                          clear: t.whenClear,
+                          weekdays: t.weekdays.split(','),
+                          monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                        }}
+                        onSelect={(val) => {
+                          setActivePopover(null)
+                          if (val === 'someday') {
+                            void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
+                          } else {
+                            dirtyRef.current = true
+                            setWhen(val || null)
+                          }
+                        }}
+                      />
+                    </div>
                   )}
-                >
-                  <Calendar className="h-4 w-4" />
-                </button>
-                {activePopover === 'when' && (
-                  <div className="absolute right-0 top-9 z-40">
-                    <MiniCalendarPopover
-                      value={when ?? ''}
-                      todayStr={today}
-                      allowSomeday
-                      labels={{
-                        today: t.whenToday,
-                        tomorrow: t.whenTomorrow,
-                        someday: t.whenSomeday,
-                        clear: t.whenClear,
-                        weekdays: t.weekdays.split(','),
-                        monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                      }}
-                      onSelect={(val) => {
-                        setActivePopover(null)
-                        if (val === 'someday') {
-                          void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
-                        } else {
-                          dirtyRef.current = true
-                          setWhen(val || null)
-                        }
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
 
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
-                  title={t.deadlineLabel}
-                  className={cn(
-                    'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                    (deadline || activePopover === 'deadline') && 'text-[var(--status-warning)]',
+              {!deadlineBadge && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
+                    title={t.deadlineLabel}
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                      activePopover === 'deadline' && 'text-[var(--status-warning)]',
+                    )}
+                  >
+                    <Flag className="h-4 w-4" />
+                  </button>
+                  {activePopover === 'deadline' && (
+                    <div className="absolute right-0 top-9 z-40">
+                      <MiniCalendarPopover
+                        value={deadline ?? ''}
+                        todayStr={today}
+                        labels={{
+                          today: t.whenToday,
+                          tomorrow: t.whenTomorrow,
+                          someday: t.whenSomeday,
+                          clear: t.whenClear,
+                          weekdays: t.weekdays.split(','),
+                          monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                        }}
+                        onSelect={(val) => {
+                          setActivePopover(null)
+                          dirtyRef.current = true
+                          setDeadline(val && val !== 'someday' ? val : null)
+                        }}
+                      />
+                    </div>
                   )}
-                >
-                  <Flag className="h-4 w-4" />
-                </button>
-                {activePopover === 'deadline' && (
-                  <div className="absolute right-0 top-9 z-40">
-                    <MiniCalendarPopover
-                      value={deadline ?? ''}
-                      todayStr={today}
-                      labels={{
-                        today: t.whenToday,
-                        tomorrow: t.whenTomorrow,
-                        someday: t.whenSomeday,
-                        clear: t.whenClear,
-                        weekdays: t.weekdays.split(','),
-                        monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                      }}
-                      onSelect={(val) => {
-                        setActivePopover(null)
-                        dirtyRef.current = true
-                        setDeadline(val && val !== 'someday' ? val : null)
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
 
               <button
                 type="button"

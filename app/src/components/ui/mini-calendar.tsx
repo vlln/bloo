@@ -84,71 +84,71 @@ export function MiniCalendarPopover({
   return (
     <div
       className={cn(
-        'liquid-glass-sheet w-[236px] rounded-[14px] p-2.5 text-[12.5px] select-none animate-popover-in',
+        'liquid-glass-sheet w-[224px] rounded-[13px] p-2.5 text-[12px] select-none animate-popover-in',
         className,
       )}
     >
-      {/* Quick picks: Today / Tomorrow */}
-      <div className="space-y-0.5 pb-2 border-b border-[var(--border-hairline)]">
+      {/* Quick picks: Today / Tomorrow (no heavy divider lines) */}
+      <div className="space-y-0.5">
         <button
           type="button"
           onClick={() => onSelect(todayStr)}
           className={cn(
-            'w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+            'w-full flex items-center gap-2 rounded-[7px] px-2 py-1 text-left transition-colors cursor-pointer',
             value === todayStr
-              ? 'bg-[var(--accent-primary)] text-white font-medium'
+              ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
           )}
         >
-          <Sparkles className={cn('h-3.5 w-3.5 shrink-0', value !== todayStr && 'text-[var(--nav-feed)]')} />
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--nav-feed)]" />
           <span>{labels.today}</span>
         </button>
         <button
           type="button"
           onClick={() => onSelect(tomorrowStr)}
           className={cn(
-            'w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+            'w-full flex items-center gap-2 rounded-[7px] px-2 py-1 text-left transition-colors cursor-pointer',
             value === tomorrowStr
-              ? 'bg-[var(--accent-primary)] text-white font-medium'
+              ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
           )}
         >
-          <Sun className={cn('h-3.5 w-3.5 shrink-0', value !== tomorrowStr && 'text-[var(--text-muted)]')} />
+          <Sun className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           <span>{labels.tomorrow}</span>
         </button>
       </div>
 
-      {/* Month header + 7-column calendar grid */}
-      <div className="pt-2">
-        <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="text-[12px] font-semibold text-[var(--text-primary)] tabular-nums">
+      {/* Compact month header + 7-column calendar grid */}
+      <div className="mt-2.5">
+        <div className="mb-1 flex items-center justify-between px-1">
+          <span className="text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums">
             {labels.monthYear(String(viewYear), String(viewMonth + 1))}
           </span>
           <div className="flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => stepMonth(-1)}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={() => stepMonth(1)}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-0.5 text-center text-[10.5px] font-medium text-[var(--text-muted)] mb-1">
+        <div className="grid grid-cols-7 text-center text-[10px] font-medium text-[var(--text-muted)] mb-0.5">
           {labels.weekdays.map((wd) => (
             <span key={wd} className="py-0.5">{wd}</span>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-0.5 text-center text-[12px] tabular-nums">
+        <div className="grid grid-cols-7 gap-y-0.5 text-center text-[11.5px] font-medium tabular-nums">
           {cells.map((c) => {
             const selected = value === c.iso
             const isToday = c.iso === todayStr
@@ -158,14 +158,14 @@ export function MiniCalendarPopover({
                 type="button"
                 onClick={() => onSelect(c.iso)}
                 className={cn(
-                  'h-7 w-7 mx-auto flex items-center justify-center rounded-md transition-colors cursor-pointer',
+                  'h-6 w-7 mx-auto flex items-center justify-center rounded-[5px] transition-colors cursor-pointer',
                   selected
                     ? 'bg-[var(--accent-primary)] text-white font-semibold'
                     : isToday
                       ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold hover:bg-[var(--accent-primary)]/20'
                       : c.inMonth
                         ? 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-                        : 'text-[var(--text-muted)]/50 hover:bg-[var(--bg-surface-hover)]',
+                        : 'text-[var(--text-muted)]/45 hover:bg-[var(--bg-surface-hover)]',
                 )}
               >
                 {c.day}
@@ -175,21 +175,21 @@ export function MiniCalendarPopover({
         </div>
       </div>
 
-      {/* Footer: Someday / Clear */}
+      {/* Footer: Someday + Things-style full-width Clear pill */}
       {(allowSomeday || value) && (
-        <div className="mt-2 pt-2 border-t border-[var(--border-hairline)] space-y-0.5">
+        <div className="mt-2.5 space-y-1.5">
           {allowSomeday && (
             <button
               type="button"
               onClick={() => onSelect('someday')}
               className={cn(
-                'w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+                'w-full flex items-center gap-2 rounded-[7px] px-2 py-1 text-left transition-colors cursor-pointer',
                 value === 'someday'
-                  ? 'bg-[var(--accent-primary)] text-white font-medium'
+                  ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
                   : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
               )}
             >
-              <Moon className={cn('h-3.5 w-3.5 shrink-0', value !== 'someday' && 'text-[var(--text-muted)]')} />
+              <Moon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               <span>{labels.someday}</span>
             </button>
           )}
@@ -197,7 +197,7 @@ export function MiniCalendarPopover({
             <button
               type="button"
               onClick={() => onSelect('')}
-              className="w-full rounded-lg py-1 text-center text-[12px] font-medium text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="w-full rounded-[7px] bg-[var(--bg-pill)] py-1.5 text-center text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
             >
               {labels.clear}
             </button>
