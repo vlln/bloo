@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Archive,
   Calendar,
@@ -8,6 +9,7 @@ import {
   Clock,
   FileText,
   Flag,
+  FolderKanban,
   ListTodo,
   MoreHorizontal,
   Plus,
@@ -30,8 +32,11 @@ import {
   deleteMatter,
   fetchMatters,
   updateMatter,
+  type ChecklistItem,
   type Matter,
   type MatterAssignee,
+  type MatterProject,
+  type MatterStatus,
   type MatterTab,
 } from '@/lib/matters-api'
 import { cn } from '@/lib/utils'
@@ -138,6 +143,47 @@ function formatShortTime(iso: string, t: typeof mattersMessages.zh): string {
   return `${t.monthDay(String(d.getMonth() + 1), String(d.getDate()))} ${hh}:${mm}`
 }
 
+/** Things 3 style pie-ring progress indicator for Projects. */
+function ProjectProgressRing({ ratio, status }: { ratio: number; status: MatterStatus }) {
+  if (status === 'done') {
+    return (
+      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]">
+        <Check className="h-2.5 w-2.5 stroke-[2.6]" />
+      </span>
+    )
+  }
+  const clamped = Math.max(0, Math.min(1, ratio))
+  const r = 6.5
+  const circ = 2 * Math.PI * r
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <circle
+        cx="8"
+        cy="8"
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        className={status === 'someday' ? 'text-[var(--text-muted)]' : 'text-[var(--accent-primary)]'}
+        strokeOpacity="0.35"
+      />
+      {clamped > 0 && (
+        <circle
+          cx="8"
+          cy="8"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeDasharray={`${clamped * circ} ${circ}`}
+          transform="rotate(-90 8 8)"
+          className="text-[var(--accent-primary)]"
+        />
+      )}
+    </svg>
+  )
+}
+
 function SectionHeading({ title }: { title: string }) {
   return (
     <div className="mb-2 border-b border-[var(--border-subtle)] pb-1.5 text-[13px] font-semibold text-[var(--accent-primary)]">
@@ -165,7 +211,7 @@ function MatterCheckbox({
       title={title}
       aria-label={title}
       className={cn(
-        'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors cursor-pointer',
+        'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors cursor-pointer',
         checked
           ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
           : 'border-[var(--border-strong)] bg-transparent hover:border-[var(--accent-primary)]',
@@ -176,19 +222,27 @@ function MatterCheckbox({
   )
 }
 
-/** Inline floating new-matter card (Things 3 style: pure lifted surface, saves on Enter or outside click). */
-function NewMatterDraftCard({
+function NewDraftCard({
+  kind,
   today,
   area,
   t,
   onCancel,
   onCreate,
 }: {
+  kind: 'matter' | 'project'
   today: string
   area: string | null
   t: typeof mattersMessages.zh
   onCancel: () => void
-  onCreate: (payload: { title: string; notes?: string; when?: string | null; deadline?: string | null; area?: string | null }) => Promise<void>
+  onCreate: (payload: {
+    kind: 'matter' | 'project'
+    title: string
+    notes?: string
+    when?: string | null
+    deadline?: string | null
+    areas?: string[]
+  }) => Promise<void>
 }) {
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
@@ -204,15 +258,15 @@ function NewMatterDraftCard({
     const trimmed = d.title.trim()
     if (trimmed) {
       await onCreate({
+        kind,
         title: trimmed,
         notes: d.notes.trim() || undefined,
-        when: d.when,
-        deadline: d.deadline,
-        area,
+        ...(kind === 'matter' ? { when: d.when, deadline: d.deadline } : {}),
+        ...(area ? { areas: [area] } : {}),
       })
     }
     onCancel()
-  }, [area, onCancel, onCreate])
+  }, [area, kind, onCancel, onCreate])
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -244,7 +298,11 @@ function NewMatterDraftCard({
       className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
     >
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-4 w-4 shrink-0 rounded-[4px] border border-[var(--border-strong)]" />
+        {kind === 'project' ? (
+          <div className="mt-0.5"><ProjectProgressRing ratio={0} status="active" /></div>
+        ) : (
+          <span className="mt-0.5 flex h-4 w-4 shrink-0 rounded-[4px] border border-[var(--border-strong)]" />
+        )}
         <div className="min-w-0 flex-1">
           <input
             autoFocus
@@ -257,105 +315,107 @@ function NewMatterDraftCard({
                 void commit()
               }
             }}
-            placeholder={t.newMatterPlaceholder}
+            placeholder={kind === 'project' ? t.newProjectPlaceholder : t.newMatterPlaceholder}
             className="w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
           />
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder={t.notesPlaceholder}
+            placeholder={kind === 'project' ? t.projectNotesPlaceholder : t.notesPlaceholder}
             rows={2}
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-2 pl-7">
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          {whenBadge && (
-            <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)]">
-              <Calendar className="h-3 w-3" />
-              <span>{whenBadge.text}</span>
-            </span>
-          )}
-          {deadlineBadge && (
-            <span className="inline-flex items-center gap-1 text-[var(--status-warning)]">
-              <Flag className="h-3 w-3" />
-              <span>{deadlineBadge.text}</span>
-            </span>
-          )}
-        </div>
+      {kind === 'matter' && (
+        <div className="mt-4 flex items-center justify-between gap-2 pl-7">
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            {whenBadge && (
+              <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)]">
+                <Calendar className="h-3 w-3" />
+                <span>{whenBadge.text}</span>
+              </span>
+            )}
+            {deadlineBadge && (
+              <span className="inline-flex items-center gap-1 text-[var(--status-warning)]">
+                <Flag className="h-3 w-3" />
+                <span>{deadlineBadge.text}</span>
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-1">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
-              title={t.whenLabel}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Calendar className="h-3.5 w-3.5" />
-            </button>
-            {popover === 'when' && (
-              <div className="absolute right-0 top-9 z-40">
-                <MiniCalendarPopover
-                  value={when ?? ''}
-                  todayStr={today}
-                  labels={{
-                    today: t.whenToday,
-                    tomorrow: t.whenTomorrow,
-                    someday: t.whenSomeday,
-                    clear: t.whenClear,
-                    weekdays: t.weekdays.split(','),
-                    monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                  }}
-                  onSelect={(val) => {
-                    setPopover(null)
-                    setWhen(val && val !== 'someday' ? val : null)
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
-              title={t.deadlineLabel}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Flag className="h-3.5 w-3.5" />
-            </button>
-            {popover === 'deadline' && (
-              <div className="absolute right-0 top-9 z-40">
-                <MiniCalendarPopover
-                  value={deadline ?? ''}
-                  todayStr={today}
-                  labels={{
-                    today: t.whenToday,
-                    tomorrow: t.whenTomorrow,
-                    someday: t.whenSomeday,
-                    clear: t.whenClear,
-                    weekdays: t.weekdays.split(','),
-                    monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                  }}
-                  onSelect={(val) => {
-                    setPopover(null)
-                    setDeadline(val && val !== 'someday' ? val : null)
-                  }}
-                />
-              </div>
-            )}
+          <div className="flex items-center gap-1">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
+                title={t.whenLabel}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Calendar className="h-4 w-4" />
+              </button>
+              {popover === 'when' && (
+                <div className="absolute right-0 top-9 z-40">
+                  <MiniCalendarPopover
+                    value={when ?? ''}
+                    todayStr={today}
+                    labels={{
+                      today: t.whenToday,
+                      tomorrow: t.whenTomorrow,
+                      someday: t.whenSomeday,
+                      clear: t.whenClear,
+                      weekdays: t.weekdays.split(','),
+                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                    }}
+                    onSelect={(val) => {
+                      setPopover(null)
+                      setWhen(val && val !== 'someday' ? val : null)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
+                title={t.deadlineLabel}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Flag className="h-4 w-4" />
+              </button>
+              {popover === 'deadline' && (
+                <div className="absolute right-0 top-9 z-40">
+                  <MiniCalendarPopover
+                    value={deadline ?? ''}
+                    todayStr={today}
+                    labels={{
+                      today: t.whenToday,
+                      tomorrow: t.whenTomorrow,
+                      someday: t.whenSomeday,
+                      clear: t.whenClear,
+                      weekdays: t.weekdays.split(','),
+                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                    }}
+                    onSelect={(val) => {
+                      setPopover(null)
+                      setDeadline(val && val !== 'someday' ? val : null)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
 
 function MatterEditorCard({
   matter,
-  submatters,
+  projects,
   today,
   t,
   onClose,
@@ -363,14 +423,10 @@ function MatterEditorCard({
   onDelete,
   onToggleStatus,
   onToggleScheduleActive,
-  onCreateSubmatter,
-  onToggleSubmatter,
-  onSwitchSubmatterAssignee,
-  onDeleteSubmatter,
   onBringToChat,
 }: {
   matter: Matter
-  submatters: Matter[]
+  projects: MatterProject[]
   today: string
   t: typeof mattersMessages.zh
   onClose: () => void
@@ -378,30 +434,27 @@ function MatterEditorCard({
   onDelete: () => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
-  onCreateSubmatter: (parentId: string, title: string, assignee: MatterAssignee) => Promise<void>
-  onToggleSubmatter: (sub: Matter) => Promise<void>
-  onSwitchSubmatterAssignee: (sub: Matter) => Promise<void>
-  onDeleteSubmatter: (sub: Matter) => Promise<void>
   onBringToChat?: (id: string, title: string) => void
 }) {
   const isRoutine = Boolean(matter.schedule)
-  const isTopLevel = matter.parent_id === null
   const [title, setTitle] = useState(matter.title)
   const [notes, setNotes] = useState(matter.notes)
   const [when, setWhen] = useState<string | null>(matter.when)
   const [deadline, setDeadline] = useState<string | null>(matter.deadline)
   const [assignee, setAssignee] = useState<MatterAssignee>(matter.assignee)
+  const [projectId, setProjectId] = useState<string | null>(matter.project_id)
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(matter.checklist ?? [])
+  const [showChecklist, setShowChecklist] = useState((matter.checklist?.length ?? 0) > 0)
+  const [newStep, setNewStep] = useState('')
   const parsed = useMemo(() => parseRrule(matter.schedule?.rrule), [matter.schedule?.rrule])
   const [repeatFreq, setRepeatFreq] = useState<RepeatFreq>(parsed.freq)
   const [repeatTime, setRepeatTime] = useState(parsed.time)
-  const [showSubs, setShowSubs] = useState(submatters.length > 0)
-  const [newSubTitle, setNewSubTitle] = useState('')
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
   const cardRef = useRef<HTMLDivElement>(null)
   const dirtyRef = useRef(false)
-  const draftRef = useRef({ title, notes, when, deadline, assignee, repeatFreq, repeatTime })
-  draftRef.current = { title, notes, when, deadline, assignee, repeatFreq, repeatTime }
+  const draftRef = useRef({ title, notes, when, deadline, assignee, projectId, checklist, repeatFreq, repeatTime })
+  draftRef.current = { title, notes, when, deadline, assignee, projectId, checklist, repeatFreq, repeatTime }
 
   const flushAndClose = useCallback(async () => {
     const d = draftRef.current
@@ -413,6 +466,7 @@ function MatterEditorCard({
       || d.when !== matter.when
       || d.deadline !== matter.deadline
       || d.assignee !== matter.assignee
+      || d.projectId !== matter.project_id
       || (isRoutine && nextRrule !== (matter.schedule?.rrule ?? null))
 
     if (changed && trimmedTitle) {
@@ -423,6 +477,8 @@ function MatterEditorCard({
         when: d.when,
         deadline: d.deadline,
         assignee: d.assignee,
+        project_id: d.projectId,
+        checklist: d.checklist,
         ...(isRoutine && nextRrule ? { rrule: nextRrule } : {}),
       })
     }
@@ -456,6 +512,7 @@ function MatterEditorCard({
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
   const cadenceText = isRoutine ? formatRruleShort(buildRrule(repeatFreq, repeatTime, matter.schedule?.rrule ?? null), t) : ''
   const visibleEntries = (matter.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 5)
+  const activeProjects = projects.filter((p) => p.status === 'active')
 
   return (
     <div
@@ -463,18 +520,19 @@ function MatterEditorCard({
       className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Top row: icon + title (+ routine cadence & switch) */}
       <div className="flex items-start gap-3">
         {isRoutine ? (
           <Repeat className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-primary)]" strokeWidth={2.2} />
         ) : assignee === 'agent' ? (
           <Sparkles className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
         ) : (
-          <MatterCheckbox
-            checked={matter.status === 'done'}
-            onToggle={() => void onToggleStatus(matter)}
-            title={matter.status === 'done' ? t.markActive : t.markDone}
-          />
+          <div className="mt-0.5">
+            <MatterCheckbox
+              checked={matter.status === 'done'}
+              onToggle={() => void onToggleStatus(matter)}
+              title={matter.status === 'done' ? t.markActive : t.markDone}
+            />
+          </div>
         )}
 
         <div className="min-w-0 flex-1">
@@ -560,82 +618,67 @@ function MatterEditorCard({
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
-          {/* Sub-matters (zero inner horizontal lines, pure spacing rhythm) */}
-          {isTopLevel && !isRoutine && showSubs && (
-            <div className="mt-4 space-y-1.5">
-              {submatters.map((sub) => (
-                <div key={sub.id} className="group/sub flex items-center gap-2.5 py-0.5 text-[13px]">
-                  {sub.assignee === 'agent' ? (
-                    <button
-                      type="button"
-                      onClick={() => void onToggleSubmatter(sub)}
-                      className={cn(
-                        'flex h-4 w-4 shrink-0 items-center justify-center text-[var(--accent-primary)] transition-opacity cursor-pointer',
-                        sub.status === 'done' && 'opacity-50',
-                      )}
-                      title={sub.status === 'done' ? t.markActive : t.markDone}
-                    >
-                      {sub.status === 'done' ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    </button>
-                  ) : (
-                    <MatterCheckbox
-                      checked={sub.status === 'done'}
-                      onToggle={() => void onToggleSubmatter(sub)}
-                      title={sub.status === 'done' ? t.markActive : t.markDone}
-                    />
-                  )}
+          {/* In-card lightweight Checklist (zero inner dividers, pure spacing) */}
+          {!isRoutine && showChecklist && (
+            <div className="mt-3.5 space-y-1.5">
+              {checklist.map((step) => (
+                <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dirtyRef.current = true
+                      setChecklist((prev) =>
+                        prev.map((c) => (c.id === step.id ? { ...c, done: !c.done } : c)),
+                      )
+                    }}
+                    className={cn(
+                      'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer',
+                      step.done
+                        ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                        : 'border-[var(--border-strong)] hover:border-[var(--accent-primary)]',
+                    )}
+                  >
+                    {step.done && <Check className="h-2.5 w-2.5 stroke-[2.6]" />}
+                  </button>
                   <span
                     className={cn(
                       'min-w-0 flex-1 truncate',
-                      sub.status === 'done' ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
+                      step.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
                     )}
                   >
-                    {sub.title}
+                    {step.title}
                   </span>
-                  {sub.assignee === 'agent' ? (
-                    <button
-                      type="button"
-                      onClick={() => void onSwitchSubmatterAssignee(sub)}
-                      title={t.switchToUser}
-                      className="rounded px-1.5 py-0.5 text-[11px] bg-[var(--accent-soft)] text-[var(--accent-primary)] cursor-pointer"
-                    >
-                      {t.assigneeBadgeAgent}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void onSwitchSubmatterAssignee(sub)}
-                      title={t.switchToAgent}
-                      className="opacity-0 rounded px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] transition-opacity hover:bg-[var(--bg-surface-hover)] hover:text-[var(--accent-primary)] group-hover/sub:opacity-100 cursor-pointer"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                    </button>
-                  )}
                   <button
                     type="button"
-                    onClick={() => void onDeleteSubmatter(sub)}
-                    className="opacity-0 text-[var(--text-muted)] transition-opacity hover:text-[var(--status-danger)] group-hover/sub:opacity-100 cursor-pointer"
+                    onClick={() => {
+                      dirtyRef.current = true
+                      setChecklist((prev) => prev.filter((c) => c.id !== step.id))
+                    }}
+                    className="opacity-0 text-[var(--text-muted)] transition-opacity hover:text-[var(--status-danger)] group-hover/step:opacity-100 cursor-pointer"
                     aria-label={t.delete}
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
               ))}
-              <div className="flex items-center gap-2.5 pt-1">
+              <div className="flex items-center gap-2.5 pt-0.5">
                 <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <input
                   type="text"
-                  value={newSubTitle}
-                  onChange={(e) => setNewSubTitle(e.target.value)}
+                  value={newStep}
+                  onChange={(e) => setNewStep(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newSubTitle.trim() && !e.nativeEvent.isComposing) {
+                    if (e.key === 'Enter' && newStep.trim() && !e.nativeEvent.isComposing) {
                       e.preventDefault()
-                      const val = newSubTitle.trim()
-                      setNewSubTitle('')
-                      void onCreateSubmatter(matter.id, val, 'user')
+                      dirtyRef.current = true
+                      setChecklist((prev) => [
+                        ...prev,
+                        { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
+                      ])
+                      setNewStep('')
                     }
                   }}
-                  placeholder={t.submatterPlaceholder}
+                  placeholder={t.checklistPlaceholder}
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                 />
               </div>
@@ -657,7 +700,7 @@ function MatterEditorCard({
             </div>
           )}
 
-          {/* Recent deliveries / entries (zero inner border lines) */}
+          {/* Recent deliveries / entries */}
           {visibleEntries.length > 0 && (
             <div className="mt-4 space-y-1.5">
               <div className="text-[11px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
@@ -674,7 +717,7 @@ function MatterEditorCard({
         </div>
       </div>
 
-      {/* Footer: left status chips + right 4 clean icons & "..." overflow */}
+      {/* Footer: left chips + right 4 icons & "..." overflow */}
       <div className="mt-5 flex items-center justify-between gap-2 pl-7">
         <div className="flex flex-wrap items-center gap-2.5 text-[12px]">
           {!isRoutine && whenBadge && (
@@ -707,11 +750,14 @@ function MatterEditorCard({
               <span>{deadlineBadge.text}</span>
             </span>
           )}
-          {matter.area && (
-            <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
-              {matter.area}
+          {(matter.areas || []).map((a) => (
+            <span
+              key={a}
+              className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+            >
+              {a}
             </span>
-          )}
+          ))}
         </div>
 
         <div className="relative flex items-center gap-1">
@@ -792,19 +838,17 @@ function MatterEditorCard({
                 )}
               </div>
 
-              {isTopLevel && (
-                <button
-                  type="button"
-                  onClick={() => setShowSubs((v) => !v)}
-                  title={t.submattersToggle}
-                  className={cn(
-                    'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                    showSubs && 'text-[var(--accent-primary)]',
-                  )}
-                >
-                  <ListTodo className="h-4 w-4" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowChecklist((v) => !v)}
+                title={t.checklistToggle}
+                className={cn(
+                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                  showChecklist && 'text-[var(--accent-primary)]',
+                )}
+              >
+                <ListTodo className="h-4 w-4" />
+              </button>
             </>
           )}
 
@@ -819,7 +863,6 @@ function MatterEditorCard({
             </button>
           )}
 
-          {/* Overflow "..." menu for low-frequency actions */}
           <div className="relative">
             <button
               type="button"
@@ -831,7 +874,7 @@ function MatterEditorCard({
             </button>
             {activePopover === 'more' && (
               <div
-                className="liquid-glass-sheet absolute right-0 top-9 z-40 min-w-[168px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+                className="liquid-glass-sheet absolute right-0 top-9 z-40 min-w-[180px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
                 onClick={(e) => e.stopPropagation()}
               >
                 {!isRoutine && (
@@ -848,6 +891,35 @@ function MatterEditorCard({
                     <span>{assignee === 'user' ? t.switchToAgent : t.switchToUser}</span>
                   </button>
                 )}
+                {projectId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePopover(null)
+                      dirtyRef.current = true
+                      setProjectId(null)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5" />
+                    <span>{t.moveOutOfProject}</span>
+                  </button>
+                )}
+                {!projectId && activeProjects.length > 0 && activeProjects.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setActivePopover(null)
+                      dirtyRef.current = true
+                      setProjectId(p.id)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <span className="truncate">{p.title}</span>
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => {
@@ -880,6 +952,267 @@ function MatterEditorCard({
   )
 }
 
+/** Centered OS 26 Project Detail Sheet (portaled to document.body). */
+function ProjectDetailSheet({
+  project,
+  allProjects,
+  matters,
+  today,
+  t,
+  onClose,
+  onSave,
+  onCreateInProject,
+  onToggleStatus,
+  onToggleScheduleActive,
+  onDelete,
+  onBringToChat,
+}: {
+  project: MatterProject
+  allProjects: MatterProject[]
+  matters: Matter[]
+  today: string
+  t: typeof mattersMessages.zh
+  onClose: () => void
+  onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
+  onCreateInProject: (projectId: string, title: string) => Promise<void>
+  onToggleStatus: (m: Matter) => Promise<void>
+  onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
+  onDelete: (id: string) => Promise<void>
+  onBringToChat?: (id: string, title: string) => void
+}) {
+  const [title, setTitle] = useState(project.title)
+  const [notes, setNotes] = useState(project.notes)
+  const [editingMatterId, setEditingMatterId] = useState<string | null>(null)
+  const [newMatterTitle, setNewMatterTitle] = useState('')
+  const [showLogged, setShowLogged] = useState(false)
+  const backdropDownRef = useRef(false)
+
+  useEffect(() => {
+    setTitle(project.title)
+    setNotes(project.notes)
+  }, [project.id, project.notes, project.title])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !editingMatterId) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editingMatterId, onClose])
+
+  const openMatters = matters.filter((m) => m.status === 'active' || m.status === 'someday')
+  const loggedMatters = matters.filter((m) => m.status === 'done' || m.status === 'canceled')
+  const visibleEntries = (project.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 8)
+
+  const flushProjectMeta = () => {
+    const tTrim = title.trim()
+    const nTrim = notes.trim()
+    if (tTrim && (tTrim !== project.title || nTrim !== project.notes)) {
+      void onSave({ id: project.id, kind: 'project', title: tTrim, notes: nTrim })
+    }
+  }
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={project.title}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--sheet-backdrop)] backdrop-blur-[3px] p-6 animate-backdrop-in"
+      onMouseDown={(e) => { backdropDownRef.current = e.target === e.currentTarget }}
+      onMouseUp={(e) => {
+        if (backdropDownRef.current && e.target === e.currentTarget) {
+          flushProjectMeta()
+          onClose()
+        }
+        backdropDownRef.current = false
+      }}
+    >
+      <div className="liquid-glass-sheet w-full max-w-[660px] max-h-[82vh] flex flex-col overflow-hidden animate-sheet-in">
+        {/* Header */}
+        <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <ProjectProgressRing ratio={project.progress.ratio} status={project.status} />
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onBlur={flushProjectMeta}
+              className="w-full bg-transparent text-[18px] font-semibold text-[var(--text-primary)] outline-none"
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Select
+              value={project.status}
+              onValueChange={(v) => void onSave({ id: project.id, kind: 'project', status: v as MatterStatus })}
+              options={[
+                { value: 'active', label: t.statusActive },
+                { value: 'someday', label: t.statusSomeday },
+                { value: 'done', label: t.statusDone },
+                { value: 'canceled', label: t.statusCanceled },
+              ]}
+              className="h-7 w-[104px] text-[12px]"
+            />
+            {onBringToChat && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onBringToChat(project.id, project.title)
+                }}
+                title={t.bringToChat}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Share className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                void onDelete(project.id).then(onClose)
+              }}
+              title={t.delete}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)] cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto scroll-hover px-6 pb-6 space-y-5">
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onBlur={flushProjectMeta}
+            placeholder={t.projectNotesPlaceholder}
+            rows={notes.length > 80 ? 3 : 2}
+            className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+          />
+
+          {/* Active matters inside project */}
+          <div className="space-y-0.5">
+            {openMatters.map((m) =>
+              editingMatterId === m.id ? (
+                <MatterEditorCard
+                  key={m.id}
+                  matter={m}
+                  projects={allProjects}
+                  today={today}
+                  t={t}
+                  onClose={() => setEditingMatterId(null)}
+                  onSave={onSave}
+                  onDelete={async () => {
+                    await onDelete(m.id)
+                    setEditingMatterId(null)
+                  }}
+                  onToggleStatus={onToggleStatus}
+                  onToggleScheduleActive={onToggleScheduleActive}
+                  onBringToChat={onBringToChat}
+                />
+              ) : (
+                <div
+                  key={m.id}
+                  onClick={() => setEditingMatterId(m.id)}
+                  className="flex cursor-pointer items-center gap-3 rounded-[8px] px-2 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+                >
+                  {m.schedule ? (
+                    <Repeat className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                  ) : m.assignee === 'agent' ? (
+                    <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+                  ) : (
+                    <MatterCheckbox
+                      checked={false}
+                      onToggle={() => void onToggleStatus(m)}
+                      title={t.markDone}
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-primary)]">{m.title}</span>
+                  {m.checklist.length > 0 && <ListTodo className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
+                  {m.schedule && (
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={Boolean(m.schedule.active)}
+                        onCheckedChange={(checked) => void onToggleScheduleActive(m, checked)}
+                        aria-label={m.schedule.active ? t.pauseRoutine : t.resumeRoutine}
+                      />
+                    </div>
+                  )}
+                </div>
+              ),
+            )}
+
+            {/* Inline add matter inside project */}
+            <div className="flex items-center gap-3 px-2 py-2">
+              <Plus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              <input
+                type="text"
+                value={newMatterTitle}
+                onChange={(e) => setNewMatterTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newMatterTitle.trim() && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    const val = newMatterTitle.trim()
+                    setNewMatterTitle('')
+                    void onCreateInProject(project.id, val)
+                  }
+                }}
+                placeholder={t.addInProjectPlaceholder}
+                className="w-full bg-transparent text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Folded logged items (Things 3 style) */}
+          {loggedMatters.length > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowLogged((v) => !v)}
+                className="text-[12.5px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {showLogged ? t.hideDoneInProject : t.showDoneInProject(String(loggedMatters.length))}
+              </button>
+              {showLogged && (
+                <div className="mt-2 space-y-1">
+                  {loggedMatters.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center gap-3 rounded-[8px] px-2 py-1.5 text-[13.5px] text-[var(--text-muted)]"
+                    >
+                      <MatterCheckbox
+                        checked={m.status === 'done'}
+                        onToggle={() => void onToggleStatus(m)}
+                        title={t.markActive}
+                      />
+                      <span className="min-w-0 flex-1 truncate line-through">{m.title}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Project timeline entries */}
+          {visibleEntries.length > 0 && (
+            <div className="space-y-1.5 pt-2">
+              <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
+              {visibleEntries.map((entry) => (
+                <div key={entry.id} className="flex items-baseline gap-2 text-[12.5px] leading-relaxed">
+                  <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
+                    {formatShortTime(entry.at, t)}
+                  </span>
+                  <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 export function MattersView({
   connected,
   focusId,
@@ -893,18 +1226,21 @@ export function MattersView({
 
   const [tab, setTab] = useState<MatterTab>('current')
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
+  const [projects, setProjects] = useState<MatterProject[]>([])
   const [matters, setMatters] = useState<Matter[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [creatingNew, setCreatingNew] = useState(false)
+  const [openProjectId, setOpenProjectId] = useState<string | null>(null)
+  const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
   const [somedayOpen, setSomedayOpen] = useState(false)
-  const [expandedDoneParents, setExpandedDoneParents] = useState<Record<string, boolean>>({})
 
   const reload = useCallback(async () => {
     try {
       setError(null)
       const snap = await fetchMatters()
+      setProjects(Array.isArray(snap.projects) ? snap.projects : [])
       setMatters(Array.isArray(snap.matters) ? snap.matters : [])
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -919,62 +1255,83 @@ export function MattersView({
   }, [connected, refreshTick, reload])
 
   useEffect(() => {
-    if (!focusId || matters.length === 0) return
-    const target = matters.find((m) => m.id === focusId)
-    if (!target) return
-    if (target.status === 'done' || target.status === 'canceled') setTab('completed')
-    else setTab('current')
-    if (target.status === 'someday') setSomedayOpen(true)
-    setEditingId(target.id)
-  }, [focusId, matters])
-
-  const submattersByParent = useMemo(() => {
-    const map = new Map<string, Matter[]>()
-    for (const m of matters) {
-      if (!m.parent_id) continue
-      const list = map.get(m.parent_id) ?? []
-      list.push(m)
-      map.set(m.parent_id, list)
+    if (!addMenuOpen) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('[data-matter-add-menu], [data-matter-add-trigger]')) return
+      setAddMenuOpen(false)
     }
-    return map
-  }, [matters])
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [addMenuOpen])
 
-  const activeTopMatters = useMemo(
-    () => matters.filter((m) => m.status === 'active' && m.parent_id === null),
-    [matters],
-  )
+  useEffect(() => {
+    if (!focusId || (matters.length === 0 && projects.length === 0)) return
+    const p = projects.find((x) => x.id === focusId)
+    if (p) {
+      setTab(p.status === 'done' || p.status === 'canceled' ? 'completed' : 'current')
+      setOpenProjectId(p.id)
+      return
+    }
+    const m = matters.find((x) => x.id === focusId)
+    if (m) {
+      if (m.project_id) {
+        setOpenProjectId(m.project_id)
+      } else {
+        setTab(m.status === 'done' || m.status === 'canceled' ? 'completed' : 'current')
+        if (m.status === 'someday') setSomedayOpen(true)
+        setEditingId(m.id)
+      }
+    }
+  }, [focusId, matters, projects])
 
   const availableAreas = useMemo(() => {
     const set = new Set<string>()
-    for (const m of activeTopMatters) {
-      if (m.area) set.add(m.area)
+    for (const p of projects) {
+      if (p.status === 'active') (p.areas || []).forEach((a) => set.add(a))
+    }
+    for (const m of matters) {
+      if (m.status === 'active' && !m.project_id) (m.areas || []).forEach((a) => set.add(a))
     }
     return [...set]
-  }, [activeTopMatters])
+  }, [matters, projects])
 
-  const filteredActiveTop = useMemo(() => {
-    if (!selectedArea) return activeTopMatters
-    return activeTopMatters.filter((m) => m.area === selectedArea)
-  }, [activeTopMatters, selectedArea])
-
-  const userSectionMatters = useMemo(
-    () => filteredActiveTop.filter((m) => m.assignee === 'user' || (submattersByParent.get(m.id)?.length ?? 0) > 0),
-    [filteredActiveTop, submattersByParent],
+  const matchesArea = useCallback(
+    (areas: string[] | undefined) => !selectedArea || (areas || []).includes(selectedArea),
+    [selectedArea],
   )
 
-  const agentSectionMatters = useMemo(
-    () => filteredActiveTop.filter((m) => m.assignee === 'agent' && (submattersByParent.get(m.id)?.length ?? 0) === 0),
-    [filteredActiveTop, submattersByParent],
+  const activeProjects = useMemo(
+    () => projects.filter((p) => p.status === 'active' && matchesArea(p.areas)),
+    [matchesArea, projects],
   )
 
+  const standaloneUserMatters = useMemo(
+    () => matters.filter((m) => m.status === 'active' && !m.project_id && m.assignee === 'user' && matchesArea(m.areas)),
+    [matchesArea, matters],
+  )
+
+  const standaloneAgentMatters = useMemo(
+    () => matters.filter((m) => m.status === 'active' && !m.project_id && m.assignee === 'agent' && matchesArea(m.areas)),
+    [matchesArea, matters],
+  )
+
+  const somedayProjects = useMemo(
+    () => projects.filter((p) => p.status === 'someday'),
+    [projects],
+  )
   const somedayMatters = useMemo(
-    () => matters.filter((m) => m.status === 'someday' && m.parent_id === null),
+    () => matters.filter((m) => m.status === 'someday' && !m.project_id),
     [matters],
   )
 
+  const completedProjects = useMemo(
+    () => projects.filter((p) => p.status === 'done' || p.status === 'canceled'),
+    [projects],
+  )
   const completedMatters = useMemo(
     () => matters
-      .filter((m) => (m.status === 'done' || m.status === 'canceled') && m.parent_id === null)
+      .filter((m) => (m.status === 'done' || m.status === 'canceled') && !m.project_id)
       .sort((a, b) => (b.completed_at || b.updated_at).localeCompare(a.completed_at || a.updated_at)),
     [matters],
   )
@@ -989,8 +1346,7 @@ export function MattersView({
   }, [onToast, reload, t.toastFailed])
 
   const handleToggleStatus = useCallback(async (m: Matter) => {
-    const nextStatus = m.status === 'done' ? 'active' : 'done'
-    await handleSave({ id: m.id, status: nextStatus })
+    await handleSave({ id: m.id, status: m.status === 'done' ? 'active' : 'done' })
   }, [handleSave])
 
   const handleToggleScheduleActive = useCallback(async (m: Matter, next: boolean) => {
@@ -1001,50 +1357,49 @@ export function MattersView({
     try {
       await deleteMatter({ id })
       if (editingId === id) setEditingId(null)
+      if (openProjectId === id) setOpenProjectId(null)
       await reload()
       onToast?.(t.toastDeleted)
     } catch {
       onToast?.(t.toastFailed)
     }
-  }, [editingId, onToast, reload, t.toastDeleted, t.toastFailed])
+  }, [editingId, onToast, openProjectId, reload, t.toastDeleted, t.toastFailed])
 
-  const handleCreateNew = useCallback(async (payload: { title: string; notes?: string; when?: string | null; deadline?: string | null; area?: string | null }) => {
+  const handleCreateDraft = useCallback(async (payload: {
+    kind: 'matter' | 'project'
+    title: string
+    notes?: string
+    when?: string | null
+    deadline?: string | null
+    areas?: string[]
+  }) => {
     try {
-      await createMatter({
-        title: payload.title,
-        notes: payload.notes,
-        when: payload.when,
-        deadline: payload.deadline,
-        area: payload.area,
-        assignee: 'user',
-      })
+      const res = await createMatter({ ...payload, assignee: 'user' })
       await reload()
+      if (payload.kind === 'project' && res.item?.id) {
+        setOpenProjectId(res.item.id)
+      }
     } catch {
       onToast?.(t.toastFailed)
     }
   }, [onToast, reload, t.toastFailed])
 
-  const handleCreateSubmatter = useCallback(async (parentId: string, title: string, assignee: MatterAssignee) => {
+  const handleCreateInProject = useCallback(async (projectId: string, title: string) => {
     try {
-      await createMatter({ title, parent_id: parentId, assignee })
+      await createMatter({ title, project_id: projectId, assignee: 'user' })
       await reload()
     } catch {
       onToast?.(t.toastFailed)
     }
   }, [onToast, reload, t.toastFailed])
-
-  const handleSwitchSubmatterAssignee = useCallback(async (sub: Matter) => {
-    await handleSave({ id: sub.id, assignee: sub.assignee === 'user' ? 'agent' : 'user' })
-  }, [handleSave])
 
   const renderMatterRow = (m: Matter) => {
-    const subs = submattersByParent.get(m.id) ?? []
     if (editingId === m.id) {
       return (
         <MatterEditorCard
           key={m.id}
           matter={m}
-          submatters={subs}
+          projects={projects}
           today={today}
           t={t}
           onClose={() => setEditingId(null)}
@@ -1052,10 +1407,6 @@ export function MattersView({
           onDelete={() => handleDelete(m.id)}
           onToggleStatus={handleToggleStatus}
           onToggleScheduleActive={handleToggleScheduleActive}
-          onCreateSubmatter={handleCreateSubmatter}
-          onToggleSubmatter={handleToggleStatus}
-          onSwitchSubmatterAssignee={handleSwitchSubmatterAssignee}
-          onDeleteSubmatter={(sub) => handleDelete(sub.id)}
           onBringToChat={onBringToChat}
         />
       )
@@ -1068,305 +1419,357 @@ export function MattersView({
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
     const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
-    const openSubs = subs.filter((s) => s.status === 'active' || s.status === 'someday')
-    const doneSubs = subs.filter((s) => s.status === 'done' || s.status === 'canceled')
-    const showDoneForParent = Boolean(expandedDoneParents[m.id])
+    const hasChecklist = (m.checklist?.length ?? 0) > 0
 
     return (
-      <div key={m.id} className="group/row">
-        <div
-          onClick={() => {
-            setCreatingNew(false)
-            setEditingId(m.id)
-          }}
-          className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
-        >
-          {/* Left semantic icon */}
-          {isRoutine ? (
-            <Repeat
-              className={cn(
-                'h-4 w-4 shrink-0',
-                m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]',
-              )}
-              strokeWidth={2.1}
-            />
-          ) : isAgent && subs.length === 0 ? (
-            <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-          ) : (
-            <MatterCheckbox
-              checked={isDone}
-              onToggle={() => void handleToggleStatus(m)}
-              title={isDone ? t.markActive : t.markDone}
-            />
-          )}
+      <div
+        key={m.id}
+        onClick={() => {
+          setCreatingKind(null)
+          setEditingId(m.id)
+        }}
+        className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+      >
+        {isRoutine ? (
+          <Repeat
+            className={cn(
+              'h-4 w-4 shrink-0',
+              m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]',
+            )}
+            strokeWidth={2.1}
+          />
+        ) : isAgent ? (
+          <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+        ) : (
+          <MatterCheckbox
+            checked={isDone}
+            onToggle={() => void handleToggleStatus(m)}
+            title={isDone ? t.markActive : t.markDone}
+          />
+        )}
 
-          {/* Crisp single-line Things 3 row: title + subtle micro-icons only */}
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            className={cn(
+              'truncate text-[14px] leading-snug',
+              isDone
+                ? 'text-[var(--text-muted)] line-through'
+                : isRoutine && !m.schedule?.active
+                  ? 'text-[var(--text-muted)]'
+                  : 'text-[var(--text-primary)]',
+            )}
+          >
+            {m.title}
+          </span>
+          {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+          {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+          {!selectedArea && (m.areas || []).map((a) => (
             <span
-              className={cn(
-                'truncate text-[14px] leading-snug',
-                isDone
-                  ? 'text-[var(--text-muted)] line-through'
-                  : isRoutine && !m.schedule?.active
-                    ? 'text-[var(--text-muted)]'
-                    : 'text-[var(--text-primary)]',
-              )}
+              key={a}
+              className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
             >
-              {m.title}
+              {a}
             </span>
-            {hasNotesOrLog && (
-              <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-            )}
-            {m.progress && (
-              <span className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums">
-                {m.progress.done}/{m.progress.total}
-              </span>
-            )}
-            {m.area && !selectedArea && (
-              <span className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]">
-                {m.area}
-              </span>
-            )}
-          </div>
-
-          {/* Right trailing controls */}
-          <div className="flex shrink-0 items-center gap-2.5 text-[12px]">
-            {isRoutine && !isDone ? (
-              <>
-                {cadence && <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span>}
-                <div onClick={(e) => e.stopPropagation()}>
-                  <Switch
-                    checked={Boolean(m.schedule?.active)}
-                    onCheckedChange={(checked) => void handleToggleScheduleActive(m, checked)}
-                    aria-label={m.schedule?.active ? t.pauseRoutine : t.resumeRoutine}
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                {deadlineBadge && !isDone && (
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 tabular-nums',
-                      deadlineBadge.tone === 'overdue'
-                        ? 'font-medium text-[var(--status-danger)]'
-                        : deadlineBadge.tone === 'today'
-                          ? 'font-medium text-[var(--status-warning)]'
-                          : 'text-[var(--text-muted)]',
-                    )}
-                  >
-                    <Flag className="h-3 w-3" />
-                    <span>{deadlineBadge.text}</span>
-                  </span>
-                )}
-                {!deadlineBadge && whenBadge && !isDone && (
-                  <span
-                    className={cn(
-                      'tabular-nums',
-                      whenBadge.tone === 'overdue'
-                        ? 'font-medium text-[var(--status-danger)]'
-                        : whenBadge.tone === 'today'
-                          ? 'font-medium text-[var(--accent-primary)]'
-                          : 'text-[var(--text-muted)]',
-                    )}
-                  >
-                    {whenBadge.text}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
+          ))}
         </div>
 
-        {/* Inline 1-level sub-matters (clean, agent-only badge) */}
-        {subs.length > 0 && !isDone && (
-          <div className="mb-1 ml-7 space-y-0.5 pl-2">
-            {openSubs.map((sub) => (
-              <div
-                key={sub.id}
-                onClick={() => setEditingId(sub.id)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-[13px] transition-colors hover:bg-[var(--bg-surface-hover)]"
-              >
-                {sub.assignee === 'agent' ? (
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-                ) : (
-                  <MatterCheckbox
-                    checked={sub.status === 'done'}
-                    onToggle={() => void handleToggleStatus(sub)}
-                    title={t.markDone}
-                  />
-                )}
-                <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{sub.title}</span>
+        <div className="flex shrink-0 items-center gap-2.5 text-[12px]">
+          {isRoutine && !isDone ? (
+            <>
+              {cadence && <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span>}
+              <div onClick={(e) => e.stopPropagation()}>
+                <Switch
+                  checked={Boolean(m.schedule?.active)}
+                  onCheckedChange={(checked) => void handleToggleScheduleActive(m, checked)}
+                  aria-label={m.schedule?.active ? t.pauseRoutine : t.resumeRoutine}
+                />
               </div>
-            ))}
-            {doneSubs.length > 0 && (
-              <div className="pt-0.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedDoneParents((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
-                  }
-                  className="px-2 py-0.5 text-[11px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+            </>
+          ) : (
+            <>
+              {deadlineBadge && !isDone && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 tabular-nums',
+                    deadlineBadge.tone === 'overdue'
+                      ? 'font-medium text-[var(--status-danger)]'
+                      : deadlineBadge.tone === 'today'
+                        ? 'font-medium text-[var(--status-warning)]'
+                        : 'text-[var(--text-muted)]',
+                  )}
                 >
-                  {showDoneForParent ? t.hideDoneSubs : t.showDoneSubs(String(doneSubs.length))}
-                </button>
-                {showDoneForParent && (
-                  <div className="mt-0.5 space-y-0.5">
-                    {doneSubs.map((sub) => (
-                      <div
-                        key={sub.id}
-                        onClick={() => setEditingId(sub.id)}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-[13px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)]"
-                      >
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
-                        <span className="min-w-0 flex-1 truncate line-through">{sub.title}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                  <Flag className="h-3 w-3" />
+                  <span>{deadlineBadge.text}</span>
+                </span>
+              )}
+              {!deadlineBadge && whenBadge && !isDone && (
+                <span
+                  className={cn(
+                    'tabular-nums',
+                    whenBadge.tone === 'overdue'
+                      ? 'font-medium text-[var(--status-danger)]'
+                      : whenBadge.tone === 'today'
+                        ? 'font-medium text-[var(--accent-primary)]'
+                        : 'text-[var(--text-muted)]',
+                  )}
+                >
+                  {whenBadge.text}
+                </span>
+              )}
+            </>
+          )}
+        </div>
       </div>
     )
   }
 
-  return (
-    <PageShell
-      title={t.title}
-      icon={<Target className="h-[22px] w-[22px]" />}
-      iconColor="var(--nav-goals)"
-      size="reading"
-      center={
-        <TopSegmentedTabs
-          value={tab}
-          onChange={setTab}
-          ariaLabel={t.title}
-          options={[
-            { value: 'current', label: t.tabCurrent },
-            { value: 'completed', label: t.tabCompleted },
-          ]}
-        />
-      }
-      trailing={
-        tab === 'current' ? (
-          <Button
-            variant="chrome"
-            size="icon"
-            title={t.newMatter}
-            aria-label={t.newMatter}
-            onClick={() => {
-              setEditingId(null)
-              setCreatingNew(true)
-            }}
+  const renderProjectRow = (p: MatterProject) => {
+    const isDone = p.status === 'done' || p.status === 'canceled'
+    return (
+      <div
+        key={p.id}
+        onClick={() => setOpenProjectId(p.id)}
+        className="group w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+      >
+        <ProjectProgressRing ratio={p.progress.ratio} status={p.status} />
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            className={cn(
+              'truncate text-[14px] font-medium leading-snug',
+              isDone ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
+            )}
           >
-            <Plus className="h-4 w-4" />
-          </Button>
-        ) : undefined
-      }
-    >
-      {loading ? (
-        <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
-          {t.loading}
+            {p.title}
+          </span>
+          <span className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums">
+            {p.progress.done}/{p.progress.total}
+          </span>
+          {!selectedArea && (p.areas || []).map((a) => (
+            <span
+              key={a}
+              className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+            >
+              {a}
+            </span>
+          ))}
         </div>
-      ) : error ? (
-        <div className="flex flex-col items-center gap-3 py-12 text-center">
-          <div className="text-[13px] text-[var(--status-danger)]">{error}</div>
-          <Button variant="chrome" size="sm" onClick={() => void reload()}>
-            {t.retry}
-          </Button>
-        </div>
-      ) : tab === 'current' ? (
-        <div className="space-y-8">
-          {/* Optional soft Area filter pills (Things 3 style) */}
-          {availableAreas.length >= 2 && (
-            <div className="-mt-2 flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedArea(null)}
-                className={cn(
-                  'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                  selectedArea === null
-                    ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                )}
+        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100" />
+      </div>
+    )
+  }
+
+  const activeOpenProject = openProjectId ? projects.find((p) => p.id === openProjectId) ?? null : null
+  const somedayCount = somedayProjects.length + somedayMatters.length
+
+  return (
+    <>
+      <PageShell
+        title={t.title}
+        icon={<Target className="h-[22px] w-[22px]" />}
+        iconColor="var(--nav-goals)"
+        size="reading"
+        center={
+          <TopSegmentedTabs
+            value={tab}
+            onChange={setTab}
+            ariaLabel={t.title}
+            options={[
+              { value: 'current', label: t.tabCurrent },
+              { value: 'completed', label: t.tabCompleted },
+            ]}
+          />
+        }
+        trailing={
+          tab === 'current' ? (
+            <div className="relative flex items-center">
+              <Button
+                variant="chrome"
+                size="icon"
+                data-matter-add-trigger
+                title={t.newMatter}
+                aria-label={t.newMatter}
+                onClick={() => setAddMenuOpen((v) => !v)}
               >
-                {t.areaAll}
-              </button>
-              {availableAreas.map((area) => (
+                <Plus className="h-4 w-4" />
+              </Button>
+              {addMenuOpen && (
+                <div
+                  data-matter-add-menu
+                  className="liquid-glass-sheet absolute right-0 top-[44px] z-40 min-w-[152px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddMenuOpen(false)
+                      setEditingId(null)
+                      setCreatingKind('matter')
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <span>{t.newMatter}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddMenuOpen(false)
+                      setEditingId(null)
+                      setCreatingKind('project')
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <span>{t.newProject}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : undefined
+        }
+      >
+        {loading ? (
+          <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
+            {t.loading}
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center gap-3 py-12 text-center">
+            <div className="text-[13px] text-[var(--status-danger)]">{error}</div>
+            <Button variant="chrome" size="sm" onClick={() => void reload()}>
+              {t.retry}
+            </Button>
+          </div>
+        ) : tab === 'current' ? (
+          <div className="space-y-8">
+            {availableAreas.length >= 2 && (
+              <div className="-mt-2 flex flex-wrap items-center gap-1.5">
                 <button
-                  key={area}
                   type="button"
-                  onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
+                  onClick={() => setSelectedArea(null)}
                   className={cn(
                     'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                    selectedArea === area
+                    selectedArea === null
                       ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
                   )}
                 >
-                  {area}
+                  {t.areaAll}
                 </button>
-              ))}
-            </div>
-          )}
+                {availableAreas.map((area) => (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
+                    className={cn(
+                      'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+                      selectedArea === area
+                        ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                    )}
+                  >
+                    {area}
+                  </button>
+                ))}
+              </div>
+            )}
 
-          {/* Block 1: Waiting on You */}
-          {(userSectionMatters.length > 0 || creatingNew) && (
-            <section>
-              <SectionHeading title={t.sectionUser} />
-              {creatingNew && (
-                <NewMatterDraftCard
-                  today={today}
-                  area={selectedArea}
-                  t={t}
-                  onCancel={() => setCreatingNew(false)}
-                  onCreate={handleCreateNew}
-                />
-              )}
-              <div className="space-y-0.5">{userSectionMatters.map(renderMatterRow)}</div>
-            </section>
-          )}
+            {/* Block 1: Waiting on You */}
+            {(standaloneUserMatters.length > 0 || creatingKind === 'matter') && (
+              <section>
+                <SectionHeading title={t.sectionUser} />
+                {creatingKind === 'matter' && (
+                  <NewDraftCard
+                    kind="matter"
+                    today={today}
+                    area={selectedArea}
+                    t={t}
+                    onCancel={() => setCreatingKind(null)}
+                    onCreate={handleCreateDraft}
+                  />
+                )}
+                <div className="space-y-0.5">{standaloneUserMatters.map(renderMatterRow)}</div>
+              </section>
+            )}
 
-          {/* Block 2: Handled by Her */}
-          {agentSectionMatters.length > 0 && (
-            <section>
-              <SectionHeading title={t.sectionAgent} />
-              <div className="space-y-0.5">{agentSectionMatters.map(renderMatterRow)}</div>
-            </section>
-          )}
+            {/* Block 2: Projects (only shown when active Projects exist or creating one) */}
+            {(activeProjects.length > 0 || creatingKind === 'project') && (
+              <section>
+                <SectionHeading title={t.sectionProjects} />
+                {creatingKind === 'project' && (
+                  <NewDraftCard
+                    kind="project"
+                    today={today}
+                    area={selectedArea}
+                    t={t}
+                    onCancel={() => setCreatingKind(null)}
+                    onCreate={handleCreateDraft}
+                  />
+                )}
+                <div className="space-y-0.5">{activeProjects.map(renderProjectRow)}</div>
+              </section>
+            )}
 
-          {userSectionMatters.length === 0 && agentSectionMatters.length === 0 && somedayMatters.length === 0 && !creatingNew && (
-            <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCurrent}</p>
-          )}
+            {/* Block 3: Handled by Her */}
+            {standaloneAgentMatters.length > 0 && (
+              <section>
+                <SectionHeading title={t.sectionAgent} />
+                <div className="space-y-0.5">{standaloneAgentMatters.map(renderMatterRow)}</div>
+              </section>
+            )}
 
-          {/* Block 3: Someday */}
-          {somedayMatters.length > 0 && (
-            <section className="pt-2">
-              <button
-                type="button"
-                onClick={() => setSomedayOpen((v) => !v)}
-                className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                {somedayOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                <span>{t.sectionSomeday(String(somedayMatters.length))}</span>
-              </button>
-              {somedayOpen && (
-                <div className="mt-2 space-y-0.5">{somedayMatters.map(renderMatterRow)}</div>
-              )}
-            </section>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {completedMatters.length === 0 ? (
-            <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCompleted}</p>
-          ) : (
-            completedMatters.map(renderMatterRow)
-          )}
-        </div>
+            {standaloneUserMatters.length === 0 && activeProjects.length === 0 && standaloneAgentMatters.length === 0 && somedayCount === 0 && !creatingKind && (
+              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCurrent}</p>
+            )}
+
+            {/* Block 4: Someday */}
+            {somedayCount > 0 && (
+              <section className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSomedayOpen((v) => !v)}
+                  className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {somedayOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  <span>{t.sectionSomeday(String(somedayCount))}</span>
+                </button>
+                {somedayOpen && (
+                  <div className="mt-2 space-y-0.5">
+                    {somedayProjects.map(renderProjectRow)}
+                    {somedayMatters.map(renderMatterRow)}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {completedProjects.length === 0 && completedMatters.length === 0 ? (
+              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCompleted}</p>
+            ) : (
+              <>
+                {completedProjects.map(renderProjectRow)}
+                {completedMatters.map(renderMatterRow)}
+              </>
+            )}
+          </div>
+        )}
+      </PageShell>
+
+      {activeOpenProject && typeof document !== 'undefined' && (
+        <ProjectDetailSheet
+          project={activeOpenProject}
+          allProjects={projects}
+          matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
+          today={today}
+          t={t}
+          onClose={() => setOpenProjectId(null)}
+          onSave={handleSave}
+          onCreateInProject={handleCreateInProject}
+          onToggleStatus={handleToggleStatus}
+          onToggleScheduleActive={handleToggleScheduleActive}
+          onDelete={handleDelete}
+          onBringToChat={onBringToChat}
+        />
       )}
-    </PageShell>
+    </>
   )
 }

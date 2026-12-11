@@ -1,6 +1,6 @@
-// Agent-scope Cordis plugin for `plugins/matter` (v2):
-// Registers the 4 clean `matter_*` tools (`matter_create`, `matter_update`, `matter_list`, `matter_get`)
-// and injects a lightweight `whale:matters` context snapshot via registerContextInjector.
+// Agent-scope Cordis plugin for `plugins/matter` (v3):
+// Registers `matter_create`, `matter_update`, `matter_list`, `matter_get`
+// for the Control Plane model: Project (container for multi-matter goals) + Matter (sole executable atom with Checklist).
 import { registerContextInjector } from '../../protocol/context-injection.mjs'
 
 export const name = 'whale-matter-agent'
@@ -15,22 +15,24 @@ export function matterToolSpecs(matters) {
   return [
     {
       name: 'matter_create',
-      description: 'Create a Matter (the single atom for user to-dos, agent delegations, recurring routines, and composite parent matters). Set assignee="user" if only the user can complete it (e.g. visa, tax filing); set assignee="agent" if you can complete/deliver it (e.g. research flights, daily news brief, timed reminder). Optionally attach parent_id (max 1 level deep), agent-maintained soft area, when/deadline, or schedule (rrule + prompt).',
+      description: 'Create a Matter (default, the sole executable atom: supports assignee="user"|"agent", project_id, areas[], when, deadline, rrule+prompt for routines, checklist[], notes, refs) or a Project (kind="project", a pure container ONLY for multi-matter goals like "Tokyo Trip"; NEVER create a Project to wrap a single task or lone routine).',
       parameters: {
         type: 'object',
         properties: {
-          title: { type: 'string', description: 'Concise matter title.' },
+          kind: { type: 'string', enum: ['matter', 'project'], description: 'Defaults to "matter". Only use "project" when 2+ matters share one finish line.' },
+          title: { type: 'string', description: 'Concise title.' },
           assignee: { type: 'string', enum: ['user', 'agent'], description: 'Who can complete this matter ("user" or "agent").' },
-          parent_id: { type: 'string', description: 'Optional parent Matter id (or whale://matter/...) for a composite matter (max 1 level deep).' },
-          area: { type: 'string', description: 'Optional soft life/work area maintained by you (e.g. "旅行", "财务", "健康", "资讯").' },
-          notes: { type: 'string', description: 'Short action notes (put long docs in Library and link via refs).' },
+          project_id: { type: 'string', description: 'Optional Project id (prj_... or whale://matter/prj_...).' },
+          areas: { type: 'array', items: { type: 'string' }, description: 'Optional soft area tags maintained by you (e.g. ["旅行", "工作"]).' },
+          notes: { type: 'string', description: 'Short action notes or project background (put long docs in Resources and link via refs).' },
           status: { type: 'string', enum: ['active', 'someday'], description: 'Initial status (defaults to "active").' },
           when: { type: 'string', description: 'Planned date (YYYY-MM-DD).' },
           deadline: { type: 'string', description: 'Hard due date (YYYY-MM-DD).' },
-          rrule: { type: 'string', description: 'Optional RRULE string for recurring trigger (e.g. FREQ=DAILY;BYHOUR=8;BYMINUTE=0).' },
+          rrule: { type: 'string', description: 'Optional RRULE string for recurring trigger.' },
           prompt: { type: 'string', description: 'Optional instruction for you to run automatically when rrule fires.' },
           active: { type: 'boolean', description: 'Whether the recurring schedule is active (default true).' },
-          refs: { type: 'array', items: { type: 'string' }, description: 'Optional whale:// URIs referencing middle-layer notes or files.' },
+          checklist: { type: 'array', items: { type: 'string' }, description: 'Optional lightweight in-card checklist steps.' },
+          refs: { type: 'array', items: { type: 'string' }, description: 'Optional file paths or whale:// URIs referencing middle-layer Resources.' },
         },
         required: ['title'],
         additionalProperties: false,
@@ -42,26 +44,27 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_update',
-      description: 'Update a Matter: change status (active/someday/done/canceled — never mark assignee="user" as done on your own unless the user explicitly told you they finished it), toggle recurring schedule, update dates/notes/area/assignee/parent_id, append a progress/delivery entry (with optional whale:// uri), link a ref, or delete it.',
+      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (never mark assignee="user" as done on your own unless the user explicitly told you they finished it), toggle recurring schedule, update checklist/areas/project_id/dates/notes, append an entry, link a ref, or delete it.',
       parameters: {
         type: 'object',
         properties: {
-          id: { type: 'string', description: 'Matter id, unique prefix, or whale://matter/<id>.' },
+          id: { type: 'string', description: 'Matter or Project id, unique prefix, or whale://matter/<id>.' },
           title: { type: 'string' },
           notes: { type: 'string' },
           status: { type: 'string', enum: ['active', 'someday', 'done', 'canceled'] },
           assignee: { type: 'string', enum: ['user', 'agent'] },
-          parent_id: { type: ['string', 'null'] },
-          area: { type: ['string', 'null'] },
+          project_id: { type: ['string', 'null'] },
+          areas: { type: 'array', items: { type: 'string' } },
           when: { type: ['string', 'null'] },
           deadline: { type: ['string', 'null'] },
           rrule: { type: ['string', 'null'] },
           prompt: { type: ['string', 'null'] },
           active: { type: 'boolean' },
-          ref: { type: 'string', description: 'Append a single whale:// URI reference.' },
+          checklist: { type: 'array', items: { type: 'object' } },
+          ref: { type: 'string', description: 'Append a single Resource path or URI.' },
           refs: { type: 'array', items: { type: 'string' } },
           entry: { type: 'string', description: 'Append a short progress or delivery summary entry.' },
-          delete: { type: 'boolean', description: 'Set true to permanently delete this matter (and any sub-matters).' },
+          delete: { type: 'boolean', description: 'Set true to permanently delete this item (deleting a Project also deletes its Matters).' },
         },
         required: ['id'],
         additionalProperties: false,
@@ -74,14 +77,14 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_list',
-      description: 'List Matters by view ("active", "someday", "completed", "all") and optional assignee ("user" | "agent"), area, or parent_id.',
+      description: 'List Projects and Matters by view ("active", "someday", "completed", "all") and optional assignee, area tag, or project_id.',
       parameters: {
         type: 'object',
         properties: {
           view: { type: 'string', enum: ['active', 'someday', 'completed', 'all'] },
           assignee: { type: 'string', enum: ['user', 'agent'] },
           area: { type: 'string' },
-          parent_id: { type: ['string', 'null'] },
+          project_id: { type: ['string', 'null'] },
         },
         additionalProperties: false,
       },
@@ -92,11 +95,11 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_get',
-      description: 'Read full details of a Matter, including its sub-matters, entries, refs, and schedule.',
+      description: 'Read full details of a Project (including its Matters) or a single Matter.',
       parameters: {
         type: 'object',
         properties: {
-          id: { type: 'string', description: 'Matter id, unique prefix, or whale://matter/<id>.' },
+          id: { type: 'string', description: 'Matter or Project id, unique prefix, or whale://matter/<id>.' },
         },
         required: ['id'],
         additionalProperties: false,
@@ -122,16 +125,20 @@ export function apply(ctx) {
     kind: 'whale:matters',
     render: async () => {
       const snap = await ctx.matters.snapshot()
-      const activeTop = snap.matters.filter((m) => m.status === 'active' && !m.parent_id).slice(0, 12)
-      if (activeTop.length === 0) return ''
-      const lines = ['Current Matters (use matter_* tools to view or update):']
-      for (const m of activeTop) {
+      const activeProjects = snap.projects.filter((p) => p.status === 'active').slice(0, 6)
+      const standaloneActive = snap.matters.filter((m) => m.status === 'active' && !m.project_id).slice(0, 10)
+      if (activeProjects.length === 0 && standaloneActive.length === 0) return ''
+      const lines = ['Current Projects & Matters (use matter_* tools to view or update):']
+      for (const p of activeProjects) {
+        const areas = p.areas?.length ? ` [${p.areas.join(', ')}]` : ''
+        lines.push(`- [Project ${p.progress.done}/${p.progress.total}] ${p.title}${areas} (whale://matter/${p.id})`)
+      }
+      for (const m of standaloneActive) {
         const meta = [
-          m.area,
+          m.areas?.join('/'),
           m.when,
           m.deadline ? `due ${m.deadline}` : '',
           m.schedule ? (m.schedule.active ? 'recurring' : 'paused') : '',
-          m.progress ? `${m.progress.done}/${m.progress.total}` : '',
         ].filter(Boolean).join(', ')
         lines.push(`- [${m.assignee}] ${m.title}${meta ? ` (${meta})` : ''} (whale://matter/${m.id})`)
       }

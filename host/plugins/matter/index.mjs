@@ -1,8 +1,8 @@
-// Standalone Cordis plugin: plugins/matter (ctx.matters) — v2 Agent-Native Matters
-// Single atom `Matter` × two orthogonal axes:
-//   - assignee: 'user' | 'agent'  (sole criterion: who can close/complete it)
-//   - schedule: optional recurring trigger (synced transparently to ctx.schedule)
-// Plus max 1 level of sub-matters (parent_id) and agent-maintained soft `area`.
+// Standalone Cordis plugin: plugins/matter (ctx.matters) — v3 Control Plane
+// Model:
+//   - Project (pure container for multi-matter goals; never wraps a lone routine/task)
+//   - Matter  (sole executable atom: assignee, when/deadline, schedule, checklist, notes, refs, entries)
+//   - areas: string[] (soft agent-maintained tags on Project or Matter; Archive is status, not a folder)
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -31,6 +31,33 @@ function normalizeStringList(list) {
   return [...new Set(list.map((s) => String(s || '').trim()).filter(Boolean))]
 }
 
+function normalizeAreas(rawAreas, fallbackArea = null) {
+  if (Array.isArray(rawAreas)) return normalizeStringList(rawAreas)
+  if (typeof rawAreas === 'string' && rawAreas.trim()) return [rawAreas.trim()]
+  if (typeof fallbackArea === 'string' && fallbackArea.trim()) return [fallbackArea.trim()]
+  return []
+}
+
+function normalizeChecklist(list) {
+  if (!Array.isArray(list)) return []
+  return list
+    .map((item) => {
+      if (typeof item === 'string') {
+        const title = item.trim()
+        return title ? { id: makeId('chk'), title, done: false } : null
+      }
+      if (!item || typeof item !== 'object') return null
+      const title = String(item.title || '').trim()
+      if (!title) return null
+      return {
+        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeId('chk'),
+        title,
+        done: Boolean(item.done),
+      }
+    })
+    .filter(Boolean)
+}
+
 function normalizeDateOnly(raw) {
   if (raw === null || raw === undefined || raw === '') return null
   const s = String(raw).trim()
@@ -39,12 +66,6 @@ function normalizeDateOnly(raw) {
   const parsed = Date.parse(s)
   if (Number.isFinite(parsed)) return new Date(parsed).toISOString().slice(0, 10)
   return s
-}
-
-function normalizeArea(raw) {
-  if (raw === null || raw === undefined) return null
-  const s = String(raw).trim()
-  return s || null
 }
 
 function normalizeSchedule(raw, existing = null) {
@@ -64,9 +85,9 @@ function normalizeSchedule(raw, existing = null) {
     last_summary: raw.last_summary !== undefined
       ? (raw.last_summary === null ? null : (String(raw.last_summary).trim() || null))
       : (existing?.last_summary ?? null),
-    ...(raw.paused_by_parent !== undefined
-      ? (raw.paused_by_parent ? { paused_by_parent: true } : {})
-      : (existing?.paused_by_parent ? { paused_by_parent: true } : {})),
+    ...(raw.paused_by_project !== undefined
+      ? (raw.paused_by_project ? { paused_by_project: true } : {})
+      : (existing?.paused_by_project || existing?.paused_by_parent ? { paused_by_project: true } : {})),
   }
 }
 
@@ -89,16 +110,107 @@ function writeStore(filePath, data) {
 }
 
 /**
- * One-time migration from v1 (areas/projects/todos) -> v2 (single Matter atom).
+ * One-time upgrade from v2 (single Matter table with parent_id) -> v3 (Project + Matter with checklist & areas[]).
+ * Any v2 parent Matter that owns sub-matters is promoted into a Project; standalone Matters stay project_id=null.
+ */
+export function migrateFromV2(v2, nowIso = () => new Date().toISOString()) {
+  const list = Array.isArray(v2?.matters) ? v2.matters : []
+  const subsByParent = new Map()
+  for (const m of list) {
+    if (m.parent_id) {
+      const arr = subsByParent.get(m.parent_id) ?? []
+      arr.push(m)
+      subsByParent.set(m.parent_id, arr)
+    }
+  }
+
+  const projects = []
+  const matters = []
+  const parentToProjectId = new Map()
+
+  for (const m of list) {
+    if (m.parent_id) continue
+    const kids = subsByParent.get(m.id) ?? []
+    const ts = m.updated_at || m.created_at || nowIso()
+    if (kids.length > 0) {
+      const prjId = makeId('prj')
+      parentToProjectId.set(m.id, prjId)
+      projects.push({
+        id: prjId,
+        title: m.title || 'Untitled',
+        notes: String(m.notes || '').trim(),
+        status: MATTER_STATUSES.includes(m.status) ? m.status : 'active',
+        areas: normalizeAreas(m.areas, m.area),
+        refs: normalizeStringList(m.refs),
+        entries: Array.isArray(m.entries) ? m.entries : [],
+        order: m.order ?? 10,
+        created_at: m.created_at || ts,
+        updated_at: ts,
+        ...(m.completed_at ? { completed_at: m.completed_at } : {}),
+      })
+      continue
+    }
+
+    matters.push({
+      id: m.id || makeId('mt'),
+      title: m.title || 'Untitled',
+      notes: String(m.notes || '').trim(),
+      status: MATTER_STATUSES.includes(m.status) ? m.status : 'active',
+      assignee: MATTER_ASSIGNEES.includes(m.assignee) ? m.assignee : 'user',
+      project_id: null,
+      areas: normalizeAreas(m.areas, m.area),
+      when: normalizeDateOnly(m.when),
+      deadline: normalizeDateOnly(m.deadline),
+      schedule: normalizeSchedule(m.schedule, null),
+      checklist: normalizeChecklist(m.checklist),
+      refs: normalizeStringList(m.refs),
+      entries: Array.isArray(m.entries) ? m.entries : [],
+      order: m.order ?? 10,
+      created_at: m.created_at || ts,
+      updated_at: ts,
+      ...(m.completed_at ? { completed_at: m.completed_at } : {}),
+    })
+  }
+
+  for (const m of list) {
+    if (!m.parent_id) continue
+    const ts = m.updated_at || m.created_at || nowIso()
+    matters.push({
+      id: m.id || makeId('mt'),
+      title: m.title || 'Untitled',
+      notes: String(m.notes || '').trim(),
+      status: MATTER_STATUSES.includes(m.status) ? m.status : 'active',
+      assignee: MATTER_ASSIGNEES.includes(m.assignee) ? m.assignee : 'user',
+      project_id: parentToProjectId.get(m.parent_id) ?? null,
+      areas: normalizeAreas(m.areas, m.area),
+      when: normalizeDateOnly(m.when),
+      deadline: normalizeDateOnly(m.deadline),
+      schedule: normalizeSchedule(m.schedule, null),
+      checklist: normalizeChecklist(m.checklist),
+      refs: normalizeStringList(m.refs),
+      entries: Array.isArray(m.entries) ? m.entries : [],
+      order: m.order ?? 10,
+      created_at: m.created_at || ts,
+      updated_at: ts,
+      ...(m.completed_at ? { completed_at: m.completed_at } : {}),
+    })
+  }
+
+  return { version: 3, projects, matters }
+}
+
+/**
+ * One-time upgrade from v1 (areas/projects/todos) -> v3.
+ * Single-shell recurring projects flatten into standalone agent routine Matters.
  */
 export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
   const areas = Array.isArray(v1?.areas) ? v1.areas : []
-  const projects = Array.isArray(v1?.projects) ? v1.projects : []
-  const todos = Array.isArray(v1?.todos) ? v1.todos : []
+  const oldProjects = Array.isArray(v1?.projects) ? v1.projects : []
+  const oldTodos = Array.isArray(v1?.todos) ? v1.todos : []
   const areaById = new Map(areas.map((a) => [a.id, a.title]))
 
   const todosByProject = new Map()
-  for (const td of todos) {
+  for (const td of oldTodos) {
     if (td.project_id) {
       const list = todosByProject.get(td.project_id) ?? []
       list.push(td)
@@ -106,28 +218,27 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
     }
   }
 
+  const projects = []
   const matters = []
-  let order = 0
+  let pOrder = 0
+  let mOrder = 0
 
-  for (const p of projects) {
+  for (const p of oldProjects) {
     const kids = todosByProject.get(p.id) ?? []
     const ts = p.updated_at || p.created_at || nowIso()
-    const areaName = p.area_id ? (areaById.get(p.area_id) || null) : null
+    const areaList = p.area_id && areaById.get(p.area_id) ? [areaById.get(p.area_id)] : []
     const entries = Array.isArray(p.entries) ? p.entries : []
 
-    // Single-shell recurring project (e.g. "每日热点快讯" with 1 recurring todo) -> flatten into 1 agent routine Matter
     if (kids.length === 1 && (kids[0].rrule || kids[0].prompt || kids[0].schedule_id)) {
       const td = kids[0]
-      const lastSummary = latestMeaningfulSummary(entries)
-      const lastRunAt = entries.find((e) => e?.text && !/^Goal created:/i.test(e.text))?.at || null
       matters.push({
         id: makeId('mt'),
         title: p.title || td.title || 'Untitled',
         notes: String(p.description || td.notes || '').trim(),
         status: MATTER_STATUSES.includes(p.status) ? p.status : 'active',
         assignee: 'agent',
-        parent_id: null,
-        area: areaName,
+        project_id: null,
+        areas: areaList,
         when: td.when && td.when !== 'someday' ? normalizeDateOnly(td.when) : null,
         deadline: normalizeDateOnly(td.deadline),
         schedule: td.rrule ? {
@@ -136,12 +247,13 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
           active: p.status === 'active' ? Boolean(td.active ?? true) : false,
           schedule_id: td.schedule_id || null,
           next_run_at: td.next_run_at || null,
-          last_run_at: lastRunAt,
-          last_summary: lastSummary,
+          last_run_at: entries.find((e) => e?.text && !/^Goal created:/i.test(e.text))?.at || null,
+          last_summary: latestMeaningfulSummary(entries),
         } : null,
+        checklist: normalizeChecklist(td.checklist),
         refs: normalizeStringList(p.paths),
         entries,
-        order: (order += 10),
+        order: (mOrder += 10),
         created_at: p.created_at || ts,
         updated_at: ts,
         ...(p.completed_at ? { completed_at: p.completed_at } : {}),
@@ -149,21 +261,16 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
       continue
     }
 
-    const parentId = makeId('mt')
-    matters.push({
-      id: parentId,
+    const prjId = makeId('prj')
+    projects.push({
+      id: prjId,
       title: p.title || 'Untitled',
       notes: String(p.description || '').trim(),
       status: MATTER_STATUSES.includes(p.status) ? p.status : 'active',
-      assignee: 'user',
-      parent_id: null,
-      area: areaName,
-      when: null,
-      deadline: null,
-      schedule: null,
+      areas: areaList,
       refs: normalizeStringList(p.paths),
       entries,
-      order: (order += 10),
+      order: (pOrder += 10),
       created_at: p.created_at || ts,
       updated_at: ts,
       ...(p.completed_at ? { completed_at: p.completed_at } : {}),
@@ -172,18 +279,14 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
     for (const td of kids) {
       const cts = td.updated_at || td.created_at || ts
       const isAgent = Boolean(td.rrule || td.prompt || td.schedule_id)
-      const checklistText = Array.isArray(td.checklist) && td.checklist.length > 0
-        ? td.checklist.map((c) => `- [${c.done ? 'x' : ' '}] ${c.title}`).join('\n')
-        : ''
-      const notes = [String(td.notes || '').trim(), checklistText].filter(Boolean).join('\n\n')
       matters.push({
         id: makeId('mt'),
         title: td.title || 'Untitled',
-        notes,
+        notes: String(td.notes || '').trim(),
         status: td.status === 'open' ? (td.when === 'someday' ? 'someday' : 'active') : (MATTER_STATUSES.includes(td.status) ? td.status : 'active'),
         assignee: isAgent ? 'agent' : 'user',
-        parent_id: parentId,
-        area: areaName,
+        project_id: prjId,
+        areas: areaList,
         when: td.when && td.when !== 'someday' ? normalizeDateOnly(td.when) : null,
         deadline: normalizeDateOnly(td.deadline),
         schedule: td.rrule ? {
@@ -194,11 +297,12 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
           next_run_at: td.next_run_at || null,
           last_run_at: null,
           last_summary: null,
-          ...(td.paused_by_project ? { paused_by_parent: true } : {}),
+          ...(td.paused_by_project ? { paused_by_project: true } : {}),
         } : null,
+        checklist: normalizeChecklist(td.checklist),
         refs: [],
         entries: [],
-        order: (order += 10),
+        order: (mOrder += 10),
         created_at: td.created_at || cts,
         updated_at: cts,
         ...(td.completed_at ? { completed_at: td.completed_at } : {}),
@@ -206,22 +310,19 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
     }
   }
 
-  for (const td of todos) {
+  for (const td of oldTodos) {
     if (td.project_id) continue
     const ts = td.updated_at || td.created_at || nowIso()
     const isAgent = Boolean(td.rrule || td.prompt || td.schedule_id)
-    const checklistText = Array.isArray(td.checklist) && td.checklist.length > 0
-      ? td.checklist.map((c) => `- [${c.done ? 'x' : ' '}] ${c.title}`).join('\n')
-      : ''
-    const notes = [String(td.notes || '').trim(), checklistText].filter(Boolean).join('\n\n')
+    const areaList = td.area_id && areaById.get(td.area_id) ? [areaById.get(td.area_id)] : []
     matters.push({
       id: makeId('mt'),
       title: td.title || 'Untitled',
-      notes,
+      notes: String(td.notes || '').trim(),
       status: td.status === 'open' ? (td.when === 'someday' ? 'someday' : 'active') : (MATTER_STATUSES.includes(td.status) ? td.status : 'active'),
       assignee: isAgent ? 'agent' : 'user',
-      parent_id: null,
-      area: td.area_id ? (areaById.get(td.area_id) || null) : null,
+      project_id: null,
+      areas: areaList,
       when: td.when && td.when !== 'someday' ? normalizeDateOnly(td.when) : null,
       deadline: normalizeDateOnly(td.deadline),
       schedule: td.rrule ? {
@@ -233,30 +334,31 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
         last_run_at: null,
         last_summary: null,
       } : null,
+      checklist: normalizeChecklist(td.checklist),
       refs: [],
       entries: [],
-      order: (order += 10),
+      order: (mOrder += 10),
       created_at: td.created_at || ts,
       updated_at: ts,
       ...(td.completed_at ? { completed_at: td.completed_at } : {}),
     })
   }
 
-  return { version: 2, matters }
+  return { version: 3, projects, matters }
 }
 
 /**
- * One-time cold-start migration directly from legacy <DSH_HOME>/goals/goals.json -> v2 matters.json.
+ * One-time cold-start migration directly from legacy <DSH_HOME>/goals/goals.json -> v3.
  */
 export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], nowIso = () => new Date().toISOString()) {
   if (!legacyGoalsPath || !existsSync(legacyGoalsPath)) {
-    return { version: 2, matters: [] }
+    return { version: 3, projects: [], matters: [] }
   }
   let parsed
   try {
     parsed = JSON.parse(readFileSync(legacyGoalsPath, 'utf8'))
   } catch {
-    return { version: 2, matters: [] }
+    return { version: 3, projects: [], matters: [] }
   }
   const legacyGoals = Array.isArray(parsed?.goals) ? parsed.goals : []
   const schById = new Map((Array.isArray(scheduleCatalog) ? scheduleCatalog : []).map((s) => [s.id, s]))
@@ -270,8 +372,10 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
     }
   }
 
+  const projects = []
   const matters = []
-  let order = 0
+  let pOrder = 0
+  let mOrder = 0
 
   for (const g of legacyGoals) {
     if (g.parent_id) continue
@@ -290,8 +394,8 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
         notes: String(g.description || g.current_state || '').trim(),
         status,
         assignee: hasSchedule ? 'agent' : 'user',
-        parent_id: null,
-        area: null,
+        project_id: null,
+        areas: [],
         when: null,
         deadline: null,
         schedule: hasSchedule ? {
@@ -303,9 +407,10 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
           last_run_at: entries.find((e) => e?.text && !/^Goal created:/i.test(e.text))?.at || null,
           last_summary: latestMeaningfulSummary(entries),
         } : null,
+        checklist: [],
         refs: normalizeStringList(g.paths),
         entries,
-        order: (order += 10),
+        order: (mOrder += 10),
         created_at: g.created_at || ts,
         updated_at: ts,
         ...(status === 'done' ? { completed_at: ts } : {}),
@@ -313,21 +418,16 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
       continue
     }
 
-    const parentId = makeId('mt')
-    matters.push({
-      id: parentId,
+    const prjId = makeId('prj')
+    projects.push({
+      id: prjId,
       title: g.title || g.slug || 'Untitled',
       notes: String(g.description || '').trim(),
       status,
-      assignee: 'user',
-      parent_id: null,
-      area: null,
-      when: null,
-      deadline: null,
-      schedule: null,
+      areas: [],
       refs: normalizeStringList(g.paths),
       entries,
-      order: (order += 10),
+      order: (pOrder += 10),
       created_at: g.created_at || ts,
       updated_at: ts,
       ...(status === 'done' ? { completed_at: ts } : {}),
@@ -341,8 +441,8 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
         notes: '',
         status,
         assignee: 'agent',
-        parent_id: parentId,
-        area: null,
+        project_id: prjId,
+        areas: [],
         when: null,
         deadline: null,
         schedule: {
@@ -354,9 +454,10 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
           last_run_at: null,
           last_summary: null,
         },
+        checklist: [],
         refs: [],
         entries: [],
-        order: (order += 10),
+        order: (mOrder += 10),
         created_at: g.created_at || ts,
         updated_at: ts,
       })
@@ -366,18 +467,19 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
       const cts = child.updated_at || child.created_at || ts
       matters.push({
         id: makeId('mt'),
-        title: child.title || child.slug || 'Sub-matter',
+        title: child.title || child.slug || 'Matter',
         notes: String(child.current_state || child.description || '').trim(),
         status: child.status === 'done' ? 'done' : 'active',
         assignee: 'user',
-        parent_id: parentId,
-        area: null,
+        project_id: prjId,
+        areas: [],
         when: null,
         deadline: null,
         schedule: null,
+        checklist: [],
         refs: [],
         entries: [],
-        order: (order += 10),
+        order: (mOrder += 10),
         created_at: child.created_at || cts,
         updated_at: cts,
         ...(child.status === 'done' ? { completed_at: cts } : {}),
@@ -385,25 +487,29 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
     }
   }
 
-  return { version: 2, matters }
+  return { version: 3, projects, matters }
 }
 
 function readStore(filePath, nowIso) {
   if (!filePath || !existsSync(filePath)) return null
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
-    if (Number(parsed?.version) === 2 && Array.isArray(parsed?.matters)) {
-      return { version: 2, matters: parsed.matters, migrated: false }
+    if (Number(parsed?.version) === 3 && Array.isArray(parsed?.projects) && Array.isArray(parsed?.matters)) {
+      return { version: 3, projects: parsed.projects, matters: parsed.matters, migrated: false }
     }
-    // COMPAT: one-time v1 (areas/projects/todos) -> v2 (single Matter atom) upgrade.
+    // COMPAT: one-time v2 (parent_id) -> v3 (Project + Matter) upgrade.
+    // Remove after v0.13 when no v2 matters.json exists on disk.
+    if (Number(parsed?.version) === 2 && Array.isArray(parsed?.matters)) {
+      return { ...migrateFromV2(parsed, nowIso), migrated: true }
+    }
+    // COMPAT: one-time v1 (areas/projects/todos) -> v3 upgrade.
     // Remove after v0.13 when no v1 matters.json exists on disk.
     if (Array.isArray(parsed?.projects) || Array.isArray(parsed?.todos) || Array.isArray(parsed?.areas)) {
-      const upgraded = migrateFromV1(parsed, nowIso)
-      return { ...upgraded, migrated: true }
+      return { ...migrateFromV1(parsed, nowIso), migrated: true }
     }
-    return { version: 2, matters: [], migrated: false }
+    return { version: 3, projects: [], matters: [], migrated: false }
   } catch {
-    return { version: 2, matters: [], migrated: false }
+    return { version: 3, projects: [], matters: [], migrated: false }
   }
 }
 
@@ -431,12 +537,17 @@ export function createMatterService(options = {}) {
       // Ignore sync catalog error during boot
     }
     const migrated = migrateFromLegacyGoals(legacyGoalsPath, catalog, iso)
-    initial = { ...migrated, migrated: migrated.matters.length > 0 }
+    initial = { ...migrated, migrated: migrated.projects.length > 0 || migrated.matters.length > 0 }
   }
 
+  const projects = new Map(initial.projects.map((p) => [p.id, p]))
   const matters = new Map(initial.matters.map((m) => [m.id, m]))
   if (initial.migrated) {
-    writeStore(storePath, { version: 2, matters: [...matters.values()] })
+    writeStore(storePath, {
+      version: 3,
+      projects: [...projects.values()],
+      matters: [...matters.values()],
+    })
   }
 
   let opTail = Promise.resolve()
@@ -448,7 +559,8 @@ export function createMatterService(options = {}) {
 
   function persist() {
     writeStore(storePath, {
-      version: 2,
+      version: 3,
+      projects: [...projects.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
       matters: [...matters.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     })
   }
@@ -459,43 +571,45 @@ export function createMatterService(options = {}) {
     return whaleRefToId(s, 'matter') || whaleRefToId(s, 'goal') || s
   }
 
-  function resolveMatter(raw) {
+  function resolveIn(map, raw) {
     const q = cleanRef(raw)
     if (!q) return null
-    if (matters.has(q)) return matters.get(q)
+    if (map.has(q)) return map.get(q)
     const lower = q.toLowerCase()
     const matches = []
-    for (const item of matters.values()) {
+    for (const item of map.values()) {
       if (item.id.toLowerCase().startsWith(lower)) matches.push(item)
     }
     return matches.length === 1 ? matches[0] : null
   }
 
-  function nextOrder() {
+  function nextOrder(map) {
     let max = 0
-    for (const item of matters.values()) {
+    for (const item of map.values()) {
       if ((item.order ?? 0) > max) max = item.order
     }
     return max + 10
   }
 
-  function submattersOf(parentId) {
+  function projectMatters(projectId) {
     return [...matters.values()]
-      .filter((m) => m.parent_id === parentId)
+      .filter((m) => m.project_id === projectId)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   }
 
-  function computeProgress(parentId) {
-    const subs = submattersOf(parentId)
-    if (subs.length === 0) return null
+  function computeProgress(projectId) {
     let done = 0
     let total = 0
-    for (const s of subs) {
-      if (s.status === 'canceled') continue
+    for (const m of matters.values()) {
+      if (m.project_id !== projectId || m.status === 'canceled') continue
       total += 1
-      if (s.status === 'done') done += 1
+      if (m.status === 'done') done += 1
     }
     return { done, total, ratio: total > 0 ? done / total : 0 }
+  }
+
+  function decorateProject(p) {
+    return { ...p, progress: computeProgress(p.id) }
   }
 
   async function syncMatterSchedule(matter) {
@@ -567,62 +681,76 @@ export function createMatterService(options = {}) {
     }
   }
 
-  function decorate(m) {
-    const progress = m.parent_id === null ? computeProgress(m.id) : null
-    return {
-      ...m,
-      ...(progress ? { progress } : {}),
-    }
-  }
-
   async function snapshot() {
     await hydrateScheduleTimes()
-    const list = [...matters.values()]
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map(decorate)
-    return { version: 2, matters: list }
+    return {
+      version: 3,
+      projects: [...projects.values()]
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map(decorateProject),
+      matters: [...matters.values()]
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    }
   }
 
   async function create(input = {}) {
     return serialized(async () => {
+      const kind = input.kind === 'project' ? 'project' : 'matter'
       const title = String(input.title || '').trim()
-      if (!title) throw new Error('Matter title is required')
+      if (!title) throw new Error(`${kind === 'project' ? 'Project' : 'Matter'} title is required`)
+      const status = MATTER_STATUSES.includes(input.status) ? input.status : 'active'
+      const ts = iso()
 
-      let parentId = null
-      if (input.parent_id) {
-        const parent = resolveMatter(input.parent_id)
-        if (!parent) throw new Error(`Parent matter not found: ${input.parent_id}`)
-        if (parent.parent_id) {
-          throw new Error('Sub-matters cannot be nested more than 1 level deep')
+      if (kind === 'project') {
+        const project = {
+          id: makeId('prj'),
+          title,
+          notes: String(input.notes ?? input.description ?? '').trim(),
+          status,
+          areas: normalizeAreas(input.areas, input.area),
+          refs: normalizeStringList(input.refs),
+          entries: [],
+          order: nextOrder(projects),
+          created_at: ts,
+          updated_at: ts,
+          ...(status === 'done' || status === 'canceled' ? { completed_at: ts } : {}),
         }
-        parentId = parent.id
+        projects.set(project.id, project)
+        persist()
+        onUpdate({ action: 'create', kind: 'project', id: project.id })
+        return { kind: 'project', item: decorateProject(project) }
       }
 
-      const status = MATTER_STATUSES.includes(input.status) ? input.status : 'active'
+      let projectId = null
+      if (input.project_id) {
+        const p = resolveIn(projects, input.project_id)
+        if (!p) throw new Error(`Project not found: ${input.project_id}`)
+        projectId = p.id
+      }
+
       const rawSchedule = input.schedule !== undefined
         ? input.schedule
         : (input.rrule ? { rrule: input.rrule, prompt: input.prompt ?? null, active: input.active ?? true } : null)
       const schedule = normalizeSchedule(rawSchedule, null)
-
       const assignee = MATTER_ASSIGNEES.includes(input.assignee)
         ? input.assignee
         : (schedule && schedule.prompt ? 'agent' : 'user')
 
-      const ts = iso()
       const matter = {
         id: makeId('mt'),
         title,
         notes: String(input.notes || '').trim(),
         status,
         assignee,
-        parent_id: parentId,
-        area: normalizeArea(input.area),
+        project_id: projectId,
+        areas: normalizeAreas(input.areas, input.area),
         when: normalizeDateOnly(input.when),
         deadline: normalizeDateOnly(input.deadline),
         schedule,
+        checklist: normalizeChecklist(input.checklist),
         refs: normalizeStringList(input.refs),
         entries: [],
-        order: nextOrder(),
+        order: nextOrder(matters),
         created_at: ts,
         updated_at: ts,
         ...(status === 'done' || status === 'canceled' ? { completed_at: ts } : {}),
@@ -631,48 +759,110 @@ export function createMatterService(options = {}) {
       matters.set(matter.id, matter)
       await syncMatterSchedule(matter)
       persist()
-      onUpdate({ action: 'create', id: matter.id })
-      return { item: decorate(matter) }
+      onUpdate({ action: 'create', kind: 'matter', id: matter.id })
+      return { kind: 'matter', item: matter }
     })
   }
 
   async function update(input = {}) {
     return serialized(async () => {
-      const matter = resolveMatter(input.id)
+      const project = input.kind === 'matter' ? null : resolveIn(projects, input.id)
+      if (project) {
+        const prevStatus = project.status
+        if (input.title !== undefined) {
+          const t = String(input.title || '').trim()
+          if (!t) throw new Error('Project title cannot be empty')
+          project.title = t
+        }
+        if (input.notes !== undefined || input.description !== undefined) {
+          project.notes = String(input.notes ?? input.description ?? '').trim()
+        }
+        if (input.areas !== undefined || input.area !== undefined) {
+          project.areas = normalizeAreas(input.areas, input.area)
+        }
+        if (input.refs !== undefined) project.refs = normalizeStringList(input.refs)
+        if (input.ref) {
+          const refStr = String(input.ref).trim()
+          if (refStr && !project.refs.includes(refStr)) project.refs.push(refStr)
+        }
+        if (input.status !== undefined) {
+          if (!MATTER_STATUSES.includes(input.status)) throw new Error(`Invalid status: ${input.status}`)
+          project.status = input.status
+          if (input.status === 'done' || input.status === 'canceled') project.completed_at = iso()
+          else delete project.completed_at
+        }
+        if (input.entry) {
+          const isObj = typeof input.entry === 'object' && input.entry !== null
+          const text = String(isObj ? input.entry.text : input.entry).trim()
+          if (text) {
+            const uri = isObj && input.entry.uri ? String(input.entry.uri).trim() : null
+            project.entries = [
+              { id: makeId('ent'), at: iso(), author: isObj && input.entry.author ? String(input.entry.author) : 'whale', text, ...(uri ? { uri } : {}) },
+              ...(Array.isArray(project.entries) ? project.entries : []),
+            ].slice(0, 50)
+            if (uri && !project.refs.includes(uri)) project.refs.push(uri)
+          }
+        }
+
+        // Reversible pause/resume of project-owned recurring matters
+        if (prevStatus !== project.status) {
+          const kids = projectMatters(project.id)
+          if (prevStatus === 'active' && project.status !== 'active') {
+            for (const m of kids) {
+              if (m.status === 'active' && m.schedule?.active) {
+                m.schedule.active = false
+                m.schedule.paused_by_project = true
+                m.updated_at = iso()
+                await syncMatterSchedule(m)
+              }
+            }
+          } else if (prevStatus !== 'active' && project.status === 'active') {
+            for (const m of kids) {
+              if (m.status === 'active' && m.schedule?.paused_by_project) {
+                m.schedule.active = true
+                delete m.schedule.paused_by_project
+                m.updated_at = iso()
+                await syncMatterSchedule(m)
+              }
+            }
+          }
+        }
+
+        project.updated_at = iso()
+        persist()
+        onUpdate({ action: 'update', kind: 'project', id: project.id })
+        return { kind: 'project', item: decorateProject(project) }
+      }
+
+      const matter = resolveIn(matters, input.id)
       if (!matter) throw new Error(`Matter not found: ${input.id}`)
 
-      const prevStatus = matter.status
       const prevScheduleId = matter.schedule?.schedule_id || null
-
       if (input.title !== undefined) {
         const t = String(input.title || '').trim()
         if (!t) throw new Error('Matter title cannot be empty')
         matter.title = t
       }
       if (input.notes !== undefined) matter.notes = String(input.notes ?? '').trim()
-      if (input.area !== undefined) matter.area = normalizeArea(input.area)
+      if (input.areas !== undefined || input.area !== undefined) {
+        matter.areas = normalizeAreas(input.areas, input.area)
+      }
       if (input.when !== undefined) matter.when = normalizeDateOnly(input.when)
       if (input.deadline !== undefined) matter.deadline = normalizeDateOnly(input.deadline)
       if (input.assignee !== undefined) {
-        if (!MATTER_ASSIGNEES.includes(input.assignee)) {
-          throw new Error(`Invalid assignee: ${input.assignee}`)
-        }
+        if (!MATTER_ASSIGNEES.includes(input.assignee)) throw new Error(`Invalid assignee: ${input.assignee}`)
         matter.assignee = input.assignee
       }
-      if (input.parent_id !== undefined) {
-        if (input.parent_id === null || input.parent_id === '') {
-          matter.parent_id = null
+      if (input.project_id !== undefined) {
+        if (input.project_id === null || input.project_id === '') {
+          matter.project_id = null
         } else {
-          const parent = resolveMatter(input.parent_id)
-          if (!parent) throw new Error(`Parent matter not found: ${input.parent_id}`)
-          if (parent.id === matter.id) throw new Error('Matter cannot be its own parent')
-          if (parent.parent_id) throw new Error('Sub-matters cannot be nested more than 1 level deep')
-          if (submattersOf(matter.id).length > 0) {
-            throw new Error('A parent matter with sub-matters cannot become a sub-matter')
-          }
-          matter.parent_id = parent.id
+          const p = resolveIn(projects, input.project_id)
+          if (!p) throw new Error(`Project not found: ${input.project_id}`)
+          matter.project_id = p.id
         }
       }
+      if (input.checklist !== undefined) matter.checklist = normalizeChecklist(input.checklist)
       if (input.refs !== undefined) matter.refs = normalizeStringList(input.refs)
       if (input.ref) {
         const refStr = String(input.ref).trim()
@@ -681,17 +871,11 @@ export function createMatterService(options = {}) {
       if (input.order !== undefined && Number.isFinite(Number(input.order))) {
         matter.order = Number(input.order)
       }
-
       if (input.status !== undefined) {
-        if (!MATTER_STATUSES.includes(input.status)) {
-          throw new Error(`Invalid status: ${input.status}`)
-        }
+        if (!MATTER_STATUSES.includes(input.status)) throw new Error(`Invalid status: ${input.status}`)
         matter.status = input.status
-        if (input.status === 'done' || input.status === 'canceled') {
-          matter.completed_at = iso()
-        } else {
-          delete matter.completed_at
-        }
+        if (input.status === 'done' || input.status === 'canceled') matter.completed_at = iso()
+        else delete matter.completed_at
       }
 
       if (input.schedule !== undefined) {
@@ -716,7 +900,6 @@ export function createMatterService(options = {}) {
         }
       }
 
-      // If schedule was cleared, remove any old managed trigger
       if (!matter.schedule && prevScheduleId) {
         const sch = getSchedule()
         if (sch && typeof sch.remove === 'function') {
@@ -739,99 +922,100 @@ export function createMatterService(options = {}) {
             matter.schedule.last_run_at = entryAt
             matter.schedule.last_summary = text.slice(0, 140)
           }
-          if (uri && !matter.refs.includes(uri)) {
-            matter.refs.push(uri)
-          }
-        }
-      }
-
-      // Reversible pause/resume of sub-matter schedules when parent leaves/returns to active
-      if (matter.parent_id === null && prevStatus !== matter.status) {
-        const subs = submattersOf(matter.id)
-        if (prevStatus === 'active' && matter.status !== 'active') {
-          for (const sub of subs) {
-            if (sub.status === 'active' && sub.schedule?.active) {
-              sub.schedule.active = false
-              sub.schedule.paused_by_parent = true
-              sub.updated_at = iso()
-              await syncMatterSchedule(sub)
-            }
-          }
-        } else if (prevStatus !== 'active' && matter.status === 'active') {
-          for (const sub of subs) {
-            if (sub.status === 'active' && sub.schedule?.paused_by_parent) {
-              sub.schedule.active = true
-              delete sub.schedule.paused_by_parent
-              sub.updated_at = iso()
-              await syncMatterSchedule(sub)
-            }
-          }
+          if (uri && !matter.refs.includes(uri)) matter.refs.push(uri)
         }
       }
 
       matter.updated_at = iso()
       await syncMatterSchedule(matter)
       persist()
-      onUpdate({ action: 'update', id: matter.id })
-      return { item: decorate(matter) }
+      onUpdate({ action: 'update', kind: 'matter', id: matter.id })
+      return { kind: 'matter', item: matter }
     })
   }
 
   async function remove(input = {}) {
     return serialized(async () => {
-      const target = resolveMatter(typeof input === 'string' ? input : input.id)
-      if (!target) throw new Error(`Matter not found: ${typeof input === 'string' ? input : input.id}`)
-
+      const rawId = typeof input === 'string' ? input : input.id
       const sch = getSchedule()
-      const toDelete = [target, ...submattersOf(target.id)]
-      for (const m of toDelete) {
-        if (m.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
-          await sch.remove(m.schedule.schedule_id).catch(() => {})
+
+      const project = resolveIn(projects, rawId)
+      if (project) {
+        for (const m of projectMatters(project.id)) {
+          if (m.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
+            await sch.remove(m.schedule.schedule_id).catch(() => {})
+          }
+          matters.delete(m.id)
         }
-        matters.delete(m.id)
+        projects.delete(project.id)
+        persist()
+        onUpdate({ action: 'delete', kind: 'project', id: project.id })
+        return { ok: true, kind: 'project', id: project.id }
       }
+
+      const matter = resolveIn(matters, rawId)
+      if (!matter) throw new Error(`Matter not found: ${rawId}`)
+      if (matter.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
+        await sch.remove(matter.schedule.schedule_id).catch(() => {})
+      }
+      matters.delete(matter.id)
       persist()
-      onUpdate({ action: 'delete', id: target.id })
-      return { ok: true, id: target.id }
+      onUpdate({ action: 'delete', kind: 'matter', id: matter.id })
+      return { ok: true, kind: 'matter', id: matter.id }
     })
   }
 
-  async function list({ view = 'active', assignee, area, parent_id } = {}) {
+  async function list({ view = 'active', assignee, area, project_id } = {}) {
     const snap = await snapshot()
-    let items = snap.matters
-    if (view === 'active') {
-      items = items.filter((m) => m.status === 'active')
-    } else if (view === 'someday') {
-      items = items.filter((m) => m.status === 'someday')
-    } else if (view === 'completed') {
-      items = items.filter((m) => m.status === 'done' || m.status === 'canceled')
+    let pList = snap.projects
+    let mList = snap.matters
+
+    const matchStatus = (s) => {
+      if (view === 'active') return s === 'active'
+      if (view === 'someday') return s === 'someday'
+      if (view === 'completed') return s === 'done' || s === 'canceled'
+      return true
     }
+
+    pList = pList.filter((p) => matchStatus(p.status))
+    mList = mList.filter((m) => matchStatus(m.status))
+
     if (assignee && MATTER_ASSIGNEES.includes(assignee)) {
-      items = items.filter((m) => m.assignee === assignee)
+      mList = mList.filter((m) => m.assignee === assignee)
     }
     if (area) {
       const q = String(area).trim().toLowerCase()
-      items = items.filter((m) => (m.area || '').toLowerCase() === q)
+      pList = pList.filter((p) => (p.areas || []).some((a) => a.toLowerCase() === q))
+      mList = mList.filter((m) => (m.areas || []).some((a) => a.toLowerCase() === q))
     }
-    if (parent_id !== undefined) {
-      if (parent_id === null || parent_id === '') {
-        items = items.filter((m) => m.parent_id === null)
+    if (project_id !== undefined) {
+      if (project_id === null || project_id === '') {
+        mList = mList.filter((m) => m.project_id === null)
       } else {
-        const parent = resolveMatter(parent_id)
-        const pid = parent ? parent.id : parent_id
-        items = items.filter((m) => m.parent_id === pid)
+        const p = resolveIn(projects, project_id)
+        const pid = p ? p.id : project_id
+        mList = mList.filter((m) => m.project_id === pid)
       }
     }
-    return { view, matters: items }
+
+    return { view, projects: pList, matters: mList }
   }
 
   async function get(id) {
     await hydrateScheduleTimes()
-    const matter = resolveMatter(id)
+    const project = resolveIn(projects, id)
+    if (project) {
+      return {
+        kind: 'project',
+        project: decorateProject(project),
+        matters: projectMatters(project.id),
+      }
+    }
+    const matter = resolveIn(matters, id)
     if (!matter) return null
     return {
-      matter: decorate(matter),
-      submatters: submattersOf(matter.id).map(decorate),
+      kind: 'matter',
+      matter,
     }
   }
 
@@ -952,17 +1136,25 @@ export function apply(ctx, config = {}) {
       snapshot: async () => {
         const snap = await service.snapshot()
         return {
-          total: snap.matters.length,
-          active: snap.matters.filter((m) => m.status === 'active').length,
+          projects: snap.projects.length,
+          matters: snap.matters.length,
           browser: {
-            title: `Matters (${snap.matters.length})`,
+            title: `Matters (${snap.projects.length} projects · ${snap.matters.length} matters)`,
             empty: 'No matters yet.',
-            items: snap.matters.map((m) => ({
-              key: m.id,
-              label: `[${m.assignee} · ${m.status}] ${m.title}`,
-              meta: [m.area, m.when, m.schedule?.rrule].filter(Boolean).join(' · '),
-              content: [m.notes, m.schedule?.prompt ? `Prompt: ${m.schedule.prompt}` : ''].filter(Boolean).join('\n\n') || m.title,
-            })),
+            items: [
+              ...snap.projects.map((p) => ({
+                key: p.id,
+                label: `[Project · ${p.status}] ${p.title}`,
+                meta: `${p.progress.done}/${p.progress.total}`,
+                content: p.notes || p.title,
+              })),
+              ...snap.matters.map((m) => ({
+                key: m.id,
+                label: `[${m.assignee} · ${m.status}] ${m.title}`,
+                meta: [...(m.areas || []), m.when, m.schedule?.rrule].filter(Boolean).join(' · '),
+                content: [m.notes, m.schedule?.prompt ? `Prompt: ${m.schedule.prompt}` : ''].filter(Boolean).join('\n\n') || m.title,
+              })),
+            ],
           },
         }
       },
