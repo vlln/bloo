@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Archive,
+  Bell,
   Calendar,
   Check,
   ChevronDown,
@@ -43,8 +44,10 @@ import { cn } from '@/lib/utils'
 import {
   buildTimeTriggerOptions,
   classifyScheduleBucket,
+  combineWhen,
   detectInlineTrigger,
   detectNotesChecklistTrigger,
+  splitWhen,
   stripTriggerToken,
   type InlineTriggerMatch,
   type TimeTriggerAction,
@@ -138,16 +141,18 @@ function formatDateBadge(
   iso: string | null,
   today: string,
   t: typeof mattersMessages.zh,
-): { text: string; tone: 'overdue' | 'today' | 'normal' } | null {
-  if (!iso) return null
-  if (iso === today) return { text: t.whenToday, tone: 'today' }
-  const d = new Date(`${iso}T00:00:00`)
+): { text: string; tone: 'overdue' | 'today' | 'normal'; time: string | null } | null {
+  const { date, time } = splitWhen(iso)
+  if (!date) return null
+  const suffix = time ? ` ${time}` : ''
+  if (date === today) return { text: `${t.whenToday}${suffix}`, tone: 'today', time }
+  const d = new Date(`${date}T00:00:00`)
   const t0 = new Date(`${today}T00:00:00`)
-  if (Number.isNaN(d.getTime())) return { text: iso, tone: 'normal' }
+  if (Number.isNaN(d.getTime())) return { text: `${date}${suffix}`, tone: 'normal', time }
   const diffDays = Math.round((d.getTime() - t0.getTime()) / 86400000)
-  if (diffDays < 0) return { text: t.deadlineOverdue(String(Math.abs(diffDays))), tone: 'overdue' }
-  if (diffDays === 1) return { text: t.whenTomorrow, tone: 'normal' }
-  return { text: t.monthDay(String(d.getMonth() + 1), String(d.getDate())), tone: 'normal' }
+  if (diffDays < 0) return { text: t.deadlineOverdue(String(Math.abs(diffDays))), tone: 'overdue', time }
+  if (diffDays === 1) return { text: `${t.whenTomorrow}${suffix}`, tone: 'normal', time }
+  return { text: `${t.monthDay(String(d.getMonth() + 1), String(d.getDate()))}${suffix}`, tone: 'normal', time }
 }
 
 function formatDeadlineCountdown(
@@ -996,7 +1001,7 @@ function NewDraftCard({
                 {popover === 'when' && (
                   <div className="absolute right-0 top-9 z-40">
                     <MiniCalendarPopover
-                      value={when ?? ''}
+                      value={splitWhen(when).date ?? ''}
                       todayStr={today}
                       allowSomeday
                       labels={{
@@ -1014,7 +1019,7 @@ function NewDraftCard({
                           setWhen(null)
                         } else {
                           setStatus('active')
-                          setWhen(val || null)
+                          setWhen(combineWhen(val || null, splitWhen(when).time))
                         }
                       }}
                     />
@@ -1563,7 +1568,7 @@ function MatterEditorCard({
               {activePopover === 'when' && (
                 <div className="absolute left-0 top-8 z-40">
                   <MiniCalendarPopover
-                    value={when ?? ''}
+                    value={splitWhen(when).date ?? ''}
                     todayStr={today}
                     allowSomeday
                     labels={{
@@ -1580,7 +1585,7 @@ function MatterEditorCard({
                         void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
                       } else {
                         dirtyRef.current = true
-                        setWhen(val || null)
+                        setWhen(combineWhen(val || null, splitWhen(when).time))
                       }
                     }}
                   />
@@ -1702,7 +1707,7 @@ function MatterEditorCard({
                   {activePopover === 'when' && (
                     <div className="absolute right-0 top-9 z-40">
                       <MiniCalendarPopover
-                        value={when ?? ''}
+                        value={splitWhen(when).date ?? ''}
                         todayStr={today}
                         allowSomeday
                         labels={{
@@ -1719,7 +1724,7 @@ function MatterEditorCard({
                             void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
                           } else {
                             dirtyRef.current = true
-                            setWhen(val || null)
+                            setWhen(combineWhen(val || null, splitWhen(when).time))
                           }
                         }}
                       />
@@ -2284,10 +2289,11 @@ export function MattersView({
         m.schedule?.active
         && (m.schedule.rrule.toUpperCase().includes('FREQ=DAILY') || m.schedule.rrule.toUpperCase().includes('FREQ=HOURLY')),
       )
+      const whenDate = splitWhen(m.when).date
       const nextRunDate = m.schedule?.active && m.schedule.next_run_at ? m.schedule.next_run_at.slice(0, 10) : null
-      const dueDate = m.when || m.deadline || nextRunDate
+      const dueDate = whenDate || m.deadline || nextRunDate
 
-      if ((m.when && m.when <= today) || (m.deadline && m.deadline <= today) || isDailyOrHourly || (nextRunDate && nextRunDate <= today)) {
+      if ((whenDate && whenDate <= today) || (m.deadline && m.deadline <= today) || isDailyOrHourly || (nextRunDate && nextRunDate <= today)) {
         todayList.push(m)
         continue
       }
@@ -2513,6 +2519,7 @@ export function MattersView({
             {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {isRoutine && <RotateCw aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {!isRoutine && whenBadge?.time && <Bell aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {!selectedArea && (m.areas || []).map((a) => (
               <span
                 key={a}
@@ -2558,7 +2565,7 @@ export function MattersView({
                   <span>{deadlineBadge.text}</span>
                 </span>
               )}
-              {!deadlineBadge && whenBadge && !isDone && tab !== 'schedule' && (
+              {!deadlineBadge && whenBadge && !isDone && (tab !== 'schedule' || whenBadge.time) && (
                 <span
                   className={cn(
                     'tabular-nums',
@@ -2569,7 +2576,7 @@ export function MattersView({
                         : 'text-[var(--text-muted)]',
                   )}
                 >
-                  {whenBadge.text}
+                  {tab === 'schedule' && whenBadge.time ? whenBadge.time : whenBadge.text}
                 </span>
               )}
             </>

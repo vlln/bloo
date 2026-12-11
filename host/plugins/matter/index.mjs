@@ -67,6 +67,26 @@ function normalizeDateOnly(raw) {
   return s
 }
 
+/** Normalize `when`: accepts `YYYY-MM-DD` (all-day) or `YYYY-MM-DDTHH:MM` (local date + clock time). */
+function normalizeWhen(raw) {
+  if (raw === null || raw === undefined || raw === '') return null
+  const s = String(raw).trim()
+  if (!s) return null
+  const dt = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/)
+  if (dt) return `${dt[1]}T${dt[2]}`
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const parsed = Date.parse(s)
+  if (Number.isFinite(parsed)) return new Date(parsed).toISOString().slice(0, 10)
+  return s
+}
+
+function buildOneShotReminderRrule(whenWithTime) {
+  const m = String(whenWithTime || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
+  if (!m) return null
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  return `DTSTART;TZID=${tz}:${m[1]}${m[2]}${m[3]}T${m[4]}${m[5]}00\nRRULE:FREQ=DAILY;COUNT=1`
+}
+
 function normalizeSchedule(raw, existing = null) {
   if (raw === null) return null
   if (!raw || typeof raw !== 'object') return existing
@@ -633,6 +653,12 @@ export function createMatterService(options = {}) {
           sc.next_run_at = updated.nextRunAt || updated.next_run_at || sc.next_run_at || null
         }
       }
+      if (matter.reminder_schedule_id) {
+        if (typeof sch.remove === 'function') {
+          await sch.remove(matter.reminder_schedule_id).catch(() => {})
+        }
+        delete matter.reminder_schedule_id
+      }
       return
     }
 
@@ -647,6 +673,41 @@ export function createMatterService(options = {}) {
         await sch.update(sc.schedule_id, { active: false, enabled: false }).catch(() => {})
         sc.next_run_at = null
       }
+    }
+
+    // One-shot timed reminder when `when` carries a clock time (`YYYY-MM-DDTHH:MM`) and no recurring schedule is set.
+    const oneShotRrule = !wantsActive && matter.status === 'active'
+      ? buildOneShotReminderRrule(matter.when)
+      : null
+    const whenMs = oneShotRrule ? new Date(matter.when).getTime() : NaN
+    const wantsOneShot = Boolean(oneShotRrule && Number.isFinite(whenMs) && whenMs > Date.now() - 60_000)
+
+    if (wantsOneShot) {
+      const reminderPrompt = `到点提醒用户：「${matter.title}」`
+      const sessionId = getTargetSessionId()
+      if (!matter.reminder_schedule_id && typeof sch.create === 'function') {
+        const created = await sch.create({
+          title: matter.title,
+          rrule: oneShotRrule,
+          prompt: reminderPrompt,
+          ...(sessionId ? { targetSessionId: sessionId } : {}),
+        })
+        matter.reminder_schedule_id = created?.id || null
+      } else if (matter.reminder_schedule_id && typeof sch.update === 'function') {
+        await sch.update(matter.reminder_schedule_id, {
+          title: matter.title,
+          rrule: oneShotRrule,
+          prompt: reminderPrompt,
+          active: true,
+          enabled: true,
+          ...(sessionId ? { targetSessionId: sessionId } : {}),
+        })
+      }
+    } else if (matter.reminder_schedule_id) {
+      if (typeof sch.remove === 'function') {
+        await sch.remove(matter.reminder_schedule_id).catch(() => {})
+      }
+      delete matter.reminder_schedule_id
     }
   }
 
@@ -730,7 +791,7 @@ export function createMatterService(options = {}) {
         status,
         project_id: projectId,
         areas: normalizeAreas(input.areas, input.area),
-        when: normalizeDateOnly(input.when),
+        when: normalizeWhen(input.when),
         deadline: normalizeDateOnly(input.deadline),
         schedule,
         checklist: normalizeChecklist(input.checklist),
@@ -833,7 +894,7 @@ export function createMatterService(options = {}) {
       if (input.areas !== undefined || input.area !== undefined) {
         matter.areas = normalizeAreas(input.areas, input.area)
       }
-      if (input.when !== undefined) matter.when = normalizeDateOnly(input.when)
+      if (input.when !== undefined) matter.when = normalizeWhen(input.when)
       if (input.deadline !== undefined) matter.deadline = normalizeDateOnly(input.deadline)
       if (input.project_id !== undefined) {
         if (input.project_id === null || input.project_id === '') {
@@ -927,6 +988,9 @@ export function createMatterService(options = {}) {
           if (m.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
             await sch.remove(m.schedule.schedule_id).catch(() => {})
           }
+          if (m.reminder_schedule_id && sch && typeof sch.remove === 'function') {
+            await sch.remove(m.reminder_schedule_id).catch(() => {})
+          }
           matters.delete(m.id)
         }
         projects.delete(project.id)
@@ -939,6 +1003,9 @@ export function createMatterService(options = {}) {
       if (!matter) throw new Error(`Matter not found: ${rawId}`)
       if (matter.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
         await sch.remove(matter.schedule.schedule_id).catch(() => {})
+      }
+      if (matter.reminder_schedule_id && sch && typeof sch.remove === 'function') {
+        await sch.remove(matter.reminder_schedule_id).catch(() => {})
       }
       matters.delete(matter.id)
       persist()

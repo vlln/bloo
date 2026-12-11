@@ -35,7 +35,7 @@
    - `areas: string[]` 由 Agent 自动维护，一条 `Project` 或 `Matter` 可挂 0~N 个 `area`（通常 0~2 个），用户零维护负担；
    - 已完成（`done`）、已取消（`canceled`）、以后再说（`someday`）均为状态，不单设归档容器。
 5. **不设静态归属字段**：人机边界（「谁能完成」）作为 Agent 的行为常识，不落盘为强迫用户维护的枚举字段——只能由用户亲自完成的事项（如办签证、提交报税），Agent 自主推进时不得擅自标为 `done`。
-6. **周期只是可选触发器（`schedule`）**：任何 `Matter` 均可随时开启或取消 `schedule`（底层自动同步 `ctx.schedule` 并监听 `head/rotated` 重绑）；用户自建周期提醒若未填写执行指令，默认到点轻提醒。
+6. **周期只是可选触发器（`schedule`），单次时刻支持自动轻提醒**：任何 `Matter` 均可随时开启或取消 `schedule`（底层自动同步 `ctx.schedule` 并监听 `head/rotated` 重绑）；用户自建周期提醒若未填写执行指令，默认到点轻提醒。`when` 同时兼容全天日期（`YYYY-MM-DD`）与带时刻提醒（`YYYY-MM-DDTHH:MM`），带未来时刻且无重复 `schedule` 时自动注册一次性提醒（`COUNT=1`），完成或清除时自动撤销。
 
 ---
 

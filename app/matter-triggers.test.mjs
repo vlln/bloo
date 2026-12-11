@@ -18,6 +18,11 @@ test('detectInlineTrigger arms on # and @ at start, after whitespace, or after C
   assert.deepEqual(triggers.detectInlineTrigger('交电费@明天', 6), { kind: 'time', start: 3, end: 6, query: '明天' })
   assert.deepEqual(triggers.detectInlineTrigger('机票 @2027 1', 10), { kind: 'time', start: 3, end: 10, query: '2027 1' })
   assert.deepEqual(triggers.detectInlineTrigger('机票@2027 1 15', 12), { kind: 'time', start: 2, end: 12, query: '2027 1 15' })
+  assert.deepEqual(triggers.detectInlineTrigger('开会 @明天 20:00', 12), { kind: 'time', start: 3, end: 12, query: '明天 20:00' })
+  assert.deepEqual(triggers.detectInlineTrigger('开会 @20:00 明天', 12), { kind: 'time', start: 3, end: 12, query: '20:00 明天' })
+  assert.deepEqual(triggers.detectInlineTrigger('开会 @9点半 周三', 10), { kind: 'time', start: 3, end: 10, query: '9点半 周三' })
+  // Ordinary prose after `@明天 ` must NOT be swallowed
+  assert.equal(triggers.detectInlineTrigger('@明天 买牛奶', 7), null)
 
   // Anti-false-trigger: email address, C#, mid-word ASCII symbols must NOT arm
   assert.equal(triggers.detectInlineTrigger('发邮件给 user@example.com', 21), null)
@@ -63,21 +68,30 @@ test('buildTimeTriggerOptions parses smart numeric dates, times, D/M/Y orders, a
   assert.equal(daily[0].id, 'daily')
   assert.deepEqual(daily[0].action, { type: 'repeat', freq: 'daily', time: '09:00' })
 
-  // @20 -> Today 20:00, Tomorrow 20:00, Day+2 20:00, Daily 20:00, and Dec 20
+  // @20 -> Today 20:00 (with time preserved in when!), Tomorrow 20:00, Daily 20:00, and Dec 20
   const at20 = triggers.buildTimeTriggerOptions(today, '20', labels)
   assert.equal(at20[0].hint, '20:00')
-  assert.deepEqual(at20[0].action, { type: 'when', value: '2026-12-11' })
+  assert.deepEqual(at20[0].action, { type: 'when', value: '2026-12-11T20:00' })
   assert.ok(at20.some((o) => o.action.type === 'when' && o.action.value === '2026-12-20'))
 
   // @2021 -> 20:21 across Today/Tomorrow/Day+2
   const at2021 = triggers.buildTimeTriggerOptions(today, '2021', labels)
   assert.equal(at2021[0].hint, '20:21')
-  assert.deepEqual(at2021[0].action, { type: 'when', value: '2026-12-11' })
+  assert.deepEqual(at2021[0].action, { type: 'when', value: '2026-12-11T20:21' })
 
   // @2021/1 -> Jan 1, 2027 at 20:21 (Things-style HHMM/M)
   const at2021Slash1 = triggers.buildTimeTriggerOptions(today, '2021/1', labels)
   assert.equal(at2021Slash1[0].hint, '20:21')
-  assert.deepEqual(at2021Slash1[0].action, { type: 'when', value: '2027-01-01' })
+  assert.deepEqual(at2021Slash1[0].action, { type: 'when', value: '2027-01-01T20:21' })
+
+  // Bidirectional Date+Time AND Time+Date
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '明天 20:00', labels)[0].action, { type: 'when', value: '2026-12-12T20:00' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '20:00 明天', labels)[0].action, { type: 'when', value: '2026-12-12T20:00' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '12/25 14:30', labels)[0].action, { type: 'when', value: '2026-12-25T14:30' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '14:30 12/25', labels)[0].action, { type: 'when', value: '2026-12-25T14:30' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '周三 20点', labels)[0].action, { type: 'when', value: '2026-12-16T20:00' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '9点半 周三', labels)[0].action, { type: 'when', value: '2026-12-16T09:30' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '下午3点 12/25', labels)[0].action, { type: 'when', value: '2026-12-25T15:00' })
 
   // @2027 1 and @2027/1 -> 2027-01-01
   assert.deepEqual(triggers.buildTimeTriggerOptions(today, '2027 1', labels)[0].action, { type: 'when', value: '2027-01-01' })

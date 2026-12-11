@@ -271,3 +271,33 @@ test('matter v3: HTTP routes, tools, and cold-start migration from legacy goals.
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('matter when supports YYYY-MM-DDTHH:MM and syncs one-shot reminder lifecycle', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-timed-'))
+  try {
+    const sch = makeFakeSchedule()
+    const svc = createMatterService({
+      storePath: join(dir, 'matters', 'matters.json'),
+      schedule: sch,
+    })
+
+    // Create a future timed matter -> preserves YYYY-MM-DDTHH:MM and creates COUNT=1 host schedule
+    const created = await svc.create({
+      title: '开会提醒',
+      when: '2099-12-25 20:30',
+    })
+    assert.equal(created.item.when, '2099-12-25T20:30')
+    assert.ok(created.item.reminder_schedule_id)
+    const hostEntry = sch.items.get(created.item.reminder_schedule_id)
+    assert.ok(hostEntry)
+    assert.match(hostEntry.rrule, /20991225T203000/)
+    assert.match(hostEntry.rrule, /COUNT=1/)
+
+    // Completing the matter automatically removes the one-shot reminder
+    const done = await svc.update({ id: created.item.id, status: 'done' })
+    assert.equal(done.item.reminder_schedule_id, undefined)
+    assert.equal(sch.items.size, 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
