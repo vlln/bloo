@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { Activity, CheckCircle2, Cpu, Repeat, Square, XCircle } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
@@ -28,6 +29,18 @@ interface ActivityRecord {
   agentId?: string
   workerKey?: string
   matterId?: string
+}
+
+function cleanActivityTitle(raw: string, fallback: string): string {
+  const firstLine = String(raw || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .find(Boolean) || ''
+  const stripped = firstLine
+    .replace(/^(?:任务|Task)\s*[:：]\s*/i, '')
+    .replace(/\s*(?:要求|Requirements?)\s*[:：][\s\S]*$/i, '')
+    .trim()
+  return stripped || fallback
 }
 
 function formatActivityAgo(iso: string, locale: string, t: (typeof feedMessages)['zh']): string {
@@ -91,7 +104,7 @@ export function ActivityTimeline({
           records.push({
             id: `wrk:${a.id}`,
             kind: 'worker',
-            title: a.title || a.typeName || t.activityKindWorker,
+            title: cleanActivityTitle(a.title || '', a.typeName || t.activityKindWorker),
             summary: [a.typeName, elapsed].filter(Boolean).join(' · '),
             tag: a.typeName || t.activityKindWorker,
             status: mapAgentStatus(a.status),
@@ -291,13 +304,13 @@ export function ActivityTimeline({
         </div>
       )}
 
-      {/* Centered OS 26 Sheet for inspecting a Worker or System Agent run detail */}
-      {selectedAgentId && (
+      {/* Centered OS 26 Sheet rendered via Portal so backdrop covers full viewport */}
+      {selectedAgentId && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={detail?.agent.title || t.tabActivity}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6 animate-backdrop-in"
+          aria-label={cleanActivityTitle(detail?.agent.title || '', t.tabActivity)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--sheet-backdrop)] backdrop-blur-[3px] p-6 animate-backdrop-in"
           onMouseDown={(e) => { backdropDownRef.current = e.target === e.currentTarget }}
           onMouseUp={(e) => {
             if (backdropDownRef.current && e.target === e.currentTarget) setSelectedAgentId(null)
@@ -308,7 +321,7 @@ export function ActivityTimeline({
             <div className="px-6 pt-5 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
-                  {detail?.agent.title || t.tabActivity}
+                  {cleanActivityTitle(detail?.agent.title || '', t.tabActivity)}
                 </div>
                 {detail?.agent.typeName && (
                   <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">{detail.agent.typeName}</div>
@@ -334,8 +347,8 @@ export function ActivityTimeline({
                   {detail.worker.prompt && (
                     <section>
                       <div className="mb-1.5 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailTask}</div>
-                      <div className="text-[13.5px] leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-                        {detail.worker.prompt}
+                      <div className="text-[13.5px] leading-relaxed text-[var(--text-primary)]">
+                        <MarkdownText text={detail.worker.prompt} />
                       </div>
                     </section>
                   )}
@@ -384,7 +397,8 @@ export function ActivityTimeline({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )
