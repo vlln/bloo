@@ -137,6 +137,42 @@ function formatRruleShort(rrule: string | null | undefined, t: typeof mattersMes
   return ''
 }
 
+function queryMiniCalendar(
+  query: string,
+  today: string,
+  t: typeof mattersMessages.zh,
+  dateOnlyMode: boolean,
+): Array<{ id: string; label: string; hint?: string; value: string }> {
+  const opts = buildTimeTriggerOptions(today, query, {
+    today: t.whenToday,
+    tomorrow: t.whenTomorrow,
+    nextMonday: t.timeNextMonday,
+    someday: t.whenSomeday,
+    dailyAt09: t.timeDailyAt09,
+    dailyAt: t.dailyAt,
+    weeklyAt09: t.timeWeeklyAt09,
+    monthlyAt09: t.timeMonthlyAt09,
+    pickDate: t.timePickDate,
+    monthDay: t.monthDay,
+    yearMonthDay: t.yearMonthDay,
+  })
+  const out: Array<{ id: string; label: string; hint?: string; value: string }> = []
+  const seen = new Set<string>()
+  for (const o of opts) {
+    if (o.action.type !== 'when') continue
+    const val = dateOnlyMode ? (splitWhen(o.action.value).date ?? '') : o.action.value
+    if (!val || seen.has(val)) continue
+    seen.add(val)
+    out.push({
+      id: `${o.id}:${val}`,
+      label: o.label,
+      hint: dateOnlyMode ? val.slice(5) : o.hint,
+      value: val,
+    })
+  }
+  return out
+}
+
 function formatDateBadge(
   iso: string | null,
   today: string,
@@ -1001,26 +1037,23 @@ function NewDraftCard({
                 {popover === 'when' && (
                   <div className="absolute right-0 top-9 z-40">
                     <MiniCalendarPopover
-                      value={splitWhen(when).date ?? ''}
+                      value={when ?? ''}
                       todayStr={today}
-                      allowSomeday
                       labels={{
                         today: t.whenToday,
                         tomorrow: t.whenTomorrow,
-                        someday: t.whenSomeday,
                         clear: t.whenClear,
                         weekdays: t.weekdays.split(','),
                         monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                        inputPlaceholder: t.whenInputPlaceholder,
                       }}
+                      onQuery={(q) => queryMiniCalendar(q, today, t, false)}
                       onSelect={(val) => {
                         setPopover(null)
-                        if (val === 'someday') {
-                          setStatus('someday')
-                          setWhen(null)
-                        } else {
-                          setStatus('active')
-                          setWhen(combineWhen(val || null, splitWhen(when).time))
-                        }
+                        setStatus('active')
+                        if (!val) setWhen(null)
+                        else if (val.includes('T')) setWhen(val)
+                        else setWhen(combineWhen(val, splitWhen(when).time))
                       }}
                     />
                   </div>
@@ -1043,14 +1076,15 @@ function NewDraftCard({
                       labels={{
                         today: t.whenToday,
                         tomorrow: t.whenTomorrow,
-                        someday: t.whenSomeday,
                         clear: t.whenClear,
                         weekdays: t.weekdays.split(','),
                         monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                        inputPlaceholder: t.whenInputPlaceholder,
                       }}
+                      onQuery={(q) => queryMiniCalendar(q, today, t, true)}
                       onSelect={(val) => {
                         setPopover(null)
-                        setDeadline(val && val !== 'someday' ? val : null)
+                        setDeadline(val ? splitWhen(val).date : null)
                       }}
                     />
                   </div>
@@ -1568,25 +1602,23 @@ function MatterEditorCard({
               {activePopover === 'when' && (
                 <div className="absolute left-0 top-8 z-40">
                   <MiniCalendarPopover
-                    value={splitWhen(when).date ?? ''}
+                    value={when ?? ''}
                     todayStr={today}
-                    allowSomeday
                     labels={{
                       today: t.whenToday,
                       tomorrow: t.whenTomorrow,
-                      someday: t.whenSomeday,
                       clear: t.whenClear,
                       weekdays: t.weekdays.split(','),
                       monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                      inputPlaceholder: t.whenInputPlaceholder,
                     }}
+                    onQuery={(q) => queryMiniCalendar(q, today, t, false)}
                     onSelect={(val) => {
                       setActivePopover(null)
-                      if (val === 'someday') {
-                        void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
-                      } else {
-                        dirtyRef.current = true
-                        setWhen(combineWhen(val || null, splitWhen(when).time))
-                      }
+                      dirtyRef.current = true
+                      if (!val) setWhen(null)
+                      else if (val.includes('T')) setWhen(val)
+                      else setWhen(combineWhen(val, splitWhen(when).time))
                     }}
                   />
                 </div>
@@ -1632,15 +1664,16 @@ function MatterEditorCard({
                     labels={{
                       today: t.whenToday,
                       tomorrow: t.whenTomorrow,
-                      someday: t.whenSomeday,
                       clear: t.whenClear,
                       weekdays: t.weekdays.split(','),
                       monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                      inputPlaceholder: t.whenInputPlaceholder,
                     }}
+                    onQuery={(q) => queryMiniCalendar(q, today, t, true)}
                     onSelect={(val) => {
                       setActivePopover(null)
                       dirtyRef.current = true
-                      setDeadline(val && val !== 'someday' ? val : null)
+                      setDeadline(val ? splitWhen(val).date : null)
                     }}
                   />
                 </div>
@@ -1707,25 +1740,23 @@ function MatterEditorCard({
                   {activePopover === 'when' && (
                     <div className="absolute right-0 top-9 z-40">
                       <MiniCalendarPopover
-                        value={splitWhen(when).date ?? ''}
+                        value={when ?? ''}
                         todayStr={today}
-                        allowSomeday
                         labels={{
                           today: t.whenToday,
                           tomorrow: t.whenTomorrow,
-                          someday: t.whenSomeday,
                           clear: t.whenClear,
                           weekdays: t.weekdays.split(','),
                           monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                          inputPlaceholder: t.whenInputPlaceholder,
                         }}
+                        onQuery={(q) => queryMiniCalendar(q, today, t, false)}
                         onSelect={(val) => {
                           setActivePopover(null)
-                          if (val === 'someday') {
-                            void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
-                          } else {
-                            dirtyRef.current = true
-                            setWhen(combineWhen(val || null, splitWhen(when).time))
-                          }
+                          dirtyRef.current = true
+                          if (!val) setWhen(null)
+                          else if (val.includes('T')) setWhen(val)
+                          else setWhen(combineWhen(val, splitWhen(when).time))
                         }}
                       />
                     </div>
@@ -1754,15 +1785,16 @@ function MatterEditorCard({
                         labels={{
                           today: t.whenToday,
                           tomorrow: t.whenTomorrow,
-                          someday: t.whenSomeday,
                           clear: t.whenClear,
                           weekdays: t.weekdays.split(','),
                           monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                          inputPlaceholder: t.whenInputPlaceholder,
                         }}
+                        onQuery={(q) => queryMiniCalendar(q, today, t, true)}
                         onSelect={(val) => {
                           setActivePopover(null)
                           dirtyRef.current = true
-                          setDeadline(val && val !== 'someday' ? val : null)
+                          setDeadline(val ? splitWhen(val).date : null)
                         }}
                       />
                     </div>
