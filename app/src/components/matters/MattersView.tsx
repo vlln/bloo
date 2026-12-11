@@ -415,9 +415,12 @@ function InlineTriggerTitleInput({
       nextMonday: t.timeNextMonday,
       someday: t.whenSomeday,
       dailyAt09: t.timeDailyAt09,
+      dailyAt: t.dailyAt,
       weeklyAt09: t.timeWeeklyAt09,
       monthlyAt09: t.timeMonthlyAt09,
       pickDate: t.timePickDate,
+      monthDay: t.monthDay,
+      yearMonthDay: t.yearMonthDay,
     })
   }, [t, today, trigger])
 
@@ -556,21 +559,6 @@ function InlineTriggerTitleInput({
           className="liquid-glass-sheet absolute left-0 top-7 z-50 w-[236px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
           onMouseDown={(e) => e.preventDefault()}
         >
-          <div className="mb-1 flex items-center justify-between gap-2 px-2 py-0.5 text-[11px]">
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 font-medium',
-                trigger.kind === 'area'
-                  ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
-                  : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]',
-              )}
-            >
-              <span>{trigger.kind === 'area' ? `# ${t.triggerAreaBadge}` : `@ ${t.triggerTimeBadge}`}</span>
-              {trigger.query && <span className="max-w-[90px] truncate">{trigger.query}</span>}
-            </span>
-            <span className="text-[10.5px] text-[var(--text-muted)]">{t.triggerHint}</span>
-          </div>
-
           <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-hover">
             {trigger.kind === 'area' ? (
               areaCandidates.length > 0 ? (

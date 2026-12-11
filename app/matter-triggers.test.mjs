@@ -10,12 +10,14 @@ before(async () => {
 })
 after(async () => { await vite?.close() })
 
-test('detectInlineTrigger arms on # and @ at start, after whitespace, or after CJK, and ignores ASCII mid-word symbols', () => {
+test('detectInlineTrigger arms on # and @ at start, after whitespace, or after CJK, supports space-separated numeric @dates, and ignores ASCII mid-word symbols', () => {
   assert.deepEqual(triggers.detectInlineTrigger('#', 1), { kind: 'area', start: 0, end: 1, query: '' })
   assert.deepEqual(triggers.detectInlineTrigger('#工作', 3), { kind: 'area', start: 0, end: 3, query: '工作' })
   assert.deepEqual(triggers.detectInlineTrigger('报税 #财务', 6), { kind: 'area', start: 3, end: 6, query: '财务' })
   assert.deepEqual(triggers.detectInlineTrigger('交电费#生活', 6), { kind: 'area', start: 3, end: 6, query: '生活' })
   assert.deepEqual(triggers.detectInlineTrigger('交电费@明天', 6), { kind: 'time', start: 3, end: 6, query: '明天' })
+  assert.deepEqual(triggers.detectInlineTrigger('机票 @2027 1', 10), { kind: 'time', start: 3, end: 10, query: '2027 1' })
+  assert.deepEqual(triggers.detectInlineTrigger('机票@2027 1 15', 12), { kind: 'time', start: 2, end: 12, query: '2027 1 15' })
 
   // Anti-false-trigger: email address, C#, mid-word ASCII symbols must NOT arm
   assert.equal(triggers.detectInlineTrigger('发邮件给 user@example.com', 21), null)
@@ -38,26 +40,56 @@ test('detectNotesChecklistTrigger only arms on "- " at line start, not mid-line 
   assert.equal(triggers.detectNotesChecklistTrigger('2026-12-11', 5), null)
 })
 
-test('buildTimeTriggerOptions filters candidates by Chinese and English keywords', () => {
+test('buildTimeTriggerOptions parses smart numeric dates, times, D/M/Y orders, and keywords', () => {
   const labels = {
     today: '今天',
     tomorrow: '明天',
     nextMonday: '下周一',
     someday: '以后再说',
     dailyAt09: '每天 09:00',
+    dailyAt: (hhmm) => `每天 ${hhmm}`,
     weeklyAt09: '每周一 09:00',
     monthlyAt09: '每月 1 号 09:00',
     pickDate: '选择日期…',
+    monthDay: (m, d) => `${m}月${d}日`,
+    yearMonthDay: (y, m, d) => `${y}年${m}月${d}日`,
   }
-  const tmr = triggers.buildTimeTriggerOptions('2026-12-11', '明', labels)
-  assert.equal(tmr.length, 1)
+  const today = '2026-12-11'
+  const tmr = triggers.buildTimeTriggerOptions(today, '明', labels)
   assert.equal(tmr[0].id, 'tomorrow')
   assert.deepEqual(tmr[0].action, { type: 'when', value: '2026-12-12' })
 
-  const daily = triggers.buildTimeTriggerOptions('2026-12-11', 'daily', labels)
-  assert.equal(daily.length, 1)
+  const daily = triggers.buildTimeTriggerOptions(today, 'daily', labels)
   assert.equal(daily[0].id, 'daily')
   assert.deepEqual(daily[0].action, { type: 'repeat', freq: 'daily', time: '09:00' })
+
+  // @20 -> Today 20:00, Tomorrow 20:00, Day+2 20:00, Daily 20:00, and Dec 20
+  const at20 = triggers.buildTimeTriggerOptions(today, '20', labels)
+  assert.equal(at20[0].hint, '20:00')
+  assert.deepEqual(at20[0].action, { type: 'when', value: '2026-12-11' })
+  assert.ok(at20.some((o) => o.action.type === 'when' && o.action.value === '2026-12-20'))
+
+  // @2021 -> 20:21 across Today/Tomorrow/Day+2
+  const at2021 = triggers.buildTimeTriggerOptions(today, '2021', labels)
+  assert.equal(at2021[0].hint, '20:21')
+  assert.deepEqual(at2021[0].action, { type: 'when', value: '2026-12-11' })
+
+  // @2021/1 -> Jan 1, 2027 at 20:21 (Things-style HHMM/M)
+  const at2021Slash1 = triggers.buildTimeTriggerOptions(today, '2021/1', labels)
+  assert.equal(at2021Slash1[0].hint, '20:21')
+  assert.deepEqual(at2021Slash1[0].action, { type: 'when', value: '2027-01-01' })
+
+  // @2027 1 and @2027/1 -> 2027-01-01
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '2027 1', labels)[0].action, { type: 'when', value: '2027-01-01' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '2027/1', labels)[0].action, { type: 'when', value: '2027-01-01' })
+
+  // D/M and D/M/Y orders
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '25/12', labels)[0].action, { type: 'when', value: '2026-12-25' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '15/1/2027', labels)[0].action, { type: 'when', value: '2027-01-15' })
+
+  // Chinese month-day & weekday
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '12月25日', labels)[0].action, { type: 'when', value: '2026-12-25' })
+  assert.deepEqual(triggers.buildTimeTriggerOptions(today, '周三', labels)[0].action, { type: 'when', value: '2026-12-16' })
 })
 
 test('classifyScheduleBucket assigns shortest-unique natural calendar buckets without overlap', () => {
