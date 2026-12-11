@@ -146,20 +146,12 @@ function queryMiniCalendar(
   const opts = buildTimeTriggerOptions(today, query, {
     today: t.whenToday,
     tomorrow: t.whenTomorrow,
-    nextMonday: t.timeNextMonday,
-    someday: t.whenSomeday,
-    dailyAt09: t.timeDailyAt09,
-    dailyAt: t.dailyAt,
-    weeklyAt09: t.timeWeeklyAt09,
-    monthlyAt09: t.timeMonthlyAt09,
-    pickDate: t.timePickDate,
     monthDay: t.monthDay,
     yearMonthDay: t.yearMonthDay,
   })
   const out: Array<{ id: string; label: string; hint?: string; value: string }> = []
   const seen = new Set<string>()
   for (const o of opts) {
-    if (o.action.type !== 'when') continue
     const val = dateOnlyMode ? (splitWhen(o.action.value).date ?? '') : o.action.value
     if (!val || seen.has(val)) continue
     seen.add(val)
@@ -434,7 +426,9 @@ function InlineTriggerTitleInput({
   const areaCandidates = useMemo(() => {
     if (!trigger || trigger.kind !== 'area') return []
     const q = trigger.query.trim()
-    const matches = availableAreas.filter((a) => !q || a.toLowerCase().includes(q.toLowerCase()))
+    const matches = q
+      ? availableAreas.filter((a) => a.toLowerCase().includes(q.toLowerCase()))
+      : availableAreas.slice(0, 5)
     const exact = q.length > 0 && availableAreas.some((a) => a.toLowerCase() === q.toLowerCase())
     const list: Array<{ key: string; label: string; value: string; isCreate?: boolean; selected?: boolean }> = matches.map((a) => ({
       key: `a:${a}`,
@@ -453,13 +447,6 @@ function InlineTriggerTitleInput({
     return buildTimeTriggerOptions(today, trigger.query, {
       today: t.whenToday,
       tomorrow: t.whenTomorrow,
-      nextMonday: t.timeNextMonday,
-      someday: t.whenSomeday,
-      dailyAt09: t.timeDailyAt09,
-      dailyAt: t.dailyAt,
-      weeklyAt09: t.timeWeeklyAt09,
-      monthlyAt09: t.timeMonthlyAt09,
-      pickDate: t.timePickDate,
       monthDay: t.monthDay,
       yearMonthDay: t.yearMonthDay,
     })
@@ -645,11 +632,7 @@ function InlineTriggerTitleInput({
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
-                      {item.action.type === 'repeat' ? (
-                        <RotateCw className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
-                      ) : (
-                        <Calendar className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
-                      )}
+                      <Calendar className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.hint && (
@@ -727,21 +710,9 @@ function NewDraftCard({
   }, [])
 
   const applyTimeAction = useCallback((action: TimeTriggerAction) => {
-    if (action.type === 'when') {
-      setStatus('active')
-      setRrule(null)
-      setWhen(action.value)
-    } else if (action.type === 'someday') {
-      setStatus('someday')
-      setWhen(null)
-      setRrule(null)
-    } else if (action.type === 'repeat') {
-      setStatus('active')
-      setWhen(null)
-      setRrule(buildRrule(action.freq, action.time, null))
-    } else if (action.type === 'calendar') {
-      setPopover('when')
-    }
+    setStatus('active')
+    setRrule(null)
+    setWhen(action.value)
   }, [])
 
   const commit = useCallback(async () => {
@@ -1184,23 +1155,11 @@ function MatterEditorCard({
 
   const applyTimeAction = useCallback(
     (action: TimeTriggerAction) => {
-      if (action.type === 'when') {
-        dirtyRef.current = true
-        setHasRepeat(false)
-        setWhen(action.value)
-      } else if (action.type === 'someday') {
-        void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
-      } else if (action.type === 'repeat') {
-        dirtyRef.current = true
-        setWhen(null)
-        setHasRepeat(true)
-        setRepeatFreq(action.freq)
-        setRepeatTime(action.time)
-      } else if (action.type === 'calendar') {
-        setActivePopover('when')
-      }
+      dirtyRef.current = true
+      setHasRepeat(false)
+      setWhen(action.value)
     },
-    [matter.id, onClose, onSave],
+    [],
   )
 
   const flushAndClose = useCallback(async () => {
@@ -2293,14 +2252,20 @@ export function MattersView({
   )
 
   const availableAreas = useMemo(() => {
-    const set = new Set<string>()
+    const latest = new Map<string, string>()
+    const touch = (area: string, ts: string) => {
+      const prev = latest.get(area)
+      if (!prev || ts > prev) latest.set(area, ts)
+    }
     for (const p of projects) {
-      if (p.status === 'active') (p.areas || []).forEach((a) => set.add(a))
+      if (p.status === 'active') (p.areas || []).forEach((a) => touch(a, p.updated_at || p.created_at || ''))
     }
     for (const m of matters) {
-      if (m.status === 'active') (m.areas || []).forEach((a) => set.add(a))
+      if (m.status === 'active') (m.areas || []).forEach((a) => touch(a, m.updated_at || m.created_at || ''))
     }
-    return [...set]
+    return [...latest.entries()]
+      .sort((a, b) => b[1].localeCompare(a[1]))
+      .map(([name]) => name)
   }, [matters, projects])
 
   const matchesArea = useCallback(

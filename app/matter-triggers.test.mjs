@@ -45,34 +45,28 @@ test('detectNotesChecklistTrigger only arms on "- " at line start, not mid-line 
   assert.equal(triggers.detectNotesChecklistTrigger('2026-12-11', 5), null)
 })
 
-test('buildTimeTriggerOptions parses smart numeric dates, times, D/M/Y orders, and keywords', () => {
+test('buildTimeTriggerOptions parses smart numeric dates, times, D/M/Y orders, and keeps @ When-only', () => {
   const labels = {
     today: '今天',
     tomorrow: '明天',
-    nextMonday: '下周一',
-    someday: '以后再说',
-    dailyAt09: '每天 09:00',
-    dailyAt: (hhmm) => `每天 ${hhmm}`,
-    weeklyAt09: '每周一 09:00',
-    monthlyAt09: '每月 1 号 09:00',
-    pickDate: '选择日期…',
     monthDay: (m, d) => `${m}月${d}日`,
     yearMonthDay: (y, m, d) => `${y}年${m}月${d}日`,
   }
   const today = '2026-12-11'
+  // Empty query only pre-shows Today & Tomorrow (no repeat, no pick-date)
+  const empty = triggers.buildTimeTriggerOptions(today, '', labels)
+  assert.deepEqual(empty.map((o) => o.id), ['today', 'tomorrow'])
+
   const tmr = triggers.buildTimeTriggerOptions(today, '明', labels)
   assert.equal(tmr[0].id, 'tomorrow')
   assert.deepEqual(tmr[0].action, { type: 'when', value: '2026-12-12' })
 
-  const daily = triggers.buildTimeTriggerOptions(today, 'daily', labels)
-  assert.equal(daily[0].id, 'daily')
-  assert.deepEqual(daily[0].action, { type: 'repeat', freq: 'daily', time: '09:00' })
-
-  // @20 -> Today 20:00 (with time preserved in when!), Tomorrow 20:00, Daily 20:00, and Dec 20
+  // @20 -> Today 20:00, Tomorrow 20:00, Day+2 20:00, and Dec 20 (zero repeat entries)
   const at20 = triggers.buildTimeTriggerOptions(today, '20', labels)
   assert.equal(at20[0].hint, '20:00')
   assert.deepEqual(at20[0].action, { type: 'when', value: '2026-12-11T20:00' })
-  assert.ok(at20.some((o) => o.action.type === 'when' && o.action.value === '2026-12-20'))
+  assert.ok(at20.every((o) => o.action.type === 'when'))
+  assert.ok(at20.some((o) => o.action.value === '2026-12-20'))
 
   // Partial colon time (`3:3` -> `03:30`, `20:` -> `20:00`) never flickers empty while typing
   assert.equal(triggers.buildTimeTriggerOptions(today, '3:3', labels)[0].hint, '03:30')

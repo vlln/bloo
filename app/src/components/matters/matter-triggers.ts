@@ -340,11 +340,7 @@ export function classifyScheduleBucket(isoDateOrDateTime: string, today: string)
   return { key: `month:${dy}-${pad2(dm)}`, year: dy, month: dm }
 }
 
-export type TimeTriggerAction =
-  | { type: 'when'; value: string }
-  | { type: 'someday' }
-  | { type: 'repeat'; freq: 'daily' | 'weekly' | 'monthly'; time: string }
-  | { type: 'calendar' }
+export type TimeTriggerAction = { type: 'when'; value: string }
 
 export interface TimeTriggerOption {
   id: string
@@ -357,13 +353,6 @@ export interface TimeTriggerOption {
 export interface TimeTriggerLabels {
   today: string
   tomorrow: string
-  nextMonday: string
-  someday: string
-  dailyAt09: string
-  dailyAt: (hhmm: string) => string
-  weeklyAt09: string
-  monthlyAt09: string
-  pickDate: string
   monthDay: (m: string, d: string) => string
   yearMonthDay: (y: string, m: string, d: string) => string
 }
@@ -407,16 +396,6 @@ function buildSmartParsedOptions(
     pushDate(today, hhmm, hhmm)
     pushDate(addDaysIso(today, 1), hhmm, hhmm)
     pushDate(addDaysIso(today, 2), hhmm, hhmm)
-    const rKey = `repeat:daily:${hhmm}`
-    if (!seen.has(rKey)) {
-      seen.add(rKey)
-      out.push({
-        id: rKey,
-        label: labels.dailyAt(hhmm),
-        keywords: [],
-        action: { type: 'repeat', freq: 'daily', time: hhmm },
-      })
-    }
   }
 
   // 1) Space-separated multi-token: try BOTH `[date] [time]` and `[time] [date]`
@@ -505,7 +484,6 @@ export function buildTimeTriggerOptions(
   labels: TimeTriggerLabels,
 ): TimeTriggerOption[] {
   const tomorrow = addDaysIso(today, 1)
-  const nextMon = nextMondayIso(today)
   const presets: TimeTriggerOption[] = [
     {
       id: 'today',
@@ -521,37 +499,6 @@ export function buildTimeTriggerOptions(
       keywords: ['明天', '明日', 'tomorrow', 'tmr', 'mt'],
       action: { type: 'when', value: tomorrow },
     },
-    {
-      id: 'next-monday',
-      label: labels.nextMonday,
-      hint: nextMon.slice(5),
-      keywords: ['下周一', '下周', 'next', 'monday', 'mon', 'xz'],
-      action: { type: 'when', value: nextMon },
-    },
-    {
-      id: 'daily',
-      label: labels.dailyAt09,
-      keywords: ['每天', '每日', 'daily', 'every', 'day', 'mt'],
-      action: { type: 'repeat', freq: 'daily', time: '09:00' },
-    },
-    {
-      id: 'weekly',
-      label: labels.weeklyAt09,
-      keywords: ['每周', '每周一', 'weekly', 'week'],
-      action: { type: 'repeat', freq: 'weekly', time: '09:00' },
-    },
-    {
-      id: 'monthly',
-      label: labels.monthlyAt09,
-      keywords: ['每月', '每月1号', 'monthly', 'month'],
-      action: { type: 'repeat', freq: 'monthly', time: '09:00' },
-    },
-    {
-      id: 'calendar',
-      label: labels.pickDate,
-      keywords: ['日历', '选择日期', 'calendar', 'date'],
-      action: { type: 'calendar' },
-    },
   ]
 
   const q = query.trim()
@@ -561,8 +508,9 @@ export function buildTimeTriggerOptions(
   const ql = q.toLowerCase()
   const matchedPresets = presets.filter(
     (opt) =>
-      opt.label.toLowerCase().includes(ql)
-      || opt.keywords.some((k) => k.toLowerCase().includes(ql)),
+      !smart.some((s) => s.action.value === opt.action.value)
+      && (opt.label.toLowerCase().includes(ql)
+        || opt.keywords.some((k) => k.toLowerCase().includes(ql))),
   )
 
   return [...smart, ...matchedPresets]

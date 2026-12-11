@@ -367,13 +367,19 @@ export function MiniCalendarPopover({
             )}
           </div>
 
-          {awayDir && labels.backToToday && (
+          {labels.backToToday && (
             <button
               type="button"
               onClick={scrollBackToToday}
-              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-[6px] py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="mt-1.5 flex w-full items-center justify-center gap-1 border-t border-[var(--border-subtle)]/70 pt-1.5 pb-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
-              {awayDir === 'above' ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              {awayDir === 'above' ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : awayDir === 'below' ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <Star className="h-3 w-3 fill-current text-[var(--nav-feed)]" />
+              )}
               <span>{labels.backToToday}</span>
             </button>
           )}
