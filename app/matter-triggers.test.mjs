@@ -10,12 +10,14 @@ before(async () => {
 })
 after(async () => { await vite?.close() })
 
-test('detectInlineTrigger arms on # and @ at start or after whitespace, and ignores mid-word symbols', () => {
+test('detectInlineTrigger arms on # and @ at start, after whitespace, or after CJK, and ignores ASCII mid-word symbols', () => {
+  assert.deepEqual(triggers.detectInlineTrigger('#', 1), { kind: 'area', start: 0, end: 1, query: '' })
   assert.deepEqual(triggers.detectInlineTrigger('#工作', 3), { kind: 'area', start: 0, end: 3, query: '工作' })
   assert.deepEqual(triggers.detectInlineTrigger('报税 #财务', 6), { kind: 'area', start: 3, end: 6, query: '财务' })
-  assert.deepEqual(triggers.detectInlineTrigger('报税 @明天', 6), { kind: 'time', start: 3, end: 6, query: '明天' })
+  assert.deepEqual(triggers.detectInlineTrigger('交电费#生活', 6), { kind: 'area', start: 3, end: 6, query: '生活' })
+  assert.deepEqual(triggers.detectInlineTrigger('交电费@明天', 6), { kind: 'time', start: 3, end: 6, query: '明天' })
 
-  // Anti-false-trigger: email address, C#, mid-word symbols must NOT arm
+  // Anti-false-trigger: email address, C#, mid-word ASCII symbols must NOT arm
   assert.equal(triggers.detectInlineTrigger('发邮件给 user@example.com', 21), null)
   assert.equal(triggers.detectInlineTrigger('学习 C#', 5), null)
   assert.equal(triggers.detectInlineTrigger('issue#123', 9), null)
@@ -56,4 +58,17 @@ test('buildTimeTriggerOptions filters candidates by Chinese and English keywords
   assert.equal(daily.length, 1)
   assert.equal(daily[0].id, 'daily')
   assert.deepEqual(daily[0].action, { type: 'repeat', freq: 'daily', time: '09:00' })
+})
+
+test('classifyScheduleBucket assigns shortest-unique natural calendar buckets without overlap', () => {
+  // 2026-12-11 is Friday
+  const today = '2026-12-11'
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-10', today), { key: 'today' })
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-11', today), { key: 'today' })
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-12', today), { key: 'tomorrow' })
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-13', today), { key: 'this_week' }) // Sunday
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-14', today), { key: 'next_week' }) // Next Monday
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-20', today), { key: 'next_week' }) // Next Sunday
+  assert.deepEqual(triggers.classifyScheduleBucket('2026-12-25', today), { key: 'this_month' })
+  assert.deepEqual(triggers.classifyScheduleBucket('2027-01-05', today), { key: 'month:2027-01', year: 2027, month: 1 })
 })

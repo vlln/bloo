@@ -1,6 +1,9 @@
 /**
- * Pure helpers for inline keyboard triggers in Matters (`#` Area, `@` Time/Repeat, `- ` Checklist).
- * Anti-false-trigger rule: `#` and `@` only arm at index 0 or immediately after whitespace.
+ * Pure helpers for Matters:
+ * 1) Inline keyboard triggers (`#` Area, `@` Time/Repeat, `- ` Checklist).
+ *    Anti-false-trigger rule: `#` and `@` arm at index 0 or after any non-ASCII-word char
+ *    (so Chinese `交电费#生活` / `交电费@明天` arm immediately, while `user@example.com` and `C#` never arm).
+ * 2) Shortest-unique human calendar bucketing (`today` -> `tomorrow` -> `this_week` -> `next_week` -> `this_month` -> `YYYY-MM`).
  */
 
 export interface InlineTriggerMatch {
@@ -10,6 +13,8 @@ export interface InlineTriggerMatch {
   query: string
 }
 
+const BLOCKED_PREV_RE = /[A-Za-z0-9._+-]/
+
 export function detectInlineTrigger(text: string, cursor: number): InlineTriggerMatch | null {
   if (cursor <= 0 || cursor > text.length) return null
   let i = cursor - 1
@@ -17,7 +22,7 @@ export function detectInlineTrigger(text: string, cursor: number): InlineTrigger
     const ch = text[i]
     if (ch === '#' || ch === '@') {
       const prev = i > 0 ? text[i - 1] : ''
-      if (i === 0 || /\s/.test(prev)) {
+      if (i === 0 || !BLOCKED_PREV_RE.test(prev)) {
         const query = text.slice(i + 1, cursor)
         return {
           kind: ch === '#' ? 'area' : 'time',
@@ -39,9 +44,9 @@ export function stripTriggerToken(
 ): { nextText: string; nextCursor: number } {
   const before = text.slice(0, trigger.start)
   const after = text.slice(trigger.end)
-  const needsSpace = before.length > 0 && after.length > 0 && !/\s$/.test(before) && !/^\s/.test(after)
   const trimmedBefore = after.length === 0 ? before.replace(/\s+$/, '') : before
-  const nextText = needsSpace ? `${trimmedBefore} ${after}` : `${trimmedBefore}${after.replace(/^\s+/, before.endsWith(' ') ? '' : '')}`
+  const cleanAfter = /\s$/.test(trimmedBefore) ? after.replace(/^\s+/, '') : after
+  const nextText = `${trimmedBefore}${cleanAfter}`
   return { nextText, nextCursor: trimmedBefore.length }
 }
 
@@ -68,6 +73,40 @@ export function nextMondayIso(isoDate: string): string {
   const day = d.getDay() // 0=Sun..6=Sat
   const delta = day === 0 ? 1 : 8 - day
   return addDaysIso(isoDate, delta)
+}
+
+export type ScheduleBucket =
+  | { key: 'today' }
+  | { key: 'tomorrow' }
+  | { key: 'this_week' }
+  | { key: 'next_week' }
+  | { key: 'this_month' }
+  | { key: string; year: number; month: number }
+
+/**
+ * Shortest-unique human calendar bucket for an ISO date (`YYYY-MM-DD`) relative to `today`.
+ * Mutual exclusion: `today` > `tomorrow` > `this_week` (through Sunday) > `next_week` (Mon..Sun)
+ * > `this_month` (rest of current calendar month) > `month:YYYY-MM`.
+ */
+export function classifyScheduleBucket(isoDate: string, today: string): ScheduleBucket {
+  if (isoDate <= today) return { key: 'today' }
+  const tomorrow = addDaysIso(today, 1)
+  if (isoDate === tomorrow) return { key: 'tomorrow' }
+
+  const todayDate = new Date(`${today}T12:00:00`)
+  const dayOfWeek = todayDate.getDay() // 0=Sun..6=Sat
+  const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek
+  const thisSunday = addDaysIso(today, daysUntilSunday)
+  if (isoDate <= thisSunday) return { key: 'this_week' }
+
+  const nextSunday = addDaysIso(thisSunday, 7)
+  if (isoDate <= nextSunday) return { key: 'next_week' }
+
+  const [ty, tm] = today.split('-').map(Number)
+  const [dy, dm] = isoDate.split('-').map(Number)
+  if (dy === ty && dm === tm) return { key: 'this_month' }
+
+  return { key: `month:${dy}-${String(dm).padStart(2, '0')}`, year: dy, month: dm }
 }
 
 export type TimeTriggerAction =

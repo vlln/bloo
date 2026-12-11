@@ -42,6 +42,7 @@ import {
 import { cn } from '@/lib/utils'
 import {
   buildTimeTriggerOptions,
+  classifyScheduleBucket,
   detectInlineTrigger,
   detectNotesChecklistTrigger,
   stripTriggerToken,
@@ -64,6 +65,23 @@ type ActivePopover = 'when' | 'deadline' | 'repeat' | 'area' | 'more' | null
 function isRoutineCompletedToday(m: Matter, today: string): boolean {
   if (!m.schedule) return false
   return (m.entries || []).some((e) => e.author === 'user' && (e.at || '').slice(0, 10) === today)
+}
+
+function focusAtEnd(el: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (!el) return
+  el.focus()
+  const len = el.value.length
+  el.setSelectionRange(len, len)
+}
+
+function isCursorOnFirstLine(el: HTMLTextAreaElement): boolean {
+  const pos = el.selectionStart ?? 0
+  return el.value.lastIndexOf('\n', pos - 1) === -1
+}
+
+function isCursorOnLastLine(el: HTMLTextAreaElement): boolean {
+  const pos = el.selectionEnd ?? el.value.length
+  return el.value.indexOf('\n', pos) === -1
 }
 
 function todayIsoDate(): string {
@@ -323,6 +341,7 @@ function InlineTriggerTitleInput({
   placeholder,
   autoFocus,
   allowTimeTrigger = true,
+  externalRef,
   today,
   availableAreas,
   selectedAreas,
@@ -331,11 +350,14 @@ function InlineTriggerTitleInput({
   onAddArea,
   onTimeAction,
   onEnterWithoutTrigger,
+  onMoveToNotes,
+  onCmdEnter,
 }: {
   value: string
   placeholder?: string
   autoFocus?: boolean
   allowTimeTrigger?: boolean
+  externalRef?: React.RefObject<HTMLInputElement | null>
   today: string
   availableAreas: string[]
   selectedAreas: string[]
@@ -344,8 +366,11 @@ function InlineTriggerTitleInput({
   onAddArea: (area: string) => void
   onTimeAction?: (action: TimeTriggerAction) => void
   onEnterWithoutTrigger?: () => void
+  onMoveToNotes?: () => void
+  onCmdEnter?: () => void
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const internalRef = useRef<HTMLInputElement>(null)
+  const inputRef = externalRef ?? internalRef
   const [trigger, setTrigger] = useState<InlineTriggerMatch | null>(null)
   const [dismissedStart, setDismissedStart] = useState<number | null>(null)
   const [activeIdx, setActiveIdx] = useState(0)
@@ -430,7 +455,7 @@ function InlineTriggerTitleInput({
     [onChange, onTimeAction, trigger, value],
   )
 
-  const isArmed = Boolean(trigger && candidateCount > 0)
+  const isArmed = Boolean(trigger && (trigger.kind === 'area' || candidateCount > 0))
 
   return (
     <div className="relative w-full">
@@ -471,18 +496,23 @@ function InlineTriggerTitleInput({
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && onCmdEnter) {
+            e.preventDefault()
+            onCmdEnter()
+            return
+          }
           if (isArmed && trigger) {
-            if (e.key === 'ArrowDown') {
+            if (e.key === 'ArrowDown' && candidateCount > 0) {
               e.preventDefault()
               setActiveIdx((i) => (i + 1) % candidateCount)
               return
             }
-            if (e.key === 'ArrowUp') {
+            if (e.key === 'ArrowUp' && candidateCount > 0) {
               e.preventDefault()
               setActiveIdx((i) => (i - 1 + candidateCount) % candidateCount)
               return
             }
-            if (e.key === 'Enter' || e.key === 'Tab') {
+            if ((e.key === 'Enter' || e.key === 'Tab') && candidateCount > 0) {
               e.preventDefault()
               const safeIdx = Math.min(activeIdx, candidateCount - 1)
               if (trigger.kind === 'area') {
@@ -502,7 +532,17 @@ function InlineTriggerTitleInput({
               return
             }
           }
-          if (e.key === 'Enter' && onEnterWithoutTrigger) {
+          if (e.key === 'Enter' && e.shiftKey && onMoveToNotes) {
+            e.preventDefault()
+            onMoveToNotes()
+            return
+          }
+          if ((e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) && onMoveToNotes) {
+            e.preventDefault()
+            onMoveToNotes()
+            return
+          }
+          if (e.key === 'Enter' && !e.shiftKey && onEnterWithoutTrigger) {
             e.preventDefault()
             onEnterWithoutTrigger()
           }
@@ -532,8 +572,9 @@ function InlineTriggerTitleInput({
           </div>
 
           <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-hover">
-            {trigger.kind === 'area'
-              ? areaCandidates.map((item, idx) => (
+            {trigger.kind === 'area' ? (
+              areaCandidates.length > 0 ? (
+                areaCandidates.map((item, idx) => (
                   <button
                     key={item.key}
                     type="button"
@@ -557,7 +598,11 @@ function InlineTriggerTitleInput({
                     {item.selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />}
                   </button>
                 ))
-              : timeCandidates.map((item, idx) => (
+              ) : (
+                <div className="px-2 py-1.5 text-[12px] text-[var(--text-muted)]">{t.areaEmptyHint}</div>
+              )
+            ) : (
+              timeCandidates.map((item, idx) => (
                   <button
                     key={item.id}
                     type="button"
@@ -582,7 +627,8 @@ function InlineTriggerTitleInput({
                       <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">{item.hint}</span>
                     )}
                   </button>
-                ))}
+                ))
+            )}
           </div>
         </div>
       )}
@@ -630,6 +676,7 @@ function NewDraftCard({
   const [newStep, setNewStep] = useState('')
   const [popover, setPopover] = useState<'when' | 'deadline' | 'area' | null>(null)
   const cardRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const draftRef = useRef({ title, notes, when, deadline, status, rrule, areas, checklist })
@@ -723,6 +770,7 @@ function NewDraftCard({
         <div className="min-w-0 flex-1">
           <InlineTriggerTitleInput
             autoFocus
+            externalRef={titleRef}
             value={title}
             placeholder={kind === 'project' ? t.newProjectPlaceholder : t.newMatterPlaceholder}
             allowTimeTrigger={kind === 'matter'}
@@ -734,6 +782,8 @@ function NewDraftCard({
             onAddArea={addArea}
             onTimeAction={applyTimeAction}
             onEnterWithoutTrigger={() => void commit()}
+            onMoveToNotes={() => focusAtEnd(notesRef.current)}
+            onCmdEnter={() => void commit()}
           />
           <textarea
             ref={notesRef}
@@ -745,11 +795,28 @@ function NewDraftCard({
                 if (hit) {
                   setNotes(hit.nextNotes)
                   setShowChecklist(true)
-                  requestAnimationFrame(() => newStepRef.current?.focus())
+                  requestAnimationFrame(() => focusAtEnd(newStepRef.current))
                   return
                 }
               }
               setNotes(val)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault()
+                void commit()
+                return
+              }
+              if (e.key === 'ArrowUp' && isCursorOnFirstLine(e.currentTarget)) {
+                e.preventDefault()
+                focusAtEnd(titleRef.current)
+                return
+              }
+              if (e.key === 'ArrowDown' && kind === 'matter' && showChecklist && isCursorOnLastLine(e.currentTarget)) {
+                e.preventDefault()
+                focusAtEnd(newStepRef.current)
+              }
             }}
             placeholder={kind === 'project' ? t.projectNotesPlaceholder : t.notesPlaceholder}
             rows={2}
@@ -780,17 +847,41 @@ function NewDraftCard({
                   value={newStep}
                   onChange={(e) => setNewStep(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newStep.trim() && !e.nativeEvent.isComposing) {
+                    if (e.nativeEvent.isComposing) return
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                       e.preventDefault()
-                      setChecklist((prev) => [
-                        ...prev,
-                        { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
-                      ])
-                      setNewStep('')
-                    } else if (e.key === 'Backspace' && !newStep && checklist.length === 0) {
+                      void commit()
+                      return
+                    }
+                    if (e.key === 'ArrowUp') {
                       e.preventDefault()
-                      setShowChecklist(false)
-                      requestAnimationFrame(() => notesRef.current?.focus())
+                      focusAtEnd(notesRef.current)
+                      return
+                    }
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      if (newStep.trim()) {
+                        setChecklist((prev) => [
+                          ...prev,
+                          { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
+                        ])
+                        setNewStep('')
+                      } else {
+                        if (checklist.length === 0) setShowChecklist(false)
+                        focusAtEnd(notesRef.current)
+                      }
+                      return
+                    }
+                    if (e.key === 'Backspace' && !newStep) {
+                      e.preventDefault()
+                      if (checklist.length === 0) {
+                        setShowChecklist(false)
+                        focusAtEnd(notesRef.current)
+                      } else {
+                        const last = checklist[checklist.length - 1]
+                        setChecklist((prev) => prev.slice(0, -1))
+                        setNewStep(last.title)
+                      }
                     }
                   }}
                   placeholder={t.checklistPlaceholder}
@@ -1036,6 +1127,7 @@ function MatterEditorCard({
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
   const cardRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const dirtyRef = useRef(false)
@@ -1221,6 +1313,7 @@ function MatterEditorCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <InlineTriggerTitleInput
+              externalRef={titleRef}
               value={title}
               today={today}
               availableAreas={availableAreas}
@@ -1232,6 +1325,9 @@ function MatterEditorCard({
               }}
               onAddArea={addArea}
               onTimeAction={applyTimeAction}
+              onEnterWithoutTrigger={() => focusAtEnd(notesRef.current)}
+              onMoveToNotes={() => focusAtEnd(notesRef.current)}
+              onCmdEnter={() => void flushAndClose()}
             />
             {matter.schedule && hasRepeat && (
               <div className="flex shrink-0 items-center gap-2">
@@ -1255,12 +1351,29 @@ function MatterEditorCard({
                   dirtyRef.current = true
                   setNotes(hit.nextNotes)
                   setShowChecklist(true)
-                  requestAnimationFrame(() => newStepRef.current?.focus())
+                  requestAnimationFrame(() => focusAtEnd(newStepRef.current))
                   return
                 }
               }
               dirtyRef.current = true
               setNotes(val)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault()
+                void flushAndClose()
+                return
+              }
+              if (e.key === 'ArrowUp' && isCursorOnFirstLine(e.currentTarget)) {
+                e.preventDefault()
+                focusAtEnd(titleRef.current)
+                return
+              }
+              if (e.key === 'ArrowDown' && !hasRepeat && showChecklist && isCursorOnLastLine(e.currentTarget)) {
+                e.preventDefault()
+                focusAtEnd(newStepRef.current)
+              }
             }}
             placeholder={hasRepeat ? t.routineNotesPlaceholder : t.notesPlaceholder}
             rows={notes.length > 80 ? 3 : 2}
@@ -1318,18 +1431,43 @@ function MatterEditorCard({
                   value={newStep}
                   onChange={(e) => setNewStep(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newStep.trim() && !e.nativeEvent.isComposing) {
+                    if (e.nativeEvent.isComposing) return
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                       e.preventDefault()
-                      dirtyRef.current = true
-                      setChecklist((prev) => [
-                        ...prev,
-                        { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
-                      ])
-                      setNewStep('')
-                    } else if (e.key === 'Backspace' && !newStep && checklist.length === 0) {
+                      void flushAndClose()
+                      return
+                    }
+                    if (e.key === 'ArrowUp') {
                       e.preventDefault()
-                      setShowChecklist(false)
-                      requestAnimationFrame(() => notesRef.current?.focus())
+                      focusAtEnd(notesRef.current)
+                      return
+                    }
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      if (newStep.trim()) {
+                        dirtyRef.current = true
+                        setChecklist((prev) => [
+                          ...prev,
+                          { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
+                        ])
+                        setNewStep('')
+                      } else {
+                        if (checklist.length === 0) setShowChecklist(false)
+                        focusAtEnd(notesRef.current)
+                      }
+                      return
+                    }
+                    if (e.key === 'Backspace' && !newStep) {
+                      e.preventDefault()
+                      if (checklist.length === 0) {
+                        setShowChecklist(false)
+                        focusAtEnd(notesRef.current)
+                      } else {
+                        dirtyRef.current = true
+                        const last = checklist[checklist.length - 1]
+                        setChecklist((prev) => prev.slice(0, -1))
+                        setNewStep(last.title)
+                      }
                     }
                   }}
                   placeholder={t.checklistPlaceholder}
@@ -1641,7 +1779,13 @@ function MatterEditorCard({
 
               <button
                 type="button"
-                onClick={() => setShowChecklist((v) => !v)}
+                onClick={() => {
+                  setShowChecklist((v) => {
+                    const next = !v
+                    if (next) requestAnimationFrame(() => focusAtEnd(newStepRef.current))
+                    return next
+                  })
+                }}
                 title={t.checklistToggle}
                 className={cn(
                   'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
@@ -2134,49 +2278,74 @@ export function MattersView({
     [projectById, selectedArea],
   )
 
-  // Time dimension: Today + Upcoming
+  // Time dimension: shortest-unique natural calendar buckets
+  // Today -> Tomorrow -> This Week -> Next Week -> This Month -> Month (YYYY-MM)
   const { todayMatters, upcomingGroups } = useMemo(() => {
     const activeAll = matters.filter((m) => m.status === 'active' && matchesMatterArea(m))
     const todayList: Matter[] = []
     const tomorrowList: Matter[] = []
-    const weekList: Matter[] = []
-    const laterList: Matter[] = []
-    const routineList: Matter[] = []
-
-    const todayMs = new Date(`${today}T00:00:00`).getTime()
+    const thisWeekList: Matter[] = []
+    const nextWeekList: Matter[] = []
+    const thisMonthList: Matter[] = []
+    const monthBuckets = new Map<string, { year: number; month: number; items: Matter[] }>()
+    const routineFallbackList: Matter[] = []
+    const todayYear = Number(today.slice(0, 4))
 
     for (const m of activeAll) {
-      const dueDate = m.when || m.deadline
       const isDailyOrHourly = Boolean(
         m.schedule?.active
         && (m.schedule.rrule.toUpperCase().includes('FREQ=DAILY') || m.schedule.rrule.toUpperCase().includes('FREQ=HOURLY')),
       )
-      const nextRunIsToday = Boolean(m.schedule?.active && m.schedule.next_run_at && m.schedule.next_run_at.slice(0, 10) <= today)
+      const nextRunDate = m.schedule?.active && m.schedule.next_run_at ? m.schedule.next_run_at.slice(0, 10) : null
+      const dueDate = m.when || m.deadline || nextRunDate
 
-      if ((m.when && m.when <= today) || (m.deadline && m.deadline <= today) || isDailyOrHourly || nextRunIsToday) {
+      if ((m.when && m.when <= today) || (m.deadline && m.deadline <= today) || isDailyOrHourly || (nextRunDate && nextRunDate <= today)) {
         todayList.push(m)
         continue
       }
 
       if (dueDate) {
-        const dMs = new Date(`${dueDate}T00:00:00`).getTime()
-        const diffDays = Number.isFinite(dMs) ? Math.round((dMs - todayMs) / 86400000) : 99
-        if (diffDays === 1) tomorrowList.push(m)
-        else if (diffDays <= 7) weekList.push(m)
-        else laterList.push(m)
+        const bucket = classifyScheduleBucket(dueDate, today)
+        if (bucket.key === 'today') todayList.push(m)
+        else if (bucket.key === 'tomorrow') tomorrowList.push(m)
+        else if (bucket.key === 'this_week') thisWeekList.push(m)
+        else if (bucket.key === 'next_week') nextWeekList.push(m)
+        else if (bucket.key === 'this_month') thisMonthList.push(m)
+        else if ('year' in bucket) {
+          const existing = monthBuckets.get(bucket.key)
+          if (existing) existing.items.push(m)
+          else monthBuckets.set(bucket.key, { year: bucket.year, month: bucket.month, items: [m] })
+        }
       } else if (m.schedule?.active) {
-        routineList.push(m)
+        routineFallbackList.push(m)
       }
     }
 
     const groups: Array<{ key: string; label: string; items: Matter[] }> = []
     if (tomorrowList.length > 0) groups.push({ key: 'tomorrow', label: t.upcomingTomorrow, items: tomorrowList })
-    if (weekList.length > 0) groups.push({ key: 'week', label: t.upcomingThisWeek, items: weekList })
-    if (laterList.length > 0) groups.push({ key: 'later', label: t.upcomingLater, items: laterList })
-    if (routineList.length > 0) groups.push({ key: 'routines', label: t.upcomingRoutines, items: routineList })
+    if (thisWeekList.length > 0) groups.push({ key: 'this_week', label: t.upcomingThisWeek, items: thisWeekList })
+    if (nextWeekList.length > 0) groups.push({ key: 'next_week', label: t.upcomingNextWeek, items: nextWeekList })
+    if (thisMonthList.length > 0) groups.push({ key: 'this_month', label: t.upcomingThisMonth, items: thisMonthList })
+
+    const sortedMonths = [...monthBuckets.entries()].sort(([a], [b]) => a.localeCompare(b))
+    for (const [key, entry] of sortedMonths) {
+      const label = entry.year === todayYear
+        ? t.upcomingMonthOnly(String(entry.month))
+        : t.monthYear(String(entry.year), String(entry.month))
+      groups.push({ key, label, items: entry.items })
+    }
+
+    if (routineFallbackList.length > 0) {
+      groups.push({ key: 'routines', label: t.upcomingRoutines, items: routineFallbackList })
+    }
 
     return { todayMatters: todayList, upcomingGroups: groups }
-  }, [matchesMatterArea, matters, t.upcomingLater, t.upcomingRoutines, t.upcomingThisWeek, t.upcomingTomorrow, today])
+  }, [
+    matchesMatterArea,
+    matters,
+    t,
+    today,
+  ])
 
   // Space dimension: Projects (each as a heading) + Unfiled + Someday
   const activeProjects = useMemo(
