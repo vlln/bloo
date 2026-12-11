@@ -120,11 +120,25 @@ interface FilesViewProps {
   onOpenGoal: (goalId: string) => void
   /** Jump to the message a file came with (`whale://chat/<sessionId>#seq:<n>`). */
   onOpenMessage: (ref: { sessionId: string; seq: number }) => void
+  /** Optional switch to mounted external note libraries inside unified 「资料」. */
+  hasNotes?: boolean
+  onSwitchToNotes?: () => void
   refreshTick?: number
 }
 
-/** L1 「文件」: the inputs and outputs of the work, whoever brought them, as a card grid. */
-export function FilesView({ connected, sources, selection, onSelect, onOpenExternal, onOpenGoal, onOpenMessage, refreshTick }: FilesViewProps) {
+/** L1 「资料」: unified explicit storage surface (files, artifacts, and optional mounted notes). */
+export function FilesView({
+  connected,
+  sources,
+  selection,
+  onSelect,
+  onOpenExternal,
+  onOpenGoal,
+  onOpenMessage,
+  hasNotes,
+  onSwitchToNotes,
+  refreshTick,
+}: FilesViewProps) {
   const locale = libraryLocale()
   const words = libraryMessages[locale]
   const { entries, loaded, error, retry } = useFileEntries(connected, sources, refreshTick)
@@ -189,6 +203,19 @@ export function FilesView({ connected, sources, selection, onSelect, onOpenExter
             { value: 'other', label: words.filterOther },
           ]}
         />
+      }
+      trailing={
+        hasNotes && onSwitchToNotes ? (
+          <TopSegmentedTabs
+            value="files"
+            onChange={(v) => { if (v === 'notes') onSwitchToNotes() }}
+            ariaLabel={words.filesTitle}
+            options={[
+              { value: 'files', label: words.resourcesFiles },
+              { value: 'notes', label: words.notesTitle },
+            ]}
+          />
+        ) : undefined
       }
     >
       {error && <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={retry}>{words.retry}</Button>} />}

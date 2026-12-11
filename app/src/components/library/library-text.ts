@@ -5,7 +5,8 @@ export const libraryLocale = detectLocale
 /** Copy for the L1 「文件」 and 「笔记」 views (both read registered library sources). */
 export const libraryMessages = {
   zh: {
-    filesTitle: '文件',
+    filesTitle: '资料',
+    resourcesFiles: '文件',
     notesTitle: '笔记',
     loading: '正在读取…',
     retry: '重试',
@@ -35,7 +36,8 @@ export const libraryMessages = {
     pickNote: '选择左侧的笔记查看',
   },
   en: {
-    filesTitle: 'Files',
+    filesTitle: 'Resources',
+    resourcesFiles: 'Files',
     notesTitle: 'Notes',
     loading: 'Loading…',
     retry: 'Retry',

@@ -122,6 +122,7 @@ export function App() {
   const [memoryPath, setMemoryPath] = React.useState<string>(DEFAULT_MEMORY_PATH)
   const [notesSelection, setNotesSelection] = React.useState<NotesSelection | null>(null)
   const [filesSelection, setFilesSelection] = React.useState<FilesSelection | null>(null)
+  const [resourcesTab, setResourcesTab] = React.useState<'files' | 'notes'>('files')
   // ⌘4 opens 「笔记」 only while a note library is mounted (the shortcut handler reads this).
   const notesMountedRef = React.useRef(false)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
@@ -593,15 +594,10 @@ export function App() {
         }
         if (e.key === '5') {
           e.preventDefault()
-          if (notesMountedRef.current) selectPrimaryView('notes')
-          return
-        }
-        if (e.key === '6') {
-          e.preventDefault()
           selectPrimaryView('memory')
           return
         }
-        if (e.key === '7') {
+        if (e.key === '6') {
           e.preventDefault()
           selectPrimaryView('agents')
           return
@@ -842,7 +838,8 @@ export function App() {
     })
     if (route.kind === 'source') {
       setNotesSelection({ source: route.source, path: route.path })
-      jumpToView('notes')
+      setResourcesTab('notes')
+      jumpToView('files')
       return
     }
     if (route.kind === 'skill') {
@@ -903,11 +900,13 @@ export function App() {
       const next = notesAddressToSelection(address)
       if (!next) return false
       setNotesSelection(next)
-      setPrimaryView('notes')
+      setResourcesTab('notes')
+      setPrimaryView('files')
       return true
     }
     if (kind === 'files') {
       setFilesSelection(filesAddressToSelection(address) ?? null)
+      setResourcesTab('files')
       setPrimaryView('files')
       return true
     }
@@ -1159,7 +1158,6 @@ export function App() {
         feedUnreadCount={feedUnreadCount}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
-        showNotes={notesMounted}
         isTauri={isTauri}
       />
 
@@ -1337,32 +1335,33 @@ export function App() {
 
         {isViewMounted('files') && (
           <div className={primaryView === 'files' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
-            <FilesView
-              connected={connected}
-              sources={fileSources}
-              selection={filesSelection}
-              onSelect={setFilesSelection}
-              onOpenExternal={handleOpenExternalPath}
-              onOpenGoal={(goalId) => {
-                setSelectedGoalId(goalId)
-                setPrimaryView('goals')
-              }}
-              onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
-              refreshTick={dataSyncTick}
-            />
-          </div>
-        )}
-
-        {isViewMounted('notes') && notesMounted && (
-          <div className={primaryView === 'notes' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
-            <NotesView
-              connected={connected}
-              sources={noteSources}
-              selection={notesSelection}
-              onSelect={setNotesSelection}
-              onOpenExternal={handleOpenExternalPath}
-              refreshTick={dataSyncTick}
-            />
+            {resourcesTab === 'notes' && notesMounted ? (
+              <NotesView
+                connected={connected}
+                sources={noteSources}
+                selection={notesSelection}
+                onSelect={setNotesSelection}
+                onOpenExternal={handleOpenExternalPath}
+                onSwitchToFiles={() => setResourcesTab('files')}
+                refreshTick={dataSyncTick}
+              />
+            ) : (
+              <FilesView
+                connected={connected}
+                sources={fileSources}
+                selection={filesSelection}
+                onSelect={setFilesSelection}
+                onOpenExternal={handleOpenExternalPath}
+                onOpenGoal={(goalId) => {
+                  setSelectedGoalId(goalId)
+                  setPrimaryView('goals')
+                }}
+                onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
+                hasNotes={notesMounted}
+                onSwitchToNotes={() => setResourcesTab('notes')}
+                refreshTick={dataSyncTick}
+              />
+            )}
           </div>
         )}
 

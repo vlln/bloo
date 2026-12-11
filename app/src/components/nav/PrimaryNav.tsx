@@ -1,4 +1,4 @@
-import { BookText, Brain, Files, MessageCircle, PanelLeft, Settings, Sparkles, Target } from 'lucide-react'
+import { Brain, Files, MessageCircle, PanelLeft, Settings, Sparkles, Target } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { navLocale, navMessages } from './nav-text'
@@ -16,8 +16,6 @@ interface PrimaryNavProps {
   hasPendingApproval?: boolean
   /** A Worker is running: a dot on 「后台」. */
   hasRunningAgents?: boolean
-  /** 「笔记」 is shown only while a note library is mounted. */
-  showNotes?: boolean
   isTauri?: boolean
 }
 
@@ -31,7 +29,6 @@ export function PrimaryNav({
   feedUnreadCount = 0,
   hasPendingApproval = false,
   hasRunningAgents = false,
-  showNotes = false,
   isTauri = false,
 }: PrimaryNavProps) {
   const t = navMessages[navLocale()]
@@ -159,8 +156,7 @@ export function PrimaryNav({
 
             <div className="flex flex-col gap-0.5">
               {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-files)')}
-              {showNotes && navRow('notes', t.notes, '⌘5', <BookText className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-notes)')}
-              {navRow('memory', t.memory, '⌘6', <Brain className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-memory)')}
+              {navRow('memory', t.memory, '⌘5', <Brain className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-memory)')}
             </div>
           </div>
         </div>
@@ -170,7 +166,7 @@ export function PrimaryNav({
           <button
             type="button"
             aria-label={t.agents}
-            title={`${t.agents} (⌘7)`}
+            title={`${t.agents} (⌘6)`}
             aria-current={active === 'agents' ? 'page' : undefined}
             onClick={() => onSelect('agents')}
             className={cn(
