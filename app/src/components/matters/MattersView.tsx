@@ -9,6 +9,7 @@ import {
   FileText,
   Flag,
   ListTodo,
+  MoreHorizontal,
   Plus,
   Repeat,
   RotateCcw,
@@ -45,7 +46,7 @@ export interface MattersViewProps {
 }
 
 type RepeatFreq = 'daily' | 'weekly' | 'monthly' | 'hourly'
-type ActivePopover = 'when' | 'deadline' | 'repeat' | null
+type ActivePopover = 'when' | 'deadline' | 'repeat' | 'more' | null
 
 function todayIsoDate(): string {
   const d = new Date()
@@ -137,16 +138,6 @@ function formatShortTime(iso: string, t: typeof mattersMessages.zh): string {
   return `${t.monthDay(String(d.getMonth() + 1), String(d.getDate()))} ${hh}:${mm}`
 }
 
-function latestRoutineSummary(m: Matter): string | null {
-  if (m.schedule?.last_summary) return m.schedule.last_summary
-  for (const e of m.entries || []) {
-    const text = (e.text || '').trim()
-    if (!text || /^Goal created:/i.test(text)) continue
-    return text
-  }
-  return m.notes || null
-}
-
 function SectionHeading({ title }: { title: string }) {
   return (
     <div className="mb-2 border-b border-[var(--border-subtle)] pb-1.5 text-[13px] font-semibold text-[var(--accent-primary)]">
@@ -182,6 +173,183 @@ function MatterCheckbox({
     >
       {checked && <Check className="h-2.5 w-2.5 stroke-[2.6]" />}
     </button>
+  )
+}
+
+/** Inline floating new-matter card (Things 3 style: pure lifted surface, saves on Enter or outside click). */
+function NewMatterDraftCard({
+  today,
+  area,
+  t,
+  onCancel,
+  onCreate,
+}: {
+  today: string
+  area: string | null
+  t: typeof mattersMessages.zh
+  onCancel: () => void
+  onCreate: (payload: { title: string; notes?: string; when?: string | null; deadline?: string | null; area?: string | null }) => Promise<void>
+}) {
+  const [title, setTitle] = useState('')
+  const [notes, setNotes] = useState('')
+  const [when, setWhen] = useState<string | null>(null)
+  const [deadline, setDeadline] = useState<string | null>(null)
+  const [popover, setPopover] = useState<'when' | 'deadline' | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const draftRef = useRef({ title, notes, when, deadline })
+  draftRef.current = { title, notes, when, deadline }
+
+  const commit = useCallback(async () => {
+    const d = draftRef.current
+    const trimmed = d.title.trim()
+    if (trimmed) {
+      await onCreate({
+        title: trimmed,
+        notes: d.notes.trim() || undefined,
+        when: d.when,
+        deadline: d.deadline,
+        area,
+      })
+    }
+    onCancel()
+  }, [area, onCancel, onCreate])
+
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target || cardRef.current?.contains(target)) return
+      void commit()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        if (popover) setPopover(null)
+        else onCancel()
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [commit, onCancel, popover])
+
+  const whenBadge = formatDateBadge(when, today, t)
+  const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
+
+  return (
+    <div
+      ref={cardRef}
+      className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
+    >
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 flex h-4 w-4 shrink-0 rounded-[4px] border border-[var(--border-strong)]" />
+        <div className="min-w-0 flex-1">
+          <input
+            autoFocus
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void commit()
+              }
+            }}
+            placeholder={t.newMatterPlaceholder}
+            className="w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          />
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder={t.notesPlaceholder}
+            rows={2}
+            className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-2 pl-7">
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          {whenBadge && (
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)]">
+              <Calendar className="h-3 w-3" />
+              <span>{whenBadge.text}</span>
+            </span>
+          )}
+          {deadlineBadge && (
+            <span className="inline-flex items-center gap-1 text-[var(--status-warning)]">
+              <Flag className="h-3 w-3" />
+              <span>{deadlineBadge.text}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
+              title={t.whenLabel}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+            </button>
+            {popover === 'when' && (
+              <div className="absolute right-0 top-9 z-40">
+                <MiniCalendarPopover
+                  value={when ?? ''}
+                  todayStr={today}
+                  labels={{
+                    today: t.whenToday,
+                    tomorrow: t.whenTomorrow,
+                    someday: t.whenSomeday,
+                    clear: t.whenClear,
+                    weekdays: t.weekdays.split(','),
+                    monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                  }}
+                  onSelect={(val) => {
+                    setPopover(null)
+                    setWhen(val && val !== 'someday' ? val : null)
+                  }}
+                />
+              </div>
+            )}
+          </div>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
+              title={t.deadlineLabel}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Flag className="h-3.5 w-3.5" />
+            </button>
+            {popover === 'deadline' && (
+              <div className="absolute right-0 top-9 z-40">
+                <MiniCalendarPopover
+                  value={deadline ?? ''}
+                  todayStr={today}
+                  labels={{
+                    today: t.whenToday,
+                    tomorrow: t.whenTomorrow,
+                    someday: t.whenSomeday,
+                    clear: t.whenClear,
+                    weekdays: t.weekdays.split(','),
+                    monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                  }}
+                  onSelect={(val) => {
+                    setPopover(null)
+                    setDeadline(val && val !== 'someday' ? val : null)
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -228,7 +396,6 @@ function MatterEditorCard({
   const [repeatTime, setRepeatTime] = useState(parsed.time)
   const [showSubs, setShowSubs] = useState(submatters.length > 0)
   const [newSubTitle, setNewSubTitle] = useState('')
-  const [newSubAssignee, setNewSubAssignee] = useState<MatterAssignee>('user')
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
   const cardRef = useRef<HTMLDivElement>(null)
@@ -273,11 +440,8 @@ function MatterEditorCard({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (activePopover) {
-          setActivePopover(null)
-        } else {
-          void flushAndClose()
-        }
+        if (activePopover) setActivePopover(null)
+        else void flushAndClose()
       }
     }
     document.addEventListener('mousedown', onPointerDown)
@@ -296,10 +460,10 @@ function MatterEditorCard({
   return (
     <div
       ref={cardRef}
-      className="relative my-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3.5 shadow-[0_6px_24px_rgba(0,0,0,0.08)] animate-fade-up"
+      className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Top row: status icon + title (+ routine cadence/switch) */}
+      {/* Top row: icon + title (+ routine cadence & switch) */}
       <div className="flex items-start gap-3">
         {isRoutine ? (
           <Repeat className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-primary)]" strokeWidth={2.2} />
@@ -396,17 +560,17 @@ function MatterEditorCard({
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
-          {/* Sub-matters section (max 1 level, only for top-level non-routine matters) */}
+          {/* Sub-matters (zero inner horizontal lines, pure spacing rhythm) */}
           {isTopLevel && !isRoutine && showSubs && (
-            <div className="mt-3 space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
+            <div className="mt-4 space-y-1.5">
               {submatters.map((sub) => (
-                <div key={sub.id} className="group/sub flex items-center gap-2 py-0.5 text-[13px]">
+                <div key={sub.id} className="group/sub flex items-center gap-2.5 py-0.5 text-[13px]">
                   {sub.assignee === 'agent' ? (
                     <button
                       type="button"
                       onClick={() => void onToggleSubmatter(sub)}
                       className={cn(
-                        'flex h-4 w-4 shrink-0 items-center justify-center rounded text-[var(--accent-primary)] transition-opacity cursor-pointer',
+                        'flex h-4 w-4 shrink-0 items-center justify-center text-[var(--accent-primary)] transition-opacity cursor-pointer',
                         sub.status === 'done' && 'opacity-50',
                       )}
                       title={sub.status === 'done' ? t.markActive : t.markDone}
@@ -428,18 +592,25 @@ function MatterEditorCard({
                   >
                     {sub.title}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void onSwitchSubmatterAssignee(sub)}
-                    className={cn(
-                      'rounded px-1.5 py-0.5 text-[11px] transition-colors cursor-pointer',
-                      sub.assignee === 'agent'
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                        : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                    )}
-                  >
-                    {sub.assignee === 'agent' ? t.assigneeBadgeAgent : t.assigneeBadgeUser}
-                  </button>
+                  {sub.assignee === 'agent' ? (
+                    <button
+                      type="button"
+                      onClick={() => void onSwitchSubmatterAssignee(sub)}
+                      title={t.switchToUser}
+                      className="rounded px-1.5 py-0.5 text-[11px] bg-[var(--accent-soft)] text-[var(--accent-primary)] cursor-pointer"
+                    >
+                      {t.assigneeBadgeAgent}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void onSwitchSubmatterAssignee(sub)}
+                      title={t.switchToAgent}
+                      className="opacity-0 rounded px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] transition-opacity hover:bg-[var(--bg-surface-hover)] hover:text-[var(--accent-primary)] group-hover/sub:opacity-100 cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void onDeleteSubmatter(sub)}
@@ -450,42 +621,30 @@ function MatterEditorCard({
                   </button>
                 </div>
               ))}
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2.5 pt-1">
                 <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <input
                   type="text"
                   value={newSubTitle}
                   onChange={(e) => setNewSubTitle(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newSubTitle.trim()) {
+                    if (e.key === 'Enter' && newSubTitle.trim() && !e.nativeEvent.isComposing) {
                       e.preventDefault()
                       const val = newSubTitle.trim()
                       setNewSubTitle('')
-                      void onCreateSubmatter(matter.id, val, newSubAssignee)
+                      void onCreateSubmatter(matter.id, val, 'user')
                     }
                   }}
                   placeholder={t.submatterPlaceholder}
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                 />
-                <button
-                  type="button"
-                  onClick={() => setNewSubAssignee((a) => (a === 'user' ? 'agent' : 'user'))}
-                  className={cn(
-                    'rounded px-1.5 py-0.5 text-[11px] transition-colors cursor-pointer',
-                    newSubAssignee === 'agent'
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                      : 'bg-[var(--bg-pill)] text-[var(--text-secondary)]',
-                  )}
-                >
-                  {newSubAssignee === 'agent' ? t.assigneeBadgeAgent : t.assigneeBadgeUser}
-                </button>
               </div>
             </div>
           )}
 
           {/* Middle-layer refs */}
           {matter.refs.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+            <div className="mt-4 flex flex-wrap gap-1.5">
               {matter.refs.map((refUri) => (
                 <span
                   key={refUri}
@@ -498,40 +657,38 @@ function MatterEditorCard({
             </div>
           )}
 
-          {/* Recent deliveries / entries */}
+          {/* Recent deliveries / entries (zero inner border lines) */}
           {visibleEntries.length > 0 && (
-            <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
-              <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
-              <div className="space-y-1">
-                {visibleEntries.map((entry) => (
-                  <div key={entry.id} className="flex items-baseline gap-2 text-[12px] leading-relaxed">
-                    <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-                      {formatShortTime(entry.at, t)}
-                    </span>
-                    <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
-                  </div>
-                ))}
-              </div>
+            <div className="mt-4 space-y-1.5">
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
+              {visibleEntries.map((entry) => (
+                <div key={entry.id} className="flex items-baseline gap-2 text-[12px] leading-relaxed">
+                  <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
+                    {formatShortTime(entry.at, t)}
+                  </span>
+                  <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
+                </div>
+              ))}
             </div>
           )}
         </div>
       </div>
 
-      {/* Footer: left metadata chips + right minimal micro-icon toolbar */}
-      <div className="mt-3.5 flex items-center justify-between gap-2 pl-7">
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      {/* Footer: left status chips + right 4 clean icons & "..." overflow */}
+      <div className="mt-5 flex items-center justify-between gap-2 pl-7">
+        <div className="flex flex-wrap items-center gap-2.5 text-[12px]">
           {!isRoutine && whenBadge && (
             <span
               className={cn(
-                'inline-flex items-center gap-1',
+                'inline-flex items-center gap-1 font-medium',
                 whenBadge.tone === 'overdue'
-                  ? 'text-[var(--status-danger)] font-medium'
+                  ? 'text-[var(--status-danger)]'
                   : whenBadge.tone === 'today'
-                    ? 'rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent-primary)]'
+                    ? 'text-[var(--accent-primary)]'
                     : 'text-[var(--text-secondary)]',
               )}
             >
-              <Calendar className="h-3 w-3" />
+              <Calendar className="h-3.5 w-3.5" />
               <span>{whenBadge.text}</span>
             </span>
           )}
@@ -540,9 +697,9 @@ function MatterEditorCard({
               className={cn(
                 'inline-flex items-center gap-1',
                 deadlineBadge.tone === 'overdue'
-                  ? 'text-[var(--status-danger)] font-medium'
+                  ? 'font-medium text-[var(--status-danger)]'
                   : deadlineBadge.tone === 'today'
-                    ? 'text-[var(--status-warning)] font-medium'
+                    ? 'font-medium text-[var(--status-warning)]'
                     : 'text-[var(--text-secondary)]',
               )}
             >
@@ -551,7 +708,7 @@ function MatterEditorCard({
             </span>
           )}
           {matter.area && (
-            <span className="rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
+            <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
               {matter.area}
             </span>
           )}
@@ -560,7 +717,6 @@ function MatterEditorCard({
         <div className="relative flex items-center gap-1">
           {!isRoutine && (
             <>
-              {/* When calendar popover */}
               <div className="relative">
                 <button
                   type="button"
@@ -571,7 +727,7 @@ function MatterEditorCard({
                     (when || activePopover === 'when') && 'text-[var(--accent-primary)]',
                   )}
                 >
-                  <Calendar className="h-3.5 w-3.5" />
+                  <Calendar className="h-4 w-4" />
                 </button>
                 {activePopover === 'when' && (
                   <div className="absolute right-0 top-9 z-40">
@@ -601,7 +757,6 @@ function MatterEditorCard({
                 )}
               </div>
 
-              {/* Deadline calendar popover */}
               <div className="relative">
                 <button
                   type="button"
@@ -612,7 +767,7 @@ function MatterEditorCard({
                     (deadline || activePopover === 'deadline') && 'text-[var(--status-warning)]',
                   )}
                 >
-                  <Flag className="h-3.5 w-3.5" />
+                  <Flag className="h-4 w-4" />
                 </button>
                 {activePopover === 'deadline' && (
                   <div className="absolute right-0 top-9 z-40">
@@ -637,7 +792,6 @@ function MatterEditorCard({
                 )}
               </div>
 
-              {/* Sub-matters toggle (only top-level) */}
               {isTopLevel && (
                 <button
                   type="button"
@@ -648,45 +802,12 @@ function MatterEditorCard({
                     showSubs && 'text-[var(--accent-primary)]',
                   )}
                 >
-                  <ListTodo className="h-3.5 w-3.5" />
+                  <ListTodo className="h-4 w-4" />
                 </button>
               )}
-
-              {/* Assignee toggle (who can complete: user / agent) */}
-              <button
-                type="button"
-                onClick={() => {
-                  dirtyRef.current = true
-                  setAssignee((a) => (a === 'user' ? 'agent' : 'user'))
-                }}
-                title={assignee === 'agent' ? t.assigneeAgent : t.assigneeUser}
-                className={cn(
-                  'inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] transition-colors cursor-pointer',
-                  assignee === 'agent'
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                {assignee === 'agent' ? <Sparkles className="h-3 w-3" /> : <User className="h-3 w-3" />}
-                <span>{assignee === 'agent' ? t.assigneeAgent : t.assigneeUser}</span>
-              </button>
             </>
           )}
 
-          {/* Someday / Restore toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              const nextStatus = matter.status === 'someday' ? 'active' : 'someday'
-              void onSave({ id: matter.id, status: nextStatus }).then(onClose)
-            }}
-            title={matter.status === 'someday' ? t.restoreActive : t.somedayToggle}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {matter.status === 'someday' ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
-          </button>
-
-          {/* Discuss in chat */}
           {onBringToChat && (
             <button
               type="button"
@@ -694,19 +815,65 @@ function MatterEditorCard({
               title={isRoutine ? t.adjustWithAgent : t.bringToChat}
               className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              <Share className="h-3.5 w-3.5" />
+              <Share className="h-4 w-4" />
             </button>
           )}
 
-          {/* Delete */}
-          <button
-            type="button"
-            onClick={() => void onDelete()}
-            title={t.delete}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)] cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {/* Overflow "..." menu for low-frequency actions */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setActivePopover((p) => (p === 'more' ? null : 'more'))}
+              title={t.moreActions}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+            {activePopover === 'more' && (
+              <div
+                className="liquid-glass-sheet absolute right-0 top-9 z-40 min-w-[168px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {!isRoutine && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePopover(null)
+                      dirtyRef.current = true
+                      setAssignee((a) => (a === 'user' ? 'agent' : 'user'))
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  >
+                    {assignee === 'user' ? <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> : <User className="h-3.5 w-3.5" />}
+                    <span>{assignee === 'user' ? t.switchToAgent : t.switchToUser}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null)
+                    const nextStatus = matter.status === 'someday' ? 'active' : 'someday'
+                    void onSave({ id: matter.id, status: nextStatus }).then(onClose)
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                >
+                  {matter.status === 'someday' ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
+                  <span>{matter.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopover(null)
+                    void onDelete()
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t.delete}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -730,9 +897,9 @@ export function MattersView({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [creatingNew, setCreatingNew] = useState(false)
   const [somedayOpen, setSomedayOpen] = useState(false)
   const [expandedDoneParents, setExpandedDoneParents] = useState<Record<string, boolean>>({})
-  const [quickTitle, setQuickTitle] = useState('')
 
   const reload = useCallback(async () => {
     try {
@@ -841,21 +1008,21 @@ export function MattersView({
     }
   }, [editingId, onToast, reload, t.toastDeleted, t.toastFailed])
 
-  const handleQuickAdd = useCallback(async () => {
-    const title = quickTitle.trim()
-    if (!title) return
-    setQuickTitle('')
+  const handleCreateNew = useCallback(async (payload: { title: string; notes?: string; when?: string | null; deadline?: string | null; area?: string | null }) => {
     try {
       await createMatter({
-        title,
+        title: payload.title,
+        notes: payload.notes,
+        when: payload.when,
+        deadline: payload.deadline,
+        area: payload.area,
         assignee: 'user',
-        ...(selectedArea ? { area: selectedArea } : {}),
       })
       await reload()
     } catch {
       onToast?.(t.toastFailed)
     }
-  }, [onToast, quickTitle, reload, selectedArea, t.toastFailed])
+  }, [onToast, reload, t.toastFailed])
 
   const handleCreateSubmatter = useCallback(async (parentId: string, title: string, assignee: MatterAssignee) => {
     try {
@@ -900,7 +1067,7 @@ export function MattersView({
     const whenBadge = formatDateBadge(m.when, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
-    const routineSummary = isRoutine ? latestRoutineSummary(m) : null
+    const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
     const openSubs = subs.filter((s) => s.status === 'active' || s.status === 'someday')
     const doneSubs = subs.filter((s) => s.status === 'done' || s.status === 'canceled')
     const showDoneForParent = Boolean(expandedDoneParents[m.id])
@@ -908,20 +1075,23 @@ export function MattersView({
     return (
       <div key={m.id} className="group/row">
         <div
-          onClick={() => setEditingId(m.id)}
-          className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-[var(--bg-surface-hover)]"
+          onClick={() => {
+            setCreatingNew(false)
+            setEditingId(m.id)
+          }}
+          className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
         >
-          {/* Left semantic icon: never show checkbox on agent routines */}
+          {/* Left semantic icon */}
           {isRoutine ? (
             <Repeat
               className={cn(
-                'mt-0.5 h-4 w-4 shrink-0',
+                'h-4 w-4 shrink-0',
                 m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]',
               )}
               strokeWidth={2.1}
             />
           ) : isAgent && subs.length === 0 ? (
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+            <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
           ) : (
             <MatterCheckbox
               checked={isDone}
@@ -930,47 +1100,37 @@ export function MattersView({
             />
           )}
 
-          {/* Middle content */}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  'truncate text-[14px] leading-snug',
-                  isDone
-                    ? 'text-[var(--text-muted)] line-through'
-                    : isRoutine && !m.schedule?.active
-                      ? 'text-[var(--text-muted)]'
-                      : 'text-[var(--text-primary)]',
-                )}
-              >
-                {m.title}
-              </span>
-              {m.progress && (
-                <span className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums">
-                  {m.progress.done}/{m.progress.total}
-                </span>
+          {/* Crisp single-line Things 3 row: title + subtle micro-icons only */}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              className={cn(
+                'truncate text-[14px] leading-snug',
+                isDone
+                  ? 'text-[var(--text-muted)] line-through'
+                  : isRoutine && !m.schedule?.active
+                    ? 'text-[var(--text-muted)]'
+                    : 'text-[var(--text-primary)]',
               )}
-              {m.area && !selectedArea && (
-                <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
-                  {m.area}
-                </span>
-              )}
-            </div>
-
-            {isRoutine && routineSummary && (
-              <div className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
-                {routineSummary}
-              </div>
+            >
+              {m.title}
+            </span>
+            {hasNotesOrLog && (
+              <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             )}
-            {!isRoutine && m.notes && subs.length === 0 && (
-              <div className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
-                {m.notes}
-              </div>
+            {m.progress && (
+              <span className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums">
+                {m.progress.done}/{m.progress.total}
+              </span>
+            )}
+            {m.area && !selectedArea && (
+              <span className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]">
+                {m.area}
+              </span>
             )}
           </div>
 
           {/* Right trailing controls */}
-          <div className="flex shrink-0 items-center gap-2.5 pt-0.5 text-[12px]">
+          <div className="flex shrink-0 items-center gap-2.5 text-[12px]">
             {isRoutine && !isDone ? (
               <>
                 {cadence && <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span>}
@@ -1013,27 +1173,14 @@ export function MattersView({
                     {whenBadge.text}
                   </span>
                 )}
-                {isAgent && !isDone && onBringToChat && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onBringToChat(m.id, m.title)
-                    }}
-                    title={t.bringToChat}
-                    className="opacity-0 text-[var(--text-muted)] transition-opacity hover:text-[var(--text-primary)] group-hover/row:opacity-100 cursor-pointer"
-                  >
-                    <Share className="h-3.5 w-3.5" />
-                  </button>
-                )}
               </>
             )}
           </div>
         </div>
 
-        {/* Inline 1-level sub-matters for composite matters */}
+        {/* Inline 1-level sub-matters (clean, agent-only badge) */}
         {subs.length > 0 && !isDone && (
-          <div className="mb-1.5 ml-7 space-y-0.5 border-l border-[var(--border-subtle)] pl-3">
+          <div className="mb-1 ml-7 space-y-0.5 pl-2">
             {openSubs.map((sub) => (
               <div
                 key={sub.id}
@@ -1049,17 +1196,7 @@ export function MattersView({
                     title={t.markDone}
                   />
                 )}
-                <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{sub.title}</span>
-                <span
-                  className={cn(
-                    'shrink-0 rounded px-1.5 py-0.5 text-[10px]',
-                    sub.assignee === 'agent'
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                      : 'bg-[var(--bg-pill)] text-[var(--text-secondary)]',
-                  )}
-                >
-                  {sub.assignee === 'agent' ? t.assigneeBadgeAgent : t.assigneeBadgeUser}
-                </span>
+                <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">{sub.title}</span>
               </div>
             ))}
             {doneSubs.length > 0 && (
@@ -1112,6 +1249,22 @@ export function MattersView({
           ]}
         />
       }
+      trailing={
+        tab === 'current' ? (
+          <Button
+            variant="chrome"
+            size="icon"
+            title={t.newMatter}
+            aria-label={t.newMatter}
+            onClick={() => {
+              setEditingId(null)
+              setCreatingNew(true)
+            }}
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
+        ) : undefined
+      }
     >
       {loading ? (
         <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
@@ -1126,16 +1279,16 @@ export function MattersView({
         </div>
       ) : tab === 'current' ? (
         <div className="space-y-8">
-          {/* Optional soft Area filter pills (maintained by Agent, shown only when >= 2 areas exist) */}
+          {/* Optional soft Area filter pills (Things 3 style) */}
           {availableAreas.length >= 2 && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="-mt-2 flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setSelectedArea(null)}
                 className={cn(
                   'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
                   selectedArea === null
-                    ? 'bg-[var(--accent-soft)] font-medium text-[var(--accent-primary)]'
+                    ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
                 )}
               >
@@ -1149,7 +1302,7 @@ export function MattersView({
                   className={cn(
                     'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
                     selectedArea === area
-                      ? 'bg-[var(--accent-soft)] font-medium text-[var(--accent-primary)]'
+                      ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
                   )}
                 >
@@ -1160,31 +1313,23 @@ export function MattersView({
           )}
 
           {/* Block 1: Waiting on You */}
-          <section>
-            <SectionHeading title={t.sectionUser} />
-            {userSectionMatters.length > 0 && (
+          {(userSectionMatters.length > 0 || creatingNew) && (
+            <section>
+              <SectionHeading title={t.sectionUser} />
+              {creatingNew && (
+                <NewMatterDraftCard
+                  today={today}
+                  area={selectedArea}
+                  t={t}
+                  onCancel={() => setCreatingNew(false)}
+                  onCreate={handleCreateNew}
+                />
+              )}
               <div className="space-y-0.5">{userSectionMatters.map(renderMatterRow)}</div>
-            )}
-            {/* Ultra-light inline quick add */}
-            <div className="mt-1 flex items-center gap-3 px-0 py-2">
-              <Plus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && quickTitle.trim()) {
-                    e.preventDefault()
-                    void handleQuickAdd()
-                  }
-                }}
-                placeholder={t.quickAddPlaceholder}
-                className="w-full bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-              />
-            </div>
-          </section>
+            </section>
+          )}
 
-          {/* Block 2: Handled by Her (routines & delegations) */}
+          {/* Block 2: Handled by Her */}
           {agentSectionMatters.length > 0 && (
             <section>
               <SectionHeading title={t.sectionAgent} />
@@ -1192,11 +1337,11 @@ export function MattersView({
             </section>
           )}
 
-          {userSectionMatters.length === 0 && agentSectionMatters.length === 0 && somedayMatters.length === 0 && (
-            <p className="py-4 text-[13.5px] text-[var(--text-muted)]">{t.emptyCurrent}</p>
+          {userSectionMatters.length === 0 && agentSectionMatters.length === 0 && somedayMatters.length === 0 && !creatingNew && (
+            <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCurrent}</p>
           )}
 
-          {/* Block 3: Someday (collapsed by default at bottom) */}
+          {/* Block 3: Someday */}
           {somedayMatters.length > 0 && (
             <section className="pt-2">
               <button
