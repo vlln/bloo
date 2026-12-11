@@ -313,10 +313,10 @@ function AreaPickerPopover({
 
   return (
     <div
-      className="liquid-glass-sheet w-[216px] rounded-[12px] p-2 text-[12.5px] animate-popover-in"
+      className="w-[210px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-2 text-[12.5px] shadow-[var(--focus-card-shadow)] animate-popover-in"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="mb-1.5 flex items-center gap-1.5 rounded-md bg-[var(--bg-canvas)]/70 px-2 py-1">
+      <div className="mb-1.5 flex items-center gap-1.5 border-b border-[var(--border-subtle)]/70 px-1.5 pb-1.5 pt-0.5">
         <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
         <input
           autoFocus
@@ -336,10 +336,10 @@ function AreaPickerPopover({
             }
           }}
           placeholder={t.areaSearchPlaceholder}
-          className="w-full bg-transparent text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          className="w-full bg-transparent text-[12.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
         />
       </div>
-      <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-hover">
+      <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-none">
         {filtered.map((a) => {
           const active = selectedAreas.includes(a)
           return (
@@ -597,10 +597,10 @@ function InlineTriggerTitleInput({
 
       {isArmed && trigger && (
         <div
-          className="liquid-glass-sheet absolute left-0 top-7 z-50 w-[236px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+          className="absolute left-0 top-7 z-50 w-[224px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-1.5 text-[12.5px] shadow-[var(--focus-card-shadow)] animate-popover-in"
           onMouseDown={(e) => e.preventDefault()}
         >
-          <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-hover">
+          <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-none">
             {trigger.kind === 'area' ? (
               areaCandidates.length > 0 ? (
                 areaCandidates.map((item, idx) => (
@@ -610,21 +610,21 @@ function InlineTriggerTitleInput({
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => confirmArea(item.value)}
                     className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+                      'flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left font-medium transition-colors cursor-pointer',
                       idx === activeIdx
-                        ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]',
+                        ? 'bg-[var(--accent-primary)] text-white'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       {item.isCreate ? (
-                        <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
+                        <Plus className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
                       ) : (
-                        <Hash className="h-3 w-3 shrink-0 text-[var(--status-success)]" />
+                        <Hash className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
                       )}
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {item.selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />}
+                    {item.selected && <Check className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />}
                   </button>
                 ))
               ) : (
@@ -638,22 +638,29 @@ function InlineTriggerTitleInput({
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => confirmTime(item.action)}
                     className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+                      'flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left font-medium transition-colors cursor-pointer',
                       idx === activeIdx
-                        ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]',
+                        ? 'bg-[var(--accent-primary)] text-white'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       {item.action.type === 'repeat' ? (
-                        <RotateCw className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                        <RotateCw className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
                       ) : (
-                        <Calendar className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                        <Calendar className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
                       )}
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.hint && (
-                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">{item.hint}</span>
+                      <span
+                        className={cn(
+                          'shrink-0 text-[11.5px] tabular-nums',
+                          idx === activeIdx ? 'text-white/85' : 'text-[var(--text-muted)]',
+                        )}
+                      >
+                        {item.hint}
+                      </span>
                     )}
                   </button>
                 ))
@@ -1045,6 +1052,7 @@ function NewDraftCard({
                         clear: t.whenClear,
                         weekdays: t.weekdays.split(','),
                         monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                        monthShort: t.upcomingMonthOnly,
                         inputPlaceholder: t.whenInputPlaceholder,
                       }}
                       onQuery={(q) => queryMiniCalendar(q, today, t, false)}
@@ -1079,6 +1087,7 @@ function NewDraftCard({
                         clear: t.whenClear,
                         weekdays: t.weekdays.split(','),
                         monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                        monthShort: t.upcomingMonthOnly,
                         inputPlaceholder: t.whenInputPlaceholder,
                       }}
                       onQuery={(q) => queryMiniCalendar(q, today, t, true)}
@@ -1610,6 +1619,7 @@ function MatterEditorCard({
                       clear: t.whenClear,
                       weekdays: t.weekdays.split(','),
                       monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                      monthShort: t.upcomingMonthOnly,
                       inputPlaceholder: t.whenInputPlaceholder,
                     }}
                     onQuery={(q) => queryMiniCalendar(q, today, t, false)}
@@ -1667,6 +1677,7 @@ function MatterEditorCard({
                       clear: t.whenClear,
                       weekdays: t.weekdays.split(','),
                       monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                      monthShort: t.upcomingMonthOnly,
                       inputPlaceholder: t.whenInputPlaceholder,
                     }}
                     onQuery={(q) => queryMiniCalendar(q, today, t, true)}

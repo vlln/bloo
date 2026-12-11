@@ -528,12 +528,6 @@ export function buildTimeTriggerOptions(
       action: { type: 'when', value: nextMon },
     },
     {
-      id: 'someday',
-      label: labels.someday,
-      keywords: ['以后', '某天', '以后再说', 'someday', 'later'],
-      action: { type: 'someday' },
-    },
-    {
       id: 'daily',
       label: labels.dailyAt09,
       keywords: ['每天', '每日', 'daily', 'every', 'day', 'mt'],

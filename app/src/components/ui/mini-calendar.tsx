@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Calendar, ChevronLeft, ChevronRight, Star } from 'lucide-react'
+import { Calendar, ChevronRight, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export interface MiniCalendarQueryCandidate {
@@ -18,6 +18,7 @@ export interface MiniCalendarPopoverProps {
     clear: string
     weekdays: string[]
     monthYear: (year: string, month: string) => string
+    monthShort?: (month: string) => string
     inputPlaceholder?: string
   }
   /** Optional natural date/time parser; when provided, renders a seamless borderless input at top. */
@@ -45,14 +46,28 @@ function dateOnly(value: string): string {
 
 type RollingCell =
   | { kind: 'empty'; key: string }
-  | { kind: 'day'; key: string; iso: string; day: number; isToday: boolean; inMonth: boolean }
+  | { kind: 'day'; key: string; iso: string; day: number; isToday: boolean }
   | { kind: 'next'; key: string }
+
+interface WaterfallDay {
+  iso: string
+  day: number
+  month: number
+  isToday: boolean
+  isPast: boolean
+  isFirstOfMonth: boolean
+  /** True when the date 7 days earlier belonged to a different month (draws stepped top border). */
+  topBoundary: boolean
+  /** True when this is the 1st of a month and not column 0 (draws stepped left border). */
+  leftBoundary: boolean
+}
 
 /**
  * Compact Things 3-style mini calendar popover:
  * - Seamless borderless top quick-input (reuses natural date/time parser)
  * - Solid elevated surface (`--focus-card-bg`) with crisp 10px corners
- * - Default 3-week rolling strip starting from Today (★), with `>` stepping into future months
+ * - Default 3-week rolling strip starting from Today (★)
+ * - Clicking `>` expands into a vertically scrollable continuous waterfall calendar
  */
 export function MiniCalendarPopover({
   value,
@@ -63,7 +78,7 @@ export function MiniCalendarPopover({
   className,
 }: MiniCalendarPopoverProps) {
   const selectedDate = dateOnly(value)
-  const [monthOffset, setMonthOffset] = React.useState(0)
+  const [waterfallMode, setWaterfallMode] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [activeIdx, setActiveIdx] = React.useState(0)
 
@@ -85,46 +100,52 @@ export function MiniCalendarPopover({
     const daySlots = 21 - todayCol - 1 // reserve final cell for `>`
     for (let offset = 0; offset < daySlots; offset += 1) {
       const iso = addDaysIso(todayStr, offset)
-      const day = Number(iso.slice(8, 10))
       list.push({
         kind: 'day',
         key: iso,
         iso,
-        day,
+        day: Number(iso.slice(8, 10)),
         isToday: offset === 0,
-        inMonth: true,
       })
     }
-    list.push({ kind: 'next', key: 'next-month' })
+    list.push({ kind: 'next', key: 'waterfall' })
     return list
   }, [todayStr])
 
-  // Future month grid when monthOffset > 0
-  const { viewYear, viewMonth, monthCells } = React.useMemo(() => {
-    const base = parseIsoUtc(todayStr)
-    const first = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + monthOffset, 1))
-    const y = first.getUTCFullYear()
-    const m = first.getUTCMonth()
-    const startOffset = (first.getUTCDay() + 6) % 7
-    const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
-    const list: RollingCell[] = []
-    for (let i = 0; i < startOffset; i += 1) {
-      list.push({ kind: 'empty', key: `me-${i}` })
+  // Continuous 52-week vertical waterfall starting from Monday of current week
+  const waterfallDays = React.useMemo<WaterfallDay[]>(() => {
+    if (!waterfallMode) return []
+    const todayDate = parseIsoUtc(todayStr)
+    const todayCol = (todayDate.getUTCDay() + 6) % 7
+    const startIso = addDaysIso(todayStr, -todayCol)
+    const totalDays = 52 * 7
+    const out: WaterfallDay[] = []
+    for (let i = 0; i < totalDays; i += 1) {
+      const iso = addDaysIso(startIso, i)
+      const month = Number(iso.slice(5, 7))
+      const day = Number(iso.slice(8, 10))
+      const col = i % 7
+      const prevWeekMonth = i >= 7 ? out[i - 7].month : month
+      out.push({
+        iso,
+        day,
+        month,
+        isToday: iso === todayStr,
+        isPast: iso < todayStr,
+        isFirstOfMonth: day === 1,
+        topBoundary: i >= 7 && month !== prevWeekMonth,
+        leftBoundary: day === 1 && col > 0,
+      })
     }
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      const iso = new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10)
-      list.push({ kind: 'day', key: iso, iso, day, isToday: iso === todayStr, inMonth: true })
-    }
-    return { viewYear: y, viewMonth: m, monthCells: list }
-  }, [monthOffset, todayStr])
+    return out
+  }, [todayStr, waterfallMode])
 
   const showingCandidates = Boolean(onQuery && query.trim().length > 0)
-  const cells = monthOffset === 0 ? rollingCells : monthCells
 
   return (
     <div
       className={cn(
-        'w-[210px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-2 text-[12.5px] shadow-[var(--focus-card-shadow)] select-none animate-popover-in',
+        'w-[214px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-2 text-[12.5px] shadow-[var(--focus-card-shadow)] select-none animate-popover-in',
         className,
       )}
       onClick={(e) => e.stopPropagation()}
@@ -168,7 +189,7 @@ export function MiniCalendarPopover({
       )}
 
       {showingCandidates ? (
-        <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-hover">
+        <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-none">
           {candidates.map((c, idx) => (
             <button
               key={c.id}
@@ -195,6 +216,75 @@ export function MiniCalendarPopover({
               )}
             </button>
           ))}
+        </div>
+      ) : waterfallMode ? (
+        <div>
+          {/* Sticky weekday header */}
+          <div className="grid grid-cols-7 border-b border-[var(--border-subtle)]/80 pb-1 text-center text-[10px] font-semibold text-[var(--text-muted)]">
+            {labels.weekdays.map((wd) => (
+              <span key={wd}>{wd}</span>
+            ))}
+          </div>
+
+          {/* Vertically scrollable continuous waterfall grid */}
+          <div className="mt-1 max-h-[212px] overflow-y-auto scroll-none">
+            <div className="grid grid-cols-7 text-center text-[12px] font-semibold tabular-nums">
+              {waterfallDays.map((c) => {
+                const selected = selectedDate === c.iso
+                const monthTag = labels.monthShort ? labels.monthShort(String(c.month)) : String(c.month)
+                return (
+                  <button
+                    key={c.iso}
+                    type="button"
+                    onClick={() => onSelect(c.iso)}
+                    className={cn(
+                      'relative flex h-[28px] w-full flex-col items-center justify-center transition-colors cursor-pointer',
+                      c.topBoundary && 'border-t border-[var(--border-subtle)]',
+                      c.leftBoundary && 'border-l border-[var(--border-subtle)]',
+                      selected
+                        ? 'rounded-[5px] bg-[var(--accent-primary)] text-white'
+                        : c.isPast
+                          ? 'text-[var(--text-muted)]/45 hover:bg-[var(--bg-surface-hover)]'
+                          : 'text-[var(--text-primary)] hover:rounded-[5px] hover:bg-[var(--bg-surface-hover)]',
+                    )}
+                  >
+                    {c.isToday ? (
+                      <Star
+                        className={cn(
+                          'h-3 w-3 fill-current',
+                          selected ? 'text-white' : 'text-[var(--text-muted)]',
+                        )}
+                      />
+                    ) : c.isFirstOfMonth ? (
+                      <>
+                        <span
+                          className={cn(
+                            'text-[8.5px] leading-none',
+                            selected ? 'text-white/90' : 'text-[var(--text-secondary)]',
+                          )}
+                        >
+                          {monthTag}
+                        </span>
+                        <span className="leading-[13px]">{c.day}</span>
+                      </>
+                    ) : (
+                      <span>{c.day}</span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {value && (
+            <button
+              type="button"
+              onClick={() => onSelect('')}
+              className="mt-2 w-full rounded-[6px] bg-[var(--bg-pill)] py-1 text-center text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+            >
+              {labels.clear}
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -238,33 +328,8 @@ export function MiniCalendarPopover({
             </button>
           </div>
 
-          {/* Month header only when stepped beyond the default 3-week rolling strip */}
-          {monthOffset > 0 && (
-            <div className="mt-2 mb-1 flex items-center justify-between px-1">
-              <span className="text-[11.5px] font-semibold text-[var(--text-primary)] tabular-nums">
-                {labels.monthYear(String(viewYear), String(viewMonth + 1))}
-              </span>
-              <div className="flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => setMonthOffset((n) => Math.max(0, n - 1))}
-                  className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMonthOffset((n) => n + 1)}
-                  className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Weekday labels + 3-week rolling grid */}
-          <div className={cn(monthOffset === 0 ? 'mt-2' : '')}>
+          <div className="mt-2">
             <div className="mb-0.5 grid grid-cols-7 text-center text-[10px] font-semibold text-[var(--text-muted)]">
               {labels.weekdays.map((wd) => (
                 <span key={wd} className="py-0.5">{wd}</span>
@@ -272,7 +337,7 @@ export function MiniCalendarPopover({
             </div>
 
             <div className="grid grid-cols-7 gap-y-0.5 text-center text-[12px] font-semibold tabular-nums">
-              {cells.map((c) => {
+              {rollingCells.map((c) => {
                 if (c.kind === 'empty') {
                   return <span key={c.key} className="h-[22px]" />
                 }
@@ -281,7 +346,7 @@ export function MiniCalendarPopover({
                     <button
                       key={c.key}
                       type="button"
-                      onClick={() => setMonthOffset(1)}
+                      onClick={() => setWaterfallMode(true)}
                       className="mx-auto flex h-[22px] w-[26px] items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
