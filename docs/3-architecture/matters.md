@@ -24,7 +24,7 @@
 
 ## 2. 核心设计公理
 
-1. **唯一可执行原子 `Matter`（= `agent.task`）**：只有 `Matter` 携带执行字段（`assignee`、`when`、`deadline`、`schedule`、`checklist`、`notes`、`refs`、`entries`）。
+1. **唯一可执行原子 `Matter`（= `agent.task`）**：只有 `Matter` 携带执行字段（`when`、`deadline`、`schedule`、`checklist`、`notes`、`refs`、`entries`）。
 2. **`Project` 是克制的纯容器（无 `Heading`，不套假壳）**：
    - `Matter` 的容器只有 `Project` 或无归类（`project_id: null`）；
    - **克制铁律**：单次待办与单条周期例行直接无归类平铺，**绝不为 1 条 `Matter` 建 `Project`**；仅当 2 条及以上 `Matter` 共享同一终点与共同资料产物（如「东京自由行」）时才聚合成 `Project`；
@@ -34,10 +34,8 @@
 4. **`Area` 是软分类 Tag（非容器），`Archive` 是状态**：
    - `areas: string[]` 由 Agent 自动维护，一条 `Project` 或 `Matter` 可挂 0~N 个 `area`（通常 0~2 个），用户零维护负担；
    - 已完成（`done`）、已取消（`canceled`）、以后再说（`someday`）均为状态，不单设归档容器。
-5. **归属唯一判据：「谁能完成」**：
-   - `assignee: 'user'`（**人来完成**）：闭环动作只能由用户亲自完成（办签证、提交报税）。Agent 只能提醒、备料，自主推进时**不得擅自标为 `done`**（用户明确口头告知已完成除外）。
-   - `assignee: 'agent'`（**她来完成**）：Agent 可独立执行并交付闭环（查机票、整理发票、每日快讯、喝水提醒）。
-6. **周期只是可选触发器（`schedule`）**：与 `assignee` 构成完备 2×2 矩阵，底层自动同步 `ctx.schedule` 并监听 `head/rotated` 重绑。
+5. **不设静态归属字段**：人机边界（「谁能完成」）作为 Agent 的行为常识，不落盘为强迫用户维护的枚举字段——只能由用户亲自完成的事项（如办签证、提交报税），Agent 自主推进时不得擅自标为 `done`。
+6. **周期只是可选触发器（`schedule`）**：任何 `Matter` 均可随时开启或取消 `schedule`（底层自动同步 `ctx.schedule` 并监听 `head/rotated` 重绑）；用户自建周期提醒若未填写执行指令，默认到点轻提醒。
 
 ---
 
@@ -47,7 +45,6 @@
 
 ```ts
 type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'
-type MatterAssignee = 'user' | 'agent'
 
 interface ChecklistItem {
   id: string
@@ -93,7 +90,6 @@ interface Matter {
   title: string
   notes: string
   status: MatterStatus
-  assignee: MatterAssignee
   project_id: string | null     // 归属 Project，或 null（无归类平铺）
   areas: string[]               // 软分类 Tag（0~N）
   when: string | null           // 'YYYY-MM-DD' | null
@@ -120,11 +116,11 @@ interface Matter {
 - **L1 导航**：`⌘3`「事项」，复用 `PageShell`（`reading: 660px`）。
 - **顶栏 2 个视图**：**「当前」** 与 **「已完成」**；右上角 `+` 快速新建事项或项目。
 - **「当前」白板分区**：
-  1. **等你完成**：无归类（`project_id: null`）且 `assignee === 'user'` 的活跃 `Matter`（单行克制排版，备注用 `📄`、清单用 `☰` 微标提示）。
-  2. **项目**（仅当存在活跃 `Project` 时显示）：Things 3 进度圆环 + 标题 + `done/total` + 软 `areas` 胶囊；点击打开居中 `liquid-glass-sheet` 详情（背景、生命周期切换、名下事项列表与回车新增、已完成折叠、资料引用与阶段进展）。
-  3. **她在管着**：无归类且 `assignee === 'agent'` 的委派与周期例行（`↻` + 节奏 + 开关，绝不用复选框）。
+  1. **待办**：无归类（`project_id: null`）且无 `schedule` 的活跃单次 `Matter`（单行克制排版，备注用 `📄`、清单用 `☰` 微标提示）。
+  2. **项目**（仅当存在活跃 `Project` 时显示）：Things 3 进度圆环 + 标题 + `done/total` + 软 `areas` 胶囊；点击打开居中 `liquid-glass-sheet` 详情（背景、生命周期切换、名下事项列表与回车新增、已完成折叠、阶段进展）。
+  3. **例行**：无归类且带 `schedule` 的周期 `Matter`（`↻` + 节奏 + 开关，绝不用复选框）。
   4. **以后再说**：底部折叠收纳 `someday` 的事项与项目。
-- **浮起编辑卡片**：使用 `var(--focus-card-bg)` + `var(--focus-card-shadow)`（深浅双模均实心浮起、无外框线、内部零横分割线），底栏仅保留 4 个核心微图标（日历、旗子、清单、带入对话）+ `···` 溢出菜单（归属项目 / 切换归属 / 以后再说 / 删除）。
+- **浮起编辑卡片**：使用 `var(--focus-card-bg)` + `var(--focus-card-shadow)`（深浅双模实心浮起、无外框线、内部零横分割线），底栏保留核心微图标（日历、旗子、清单、带入对话）+ `···` 溢出菜单（设重复/定时、归属项目、以后再说、删除）；任何事项均可原地开启或取消周期触发。
 
 ---
 
@@ -133,7 +129,7 @@ interface Matter {
 ### 5.1 `matter_*` 工具（4 动作）
 - `matter_create`：创建 `kind: 'matter'`（默认）或 `kind: 'project'`。
 - `matter_update`：按 `id`（`mt_` / `prj_`）更新属性、切换状态、启停 `schedule`、更新 `checklist` / `areas` / `project_id`、追加 `entry` 或 `ref`、或删除。
-- `matter_list`：按 `view`（`active` / `someday` / `completed` / `all`）与可选 `assignee` / `area` / `project_id` 查询，返回 `{ projects, matters }`。
+- `matter_list`：按 `view`（`active` / `someday` / `completed` / `all`）与可选 `area` / `project_id` 查询，返回 `{ projects, matters }`。
 - `matter_get`：读取单条 `Project`（含名下 `matters`）或 `Matter` 完整详情。
 
 ### 5.2 HTTP 路由（经 `ctx.whaleHttp` 自注册）

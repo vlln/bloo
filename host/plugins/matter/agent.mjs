@@ -15,13 +15,12 @@ export function matterToolSpecs(matters) {
   return [
     {
       name: 'matter_create',
-      description: 'Create a Matter (default, the sole executable atom: supports assignee="user"|"agent", project_id, areas[], when, deadline, rrule+prompt for routines, checklist[], notes, refs) or a Project (kind="project", a pure container ONLY for multi-matter goals like "Tokyo Trip"; NEVER create a Project to wrap a single task or lone routine).',
+      description: 'Create a Matter (default, the sole executable atom: supports project_id, areas[], when, deadline, rrule+prompt for routines/reminders, checklist[], notes, refs) or a Project (kind="project", a pure container ONLY for multi-matter goals like "Tokyo Trip"; NEVER create a Project to wrap a single task or lone routine).',
       parameters: {
         type: 'object',
         properties: {
           kind: { type: 'string', enum: ['matter', 'project'], description: 'Defaults to "matter". Only use "project" when 2+ matters share one finish line.' },
           title: { type: 'string', description: 'Concise title.' },
-          assignee: { type: 'string', enum: ['user', 'agent'], description: 'Who can complete this matter ("user" or "agent").' },
           project_id: { type: 'string', description: 'Optional Project id (prj_... or whale://matter/prj_...).' },
           areas: { type: 'array', items: { type: 'string' }, description: 'Optional soft area tags maintained by you (e.g. ["旅行", "工作"]).' },
           notes: { type: 'string', description: 'Short action notes or project background (put long docs in Resources and link via refs).' },
@@ -44,7 +43,7 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_update',
-      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (never mark assignee="user" as done on your own unless the user explicitly told you they finished it), toggle recurring schedule, update checklist/areas/project_id/dates/notes, append an entry, link a ref, or delete it.',
+      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (never mark user-only physical/personal tasks as done on your own unless the user explicitly told you they finished it), toggle recurring schedule, update checklist/areas/project_id/dates/notes, append an entry, link a ref, or delete it.',
       parameters: {
         type: 'object',
         properties: {
@@ -52,7 +51,6 @@ export function matterToolSpecs(matters) {
           title: { type: 'string' },
           notes: { type: 'string' },
           status: { type: 'string', enum: ['active', 'someday', 'done', 'canceled'] },
-          assignee: { type: 'string', enum: ['user', 'agent'] },
           project_id: { type: ['string', 'null'] },
           areas: { type: 'array', items: { type: 'string' } },
           when: { type: ['string', 'null'] },
@@ -77,12 +75,11 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_list',
-      description: 'List Projects and Matters by view ("active", "someday", "completed", "all") and optional assignee, area tag, or project_id.',
+      description: 'List Projects and Matters by view ("active", "someday", "completed", "all") and optional area tag or project_id.',
       parameters: {
         type: 'object',
         properties: {
           view: { type: 'string', enum: ['active', 'someday', 'completed', 'all'] },
-          assignee: { type: 'string', enum: ['user', 'agent'] },
           area: { type: 'string' },
           project_id: { type: ['string', 'null'] },
         },
@@ -140,7 +137,7 @@ export function apply(ctx) {
           m.deadline ? `due ${m.deadline}` : '',
           m.schedule ? (m.schedule.active ? 'recurring' : 'paused') : '',
         ].filter(Boolean).join(', ')
-        lines.push(`- [${m.assignee}] ${m.title}${meta ? ` (${meta})` : ''} (whale://matter/${m.id})`)
+        lines.push(`- [${m.schedule ? 'Routine' : 'Matter'}] ${m.title}${meta ? ` (${meta})` : ''} (whale://matter/${m.id})`)
       }
       return lines.join('\n')
     },

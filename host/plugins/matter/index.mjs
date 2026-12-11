@@ -1,7 +1,7 @@
 // Standalone Cordis plugin: plugins/matter (ctx.matters) — v3 Control Plane
 // Model:
 //   - Project (pure container for multi-matter goals; never wraps a lone routine/task)
-//   - Matter  (sole executable atom: assignee, when/deadline, schedule, checklist, notes, refs, entries)
+//   - Matter  (sole executable atom: when/deadline, schedule, checklist, notes, refs, entries)
 //   - areas: string[] (soft agent-maintained tags on Project or Matter; Archive is status, not a folder)
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -11,7 +11,6 @@ import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
 export const name = 'whale-matter'
 export const MATTER_STATUSES = Object.freeze(['active', 'someday', 'done', 'canceled'])
-export const MATTER_ASSIGNEES = Object.freeze(['user', 'agent'])
 
 function defaultDshHome(config = {}) {
   return resolve(config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh'))
@@ -156,7 +155,6 @@ export function migrateFromV2(v2, nowIso = () => new Date().toISOString()) {
       title: m.title || 'Untitled',
       notes: String(m.notes || '').trim(),
       status: MATTER_STATUSES.includes(m.status) ? m.status : 'active',
-      assignee: MATTER_ASSIGNEES.includes(m.assignee) ? m.assignee : 'user',
       project_id: null,
       areas: normalizeAreas(m.areas, m.area),
       when: normalizeDateOnly(m.when),
@@ -180,7 +178,6 @@ export function migrateFromV2(v2, nowIso = () => new Date().toISOString()) {
       title: m.title || 'Untitled',
       notes: String(m.notes || '').trim(),
       status: MATTER_STATUSES.includes(m.status) ? m.status : 'active',
-      assignee: MATTER_ASSIGNEES.includes(m.assignee) ? m.assignee : 'user',
       project_id: parentToProjectId.get(m.parent_id) ?? null,
       areas: normalizeAreas(m.areas, m.area),
       when: normalizeDateOnly(m.when),
@@ -236,7 +233,6 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
         title: p.title || td.title || 'Untitled',
         notes: String(p.description || td.notes || '').trim(),
         status: MATTER_STATUSES.includes(p.status) ? p.status : 'active',
-        assignee: 'agent',
         project_id: null,
         areas: areaList,
         when: td.when && td.when !== 'someday' ? normalizeDateOnly(td.when) : null,
@@ -278,13 +274,11 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
 
     for (const td of kids) {
       const cts = td.updated_at || td.created_at || ts
-      const isAgent = Boolean(td.rrule || td.prompt || td.schedule_id)
       matters.push({
         id: makeId('mt'),
         title: td.title || 'Untitled',
         notes: String(td.notes || '').trim(),
         status: td.status === 'open' ? (td.when === 'someday' ? 'someday' : 'active') : (MATTER_STATUSES.includes(td.status) ? td.status : 'active'),
-        assignee: isAgent ? 'agent' : 'user',
         project_id: prjId,
         areas: areaList,
         when: td.when && td.when !== 'someday' ? normalizeDateOnly(td.when) : null,
@@ -313,14 +307,12 @@ export function migrateFromV1(v1, nowIso = () => new Date().toISOString()) {
   for (const td of oldTodos) {
     if (td.project_id) continue
     const ts = td.updated_at || td.created_at || nowIso()
-    const isAgent = Boolean(td.rrule || td.prompt || td.schedule_id)
     const areaList = td.area_id && areaById.get(td.area_id) ? [areaById.get(td.area_id)] : []
     matters.push({
       id: makeId('mt'),
       title: td.title || 'Untitled',
       notes: String(td.notes || '').trim(),
       status: td.status === 'open' ? (td.when === 'someday' ? 'someday' : 'active') : (MATTER_STATUSES.includes(td.status) ? td.status : 'active'),
-      assignee: isAgent ? 'agent' : 'user',
       project_id: null,
       areas: areaList,
       when: td.when && td.when !== 'someday' ? normalizeDateOnly(td.when) : null,
@@ -393,7 +385,6 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
         title: g.title || sch?.title || g.slug || 'Untitled',
         notes: String(g.description || g.current_state || '').trim(),
         status,
-        assignee: hasSchedule ? 'agent' : 'user',
         project_id: null,
         areas: [],
         when: null,
@@ -440,7 +431,6 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
         title: sch?.title || g.title || 'Scheduled task',
         notes: '',
         status,
-        assignee: 'agent',
         project_id: prjId,
         areas: [],
         when: null,
@@ -470,7 +460,6 @@ export function migrateFromLegacyGoals(legacyGoalsPath, scheduleCatalog = [], no
         title: child.title || child.slug || 'Matter',
         notes: String(child.current_state || child.description || '').trim(),
         status: child.status === 'done' ? 'done' : 'active',
-        assignee: 'user',
         project_id: prjId,
         areas: [],
         when: null,
@@ -616,7 +605,8 @@ export function createMatterService(options = {}) {
     const sch = getSchedule()
     if (!sch) return
     const sc = matter.schedule
-    const wantsActive = Boolean(sc && matter.status === 'active' && sc.active && sc.rrule && sc.prompt)
+    const effectivePrompt = sc?.prompt || (sc?.rrule ? `到点提醒用户：「${matter.title}」` : null)
+    const wantsActive = Boolean(sc && matter.status === 'active' && sc.active && sc.rrule && effectivePrompt)
 
     if (wantsActive) {
       if (!sc.schedule_id && typeof sch.create === 'function') {
@@ -624,7 +614,7 @@ export function createMatterService(options = {}) {
         const created = await sch.create({
           title: matter.title,
           rrule: sc.rrule,
-          prompt: sc.prompt,
+          prompt: effectivePrompt,
           ...(sessionId ? { targetSessionId: sessionId } : {}),
         })
         sc.schedule_id = created?.id || null
@@ -634,7 +624,7 @@ export function createMatterService(options = {}) {
         const updated = await sch.update(sc.schedule_id, {
           title: matter.title,
           rrule: sc.rrule,
-          prompt: sc.prompt,
+          prompt: effectivePrompt,
           active: true,
           enabled: true,
           ...(sessionId ? { targetSessionId: sessionId } : {}),
@@ -647,7 +637,7 @@ export function createMatterService(options = {}) {
     }
 
     if (sc?.schedule_id) {
-      if (!sc.rrule || !sc.prompt) {
+      if (!sc.rrule) {
         if (typeof sch.remove === 'function') {
           await sch.remove(sc.schedule_id).catch(() => {})
         }
@@ -732,16 +722,12 @@ export function createMatterService(options = {}) {
         ? input.schedule
         : (input.rrule ? { rrule: input.rrule, prompt: input.prompt ?? null, active: input.active ?? true } : null)
       const schedule = normalizeSchedule(rawSchedule, null)
-      const assignee = MATTER_ASSIGNEES.includes(input.assignee)
-        ? input.assignee
-        : (schedule && schedule.prompt ? 'agent' : 'user')
 
       const matter = {
         id: makeId('mt'),
         title,
         notes: String(input.notes || '').trim(),
         status,
-        assignee,
         project_id: projectId,
         areas: normalizeAreas(input.areas, input.area),
         when: normalizeDateOnly(input.when),
@@ -849,10 +835,6 @@ export function createMatterService(options = {}) {
       }
       if (input.when !== undefined) matter.when = normalizeDateOnly(input.when)
       if (input.deadline !== undefined) matter.deadline = normalizeDateOnly(input.deadline)
-      if (input.assignee !== undefined) {
-        if (!MATTER_ASSIGNEES.includes(input.assignee)) throw new Error(`Invalid assignee: ${input.assignee}`)
-        matter.assignee = input.assignee
-      }
       if (input.project_id !== undefined) {
         if (input.project_id === null || input.project_id === '') {
           matter.project_id = null
@@ -965,7 +947,7 @@ export function createMatterService(options = {}) {
     })
   }
 
-  async function list({ view = 'active', assignee, area, project_id } = {}) {
+  async function list({ view = 'active', area, project_id } = {}) {
     const snap = await snapshot()
     let pList = snap.projects
     let mList = snap.matters
@@ -980,9 +962,6 @@ export function createMatterService(options = {}) {
     pList = pList.filter((p) => matchStatus(p.status))
     mList = mList.filter((m) => matchStatus(m.status))
 
-    if (assignee && MATTER_ASSIGNEES.includes(assignee)) {
-      mList = mList.filter((m) => m.assignee === assignee)
-    }
     if (area) {
       const q = String(area).trim().toLowerCase()
       pList = pList.filter((p) => (p.areas || []).some((a) => a.toLowerCase() === q))
@@ -1150,7 +1129,7 @@ export function apply(ctx, config = {}) {
               })),
               ...snap.matters.map((m) => ({
                 key: m.id,
-                label: `[${m.assignee} · ${m.status}] ${m.title}`,
+                label: `[${m.schedule ? 'Routine' : 'Matter'} · ${m.status}] ${m.title}`,
                 meta: [...(m.areas || []), m.when, m.schedule?.rrule].filter(Boolean).join(' · '),
                 content: [m.notes, m.schedule?.prompt ? `Prompt: ${m.schedule.prompt}` : ''].filter(Boolean).join('\n\n') || m.title,
               })),

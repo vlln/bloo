@@ -44,7 +44,7 @@ function makeFakeSchedule() {
   }
 }
 
-test('matter v3: Project container + Matter atom (checklist, areas[], assignee x schedule) & reversible project pause', async () => {
+test('matter v3: Project container + Matter atom (checklist, areas[], optional schedule with default prompt) & reversible project pause', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-matter-v3-'))
   try {
     const sch = makeFakeSchedule()
@@ -66,21 +66,19 @@ test('matter v3: Project container + Matter atom (checklist, areas[], assignee x
     assert.deepEqual(trip.areas, ['旅行', '生活'])
     assert.deepEqual(trip.progress, { done: 0, total: 0, ratio: 0 })
 
-    // 2. Agent recurring matter inside project
+    // 2. Recurring matter inside project (even without explicit prompt, defaults to reminder prompt)
     const { item: flights } = await svc.create({
       title: '查机票和酒店对比',
-      assignee: 'agent',
       project_id: trip.id,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      prompt: '检查东京机票低价并汇报',
     })
     assert.equal(flights.project_id, trip.id)
     assert.ok(flights.schedule?.schedule_id)
+    assert.match(sch.items.get(flights.schedule.schedule_id).prompt, /查机票和酒店对比/)
 
-    // 3. User matter with in-card checklist
+    // 3. Matter with in-card checklist
     const { item: visa } = await svc.create({
       title: '办理日本签证',
-      assignee: 'user',
       project_id: trip.id,
       deadline: '2026-12-20',
       checklist: ['准备在职证明', '预约送签'],
@@ -243,8 +241,8 @@ test('matter v3: HTTP routes, tools, and cold-start migration from legacy goals.
     })
 
     const tools = Object.fromEntries(matterToolSpecs(svc).map((t) => [t.name, t]))
-    const created = await tools.matter_create.execute({ title: '周五交报税材料', assignee: 'user', areas: ['财务'], deadline: '2026-12-18' })
-    assert.equal(created.item.assignee, 'user')
+    const created = await tools.matter_create.execute({ title: '周五交报税材料', areas: ['财务'], deadline: '2026-12-18' })
+    assert.equal(created.item.title, '周五交报税材料')
 
     const listed = await tools.matter_list.execute({ view: 'active', area: '财务' })
     assert.equal(listed.matters.length, 1)

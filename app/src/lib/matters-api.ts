@@ -5,7 +5,6 @@
 import { fetchWork } from '@/lib/gateway'
 
 export type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'
-export type MatterAssignee = 'user' | 'agent'
 export type MatterTab = 'current' | 'completed'
 
 export interface ChecklistItem {
@@ -59,7 +58,6 @@ export interface Matter {
   title: string
   notes: string
   status: MatterStatus
-  assignee: MatterAssignee
   project_id: string | null
   areas: string[]
   when: string | null
@@ -88,7 +86,6 @@ export async function fetchMatters(signal?: AbortSignal): Promise<MattersSnapsho
 export async function createMatter(payload: {
   kind?: 'matter' | 'project'
   title: string
-  assignee?: MatterAssignee
   project_id?: string | null
   areas?: string[]
   notes?: string
@@ -114,7 +111,6 @@ export async function updateMatter(payload: {
   title?: string
   notes?: string
   status?: MatterStatus
-  assignee?: MatterAssignee
   project_id?: string | null
   areas?: string[]
   when?: string | null

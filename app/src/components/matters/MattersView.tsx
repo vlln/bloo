@@ -16,10 +16,8 @@ import {
   Repeat,
   RotateCcw,
   Share,
-  Sparkles,
   Target,
   Trash2,
-  User,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -35,7 +33,6 @@ import {
   updateMatter,
   type ChecklistItem,
   type Matter,
-  type MatterAssignee,
   type MatterProject,
   type MatterStatus,
   type MatterTab,
@@ -437,38 +434,39 @@ function MatterEditorCard({
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
   onBringToChat?: (id: string, title: string) => void
 }) {
-  const isRoutine = Boolean(matter.schedule)
   const [title, setTitle] = useState(matter.title)
   const [notes, setNotes] = useState(matter.notes)
   const [when, setWhen] = useState<string | null>(matter.when)
   const [deadline, setDeadline] = useState<string | null>(matter.deadline)
-  const [assignee, setAssignee] = useState<MatterAssignee>(matter.assignee)
   const [projectId, setProjectId] = useState<string | null>(matter.project_id)
   const [checklist, setChecklist] = useState<ChecklistItem[]>(matter.checklist ?? [])
   const [showChecklist, setShowChecklist] = useState((matter.checklist?.length ?? 0) > 0)
   const [newStep, setNewStep] = useState('')
   const parsed = useMemo(() => parseRrule(matter.schedule?.rrule), [matter.schedule?.rrule])
+  const [hasRepeat, setHasRepeat] = useState(Boolean(matter.schedule))
   const [repeatFreq, setRepeatFreq] = useState<RepeatFreq>(parsed.freq)
   const [repeatTime, setRepeatTime] = useState(parsed.time)
+  const [repeatPrompt, setRepeatPrompt] = useState(matter.schedule?.prompt ?? '')
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
   const cardRef = useRef<HTMLDivElement>(null)
   const dirtyRef = useRef(false)
-  const draftRef = useRef({ title, notes, when, deadline, assignee, projectId, checklist, repeatFreq, repeatTime })
-  draftRef.current = { title, notes, when, deadline, assignee, projectId, checklist, repeatFreq, repeatTime }
+  const draftRef = useRef({ title, notes, when, deadline, projectId, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt })
+  draftRef.current = { title, notes, when, deadline, projectId, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt }
 
   const flushAndClose = useCallback(async () => {
     const d = draftRef.current
     const trimmedTitle = d.title.trim()
-    const nextRrule = isRoutine ? buildRrule(d.repeatFreq, d.repeatTime, matter.schedule?.rrule ?? null) : null
+    const nextRrule = d.hasRepeat ? buildRrule(d.repeatFreq, d.repeatTime, matter.schedule?.rrule ?? null) : null
+    const nextPrompt = d.hasRepeat ? (d.repeatPrompt.trim() || null) : null
     const changed = dirtyRef.current
       || trimmedTitle !== matter.title
       || d.notes.trim() !== matter.notes
       || d.when !== matter.when
       || d.deadline !== matter.deadline
-      || d.assignee !== matter.assignee
       || d.projectId !== matter.project_id
-      || (isRoutine && nextRrule !== (matter.schedule?.rrule ?? null))
+      || d.hasRepeat !== Boolean(matter.schedule)
+      || (d.hasRepeat && (nextRrule !== (matter.schedule?.rrule ?? null) || nextPrompt !== (matter.schedule?.prompt ?? null)))
 
     if (changed && trimmedTitle) {
       await onSave({
@@ -477,14 +475,15 @@ function MatterEditorCard({
         notes: d.notes.trim(),
         when: d.when,
         deadline: d.deadline,
-        assignee: d.assignee,
         project_id: d.projectId,
         checklist: d.checklist,
-        ...(isRoutine && nextRrule ? { rrule: nextRrule } : {}),
+        ...(d.hasRepeat
+          ? { rrule: nextRrule, prompt: nextPrompt, active: matter.schedule?.active ?? true }
+          : { rrule: null }),
       })
     }
     onClose()
-  }, [isRoutine, matter, onClose, onSave])
+  }, [matter, onClose, onSave])
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -511,9 +510,66 @@ function MatterEditorCard({
 
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
-  const cadenceText = isRoutine ? formatRruleShort(buildRrule(repeatFreq, repeatTime, matter.schedule?.rrule ?? null), t) : ''
+  const cadenceText = hasRepeat ? formatRruleShort(buildRrule(repeatFreq, repeatTime, matter.schedule?.rrule ?? null), t) : ''
   const visibleEntries = (matter.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 5)
   const activeProjects = projects.filter((p) => p.status === 'active')
+
+  const repeatPopoverContent = (
+    <div
+      className="liquid-glass-sheet w-[248px] rounded-[13px] p-3 animate-popover-in"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="space-y-2.5 text-[12px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[var(--text-muted)]">{t.repeatLabel}</span>
+          <Select
+            value={repeatFreq}
+            onValueChange={(v) => {
+              dirtyRef.current = true
+              setHasRepeat(true)
+              setRepeatFreq(v as RepeatFreq)
+            }}
+            options={[
+              { value: 'daily', label: t.repeatDaily },
+              { value: 'weekly', label: t.repeatWeekly },
+              { value: 'monthly', label: t.repeatMonthly },
+              { value: 'hourly', label: t.repeatHourly },
+            ]}
+            className="h-7 w-[132px] text-[12px]"
+          />
+        </div>
+        {repeatFreq !== 'hourly' && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--text-muted)]">{t.repeatTimeLabel}</span>
+            <input
+              type="time"
+              value={repeatTime}
+              onChange={(e) => {
+                dirtyRef.current = true
+                setHasRepeat(true)
+                setRepeatTime(e.target.value)
+              }}
+              className="h-7 w-[132px] rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2 text-[12px] text-[var(--text-primary)] tabular-nums outline-none focus:border-[var(--accent-primary)]"
+            />
+          </div>
+        )}
+        <div className="space-y-1">
+          <span className="text-[11px] text-[var(--text-muted)]">{t.repeatPromptLabel}</span>
+          <input
+            type="text"
+            value={repeatPrompt}
+            onChange={(e) => {
+              dirtyRef.current = true
+              setHasRepeat(true)
+              setRepeatPrompt(e.target.value)
+            }}
+            placeholder={t.repeatPromptPlaceholder}
+            className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2 py-1 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+          />
+        </div>
+      </div>
+    </div>
+  )
 
   return (
     <div
@@ -522,10 +578,8 @@ function MatterEditorCard({
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-start gap-3">
-        {isRoutine ? (
+        {hasRepeat ? (
           <Repeat className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-primary)]" strokeWidth={2.2} />
-        ) : assignee === 'agent' ? (
-          <Sparkles className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
         ) : (
           <div className="mt-0.5">
             <MatterCheckbox
@@ -547,62 +601,12 @@ function MatterEditorCard({
               }}
               className="w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
             />
-            {isRoutine && (
-              <div className="flex shrink-0 items-center gap-2.5">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] text-[var(--text-secondary)] tabular-nums transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                  >
-                    <Clock className="h-3 w-3" />
-                    <span>{cadenceText}</span>
-                  </button>
-                  {activePopover === 'repeat' && (
-                    <div
-                      className="liquid-glass-sheet absolute right-0 top-9 z-40 w-[240px] rounded-[14px] p-3.5 animate-popover-in"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="space-y-2.5 text-[12px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[var(--text-muted)]">{t.repeatLabel}</span>
-                          <Select
-                            value={repeatFreq}
-                            onValueChange={(v) => {
-                              dirtyRef.current = true
-                              setRepeatFreq(v as RepeatFreq)
-                            }}
-                            options={[
-                              { value: 'daily', label: t.repeatDaily },
-                              { value: 'weekly', label: t.repeatWeekly },
-                              { value: 'monthly', label: t.repeatMonthly },
-                              { value: 'hourly', label: t.repeatHourly },
-                            ]}
-                            className="h-7 w-[124px] text-[12px]"
-                          />
-                        </div>
-                        {repeatFreq !== 'hourly' && (
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[var(--text-muted)]">{t.repeatTimeLabel}</span>
-                            <input
-                              type="time"
-                              value={repeatTime}
-                              onChange={(e) => {
-                                dirtyRef.current = true
-                                setRepeatTime(e.target.value)
-                              }}
-                              className="h-7 w-[124px] rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2 text-[12px] text-[var(--text-primary)] tabular-nums outline-none focus:border-[var(--accent-primary)]"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
+            {matter.schedule && hasRepeat && (
+              <div className="flex shrink-0 items-center gap-2">
                 <Switch
-                  checked={Boolean(matter.schedule?.active)}
+                  checked={Boolean(matter.schedule.active)}
                   onCheckedChange={(checked) => void onToggleScheduleActive(matter, checked)}
-                  aria-label={matter.schedule?.active ? t.pauseRoutine : t.resumeRoutine}
+                  aria-label={matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}
                 />
               </div>
             )}
@@ -614,13 +618,13 @@ function MatterEditorCard({
               dirtyRef.current = true
               setNotes(e.target.value)
             }}
-            placeholder={isRoutine ? t.routineNotesPlaceholder : t.notesPlaceholder}
+            placeholder={hasRepeat ? t.routineNotesPlaceholder : t.notesPlaceholder}
             rows={notes.length > 80 ? 3 : 2}
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
           {/* In-card lightweight Checklist (zero inner dividers, pure spacing) */}
-          {!isRoutine && showChecklist && (
+          {!hasRepeat && showChecklist && (
             <div className="mt-3.5 space-y-1.5">
               {checklist.map((step) => (
                 <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
@@ -718,10 +722,39 @@ function MatterEditorCard({
         </div>
       </div>
 
-      {/* Footer: left interactive Things-style date chips + right icons & "..." overflow */}
+      {/* Footer: left interactive Things-style date & repeat chips + right icons & "..." overflow */}
       <div className="mt-5 flex items-center justify-between gap-2 pl-7">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          {!isRoutine && whenBadge && (
+          {hasRepeat && (
+            <div className="relative">
+              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                  className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] tabular-nums cursor-pointer"
+                >
+                  <Clock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <span>{cadenceText}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dirtyRef.current = true
+                    setHasRepeat(false)
+                    if (activePopover === 'repeat') setActivePopover(null)
+                  }}
+                  aria-label={t.whenClear}
+                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              {activePopover === 'repeat' && (
+                <div className="absolute left-0 top-8 z-40">{repeatPopoverContent}</div>
+              )}
+            </div>
+          )}
+          {!hasRepeat && whenBadge && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
@@ -780,7 +813,7 @@ function MatterEditorCard({
               )}
             </div>
           )}
-          {!isRoutine && deadlineBadge && (
+          {!hasRepeat && deadlineBadge && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
@@ -845,7 +878,7 @@ function MatterEditorCard({
         </div>
 
         <div className="relative flex items-center gap-1">
-          {!isRoutine && (
+          {!hasRepeat && (
             <>
               {!whenBadge && (
                 <div className="relative">
@@ -944,7 +977,7 @@ function MatterEditorCard({
             <button
               type="button"
               onClick={() => onBringToChat(matter.id, title.trim() || matter.title)}
-              title={isRoutine ? t.adjustWithAgent : t.bringToChat}
+              title={hasRepeat ? t.adjustWithAgent : t.bringToChat}
               className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <Share className="h-4 w-4" />
@@ -965,18 +998,18 @@ function MatterEditorCard({
                 className="liquid-glass-sheet absolute right-0 top-9 z-40 min-w-[180px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
                 onClick={(e) => e.stopPropagation()}
               >
-                {!isRoutine && (
+                {!hasRepeat && (
                   <button
                     type="button"
                     onClick={() => {
-                      setActivePopover(null)
                       dirtyRef.current = true
-                      setAssignee((a) => (a === 'user' ? 'agent' : 'user'))
+                      setHasRepeat(true)
+                      setActivePopover('repeat')
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    {assignee === 'user' ? <Sparkles className="h-3.5 w-3.5 text-[var(--accent-primary)]" /> : <User className="h-3.5 w-3.5" />}
-                    <span>{assignee === 'user' ? t.switchToAgent : t.switchToUser}</span>
+                    <Repeat className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <span>{t.setRepeat}</span>
                   </button>
                 )}
                 {projectId && (
@@ -1205,8 +1238,6 @@ function ProjectDetailSheet({
                 >
                   {m.schedule ? (
                     <Repeat className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                  ) : m.assignee === 'agent' ? (
-                    <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                   ) : (
                     <MatterCheckbox
                       checked={false}
@@ -1394,13 +1425,13 @@ export function MattersView({
     [matchesArea, projects],
   )
 
-  const standaloneUserMatters = useMemo(
-    () => matters.filter((m) => m.status === 'active' && !m.project_id && m.assignee === 'user' && matchesArea(m.areas)),
+  const standaloneTodos = useMemo(
+    () => matters.filter((m) => m.status === 'active' && !m.project_id && !m.schedule && matchesArea(m.areas)),
     [matchesArea, matters],
   )
 
-  const standaloneAgentMatters = useMemo(
-    () => matters.filter((m) => m.status === 'active' && !m.project_id && m.assignee === 'agent' && matchesArea(m.areas)),
+  const standaloneRoutines = useMemo(
+    () => matters.filter((m) => m.status === 'active' && !m.project_id && Boolean(m.schedule) && matchesArea(m.areas)),
     [matchesArea, matters],
   )
 
@@ -1462,7 +1493,7 @@ export function MattersView({
     areas?: string[]
   }) => {
     try {
-      const res = await createMatter({ ...payload, assignee: 'user' })
+      const res = await createMatter(payload)
       await reload()
       if (payload.kind === 'project' && res.item?.id) {
         setOpenProjectId(res.item.id)
@@ -1474,7 +1505,7 @@ export function MattersView({
 
   const handleCreateInProject = useCallback(async (projectId: string, title: string) => {
     try {
-      await createMatter({ title, project_id: projectId, assignee: 'user' })
+      await createMatter({ title, project_id: projectId })
       await reload()
     } catch {
       onToast?.(t.toastFailed)
@@ -1501,7 +1532,6 @@ export function MattersView({
     }
 
     const isRoutine = Boolean(m.schedule)
-    const isAgent = m.assignee === 'agent'
     const isDone = m.status === 'done' || m.status === 'canceled'
     const whenBadge = formatDateBadge(m.when, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
@@ -1526,8 +1556,6 @@ export function MattersView({
             )}
             strokeWidth={2.1}
           />
-        ) : isAgent ? (
-          <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
         ) : (
           <MatterCheckbox
             checked={isDone}
@@ -1760,10 +1788,10 @@ export function MattersView({
               </div>
             )}
 
-            {/* Block 1: Waiting on You */}
-            {(standaloneUserMatters.length > 0 || creatingKind === 'matter') && (
+            {/* Block 1: To-Dos */}
+            {(standaloneTodos.length > 0 || creatingKind === 'matter') && (
               <section>
-                <SectionHeading title={t.sectionUser} />
+                <SectionHeading title={t.sectionTodos} />
                 {creatingKind === 'matter' && (
                   <NewDraftCard
                     kind="matter"
@@ -1774,7 +1802,7 @@ export function MattersView({
                     onCreate={handleCreateDraft}
                   />
                 )}
-                <div className="space-y-0.5">{standaloneUserMatters.map(renderMatterRow)}</div>
+                <div className="space-y-0.5">{standaloneTodos.map(renderMatterRow)}</div>
               </section>
             )}
 
@@ -1796,15 +1824,15 @@ export function MattersView({
               </section>
             )}
 
-            {/* Block 3: Handled by Her */}
-            {standaloneAgentMatters.length > 0 && (
+            {/* Block 3: Routines */}
+            {standaloneRoutines.length > 0 && (
               <section>
-                <SectionHeading title={t.sectionAgent} />
-                <div className="space-y-0.5">{standaloneAgentMatters.map(renderMatterRow)}</div>
+                <SectionHeading title={t.sectionRoutines} />
+                <div className="space-y-0.5">{standaloneRoutines.map(renderMatterRow)}</div>
               </section>
             )}
 
-            {standaloneUserMatters.length === 0 && activeProjects.length === 0 && standaloneAgentMatters.length === 0 && somedayCount === 0 && !creatingKind && (
+            {standaloneTodos.length === 0 && activeProjects.length === 0 && standaloneRoutines.length === 0 && somedayCount === 0 && !creatingKind && (
               <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCurrent}</p>
             )}
 
