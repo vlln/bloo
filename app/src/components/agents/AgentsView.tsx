@@ -3,7 +3,7 @@ import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCi
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
-import { ListMoreToggle, SectionPanel, PanelRow } from '@/components/ui/section-panel'
+import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -74,7 +74,6 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
   const [detailTick, setDetailTick] = React.useState(0)
   const [sheetOpen, setSheetOpen] = React.useState(false)
-  const [showEarlier, setShowEarlier] = React.useState(false)
   const sheetBackdropDownRef = React.useRef(false)
 
   const openAgentSheet = React.useCallback((id: string) => {
@@ -129,12 +128,14 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const systems = agents.filter((a) => a.kind === 'system')
   const workers = agents.filter((a) => a.kind === 'worker')
   const running = workers.filter((a) => a.status === 'running')
-  const settled = workers.filter((a) => a.status !== 'running')
-  const byDay = {
-    today: settled.filter((a) => dayBucket(a.createdAt) === 'today'),
-    yesterday: settled.filter((a) => dayBucket(a.createdAt) === 'yesterday'),
-    earlier: settled.filter((a) => dayBucket(a.createdAt) === 'earlier'),
-  }
+  const workerPresets = React.useMemo(() => {
+    const seen = new Map<string, string>()
+    for (const item of workers) {
+      const key = item.type || item.typeName || ''
+      if (key && !seen.has(key)) seen.set(key, item.typeName || key)
+    }
+    return [...seen.entries()].map(([id, label]) => ({ id, label }))
+  }, [workers])
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
   const singleRow = (agent: AgentItem, icon: React.ReactNode, title: string, subtitle: string) => {
@@ -163,14 +164,6 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
       </button>
     )
   }
-
-  const workerCardRow = (agent: AgentItem) =>
-    singleRow(
-      agent,
-      <Cpu className="h-4 w-4" />,
-      agent.title,
-      [agent.typeName, formatElapsed(agent.createdAt, agent.status === 'running' ? null : agent.lastActiveAt)].filter(Boolean).join(' · '),
-    )
 
   return (
     <>
@@ -208,32 +201,30 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
                 </section>
               )}
 
+              {/* Homogeneous static Worker presets (execution history lives in Feed -> Activity) */}
               <section className="space-y-1">
                 <div className="section-heading-things mb-2">{w.groupWorkers}</div>
-                {workers.length === 0 && <p className="py-2 text-[13px] text-[var(--text-muted)]">{w.noWorkers}</p>}
-                {running.map(workerCardRow)}
-                {byDay.today.length > 0 && (
-                  <div className="pt-2 space-y-1">
-                    <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{w.today}</div>
-                    {byDay.today.map(workerCardRow)}
-                  </div>
-                )}
-                {byDay.yesterday.length > 0 && (
-                  <div className="pt-2 space-y-1">
-                    <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{w.yesterday}</div>
-                    {byDay.yesterday.map(workerCardRow)}
-                  </div>
-                )}
-                {byDay.earlier.length > 0 && (
-                  <div className="pt-2 space-y-1">
-                    <ListMoreToggle
-                      open={showEarlier}
-                      label={w.earlier(byDay.earlier.length)}
-                      onToggle={() => setShowEarlier((v) => !v)}
-                    />
-                    {showEarlier && byDay.earlier.map(workerCardRow)}
-                  </div>
-                )}
+                <div className="w-[calc(100%+24px)] -mx-3 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5">
+                  <span className="flex items-center gap-3 min-w-0 flex-1">
+                    <Cpu className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-medium text-[var(--text-primary)] truncate">
+                        {w.workerPresetBuiltinTitle}
+                      </span>
+                      <span className="block text-[12px] text-[var(--text-muted)] truncate">
+                        {workerPresets.length > 0
+                          ? workerPresets.map((p) => p.label).join(' · ')
+                          : w.workerPresetBuiltinDesc}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {w.workerPresetActiveTag}
+                  </span>
+                </div>
+                <p className="pt-2 text-[12px] text-[var(--text-muted)]">
+                  {w.activityMovedHint}
+                </p>
               </section>
             </div>
           )}

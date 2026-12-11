@@ -1372,6 +1372,10 @@ export function App() {
               focusEntryId={focusFeedId}
               refreshTick={dataSyncTick}
               onUnreadChange={setFeedUnreadCount}
+              onOpenMatter={(id) => {
+                setSelectedGoalId(id)
+                jumpToView('goals')
+              }}
               onToast={pushToast}
               onBringToChat={(entry: FeedEntry) => {
                 setPrimaryView('chat')

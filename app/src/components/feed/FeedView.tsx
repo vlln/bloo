@@ -10,8 +10,10 @@ import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { StatusBanner } from '@/components/ui/status-banner'
+import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
+import { ActivityTimeline } from '@/components/feed/ActivityTimeline'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
 import {
@@ -31,6 +33,7 @@ export interface FeedViewProps {
   focusEntryId?: string | null
   refreshTick?: number
   onBringToChat: (entry: FeedEntry) => void
+  onOpenMatter?: (id: string) => void
   onUnreadChange?: (count: number) => void
   onToast?: (msg: string) => void
 }
@@ -119,12 +122,14 @@ export function FeedView({
   focusEntryId,
   refreshTick = 0,
   onBringToChat,
+  onOpenMatter,
   onUnreadChange,
   onToast,
 }: FeedViewProps) {
   const locale = feedLocale()
   const t = feedMessages[locale]
 
+  const [tab, setTab] = React.useState<'posts' | 'activity'>('posts')
   const [entries, setEntries] = React.useState<FeedEntry[]>([])
   const [nextCursor, setNextCursor] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(false)
@@ -248,7 +253,19 @@ export function FeedView({
       title={t.title}
       icon={<Sparkles className="h-[22px] w-[22px]" strokeWidth={2.1} />}
       iconColor="var(--nav-feed)"
+      center={
+        <TopSegmentedTabs
+          value={tab}
+          onChange={setTab}
+          ariaLabel={t.title}
+          options={[
+            { value: 'posts', label: t.tabPosts },
+            { value: 'activity', label: t.tabActivity },
+          ]}
+        />
+      }
       trailing={
+        tab === 'posts' ? (
         <div className="relative flex items-center">
           <Button
             variant="chrome"
@@ -295,8 +312,18 @@ export function FeedView({
             </div>
           )}
         </div>
+        ) : undefined
       }
     >
+      {tab === 'activity' ? (
+        <ActivityTimeline
+          connected={connected}
+          refreshTick={refreshTick}
+          onOpenMatter={onOpenMatter}
+          onToast={onToast}
+        />
+      ) : (
+        <>
           {error && <div className="mb-4"><StatusBanner message={error} /></div>}
 
           {!loading && entries.length === 0 && !error && (
@@ -508,6 +535,8 @@ export function FeedView({
               </Button>
             </div>
           )}
+        </>
+      )}
     </PageShell>
   )
 }
