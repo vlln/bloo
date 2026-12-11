@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Calendar, ChevronRight, Star } from 'lucide-react'
+import { Calendar, ChevronDown, ChevronRight, ChevronUp, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export interface MiniCalendarQueryCandidate {
@@ -19,6 +19,7 @@ export interface MiniCalendarPopoverProps {
     weekdays: string[]
     monthYear: (year: string, month: string) => string
     monthShort?: (month: string) => string
+    backToToday?: string
     inputPlaceholder?: string
   }
   /** Optional natural date/time parser; when provided, renders a seamless borderless input at top. */
@@ -26,6 +27,8 @@ export interface MiniCalendarPopoverProps {
   onSelect: (next: string) => void
   className?: string
 }
+
+const ROW_H = 28
 
 function parseIsoUtc(iso: string): Date {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/)
@@ -56,9 +59,7 @@ interface WaterfallDay {
   isToday: boolean
   isPast: boolean
   isFirstOfMonth: boolean
-  /** True when the date 7 days earlier belonged to a different month (draws stepped top border). */
   topBoundary: boolean
-  /** True when this is the 1st of a month and not column 0 (draws stepped left border). */
   leftBoundary: boolean
 }
 
@@ -67,7 +68,8 @@ interface WaterfallDay {
  * - Seamless borderless top quick-input (reuses natural date/time parser)
  * - Solid elevated surface (`--focus-card-bg`) with crisp 10px corners
  * - Default 3-week rolling strip starting from Today (★)
- * - Clicking `>` expands into a vertically scrollable continuous waterfall calendar
+ * - Clicking `>` expands into a bidirectionally infinite waterfall calendar with
+ *   a scroll-time Year/Month overlay and a `Back to Today` jump button
  */
 export function MiniCalendarPopover({
   value,
@@ -82,7 +84,22 @@ export function MiniCalendarPopover({
   const [query, setQuery] = React.useState('')
   const [activeIdx, setActiveIdx] = React.useState(0)
 
+  // Infinite waterfall state
+  const [weekRange, setWeekRange] = React.useState({ start: -12, end: 52 })
+  const [isScrolling, setIsScrolling] = React.useState(false)
+  const [hudYm, setHudYm] = React.useState<{ y: number; m: number } | null>(null)
+  const [awayDir, setAwayDir] = React.useState<'above' | 'below' | null>(null)
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const pendingPrependRef = React.useRef(0)
+  const initializedScrollRef = React.useRef(false)
+  const scrollTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const tomorrowStr = React.useMemo(() => addDaysIso(todayStr, 1), [todayStr])
+  const todayMondayIso = React.useMemo(() => {
+    const todayDate = parseIsoUtc(todayStr)
+    const todayCol = (todayDate.getUTCDay() + 6) % 7
+    return addDaysIso(todayStr, -todayCol)
+  }, [todayStr])
 
   const candidates = React.useMemo(() => {
     if (!onQuery || !query.trim()) return []
@@ -97,7 +114,7 @@ export function MiniCalendarPopover({
     for (let i = 0; i < todayCol; i += 1) {
       list.push({ kind: 'empty', key: `e-${i}` })
     }
-    const daySlots = 21 - todayCol - 1 // reserve final cell for `>`
+    const daySlots = 21 - todayCol - 1
     for (let offset = 0; offset < daySlots; offset += 1) {
       const iso = addDaysIso(todayStr, offset)
       list.push({
@@ -112,13 +129,12 @@ export function MiniCalendarPopover({
     return list
   }, [todayStr])
 
-  // Continuous 52-week vertical waterfall starting from Monday of current week
+  // Continuous bidirectional waterfall weeks [weekRange.start .. weekRange.end)
   const waterfallDays = React.useMemo<WaterfallDay[]>(() => {
     if (!waterfallMode) return []
-    const todayDate = parseIsoUtc(todayStr)
-    const todayCol = (todayDate.getUTCDay() + 6) % 7
-    const startIso = addDaysIso(todayStr, -todayCol)
-    const totalDays = 52 * 7
+    const totalWeeks = weekRange.end - weekRange.start
+    const startIso = addDaysIso(todayMondayIso, weekRange.start * 7)
+    const totalDays = totalWeeks * 7
     const out: WaterfallDay[] = []
     for (let i = 0; i < totalDays; i += 1) {
       const iso = addDaysIso(startIso, i)
@@ -138,7 +154,62 @@ export function MiniCalendarPopover({
       })
     }
     return out
-  }, [todayStr, waterfallMode])
+  }, [todayMondayIso, todayStr, waterfallMode, weekRange.end, weekRange.start])
+
+  // Position scroll on Today's week when opening waterfall, and keep position steady on prepend
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!waterfallMode || !el) return
+    if (!initializedScrollRef.current) {
+      initializedScrollRef.current = true
+      el.scrollTop = Math.max(0, (0 - weekRange.start - 1) * ROW_H)
+      return
+    }
+    if (pendingPrependRef.current > 0) {
+      el.scrollTop += pendingPrependRef.current * ROW_H
+      pendingPrependRef.current = 0
+    }
+  }, [waterfallMode, weekRange.start])
+
+  React.useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
+    }
+  }, [])
+
+  const handleWaterfallScroll = React.useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+
+    // Infinite prepend / append
+    if (el.scrollTop < ROW_H * 4) {
+      pendingPrependRef.current += 26
+      setWeekRange((r) => ({ ...r, start: r.start - 26 }))
+    } else if (el.scrollHeight - el.scrollTop - el.clientHeight < ROW_H * 6) {
+      setWeekRange((r) => ({ ...r, end: r.end + 26 }))
+    }
+
+    // Center-viewport Year & Month HUD while scrolling
+    const midWeek = weekRange.start + Math.floor((el.scrollTop + el.clientHeight / 2) / ROW_H)
+    const midIso = addDaysIso(todayMondayIso, midWeek * 7 + 3)
+    setHudYm({ y: Number(midIso.slice(0, 4)), m: Number(midIso.slice(5, 7)) })
+    setIsScrolling(true)
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
+    scrollTimerRef.current = setTimeout(() => setIsScrolling(false), 360)
+
+    // Back to Today indicator
+    const todayTop = (0 - weekRange.start) * ROW_H
+    if (todayTop + ROW_H < el.scrollTop) setAwayDir('above')
+    else if (todayTop > el.scrollTop + el.clientHeight) setAwayDir('below')
+    else setAwayDir(null)
+  }, [todayMondayIso, weekRange.start])
+
+  const scrollBackToToday = React.useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const targetTop = Math.max(0, (0 - weekRange.start - 1) * ROW_H)
+    el.scrollTo({ top: targetTop, behavior: 'smooth' })
+  }, [weekRange.start])
 
   const showingCandidates = Boolean(onQuery && query.trim().length > 0)
 
@@ -226,61 +297,92 @@ export function MiniCalendarPopover({
             ))}
           </div>
 
-          {/* Vertically scrollable continuous waterfall grid */}
-          <div className="mt-1 max-h-[212px] overflow-y-auto scroll-none">
-            <div className="grid grid-cols-7 text-center text-[12px] font-semibold tabular-nums">
-              {waterfallDays.map((c) => {
-                const selected = selectedDate === c.iso
-                const monthTag = labels.monthShort ? labels.monthShort(String(c.month)) : String(c.month)
-                return (
-                  <button
-                    key={c.iso}
-                    type="button"
-                    onClick={() => onSelect(c.iso)}
-                    className={cn(
-                      'relative flex h-[28px] w-full flex-col items-center justify-center transition-colors cursor-pointer',
-                      c.topBoundary && 'border-t border-[var(--border-subtle)]',
-                      c.leftBoundary && 'border-l border-[var(--border-subtle)]',
-                      selected
-                        ? 'rounded-[5px] bg-[var(--accent-primary)] text-white'
-                        : c.isPast
-                          ? 'text-[var(--text-muted)]/45 hover:bg-[var(--bg-surface-hover)]'
-                          : 'text-[var(--text-primary)] hover:rounded-[5px] hover:bg-[var(--bg-surface-hover)]',
-                    )}
-                  >
-                    {c.isToday ? (
-                      <Star
-                        className={cn(
-                          'h-3 w-3 fill-current',
-                          selected ? 'text-white' : 'text-[var(--text-muted)]',
-                        )}
-                      />
-                    ) : c.isFirstOfMonth ? (
-                      <>
-                        <span
+          {/* Infinite bidirectional waterfall grid + scroll-time Year/Month HUD */}
+          <div className="relative mt-1">
+            <div
+              ref={scrollRef}
+              onScroll={handleWaterfallScroll}
+              className="max-h-[212px] overflow-y-auto scroll-none"
+            >
+              <div
+                className={cn(
+                  'grid grid-cols-7 text-center text-[12px] font-semibold tabular-nums transition-opacity duration-150',
+                  isScrolling ? 'opacity-15' : 'opacity-100',
+                )}
+              >
+                {waterfallDays.map((c) => {
+                  const selected = selectedDate === c.iso
+                  const monthTag = labels.monthShort ? labels.monthShort(String(c.month)) : String(c.month)
+                  return (
+                    <button
+                      key={c.iso}
+                      type="button"
+                      onClick={() => onSelect(c.iso)}
+                      className={cn(
+                        'relative flex h-[28px] w-full flex-col items-center justify-center transition-colors cursor-pointer',
+                        c.topBoundary && 'border-t border-[var(--border-subtle)]',
+                        c.leftBoundary && 'border-l border-[var(--border-subtle)]',
+                        selected
+                          ? 'rounded-[5px] bg-[var(--accent-primary)] text-white'
+                          : c.isPast
+                            ? 'text-[var(--text-muted)]/45 hover:bg-[var(--bg-surface-hover)]'
+                            : 'text-[var(--text-primary)] hover:rounded-[5px] hover:bg-[var(--bg-surface-hover)]',
+                      )}
+                    >
+                      {c.isToday ? (
+                        <Star
                           className={cn(
-                            'text-[8.5px] leading-none',
-                            selected ? 'text-white/90' : 'text-[var(--text-secondary)]',
+                            'h-3 w-3 fill-current',
+                            selected ? 'text-white' : 'text-[var(--text-muted)]',
                           )}
-                        >
-                          {monthTag}
-                        </span>
-                        <span className="leading-[13px]">{c.day}</span>
-                      </>
-                    ) : (
-                      <span>{c.day}</span>
-                    )}
-                  </button>
-                )
-              })}
+                        />
+                      ) : c.isFirstOfMonth ? (
+                        <>
+                          <span
+                            className={cn(
+                              'text-[8.5px] leading-none',
+                              selected ? 'text-white/90' : 'text-[var(--text-secondary)]',
+                            )}
+                          >
+                            {monthTag}
+                          </span>
+                          <span className="leading-[13px]">{c.day}</span>
+                        </>
+                      ) : (
+                        <span>{c.day}</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
+
+            {/* Centered Year & Month HUD while scrolling */}
+            {isScrolling && hudYm && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
+                  {labels.monthYear(String(hudYm.y), String(hudYm.m))}
+                </span>
+              </div>
+            )}
           </div>
+
+          {awayDir && labels.backToToday && (
+            <button
+              type="button"
+              onClick={scrollBackToToday}
+              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-[6px] py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              {awayDir === 'above' ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              <span>{labels.backToToday}</span>
+            </button>
+          )}
 
           {value && (
             <button
               type="button"
               onClick={() => onSelect('')}
-              className="mt-2 w-full rounded-[6px] bg-[var(--bg-pill)] py-1 text-center text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+              className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-pill)] py-1 text-center text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
             >
               {labels.clear}
             </button>
@@ -346,7 +448,10 @@ export function MiniCalendarPopover({
                     <button
                       key={c.key}
                       type="button"
-                      onClick={() => setWaterfallMode(true)}
+                      onClick={() => {
+                        initializedScrollRef.current = false
+                        setWaterfallMode(true)
+                      }}
                       className="mx-auto flex h-[22px] w-[26px] items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />

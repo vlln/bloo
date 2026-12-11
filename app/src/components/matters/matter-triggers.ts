@@ -87,10 +87,11 @@ export function parseClockTime(raw: string): string | null {
   const s = raw.trim()
   if (!s) return null
 
-  const colon = s.match(/^(\d{1,2}):(\d{2})$/)
+  const colon = s.match(/^(\d{1,2}):(\d{0,2})$/)
   if (colon) {
     const h = Number(colon[1])
-    const m = Number(colon[2])
+    const mStr = colon[2]
+    const m = mStr === '' ? 0 : mStr.length === 1 ? Number(mStr) * 10 : Number(mStr)
     if (h >= 0 && h <= 23 && m >= 0 && m <= 59) return `${pad2(h)}:${pad2(m)}`
     return null
   }

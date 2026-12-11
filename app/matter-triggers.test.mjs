@@ -74,6 +74,10 @@ test('buildTimeTriggerOptions parses smart numeric dates, times, D/M/Y orders, a
   assert.deepEqual(at20[0].action, { type: 'when', value: '2026-12-11T20:00' })
   assert.ok(at20.some((o) => o.action.type === 'when' && o.action.value === '2026-12-20'))
 
+  // Partial colon time (`3:3` -> `03:30`, `20:` -> `20:00`) never flickers empty while typing
+  assert.equal(triggers.buildTimeTriggerOptions(today, '3:3', labels)[0].hint, '03:30')
+  assert.equal(triggers.buildTimeTriggerOptions(today, '20:', labels)[0].hint, '20:00')
+
   // @2021 -> 20:21 across Today/Tomorrow/Day+2
   const at2021 = triggers.buildTimeTriggerOptions(today, '2021', labels)
   assert.equal(at2021[0].hint, '20:21')

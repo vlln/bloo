@@ -1053,6 +1053,7 @@ function NewDraftCard({
                         weekdays: t.weekdays.split(','),
                         monthYear: (y, m) => t.monthYear(String(y), String(m)),
                         monthShort: t.upcomingMonthOnly,
+                        backToToday: t.backToToday,
                         inputPlaceholder: t.whenInputPlaceholder,
                       }}
                       onQuery={(q) => queryMiniCalendar(q, today, t, false)}
@@ -1088,6 +1089,7 @@ function NewDraftCard({
                         weekdays: t.weekdays.split(','),
                         monthYear: (y, m) => t.monthYear(String(y), String(m)),
                         monthShort: t.upcomingMonthOnly,
+                        backToToday: t.backToToday,
                         inputPlaceholder: t.whenInputPlaceholder,
                       }}
                       onQuery={(q) => queryMiniCalendar(q, today, t, true)}
@@ -1620,6 +1622,7 @@ function MatterEditorCard({
                       weekdays: t.weekdays.split(','),
                       monthYear: (y, m) => t.monthYear(String(y), String(m)),
                       monthShort: t.upcomingMonthOnly,
+                      backToToday: t.backToToday,
                       inputPlaceholder: t.whenInputPlaceholder,
                     }}
                     onQuery={(q) => queryMiniCalendar(q, today, t, false)}
@@ -1678,6 +1681,7 @@ function MatterEditorCard({
                       weekdays: t.weekdays.split(','),
                       monthYear: (y, m) => t.monthYear(String(y), String(m)),
                       monthShort: t.upcomingMonthOnly,
+                      backToToday: t.backToToday,
                       inputPlaceholder: t.whenInputPlaceholder,
                     }}
                     onQuery={(q) => queryMiniCalendar(q, today, t, true)}
