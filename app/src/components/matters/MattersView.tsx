@@ -10,11 +10,13 @@ import {
   FileText,
   Flag,
   FolderKanban,
+  Hash,
   ListTodo,
   MoreHorizontal,
   Plus,
   Repeat,
   RotateCcw,
+  RotateCw,
   Share,
   Target,
   Trash2,
@@ -38,6 +40,14 @@ import {
   type MatterTab,
 } from '@/lib/matters-api'
 import { cn } from '@/lib/utils'
+import {
+  buildTimeTriggerOptions,
+  detectInlineTrigger,
+  detectNotesChecklistTrigger,
+  stripTriggerToken,
+  type InlineTriggerMatch,
+  type TimeTriggerAction,
+} from './matter-triggers'
 import { mattersLocale, mattersMessages } from './matters-text'
 
 export interface MattersViewProps {
@@ -49,7 +59,12 @@ export interface MattersViewProps {
 }
 
 type RepeatFreq = 'daily' | 'weekly' | 'monthly' | 'hourly'
-type ActivePopover = 'when' | 'deadline' | 'repeat' | 'more' | null
+type ActivePopover = 'when' | 'deadline' | 'repeat' | 'area' | 'more' | null
+
+function isRoutineCompletedToday(m: Matter, today: string): boolean {
+  if (!m.schedule) return false
+  return (m.entries || []).some((e) => e.author === 'user' && (e.at || '').slice(0, 10) === today)
+}
 
 function todayIsoDate(): string {
   const d = new Date()
@@ -220,10 +235,366 @@ function MatterCheckbox({
   )
 }
 
+/** Compact popover for picking or creating Area tags (opened by toolbar `#` button). */
+function AreaPickerPopover({
+  selectedAreas,
+  availableAreas,
+  t,
+  onToggleArea,
+}: {
+  selectedAreas: string[]
+  availableAreas: string[]
+  t: typeof mattersMessages.zh
+  onToggleArea: (area: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const trimmed = query.trim()
+  const filtered = availableAreas.filter((a) => !trimmed || a.toLowerCase().includes(trimmed.toLowerCase()))
+  const exactExists = trimmed.length > 0 && availableAreas.some((a) => a.toLowerCase() === trimmed.toLowerCase())
+
+  return (
+    <div
+      className="liquid-glass-sheet w-[216px] rounded-[12px] p-2 text-[12.5px] animate-popover-in"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="mb-1.5 flex items-center gap-1.5 rounded-md bg-[var(--bg-canvas)]/70 px-2 py-1">
+        <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
+        <input
+          autoFocus
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (trimmed) {
+                const match = availableAreas.find((a) => a.toLowerCase() === trimmed.toLowerCase())
+                onToggleArea(match ?? trimmed)
+                setQuery('')
+              } else if (filtered.length > 0) {
+                onToggleArea(filtered[0])
+              }
+            }
+          }}
+          placeholder={t.areaSearchPlaceholder}
+          className="w-full bg-transparent text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+        />
+      </div>
+      <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-hover">
+        {filtered.map((a) => {
+          const active = selectedAreas.includes(a)
+          return (
+            <button
+              key={a}
+              type="button"
+              onClick={() => onToggleArea(a)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+            >
+              <span className="truncate">{a}</span>
+              {active && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />}
+            </button>
+          )
+        })}
+        {trimmed && !exactExists && (
+          <button
+            type="button"
+            onClick={() => {
+              onToggleArea(trimmed)
+              setQuery('')
+            }}
+            className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left font-medium text-[var(--status-success)] hover:bg-[var(--status-success-soft)] cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t.areaCreate(trimmed)}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Title input with inline `#` (Area) and `@` (Time/Schedule) keyboard triggers.
+ * Visual anti-false-trigger feedback: when armed, the matched `#...` or `@...` token
+ * visibly highlights inline via a mirror layer + live status header on the candidate menu.
+ */
+function InlineTriggerTitleInput({
+  value,
+  placeholder,
+  autoFocus,
+  allowTimeTrigger = true,
+  today,
+  availableAreas,
+  selectedAreas,
+  t,
+  onChange,
+  onAddArea,
+  onTimeAction,
+  onEnterWithoutTrigger,
+}: {
+  value: string
+  placeholder?: string
+  autoFocus?: boolean
+  allowTimeTrigger?: boolean
+  today: string
+  availableAreas: string[]
+  selectedAreas: string[]
+  t: typeof mattersMessages.zh
+  onChange: (next: string) => void
+  onAddArea: (area: string) => void
+  onTimeAction?: (action: TimeTriggerAction) => void
+  onEnterWithoutTrigger?: () => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [trigger, setTrigger] = useState<InlineTriggerMatch | null>(null)
+  const [dismissedStart, setDismissedStart] = useState<number | null>(null)
+  const [activeIdx, setActiveIdx] = useState(0)
+
+  const syncTrigger = useCallback(
+    (nextVal: string, cursor: number) => {
+      const m = detectInlineTrigger(nextVal, cursor)
+      if (!m || (!allowTimeTrigger && m.kind === 'time')) {
+        setTrigger(null)
+        setDismissedStart(null)
+        return
+      }
+      if (dismissedStart === m.start) return
+      setTrigger(m)
+      setActiveIdx(0)
+    },
+    [allowTimeTrigger, dismissedStart],
+  )
+
+  const areaCandidates = useMemo(() => {
+    if (!trigger || trigger.kind !== 'area') return []
+    const q = trigger.query.trim()
+    const matches = availableAreas.filter((a) => !q || a.toLowerCase().includes(q.toLowerCase()))
+    const exact = q.length > 0 && availableAreas.some((a) => a.toLowerCase() === q.toLowerCase())
+    const list: Array<{ key: string; label: string; value: string; isCreate?: boolean; selected?: boolean }> = matches.map((a) => ({
+      key: `a:${a}`,
+      label: a,
+      value: a,
+      selected: selectedAreas.includes(a),
+    }))
+    if (q && !exact) {
+      list.unshift({ key: `create:${q}`, label: t.areaCreate(q), value: q, isCreate: true })
+    }
+    return list
+  }, [availableAreas, selectedAreas, t, trigger])
+
+  const timeCandidates = useMemo(() => {
+    if (!trigger || trigger.kind !== 'time') return []
+    return buildTimeTriggerOptions(today, trigger.query, {
+      today: t.whenToday,
+      tomorrow: t.whenTomorrow,
+      nextMonday: t.timeNextMonday,
+      someday: t.whenSomeday,
+      dailyAt09: t.timeDailyAt09,
+      weeklyAt09: t.timeWeeklyAt09,
+      monthlyAt09: t.timeMonthlyAt09,
+      pickDate: t.timePickDate,
+    })
+  }, [t, today, trigger])
+
+  const candidateCount = trigger?.kind === 'area' ? areaCandidates.length : timeCandidates.length
+
+  const confirmArea = useCallback(
+    (area: string) => {
+      if (!trigger) return
+      const { nextText, nextCursor } = stripTriggerToken(value, trigger)
+      onChange(nextText)
+      onAddArea(area)
+      setTrigger(null)
+      setDismissedStart(null)
+      requestAnimationFrame(() => {
+        inputRef.current?.focus()
+        inputRef.current?.setSelectionRange(nextCursor, nextCursor)
+      })
+    },
+    [onAddArea, onChange, trigger, value],
+  )
+
+  const confirmTime = useCallback(
+    (action: TimeTriggerAction) => {
+      if (!trigger) return
+      const { nextText, nextCursor } = stripTriggerToken(value, trigger)
+      onChange(nextText)
+      onTimeAction?.(action)
+      setTrigger(null)
+      setDismissedStart(null)
+      requestAnimationFrame(() => {
+        inputRef.current?.focus()
+        inputRef.current?.setSelectionRange(nextCursor, nextCursor)
+      })
+    },
+    [onChange, onTimeAction, trigger, value],
+  )
+
+  const isArmed = Boolean(trigger && candidateCount > 0)
+
+  return (
+    <div className="relative w-full">
+      {/* Mirror underlay: visually highlights the armed `#xxx` or `@xxx` token in place */}
+      {isArmed && trigger && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-[14.5px] font-medium text-transparent"
+        >
+          <span>{value.slice(0, trigger.start)}</span>
+          <span
+            className={cn(
+              'rounded-[4px] px-0.5 -mx-0.5',
+              trigger.kind === 'area'
+                ? 'bg-[var(--status-success-soft)] ring-1 ring-[var(--status-success)]/35'
+                : 'bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary)]/35',
+            )}
+          >
+            {value.slice(trigger.start, trigger.end)}
+          </span>
+          <span>{value.slice(trigger.end)}</span>
+        </div>
+      )}
+
+      <input
+        ref={inputRef}
+        autoFocus={autoFocus}
+        type="text"
+        value={value}
+        onChange={(e) => {
+          const next = e.target.value
+          onChange(next)
+          syncTrigger(next, e.target.selectionStart ?? next.length)
+        }}
+        onClick={(e) => {
+          const el = e.currentTarget
+          syncTrigger(el.value, el.selectionStart ?? el.value.length)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (isArmed && trigger) {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setActiveIdx((i) => (i + 1) % candidateCount)
+              return
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setActiveIdx((i) => (i - 1 + candidateCount) % candidateCount)
+              return
+            }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault()
+              const safeIdx = Math.min(activeIdx, candidateCount - 1)
+              if (trigger.kind === 'area') {
+                const pick = areaCandidates[safeIdx]
+                if (pick) confirmArea(pick.value)
+              } else {
+                const pick = timeCandidates[safeIdx]
+                if (pick) confirmTime(pick.action)
+              }
+              return
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              setDismissedStart(trigger.start)
+              setTrigger(null)
+              return
+            }
+          }
+          if (e.key === 'Enter' && onEnterWithoutTrigger) {
+            e.preventDefault()
+            onEnterWithoutTrigger()
+          }
+        }}
+        placeholder={placeholder}
+        className="relative z-10 w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+      />
+
+      {isArmed && trigger && (
+        <div
+          className="liquid-glass-sheet absolute left-0 top-7 z-50 w-[236px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className="mb-1 flex items-center justify-between gap-2 px-2 py-0.5 text-[11px]">
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 font-medium',
+                trigger.kind === 'area'
+                  ? 'bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                  : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]',
+              )}
+            >
+              <span>{trigger.kind === 'area' ? `# ${t.triggerAreaBadge}` : `@ ${t.triggerTimeBadge}`}</span>
+              {trigger.query && <span className="max-w-[90px] truncate">{trigger.query}</span>}
+            </span>
+            <span className="text-[10.5px] text-[var(--text-muted)]">{t.triggerHint}</span>
+          </div>
+
+          <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-hover">
+            {trigger.kind === 'area'
+              ? areaCandidates.map((item, idx) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => confirmArea(item.value)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+                      idx === activeIdx
+                        ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]',
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {item.isCreate ? (
+                        <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
+                      ) : (
+                        <Hash className="h-3 w-3 shrink-0 text-[var(--status-success)]" />
+                      )}
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />}
+                  </button>
+                ))
+              : timeCandidates.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => confirmTime(item.action)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer',
+                      idx === activeIdx
+                        ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]',
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {item.action.type === 'repeat' ? (
+                        <RotateCw className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                      ) : (
+                        <Calendar className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                      )}
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.hint && (
+                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">{item.hint}</span>
+                    )}
+                  </button>
+                ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function NewDraftCard({
   kind,
   today,
   area,
+  availableAreas,
   t,
   onCancel,
   onCreate,
@@ -231,14 +602,19 @@ function NewDraftCard({
   kind: 'matter' | 'project'
   today: string
   area: string | null
+  availableAreas: string[]
   t: typeof mattersMessages.zh
   onCancel: () => void
   onCreate: (payload: {
     kind: 'matter' | 'project'
     title: string
     notes?: string
+    status?: 'active' | 'someday'
     when?: string | null
     deadline?: string | null
+    rrule?: string | null
+    active?: boolean
+    checklist?: ChecklistItem[]
     areas?: string[]
   }) => Promise<void>
 }) {
@@ -246,10 +622,44 @@ function NewDraftCard({
   const [notes, setNotes] = useState('')
   const [when, setWhen] = useState<string | null>(null)
   const [deadline, setDeadline] = useState<string | null>(null)
-  const [popover, setPopover] = useState<'when' | 'deadline' | null>(null)
+  const [status, setStatus] = useState<'active' | 'someday'>('active')
+  const [rrule, setRrule] = useState<string | null>(null)
+  const [areas, setAreas] = useState<string[]>(area ? [area] : [])
+  const [checklist, setChecklist] = useState<ChecklistItem[]>([])
+  const [showChecklist, setShowChecklist] = useState(false)
+  const [newStep, setNewStep] = useState('')
+  const [popover, setPopover] = useState<'when' | 'deadline' | 'area' | null>(null)
   const cardRef = useRef<HTMLDivElement>(null)
-  const draftRef = useRef({ title, notes, when, deadline })
-  draftRef.current = { title, notes, when, deadline }
+  const newStepRef = useRef<HTMLInputElement>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
+  const draftRef = useRef({ title, notes, when, deadline, status, rrule, areas, checklist })
+  draftRef.current = { title, notes, when, deadline, status, rrule, areas, checklist }
+
+  const toggleArea = useCallback((a: string) => {
+    setAreas((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]))
+  }, [])
+
+  const addArea = useCallback((a: string) => {
+    setAreas((prev) => (prev.includes(a) ? prev : [...prev, a]))
+  }, [])
+
+  const applyTimeAction = useCallback((action: TimeTriggerAction) => {
+    if (action.type === 'when') {
+      setStatus('active')
+      setRrule(null)
+      setWhen(action.value)
+    } else if (action.type === 'someday') {
+      setStatus('someday')
+      setWhen(null)
+      setRrule(null)
+    } else if (action.type === 'repeat') {
+      setStatus('active')
+      setWhen(null)
+      setRrule(buildRrule(action.freq, action.time, null))
+    } else if (action.type === 'calendar') {
+      setPopover('when')
+    }
+  }, [])
 
   const commit = useCallback(async () => {
     const d = draftRef.current
@@ -259,12 +669,20 @@ function NewDraftCard({
         kind,
         title: trimmed,
         notes: d.notes.trim() || undefined,
-        ...(kind === 'matter' ? { when: d.when, deadline: d.deadline } : {}),
-        ...(area ? { areas: [area] } : {}),
+        ...(kind === 'matter'
+          ? {
+              status: d.status,
+              when: d.when,
+              deadline: d.deadline,
+              ...(d.rrule ? { rrule: d.rrule, active: true } : {}),
+              ...(d.checklist.length > 0 ? { checklist: d.checklist } : {}),
+            }
+          : {}),
+        ...(d.areas.length > 0 ? { areas: d.areas } : {}),
       })
     }
     onCancel()
-  }, [area, kind, onCancel, onCreate])
+  }, [kind, onCancel, onCreate])
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -289,6 +707,7 @@ function NewDraftCard({
 
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
+  const cadenceText = rrule ? formatRruleShort(rrule, t) : ''
 
   return (
     <div
@@ -302,111 +721,275 @@ function NewDraftCard({
           <span className="mt-0.5 flex h-4 w-4 shrink-0 rounded-[4px] border border-[var(--border-strong)]" />
         )}
         <div className="min-w-0 flex-1">
-          <input
+          <InlineTriggerTitleInput
             autoFocus
-            type="text"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                void commit()
-              }
-            }}
             placeholder={kind === 'project' ? t.newProjectPlaceholder : t.newMatterPlaceholder}
-            className="w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            allowTimeTrigger={kind === 'matter'}
+            today={today}
+            availableAreas={availableAreas}
+            selectedAreas={areas}
+            t={t}
+            onChange={setTitle}
+            onAddArea={addArea}
+            onTimeAction={applyTimeAction}
+            onEnterWithoutTrigger={() => void commit()}
           />
           <textarea
+            ref={notesRef}
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value
+              if (kind === 'matter') {
+                const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
+                if (hit) {
+                  setNotes(hit.nextNotes)
+                  setShowChecklist(true)
+                  requestAnimationFrame(() => newStepRef.current?.focus())
+                  return
+                }
+              }
+              setNotes(val)
+            }}
             placeholder={kind === 'project' ? t.projectNotesPlaceholder : t.notesPlaceholder}
             rows={2}
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
+
+          {kind === 'matter' && showChecklist && (
+            <div className="mt-3 space-y-1.5">
+              {checklist.map((step) => (
+                <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
+                  <span className="flex h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--border-strong)]" />
+                  <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{step.title}</span>
+                  <button
+                    type="button"
+                    onClick={() => setChecklist((prev) => prev.filter((c) => c.id !== step.id))}
+                    className="opacity-0 text-[var(--text-muted)] transition-opacity hover:text-[var(--status-danger)] group-hover/step:opacity-100 cursor-pointer"
+                    aria-label={t.delete}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              <div className="flex items-center gap-2.5 pt-0.5">
+                <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                <input
+                  ref={newStepRef}
+                  type="text"
+                  value={newStep}
+                  onChange={(e) => setNewStep(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newStep.trim() && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      setChecklist((prev) => [
+                        ...prev,
+                        { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
+                      ])
+                      setNewStep('')
+                    } else if (e.key === 'Backspace' && !newStep && checklist.length === 0) {
+                      e.preventDefault()
+                      setShowChecklist(false)
+                      requestAnimationFrame(() => notesRef.current?.focus())
+                    }
+                  }}
+                  placeholder={t.checklistPlaceholder}
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {kind === 'matter' && (
-        <div className="mt-4 flex items-center justify-between gap-2 pl-7">
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            {whenBadge && (
-              <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)]">
-                <Calendar className="h-3 w-3" />
-                <span>{whenBadge.text}</span>
-              </span>
-            )}
-            {deadlineBadge && (
-              <span className="inline-flex items-center gap-1 text-[var(--status-warning)]">
-                <Flag className="h-3 w-3" />
-                <span>{deadlineBadge.text}</span>
-              </span>
+      <div className="mt-4 flex items-center justify-between gap-2 pl-7">
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          {areas.map((a) => (
+            <span
+              key={a}
+              className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--status-success-soft)] pl-2 pr-1 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
+            >
+              <span>{a}</span>
+              <button
+                type="button"
+                onClick={() => toggleArea(a)}
+                aria-label={t.whenClear}
+                className="rounded p-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          ))}
+          {kind === 'matter' && status === 'someday' && (
+            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 text-[var(--text-secondary)]">
+              <Archive className="h-3 w-3" />
+              <span>{t.whenSomeday}</span>
+              <button
+                type="button"
+                onClick={() => setStatus('active')}
+                aria-label={t.whenClear}
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {kind === 'matter' && cadenceText && (
+            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--text-primary)] tabular-nums">
+              <RotateCw className="h-3 w-3 text-[var(--accent-primary)]" />
+              <span>{cadenceText}</span>
+              <button
+                type="button"
+                onClick={() => setRrule(null)}
+                aria-label={t.whenClear}
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {kind === 'matter' && whenBadge && (
+            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--accent-primary)]">
+              <Calendar className="h-3 w-3" />
+              <span>{whenBadge.text}</span>
+              <button
+                type="button"
+                onClick={() => setWhen(null)}
+                aria-label={t.whenClear}
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {kind === 'matter' && deadlineBadge && (
+            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 text-[var(--status-warning)]">
+              <Flag className="h-3 w-3" />
+              <span>{deadlineBadge.text}</span>
+              <button
+                type="button"
+                onClick={() => setDeadline(null)}
+                aria-label={t.whenClear}
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPopover((p) => (p === 'area' ? null : 'area'))}
+              title={t.areaAdd}
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                popover === 'area' && 'text-[var(--status-success)]',
+              )}
+            >
+              <Hash className="h-4 w-4" />
+            </button>
+            {popover === 'area' && (
+              <div className="absolute right-0 top-9 z-40">
+                <AreaPickerPopover
+                  selectedAreas={areas}
+                  availableAreas={availableAreas}
+                  t={t}
+                  onToggleArea={toggleArea}
+                />
+              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-1">
-            <div className="relative">
+          {kind === 'matter' && (
+            <>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
+                  title={t.whenLabel}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <Calendar className="h-4 w-4" />
+                </button>
+                {popover === 'when' && (
+                  <div className="absolute right-0 top-9 z-40">
+                    <MiniCalendarPopover
+                      value={when ?? ''}
+                      todayStr={today}
+                      allowSomeday
+                      labels={{
+                        today: t.whenToday,
+                        tomorrow: t.whenTomorrow,
+                        someday: t.whenSomeday,
+                        clear: t.whenClear,
+                        weekdays: t.weekdays.split(','),
+                        monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                      }}
+                      onSelect={(val) => {
+                        setPopover(null)
+                        if (val === 'someday') {
+                          setStatus('someday')
+                          setWhen(null)
+                        } else {
+                          setStatus('active')
+                          setWhen(val || null)
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
+                  title={t.deadlineLabel}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <Flag className="h-4 w-4" />
+                </button>
+                {popover === 'deadline' && (
+                  <div className="absolute right-0 top-9 z-40">
+                    <MiniCalendarPopover
+                      value={deadline ?? ''}
+                      todayStr={today}
+                      labels={{
+                        today: t.whenToday,
+                        tomorrow: t.whenTomorrow,
+                        someday: t.whenSomeday,
+                        clear: t.whenClear,
+                        weekdays: t.weekdays.split(','),
+                        monthYear: (y, m) => t.monthYear(String(y), String(m)),
+                      }}
+                      onSelect={(val) => {
+                        setPopover(null)
+                        setDeadline(val && val !== 'someday' ? val : null)
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
-                title={t.whenLabel}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                onClick={() => {
+                  setShowChecklist((v) => !v)
+                  requestAnimationFrame(() => newStepRef.current?.focus())
+                }}
+                title={t.checklistToggle}
+                className={cn(
+                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                  showChecklist && 'text-[var(--accent-primary)]',
+                )}
               >
-                <Calendar className="h-4 w-4" />
+                <ListTodo className="h-4 w-4" />
               </button>
-              {popover === 'when' && (
-                <div className="absolute right-0 top-9 z-40">
-                  <MiniCalendarPopover
-                    value={when ?? ''}
-                    todayStr={today}
-                    labels={{
-                      today: t.whenToday,
-                      tomorrow: t.whenTomorrow,
-                      someday: t.whenSomeday,
-                      clear: t.whenClear,
-                      weekdays: t.weekdays.split(','),
-                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                    }}
-                    onSelect={(val) => {
-                      setPopover(null)
-                      setWhen(val && val !== 'someday' ? val : null)
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
-                title={t.deadlineLabel}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <Flag className="h-4 w-4" />
-              </button>
-              {popover === 'deadline' && (
-                <div className="absolute right-0 top-9 z-40">
-                  <MiniCalendarPopover
-                    value={deadline ?? ''}
-                    todayStr={today}
-                    labels={{
-                      today: t.whenToday,
-                      tomorrow: t.whenTomorrow,
-                      someday: t.whenSomeday,
-                      clear: t.whenClear,
-                      weekdays: t.weekdays.split(','),
-                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                    }}
-                    onSelect={(val) => {
-                      setPopover(null)
-                      setDeadline(val && val !== 'someday' ? val : null)
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
+            </>
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -414,6 +997,7 @@ function NewDraftCard({
 function MatterEditorCard({
   matter,
   projects,
+  availableAreas,
   today,
   t,
   onClose,
@@ -425,6 +1009,7 @@ function MatterEditorCard({
 }: {
   matter: Matter
   projects: MatterProject[]
+  availableAreas: string[]
   today: string
   t: typeof mattersMessages.zh
   onClose: () => void
@@ -439,6 +1024,7 @@ function MatterEditorCard({
   const [when, setWhen] = useState<string | null>(matter.when)
   const [deadline, setDeadline] = useState<string | null>(matter.deadline)
   const [projectId, setProjectId] = useState<string | null>(matter.project_id)
+  const [areas, setAreas] = useState<string[]>(matter.areas ?? [])
   const [checklist, setChecklist] = useState<ChecklistItem[]>(matter.checklist ?? [])
   const [showChecklist, setShowChecklist] = useState((matter.checklist?.length ?? 0) > 0)
   const [newStep, setNewStep] = useState('')
@@ -450,21 +1036,58 @@ function MatterEditorCard({
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
   const cardRef = useRef<HTMLDivElement>(null)
+  const newStepRef = useRef<HTMLInputElement>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
   const dirtyRef = useRef(false)
-  const draftRef = useRef({ title, notes, when, deadline, projectId, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt })
-  draftRef.current = { title, notes, when, deadline, projectId, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt }
+  const draftRef = useRef({ title, notes, when, deadline, projectId, areas, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt })
+  draftRef.current = { title, notes, when, deadline, projectId, areas, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt }
+
+  const toggleArea = useCallback((a: string) => {
+    dirtyRef.current = true
+    setAreas((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]))
+  }, [])
+
+  const addArea = useCallback((a: string) => {
+    dirtyRef.current = true
+    setAreas((prev) => (prev.includes(a) ? prev : [...prev, a]))
+  }, [])
+
+  const applyTimeAction = useCallback(
+    (action: TimeTriggerAction) => {
+      if (action.type === 'when') {
+        dirtyRef.current = true
+        setHasRepeat(false)
+        setWhen(action.value)
+      } else if (action.type === 'someday') {
+        void onSave({ id: matter.id, status: 'someday', when: null }).then(onClose)
+      } else if (action.type === 'repeat') {
+        dirtyRef.current = true
+        setWhen(null)
+        setHasRepeat(true)
+        setRepeatFreq(action.freq)
+        setRepeatTime(action.time)
+      } else if (action.type === 'calendar') {
+        setActivePopover('when')
+      }
+    },
+    [matter.id, onClose, onSave],
+  )
 
   const flushAndClose = useCallback(async () => {
     const d = draftRef.current
     const trimmedTitle = d.title.trim()
     const nextRrule = d.hasRepeat ? buildRrule(d.repeatFreq, d.repeatTime, matter.schedule?.rrule ?? null) : null
     const nextPrompt = d.hasRepeat ? (d.repeatPrompt.trim() || null) : null
+    const areasChanged =
+      d.areas.length !== (matter.areas?.length ?? 0)
+      || d.areas.some((a, idx) => a !== (matter.areas ?? [])[idx])
     const changed = dirtyRef.current
       || trimmedTitle !== matter.title
       || d.notes.trim() !== matter.notes
       || d.when !== matter.when
       || d.deadline !== matter.deadline
       || d.projectId !== matter.project_id
+      || areasChanged
       || d.hasRepeat !== Boolean(matter.schedule)
       || (d.hasRepeat && (nextRrule !== (matter.schedule?.rrule ?? null) || nextPrompt !== (matter.schedule?.prompt ?? null)))
 
@@ -476,6 +1099,7 @@ function MatterEditorCard({
         when: d.when,
         deadline: d.deadline,
         project_id: d.projectId,
+        areas: d.areas,
         checklist: d.checklist,
         ...(d.hasRepeat
           ? { rrule: nextRrule, prompt: nextPrompt, active: matter.schedule?.active ?? true }
@@ -578,28 +1202,36 @@ function MatterEditorCard({
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-start gap-3">
-        {hasRepeat ? (
-          <Repeat className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-primary)]" strokeWidth={2.2} />
-        ) : (
-          <div className="mt-0.5">
-            <MatterCheckbox
-              checked={matter.status === 'done'}
-              onToggle={() => void onToggleStatus(matter)}
-              title={matter.status === 'done' ? t.markActive : t.markDone}
-            />
-          </div>
-        )}
+        <div className="mt-0.5">
+          <MatterCheckbox
+            checked={hasRepeat ? isRoutineCompletedToday(matter, today) : matter.status === 'done'}
+            onToggle={() => void onToggleStatus(matter)}
+            title={
+              hasRepeat
+                ? isRoutineCompletedToday(matter, today)
+                  ? t.routineDoneToday
+                  : t.routineMarkToday
+                : matter.status === 'done'
+                  ? t.markActive
+                  : t.markDone
+            }
+          />
+        </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <input
-              type="text"
+            <InlineTriggerTitleInput
               value={title}
-              onChange={(e) => {
+              today={today}
+              availableAreas={availableAreas}
+              selectedAreas={areas}
+              t={t}
+              onChange={(next) => {
                 dirtyRef.current = true
-                setTitle(e.target.value)
+                setTitle(next)
               }}
-              className="w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              onAddArea={addArea}
+              onTimeAction={applyTimeAction}
             />
             {matter.schedule && hasRepeat && (
               <div className="flex shrink-0 items-center gap-2">
@@ -613,10 +1245,22 @@ function MatterEditorCard({
           </div>
 
           <textarea
+            ref={notesRef}
             value={notes}
             onChange={(e) => {
+              const val = e.target.value
+              if (!hasRepeat) {
+                const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
+                if (hit) {
+                  dirtyRef.current = true
+                  setNotes(hit.nextNotes)
+                  setShowChecklist(true)
+                  requestAnimationFrame(() => newStepRef.current?.focus())
+                  return
+                }
+              }
               dirtyRef.current = true
-              setNotes(e.target.value)
+              setNotes(val)
             }}
             placeholder={hasRepeat ? t.routineNotesPlaceholder : t.notesPlaceholder}
             rows={notes.length > 80 ? 3 : 2}
@@ -669,6 +1313,7 @@ function MatterEditorCard({
               <div className="flex items-center gap-2.5 pt-0.5">
                 <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 <input
+                  ref={newStepRef}
                   type="text"
                   value={newStep}
                   onChange={(e) => setNewStep(e.target.value)}
@@ -681,6 +1326,10 @@ function MatterEditorCard({
                         { id: `chk_${Date.now().toString(36)}`, title: newStep.trim(), done: false },
                       ])
                       setNewStep('')
+                    } else if (e.key === 'Backspace' && !newStep && checklist.length === 0) {
+                      e.preventDefault()
+                      setShowChecklist(false)
+                      requestAnimationFrame(() => notesRef.current?.focus())
                     }
                   }}
                   placeholder={t.checklistPlaceholder}
@@ -867,17 +1516,48 @@ function MatterEditorCard({
               )}
             </div>
           )}
-          {(matter.areas || []).map((a) => (
+          {areas.map((a) => (
             <span
               key={a}
-              className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+              className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--status-success-soft)] pl-2 pr-1 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
             >
-              {a}
+              <span>{a}</span>
+              <button
+                type="button"
+                onClick={() => toggleArea(a)}
+                aria-label={t.whenClear}
+                className="rounded p-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
             </span>
           ))}
         </div>
 
         <div className="relative flex items-center gap-1">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setActivePopover((p) => (p === 'area' ? null : 'area'))}
+              title={t.areaAdd}
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                activePopover === 'area' && 'text-[var(--status-success)]',
+              )}
+            >
+              <Hash className="h-4 w-4" />
+            </button>
+            {activePopover === 'area' && (
+              <div className="absolute right-0 top-9 z-40">
+                <AreaPickerPopover
+                  selectedAreas={areas}
+                  availableAreas={availableAreas}
+                  t={t}
+                  onToggleArea={toggleArea}
+                />
+              </div>
+            )}
+          </div>
           {!hasRepeat && (
             <>
               {!whenBadge && (
@@ -1077,6 +1757,7 @@ function MatterEditorCard({
 function ProjectDetailSheet({
   project,
   allProjects,
+  availableAreas,
   matters,
   today,
   t,
@@ -1090,6 +1771,7 @@ function ProjectDetailSheet({
 }: {
   project: MatterProject
   allProjects: MatterProject[]
+  availableAreas: string[]
   matters: Matter[]
   today: string
   t: typeof mattersMessages.zh
@@ -1218,6 +1900,7 @@ function ProjectDetailSheet({
                   key={m.id}
                   matter={m}
                   projects={allProjects}
+                  availableAreas={availableAreas}
                   today={today}
                   t={t}
                   onClose={() => setEditingMatterId(null)}
@@ -1236,17 +1919,23 @@ function ProjectDetailSheet({
                   onClick={() => setEditingMatterId(m.id)}
                   className="flex cursor-pointer items-center gap-3 rounded-[8px] px-2 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
                 >
-                  {m.schedule ? (
-                    <Repeat className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                  ) : (
-                    <MatterCheckbox
-                      checked={false}
-                      onToggle={() => void onToggleStatus(m)}
-                      title={t.markDone}
-                    />
-                  )}
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-primary)]">{m.title}</span>
-                  {m.checklist.length > 0 && <ListTodo className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
+                  <MatterCheckbox
+                    checked={m.schedule ? isRoutineCompletedToday(m, today) : false}
+                    onToggle={() => void onToggleStatus(m)}
+                    title={
+                      m.schedule
+                        ? isRoutineCompletedToday(m, today)
+                          ? t.routineDoneToday
+                          : t.routineMarkToday
+                        : t.markDone
+                    }
+                  />
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="truncate text-[14px] text-[var(--text-primary)]">{m.title}</span>
+                    {m.notes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+                    {m.checklist.length > 0 && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+                    {m.schedule && <RotateCw aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+                  </div>
                   {m.schedule && (
                     <div onClick={(e) => e.stopPropagation()}>
                       <Switch
@@ -1345,6 +2034,7 @@ export function MattersView({
 
   const [tab, setTab] = useState<MatterTab>('schedule')
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
+  const [areaOverflowOpen, setAreaOverflowOpen] = useState(false)
   const [projects, setProjects] = useState<MatterProject[]>([])
   const [matters, setMatters] = useState<Matter[]>([])
   const [loading, setLoading] = useState(true)
@@ -1386,6 +2076,17 @@ export function MattersView({
   }, [addMenuOpen])
 
   useEffect(() => {
+    if (!areaOverflowOpen) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('[data-area-overflow]')) return
+      setAreaOverflowOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [areaOverflowOpen])
+
+  useEffect(() => {
     if (!focusId || (matters.length === 0 && projects.length === 0)) return
     const p = projects.find((x) => x.id === focusId)
     if (p) {
@@ -1423,9 +2124,19 @@ export function MattersView({
     [selectedArea],
   )
 
+  const matchesMatterArea = useCallback(
+    (m: Matter) => {
+      if (!selectedArea) return true
+      if ((m.areas || []).includes(selectedArea)) return true
+      const owner = m.project_id ? projectById.get(m.project_id) : null
+      return Boolean(owner && (owner.areas || []).includes(selectedArea))
+    },
+    [projectById, selectedArea],
+  )
+
   // Time dimension: Today + Upcoming
   const { todayMatters, upcomingGroups } = useMemo(() => {
-    const activeAll = matters.filter((m) => m.status === 'active')
+    const activeAll = matters.filter((m) => m.status === 'active' && matchesMatterArea(m))
     const todayList: Matter[] = []
     const tomorrowList: Matter[] = []
     const weekList: Matter[] = []
@@ -1465,7 +2176,7 @@ export function MattersView({
     if (routineList.length > 0) groups.push({ key: 'routines', label: t.upcomingRoutines, items: routineList })
 
     return { todayMatters: todayList, upcomingGroups: groups }
-  }, [matters, t.upcomingLater, t.upcomingRoutines, t.upcomingThisWeek, t.upcomingTomorrow, today])
+  }, [matchesMatterArea, matters, t.upcomingLater, t.upcomingRoutines, t.upcomingThisWeek, t.upcomingTomorrow, today])
 
   // Space dimension: Projects (each as a heading) + Unfiled + Someday
   const activeProjects = useMemo(
@@ -1508,8 +2219,14 @@ export function MattersView({
   }, [onToast, reload, t.toastFailed])
 
   const handleToggleStatus = useCallback(async (m: Matter) => {
+    if (m.schedule) {
+      if (isRoutineCompletedToday(m, today)) return
+      await handleSave({ id: m.id, entry: { text: t.routineDoneTodayEntry, author: 'user' } })
+      onToast?.(t.toastRoutineDoneToday)
+      return
+    }
     await handleSave({ id: m.id, status: m.status === 'done' ? 'active' : 'done' })
-  }, [handleSave])
+  }, [handleSave, onToast, t.routineDoneTodayEntry, t.toastRoutineDoneToday, today])
 
   const handleToggleScheduleActive = useCallback(async (m: Matter, next: boolean) => {
     await handleSave({ id: m.id, active: next })
@@ -1531,12 +2248,20 @@ export function MattersView({
     kind: 'matter' | 'project'
     title: string
     notes?: string
+    status?: 'active' | 'someday'
     when?: string | null
     deadline?: string | null
+    rrule?: string | null
+    active?: boolean
+    checklist?: ChecklistItem[]
     areas?: string[]
   }) => {
     try {
-      const finalPayload = payload.kind === 'matter' && tab === 'schedule' && !payload.when
+      const finalPayload = payload.kind === 'matter'
+        && tab === 'schedule'
+        && !payload.when
+        && !payload.rrule
+        && payload.status !== 'someday'
         ? { ...payload, when: today }
         : payload
       const res = await createMatter(finalPayload)
@@ -1566,6 +2291,7 @@ export function MattersView({
           key={m.id}
           matter={m}
           projects={projects}
+          availableAreas={availableAreas}
           today={today}
           t={t}
           onClose={() => setEditingId(null)}
@@ -1580,6 +2306,7 @@ export function MattersView({
 
     const isRoutine = Boolean(m.schedule)
     const isDone = m.status === 'done' || m.status === 'canceled'
+    const doneToday = isRoutine && isRoutineCompletedToday(m, today)
     const whenBadge = formatDateBadge(m.when, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
@@ -1594,55 +2321,58 @@ export function MattersView({
           setCreatingKind(null)
           setEditingId(m.id)
         }}
-        className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+        className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
       >
-        {isRoutine ? (
-          <Repeat
-            className={cn(
-              'h-4 w-4 shrink-0',
-              m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]',
-            )}
-            strokeWidth={2.1}
-          />
-        ) : (
+        <div className="mt-0.5">
           <MatterCheckbox
-            checked={isDone}
+            checked={isRoutine ? doneToday : isDone}
             onToggle={() => void handleToggleStatus(m)}
-            title={isDone ? t.markActive : t.markDone}
+            title={
+              isRoutine
+                ? doneToday
+                  ? t.routineDoneToday
+                  : t.routineMarkToday
+                : isDone
+                  ? t.markActive
+                  : t.markDone
+            }
           />
-        )}
-
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            className={cn(
-              'truncate text-[14px] leading-snug',
-              isDone
-                ? 'text-[var(--text-muted)] line-through'
-                : isRoutine && !m.schedule?.active
-                  ? 'text-[var(--text-muted)]'
-                  : 'text-[var(--text-primary)]',
-            )}
-          >
-            {m.title}
-          </span>
-          {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-          {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-          {ownerProject && (
-            <span className="shrink-0 truncate max-w-[140px] text-[11.5px] text-[var(--text-muted)]">
-              {ownerProject.title}
-            </span>
-          )}
-          {!ownerProject && !selectedArea && (m.areas || []).map((a) => (
-            <span
-              key={a}
-              className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
-            >
-              {a}
-            </span>
-          ))}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5 text-[12px]">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className={cn(
+                'truncate text-[14px] leading-snug',
+                isDone
+                  ? 'text-[var(--text-muted)] line-through'
+                  : isRoutine && !m.schedule?.active
+                    ? 'text-[var(--text-muted)]'
+                    : 'text-[var(--text-primary)]',
+              )}
+            >
+              {m.title}
+            </span>
+            {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {isRoutine && <RotateCw aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {!selectedArea && (m.areas || []).map((a) => (
+              <span
+                key={a}
+                className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+              >
+                {a}
+              </span>
+            ))}
+          </div>
+          {ownerProject && (
+            <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">
+              {ownerProject.title}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-0.5 flex shrink-0 items-center gap-2.5 text-[12px]">
           {isRoutine && !isDone ? (
             <>
               {cadence && <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span>}
@@ -1801,90 +2531,136 @@ export function MattersView({
               {t.retry}
             </Button>
           </div>
-        ) : tab === 'schedule' ? (
-          <div className="space-y-8">
-            {/* Time Dimension Block 1: Today */}
-            {(todayMatters.length > 0 || creatingKind === 'matter') && (
-              <section>
-                <SectionHeading title={t.sectionToday} />
-                {creatingKind === 'matter' && (
+        ) : (
+          <>
+            {/* Shared Things-style Area filter bar directly under page title */}
+            {tab !== 'completed' && availableAreas.length >= 1 && (() => {
+              const primaryAreas = availableAreas.slice(0, 5)
+              const overflowAreas = availableAreas.slice(5)
+              const overflowSelected = Boolean(selectedArea && overflowAreas.includes(selectedArea))
+              return (
+                <div className="-mt-3 mb-6 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedArea(null)}
+                    className={cn(
+                      'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+                      selectedArea === null
+                        ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                    )}
+                  >
+                    {t.areaAll}
+                  </button>
+                  {primaryAreas.map((area) => (
+                    <button
+                      key={area}
+                      type="button"
+                      onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+                        selectedArea === area
+                          ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                      )}
+                    >
+                      {area}
+                    </button>
+                  ))}
+                  {overflowAreas.length > 0 && (
+                    <div className="relative" data-area-overflow>
+                      <button
+                        type="button"
+                        onClick={() => setAreaOverflowOpen((v) => !v)}
+                        title={t.areaMore}
+                        aria-label={t.areaMore}
+                        className={cn(
+                          'flex h-6 items-center gap-1 rounded-full px-2 text-[12px] transition-colors cursor-pointer',
+                          overflowSelected
+                            ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                        )}
+                      >
+                        {overflowSelected ? <span>{selectedArea}</span> : <MoreHorizontal className="h-3.5 w-3.5" />}
+                      </button>
+                      {areaOverflowOpen && (
+                        <div className="liquid-glass-sheet absolute left-0 top-7 z-40 min-w-[144px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in">
+                          {overflowAreas.map((area) => (
+                            <button
+                              key={area}
+                              type="button"
+                              onClick={() => {
+                                setSelectedArea((cur) => (cur === area ? null : area))
+                                setAreaOverflowOpen(false)
+                              }}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                            >
+                              <span className="truncate">{area}</span>
+                              {selectedArea === area && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
+            {tab === 'schedule' ? (
+              <div className="space-y-8">
+                {/* Time Dimension Block 1: Today */}
+                {(todayMatters.length > 0 || creatingKind === 'matter') && (
+                  <section>
+                    <SectionHeading title={t.sectionToday} />
+                    {creatingKind === 'matter' && (
+                      <NewDraftCard
+                        kind="matter"
+                        today={today}
+                        area={selectedArea}
+                        availableAreas={availableAreas}
+                        t={t}
+                        onCancel={() => setCreatingKind(null)}
+                        onCreate={handleCreateDraft}
+                      />
+                    )}
+                    <div className="space-y-0.5">
+                      {todayMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Time Dimension Block 2: Upcoming */}
+                {upcomingGroups.length > 0 && (
+                  <section className="space-y-6">
+                    {upcomingGroups.map((g) => (
+                      <div key={g.key}>
+                        <SectionHeading title={g.label} />
+                        <div className="space-y-0.5">
+                          {g.items.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                        </div>
+                      </div>
+                    ))}
+                  </section>
+                )}
+
+                {todayMatters.length === 0 && upcomingGroups.length === 0 && !creatingKind && (
+                  <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptySchedule}</p>
+                )}
+              </div>
+            ) : tab === 'projects' ? (
+              <div className="space-y-8">
+                {creatingKind && (
                   <NewDraftCard
-                    kind="matter"
+                    kind={creatingKind}
                     today={today}
                     area={selectedArea}
+                    availableAreas={availableAreas}
                     t={t}
                     onCancel={() => setCreatingKind(null)}
                     onCreate={handleCreateDraft}
                   />
                 )}
-                <div className="space-y-0.5">
-                  {todayMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
-                </div>
-              </section>
-            )}
-
-            {/* Time Dimension Block 2: Upcoming */}
-            {upcomingGroups.length > 0 && (
-              <section className="space-y-6">
-                {upcomingGroups.map((g) => (
-                  <div key={g.key}>
-                    <SectionHeading title={g.label} />
-                    <div className="space-y-0.5">
-                      {g.items.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
-                    </div>
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {todayMatters.length === 0 && upcomingGroups.length === 0 && !creatingKind && (
-              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptySchedule}</p>
-            )}
-          </div>
-        ) : tab === 'projects' ? (
-          <div className="space-y-8">
-            {availableAreas.length >= 2 && (
-              <div className="-mt-2 flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedArea(null)}
-                  className={cn(
-                    'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                    selectedArea === null
-                      ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  {t.areaAll}
-                </button>
-                {availableAreas.map((area) => (
-                  <button
-                    key={area}
-                    type="button"
-                    onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
-                    className={cn(
-                      'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                      selectedArea === area
-                        ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                    )}
-                  >
-                    {area}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {creatingKind && (
-              <NewDraftCard
-                kind={creatingKind}
-                today={today}
-                area={selectedArea}
-                t={t}
-                onCancel={() => setCreatingKind(null)}
-                onCreate={handleCreateDraft}
-              />
-            )}
 
             {/* Space Dimension: each Project IS a clickable Section Heading with its matters directly beneath */}
             {activeProjects.map((p) => {
@@ -1987,10 +2763,12 @@ export function MattersView({
             ) : (
               <>
                 {completedProjects.map(renderProjectRow)}
-                {completedMatters.map((m) => renderMatterRow(m))}
+                {completedMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
               </>
             )}
           </div>
+            )}
+          </>
         )}
       </PageShell>
 
@@ -1998,6 +2776,7 @@ export function MattersView({
         <ProjectDetailSheet
           project={activeOpenProject}
           allProjects={projects}
+          availableAreas={availableAreas}
           matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
           today={today}
           t={t}
