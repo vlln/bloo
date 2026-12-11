@@ -154,7 +154,7 @@ export function OverlayScrollbar({
         setHovered(false)
         scheduleHide(500)
       }}
-      className="pointer-events-auto absolute right-0.5 z-20 w-3 select-none"
+      className="pointer-events-auto absolute right-0.5 z-20 w-4 select-none"
     >
       <div
         role="presentation"
@@ -170,8 +170,8 @@ export function OverlayScrollbar({
           'ml-auto mr-0.5 rounded-full transition-[opacity,width,background-color] duration-150 ease-out cursor-default',
           shown ? 'opacity-100' : 'opacity-0 pointer-events-none',
           expanded
-            ? 'w-[7px] bg-[var(--scrollbar-thumb-hover)]'
-            : 'w-[4px] bg-[var(--scrollbar-thumb)]',
+            ? 'w-[11px] bg-[var(--scrollbar-thumb-hover)]'
+            : 'w-[7px] bg-[var(--scrollbar-thumb)]',
         )}
       />
     </div>
