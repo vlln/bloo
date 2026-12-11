@@ -11,6 +11,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[A-Token]',
     },
     {
+      name: '[A-Token] undefined shadcn token class',
+      bad: '<div className="border border-border/50 text-muted-foreground bg-background" />',
+      good: '<div className="border border-[var(--border-subtle)] text-[var(--text-muted)] bg-[var(--bg-canvas)]" />',
+      tag: '[A-Token]',
+    },
+    {
       name: '[A-Token] non-4px grid spacing',
       bad: '<div className="px-[13px]" />',
       good: '<div className="px-[16px]" />',

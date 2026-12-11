@@ -24,6 +24,10 @@ export function lintBusinessFile(rel, content) {
     if (/(?:bg|text|border|ring|shadow)-\[(?:#[0-9a-fA-F]{3,8}|rgba?\()/.test(line)) {
       errors.push(`[A-Token] ${rel}:${lineNo} 禁止硬编码颜色值，请使用 tokens.css 语义变量`)
     }
+    const shadcnTokenMatch = line.match(/(?:^|[\s'"`:])((?:text-foreground|text-muted-foreground|text-primary|text-primary-foreground|text-destructive|border-border|bg-background|bg-muted|bg-primary|bg-destructive)(?:\/\d+)?)(?=$|[\s'"`])/)
+    if (shadcnTokenMatch) {
+      errors.push(`[A-Token] ${rel}:${lineNo} 禁止使用未在 tokens.css 定义的 shadcn 类名 "${shadcnTokenMatch[1]}"，请改用 var(--...) 语义变量`)
+    }
     const spacingMatch = line.match(/\b(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap)-\[(\d+)px\]/)
     if (spacingMatch) {
       const px = Number(spacingMatch[1])
