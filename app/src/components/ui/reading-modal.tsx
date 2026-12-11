@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { FileText } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 
 /** The single read-only document overlay (680px): deliverables, skills. Callers own loading and actions. */
 export function ReadingModal({
@@ -74,7 +75,7 @@ export function ReadingModal({
           )}
         </div>
 
-        <div className="scroll-hover flex-1 overflow-y-auto p-5">
+        <ScrollArea viewportClassName="p-5">
           {loading ? (
             <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{loadingText}</div>
           ) : error ? (
@@ -93,7 +94,7 @@ export function ReadingModal({
           ) : (
             <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">{emptyText}</div>
           )}
-        </div>
+        </ScrollArea>
       </div>
     </div>
   )

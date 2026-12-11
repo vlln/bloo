@@ -381,7 +381,7 @@ export function PromptComposer({
     <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-4 z-30">
       <div className="mx-auto max-w-[680px] relative z-10">
         {mentionOpen && filteredMentions.length > 0 && (
-          <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 glass-elevated rounded-[16px] p-1.5 max-h-[240px] overflow-y-auto scroll-hover animate-fade-up">
+          <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 glass-elevated rounded-[16px] p-1.5 max-h-[240px] overflow-y-auto scroll-none animate-fade-up">
             {filteredMentions.map((item, idx) => (
               <button
                 key={`${item.kind}-${item.id}`}
@@ -582,7 +582,7 @@ export function PromptComposer({
                 }
               }}
               className={cn(
-                'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-hover outline-none',
+                'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-none outline-none',
                 'text-[14px] leading-[24px] text-[var(--text-primary)] whitespace-pre-wrap break-words',
                 disabled && 'opacity-50 pointer-events-none',
               )}

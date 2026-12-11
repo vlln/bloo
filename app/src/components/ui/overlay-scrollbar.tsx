@@ -177,3 +177,33 @@ export function OverlayScrollbar({
     </div>
   )
 }
+
+export interface ScrollAreaProps {
+  className?: string
+  viewportClassName?: string
+  topInset?: number
+  bottomInset?: number
+  children: React.ReactNode
+}
+
+/**
+ * Drop-in vertical scroll area using the app's unified Apple-style OverlayScrollbar
+ * (0px layout shift, hidden at rest, 7px on scroll, 11px on hover/drag).
+ */
+export function ScrollArea({
+  className,
+  viewportClassName,
+  topInset = 6,
+  bottomInset = 6,
+  children,
+}: ScrollAreaProps) {
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  return (
+    <div className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
+      <div ref={scrollRef} className={cn('min-h-0 flex-1 overflow-y-auto scroll-none', viewportClassName)}>
+        {children}
+      </div>
+      <OverlayScrollbar scrollRef={scrollRef} topInset={topInset} bottomInset={bottomInset} />
+    </div>
+  )
+}

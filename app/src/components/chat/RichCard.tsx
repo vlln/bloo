@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { RichCardAction, RichCardInput, RichCardRecord } from '@/lib/gateway'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { HtmlWidgetFrame } from '@/components/chat/HtmlWidgetFrame'
 import { cn } from '@/lib/utils'
@@ -486,7 +487,7 @@ export function RichCard({
                 <CardKindIcon card={card} />
                 <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
               </div>
-              <div className="scroll-hover flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-3.5">
+              <ScrollArea viewportClassName="px-4 py-4 flex flex-col gap-3.5">
                 {card.summary && (
                   <p className="text-[12.5px] leading-[1.6] text-[var(--text-secondary)]">{card.summary}</p>
                 )}
@@ -502,7 +503,7 @@ export function RichCard({
                     <span>{errorText}</span>
                   </div>
                 )}
-              </div>
+              </ScrollArea>
               {orderedFooterActions.length > 0 && (
                 <div
                   className={cn(

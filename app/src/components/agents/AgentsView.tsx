@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
@@ -337,7 +338,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{w.title}</h1>
           {running.length > 0 && <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">{running.length}</span>}
         </header>
-        <div className="flex-1 overflow-y-auto scroll-hover px-3 pb-4 space-y-4">
+        <div className="flex-1 overflow-y-auto scroll-none px-3 pb-4 space-y-4">
           {error ? (
             <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={onReload}>{w.retry}</Button>} />
           ) : !loaded ? (
@@ -593,7 +594,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
         <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center select-none">
           <span className="text-[12px] text-[var(--text-secondary)]">{w.title}</span>
         </header>
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-10 pt-3">{renderDetail()}</div>
+        <ScrollArea viewportClassName="px-8 pb-10 pt-3">{renderDetail()}</ScrollArea>
       </div>
   )
 }

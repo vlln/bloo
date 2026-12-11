@@ -14,6 +14,8 @@ import {
   Hash,
   ListTodo,
   MoreHorizontal,
+  Pause,
+  Play,
   Plus,
   Repeat,
   RotateCcw,
@@ -25,9 +27,10 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
+import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { Select } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
@@ -163,6 +166,19 @@ function queryMiniCalendar(
     })
   }
   return out
+}
+
+function buildCalendarLabels(t: typeof mattersMessages.zh) {
+  return {
+    today: t.whenToday,
+    tomorrow: t.whenTomorrow,
+    clear: t.whenClear,
+    weekdays: t.weekdays.split(','),
+    monthYear: (y: string, m: string) => t.monthYear(y, m),
+    monthShort: t.upcomingMonthOnly,
+    backToToday: t.backToToday,
+    inputPlaceholder: t.whenInputPlaceholder,
+  }
 }
 
 function formatDateBadge(
@@ -304,10 +320,7 @@ function AreaPickerPopover({
   const exactExists = trimmed.length > 0 && availableAreas.some((a) => a.toLowerCase() === trimmed.toLowerCase())
 
   return (
-    <div
-      className="w-[210px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-2 text-[12.5px] shadow-[var(--focus-card-shadow)] animate-popover-in"
-      onClick={(e) => e.stopPropagation()}
-    >
+    <PopoverMenu className="w-[210px] p-2" onClick={(e) => e.stopPropagation()}>
       <div className="mb-1.5 flex items-center gap-1.5 border-b border-[var(--border-subtle)]/70 px-1.5 pb-1.5 pt-0.5">
         <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
         <input
@@ -335,32 +348,30 @@ function AreaPickerPopover({
         {filtered.map((a) => {
           const active = selectedAreas.includes(a)
           return (
-            <button
+            <PopoverMenuItem
               key={a}
-              type="button"
               onClick={() => onToggleArea(a)}
-              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+              className="justify-between"
             >
               <span className="truncate">{a}</span>
               {active && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />}
-            </button>
+            </PopoverMenuItem>
           )
         })}
         {trimmed && !exactExists && (
-          <button
-            type="button"
+          <PopoverMenuItem
             onClick={() => {
               onToggleArea(trimmed)
               setQuery('')
             }}
-            className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left font-medium text-[var(--status-success)] hover:bg-[var(--status-success-soft)] cursor-pointer"
+            className="text-[var(--status-success)] hover:bg-[var(--status-success-soft)]"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{t.areaCreate(trimmed)}</span>
-          </button>
+          </PopoverMenuItem>
         )}
       </div>
-    </div>
+    </PopoverMenu>
   )
 }
 
@@ -583,73 +594,63 @@ function InlineTriggerTitleInput({
       />
 
       {isArmed && trigger && (
-        <div
-          className="absolute left-0 top-7 z-50 w-[224px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-1.5 text-[12.5px] shadow-[var(--focus-card-shadow)] animate-popover-in"
+        <PopoverMenu
+          className="absolute left-0 top-7 z-50 w-[224px]"
           onMouseDown={(e) => e.preventDefault()}
         >
           <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-none">
             {trigger.kind === 'area' ? (
               areaCandidates.length > 0 ? (
                 areaCandidates.map((item, idx) => (
-                  <button
+                  <PopoverMenuItem
                     key={item.key}
-                    type="button"
+                    active={idx === activeIdx}
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => confirmArea(item.value)}
-                    className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left font-medium transition-colors cursor-pointer',
-                      idx === activeIdx
-                        ? 'bg-[var(--accent-primary)] text-white'
-                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-                    )}
+                    className="justify-between"
                   >
-                    <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="flex min-w-0 items-center gap-2">
                       {item.isCreate ? (
                         <Plus className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
                       ) : (
-                        <Hash className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
+                        <Hash className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
                       )}
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.selected && <Check className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />}
-                  </button>
+                  </PopoverMenuItem>
                 ))
               ) : (
                 <div className="px-2 py-1.5 text-[12px] text-[var(--text-muted)]">{t.areaEmptyHint}</div>
               )
             ) : (
               timeCandidates.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onMouseEnter={() => setActiveIdx(idx)}
-                    onClick={() => confirmTime(item.action)}
-                    className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left font-medium transition-colors cursor-pointer',
-                      idx === activeIdx
-                        ? 'bg-[var(--accent-primary)] text-white'
-                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Calendar className={cn('h-3 w-3 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
-                      <span className="truncate">{item.label}</span>
+                <PopoverMenuItem
+                  key={item.id}
+                  active={idx === activeIdx}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onClick={() => confirmTime(item.action)}
+                  className="justify-between"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Calendar className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.hint && (
+                    <span
+                      className={cn(
+                        'shrink-0 text-[11.5px] tabular-nums',
+                        idx === activeIdx ? 'text-white/85' : 'text-[var(--text-muted)]',
+                      )}
+                    >
+                      {item.hint}
                     </span>
-                    {item.hint && (
-                      <span
-                        className={cn(
-                          'shrink-0 text-[11.5px] tabular-nums',
-                          idx === activeIdx ? 'text-white/85' : 'text-[var(--text-muted)]',
-                        )}
-                      >
-                        {item.hint}
-                      </span>
-                    )}
-                  </button>
-                ))
+                  )}
+                </PopoverMenuItem>
+              ))
             )}
           </div>
-        </div>
+        </PopoverMenu>
       )}
     </div>
   )
@@ -1017,16 +1018,7 @@ function NewDraftCard({
                     <MiniCalendarPopover
                       value={when ?? ''}
                       todayStr={today}
-                      labels={{
-                        today: t.whenToday,
-                        tomorrow: t.whenTomorrow,
-                        clear: t.whenClear,
-                        weekdays: t.weekdays.split(','),
-                        monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                        monthShort: t.upcomingMonthOnly,
-                        backToToday: t.backToToday,
-                        inputPlaceholder: t.whenInputPlaceholder,
-                      }}
+                      labels={buildCalendarLabels(t)}
                       onQuery={(q) => queryMiniCalendar(q, today, t, false)}
                       onSelect={(val) => {
                         setPopover(null)
@@ -1053,16 +1045,7 @@ function NewDraftCard({
                     <MiniCalendarPopover
                       value={deadline ?? ''}
                       todayStr={today}
-                      labels={{
-                        today: t.whenToday,
-                        tomorrow: t.whenTomorrow,
-                        clear: t.whenClear,
-                        weekdays: t.weekdays.split(','),
-                        monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                        monthShort: t.upcomingMonthOnly,
-                        backToToday: t.backToToday,
-                        inputPlaceholder: t.whenInputPlaceholder,
-                      }}
+                      labels={buildCalendarLabels(t)}
                       onQuery={(q) => queryMiniCalendar(q, today, t, true)}
                       onSelect={(val) => {
                         setPopover(null)
@@ -1228,10 +1211,7 @@ function MatterEditorCard({
   const activeProjects = projects.filter((p) => p.status === 'active')
 
   const repeatPopoverContent = (
-    <div
-      className="liquid-glass-sheet w-[248px] rounded-[13px] p-3 animate-popover-in"
-      onClick={(e) => e.stopPropagation()}
-    >
+    <PopoverMenu className="w-[248px] p-3" onClick={(e) => e.stopPropagation()}>
       <div className="space-y-2.5 text-[12px]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[var(--text-muted)]">{t.repeatLabel}</span>
@@ -1281,7 +1261,7 @@ function MatterEditorCard({
           />
         </div>
       </div>
-    </div>
+    </PopoverMenu>
   )
 
   return (
@@ -1326,15 +1306,6 @@ function MatterEditorCard({
               onMoveToNotes={() => focusAtEnd(notesRef.current)}
               onCmdEnter={() => void flushAndClose()}
             />
-            {matter.schedule && hasRepeat && (
-              <div className="flex shrink-0 items-center gap-2">
-                <Switch
-                  checked={Boolean(matter.schedule.active)}
-                  onCheckedChange={(checked) => void onToggleScheduleActive(matter, checked)}
-                  aria-label={matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}
-                />
-              </div>
-            )}
           </div>
 
           <textarea
@@ -1574,16 +1545,7 @@ function MatterEditorCard({
                   <MiniCalendarPopover
                     value={when ?? ''}
                     todayStr={today}
-                    labels={{
-                      today: t.whenToday,
-                      tomorrow: t.whenTomorrow,
-                      clear: t.whenClear,
-                      weekdays: t.weekdays.split(','),
-                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                      monthShort: t.upcomingMonthOnly,
-                      backToToday: t.backToToday,
-                      inputPlaceholder: t.whenInputPlaceholder,
-                    }}
+                    labels={buildCalendarLabels(t)}
                     onQuery={(q) => queryMiniCalendar(q, today, t, false)}
                     onSelect={(val) => {
                       setActivePopover(null)
@@ -1633,16 +1595,7 @@ function MatterEditorCard({
                   <MiniCalendarPopover
                     value={deadline ?? ''}
                     todayStr={today}
-                    labels={{
-                      today: t.whenToday,
-                      tomorrow: t.whenTomorrow,
-                      clear: t.whenClear,
-                      weekdays: t.weekdays.split(','),
-                      monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                      monthShort: t.upcomingMonthOnly,
-                      backToToday: t.backToToday,
-                      inputPlaceholder: t.whenInputPlaceholder,
-                    }}
+                    labels={buildCalendarLabels(t)}
                     onQuery={(q) => queryMiniCalendar(q, today, t, true)}
                     onSelect={(val) => {
                       setActivePopover(null)
@@ -1716,14 +1669,7 @@ function MatterEditorCard({
                       <MiniCalendarPopover
                         value={when ?? ''}
                         todayStr={today}
-                        labels={{
-                          today: t.whenToday,
-                          tomorrow: t.whenTomorrow,
-                          clear: t.whenClear,
-                          weekdays: t.weekdays.split(','),
-                          monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                          inputPlaceholder: t.whenInputPlaceholder,
-                        }}
+                        labels={buildCalendarLabels(t)}
                         onQuery={(q) => queryMiniCalendar(q, today, t, false)}
                         onSelect={(val) => {
                           setActivePopover(null)
@@ -1756,14 +1702,7 @@ function MatterEditorCard({
                       <MiniCalendarPopover
                         value={deadline ?? ''}
                         todayStr={today}
-                        labels={{
-                          today: t.whenToday,
-                          tomorrow: t.whenTomorrow,
-                          clear: t.whenClear,
-                          weekdays: t.weekdays.split(','),
-                          monthYear: (y, m) => t.monthYear(String(y), String(m)),
-                          inputPlaceholder: t.whenInputPlaceholder,
-                        }}
+                        labels={buildCalendarLabels(t)}
                         onQuery={(q) => queryMiniCalendar(q, today, t, true)}
                         onSelect={(val) => {
                           setActivePopover(null)
@@ -1817,77 +1756,82 @@ function MatterEditorCard({
               <MoreHorizontal className="h-4 w-4" />
             </button>
             {activePopover === 'more' && (
-              <div
-                className="liquid-glass-sheet absolute right-0 top-9 z-40 min-w-[180px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+              <PopoverMenu
+                className="absolute right-0 top-9 z-40 min-w-[172px] space-y-0.5"
                 onClick={(e) => e.stopPropagation()}
               >
-                {!hasRepeat && (
-                  <button
-                    type="button"
+                {!hasRepeat ? (
+                  <PopoverMenuItem
                     onClick={() => {
                       dirtyRef.current = true
                       setHasRepeat(true)
                       setActivePopover('repeat')
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    <Repeat className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <Repeat className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                     <span>{t.setRepeat}</span>
-                  </button>
+                  </PopoverMenuItem>
+                ) : matter.schedule && (
+                  <PopoverMenuItem
+                    onClick={() => {
+                      setActivePopover(null)
+                      void onToggleScheduleActive(matter, !matter.schedule?.active)
+                    }}
+                  >
+                    {matter.schedule.active ? (
+                      <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    )}
+                    <span>{matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}</span>
+                  </PopoverMenuItem>
                 )}
                 {projectId && (
-                  <button
-                    type="button"
+                  <PopoverMenuItem
                     onClick={() => {
                       setActivePopover(null)
                       dirtyRef.current = true
                       setProjectId(null)
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    <FolderKanban className="h-3.5 w-3.5" />
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0" />
                     <span>{t.moveOutOfProject}</span>
-                  </button>
+                  </PopoverMenuItem>
                 )}
                 {!projectId && activeProjects.length > 0 && activeProjects.map((p) => (
-                  <button
+                  <PopoverMenuItem
                     key={p.id}
-                    type="button"
                     onClick={() => {
                       setActivePopover(null)
                       dirtyRef.current = true
                       setProjectId(p.id)
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    <FolderKanban className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                     <span className="truncate">{p.title}</span>
-                  </button>
+                  </PopoverMenuItem>
                 ))}
-                <button
-                  type="button"
+                <PopoverMenuItem
                   onClick={() => {
                     setActivePopover(null)
                     const nextStatus = matter.status === 'someday' ? 'active' : 'someday'
                     void onSave({ id: matter.id, status: nextStatus }).then(onClose)
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                 >
-                  {matter.status === 'someday' ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
+                  {matter.status === 'someday' ? <RotateCcw className="h-3.5 w-3.5 shrink-0" /> : <Archive className="h-3.5 w-3.5 shrink-0" />}
                   <span>{matter.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
-                </button>
-                <button
-                  type="button"
+                </PopoverMenuItem>
+                <PopoverMenuItem
+                  danger
                   onClick={() => {
                     setActivePopover(null)
                     void onDelete()
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] cursor-pointer"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
                   <span>{t.delete}</span>
-                </button>
-              </div>
+                </PopoverMenuItem>
+              </PopoverMenu>
             )}
           </div>
         </div>
@@ -2025,7 +1969,7 @@ function ProjectDetailSheet({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto scroll-hover px-6 pb-6 space-y-5">
+        <ScrollArea viewportClassName="px-6 pb-6 space-y-5">
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -2074,19 +2018,22 @@ function ProjectDetailSheet({
                     }
                   />
                   <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <span className="truncate text-[14px] text-[var(--text-primary)]">{m.title}</span>
+                    <span
+                      className={cn(
+                        'truncate text-[14px]',
+                        m.schedule && !m.schedule.active ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]',
+                      )}
+                    >
+                      {m.title}
+                    </span>
                     {m.notes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
                     {m.checklist.length > 0 && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
                     {m.schedule && <RotateCw aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
                   </div>
                   {m.schedule && (
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <Switch
-                        checked={Boolean(m.schedule.active)}
-                        onCheckedChange={(checked) => void onToggleScheduleActive(m, checked)}
-                        aria-label={m.schedule.active ? t.pauseRoutine : t.resumeRoutine}
-                      />
-                    </div>
+                    <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
+                      {formatRruleShort(m.schedule.rrule, t)}
+                    </span>
                   )}
                 </div>
               ),
@@ -2157,7 +2104,7 @@ function ProjectDetailSheet({
               ))}
             </div>
           )}
-        </div>
+        </ScrollArea>
       </div>
     </div>,
     document.body,
@@ -2550,16 +2497,7 @@ export function MattersView({
 
         <div className="mt-0.5 flex shrink-0 items-center gap-2.5 text-[12px]">
           {isRoutine && !isDone ? (
-            <>
-              {cadence && <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span>}
-              <div onClick={(e) => e.stopPropagation()}>
-                <Switch
-                  checked={Boolean(m.schedule?.active)}
-                  onCheckedChange={(checked) => void handleToggleScheduleActive(m, checked)}
-                  aria-label={m.schedule?.active ? t.pauseRoutine : t.resumeRoutine}
-                />
-              </div>
-            </>
+            cadence ? <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span> : null
           ) : (
             <>
               {deadlineBadge && !isDone && (
@@ -2662,36 +2600,32 @@ export function MattersView({
                 <Plus className="h-4 w-4" />
               </Button>
               {addMenuOpen && (
-                <div
+                <PopoverMenu
                   data-matter-add-menu
-                  className="liquid-glass-sheet absolute right-0 top-[44px] z-40 min-w-[152px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in"
+                  className="absolute right-0 top-[44px] z-40 min-w-[148px] space-y-0.5"
                 >
-                  <button
-                    type="button"
+                  <PopoverMenuItem
                     onClick={() => {
                       setAddMenuOpen(false)
                       setEditingId(null)
                       setCreatingKind('matter')
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                     <span>{t.newMatter}</span>
-                  </button>
-                  <button
-                    type="button"
+                  </PopoverMenuItem>
+                  <PopoverMenuItem
                     onClick={() => {
                       setAddMenuOpen(false)
                       setEditingId(null)
                       setTab('projects')
                       setCreatingKind('project')
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    <FolderKanban className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                     <span>{t.newProject}</span>
-                  </button>
-                </div>
+                  </PopoverMenuItem>
+                </PopoverMenu>
               )}
             </div>
           ) : undefined
@@ -2761,22 +2695,21 @@ export function MattersView({
                         {overflowSelected ? <span>{selectedArea}</span> : <MoreHorizontal className="h-3.5 w-3.5" />}
                       </button>
                       {areaOverflowOpen && (
-                        <div className="liquid-glass-sheet absolute left-0 top-7 z-40 min-w-[144px] rounded-[12px] p-1.5 text-[12.5px] animate-popover-in">
+                        <PopoverMenu className="absolute left-0 top-7 z-40 min-w-[144px] space-y-0.5">
                           {overflowAreas.map((area) => (
-                            <button
+                            <PopoverMenuItem
                               key={area}
-                              type="button"
                               onClick={() => {
                                 setSelectedArea((cur) => (cur === area ? null : area))
                                 setAreaOverflowOpen(false)
                               }}
-                              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                              className="justify-between"
                             >
                               <span className="truncate">{area}</span>
                               {selectedArea === area && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
-                            </button>
+                            </PopoverMenuItem>
                           ))}
-                        </div>
+                        </PopoverMenu>
                       )}
                     </div>
                   )}

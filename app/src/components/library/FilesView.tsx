@@ -13,6 +13,7 @@ import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { StatusBanner } from '@/components/ui/status-banner'
@@ -299,7 +300,7 @@ function FileDetail({ selection, refreshTick, onBack, onOpenExternal, onOpenGoal
           ) : undefined
         }
       />
-      <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-6 pb-8 pt-[64px]">
+      <ScrollArea topInset={56} viewportClassName="px-6 pb-8 pt-[64px]">
         <div className="mx-auto max-w-[720px] space-y-4">
           {error ? (
             <StatusBanner message={error} />
@@ -333,7 +334,7 @@ function FileDetail({ selection, refreshTick, onBack, onOpenExternal, onOpenGoal
             </>
           )}
         </div>
-      </div>
+      </ScrollArea>
     </div>
   )
 }

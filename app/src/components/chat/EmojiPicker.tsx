@@ -125,7 +125,7 @@ export function EmojiPickerPanel({
           if (current !== activeGroup) setActiveGroup(current)
         }}
         style={{ overscrollBehavior: 'contain' }}
-        className="scroll-hover flex-1 overflow-y-auto px-2 py-1.5"
+        className="scroll-none flex-1 overflow-y-auto px-2 py-1.5"
       >
         {emojis.length === 0 && (
           <p className="py-6 text-center text-[12px] text-[var(--text-muted)]">…</p>

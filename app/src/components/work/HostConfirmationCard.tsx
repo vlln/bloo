@@ -106,7 +106,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
             <ChevronRight aria-hidden="true" className="h-3 w-3 transition-transform group-open/raw:rotate-90" />
             {messages['confirmation.details']}
           </summary>
-          <pre className="scroll-hover mt-1.5 max-h-36 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 py-2 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap break-all">{card.detail}</pre>
+          <pre className="scroll-none mt-1.5 max-h-36 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 py-2 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap break-all">{card.detail}</pre>
         </details>
       </div>
 

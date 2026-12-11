@@ -131,7 +131,7 @@ export function PrimaryNav({
           </div>
 
           {/* Grouped navigation items: Core 3 (Chat / Feed / Goals) clearly separated from library items */}
-          <div className="flex-1 overflow-y-auto scroll-hover px-2.5 pt-1 pb-3 flex flex-col">
+          <div className="flex-1 overflow-y-auto scroll-none px-2.5 pt-1 pb-3 flex flex-col">
             <div className="flex flex-col gap-0.5">
               {navRow(
                 'chat',

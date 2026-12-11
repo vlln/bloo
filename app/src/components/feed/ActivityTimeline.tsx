@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Activity, CheckCircle2, Cpu, Repeat, Square, XCircle } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatElapsed, formatShortTime } from '@/lib/format-time'
@@ -339,7 +340,7 @@ export function ActivityTimeline({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto scroll-hover px-6 py-4 space-y-5">
+            <ScrollArea viewportClassName="px-6 py-4 space-y-5">
               {detailLoading ? (
                 <div className="py-10 text-center text-[13px] text-[var(--text-secondary)]">{t.activityLoading}</div>
               ) : detail?.worker ? (
@@ -395,7 +396,7 @@ export function ActivityTimeline({
               ) : (
                 <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">{t.activityEmpty}</div>
               )}
-            </div>
+            </ScrollArea>
           </div>
         </div>,
         document.body,

@@ -5,6 +5,7 @@ import type { WhaleAddress } from '@/lib/whale-nav'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
@@ -165,7 +166,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
             </Button>
           )}
         </header>
-        <nav aria-label={words.notesTitle} className="flex-1 overflow-y-auto scroll-hover px-3 pb-4 space-y-4">
+        <nav aria-label={words.notesTitle} className="flex-1 overflow-y-auto scroll-none px-3 pb-4 space-y-4">
           {sources.map((src) => (
             <div key={src.id} className="space-y-1">
               <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{words.sourceGroup(src.title)}</div>
@@ -191,7 +192,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
             </div>
           )}
         </header>
-        <div className="flex-1 min-w-0 overflow-y-auto scroll-hover px-8 pb-12 pt-4">
+        <ScrollArea viewportClassName="px-8 pb-12 pt-4">
           <div className="mx-auto max-w-[660px]">
             {!selection?.path ? (
               <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.pickNote}</div>
@@ -203,7 +204,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
               <SourcePreview file={open} />
             )}
           </div>
-        </div>
+        </ScrollArea>
       </div>
     </div>
   )

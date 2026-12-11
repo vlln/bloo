@@ -50,7 +50,7 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
       </button>
       <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
         <div className="overflow-hidden">
-          <div className="scroll-hover mx-3 mt-1.5 max-h-[360px] overflow-y-auto border-l-2 border-[var(--border-hairline)] pl-3.5 pr-2 py-1 space-y-2.5">
+          <div className="scroll-none mx-3 mt-1.5 max-h-[360px] overflow-y-auto border-l-2 border-[var(--border-hairline)] pl-3.5 pr-2 py-1 space-y-2.5">
             {t.lines.map((line, i) => (
               <div key={i} className="text-[12.5px] leading-relaxed">
                 <div className={`flex items-baseline gap-1.5 text-[11.5px] font-medium mb-0.5 ${line.who === 'her' ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'}`}>

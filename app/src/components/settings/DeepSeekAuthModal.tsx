@@ -353,7 +353,7 @@ export function DeepSeekAuthModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[460px] max-h-[80vh] overflow-y-auto scroll-hover liquid-glass-sheet animate-sheet-in"
+        className="w-full max-w-[460px] max-h-[80vh] overflow-y-auto scroll-none liquid-glass-sheet animate-sheet-in"
       >
         <div className="px-5 pt-5 pb-4 flex items-start gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -595,7 +595,7 @@ export function DeepSeekAuthModal({
                   </button>
                 </div>
                 {apiListOpen && apiFetchedModels.length > 0 && (
-                  <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] divide-y divide-[var(--border-hairline)] max-h-36 overflow-y-auto scroll-hover">
+                  <div className="rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-solid)] divide-y divide-[var(--border-hairline)] max-h-36 overflow-y-auto scroll-none">
                     {apiFetchedModels.slice(0, 24).map((opt) => {
                       const active = apiModel === opt.id
                       return (

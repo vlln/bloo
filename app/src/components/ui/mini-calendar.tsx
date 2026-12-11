@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Calendar, ChevronDown, ChevronRight, ChevronUp, Star } from 'lucide-react'
+import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { cn } from '@/lib/utils'
 
 export interface MiniCalendarQueryCandidate {
@@ -214,11 +215,8 @@ export function MiniCalendarPopover({
   const showingCandidates = Boolean(onQuery && query.trim().length > 0)
 
   return (
-    <div
-      className={cn(
-        'w-[214px] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-2 text-[12.5px] shadow-[var(--focus-card-shadow)] select-none animate-popover-in',
-        className,
-      )}
+    <PopoverMenu
+      className={cn('w-[214px] p-2', className)}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Seamless borderless quick-input */}
@@ -262,30 +260,25 @@ export function MiniCalendarPopover({
       {showingCandidates ? (
         <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-none">
           {candidates.map((c, idx) => (
-            <button
+            <PopoverMenuItem
               key={c.id}
-              type="button"
+              active={idx === activeIdx}
               onMouseEnter={() => setActiveIdx(idx)}
               onClick={() => onSelect(c.value)}
-              className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] font-semibold transition-colors cursor-pointer',
-                idx === activeIdx
-                  ? 'bg-[var(--accent-primary)] text-white'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-              )}
+              className="justify-between"
             >
               <span className="truncate">{c.label}</span>
               {c.hint && (
                 <span
                   className={cn(
-                    'shrink-0 text-[11.5px] font-medium tabular-nums',
+                    'shrink-0 text-[11.5px] tabular-nums',
                     idx === activeIdx ? 'text-white/85' : 'text-[var(--text-muted)]',
                   )}
                 >
                   {c.hint}
                 </span>
               )}
-            </button>
+            </PopoverMenuItem>
           ))}
         </div>
       ) : waterfallMode ? (
@@ -398,15 +391,9 @@ export function MiniCalendarPopover({
         <>
           {/* Compact quick picks: Today / Tomorrow */}
           <div className="space-y-0.5">
-            <button
-              type="button"
+            <PopoverMenuItem
+              active={selectedDate === todayStr}
               onClick={() => onSelect(todayStr)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] font-semibold transition-colors cursor-pointer',
-                selectedDate === todayStr
-                  ? 'bg-[var(--accent-primary)] text-white'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-              )}
             >
               <Star
                 className={cn(
@@ -415,16 +402,10 @@ export function MiniCalendarPopover({
                 )}
               />
               <span>{labels.today}</span>
-            </button>
-            <button
-              type="button"
+            </PopoverMenuItem>
+            <PopoverMenuItem
+              active={selectedDate === tomorrowStr}
               onClick={() => onSelect(tomorrowStr)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] font-semibold transition-colors cursor-pointer',
-                selectedDate === tomorrowStr
-                  ? 'bg-[var(--accent-primary)] text-white'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-              )}
             >
               <Calendar
                 className={cn(
@@ -433,7 +414,7 @@ export function MiniCalendarPopover({
                 )}
               />
               <span>{labels.tomorrow}</span>
-            </button>
+            </PopoverMenuItem>
           </div>
 
           {/* Weekday labels + 3-week rolling grid */}
@@ -504,6 +485,6 @@ export function MiniCalendarPopover({
           )}
         </>
       )}
-    </div>
+    </PopoverMenu>
   )
 }

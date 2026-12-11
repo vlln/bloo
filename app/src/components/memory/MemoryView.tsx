@@ -13,6 +13,7 @@ import {
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { ListMoreToggle } from '@/components/ui/section-panel'
 import { StatusBanner } from '@/components/ui/status-banner'
@@ -473,10 +474,10 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
                   value={doc.draft}
                   onChange={(e) => setDoc((cur) => (cur ? { ...cur, draft: e.target.value } : cur))}
                   aria-label={headerTitle}
-                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-6 py-5 text-[14.5px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-hover"
+                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-6 py-5 text-[14.5px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-none"
                 />
               ) : (
-                <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 py-5">
+                <ScrollArea viewportClassName="px-6 py-5">
                   {doc.original.trim() ? (
                     <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
                       <MarkdownText text={doc.original} />
@@ -484,7 +485,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
                   ) : (
                     <div className="py-12" />
                   )}
-                </div>
+                </ScrollArea>
               )}
             </div>
           </div>
