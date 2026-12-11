@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, Save, Sparkles, X } from 'lucide-react'
 import {
@@ -13,6 +14,7 @@ import {
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -314,7 +316,7 @@ export function AgentInfoPanel({
           </div>
         </div>
 
-        <div className="scroll-hover flex-1 overflow-y-auto px-4 pb-5 pt-1 space-y-6">
+        <div className="scroll-none flex-1 overflow-y-auto px-4 pb-5 pt-1 space-y-6">
           {memError && (
             <StatusBanner
               message={memError}
@@ -446,7 +448,7 @@ export function AgentInfoPanel({
       </aside>
 
       {/* 居中人设（4 Tab）OS 26 液态玻璃阅读与无框沉浸编辑 Sheet */}
-      {editor && (
+      {editor && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -543,10 +545,10 @@ export function AgentInfoPanel({
                   value={editor.draft}
                   onChange={(e) => setEditor((cur) => (cur ? { ...cur, draft: e.target.value, confirmDiscard: false } : cur))}
                   aria-label={editor.title}
-                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-7 py-5 text-[14.5px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-hover"
+                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-7 py-5 text-[14.5px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-none"
                 />
               ) : (
-                <div className="scroll-hover flex-1 min-w-0 overflow-y-auto px-7 py-5">
+                <ScrollArea viewportClassName="px-7 py-5">
                   {editor.original.trim() ? (
                     <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
                       <MarkdownText text={editor.original} />
@@ -554,11 +556,12 @@ export function AgentInfoPanel({
                   ) : (
                     <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">{words.empty}</div>
                   )}
-                </div>
+                </ScrollArea>
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

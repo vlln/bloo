@@ -37,8 +37,15 @@ export function lintBusinessFile(rel, content) {
     }
 
     // ── [B-Scroll] 滚动条规范 ───────────────────────────────────────────────
-    if (/\boverflow-(?:y-auto|x-auto|auto)\b/.test(line) && !/\bscroll-(?:hover|none)\b/.test(line)) {
+    if (/\boverflow-y-auto\b/.test(line) && !/\bscroll-none\b/.test(line)) {
+      errors.push(`[B-Scroll] ${rel}:${lineNo} 纵向滚动容器禁止使用原生/scroll-hover 滚动条，请使用 <ScrollArea> 或 scroll-none`)
+    } else if (/\boverflow-(?:x-auto|auto)\b/.test(line) && !/\bscroll-(?:hover|none)\b/.test(line)) {
       errors.push(`[B-Scroll] ${rel}:${lineNo} 滚动容器必须显式声明 scroll-hover 或 scroll-none，禁止回退系统默认滚动条`)
+    }
+
+    // ── [B-Popover] 小浮层与下拉菜单规范 ─────────────────────────────────────
+    if (/\babsolute\b/.test(line) && /\bliquid-glass-sheet\b/.test(line)) {
+      errors.push(`[B-Popover] ${rel}:${lineNo} absolute 定位的小浮层禁止使用 liquid-glass-sheet（20px 大弹窗材质），请使用 <PopoverMenu>`)
     }
 
     // ── [B-Chrome] 顶栏与顶层玻璃按钮规范 ────────────────────────────────────
@@ -96,8 +103,8 @@ export function lintBusinessFile(rel, content) {
   if (/<div[^>]*\bborder\b[^>]*>\s*<HtmlWidgetFrame\b/.test(content)) {
     errors.push(`[B-Card] ${rel} 禁止在卡片内给 <HtmlWidgetFrame> 再套一层带 border 的容器（卡片套卡片），请直接以 ticket-divider 分隔挂载`)
   }
-  if (/Card\.tsx$/.test(rel) && /role=["']dialog["']/.test(content) && !/\bcreatePortal\s*\(/.test(content)) {
-    errors.push(`[B-Card] ${rel} 卡片内的 role="dialog" 弹层必须通过 createPortal(..., document.body) 挂载，防止被卡片 overflow-hidden / transform 裁切`)
+  if (/role=["']dialog["']/.test(content) && !/\bcreatePortal\s*\(/.test(content)) {
+    errors.push(`[B-Card] ${rel} 业务组件内的 role="dialog" 弹层必须通过 createPortal(..., document.body) 挂载，防止被父容器 overflow-hidden / transform 裁切`)
   }
 
   return { errors, warnings }

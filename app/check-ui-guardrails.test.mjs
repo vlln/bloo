@@ -23,10 +23,16 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[A-Token]',
     },
     {
-      name: '[B-Scroll] bare overflow-y-auto without scroll-hover/scroll-none',
-      bad: '<div className="flex-1 overflow-y-auto px-4" />',
-      good: '<div className="flex-1 overflow-y-auto scroll-hover px-4" />',
+      name: '[B-Scroll] vertical overflow-y-auto using scroll-hover instead of ScrollArea/scroll-none',
+      bad: '<div className="flex-1 overflow-y-auto scroll-hover px-4" />',
+      good: '<div className="flex-1 overflow-y-auto scroll-none px-4" />',
       tag: '[B-Scroll]',
+    },
+    {
+      name: '[B-Popover] absolute dropdown misusing liquid-glass-sheet',
+      bad: '<div className="liquid-glass-sheet absolute right-0 top-9 z-40" />',
+      good: '<PopoverMenu className="absolute right-0 top-9 z-40" />',
+      tag: '[B-Popover]',
     },
     {
       name: '[B-Chrome] non-52px drag header',
@@ -117,8 +123,9 @@ test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guard
   const goodCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '// 中文注释允许\n<span>{t.label}</span>')
   assert.deepEqual(goodCopy, [])
 
-  const badCardModal = lintBusinessFile('src/components/chat/SampleCard.tsx', '<div role="dialog" className="fixed inset-0" />')
-  assert.ok(badCardModal.errors.some((e) => e.includes('[B-Card]')), 'inline dialog in *Card.tsx without createPortal must FAIL')
-  const goodCardModal = lintBusinessFile('src/components/chat/SampleCard.tsx', 'createPortal(<div role="dialog" className="fixed inset-0" />, document.body)')
-  assert.deepEqual(goodCardModal.errors, [], 'portal-mounted dialog in *Card.tsx must PASS')
+  const badAnyModal = lintBusinessFile('src/components/feed/ActivityTimeline.tsx', '<div role="dialog" className="fixed inset-0" />')
+  assert.ok(badAnyModal.errors.some((e) => e.includes('[B-Card]')), 'inline dialog in any business view without createPortal must FAIL')
+
+  const goodAnyModal = lintBusinessFile('src/components/feed/ActivityTimeline.tsx', 'createPortal(<div role="dialog" className="fixed inset-0" />, document.body)')
+  assert.deepEqual(goodAnyModal.errors, [], 'portal-mounted dialog must PASS')
 })

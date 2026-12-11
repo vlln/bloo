@@ -9,6 +9,7 @@ import {
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
+import { PopoverMenu } from '@/components/ui/popover-menu'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -281,12 +282,11 @@ export function FeedView({
           </Button>
 
           {prefsOpen && (
-            <div
-              role="dialog"
-              aria-modal="false"
+            <PopoverMenu
+              role="region"
               aria-label={t.prefsTitle}
               data-feed-prefs-popover
-              className="absolute right-0 top-[44px] z-40 w-[340px] max-w-[calc(100vw-32px)] liquid-glass-sheet rounded-[16px] overflow-hidden animate-popover-in"
+              className="absolute right-0 top-[44px] z-40 w-[340px] max-w-[calc(100vw-32px)] p-0 overflow-hidden"
             >
               <div className="px-4 pt-3.5 pb-1">
                 <div className="text-[13px] font-semibold text-[var(--text-primary)]">{t.prefsTitle}</div>
@@ -309,7 +309,7 @@ export function FeedView({
                   {prefsSaving ? t.saving : t.save}
                 </Button>
               </div>
-            </div>
+            </PopoverMenu>
           )}
         </div>
         ) : undefined

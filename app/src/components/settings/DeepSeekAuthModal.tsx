@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { CheckCircle2, ExternalLink, KeyRound, List, LogIn, LogOut, RefreshCw, Settings2, X } from 'lucide-react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import {
@@ -334,7 +335,7 @@ export function DeepSeekAuthModal({
 
   const currentProtoMeta = PROTOCOLS.find((p) => p.value === protocol) ?? PROTOCOLS[0]
 
-  return (
+  const dialog = (
     <div
       role="dialog"
       aria-modal="true"
@@ -673,4 +674,5 @@ export function DeepSeekAuthModal({
       </div>
     </div>
   )
+  return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog
 }

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { BookOpen, Brain, ChevronRight, FileText, Pencil, Save, Sparkles } from 'lucide-react'
 import {
   fetchMemoryCqrs,
@@ -402,7 +403,7 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
       </PageShell>
 
       {/* Centered OS 26 Memory Document Reader / Editor Sheet */}
-      {sheetOpen && (
+      {sheetOpen && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -489,7 +490,8 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

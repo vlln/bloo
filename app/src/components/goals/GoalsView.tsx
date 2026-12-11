@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
+import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import {
   Bell,
   CalendarClock,
@@ -683,7 +685,7 @@ export function GoalsView({
       </PageShell>
 
       {/* Centered OS 26 Goal Detail Sheet (Z-axis depth instead of a second gray sidebar!) */}
-      {sheetGoalId && (
+      {sheetGoalId && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -732,7 +734,7 @@ export function GoalsView({
             </div>
 
             {/* Sheet Scrollable Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto scroll-hover px-6 py-5 space-y-6">
+            <ScrollArea viewportClassName="px-6 py-5 space-y-6">
               {detailLoading && !detail ? (
                 <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.loadingDetail}</div>
               ) : detail ? (
@@ -913,9 +915,10 @@ export function GoalsView({
                   )}
                 </>
               ) : null}
-            </div>
+            </ScrollArea>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )

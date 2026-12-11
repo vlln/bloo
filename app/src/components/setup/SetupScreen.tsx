@@ -142,7 +142,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
 
   return (
     <div data-tauri-drag-region="deep" className="relative h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <div className="flex-1 overflow-y-auto scroll-hover">
+      <div className="flex-1 overflow-y-auto scroll-none">
         <div className="min-h-full flex items-center justify-center px-6 py-10">
           <div className="w-full max-w-[380px] animate-fade-up">
             <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>

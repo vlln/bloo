@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -232,7 +233,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
       </PageShell>
 
       {/* Centered OS 26 Agent Detail Sheet */}
-      {sheetOpen && (
+      {sheetOpen && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -265,7 +266,8 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
               }}
             />
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )
