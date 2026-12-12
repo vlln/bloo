@@ -1413,7 +1413,18 @@ export function App() {
               focusId={selectedGoalId}
               refreshTick={dataSyncTick}
               onToast={pushToast}
-              onOpenRef={(ref) => (ref.startsWith('whale://') ? openWhaleUri(ref) : handleOpenPath(ref))}
+              onOpenRef={(ref) => {
+                if (ref.startsWith('whale://')) {
+                  openWhaleUri(ref)
+                  return
+                }
+                if (/\.(md|markdown|mdx|txt|json|csv|ya?ml|png|jpe?g|webp|gif|svg)$/i.test(ref)) {
+                  const title = ref.split('/').filter(Boolean).pop() || ref
+                  setPreviewArtifact({ path: ref, title })
+                  return
+                }
+                handleOpenPath(ref)
+              }}
               onBringToChat={(id, title, customPrompt) => {
                 setPrimaryView('chat')
                 const refLine = customPrompt ?? mattersMessages[mattersLocale()].bringPrefix(id, title)

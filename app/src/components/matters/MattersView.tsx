@@ -196,22 +196,6 @@ function formatRruleLabel(rrule: string | null | undefined, t: typeof mattersMes
   return t.repeatTag
 }
 
-function formatRruleShort(rrule: string | null | undefined, t: typeof mattersMessages.zh): string {
-  if (!rrule) return ''
-  const cfg = parseRepeatConfig(rrule)
-  const { freq, time } = parseRrule(rrule)
-  if (cfg) {
-    let base = t.daily
-    if (cfg.unit === 'weekdays') base = t.weekdaysRepeat
-    else if (cfg.unit === 'daily') base = cfg.interval > 1 ? t.repeatEveryDays(String(cfg.interval)) : t.daily
-    else if (cfg.unit === 'weekly') base = cfg.interval > 1 ? t.repeatEveryWeeks(String(cfg.interval)) : t.weekly
-    else if (cfg.unit === 'monthly') base = cfg.interval > 1 ? t.repeatEveryMonths(String(cfg.interval)) : t.monthly
-    return time ? `${base} ${time}` : base
-  }
-  if (freq === 'hourly') return t.hourly
-  return ''
-}
-
 function buildRepeatLabels(t: typeof mattersMessages.zh): RepeatPopoverProps['labels'] {
   return {
     backTitle: t.repeatTag,
@@ -1687,25 +1671,38 @@ function MatterEditorCard({
             </div>
           )}
 
-          {/* Middle-layer refs */}
-          {matter.refs.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {matter.refs.map((refUri) => (
-                <button
-                  key={refUri}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onOpenRef?.(refUri)
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                  <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Middle-layer refs (deduplicated against pending Matter/Step delivery refs) */}
+          {(() => {
+            const deliveryRefSet = new Set<string>()
+            if (matter.status !== 'done' && matter.delivery?.refs) {
+              for (const r of matter.delivery.refs) deliveryRefSet.add(r)
+            }
+            for (const st of checklist) {
+              if (!st.done && st.delivery?.refs) {
+                for (const r of st.delivery.refs) deliveryRefSet.add(r)
+              }
+            }
+            const extraRefs = matter.refs.filter((r) => !deliveryRefSet.has(r))
+            if (extraRefs.length === 0) return null
+            return (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {extraRefs.map((refUri) => (
+                  <button
+                    key={refUri}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onOpenRef?.(refUri)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
 
           {/* Agent delivery awaiting user acceptance (flat Things grammar: hairline + whale mark + text + clickable refs) */}
           {matter.status !== 'done' && matter.delivery && (
@@ -3280,10 +3277,12 @@ export function MattersView({
     const isRoutine = Boolean(m.schedule)
     const isDone = m.status === 'done' || m.status === 'canceled'
     const doneToday = isRoutine && isRoutineCompletedToday(m, today)
-    const effectiveWhen = m.when ?? (isRoutine ? projectScheduleWhen(m.schedule, today) : null)
+    const scheduledWhen = isRoutine ? projectScheduleWhen(m.schedule, today) : null
+    const effectiveWhen = m.when
+      ? (splitWhen(m.when).time ? m.when : combineWhen(splitWhen(m.when).date, splitWhen(scheduledWhen).time) ?? m.when)
+      : scheduledWhen
     const whenBadge = formatDateBadge(effectiveWhen, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
-    const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
     const hasNotes = Boolean(m.notes)
     const pendingDelivery = getPendingDelivery(m)
     const hasChecklist = (m.checklist?.length ?? 0) > 0
@@ -3387,7 +3386,6 @@ export function MattersView({
             )}
             {isRoutine && (
               <span
-                title={m.schedule?.active ? t.repeatActiveTooltip(cadence) : t.repeatPausedTooltip(cadence)}
                 className={cn(
                   'inline-flex shrink-0 items-center',
                   m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)] opacity-55',
