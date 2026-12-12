@@ -1,9 +1,9 @@
 // Standalone Cordis plugin: ctx.learning (Draft-Confirmed Continuous Learning · M5 §2).
-// Saves SKILL.md proposals as drafts under <DSH_HOME>/learning/drafts/
+// Saves SKILL.md proposals as drafts under <WHALE_HOME>/learning/drafts/
 // and delivers an interactive approval card to main chat. Nothing touches live skills
 // until the owner explicitly accepts the draft on the card.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveWhaleHome } from '../../lib/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
@@ -12,10 +12,6 @@ import { normalizeCardRecord } from '../../protocol/cards.mjs'
 export const name = 'whale-learning'
 export const LEARNING_KINDS = Object.freeze(['skill'])
 const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/
-
-function defaultDshHome(config = {}) {
-  return resolve(config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh'))
-}
 
 function atomicWrite(filePath, content) {
   mkdirSync(dirname(filePath), { recursive: true })
@@ -46,11 +42,11 @@ function makeDraftId(ms) {
 }
 
 export function createLearningService(options = {}) {
-  const dshHome = defaultDshHome(options)
-  const rootDir = resolve(options.rootDir || join(dshHome, 'learning'))
+  const whaleHome = resolveWhaleHome(options)
+  const rootDir = resolve(options.rootDir || join(whaleHome, 'learning'))
   const draftsDir = join(rootDir, 'drafts')
   const backupsDir = join(rootDir, 'backups')
-  const skillsDir = resolve(options.skillsDir || join(dshHome, 'skills'))
+  const skillsDir = resolve(options.skillsDir || join(whaleHome, 'skills'))
   const now = () => Number(options.now?.() ?? Date.now())
   const onDeliverCard = typeof options.onDeliverCard === 'function' ? options.onDeliverCard : null
 
@@ -295,7 +291,7 @@ export function apply(ctx, config = {}) {
 
   const defaultRunReview = async () => {
     const today = new Date().toISOString().slice(0, 10)
-    const memoryRoot = memorySvc?.rootDir || join(defaultDshHome(config), 'memory')
+    const memoryRoot = memorySvc?.rootDir || join(resolveWhaleHome(config), 'memory')
     const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(7).map((n) => n.path) : []
     const doneGoals = goalsSvc?.list ? goalsSvc.list({ status: 'done' }).goals.slice(0, 8) : []
     const existingDrafts = service.listDrafts('pending').map((d) => `${d.kind}/${d.name}`)

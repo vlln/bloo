@@ -4,7 +4,7 @@
 // with "built-in default + user directory override" and registers a 100% static
 // KV-cache-friendly PERSONA_PREFIX_SECTION on ctx.systemPrompt.
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveWhaleHome } from '../../lib/whale-home.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'
@@ -35,8 +35,7 @@ function readFirstExisting(paths) {
 }
 
 export function loadPersonaText(config = {}) {
-  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
-  const personaDir = config.personaDir || join(dshHome, 'persona')
+  const personaDir = config.personaDir || join(resolveWhaleHome(config), 'personas')
 
   const sections = []
   for (const { file, heading } of PERSONA_FILES) {

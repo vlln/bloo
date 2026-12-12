@@ -48,7 +48,7 @@ test('dream 2-stage contract: drops ungrounded candidates, falsifies in stage 2,
 
     const feed = createFeedService({ rootDir: join(dir, 'feed') })
     const fixedNow = Date.parse('2026-12-08T03:00:00.000Z')
-    const dream = createDreamService({ dshHome: dir, feed, now: () => fixedNow })
+    const dream = createDreamService({ whaleHome: dir, feed, now: () => fixedNow })
 
     const result = await dream.runTwoStageDream({
       facts: { memory: readFileSync(factFile, 'utf8') },
@@ -115,7 +115,7 @@ test('dream silence contract: when Stage 2 drops all candidates, writes nothing 
   const dir = makeTmpDir()
   try {
     const feed = createFeedService({ rootDir: join(dir, 'feed') })
-    const dream = createDreamService({ dshHome: dir, feed })
+    const dream = createDreamService({ whaleHome: dir, feed })
 
     const res = await dream.runTwoStageDream({
       facts: {},
@@ -135,7 +135,7 @@ test('dream silence contract: when Stage 2 drops all candidates, writes nothing 
 test('self HTTP contract: index, read/write SELF.md, and 409 conflict detection', async () => {
   const dir = makeTmpDir()
   try {
-    const dream = createDreamService({ dshHome: dir })
+    const dream = createDreamService({ whaleHome: dir })
 
     // Initial write
     const rWrite = makeRes()

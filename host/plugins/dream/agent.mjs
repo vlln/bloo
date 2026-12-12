@@ -7,11 +7,11 @@ export const inject = ['systemPrompt', 'tools', 'feed']
 
 const DREAM_AGENT_PROMPT = [
   '你是脱离实时对话压力的后台异步深度推断 Agent（Dreaming · 异步 System 2）。',
-  '你的当前工作目录是 `<DSH_HOME>/self/`（包含 `SELF.md` 与 `dreams/`）。',
+  '你的当前工作目录是 `<WHALE_HOME>/self/`（包含 `SELF.md` 与 `dreams/`）。',
   '',
   '## 铁律：事实与推断物理隔离',
-  '- 事实记忆库（`<DSH_HOME>/memory/`）对你严格**只读**，严禁写入或修改其中的任何文件。',
-  '- 你只能写 `<DSH_HOME>/self/dreams/YYYY-MM-DD.md`（当日推断归档）与按需轻度更新 `<DSH_HOME>/self/SELF.md`（自身经历与成长笔记）。',
+  '- 事实记忆库（`<WHALE_HOME>/memory/`）对你严格**只读**，严禁写入或修改其中的任何文件。',
+  '- 你只能写 `<WHALE_HOME>/self/dreams/YYYY-MM-DD.md`（当日推断归档）与按需轻度更新 `<WHALE_HOME>/self/SELF.md`（自身经历与成长笔记）。',
   '- 每一条推断必须显式挂接具体原文/事实证据锚点（如 `notes/2026-12-08.md` 或 `whale://goal/...`），无证据锚点的脑补一律不允许落盘。',
   '',
   '## 封顶 2 阶推断流程',

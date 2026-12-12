@@ -29,8 +29,8 @@
 
 ### 2.2 存储路径
 
-- 默认读取 `<DSH_HOME>/persona/{IDENTITY,WORLD,VALUES,SOUL}.md`（支持通过插件配置覆盖）。
-- 桌面端 L3「人设」文档浮层按完全一致的顺序（`IDENTITY → WORLD → VALUES → SOUL`）提供 4 Tab 阅读与编辑，首次保存时按需写入 `<DSH_HOME>/persona/` 覆盖对应内置模板。
+- 默认读取 `<WHALE_HOME>/personas/{IDENTITY,WORLD,VALUES,SOUL}.md`（`WHALE_HOME` 默认 `~/.whale`，支持通过插件配置覆盖）。
+- 桌面端「记忆 → 人格」按完全一致的顺序（`IDENTITY → WORLD → VALUES → SOUL`）提供阅读与编辑，首次保存时按需写入 `<WHALE_HOME>/personas/` 覆盖对应内置模板。
 
 ---
 

@@ -44,7 +44,7 @@ test('learning draft-confirmed contract: propose leaves live skills untouched; a
   const dir = makeTmpDir()
   try {
     const deliveredCards = []
-    const learning = createLearningService({ dshHome: dir, onDeliverCard: (c) => deliveredCards.push(c) })
+    const learning = createLearningService({ whaleHome: dir, onDeliverCard: (c) => deliveredCards.push(c) })
 
     // 1. Propose new skill -> live dir stays untouched, delivers approval card for main chat
     const { draft, card } = learning.propose({
@@ -126,7 +126,7 @@ test('learning chat-card roundtrip: propose emits card/deliver, card/action acce
         for (const fn of listeners.get(event) || []) fn(payload)
       },
     }
-    const learning = applyLearning(ctx, { dshHome: dir })
+    const learning = applyLearning(ctx, { whaleHome: dir })
     const { draft, card } = learning.propose({
       kind: 'skill',
       name: 'release-check',

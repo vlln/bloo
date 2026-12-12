@@ -138,7 +138,7 @@
     - `whale:goals`（`plugins/goal/agent`）：活跃顶层 `Goal` 摘要（严格 1 行/条，最多 15 条），仅在摘要变化时注入轻量 `mode="snapshot"`。
     - `whale:continuity`（`plugins/head/agent`）：HEAD 换窗交接摘录，仅在新会话首轮注入一次（`mode="once"`）。
     - `whale:inbound`（`plugins/head/agent`）：每条用户消息的来源通道，作为独立上下文消息插在该消息之前（`channel="desktop|pet|feishu"`），按请求 id 对应，不改写用户原话；规则见 [Gateway 与通道架构 §3](gateway-and-channels.md#3-入站带标记出站由她决定)。
-  - **Skill 与工作区指令边界**：`skill-filesystem` 设置 `includeDefaultRoots: false`，仅扫描随包 `bundledSkillDir` 与 `$DSH_HOME/skills`（不扫描本机全局 `~/.agents/skills`），且 `/whale/system-summary` 与模型侧共享同一真实技能清单；`agent-instructions` 保留默认全局 `~/.agents/AGENTS.md` 与工作区 `AGENTS.md`。
+  - **Skill 与工作区指令边界**：`skill-filesystem` 设置 `includeDefaultRoots: false`，仅扫描随包 `bundledSkillDir` 与 `$WHALE_HOME/skills`（`WHALE_HOME` 默认 `~/.whale`，不扫描本机全局 `~/.agents/skills`），且 `/whale/system-summary` 与模型侧共享同一真实技能清单；`agent-instructions` 保留默认全局 `~/.agents/AGENTS.md` 与工作区 `AGENTS.md`。
 - **`user` 消息与 `assistant` 正文保持 100% 纯粹**：
   - `user` role 消息（`source.kind === 'user'`）只包含用户原话（含可选 Markdown `>` 引用块）与附件，**不拼接 `[from: ...]` / `[msg: ...]` 等机器前缀**；
   - 通道非文本轻互动（如 `desktop:pet` 摸头/戳）经统一 Channel 抽象进入 `HEAD`，以 `source.kind = 'channel:event'` + `<system-reminder kind="channel:event" ...>` 注入，不再伪造用户发言或保留裸 `[Event:body_interaction ...]` 文本；

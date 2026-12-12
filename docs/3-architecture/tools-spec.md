@@ -20,7 +20,7 @@
 
 | 层级 | 能力域 | 归属与实现方式 | 说明 |
 |---|---|---|---|
-| **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web` | 零重复造轮子；笔记库与 `<DSH_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 超时自动转 `ctx.jobs` 后台；`dsh-tool-todo` 仅留给 `Worker`，不挂给 `HyperAgent` |
+| **1. 直接复用 `dsh` 原生** | 文件 / 笔记 / 记忆只读 / 终端 / 后台命令 / 网页 | `dsh-tool-fs`、`dsh-tool-bash`、`dsh-jobs-local` + `dsh-tool-jobs`、`dsh-tool-web` | 零重复造轮子；笔记库与 `<WHALE_HOME>/memory/` 只读均复用 `dsh-tool-fs`；`bash` 超时自动转 `ctx.jobs` 后台；`dsh-tool-todo` 仅留给 `Worker`，不挂给 `HyperAgent` |
 | | 定时调度底座 | `dsh-schedule`（`ctx.schedule` 服务） | 由 `plugins/goal` 进程内调用并封装为强制归属 `Goal` 的 `schedule_*`（4 动作），不暴露无归属裸定时工具 |
 | | MCP 连接器（`Connector`） | `dsh-mcp-manager` + `dsh-mcp-client` + `credentials` | 托管 `stdio` / `streamable-http` MCP Server，支持热增删改、启停、`probe` 与 `${credential:REF}` 脱敏托管；新增/启用外部 MCP 须用户确认 |
 | | 技能加载（`Skill`） | `dsh-skill` + `dsh-skill-filesystem` + `dsh-tool-skill` | 直接复用 `dsh` 原生默认加载（`includeDefaultRoots: true`，自动发现工作区与用户技能目录），按需通过 `bundledSkillDir` 附带内置只读技能（同名被用户目录覆盖）；只存办事流程，不存偏好事实或目标进展 |

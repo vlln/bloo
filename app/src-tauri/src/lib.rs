@@ -205,6 +205,24 @@ fn dsh_home(root: &Path) -> PathBuf {
 }
 
 fn whale_home(root: &Path) -> PathBuf {
+    if let Ok(dir) = env::var("WHALE_HOME") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    for var in ["WHALE_ROOT", "WHALE_DATA"] {
+        if let Ok(dir) = env::var(var) {
+            if !dir.trim().is_empty() {
+                return root.join("home");
+            }
+        }
+    }
+    if let Ok(home) = env::var("HOME") {
+        if !home.trim().is_empty() {
+            return PathBuf::from(home).join(".whale");
+        }
+    }
     root.join("home")
 }
 

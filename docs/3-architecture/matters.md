@@ -41,7 +41,7 @@
 
 ## 3. 领域模型（`Project` + `Matter`）
 
-存储位置：`<DSH_HOME>/matters/matters.json`（`version: 3`，由 `plugins/matter` 串行原子写入）。
+存储位置：`<WHALE_HOME>/matters/matters.json`（`WHALE_HOME` 默认 `~/.whale`，`version: 3`，由 `plugins/matter` 串行原子写入）。
 
 ```ts
 type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'

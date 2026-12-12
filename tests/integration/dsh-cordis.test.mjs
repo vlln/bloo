@@ -38,9 +38,9 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   const dir = mkdtempSync(join(tmpdir(), 'whale-int-cordis-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
 
-  mkdirSync(join(dir, 'persona'), { recursive: true })
-  writeFileSync(join(dir, 'persona', 'IDENTITY.md'), 'Integration Test Identity Token: WHALE-ID-99', 'utf8')
-  writeFileSync(join(dir, 'persona', 'SOUL.md'), 'Integration Test Soul Token: WHALE-SOUL-88', 'utf8')
+  mkdirSync(join(dir, 'personas'), { recursive: true })
+  writeFileSync(join(dir, 'personas', 'IDENTITY.md'), 'Integration Test Identity Token: WHALE-ID-99', 'utf8')
+  writeFileSync(join(dir, 'personas', 'SOUL.md'), 'Integration Test Soul Token: WHALE-SOUL-88', 'utf8')
   mkdirSync(join(dir, 'memory'), { recursive: true })
   writeFileSync(join(dir, 'memory', 'MEMORY.md'), '# MEMORY\n- [pref] Integration Memory Token: WHALE-MEM-77\n', 'utf8')
 
@@ -207,13 +207,13 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   root.plugin(headPlugin, { dshHome: dir })
   root.plugin(routinesPlugin)
   root.plugin(goalPlugin, { dshHome: dir })
-  root.plugin(memoryPlugin, { dshHome: dir })
+  root.plugin(memoryPlugin, { whaleHome: dir })
   await new Promise((r) => setTimeout(r, 20))
 
   // Mount real agent-scope plugins in an isolated dsh agent scope (mirrors preset-whale).
   const scopeKey = 'whale-agent-integration-test'
   const { ctx: agentScope } = createScope(root, scopeKey)
-  agentScope.plugin(personaAgentPlugin, { dshHome: dir })
+  agentScope.plugin(personaAgentPlugin, { whaleHome: dir })
   agentScope.plugin(workerAgentPlugin)
   agentScope.plugin(gatewayAgentPlugin, { dataDir: dir })
   agentScope.plugin(goalAgentPlugin)

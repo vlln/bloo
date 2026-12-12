@@ -8,16 +8,16 @@
 ## 1. 设计原则
 
 1. **三层认知物理隔离（不可逾越底线）**：
-   - **事实层（`<DSH_HOME>/memory/`）**：`MEMORY.md` / `notes/` / `topics/`，由 `plugins/memory` 独占维护，100% 无推测、可溯源原文。
-   - **推断层（`<DSH_HOME>/self/dreams/`）**：由 `plugins/dream` 维护，站在事实与原文之上做**有证据锚点的合理推测**（异步 System 2）；**只读事实层，严禁回写污染事实层**。
-   - **自身记忆层（`<DSH_HOME>/self/SELF.md`）**：她自己的经历与成长脉络，与“关于用户的事实”物理分离。
+   - **事实层（`<WHALE_HOME>/memory/`）**：`MEMORY.md` / `notes/` / `topics/`，由 `plugins/memory` 独占维护，100% 无推测、可溯源原文。
+   - **推断层（`<WHALE_HOME>/self/dreams/`）**：由 `plugins/dream` 维护，站在事实与原文之上做**有证据锚点的合理推测**（异步 System 2）；**只读事实层，严禁回写污染事实层**。
+   - **自身记忆层（`<WHALE_HOME>/self/SELF.md`）**：她自己的经历与成长脉络，与“关于用户的事实”物理分离。
 2. **动态是朋友圈式异步表达通道，而非机制汇报口**：桌面聊天、桌宠、飞书与「动态（`feed`）」同为主体的表达与感知面。「动态」承载她日常随手分享的短文、图片、视频与卡片，纯拉取式浏览、零弹窗；后台机制（如 `dream`）若有值得分享的想法，也以她的自然口吻发普通动态，不在前台暴露内部机制分类或审计 `refs`。
 3. **草稿确认制（主对话审批闭环）**：持续学习只生成技能草稿，并向**主对话**发送一张可交互的技能审批卡（含草稿预览与「采纳生效 / 丢弃」）；仅在用户显式点击「采纳生效」后原子落入正式技能目录，点击「丢弃」即归档，零隐式自改，不污染动态流。
 4. **高内聚小模块 + 极简显式契约**：三项能力全部作为独立 Cordis 插件实现，零改动 `host/life.mjs`，经 `ctx.whaleHttp` 自注册 HTTP 路由（自动走 `/gateway/host/*` 透传），经 `/whale/events` 推送实时增量。
 5. **后台域统一运行规范（对齐 `Memory` 基准）**：每个主动后台域在 DSH 后台拥有独立的工作区目录、独立的最小权限后台 Preset、标准的 `<域>:<动作>` Routine Key 与 `<中文动作> · <YYYY-MM-DD>` 会话标题：
-   - **Memory**：工作区 `记忆`（`<DSH_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
-   - **Learning**：工作区 `持续学习`（`<DSH_HOME>/learning`）、Preset `whale-learning`（只读 `memory/` 与 `goals` + `learning_propose` 工具，禁直接写 `skills/`）、`learning:review`（`复盘 · <日期>`）；
-   - **Dream**：工作区 `做梦反思`（`<DSH_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）；
+   - **Memory**：工作区 `记忆`（`<WHALE_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
+   - **Learning**：工作区 `持续学习`（`<WHALE_HOME>/learning`）、Preset `whale-learning`（只读 `memory/` 与 `goals` + `learning_propose` 工具，禁直接写 `skills/`）、`learning:review`（`复盘 · <日期>`）；
+   - **Dream**：工作区 `做梦反思`（`<WHALE_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）；
    - **Worker**：工作区 `后台任务`、会话标题采用 `<触发来源> · <任务摘要>`（触发来源 ∈ `对话` / `定时` / `主动`），同样接入 `ctx.debugRegistry` 可观察面。
 6. **去「聊天窗口中心论」· 多交互面统一主体**：桌面聊天、桌宠、飞书与「动态（`feed`）」全部是同一个主体的感知与表达面。点赞通过 `registerContextInjector` 静默注入上下文（不唤醒额外回合），留言与 `desktop / pet / feishu` 共用同一条 `whale:inbound` + 纯用户原话入站通道（零正则）；主助手复用统一的 `channel_send(channel="feed", reply_to=entryId, text=...)` 原地回复留言或发新动态，不增设专用工具。
 
@@ -26,7 +26,7 @@
 ## 2. `plugins/feed` · 动态（朋友圈式异步表达通道）
 
 ### 2.1 存储布局
-- 目录：`<DSH_HOME>/feed/`
+- 目录：`<WHALE_HOME>/feed/`
   - `entries.jsonl`：单调追加的动态记录（单行 JSON；点赞 `liked` 或评论追加通过幂等重写持久化）。
   - `state.json`：`{ readCursor: string | null, updatedAt: string }`，记录用户已读游标，用于计算 L1「动态」的轻量未读数。
   - `preferences.md`：用户用自然语言编写的「动态版块说明」，所有发帖 Agent 发动态前只读参考。
@@ -62,22 +62,22 @@ interface FeedEntry {
 - `POST /whale/feed/read` `{ entryId? }` → 推进已读游标。
 - `POST /whale/feed/like` `{ entryId, liked? }` → 点赞/取消点赞，发射统一交互面信号 `whale/surface-event`（`surface: 'feed', kind: 'reaction'`）。
 - `POST /whale/feed/comment` `{ entryId, body }` → 用户在帖子下留言，落盘 `entry.comments[]` 并发射统一交互面信号 `whale/surface-event`（`surface: 'feed', kind: 'comment'`）。
-- `GET / POST /whale/feed/preferences` → 读写 `<DSH_HOME>/feed/preferences.md`（动态版块偏好说明）。
+- `GET / POST /whale/feed/preferences` → 读写 `<WHALE_HOME>/feed/preferences.md`（动态版块偏好说明）。
 
 ### 2.5 桌面端呈现（L1「动态」）
 - L1 导航紧跟「对话」下方：`对话 ⌘1 / 动态 ⌘2 / 目标 ⌘3 / 文件 ⌘4 / 笔记 ⌘5 / 记忆 ⌘6 / 后台 ⌘7`。
 - 侧栏仅在 `unreadCount > 0` 时显示克制小圆点，绝不发系统通知或弹窗。
 - **无边框朋友圈式时间线**：去掉顶部机制分类分段条与身份后缀；居中单栏流，左侧鲸鱼娘头像，右侧顶部左侧名字、右侧 `tabular-nums` 相对时间；正文无默认标题，超过 5 行自动折叠并显示「展开全文 / 收起」；下方支持图片网格、视频或内嵌 `RichCard` 卡片；底部 3 项轻量操作栏（`💬 数量` 展开无框时间线评论与顶部回复行、`♡` 点赞不显示数字、`Share` 一键带入对话）。
-- 右上角提供极轻的「动态偏好设置」按钮，编辑 `<DSH_HOME>/feed/preferences.md`。
+- 右上角提供极轻的「动态偏好设置」按钮，编辑 `<WHALE_HOME>/feed/preferences.md`。
 
 ---
 
 ## 3. `plugins/learning` · 持续学习（草稿确认制）
 
 ### 3.1 存储与目标边界
-- **草稿目录**：`<DSH_HOME>/learning/drafts/<draftId>.json`，保存 `{ draftId, kind, name, summary, content, reason, refs, status, createdAt, resolvedAt?, appliedPath? }`。
+- **草稿目录**：`<WHALE_HOME>/learning/drafts/<draftId>.json`，保存 `{ draftId, kind, name, summary, content, reason, refs, status, createdAt, resolvedAt?, appliedPath? }`。
 - **采纳后的唯一合法落盘目标**（严禁越界写代码或任意路径）：
-  - `kind === 'skill'`：校验 `name` 为安全 slug（`/^[a-z0-9][a-z0-9-]{0,62}$/`），原子写入 `<DSH_HOME>/skills/<name>/SKILL.md`（若已存在同名文件，先在 `<DSH_HOME>/learning/backups/` 留一份时间戳备份再覆盖）。
+  - `kind === 'skill'`：校验 `name` 为安全 slug（`/^[a-z0-9][a-z0-9-]{0,62}$/`），原子写入 `<WHALE_HOME>/skills/<name>/SKILL.md`（若已存在同名文件，先在 `<WHALE_HOME>/learning/backups/` 留一份时间戳备份再覆盖）。
 
 ### 3.2 两条触发路径
 1. **主助手显式工具（`learning_propose`）**：
@@ -110,16 +110,17 @@ interface FeedEntry {
    - 拿 1 阶候选对照原文事实做批判性核查：
      - 缺乏原文支撑、过度脑补的 → **直接剔除**；
      - 显而易见的车轱辘话 → **直接剔除**；
-     - 留下真正高信噪比的推断写入 `<DSH_HOME>/self/dreams/<YYYY-MM-DD>.md`（含原文证据引用）。
+     - 留下真正高信噪比的推断写入 `<WHALE_HOME>/self/dreams/<YYYY-MM-DD>.md`（含原文证据引用）。
    - 若存在值得用户看到的高价值洞察，最多向 `ctx.feed` 以她的自然口吻推送 **1 条**普通动态（无报告标题、不在前台暴露 `refs` 审计胶囊，证据链保留在 `self/dreams/` 归档中）；否则静默完成，绝不为了刷存在感硬发。
 
 ### 4.2 自身记忆（`SELF.md`）与 L1「记忆」双分区
-- 目录：`<DSH_HOME>/self/`
+- 目录：`<WHALE_HOME>/self/`
   - `SELF.md`：她的经历与成长笔记（与 `MEMORY.md` 物理隔离）。
   - `dreams/<YYYY-MM-DD>.md`：每日做梦推断归档（保留完整 `refs` 原文证据锚点，不混入「记忆」事实库）。
-- **L1「记忆」双分区展示**（保持「记忆」语义纯粹，不与推断混杂）：
-  1. **关于你（事实）**：现有 `MEMORY.md`、`notes/`、`topics/`（无推测底座）。
-  2. **她自己**：`<DSH_HOME>/self/SELF.md`。
+- **L1「记忆」统一三栏目录映射**（`知识 | 日志 | 人格`）：
+  1. **知识**：`topics/`（专题）+ `skills/`（技能）；
+  2. **日志**：`notes/`（每日）+ `dreams/`（做梦）；
+  3. **人格**：`记忆`（`MEMORY.md`、`SELF.md`）+ `三观`（`IDENTITY.md`、`WORLD.md`、`VALUES.md`、`SOUL.md`）。
 - 后台例行作业 `dream:reflect` 挂接 `ctx.routines`，在 L1「后台」作为独立 Agent/例行项可见、可开关、可手动触发一次运行用于调试验收。
 
 ---
@@ -128,5 +129,5 @@ interface FeedEntry {
 
 1. **`plugins/feed` 契约测试**：追加、倒序分页（过滤历史 `proposal` 条目）、`media[]` / `card` 持久化与旧 `image` 兼容、`unreadCount` 与 `markRead` 幂等性、重启后持久化恢复、`whale://feed` 解析。
 2. **`plugins/learning` 契约与安全边界测试**：`name` 路径穿越/非法字符拦截（表格驱动）、草稿未采纳前正式技能目录零变更、`propose` 向主对话生成审批卡、采纳后原子落盘且同名覆盖自动备份、丢弃后状态终结不可重复采纳。
-3. **`plugins/dream` 物理隔离与 2 阶管线测试**：验证 `dream:reflect` 严禁写入 `<DSH_HOME>/memory/`（只读验证）、1 阶候选经 2 阶证伪过滤后最多发 1 条普通动态、无高价值发现时发 0 条动态、每条落盘归档推断带 `refs` 证据字段。
+3. **`plugins/dream` 物理隔离与 2 阶管线测试**：验证 `dream:reflect` 严禁写入 `<WHALE_HOME>/memory/`（只读验证）、1 阶候选经 2 阶证伪过滤后最多发 1 条普通动态、无高价值发现时发 0 条动态、每条落盘归档推断带 `refs` 证据字段。
 4. **真 `.app` E2E**：L1「动态」无框时间线与长文折叠渲染、`learning_propose` → 主对话审批卡出现 → 点击「采纳生效」后正式 `SKILL.md` 落盘且卡片结算、点击「带入对话」正确跳转并带引用。

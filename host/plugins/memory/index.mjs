@@ -1,10 +1,10 @@
 // Standalone CQRS Memory plugin core (plugins/memory/cqrs)
-// - Storage root: <DSH_HOME>/memory/ (configurable, decoupled from WHALE_HOME)
+// - Storage root: <WHALE_HOME>/memory/ (default ~/.whale/memory, configurable via rootDir/whaleHome)
 // - Layout: MEMORY.md (L1 Hot Cache + Index, < 300 lines), notes/<YYYY-MM-DD>.md (L2a), topics/<slug>.md (L2b)
 // - HyperAgent gets 0 write tools; reads L1 via KV-cache-friendly injection and L2 via dsh-tool-fs.
 // - Writes happen exclusively via cursorless Background Routines: memory:capture & memory:semantic.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveWhaleHome } from '../../lib/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
@@ -13,8 +13,7 @@ export const HOT_CACHE_LINE_LIMIT = 300
 
 function defaultMemoryRoot(config = {}) {
   if (config.rootDir) return resolve(config.rootDir)
-  const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
-  return resolve(join(dshHome, 'memory'))
+  return resolve(join(resolveWhaleHome(config), 'memory'))
 }
 
 function sha256(text) {

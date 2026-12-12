@@ -45,20 +45,11 @@ function dayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-/**
- * 没设 WHALE_HOME 时：老安装的数据还在 <DSH_HOME>/whale-girl，就用它（升级插件不会把她搬走）；
- * 都没有才用新默认 ~/WhaleGirl/home。
- */
-function legacyOrNewHome(dshHome) {
-  const legacy = join(dshHome, 'whale-girl')
-  return existsSync(legacy) ? legacy : join(homedir(), '.whale-girl')
-}
-
-/** Her content home; host lifecycle and Agent-scope tools must agree on it. */
+/** Her portable content home (`WHALE_HOME`, default `~/.whale`); host lifecycle and Agent-scope tools must agree on it. */
 export function dataHome(config = {}) {
   let c = config
   try { c = Config(config ?? {}) } catch { c = config ?? {} }
-  return canonicalPath(c.dataDir || process.env.WHALE_HOME || legacyOrNewHome(process.env.DSH_HOME || join(homedir(), '.dsh')))
+  return canonicalPath(c.dataDir || process.env.WHALE_HOME || join(homedir(), '.whale'))
 }
 
 /**
@@ -1379,7 +1370,7 @@ export function startLife(ctx, config) {
       }
       if (await injectedWhaleHttp?.dispatch(req, res, url, { readBody: readJsonBody })) return
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'persona'),
+        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(home, 'personas'),
         listLiveSkills: async () => {
           const skillsSvc = typeof ctx.get === 'function' ? ctx.get('skills') : ctx.skills
           if (!skillsSvc || typeof skillsSvc.snapshot !== 'function') return []

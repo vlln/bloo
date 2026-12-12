@@ -63,9 +63,9 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     ctx.plugin(httpRouterPlugin)
     ctx.plugin(debugRegistryPlugin)
     ctx.plugin(routinesPlugin, { statePath: join(dir, 'routines.json') })
-    ctx.plugin(feedPlugin, { dshHome: dir })
-    ctx.plugin(learningPlugin, { dshHome: dir })
-    ctx.plugin(dreamPlugin, { dshHome: dir })
+    ctx.plugin(feedPlugin, { whaleHome: dir })
+    ctx.plugin(learningPlugin, { whaleHome: dir })
+    ctx.plugin(dreamPlugin, { whaleHome: dir })
     await new Promise((r) => setTimeout(r, 15))
 
     const scopeKey = 'whale-m5-agent-test'

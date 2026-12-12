@@ -39,7 +39,7 @@ function listInstalledSkills(extraDir) {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Loaded skills: the live dsh catalog when available, else a scan of bundled + DSH_HOME skill folders. */
+/** Loaded skills: the live dsh catalog when available, else a scan of bundled + WHALE_HOME skill folders. */
 async function resolveSkills({ listLiveSkills, personaDir }) {
   if (typeof listLiveSkills === 'function') {
     try {

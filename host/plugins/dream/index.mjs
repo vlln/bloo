@@ -1,13 +1,13 @@
 // Standalone Cordis plugin: ctx.dream (2-Stage Asynchronous Deep Inference & Self-Memory · M5 §3).
 // Physical isolation boundary:
-//   - Fact layer (<DSH_HOME>/memory/) is strictly READ-ONLY to this plugin.
-//   - Inference layer (<DSH_HOME>/self/dreams/<YYYY-MM-DD>.md) stores evidence-anchored inferences.
-//   - Self-memory layer (<DSH_HOME>/self/SELF.md) stores her own experiences & growth notes.
+//   - Fact layer (<WHALE_HOME>/memory/) is strictly READ-ONLY to this plugin.
+//   - Inference layer (<WHALE_HOME>/self/dreams/<YYYY-MM-DD>.md) stores evidence-anchored inferences.
+//   - Self-memory layer (<WHALE_HOME>/self/SELF.md) stores her own experiences & growth notes.
 // Pipeline is capped at 2 stages (Stage 1 breadth divergence -> Stage 2 critical falsification)
 // to prevent diminishing returns and hallucination amplification, and stays thin for future ablation.
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveWhaleHome } from '../../lib/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
 
@@ -19,10 +19,6 @@ export const DREAM_PERSPECTIVES = Object.freeze([
 ])
 
 const ALLOWED_SELF_PATH = /^(SELF\.md|dreams\/\d{4}-\d{2}-\d{2}\.md)$/
-
-function defaultDshHome(config = {}) {
-  return resolve(config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh'))
-}
 
 function sha256(text) {
   return createHash('sha256').update(String(text)).digest('hex')
@@ -78,8 +74,8 @@ function formatDreamMarkdown(date, insights) {
 }
 
 export function createDreamService(options = {}) {
-  const dshHome = defaultDshHome(options)
-  const rootDir = resolve(options.rootDir || join(dshHome, 'self'))
+  const whaleHome = resolveWhaleHome(options)
+  const rootDir = resolve(options.rootDir || join(whaleHome, 'self'))
   const dreamsDir = join(rootDir, 'dreams')
   const selfFilePath = join(rootDir, 'SELF.md')
   const now = () => Number(options.now?.() ?? Date.now())
@@ -287,7 +283,7 @@ export function apply(ctx, config = {}) {
 
   const defaultRunDream = async () => {
     const today = new Date().toISOString().slice(0, 10)
-    const memoryRoot = memorySvc?.rootDir || join(defaultDshHome(config), 'memory')
+    const memoryRoot = memorySvc?.rootDir || join(resolveWhaleHome(config), 'memory')
     const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(5).map((n) => n.path) : []
     const activeGoals = goalsSvc?.list ? goalsSvc.list({ status: 'active' }).goals.slice(0, 8) : []
     const feedPrefs = feedSvc?.getPreferences ? feedSvc.getPreferences().content.trim() : ''

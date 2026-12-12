@@ -4,7 +4,7 @@
 //   - Matter  (sole executable atom: when/deadline, schedule, checklist, notes, refs, entries)
 //   - areas: string[] (soft agent-maintained tags on Project or Matter; Archive is status, not a folder)
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveWhaleHome } from '../../lib/whale-home.mjs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'
@@ -12,13 +12,9 @@ import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 export const name = 'whale-matter'
 export const MATTER_STATUSES = Object.freeze(['active', 'someday', 'done', 'canceled'])
 
-function defaultDshHome(config = {}) {
-  return resolve(config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh'))
-}
-
 function defaultMattersPath(config = {}) {
   if (config.storePath) return resolve(config.storePath)
-  return join(defaultDshHome(config), 'matters', 'matters.json')
+  return join(resolveWhaleHome(config), 'matters', 'matters.json')
 }
 
 function makeId(prefix = 'mt') {
@@ -635,7 +631,7 @@ function readStore(filePath, nowIso) {
 
 export function createMatterService(options = {}) {
   const storePath = options.storePath ?? defaultMattersPath(options)
-  const legacyGoalsPath = options.legacyGoalsPath ?? join(defaultDshHome(options), 'goals', 'goals.json')
+  const legacyGoalsPath = options.legacyGoalsPath ?? join(resolveWhaleHome(options), 'goals', 'goals.json')
   const getSchedule = typeof options.getSchedule === 'function' ? options.getSchedule : () => options.schedule || null
   const getTargetSessionId = typeof options.getTargetSessionId === 'function'
     ? options.getTargetSessionId
