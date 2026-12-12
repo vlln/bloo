@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 export type PageShellSize = 'reading' | 'wide'
 
 export interface PageShellProps {
-  title: React.ReactNode
+  title?: React.ReactNode
   icon?: React.ReactNode
   iconColor?: string
   /** Optional inline element aligned to the right of the page title row */
@@ -58,21 +58,23 @@ export function PageShell({
             contentClassName,
           )}
         >
-          <div className="mb-6 flex items-baseline justify-between gap-3">
-            <h1 className="flex min-w-0 items-center gap-2.5 text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
-              {icon && (
-                <span
-                  aria-hidden="true"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center"
-                  style={iconColor ? { color: iconColor } : undefined}
-                >
-                  {icon}
-                </span>
-              )}
-              <span className="min-w-0 truncate">{title}</span>
-            </h1>
-            {titleAside}
-          </div>
+          {title && (
+            <div className="mb-6 flex items-baseline justify-between gap-3">
+              <h1 className="flex min-w-0 items-center gap-2.5 text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
+                {icon && (
+                  <span
+                    aria-hidden="true"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center"
+                    style={iconColor ? { color: iconColor } : undefined}
+                  >
+                    {icon}
+                  </span>
+                )}
+                <span className="min-w-0 truncate">{title}</span>
+              </h1>
+              {titleAside}
+            </div>
+          )}
           {children}
         </div>
       </div>

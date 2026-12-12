@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Archive,
@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   FileText,
   Flag,
@@ -25,10 +26,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
-import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
-import { Select } from '@/components/ui/select'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
@@ -1846,40 +1845,32 @@ function ItemContextMenu({
   )
 }
 
-/** Centered OS 26 Project Detail Sheet (portaled to document.body). */
-function ProjectDetailSheet({
+/** In-place Project drill-in canvas (replaces modal sheet; reuses renderMatterRow directly). */
+function ProjectDetailCanvas({
   project,
-  availableAreas,
   matters,
-  today,
   t,
-  onClose,
+  hasExpandedMatter,
+  onBack,
   onSave,
   onCreateInProject,
-  onToggleStatus,
-  onDelete,
-  onBringToChat,
-  onOpenContextMenu,
+  onOpenProjectContextMenu,
+  renderMatterRow,
 }: {
   project: MatterProject
-  availableAreas: string[]
   matters: Matter[]
-  today: string
   t: typeof mattersMessages.zh
-  onClose: () => void
+  hasExpandedMatter: boolean
+  onBack: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onCreateInProject: (projectId: string, title: string) => Promise<void>
-  onToggleStatus: (m: Matter) => Promise<void>
-  onDelete: (id: string) => Promise<void>
-  onBringToChat?: (id: string, title: string, customPrompt?: string) => void
-  onOpenContextMenu: (m: Matter, x: number, y: number) => void
+  onOpenProjectContextMenu: (p: MatterProject, x: number, y: number) => void
+  renderMatterRow: (m: Matter) => ReactNode
 }) {
   const [title, setTitle] = useState(project.title)
   const [notes, setNotes] = useState(project.notes)
-  const [editingMatterId, setEditingMatterId] = useState<string | null>(null)
   const [newMatterTitle, setNewMatterTitle] = useState('')
   const [showLogged, setShowLogged] = useState(false)
-  const backdropDownRef = useRef(false)
 
   useEffect(() => {
     setTitle(project.title)
@@ -1888,11 +1879,18 @@ function ProjectDetailSheet({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !editingMatterId) onClose()
+      if (e.key === 'Escape' && !hasExpandedMatter) {
+        const tag = (e.target as HTMLElement | null)?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+          ;(e.target as HTMLElement).blur()
+          return
+        }
+        onBack()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editingMatterId, onClose])
+  }, [hasExpandedMatter, onBack])
 
   const openMatters = matters.filter((m) => m.status === 'active' || m.status === 'someday')
   const loggedMatters = matters.filter((m) => m.status === 'done' || m.status === 'canceled')
@@ -1906,228 +1904,117 @@ function ProjectDetailSheet({
     }
   }
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={project.title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--sheet-backdrop)] backdrop-blur-[3px] p-6 animate-backdrop-in"
-      onMouseDown={(e) => { backdropDownRef.current = e.target === e.currentTarget }}
-      onMouseUp={(e) => {
-        if (backdropDownRef.current && e.target === e.currentTarget) {
-          flushProjectMeta()
-          onClose()
-        }
-        backdropDownRef.current = false
-      }}
-    >
-      <div className="liquid-glass-sheet w-full max-w-[660px] max-h-[82vh] flex flex-col overflow-hidden animate-sheet-in">
-        {/* Header */}
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <ProjectProgressRing ratio={project.progress.ratio} status={project.status} />
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={flushProjectMeta}
-              className="w-full bg-transparent text-[18px] font-semibold text-[var(--text-primary)] outline-none"
-            />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Select
-              value={project.status}
-              onValueChange={(v) => void onSave({ id: project.id, kind: 'project', status: v as MatterStatus })}
-              options={[
-                { value: 'active', label: t.statusActive },
-                { value: 'someday', label: t.statusSomeday },
-                { value: 'done', label: t.statusDone },
-                { value: 'canceled', label: t.statusCanceled },
-              ]}
-              className="h-7 w-[104px] text-[12px]"
-            />
-            {onBringToChat && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose()
-                  onBringToChat(project.id, project.title)
-                }}
-                title={t.bringToChat}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <Share className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                void onDelete(project.id).then(onClose)
-              }}
-              title={t.delete}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)] cursor-pointer"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
+  return (
+    <div className="space-y-6">
+      {/* Editable Project Header (right-clickable for Project context menu) */}
+      <div
+        onContextMenu={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          onOpenProjectContextMenu(project, e.clientX, e.clientY)
+        }}
+        className="space-y-2"
+      >
+        <div className="flex items-center gap-3">
+          <ProjectProgressRing ratio={project.progress.ratio} status={project.status} />
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={flushProjectMeta}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.currentTarget.blur()
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent text-[24px] font-bold tracking-tight text-[var(--text-primary)] outline-none"
+          />
+          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
+            {project.progress.done}/{project.progress.total}
+          </span>
         </div>
 
-        <ScrollArea viewportClassName="px-6 pb-6 space-y-5">
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={flushProjectMeta}
-            placeholder={t.projectNotesPlaceholder}
-            rows={notes.length > 80 ? 3 : 2}
-            className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
-          />
-
-          {/* Active matters inside project */}
-          <div className="space-y-0.5">
-            {openMatters.map((m) => {
-              if (editingMatterId === m.id) {
-                return (
-                  <MatterEditorCard
-                    key={m.id}
-                    matter={m}
-                    availableAreas={availableAreas}
-                    today={today}
-                    t={t}
-                    onClose={() => setEditingMatterId(null)}
-                    onSave={onSave}
-                    onToggleStatus={onToggleStatus}
-                    onOpenContextMenu={onOpenContextMenu}
-                  />
-                )
-              }
-              const cadence = m.schedule ? formatRruleShort(m.schedule.rrule, t) : ''
-              const projectedBadge = m.schedule
-                ? formatDateBadge(projectScheduleWhen(m.schedule, today), today, t)
-                : formatDateBadge(m.when, today, t)
-              return (
-                <div
-                  key={m.id}
-                  onClick={() => setEditingMatterId(m.id)}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onOpenContextMenu(m, e.clientX, e.clientY)
-                  }}
-                  className="flex cursor-pointer items-center gap-3 rounded-[8px] px-2 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
-                >
-                  <MatterCheckbox
-                    checked={m.schedule ? isRoutineCompletedToday(m, today) : false}
-                    onToggle={() => void onToggleStatus(m)}
-                    title={
-                      m.schedule
-                        ? isRoutineCompletedToday(m, today)
-                          ? t.routineDoneToday
-                          : t.routineMarkToday
-                        : t.markDone
-                    }
-                  />
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <span
-                      className={cn(
-                        'truncate text-[14px]',
-                        m.schedule && !m.schedule.active ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]',
-                      )}
-                    >
-                      {m.title}
-                    </span>
-                    {m.notes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-                    {m.checklist.length > 0 && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-                    {m.schedule && (
-                      <span
-                        title={m.schedule.active ? t.repeatActiveTooltip(cadence) : t.repeatPausedTooltip(cadence)}
-                        className={cn(
-                          'inline-flex shrink-0 items-center',
-                          m.schedule.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)] opacity-55',
-                        )}
-                      >
-                        <RotateCw aria-hidden="true" className="h-3 w-3" />
-                      </span>
-                    )}
-                  </div>
-                  {projectedBadge && (
-                    <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
-                      {projectedBadge.text}
-                    </span>
-                  )}
-                </div>
-              )
-            })}
-
-            {/* Inline add matter inside project */}
-            <div className="flex items-center gap-3 px-2 py-2">
-              <Plus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={newMatterTitle}
-                onChange={(e) => setNewMatterTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newMatterTitle.trim() && !e.nativeEvent.isComposing) {
-                    e.preventDefault()
-                    const val = newMatterTitle.trim()
-                    setNewMatterTitle('')
-                    void onCreateInProject(project.id, val)
-                  }
-                }}
-                placeholder={t.addInProjectPlaceholder}
-                className="w-full bg-transparent text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Folded logged items (Things 3 style) */}
-          {loggedMatters.length > 0 && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowLogged((v) => !v)}
-                className="text-[12.5px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+        {(project.areas || []).length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pl-7">
+            {(project.areas || []).map((a) => (
+              <span
+                key={a}
+                className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] leading-none text-[var(--text-muted)]"
               >
-                {showLogged ? t.hideDoneInProject : t.showDoneInProject(String(loggedMatters.length))}
-              </button>
-              {showLogged && (
-                <div className="mt-2 space-y-1">
-                  {loggedMatters.map((m) => (
-                    <div
-                      key={m.id}
-                      className="flex items-center gap-3 rounded-[8px] px-2 py-1.5 text-[13.5px] text-[var(--text-muted)]"
-                    >
-                      <MatterCheckbox
-                        checked={m.status === 'done'}
-                        onToggle={() => void onToggleStatus(m)}
-                        title={t.markActive}
-                      />
-                      <span className="min-w-0 flex-1 truncate line-through">{m.title}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                {a}
+              </span>
+            ))}
+          </div>
+        )}
 
-          {/* Project timeline entries */}
-          {visibleEntries.length > 0 && (
-            <div className="space-y-1.5 pt-2">
-              <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
-              {visibleEntries.map((entry) => (
-                <div key={entry.id} className="flex items-baseline gap-2 text-[12.5px] leading-relaxed">
-                  <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-                    {formatShortTime(entry.at, t)}
-                  </span>
-                  <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
-                </div>
-              ))}
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          onBlur={flushProjectMeta}
+          placeholder={t.projectNotesPlaceholder}
+          rows={notes.length > 80 ? 3 : 2}
+          className="w-full resize-none bg-transparent pl-7 text-[13.5px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+        />
+      </div>
+
+      {/* Project Matters */}
+      <div className="space-y-0.5">
+        {openMatters.map((m) => renderMatterRow(m))}
+
+        {/* Inline add matter inside project */}
+        <div className="-mx-3 flex items-center gap-3 px-3 py-2">
+          <Plus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            value={newMatterTitle}
+            onChange={(e) => setNewMatterTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && newMatterTitle.trim() && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                const val = newMatterTitle.trim()
+                setNewMatterTitle('')
+                void onCreateInProject(project.id, val)
+              }
+            }}
+            placeholder={t.addInProjectPlaceholder}
+            className="w-full bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Logged / completed matters inside project */}
+      {loggedMatters.length > 0 && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setShowLogged((v) => !v)}
+            className="text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            {showLogged ? t.hideDoneInProject : t.showDoneInProject(String(loggedMatters.length))}
+          </button>
+          {showLogged && (
+            <div className="space-y-0.5 pt-1">
+              {loggedMatters.map((m) => renderMatterRow(m))}
             </div>
           )}
-        </ScrollArea>
-      </div>
-    </div>,
-    document.body,
+        </div>
+      )}
+
+      {/* Agent deliveries / progress log */}
+      {visibleEntries.length > 0 && (
+        <div className="space-y-1.5 border-t border-[var(--border-subtle)]/70 pt-4">
+          <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
+          {visibleEntries.map((entry) => (
+            <div key={entry.id} className="flex items-baseline gap-2 text-[12.5px] leading-relaxed">
+              <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
+                {formatShortTime(entry.at, t)}
+              </span>
+              <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -2646,14 +2533,35 @@ export function MattersView({
   return (
     <>
       <PageShell
-        title={t.title}
-        icon={<Target className="h-[22px] w-[22px]" />}
+        title={activeOpenProject ? null : t.title}
+        icon={activeOpenProject ? undefined : <Target className="h-[22px] w-[22px]" />}
         iconColor="var(--nav-goals)"
         size="reading"
+        contentKey={activeOpenProject ? `project:${activeOpenProject.id}` : `tab:${tab}`}
+        leading={
+          activeOpenProject ? (
+            <Button
+              variant="chrome"
+              size="sm"
+              onClick={() => {
+                setEditingId(null)
+                setOpenProjectId(null)
+              }}
+              className="gap-1 pl-2 pr-3"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>{t.tabProjects}</span>
+            </Button>
+          ) : undefined
+        }
         center={
           <TopSegmentedTabs
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              setOpenProjectId(null)
+              setEditingId(null)
+              setTab(next)
+            }}
             ariaLabel={t.title}
             options={[
               { value: 'today', label: t.tabToday },
@@ -2664,7 +2572,7 @@ export function MattersView({
           />
         }
         trailing={
-          tab !== 'completed' ? (
+          !activeOpenProject && tab !== 'completed' ? (
             <div className="relative flex items-center">
               <Button
                 variant="chrome"
@@ -2719,6 +2627,21 @@ export function MattersView({
               {t.retry}
             </Button>
           </div>
+        ) : activeOpenProject ? (
+          <ProjectDetailCanvas
+            project={activeOpenProject}
+            matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
+            t={t}
+            hasExpandedMatter={Boolean(editingId)}
+            onBack={() => {
+              setEditingId(null)
+              setOpenProjectId(null)
+            }}
+            onSave={handleSave}
+            onCreateInProject={handleCreateInProject}
+            onOpenProjectContextMenu={handleOpenProjectContextMenu}
+            renderMatterRow={(m) => renderMatterRow(m)}
+          />
         ) : (
           <>
             {/* Shared Things-style Area filter bar directly under page title */}
@@ -3034,23 +2957,6 @@ export function MattersView({
           </>
         )}
       </PageShell>
-
-      {activeOpenProject && typeof document !== 'undefined' && (
-        <ProjectDetailSheet
-          project={activeOpenProject}
-          availableAreas={availableAreas}
-          matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
-          today={today}
-          t={t}
-          onClose={() => setOpenProjectId(null)}
-          onSave={handleSave}
-          onCreateInProject={handleCreateInProject}
-          onToggleStatus={handleToggleStatus}
-          onDelete={handleDelete}
-          onBringToChat={onBringToChat}
-          onOpenContextMenu={handleOpenMatterContextMenu}
-        />
-      )}
 
       {contextMenu && (
         <ItemContextMenu
