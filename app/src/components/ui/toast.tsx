@@ -24,7 +24,7 @@ export function ToastStack({
       {visible.map((item) => (
         <div
           key={item.id}
-          className="glass-elevated pointer-events-auto animate-fade-up flex items-center gap-3 px-3.5 py-1.5 rounded-full text-[12px] text-[var(--text-primary)]"
+          className="liquid-glass-menu pointer-events-auto animate-fade-up flex items-center gap-3 px-3.5 py-1.5 rounded-full text-[12px] text-[var(--text-primary)]"
         >
           <span>{item.label}</span>
           {item.onUndo && (

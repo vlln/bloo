@@ -885,8 +885,36 @@ export function App() {
       const seq = address.anchor ? Number(address.anchor.slice('seq:'.length)) : NaN
       if (id && Number.isSafeInteger(seq)) {
         const hit = findAnchoredMessage(messages, id, seq)
-        if (hit) setChatJump({ id: hit.id, nonce: Date.now() })
-        else pushToast(chatMessages[chatLocale()].anchorMissing)
+        if (hit) {
+          setChatJump({ id: hit.id, nonce: Date.now() })
+        } else {
+          void (async () => {
+            let merged = messages
+            for (let i = 0; i < 10; i += 1) {
+              const cursor = historyCursorRef.current
+              if (!cursor) break
+              try {
+                const page = await fetchGatewayHistory(cursor)
+                historyCursorRef.current = page.nextCursor ?? null
+                setHistoryHasMore(Boolean(page.hasMore))
+                const older = (page.items || []).map(historyItemToMessage)
+                if (!older.length) break
+                for (const m of older) seenIdsRef.current.add(m.id)
+                merged = prependTimelinePage(merged, older)
+                setMessages((prev) => prependTimelinePage(prev, older))
+                const found = findAnchoredMessage(merged, id, seq)
+                if (found) {
+                  setChatJump({ id: found.id, nonce: Date.now() })
+                  return
+                }
+                if (!page.hasMore) break
+              } catch {
+                break
+              }
+            }
+            pushToast(chatMessages[chatLocale()].anchorMissing)
+          })()
+        }
       }
       return true
     }
