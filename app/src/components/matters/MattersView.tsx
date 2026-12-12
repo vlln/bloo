@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
+import { MiniCalendarPopover, type MiniCalendarRepeatProps, type MiniCalendarRepeatValue } from '@/components/ui/mini-calendar'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
@@ -43,13 +43,16 @@ import {
 import { cn } from '@/lib/utils'
 import { computeInsertedOrder } from './matter-drag'
 import {
+  buildRepeatRrule,
   buildTimeTriggerOptions,
   classifyScheduleBucket,
   combineWhen,
   detectInlineTrigger,
   detectNotesChecklistTrigger,
+  parseRepeatConfig,
   splitWhen,
   stripTriggerToken,
+  syncRruleTimeWithWhen,
   type InlineTriggerMatch,
   type TimeTriggerAction,
 } from './matter-triggers'
@@ -64,7 +67,6 @@ export interface MattersViewProps {
 }
 
 type RepeatFreq = 'daily' | 'weekly' | 'monthly' | 'hourly'
-type RepeatPreset = 'daily' | 'weekdays' | 'weekly' | 'monthly'
 type ActivePopover = 'when' | 'deadline' | 'repeat' | 'area' | null
 
 function isRoutineCompletedToday(m: Matter, today: string): boolean {
@@ -140,97 +142,62 @@ function projectScheduleWhen(schedule: Matter['schedule'], today: string): strin
   return null
 }
 
-function detectRepeatPreset(rrule: string | null | undefined): RepeatPreset | null {
-  if (!rrule) return null
-  const upper = rrule.toUpperCase()
-  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) return 'weekdays'
-  if (upper.includes('FREQ=DAILY')) return 'daily'
-  if (upper.includes('FREQ=WEEKLY')) return 'weekly'
-  if (upper.includes('FREQ=MONTHLY')) return 'monthly'
-  return null
-}
-
-function buildPresetRrule(preset: RepeatPreset, whenStr: string | null): string {
-  const { time } = splitWhen(whenStr)
-  const [hStr = '9', mStr = '0'] = (time || '09:00').split(':')
-  const h = Math.max(0, Math.min(23, Number(hStr) || 0))
-  const m = Math.max(0, Math.min(59, Number(mStr) || 0))
-  if (preset === 'weekdays') return `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=${h};BYMINUTE=${m}`
-  return `FREQ=${preset.toUpperCase()};BYHOUR=${h};BYMINUTE=${m}`
-}
-
 function formatRruleLabel(rrule: string | null | undefined, t: typeof mattersMessages.zh): string {
   if (!rrule) return ''
-  const upper = rrule.toUpperCase()
-  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) return t.weekdaysRepeat
+  const cfg = parseRepeatConfig(rrule)
+  if (cfg) {
+    let base = t.daily
+    if (cfg.unit === 'weekdays') base = t.weekdaysRepeat
+    else if (cfg.unit === 'daily') base = cfg.interval > 1 ? t.repeatEveryDays(String(cfg.interval)) : t.daily
+    else if (cfg.unit === 'weekly') base = cfg.interval > 1 ? t.repeatEveryWeeks(String(cfg.interval)) : t.weekly
+    else if (cfg.unit === 'monthly') base = cfg.interval > 1 ? t.repeatEveryMonths(String(cfg.interval)) : t.monthly
+    if (cfg.until) {
+      const parts = cfg.until.split('-')
+      const shortUntil = parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : cfg.until
+      return `${base} · ${t.repeatUntilShort(shortUntil)}`
+    }
+    return base
+  }
   const { freq } = parseRrule(rrule)
-  if (freq === 'daily') return t.daily
   if (freq === 'hourly') return t.hourly
-  if (freq === 'weekly') return t.weekly
-  if (freq === 'monthly') return t.monthly
   return t.repeatTag
 }
 
 function formatRruleShort(rrule: string | null | undefined, t: typeof mattersMessages.zh): string {
   if (!rrule) return ''
-  const upper = rrule.toUpperCase()
+  const cfg = parseRepeatConfig(rrule)
   const { freq, time } = parseRrule(rrule)
-  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) return time ? `${t.weekdaysRepeat} ${time}` : t.weekdaysRepeat
-  if (freq === 'daily') return time ? t.dailyAt(time) : t.daily
+  if (cfg) {
+    let base = t.daily
+    if (cfg.unit === 'weekdays') base = t.weekdaysRepeat
+    else if (cfg.unit === 'daily') base = cfg.interval > 1 ? t.repeatEveryDays(String(cfg.interval)) : t.daily
+    else if (cfg.unit === 'weekly') base = cfg.interval > 1 ? t.repeatEveryWeeks(String(cfg.interval)) : t.weekly
+    else if (cfg.unit === 'monthly') base = cfg.interval > 1 ? t.repeatEveryMonths(String(cfg.interval)) : t.monthly
+    return time ? `${base} ${time}` : base
+  }
   if (freq === 'hourly') return t.hourly
-  if (freq === 'weekly') return time ? `${t.weekly} ${time}` : t.weekly
-  if (freq === 'monthly') return time ? `${t.monthly} ${time}` : t.monthly
   return ''
 }
 
-/** Minimal 4-preset Liquid Glass repeat selector (no form inputs; complex rules stay with Agent). */
-function RepeatPresetPopover({
-  rrule,
-  active,
-  t,
-  onSelectPreset,
-  onToggleActive,
-}: {
-  rrule: string | null | undefined
-  active?: boolean
-  t: typeof mattersMessages.zh
-  onSelectPreset: (preset: RepeatPreset) => void
-  onToggleActive?: () => void
-}) {
-  const current = detectRepeatPreset(rrule)
-  const options: Array<{ value: RepeatPreset; label: string }> = [
-    { value: 'daily', label: t.daily },
-    { value: 'weekdays', label: t.weekdaysRepeat },
-    { value: 'weekly', label: t.weekly },
-    { value: 'monthly', label: t.monthly },
-  ]
-  return (
-    <PopoverMenu className="min-w-[144px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
-      {options.map((opt) => (
-        <PopoverMenuItem
-          key={opt.value}
-          onClick={() => onSelectPreset(opt.value)}
-          className="justify-between"
-        >
-          <span>{opt.label}</span>
-          {current === opt.value && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
-        </PopoverMenuItem>
-      ))}
-      {onToggleActive && (
-        <>
-          <div className="my-1 border-t border-[var(--border-subtle)]/70" />
-          <PopoverMenuItem onClick={onToggleActive}>
-            {active ? (
-              <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            ) : (
-              <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            )}
-            <span>{active ? t.pauseRoutine : t.resumeRoutine}</span>
-          </PopoverMenuItem>
-        </>
-      )}
-    </PopoverMenu>
-  )
+function buildRepeatLabels(t: typeof mattersMessages.zh): MiniCalendarRepeatProps['labels'] {
+  return {
+    title: t.repeatTag,
+    daily: t.daily,
+    weekdays: t.weekdaysRepeat,
+    weekly: t.weekly,
+    monthly: t.monthly,
+    everyPrefix: t.repeatEveryPrefix,
+    unitDay: t.repeatUnitDay,
+    unitWeek: t.repeatUnitWeek,
+    unitMonth: t.repeatUnitMonth,
+    stopLabel: t.repeatStopLabel,
+    stopNever: t.repeatStopNever,
+    stopOnDate: t.repeatStopOnDate,
+    untilShort: t.repeatUntilShort,
+    pause: t.pauseRoutine,
+    resume: t.resumeRoutine,
+    clear: t.clearRepeat,
+  }
 }
 
 function queryMiniCalendar(
@@ -848,9 +815,40 @@ function NewDraftCard({
 
   const applyTimeAction = useCallback((action: TimeTriggerAction) => {
     setStatus('active')
-    setRrule(null)
     setWhen(action.value)
+    setRrule((prev) => syncRruleTimeWithWhen(prev, action.value))
   }, [])
+
+  const handleWhenSelect = useCallback(
+    (val: string) => {
+      setPopover(null)
+      setStatus('active')
+      const nextWhen = !val
+        ? null
+        : val.includes('T')
+          ? val
+          : combineWhen(val, splitWhen(when).time)
+      setWhen(nextWhen)
+      if (nextWhen) {
+        setRrule((prev) => syncRruleTimeWithWhen(prev, nextWhen))
+      }
+    },
+    [when],
+  )
+
+  const handleRepeatChange = useCallback(
+    (nextCfg: MiniCalendarRepeatValue | null) => {
+      if (!nextCfg) {
+        setRrule(null)
+        return
+      }
+      const effectiveWhen = when ?? today
+      if (!when) setWhen(today)
+      setStatus('active')
+      setRrule(buildRepeatRrule(nextCfg, effectiveWhen))
+    },
+    [today, when],
+  )
 
   const commit = useCallback(async () => {
     const d = draftRef.current
@@ -1106,13 +1104,18 @@ function NewDraftCard({
               </div>
               {popover === 'repeat' && (
                 <div className="absolute left-0 top-8 z-40">
-                  <RepeatPresetPopover
-                    rrule={rrule}
-                    t={t}
-                    onSelectPreset={(preset) => {
-                      setRrule(buildPresetRrule(preset, when))
-                      setPopover(null)
+                  <MiniCalendarPopover
+                    value={when ?? ''}
+                    todayStr={today}
+                    labels={buildCalendarLabels(t)}
+                    onQuery={(q) => queryMiniCalendar(q, today, t, false)}
+                    repeat={{
+                      value: parseRepeatConfig(rrule),
+                      initialOpen: true,
+                      labels: buildRepeatLabels(t),
+                      onChange: handleRepeatChange,
                     }}
+                    onSelect={handleWhenSelect}
                   />
                 </div>
               )}
@@ -1191,44 +1194,16 @@ function NewDraftCard({
                       todayStr={today}
                       labels={buildCalendarLabels(t)}
                       onQuery={(q) => queryMiniCalendar(q, today, t, false)}
-                      onSelect={(val) => {
-                        setPopover(null)
-                        setStatus('active')
-                        if (!val) setWhen(null)
-                        else if (val.includes('T')) setWhen(val)
-                        else setWhen(combineWhen(val, splitWhen(when).time))
+                      repeat={{
+                        value: parseRepeatConfig(rrule),
+                        labels: buildRepeatLabels(t),
+                        onChange: handleRepeatChange,
                       }}
+                      onSelect={handleWhenSelect}
                     />
                   </div>
                 )}
               </div>
-              {!rrule && (
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setPopover((p) => (p === 'repeat' ? null : 'repeat'))}
-                    title={t.repeatTag}
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                      popover === 'repeat' && 'text-[var(--accent-primary)]',
-                    )}
-                  >
-                    <RotateCw className="h-4 w-4" />
-                  </button>
-                  {popover === 'repeat' && (
-                    <div className="absolute right-0 top-9 z-40">
-                      <RepeatPresetPopover
-                        rrule={rrule}
-                        t={t}
-                        onSelectPreset={(preset) => {
-                          setRrule(buildPresetRrule(preset, when))
-                          setPopover(null)
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
               <div className="relative">
                 <button
                   type="button"
@@ -1330,8 +1305,40 @@ function MatterEditorCard({
     (action: TimeTriggerAction) => {
       dirtyRef.current = true
       setWhen(action.value)
+      setDraftRrule((prev) => syncRruleTimeWithWhen(prev, action.value))
     },
     [],
+  )
+
+  const handleWhenSelect = useCallback(
+    (val: string) => {
+      setActivePopover(null)
+      dirtyRef.current = true
+      const nextWhen = !val
+        ? null
+        : val.includes('T')
+          ? val
+          : combineWhen(val, splitWhen(when).time)
+      setWhen(nextWhen)
+      if (nextWhen) {
+        setDraftRrule((prev) => syncRruleTimeWithWhen(prev, nextWhen))
+      }
+    },
+    [when],
+  )
+
+  const handleRepeatChange = useCallback(
+    (nextCfg: MiniCalendarRepeatValue | null) => {
+      dirtyRef.current = true
+      if (!nextCfg) {
+        setDraftRrule(null)
+        return
+      }
+      const effectiveWhen = when ?? today
+      if (!when) setWhen(today)
+      setDraftRrule(buildRepeatRrule(nextCfg, effectiveWhen))
+    },
+    [today, when],
   )
 
   const flushAndClose = useCallback(() => {
@@ -1666,13 +1673,19 @@ function MatterEditorCard({
                     todayStr={today}
                     labels={buildCalendarLabels(t)}
                     onQuery={(q) => queryMiniCalendar(q, today, t, false)}
-                    onSelect={(val) => {
-                      setActivePopover(null)
-                      dirtyRef.current = true
-                      if (!val) setWhen(null)
-                      else if (val.includes('T')) setWhen(val)
-                      else setWhen(combineWhen(val, splitWhen(when).time))
+                    repeat={{
+                      value: parseRepeatConfig(draftRrule),
+                      active: scheduleActive,
+                      labels: buildRepeatLabels(t),
+                      onChange: handleRepeatChange,
+                      onToggleActive: matter.schedule
+                        ? () => {
+                            setActivePopover(null)
+                            void onToggleScheduleActive(matter, !matter.schedule?.active)
+                          }
+                        : undefined,
                     }}
+                    onSelect={handleWhenSelect}
                   />
                 </div>
               )}
@@ -1709,23 +1722,25 @@ function MatterEditorCard({
               </div>
               {activePopover === 'repeat' && (
                 <div className="absolute left-0 top-8 z-40">
-                  <RepeatPresetPopover
-                    rrule={draftRrule}
-                    active={scheduleActive}
-                    t={t}
-                    onSelectPreset={(preset) => {
-                      dirtyRef.current = true
-                      setDraftRrule(buildPresetRrule(preset, when))
-                      setActivePopover(null)
-                    }}
-                    onToggleActive={
-                      matter.schedule
+                  <MiniCalendarPopover
+                    value={when ?? ''}
+                    todayStr={today}
+                    labels={buildCalendarLabels(t)}
+                    onQuery={(q) => queryMiniCalendar(q, today, t, false)}
+                    repeat={{
+                      value: parseRepeatConfig(draftRrule),
+                      active: scheduleActive,
+                      initialOpen: true,
+                      labels: buildRepeatLabels(t),
+                      onChange: handleRepeatChange,
+                      onToggleActive: matter.schedule
                         ? () => {
                             setActivePopover(null)
                             void onToggleScheduleActive(matter, !matter.schedule?.active)
                           }
-                        : undefined
-                    }
+                        : undefined,
+                    }}
+                    onSelect={handleWhenSelect}
                   />
                 </div>
               )}
@@ -1841,42 +1856,19 @@ function MatterEditorCard({
                     todayStr={today}
                     labels={buildCalendarLabels(t)}
                     onQuery={(q) => queryMiniCalendar(q, today, t, false)}
-                    onSelect={(val) => {
-                      setActivePopover(null)
-                      dirtyRef.current = true
-                      if (!val) setWhen(null)
-                      else if (val.includes('T')) setWhen(val)
-                      else setWhen(combineWhen(val, splitWhen(when).time))
+                    repeat={{
+                      value: parseRepeatConfig(draftRrule),
+                      active: scheduleActive,
+                      labels: buildRepeatLabels(t),
+                      onChange: handleRepeatChange,
+                      onToggleActive: matter.schedule
+                        ? () => {
+                            setActivePopover(null)
+                            void onToggleScheduleActive(matter, !matter.schedule?.active)
+                          }
+                        : undefined,
                     }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {!draftRrule && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
-                title={t.repeatTag}
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  activePopover === 'repeat' && 'text-[var(--accent-primary)]',
-                )}
-              >
-                <RotateCw className="h-4 w-4" />
-              </button>
-              {activePopover === 'repeat' && (
-                <div className="absolute right-0 top-9 z-40">
-                  <RepeatPresetPopover
-                    rrule={draftRrule}
-                    t={t}
-                    onSelectPreset={(preset) => {
-                      dirtyRef.current = true
-                      setDraftRrule(buildPresetRrule(preset, when))
-                      setActivePopover(null)
-                    }}
+                    onSelect={handleWhenSelect}
                   />
                 </div>
               )}

@@ -134,3 +134,22 @@ test('computeInsertedOrder computes clean midpoint, head, tail, and empty orders
   assert.equal(computeInsertedOrder([{ order: 10 }, { order: 20 }], 2), 30)
   assert.equal(computeInsertedOrder([{ order: 10 }, { order: 10 }], 1), 10.001)
 })
+
+test('parseRepeatConfig, buildRepeatRrule, and syncRruleTimeWithWhen round-trip intervals, until dates, and clock sync', () => {
+  const daily3 = triggers.buildRepeatRrule({ unit: 'daily', interval: 3, until: '2027-01-31' }, '2026-12-12T20:15')
+  assert.equal(daily3, 'FREQ=DAILY;INTERVAL=3;BYHOUR=20;BYMINUTE=15;UNTIL=20270131T235959Z')
+  assert.deepEqual(triggers.parseRepeatConfig(daily3), { unit: 'daily', interval: 3, until: '2027-01-31' })
+
+  const weekdays = triggers.buildRepeatRrule({ unit: 'weekdays', interval: 5, until: null }, '2026-12-12')
+  assert.equal(weekdays, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0')
+  assert.deepEqual(triggers.parseRepeatConfig(weekdays), { unit: 'weekdays', interval: 1, until: null })
+
+  // Updating clock time on `when` syncs BYHOUR/BYMINUTE while preserving INTERVAL & UNTIL
+  assert.equal(
+    triggers.syncRruleTimeWithWhen(daily3, '2026-12-15T08:05'),
+    'FREQ=DAILY;INTERVAL=3;BYHOUR=8;BYMINUTE=5;UNTIL=20270131T235959Z',
+  )
+  // Date-only `when` update leaves existing clock time intact
+  assert.equal(triggers.syncRruleTimeWithWhen(daily3, '2026-12-20'), daily3)
+  assert.equal(triggers.syncRruleTimeWithWhen(null, '2026-12-20T10:00'), null)
+})

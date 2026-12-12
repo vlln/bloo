@@ -515,3 +515,88 @@ export function buildTimeTriggerOptions(
 
   return [...smart, ...matchedPresets]
 }
+
+export type RepeatUnit = 'daily' | 'weekdays' | 'weekly' | 'monthly'
+
+export interface ParsedRepeatConfig {
+  unit: RepeatUnit
+  interval: number
+  until: string | null // 'YYYY-MM-DD'
+}
+
+/** Parse a standard RRULE string into `{ unit, interval, until }`, or null for unsupported rules. */
+export function parseRepeatConfig(rrule: string | null | undefined): ParsedRepeatConfig | null {
+  if (!rrule) return null
+  const upper = rrule.toUpperCase()
+  const intervalMatch = upper.match(/(?:^|;)INTERVAL=(\d+)/)
+  const rawInterval = intervalMatch ? Number(intervalMatch[1]) : 1
+  const interval = Math.max(1, Math.min(99, Number.isFinite(rawInterval) && rawInterval > 0 ? Math.floor(rawInterval) : 1))
+
+  const untilMatch = upper.match(/(?:^|;)UNTIL=(\d{4})(\d{2})(\d{2})/)
+  const until = untilMatch ? `${untilMatch[1]}-${untilMatch[2]}-${untilMatch[3]}` : null
+
+  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) {
+    return { unit: 'weekdays', interval: 1, until }
+  }
+  if (upper.includes('FREQ=DAILY')) return { unit: 'daily', interval, until }
+  if (upper.includes('FREQ=WEEKLY')) return { unit: 'weekly', interval, until }
+  if (upper.includes('FREQ=MONTHLY')) return { unit: 'monthly', interval, until }
+  return null
+}
+
+/** Build an RFC 5545 RRULE string from `{ unit, interval, until }` using the clock time from `whenStr` (default 09:00). */
+export function buildRepeatRrule(config: ParsedRepeatConfig, whenStr: string | null): string {
+  const { time } = splitWhen(whenStr)
+  const [hStr = '9', mStr = '0'] = (time || '09:00').split(':')
+  const h = Math.max(0, Math.min(23, Number(hStr) || 0))
+  const m = Math.max(0, Math.min(59, Number(mStr) || 0))
+  const n = config.unit === 'weekdays'
+    ? 1
+    : Math.max(1, Math.min(99, Math.floor(config.interval) || 1))
+
+  const parts: string[] = []
+  if (config.unit === 'weekdays') {
+    parts.push('FREQ=WEEKLY', 'BYDAY=MO,TU,WE,TH,FR')
+  } else {
+    parts.push(`FREQ=${config.unit.toUpperCase()}`)
+    if (n > 1) parts.push(`INTERVAL=${n}`)
+  }
+  parts.push(`BYHOUR=${h}`, `BYMINUTE=${m}`)
+  if (config.until && /^\d{4}-\d{2}-\d{2}$/.test(config.until)) {
+    parts.push(`UNTIL=${config.until.replace(/-/g, '')}T235959Z`)
+  }
+  return parts.join(';')
+}
+
+/**
+ * Sync `BYHOUR`/`BYMINUTE` in an existing RRULE whenever `whenStr` carries an explicit clock time (`YYYY-MM-DDTHH:MM`).
+ * Preserves all other RRULE parts (`FREQ`, `INTERVAL`, `BYDAY`, `UNTIL`, `COUNT`, etc.).
+ */
+export function syncRruleTimeWithWhen(
+  rrule: string | null | undefined,
+  whenStr: string | null | undefined,
+): string | null {
+  if (!rrule) return null
+  const { time } = splitWhen(whenStr)
+  if (!time) return rrule
+  const [hStr, mStr] = time.split(':')
+  const h = Math.max(0, Math.min(23, Number(hStr) || 0))
+  const m = Math.max(0, Math.min(59, Number(mStr) || 0))
+  const parts = rrule.split(';').filter(Boolean)
+  let hasHour = false
+  let hasMinute = false
+  const updated = parts.map((p) => {
+    if (/^BYHOUR=/i.test(p)) {
+      hasHour = true
+      return `BYHOUR=${h}`
+    }
+    if (/^BYMINUTE=/i.test(p)) {
+      hasMinute = true
+      return `BYMINUTE=${m}`
+    }
+    return p
+  })
+  if (!hasHour) updated.push(`BYHOUR=${h}`)
+  if (!hasMinute) updated.push(`BYMINUTE=${m}`)
+  return updated.join(';')
+}
