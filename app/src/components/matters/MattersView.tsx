@@ -1164,22 +1164,23 @@ function MatterEditorCard({
 }) {
   const [title, setTitle] = useState(matter.title)
   const [notes, setNotes] = useState(matter.notes)
-  const [when, setWhen] = useState<string | null>(matter.when)
+  const [when, setWhen] = useState<string | null>(matter.when ?? projectScheduleWhen(matter.schedule, today))
   const [deadline, setDeadline] = useState<string | null>(matter.deadline)
   const [areas, setAreas] = useState<string[]>(matter.areas ?? [])
   const [checklist, setChecklist] = useState<ChecklistItem[]>(matter.checklist ?? [])
   const [showChecklist, setShowChecklist] = useState((matter.checklist?.length ?? 0) > 0)
   const [newStep, setNewStep] = useState('')
+  const [hasSchedule, setHasSchedule] = useState(Boolean(matter.schedule))
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
-  const isRoutine = Boolean(matter.schedule)
+  const isRoutine = hasSchedule && Boolean(matter.schedule)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const dirtyRef = useRef(false)
-  const draftRef = useRef({ title, notes, when, deadline, areas, checklist })
-  draftRef.current = { title, notes, when, deadline, areas, checklist }
+  const draftRef = useRef({ title, notes, when, deadline, areas, checklist, hasSchedule })
+  draftRef.current = { title, notes, when, deadline, areas, checklist, hasSchedule }
 
   const toggleArea = useCallback((a: string) => {
     dirtyRef.current = true
@@ -1199,21 +1200,25 @@ function MatterEditorCard({
     [],
   )
 
-  const flushAndClose = useCallback(async () => {
+  const flushAndClose = useCallback(() => {
     const d = draftRef.current
     const trimmedTitle = d.title.trim()
     const areasChanged =
       d.areas.length !== (matter.areas?.length ?? 0)
       || d.areas.some((a, idx) => a !== (matter.areas ?? [])[idx])
+    const scheduleCleared = Boolean(matter.schedule) && !d.hasSchedule
     const changed = dirtyRef.current
       || trimmedTitle !== matter.title
       || d.notes.trim() !== matter.notes
-      || d.when !== matter.when
+      || d.when !== (matter.when ?? projectScheduleWhen(matter.schedule, today))
       || d.deadline !== matter.deadline
       || areasChanged
+      || scheduleCleared
 
+    // Close immediately (0ms) and rely on optimistic handleSave so UI never stalls
+    onClose()
     if (changed && trimmedTitle) {
-      await onSave({
+      void onSave({
         id: matter.id,
         title: trimmedTitle,
         notes: d.notes.trim(),
@@ -1221,10 +1226,10 @@ function MatterEditorCard({
         deadline: d.deadline,
         areas: d.areas,
         checklist: d.checklist,
+        ...(scheduleCleared ? { rrule: null } : {}),
       })
     }
-    onClose()
-  }, [matter, onClose, onSave])
+  }, [matter, onClose, onSave, today])
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -1255,8 +1260,6 @@ function MatterEditorCard({
     }
   }, [activePopover, flushAndClose])
 
-  const projectedWhen = isRoutine ? projectScheduleWhen(matter.schedule, today) : null
-  const projectedBadge = formatDateBadge(projectedWhen, today, t)
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
   const cadenceText = isRoutine ? formatRruleShort(matter.schedule?.rrule, t) : ''
@@ -1485,31 +1488,10 @@ function MatterEditorCard({
         </div>
       </div>
 
-      {/* Footer: left interactive Things-style date, repeat & capsule tag chips + right quick action icons */}
+      {/* Footer: left unified date, repeat & capsule tag chips + right quick action icons */}
       <div className="mt-5 flex items-center justify-between gap-2 pl-7">
         <div data-card-popover="true" className="flex flex-wrap items-center gap-2 text-[12px]">
-          {isRoutine && projectedBadge && (
-            <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-pill)] px-2 py-0.5 font-medium text-[var(--text-primary)] tabular-nums select-none">
-              <Calendar className={cn('h-3.5 w-3.5', projectedBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />
-              <span>{projectedBadge.text}</span>
-            </span>
-          )}
-          {matter.schedule && (
-            <button
-              type="button"
-              onClick={() => void onToggleScheduleActive(matter, !matter.schedule?.active)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-pill)] px-2 py-0.5 font-medium tabular-nums transition-colors cursor-pointer',
-                matter.schedule.active
-                  ? 'text-[var(--accent-primary)] hover:bg-[var(--bg-surface-hover)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-              )}
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-              <span>{cadenceText || t.repeatTag}</span>
-            </button>
-          )}
-          {!isRoutine && whenBadge && (
+          {whenBadge && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
@@ -1519,9 +1501,7 @@ function MatterEditorCard({
                     'inline-flex items-center gap-1.5 font-medium cursor-pointer',
                     whenBadge.tone === 'overdue'
                       ? 'text-[var(--status-danger)]'
-                      : whenBadge.tone === 'today'
-                        ? 'text-[var(--text-primary)]'
-                        : 'text-[var(--text-primary)]',
+                      : 'text-[var(--text-primary)]',
                   )}
                 >
                   <Calendar className={cn('h-3.5 w-3.5', whenBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />
@@ -1559,7 +1539,35 @@ function MatterEditorCard({
               )}
             </div>
           )}
-          {!isRoutine && deadlineBadge && (
+          {isRoutine && matter.schedule && (
+            <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
+              <button
+                type="button"
+                onClick={() => void onToggleScheduleActive(matter, !matter.schedule?.active)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 font-medium tabular-nums transition-colors cursor-pointer',
+                  matter.schedule.active
+                    ? 'text-[var(--accent-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                )}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                <span>{cadenceText || t.repeatTag}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  dirtyRef.current = true
+                  setHasSchedule(false)
+                }}
+                aria-label={t.clearRepeat}
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+          {deadlineBadge && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
@@ -1649,91 +1657,87 @@ function MatterEditorCard({
               </div>
             )}
           </div>
-          {!isRoutine && (
-            <>
-              {!whenBadge && (
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
-                    title={t.whenLabel}
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                      activePopover === 'when' && 'text-[var(--accent-primary)]',
-                    )}
-                  >
-                    <Calendar className="h-4 w-4" />
-                  </button>
-                  {activePopover === 'when' && (
-                    <div className="absolute right-0 top-9 z-40">
-                      <MiniCalendarPopover
-                        value={when ?? ''}
-                        todayStr={today}
-                        labels={buildCalendarLabels(t)}
-                        onQuery={(q) => queryMiniCalendar(q, today, t, false)}
-                        onSelect={(val) => {
-                          setActivePopover(null)
-                          dirtyRef.current = true
-                          if (!val) setWhen(null)
-                          else if (val.includes('T')) setWhen(val)
-                          else setWhen(combineWhen(val, splitWhen(when).time))
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {!deadlineBadge && (
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
-                    title={t.deadlineLabel}
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                      activePopover === 'deadline' && 'text-[var(--status-warning)]',
-                    )}
-                  >
-                    <Flag className="h-4 w-4" />
-                  </button>
-                  {activePopover === 'deadline' && (
-                    <div className="absolute right-0 top-9 z-40">
-                      <MiniCalendarPopover
-                        value={deadline ?? ''}
-                        todayStr={today}
-                        labels={buildCalendarLabels(t)}
-                        onQuery={(q) => queryMiniCalendar(q, today, t, true)}
-                        onSelect={(val) => {
-                          setActivePopover(null)
-                          dirtyRef.current = true
-                          setDeadline(val ? splitWhen(val).date : null)
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
+          {!whenBadge && (
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setShowChecklist((v) => {
-                    const next = !v
-                    if (next) requestAnimationFrame(() => focusAtEnd(newStepRef.current))
-                    return next
-                  })
-                }}
-                title={t.checklistToggle}
+                onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
+                title={t.whenLabel}
                 className={cn(
                   'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  showChecklist && 'text-[var(--accent-primary)]',
+                  activePopover === 'when' && 'text-[var(--accent-primary)]',
                 )}
               >
-                <ListTodo className="h-4 w-4" />
+                <Calendar className="h-4 w-4" />
               </button>
-            </>
+              {activePopover === 'when' && (
+                <div className="absolute right-0 top-9 z-40">
+                  <MiniCalendarPopover
+                    value={when ?? ''}
+                    todayStr={today}
+                    labels={buildCalendarLabels(t)}
+                    onQuery={(q) => queryMiniCalendar(q, today, t, false)}
+                    onSelect={(val) => {
+                      setActivePopover(null)
+                      dirtyRef.current = true
+                      if (!val) setWhen(null)
+                      else if (val.includes('T')) setWhen(val)
+                      else setWhen(combineWhen(val, splitWhen(when).time))
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           )}
+
+          {!deadlineBadge && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
+                title={t.deadlineLabel}
+                className={cn(
+                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                  activePopover === 'deadline' && 'text-[var(--status-warning)]',
+                )}
+              >
+                <Flag className="h-4 w-4" />
+              </button>
+              {activePopover === 'deadline' && (
+                <div className="absolute right-0 top-9 z-40">
+                  <MiniCalendarPopover
+                    value={deadline ?? ''}
+                    todayStr={today}
+                    labels={buildCalendarLabels(t)}
+                    onQuery={(q) => queryMiniCalendar(q, today, t, true)}
+                    onSelect={(val) => {
+                      setActivePopover(null)
+                      dirtyRef.current = true
+                      setDeadline(val ? splitWhen(val).date : null)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowChecklist((v) => {
+                const next = !v
+                if (next) requestAnimationFrame(() => focusAtEnd(newStepRef.current))
+                return next
+              })
+            }}
+            title={t.checklistToggle}
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+              showChecklist && 'text-[var(--accent-primary)]',
+            )}
+          >
+            <ListTodo className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </div>
@@ -2593,11 +2597,53 @@ export function MattersView({
   )
 
   const handleSave = useCallback(async (patch: Parameters<typeof updateMatter>[0]) => {
+    // 0ms optimistic local state update before network roundtrip
+    if (patch.kind === 'project') {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id !== patch.id
+            ? p
+            : {
+                ...p,
+                ...(patch.title !== undefined ? { title: patch.title } : {}),
+                ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+                ...(patch.status !== undefined ? { status: patch.status } : {}),
+                ...(patch.areas !== undefined ? { areas: patch.areas } : {}),
+              },
+        ),
+      )
+    } else {
+      setMatters((prev) =>
+        prev.map((m) => {
+          if (m.id !== patch.id) return m
+          const nextSchedule = patch.rrule === null
+            ? null
+            : patch.active !== undefined && m.schedule
+              ? { ...m.schedule, active: patch.active }
+              : m.schedule
+          return {
+            ...m,
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+            ...(patch.status !== undefined ? { status: patch.status } : {}),
+            ...(patch.when !== undefined ? { when: patch.when } : {}),
+            ...(patch.deadline !== undefined ? { deadline: patch.deadline } : {}),
+            ...(patch.project_id !== undefined ? { project_id: patch.project_id } : {}),
+            ...(patch.areas !== undefined ? { areas: patch.areas } : {}),
+            ...(patch.checklist !== undefined ? { checklist: patch.checklist } : {}),
+            ...(patch.order !== undefined ? { order: patch.order } : {}),
+            schedule: nextSchedule,
+          }
+        }),
+      )
+    }
+
     try {
       await updateMatter(patch)
-      await reload()
+      void reload()
     } catch {
       onToast?.(t.toastFailed)
+      void reload()
     }
   }, [onToast, reload, t.toastFailed])
 
@@ -2933,7 +2979,7 @@ export function MattersView({
     const isRoutine = Boolean(m.schedule)
     const isDone = m.status === 'done' || m.status === 'canceled'
     const doneToday = isRoutine && isRoutineCompletedToday(m, today)
-    const effectiveWhen = isRoutine ? projectScheduleWhen(m.schedule, today) : m.when
+    const effectiveWhen = m.when ?? (isRoutine ? projectScheduleWhen(m.schedule, today) : null)
     const whenBadge = formatDateBadge(effectiveWhen, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
@@ -2963,11 +3009,12 @@ export function MattersView({
           handleOpenMatterContextMenu(m, e.clientX, e.clientY)
         }}
         className={cn(
-          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]',
+          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]',
+          ownerProject ? 'items-start' : 'items-center',
           canDrag && 'select-none',
         )}
       >
-        <div className="mt-0.5">
+        <div className={ownerProject ? 'mt-0.5' : undefined}>
           <MatterCheckbox
             checked={isRoutine ? doneToday : m.status === 'done'}
             variant={m.status === 'canceled' ? 'canceled' : m.status === 'someday' ? 'someday' : 'default'}
@@ -3028,7 +3075,7 @@ export function MattersView({
           )}
         </div>
 
-        <div className="mt-0.5 flex shrink-0 items-center gap-2.5 text-[12px]">
+        <div className="flex shrink-0 self-center items-center gap-2.5 text-[12px]">
           {!isRoutine && deadlineBadge && !isDone && (
             <span
               className={cn(

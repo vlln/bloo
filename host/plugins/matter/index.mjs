@@ -80,6 +80,18 @@ function normalizeWhen(raw) {
   return s
 }
 
+function isoToLocalWhen(isoStr) {
+  if (!isoStr || typeof isoStr !== 'string') return null
+  const dt = new Date(isoStr)
+  if (Number.isNaN(dt.getTime())) return null
+  const y = dt.getFullYear()
+  const mo = String(dt.getMonth() + 1).padStart(2, '0')
+  const d = String(dt.getDate()).padStart(2, '0')
+  const hh = String(dt.getHours()).padStart(2, '0')
+  const mm = String(dt.getMinutes()).padStart(2, '0')
+  return `${y}-${mo}-${d}T${hh}:${mm}`
+}
+
 function buildOneShotReminderRrule(whenWithTime) {
   const m = String(whenWithTime || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
   if (!m) return null
@@ -652,6 +664,9 @@ export function createMatterService(options = {}) {
         if (updated) {
           sc.next_run_at = updated.nextRunAt || updated.next_run_at || sc.next_run_at || null
         }
+      }
+      if (!matter.when && sc.next_run_at) {
+        matter.when = isoToLocalWhen(sc.next_run_at)
       }
       if (matter.reminder_schedule_id) {
         if (typeof sch.remove === 'function') {

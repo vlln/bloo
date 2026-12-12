@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { attachPopoverWheelGuard } from './popover-menu'
 import { uiLocale, uiMessages } from './ui-text'
 
 export interface SelectOption<T extends string = string> {
@@ -32,7 +33,13 @@ export function Select<T extends string = string>({
 }: SelectProps<T>) {
   const [open, setOpen] = React.useState(false)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
+  const listRef = React.useRef<HTMLUListElement | null>(null)
   const current = options.find((opt) => opt.value === value)
+
+  React.useEffect(() => {
+    if (!open) return
+    return attachPopoverWheelGuard(listRef.current)
+  }, [open])
 
   React.useEffect(() => {
     if (!open) return
@@ -76,8 +83,9 @@ export function Select<T extends string = string>({
 
       {open && (
         <ul
+          ref={listRef}
           role="listbox"
-          className="liquid-glass-menu absolute right-0 top-full z-40 mt-1.5 min-w-full w-max max-w-[240px] space-y-0.5 rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in"
+          className="liquid-glass-menu overscroll-contain absolute right-0 top-full z-40 mt-1.5 min-w-full w-max max-w-[240px] space-y-0.5 rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in"
         >
           {options.map((opt) => {
             const selected = opt.value === value

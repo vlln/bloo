@@ -340,3 +340,30 @@ test('matter v3: promoting a Matter to a Project preserves metadata and converts
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('matter v3: recurring schedule auto-hydrates when from next_run_at and preserves when when repeat is cleared', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-when-repeat-'))
+  try {
+    const sch = makeFakeSchedule()
+    const svc = createMatterService({
+      storePath: join(dir, 'matters.json'),
+      legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
+      schedule: sch,
+    })
+
+    const created = await svc.create({
+      title: '每日喝水',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+    })
+    assert.ok(created.item.when, 'when should be auto-hydrated from next_run_at')
+    assert.match(created.item.when, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    const hydratedWhen = created.item.when
+
+    // Canceling repeat preserves `when` (downgrades smoothly to a one-shot matter)
+    const downgraded = await svc.update({ id: created.item.id, rrule: null })
+    assert.equal(downgraded.item.schedule, null)
+    assert.equal(downgraded.item.when, hydratedWhen)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -67,7 +67,7 @@ export const mattersMessages = {
     deadlineLabel: '截止',
     deadlineToday: '今天截止',
     deadlineDaysLeft: (n: string) => `剩 ${n} 天`,
-    deadlineOverdue: (n: string) => `已逾期 ${n} 天`,
+    deadlineOverdue: (n: string) => `逾期 ${n} 天`,
     repeatTag: '重复',
     repeatActiveTooltip: (cadence: string) => (cadence ? `重复中 · ${cadence}` : '重复中'),
     repeatPausedTooltip: (cadence: string) => (cadence ? `重复已暂停 · ${cadence}` : '重复已暂停'),
