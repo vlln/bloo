@@ -13,7 +13,6 @@ import type { WhaleAddress } from '@/lib/whale-nav'
 import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
@@ -84,19 +83,6 @@ function useFileEntries(connected: boolean, sources: LibrarySource[], refreshTic
     return () => controller.abort()
   }, [connected, ids, refreshTick, reload])
   return { entries, loaded: loaded || !ids, error, retry: () => setReload((n) => n + 1) }
-}
-
-/** Strip raw markdown punctuation so text previews read cleanly. */
-function cleanMarkdownExcerpt(raw: string): string {
-  return raw
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~>]+/g, '')
-    .replace(/^\s*[-*+]\s+/gm, '· ')
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 const thumbUrlCache = new Map<string, string>()
@@ -230,8 +216,6 @@ export function FilesView({
     const title = entry.title || entry.name
     const origin = entryOriginOf(entry)
     const originLabel = origin === 'delivered' ? words.originDelivered : words.originReceived
-    const excerpt = entry.type === 'text' && entry.excerpt ? cleanMarkdownExcerpt(entry.excerpt) : ''
-    const subtitle = excerpt && !excerpt.startsWith(title) ? excerpt : ''
 
     return (
       <button
@@ -239,36 +223,26 @@ export function FilesView({
         type="button"
         onClick={() => onSelect({ source: entry.source, id: entry.path })}
         onContextMenu={(e) => openEntryContextMenu(entry, e)}
-        className="w-[calc(100%+24px)] -mx-3 flex flex-col rounded-[10px] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer focus:outline-none"
+        className="w-[calc(100%+24px)] -mx-3 flex items-center gap-3 rounded-[10px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer focus:outline-none"
       >
-        <div className="flex items-center gap-3">
-          {entry.type === 'image' ? (
-            <ImageThumb entry={entry} className="h-7 w-7 shrink-0 rounded-[7px]" />
-          ) : (
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-pill)] text-[var(--text-secondary)]">
-              {entry.type === 'text'
-                ? <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                : <File className="h-3.5 w-3.5" aria-hidden="true" />}
-            </span>
-          )}
-
-          <div className="min-w-0 flex-1">
-            <span className="block truncate text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">
-              {title}
-            </span>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2 text-[12px] text-[var(--text-muted)] tabular-nums">
-            {originFilter === 'all' && <span>{originLabel}</span>}
-            <span>{when(entry.addedAt ?? entry.mtime)}</span>
-          </div>
-        </div>
-
-        {subtitle && (
-          <p className="mt-0.5 pl-10 truncate text-[12px] leading-snug text-[var(--text-secondary)]">
-            {subtitle}
-          </p>
+        {entry.type === 'image' ? (
+          <ImageThumb entry={entry} className="h-7 w-7 shrink-0 rounded-[7px]" />
+        ) : (
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-pill)] text-[var(--text-secondary)]">
+            {entry.type === 'text'
+              ? <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              : <File className="h-3.5 w-3.5" aria-hidden="true" />}
+          </span>
         )}
+
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">
+          {title}
+        </span>
+
+        <div className="flex shrink-0 items-center gap-2.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+          {originFilter === 'all' && <span>{originLabel}</span>}
+          <span>{when(entry.addedAt ?? entry.mtime)}</span>
+        </div>
       </button>
     )
   }
@@ -638,94 +612,103 @@ function FilePreviewModal({
             <FileText className="h-4 w-4 text-[var(--nav-files)] shrink-0" />
             <span className="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{title}</span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {file && onQuoteFile && (
               <Button
                 size="sm"
                 variant="ghost"
+                aria-label={words.quote}
+                tooltip={words.quote}
                 onClick={() => {
                   onClose()
                   onQuoteFile(`whale://files/${selection.source}/${selection.id}`, title)
                 }}
               >
                 <Quote className="h-3.5 w-3.5" />
-                <span>{words.quote}</span>
               </Button>
             )}
             {file && (
               <>
-                <Button size="sm" variant="ghost" onClick={() => onOpenExternal(parentDirOf(file.absPath))}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={words.revealFolder}
+                  tooltip={words.revealFolder}
+                  onClick={() => onOpenExternal(parentDirOf(file.absPath))}
+                >
                   <FolderOpen className="h-3.5 w-3.5" />
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => onOpenExternal(file.absPath)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={words.openExternal}
+                  tooltip={words.openExternal}
+                  onClick={() => onOpenExternal(file.absPath)}
+                >
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Button>
               </>
             )}
-            <Button size="sm" variant="ghost" aria-label={words.close} onClick={onClose}>
+            <Button size="sm" variant="ghost" aria-label={words.close} tooltip={words.close} onClick={onClose}>
               <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
 
-        <ScrollArea viewportClassName="p-5">
+        <ScrollArea viewportClassName="px-6 py-5">
           {error ? (
             <StatusBanner message={error} />
           ) : !file ? (
             <p role="status" className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</p>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={file.origin === 'delivered' ? 'accent' : 'neutral'}>
-                  {file.origin === 'delivered' ? words.originDelivered : words.originReceived}
-                </Badge>
-                {file.goal && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose()
-                      onOpenGoal(file.goal!.id)
-                    }}
-                    className="text-[12px] text-[var(--accent-primary)] hover:underline cursor-pointer"
-                  >
-                    {words.ownerGoal(file.goal.title || file.goal.id)}
-                  </button>
-                )}
+          ) : (() => {
+            const firstOrigin = file.origins?.[0]
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-3 border-b border-[var(--border-hairline)] text-[12px] text-[var(--text-muted)]">
+                  <span>{file.origin === 'delivered' ? words.originDelivered : words.originReceived}</span>
+                  {firstOrigin?.at && (
+                    <>
+                      <span>·</span>
+                      <span className="tabular-nums">{when(firstOrigin.at)}</span>
+                    </>
+                  )}
+                  {file.goal && (
+                    <>
+                      <span>·</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose()
+                          onOpenGoal(file.goal!.id)
+                        }}
+                        className="text-[var(--accent-primary)] hover:underline cursor-pointer"
+                      >
+                        {file.goal.title || file.goal.id}
+                      </button>
+                    </>
+                  )}
+                  {firstOrigin?.ref && (
+                    <>
+                      <span>·</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose()
+                          onOpenMessage(firstOrigin.ref!)
+                        }}
+                        className="text-[var(--accent-primary)] hover:underline cursor-pointer"
+                      >
+                        {words.viewMessage}
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className={cn(file.kind === 'image' && 'pt-1')}>
+                  <SourcePreview file={file} />
+                </div>
               </div>
-              {file.summary && <p className="text-[13px] text-[var(--text-secondary)]">{file.summary}</p>}
-              {(file.origins?.length ?? 0) > 0 && (
-                <section aria-label={file.origin === 'delivered' ? words.delivery : words.receipts} className="space-y-1">
-                  <h2 className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">
-                    {file.origin === 'delivered' ? words.delivery : words.receipts}
-                  </h2>
-                  <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                    {file.origins!.map((o, i) => (
-                      <div key={i} className="px-3.5 py-2 flex items-center justify-between gap-3 text-[12px]">
-                        <span className="text-[var(--text-secondary)]">
-                          {[when(o.at), o.channel ? words.viaChannel(o.channel) : ''].filter(Boolean).join(' · ')}
-                        </span>
-                        {o.ref && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              onClose()
-                              onOpenMessage(o.ref!)
-                            }}
-                          >
-                            {file.origin === 'delivered' ? words.viewDelivery : words.viewMessage}
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-              <div className={cn(file.kind === 'image' && 'pt-1')}>
-                <SourcePreview file={file} />
-              </div>
-            </div>
-          )}
+            )
+          })()}
         </ScrollArea>
       </div>
     </div>,
