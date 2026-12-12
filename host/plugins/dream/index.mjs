@@ -272,7 +272,7 @@ export function apply(ctx, config = {}) {
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
   let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
-  let goalsSvc = typeof ctx.get === 'function' ? ctx.get('whaleGoals') : ctx.whaleGoals
+  let mattersSvc = typeof ctx.get === 'function' ? ctx.get('matters') : ctx.matters
   let routinesSvc = typeof ctx.get === 'function' ? ctx.get('routines') : ctx.routines
   const service = createDreamService({
     ...config,
@@ -285,7 +285,7 @@ export function apply(ctx, config = {}) {
     const today = new Date().toISOString().slice(0, 10)
     const memoryRoot = memorySvc?.rootDir || join(resolveWhaleHome(config), 'memory')
     const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(5).map((n) => n.path) : []
-    const activeGoals = goalsSvc?.list ? goalsSvc.list({ status: 'active' }).goals.slice(0, 8) : []
+    const activeMatters = mattersSvc?.list ? (mattersSvc.list({ status: 'active' }).matters || []).slice(0, 8) : []
     const feedPrefs = feedSvc?.getPreferences ? feedSvc.getPreferences().content.trim() : ''
     const likedEntries = feedSvc?.list
       ? (feedSvc.list({ limit: 30 }).entries || []).filter((e) => e.liked).slice(0, 5)
@@ -295,7 +295,7 @@ export function apply(ctx, config = {}) {
       '',
       `事实记忆目录（严格只读，严禁修改）：\`${memoryRoot}\``,
       recentNotes.length ? `近期事实笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期事实笔记：（暂无）',
-      activeGoals.length ? `当前活跃目标：\n${activeGoals.map((g) => `- ${g.title} (\`whale://goal/${g.id}\`)`).join('\n')}` : '当前活跃目标：（暂无）',
+      activeMatters.length ? `当前活跃事项：\n${activeMatters.map((m) => `- ${m.title} (\`whale://matter/${m.id}\`)`).join('\n')}` : '当前活跃事项：（暂无）',
       feedPrefs ? `\n用户对动态版块的偏好说明：\n${feedPrefs}` : '',
       likedEntries.length ? `\n用户近期点过「喜欢」的动态（品味与兴趣偏好信号）：\n${likedEntries.map((e) => `- [${e.kind}] ${e.title || e.id}`).join('\n')}` : '',
       '',
@@ -332,9 +332,9 @@ export function apply(ctx, config = {}) {
       memorySvc = scoped.memoryCqrs
       return () => { memorySvc = null }
     })
-    ctx.inject(['whaleGoals'], (scoped) => {
-      goalsSvc = scoped.whaleGoals
-      return () => { goalsSvc = null }
+    ctx.inject(['matters'], (scoped) => {
+      mattersSvc = scoped.matters
+      return () => { mattersSvc = null }
     })
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleDreamHttp(req, res, url, { dream: service, readBody }),

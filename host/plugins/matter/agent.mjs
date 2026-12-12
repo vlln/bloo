@@ -128,7 +128,7 @@ export function apply(ctx) {
 
   const disposeInjector = registerContextInjector(ctx, {
     kind: 'whale:matters',
-    render: async () => {
+    read: async () => {
       const snap = await ctx.matters.snapshot()
       const activeProjects = snap.projects.filter((p) => p.status === 'active').slice(0, 6)
       const standaloneActive = snap.matters.filter((m) => m.status === 'active' && !m.project_id).slice(0, 10)

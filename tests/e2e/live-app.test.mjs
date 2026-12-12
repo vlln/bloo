@@ -75,7 +75,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
 
   // 1. Core host & gateway endpoints respond 200.
   await expect200('host /whale/presence', `${ui.origin}/whale/presence`, hHeaders)
-  await expect200('host /whale/goals', `${ui.origin}/whale/goals`, hHeaders)
+  await expect200('host /whale/matters', `${ui.origin}/whale/matters`, hHeaders)
   await expect200('host /whale/memory/cqrs', `${ui.origin}/whale/memory/cqrs`, hHeaders)
   await expect200('gw /gateway/health', `${gw.origin}/gateway/health`)
   await expect200('gw /gateway/channels', `${gw.origin}/gateway/channels`, gHeaders)

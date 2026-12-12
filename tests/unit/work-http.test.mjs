@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createMemoryCqrsService } from 'whale-girl-bot/plugins/memory'
-import { createGoalService } from 'whale-girl-bot/plugins/goal'
+import { createMatterService } from 'whale-girl-bot/plugins/matter'
 import { handleWorkHttp } from 'whale-girl-bot/lib/work-http'
 import { createRoutinesService } from 'whale-girl-bot/plugins/routines'
 
@@ -109,46 +109,8 @@ test('M2 /whale/memory/cqrs/file reads and atomically writes MEMORY.md, notes, a
   }
 })
 
-test('M2 /whale/goals, /whale/goals/detail, and /whale/goals/status read detail and toggle active/done', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-goals-'))
-  try {
-    const goals = createGoalService({ storePath: join(dir, 'goals.json') })
-    const created = await goals.create({
-      title: 'Frontend M2 Refactor',
-      description: 'Migrate frontend to left-to-right tree architecture',
-      current_state: 'Docs locked and coding started',
-      paths: ['/tmp/demo'],
-    })
-    await goals.update({ goal_id: created.goal_id, entry: 'Implemented L1/L2/L3 layout' })
-
-    const call = makeHarness({ goals })
-
-    const listRes = await call('GET', '/whale/goals?status=all')
-    assert.equal(listRes.status, 200)
-    assert.equal(listRes.json.goals.length, 1)
-    assert.equal(listRes.json.goals[0].goal_id, created.goal_id)
-
-    const detailRes = await call('GET', `/whale/goals/detail?id=${encodeURIComponent(created.goal_id)}`)
-    assert.equal(detailRes.status, 200)
-    assert.equal(detailRes.json.goal.title, 'Frontend M2 Refactor')
-    assert.ok(Array.isArray(detailRes.json.goal.timeline))
-    assert.ok(detailRes.json.goal.timeline.length >= 1)
-
-    // Toggle active -> done -> active
-    const doneRes = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'done' })
-    assert.equal(doneRes.status, 200)
-    assert.equal(doneRes.json.goal.status, 'done')
-
-    const activeRes = await call('POST', '/whale/goals/status', { goal_id: created.goal_id, status: 'active' })
-    assert.equal(activeRes.status, 200)
-    assert.equal(activeRes.json.goal.status, 'active')
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-sch-action-'))
+test('M2 /whale/agents, /whale/schedules, and /whale/artifacts read from matters & routines', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-m2-matters-http-'))
   try {
     const store = new Map()
     const schedule = {
@@ -176,25 +138,21 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
         return rec
       },
     }
-    const goals = createGoalService({ storePath: join(dir, 'goals.json'), schedule })
-    const g = await goals.create({ title: 'Daily Brief', description: 'Send brief' })
-    const sch = await goals.scheduleCreate({
-      goal_id: g.goal_id,
-      title: '17:00 Brief',
-      rrule: 'FREQ=DAILY;BYHOUR=17;BYMINUTE=0',
-      prompt: 'Run brief',
+    const matters = createMatterService({ storePath: join(dir, 'matters.json'), schedule })
+    const reportPath = join(dir, 'brief.md')
+    writeFileSync(reportPath, '# Daily Brief\nAll clear.\n', 'utf8')
+    const { item: createdMatter } = await matters.create({
+      kind: 'matter',
+      title: 'Daily Brief',
+      when: '2026-12-12T17:00',
+      schedule: { rrule: 'FREQ=DAILY;BYHOUR=17;BYMINUTE=0' },
     })
-    const call = makeHarness({ goals })
+    await matters.update({
+      id: createdMatter.id,
+      deliver: { summary: 'Today brief', refs: [reportPath] },
+    })
 
-    const paused = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'toggle', active: false })
-    assert.equal(paused.status, 200)
-    assert.equal(store.get(sch.id).status, 'paused')
-
-    const resumed = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'toggle', active: true })
-    assert.equal(resumed.status, 200)
-    assert.equal(store.get(sch.id).status, 'active')
-
-    // 「后台」: routines group under the Agent they name; HEAD's own wakeups include the goal schedules.
+    // 「后台」: routines group under the Agent they name; HEAD's own wakeups include scheduled matters.
     const routines = createRoutinesService()
     routines.register({ key: 'heartbeat', agent: { id: 'head' }, title: '心跳', description: '安静半小时后给她一次自主响应的机会', run: async () => 'ok' })
     routines.register({ key: 'memory:capture', agent: { id: 'memory', title: '记忆整理' }, run: async () => 'ok' })
@@ -202,7 +160,7 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
     routines.register({ key: 'dream', run: async () => 'ok' })
     routines.setEnabled('memory:capture', false)
     await routines.trigger('memory:semantic')
-    const agentsCall = makeHarness({ goals, routines, headState: () => ({ running: true, lastActiveAt: '2026-12-06T00:00:00.000Z' }) })
+    const agentsCall = makeHarness({ matters, routines, headState: () => ({ running: true, lastActiveAt: '2026-12-06T00:00:00.000Z' }) })
     const agents = await agentsCall('GET', '/whale/agents')
     assert.equal(agents.status, 200)
     assert.deepEqual(agents.json.agents.map((a) => [a.id, a.kind]), [['head', 'head'], ['memory', 'system'], ['dream', 'system']],
@@ -216,7 +174,7 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
     assert.deepEqual(head.json.wakeups.map((w) => w.id), ['messages', 'routine:heartbeat', 'schedules', 'worker-reports'])
     const beat = head.json.wakeups[1]
     assert.deepEqual([beat.title, beat.enabled, beat.toggle], ['心跳', true, 'routine'])
-    assert.equal(head.json.wakeups[2].count, 1, 'the active schedule of the active goal wakes HEAD')
+    assert.equal(head.json.wakeups[2].count, 1, 'the active schedule of the active matter wakes HEAD')
 
     const memory = await agentsCall('GET', '/whale/agents/detail?id=memory')
     assert.deepEqual(memory.json.wakeups.map((w) => [w.key, w.enabled]), [['memory:capture', false], ['memory:semantic', true]])
@@ -227,22 +185,19 @@ test('M2 /whale/schedules/action toggles and deletes goal-owned schedules', asyn
     assert.equal((await agentsCall('GET', '/whale/agents/detail?id=worker:wrk_none')).status, 404)
     assert.equal((await agentsCall('GET', '/whale/agents/detail')).status, 400)
 
-    const removed = await call('POST', '/whale/schedules/action', { id: sch.id, action: 'delete' })
-    assert.equal(removed.status, 200)
-    assert.equal(store.has(sch.id), false)
-    const detail = await goals.get({ goal_id: g.goal_id })
-    assert.equal(detail.schedules.length, 0)
-
-    // Error handling
-    const badStatus = await call('POST', '/whale/goals/status', { goal_id: g.goal_id, status: 'invalid' })
-    assert.equal(badStatus.status, 400)
-    const missingDetail = await call('GET', '/whale/goals/detail?id=goal-does-not-exist')
-    assert.equal(missingDetail.status, 404)
-
-    // Global schedules aggregation
-    const schedRes = await call('GET', '/whale/schedules')
+    // Global schedules & artifacts aggregation backed by matters
+    const schedRes = await agentsCall('GET', '/whale/schedules')
     assert.equal(schedRes.status, 200)
-    assert.ok(Array.isArray(schedRes.json.schedules))
+    assert.equal(schedRes.json.schedules.length, 1)
+
+    const artRes = await agentsCall('GET', '/whale/artifacts?limit=10')
+    assert.equal(artRes.status, 200)
+    assert.equal(artRes.json.artifacts.length, 1)
+    assert.equal(artRes.json.artifacts[0].name, 'brief.md')
+
+    const readArt = await agentsCall('GET', `/whale/artifacts/read?path=${encodeURIComponent(reportPath)}`)
+    assert.equal(readArt.status, 200)
+    assert.match(readArt.json.content, /All clear/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

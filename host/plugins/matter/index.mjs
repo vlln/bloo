@@ -4,6 +4,8 @@
 //   - Matter  (sole executable atom: when/deadline, schedule, checklist, notes, refs, entries)
 //   - areas: string[] (soft agent-maintained tags on Project or Matter; Archive is status, not a folder)
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { createArtifactSource } from '../../lib/artifact-source.mjs'
+import { findDelivery, readHeadChain } from '../../lib/head-chain.mjs'
 import { resolveWhaleHome } from '../../lib/whale-home.mjs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -1448,6 +1450,65 @@ export function createMatterService(options = {}) {
     }
   }
 
+  function listArtifacts({ limit = 30 } = {}) {
+    const cap = Math.max(1, Math.min(200, Number(limit) || 30))
+    const seen = new Set()
+    const items = []
+    const pushRef = (rawRef, ownerId, ownerTitle, summary, at) => {
+      if (typeof rawRef !== 'string' || !rawRef.trim() || rawRef.startsWith('whale://')) return
+      const absPath = resolve(rawRef.trim())
+      if (seen.has(absPath) || !existsSync(absPath)) return
+      let st
+      try { st = statSync(absPath) } catch { return }
+      if (!st.isFile()) return
+      seen.add(absPath)
+      const name = basename(absPath)
+      items.push({
+        artifact_id: `matter-ref:${ownerId}:${name}`,
+        path: absPath,
+        name,
+        title: name,
+        summary: summary || '',
+        goal_id: ownerId,
+        goal_title: ownerTitle,
+        size: st.size,
+        created_at: at || st.mtime.toISOString(),
+      })
+    }
+    for (const m of matters.values()) {
+      if (m.deleted_at) continue
+      for (const r of m.delivery?.refs || []) pushRef(r, m.id, m.title, m.delivery?.summary, m.delivery?.at)
+      for (const c of m.checklist || []) {
+        for (const r of c.delivery?.refs || []) pushRef(r, m.id, m.title, c.delivery?.summary || c.text, c.delivery?.at)
+      }
+      for (const r of m.refs || []) pushRef(r, m.id, m.title, '', m.updated_at || m.created_at)
+    }
+    for (const p of projects.values()) {
+      for (const r of p.refs || []) pushRef(r, p.id, p.title, '', p.updated_at || p.created_at)
+    }
+    items.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    return { artifacts: items.slice(0, cap) }
+  }
+
+  async function listSchedules() {
+    const snap = await snapshot()
+    const out = []
+    for (const m of snap.matters || []) {
+      if (m.status !== 'active' || !m.schedule) continue
+      if (m.schedule.active === false) continue
+      out.push({
+        id: m.schedule.schedule_id || m.id,
+        goal_id: m.id,
+        goal_title: m.title,
+        active: m.schedule.active !== false,
+        rrule: m.schedule.rrule || '',
+        next_run_at: m.schedule.next_run_at || null,
+      })
+    }
+    out.sort((a, b) => String(a.next_run_at || '9').localeCompare(String(b.next_run_at || '9')))
+    return out
+  }
+
   return {
     snapshot,
     create,
@@ -1458,6 +1519,8 @@ export function createMatterService(options = {}) {
     get,
     rebindHeadSession,
     readRefContent,
+    listArtifacts,
+    listSchedules,
   }
 }
 
@@ -1539,6 +1602,7 @@ export async function handleMatterHttp(req, res, url, { matters, readBody }) {
 export function apply(ctx, config = {}) {
   let scheduleSvc = typeof ctx.get === 'function' ? ctx.get('schedule') : ctx.schedule
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
 
   const service = createMatterService({
     ...config,
@@ -1568,6 +1632,14 @@ export function apply(ctx, config = {}) {
       headSvc = scoped.head
       return () => { headSvc = null }
     })
+    ctx.inject(['sessionController'], (scoped) => {
+      controllerSvc = scoped.sessionController
+      return () => { controllerSvc = null }
+    })
+    ctx.inject(['librarySources'], (scoped) => scoped.librarySources.register(createArtifactSource(
+      () => service.listArtifacts({ limit: 200 }).artifacts,
+      async (artifactId) => findDelivery(await readHeadChain(headSvc, controllerSvc), artifactId),
+    )))
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleMatterHttp(req, res, url, { matters: service, readBody }),
     ))

@@ -32,8 +32,7 @@
   config:
     exclude:
       - no_reply
-      - goal_list
-      - schedule_list
+      - matter_list
       - worker_list
       - channel_list
 
@@ -47,8 +46,6 @@
       name: whale-girl-bot/plugins/head
     - id: whale-routines
       name: whale-girl-bot/plugins/routines
-    - id: whale-goal
-      name: whale-girl-bot/plugins/goal
     - id: whale-matter
       name: whale-girl-bot/plugins/matter
     - id: whale-memory
@@ -95,9 +92,6 @@
 
           - id: gateway-agent
             name: whale-girl-bot/gateway/agent
-
-          - id: goal-agent
-            name: whale-girl-bot/plugins/goal/agent
 
           - id: matter-agent
             name: whale-girl-bot/plugins/matter/agent

@@ -1165,7 +1165,7 @@ export function startLife(ctx, config) {
   let injectedTasks = null
   let injectedMemory = null
   let injectedMemoryCqrs = null
-  let injectedGoals = null
+  let injectedMatters = null
   let injectedHead = null
   let injectedRoutines = null
   let heartbeat = null
@@ -1195,7 +1195,7 @@ export function startLife(ctx, config) {
       const text = [
         `${WAKE_MARK}以下是系统的到期提醒检查，不是用户发言。`,
         `截至 ${dueThrough} 本批有 ${entries.length} 个到期提醒（最多列十项）：${JSON.stringify(refs)}`,
-        '可按需用 goal_list / schedule_list 核对现状；若有值得告知用户的进展或提醒请简明说明，无需打扰则直接调用 no_reply() 静默结束。',
+        '可按需用 matter_list 核对现状；若有值得告知用户的进展或提醒请简明说明，无需打扰则直接调用 no_reply() 静默结束。',
       ].join('\n')
       const targetSession = injectedHead?.currentSessionId || room
       const injected = await injectInternalEvent(targetSession, text, 'promise_wake')
@@ -1228,9 +1228,9 @@ export function startLife(ctx, config) {
       injectedMemoryCqrs = scoped.memoryCqrs
       return () => { injectedMemoryCqrs = null }
     })
-    ctx.inject(['whaleGoals'], (scoped) => {
-      injectedGoals = scoped.whaleGoals
-      return () => { injectedGoals = null }
+    ctx.inject(['matters'], (scoped) => {
+      injectedMatters = scoped.matters
+      return () => { injectedMatters = null }
     })
     ctx.inject(['head'], (scoped) => {
       injectedHead = scoped.head
@@ -1370,7 +1370,7 @@ export function startLife(ctx, config) {
       }
       if (await injectedWhaleHttp?.dispatch(req, res, url, { readBody: readJsonBody })) return
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, goals: injectedGoals, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(home, 'personas'),
+        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, matters: injectedMatters, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(home, 'personas'),
         listLiveSkills: async () => {
           const skillsSvc = typeof ctx.get === 'function' ? ctx.get('skills') : ctx.skills
           if (!skillsSvc || typeof skillsSvc.snapshot !== 'function') return []
@@ -2131,7 +2131,7 @@ export function startLife(ctx, config) {
     uiSecret,
     debugBus,
     getHead: () => injectedHead, getMemoryCqrs: () => injectedMemoryCqrs,
-    getRoutines: () => injectedRoutines, getGoals: () => injectedGoals,
+    getRoutines: () => injectedRoutines,
     getDebugRegistry: () => (typeof ctx.get === 'function' ? ctx.get('debugRegistry') : ctx.debugRegistry) ?? null,
     getPendingApprovals: () => [...pendingApprovals.values()].map(({ id, tool, summary, createdAt }) => ({ id, tool, summary, createdAt })),
     rotateHead: async (reason = 'debug_manual') => {

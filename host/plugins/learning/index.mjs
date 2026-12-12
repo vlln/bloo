@@ -264,7 +264,7 @@ export function apply(ctx, config = {}) {
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
   let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
-  let goalsSvc = typeof ctx.get === 'function' ? ctx.get('whaleGoals') : ctx.whaleGoals
+  let mattersSvc = typeof ctx.get === 'function' ? ctx.get('matters') : ctx.matters
   let routinesSvc = typeof ctx.get === 'function' ? ctx.get('routines') : ctx.routines
   const service = createLearningService({
     ...config,
@@ -293,14 +293,14 @@ export function apply(ctx, config = {}) {
     const today = new Date().toISOString().slice(0, 10)
     const memoryRoot = memorySvc?.rootDir || join(resolveWhaleHome(config), 'memory')
     const recentNotes = memorySvc?.listNotes ? memorySvc.listNotes(7).map((n) => n.path) : []
-    const doneGoals = goalsSvc?.list ? goalsSvc.list({ status: 'done' }).goals.slice(0, 8) : []
+    const doneMatters = mattersSvc?.list ? (mattersSvc.list({ status: 'done' }).matters || []).slice(0, 8) : []
     const existingDrafts = service.listDrafts('pending').map((d) => `${d.kind}/${d.name}`)
     const prompt = [
       `请执行一次持续学习复盘（learning:review，日期：\`${today}\`）。`,
       '',
       `事实记忆目录（只读）：\`${memoryRoot}\``,
       recentNotes.length ? `近期笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期笔记：（暂无）',
-      doneGoals.length ? `近期已完成目标：\n${doneGoals.map((g) => `- ${g.title} (\`whale://goal/${g.id}\`)`).join('\n')}` : '近期已完成目标：（暂无）',
+      doneMatters.length ? `近期已完成事项：\n${doneMatters.map((m) => `- ${m.title} (\`whale://matter/${m.id}\`)`).join('\n')}` : '近期已完成事项：（暂无）',
       existingDrafts.length ? `已有待确认草稿（勿重复提议）：${existingDrafts.join(', ')}` : '已有待确认草稿：（暂无）',
       '',
       '如发现真实重复出现且步骤清晰的可复用流程，请调用 `learning_propose` 生成 1 份草稿；若暂无，简短回复「无新流程需要沉淀」。',
@@ -332,9 +332,9 @@ export function apply(ctx, config = {}) {
       memorySvc = scoped.memoryCqrs
       return () => { memorySvc = null }
     })
-    ctx.inject(['whaleGoals'], (scoped) => {
-      goalsSvc = scoped.whaleGoals
-      return () => { goalsSvc = null }
+    ctx.inject(['matters'], (scoped) => {
+      mattersSvc = scoped.matters
+      return () => { mattersSvc = null }
     })
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url) => handleLearningHttp(req, res, url, { learning: service }),

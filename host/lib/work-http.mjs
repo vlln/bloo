@@ -52,21 +52,7 @@ async function resolveSkills({ listLiveSkills, personaDir }) {
   return listInstalledSkills(personaDir ? join(dirname(personaDir), 'skills') : null)
 }
 
-/** Schedules owned by active goals, soonest first. */
-async function collectSchedules(goals) {
-  const items = []
-  for (const g of goals.list({ status: 'active' }).goals || []) {
-    try {
-      const detail = await goals.get({ goal_id: g.goal_id })
-      for (const sch of detail?.schedules || []) items.push({ ...sch, goal_id: g.goal_id, goal_title: g.title || g.slug })
-    } catch {
-      // Skip unavailable goal detail.
-    }
-  }
-  return items.sort((a, b) => String(a.nextRunAt || a.next_run_at || '9999').localeCompare(String(b.nextRunAt || b.next_run_at || '9999')))
-}
-
-export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, goals, routines, personaDir, listLiveSkills, readHeadContext, headState, doing, usages, readBody, modelAuth }) {
+export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, matters, routines, personaDir, listLiveSkills, readHeadContext, headState, doing, usages, readBody, modelAuth }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && req.method === 'GET'
   const acting = req.method === 'POST' && url.pathname === '/whale/work/actions'
@@ -75,14 +61,10 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const memoryCqrsPath = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
   const memoryCqrsFilePath = url.pathname === '/whale/memory/cqrs/file' && ['GET', 'POST'].includes(req.method)
   const personaPath = url.pathname === '/whale/persona' && ['GET', 'POST'].includes(req.method)
-  const goalsPath = req.method === 'GET' && url.pathname === '/whale/goals'
-  const goalDetailPath = req.method === 'GET' && url.pathname === '/whale/goals/detail'
-  const goalStatusPath = req.method === 'POST' && url.pathname === '/whale/goals/status'
   const artifactsPath = req.method === 'GET' && url.pathname === '/whale/artifacts'
   const artifactReadPath = req.method === 'GET' && url.pathname === '/whale/artifacts/read'
   const modelAuthPath = url.pathname === '/whale/model-auth' && ['GET', 'POST'].includes(req.method)
   const schedulesPath = req.method === 'GET' && url.pathname === '/whale/schedules'
-  const scheduleActionPath = req.method === 'POST' && url.pathname === '/whale/schedules/action'
   const workersListPath = req.method === 'GET' && url.pathname === '/whale/workers'
   const workerCancelPath = req.method === 'POST' && url.pathname === '/whale/workers/cancel'
   const routineTogglePath = req.method === 'POST' && url.pathname === '/whale/routines/toggle'
@@ -92,7 +74,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const skillReadPath = req.method === 'GET' && url.pathname === '/whale/skills/read'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
-  if (!reading && !settings && !acting && !receiving && !evidence && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files) return false
+  if (!reading && !settings && !acting && !receiving && !evidence && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -100,7 +82,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
     return true
   }
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
-  if (!memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !goalsPath && !goalDetailPath && !goalStatusPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !scheduleActionPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files && !settings && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files && !settings && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
     if (personaPath) {
       if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
@@ -437,8 +419,8 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       return reply(400, { ok: false, error: `Unknown model-auth action: ${action}` })
     }
     if (schedulesPath) {
-      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
-      return reply(200, { ok: true, schedules: await collectSchedules(goals) })
+      if (!matters?.listSchedules) return reply(503, { ok: false, error: 'Matter service unavailable' })
+      return reply(200, { ok: true, schedules: await matters.listSchedules() })
     }
     if (skillReadPath) {
       const name = String(url.searchParams.get('name') || '').trim()
@@ -465,30 +447,11 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       const id = String(url.searchParams.get('id') || '').trim()
       if (!id) return reply(400, { ok: false, error: 'Missing agent id' })
       try {
-        const detail = await agentDetail(id, { routines, goals, localWorkers, headState })
+        const detail = await agentDetail(id, { routines, matters, localWorkers, headState })
         return detail ? reply(200, { ok: true, ...detail }) : reply(404, { ok: false, error: `No agent "${id}"` })
       } catch (err) {
         return reply(502, { ok: false, error: `Agent detail read failed: ${err instanceof Error ? err.message : String(err)}` })
       }
-    }
-    if (scheduleActionPath) {
-      if (!goals?.scheduleEdit) return reply(503, { ok: false, error: 'Goal schedule service unavailable' })
-      const input = await readBody(req, 32 * 1024)
-      const id = String(input?.id || '').trim()
-      const action = String(input?.action || '').trim()
-      if (!id) return reply(400, { ok: false, error: 'Missing schedule id' })
-      if (action === 'toggle') {
-        if (typeof input?.active !== 'boolean') return reply(400, { ok: false, error: 'Missing boolean active flag' })
-        // Intentionally omit actorSessionId so dsh-schedule enqueues a non-waking
-        // `[SCHEDULE CHANGE]` notice for HEAD's next turn.
-        const updated = await goals.scheduleEdit({ id, action: 'update', active: input.active })
-        return reply(200, { ok: true, id, action: 'toggle', active: input.active, result: updated })
-      }
-      if (action === 'delete') {
-        const removed = await goals.scheduleEdit({ id, action: 'delete' })
-        return reply(200, { ok: true, id, action: 'delete', result: removed })
-      }
-      return reply(400, { ok: false, error: `Unsupported schedule action: ${action}` })
     }
     if (workersListPath) {
       const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') || 20)))
@@ -642,47 +605,19 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         hash: createHash('sha256').update(input.content).digest('hex'),
       })
     }
-    if (goalsPath) {
-      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
-      const status = url.searchParams.get('status') || 'all'
-      return reply(200, { ok: true, ...goals.list({ status }) })
-    }
-    if (goalDetailPath) {
-      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
-      const goalId = String(url.searchParams.get('id') || '').trim()
-      if (!goalId) return reply(400, { ok: false, error: 'Missing goal id' })
-      try {
-        const detail = await goals.get({ goal_id: goalId })
-        if (!detail) return reply(404, { ok: false, error: 'Goal not found' })
-        return reply(200, { ok: true, goal: { ...detail, timeline: detail.entries ?? detail.timeline ?? [] } })
-      } catch (err) {
-        if (/not found/i.test(err?.message || '')) return reply(404, { ok: false, error: err.message })
-        throw err
-      }
-    }
-    if (goalStatusPath) {
-      if (!goals) return reply(503, { ok: false, error: 'Goal service unavailable' })
-      const input = await readBody(req, 64 * 1024)
-      const goalId = String(input?.goal_id || '').trim()
-      const status = input?.status
-      if (!goalId || !['active', 'done'].includes(status)) return reply(400, { ok: false, error: 'Invalid goal status update' })
-      const updated = await goals.update({ goal_id: goalId, status })
-      return reply(200, { ok: true, goal: updated })
-    }
     if (artifactsPath) {
-      if (!goals?.listArtifacts) return reply(503, { ok: false, error: 'Artifacts service unavailable' })
-      const goal = url.searchParams.get('goal') || undefined
+      if (!matters?.listArtifacts) return reply(503, { ok: false, error: 'Artifacts service unavailable' })
       const limit = Number(url.searchParams.get('limit') || 30)
-      return reply(200, { ok: true, ...goals.listArtifacts({ goal, limit }) })
+      return reply(200, { ok: true, ...matters.listArtifacts({ limit }) })
     }
     if (artifactReadPath) {
-      if (!goals?.readArtifactContent) return reply(503, { ok: false, error: 'Artifacts service unavailable' })
+      if (!matters?.readRefContent) return reply(503, { ok: false, error: 'Artifacts service unavailable' })
       const targetPath = url.searchParams.get('path') || ''
       try {
-        return reply(200, goals.readArtifactContent(targetPath))
+        return reply(200, matters.readRefContent(targetPath))
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        const status = /not registered/i.test(msg) ? 403 : /no longer exists/i.test(msg) ? 404 : 400
+        const status = /not attached|not registered/i.test(msg) ? 403 : /no longer exists/i.test(msg) ? 404 : 400
         return reply(status, { ok: false, error: msg })
       }
     }

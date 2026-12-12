@@ -28,18 +28,14 @@ function routineWakeup(routine, last) {
   }
 }
 
-async function activeSchedules(goals) {
-  if (!goals?.list || !goals?.get) return []
-  const items = []
-  for (const g of goals.list({ status: 'active' }).goals || []) {
-    try {
-      const detail = await goals.get({ goal_id: g.goal_id })
-      for (const s of detail?.schedules || []) if ((s.active ?? s.enabled ?? true) !== false) items.push(s)
-    } catch (err) {
-      console.warn(`[whale-girl] goal ${g.goal_id} schedules not read: ${err?.message ?? err}`)
-    }
+async function activeSchedules(matters) {
+  if (!matters?.listSchedules) return []
+  try {
+    return (await matters.listSchedules()).filter((s) => (s.active ?? s.enabled ?? true) !== false)
+  } catch (err) {
+    console.warn(`[whale-girl] matter schedules not read: ${err?.message ?? err}`)
+    return []
   }
-  return items
 }
 
 const nextRun = (schedules) => schedules.map((s) => s.nextRunAt || s.next_run_at).filter(Boolean).sort()[0] || null
@@ -99,12 +95,12 @@ export function collectAgents({ routines, localWorkers, headState, workerLimit =
 }
 
 /** `GET /whale/agents/detail?id=`; `null` when no such Agent. */
-export async function agentDetail(id, { routines, goals, localWorkers, headState }) {
+export async function agentDetail(id, { routines, matters, localWorkers, headState }) {
   const ref = String(id || '').trim()
   if (ref === HEAD_AGENT_ID) {
     const latest = lastRuns(routines)
     const own = (routines?.list ? routines.list() : []).filter((r) => routineAgentId(r) === HEAD_AGENT_ID)
-    const schedules = await activeSchedules(goals)
+    const schedules = await activeSchedules(matters)
     return {
       agent: headAgent(headState),
       wakeups: [

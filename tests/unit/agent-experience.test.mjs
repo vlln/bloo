@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createGoalService, goalToolSpecs } from 'whale-girl-bot/plugins/goal'
 import { createLocalDshWorkerRuntime } from 'whale-girl-bot/plugins/worker/local-runtime'
 import { convergedWorkerToolSpecs } from 'whale-girl-bot/plugins/worker/v2-tools'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
@@ -26,78 +25,6 @@ test('persona files have zero unconsumed YAML frontmatter and assemble in IDENTI
     assert.ok(iIdx >= 0 && wIdx > iIdx && vIdx > wIdx && sIdx > vIdx, 'static prompt must follow IDENTITY -> WORLD -> VALUES -> SOUL order')
   } finally {
     rmSync(emptyDir, { recursive: true, force: true })
-  }
-})
-
-test('goal_* and schedule_* accept simplified params and resolve by unique prefix or slug', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'wg-ax-goal-'))
-  try {
-    const schedules = new Map()
-    const scheduleSvc = {
-      async create(req) {
-        const id = `sched_${schedules.size + 1}abcdef`
-        const item = { id, ...req, active: true, updatedAt: '2026-11-29T00:00:00Z' }
-        schedules.set(id, item)
-        return item
-      },
-      async catalog() { return [...schedules.values()] },
-      async view({ id }) { return schedules.get(id) },
-      async edit(req) {
-        const cur = schedules.get(req.id)
-        if (req.action === 'delete') {
-          schedules.delete(req.id)
-          return { id: req.id, deleted: true }
-        }
-        Object.assign(cur, req.patch || {})
-        return cur
-      },
-    }
-    const svc = createGoalService({ storePath: join(dir, 'goals.json'), schedule: scheduleSvc })
-    const tools = Object.fromEntries(goalToolSpecs(svc).map((t) => [t.name, t]))
-
-    // Tool schemas expose clean parameter names without redundant prefixes.
-    assert.deepEqual(tools.goal_get.parameters.required, ['id'])
-    assert.deepEqual(tools.goal_update.parameters.required, ['id'])
-    assert.deepEqual(tools.schedule_create.parameters.required, ['goal', 'title', 'rrule', 'prompt'])
-
-    const created = await tools.goal_create.execute({ title: 'Daily AI Brief', description: 'Send morning brief' })
-    const shortPrefix = created.goal_id.slice(0, 8)
-
-    // Lookup by slug and by short prefix both resolve to the exact goal.
-    const bySlug = await tools.goal_get.execute({ id: created.slug })
-    assert.equal(bySlug.goal_id, created.goal_id)
-    const byPrefix = await tools.goal_update.execute({ id: shortPrefix, entry: 'Updated via prefix' })
-    assert.equal(byPrefix.goal_id, created.goal_id)
-
-    // Schedule creation via goal slug, view/edit via schedule prefix.
-    const sch = await tools.schedule_create.execute({
-      goal: created.slug,
-      title: 'Morning Run',
-      rrule: 'FREQ=DAILY;BYHOUR=8',
-      prompt: 'Run brief',
-    })
-    const schView = await tools.schedule_view.execute({ id: sch.id.slice(0, 7) })
-    assert.equal(schView.id, sch.id)
-    const schEdit = await tools.schedule_edit.execute({ id: sch.id.slice(0, 7), action: 'update', active: false })
-    assert.equal(schEdit.id, sch.id)
-    assert.equal(schEdit.active, false)
-
-    // whale:// (and legacy app://) addresses resolve to the same objects as plain ids.
-    assert.equal((await tools.goal_get.execute({ id: `whale://goal/${created.goal_id}` })).goal_id, created.goal_id)
-    assert.equal((await tools.goal_get.execute({ id: `app://goals/${created.goal_id}` })).goal_id, created.goal_id)
-    assert.equal((await tools.schedule_view.execute({ id: `whale://schedule/${sch.id}` })).id, sch.id)
-    await assert.rejects(
-      () => tools.goal_get.execute({ id: `whale://worker/${created.goal_id}` }),
-      /whale:\/\/goal\/<id>/,
-    )
-
-    // Actionable error lists active goals.
-    await assert.rejects(
-      () => tools.goal_get.execute({ id: 'nonexistent-xyz' }),
-      (err) => err.message.includes('daily-ai-brief'),
-    )
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
   }
 })
 

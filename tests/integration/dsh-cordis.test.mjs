@@ -21,13 +21,13 @@ import { noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
 
 import * as headPlugin from 'whale-girl-bot/plugins/head'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
-import * as goalPlugin from 'whale-girl-bot/plugins/goal'
+import * as matterPlugin from 'whale-girl-bot/plugins/matter'
 import * as memoryPlugin from 'whale-girl-bot/plugins/memory'
 import * as memoryAgentPlugin from 'whale-girl-bot/plugins/memory/agent'
 import * as memoryContextPlugin from 'whale-girl-bot/plugins/memory/context'
 import * as historyReadPlugin from 'whale-girl-bot/plugins/history-read'
 import * as headAgentPlugin from 'whale-girl-bot/plugins/head/agent'
-import * as goalAgentPlugin from 'whale-girl-bot/plugins/goal/agent'
+import * as matterAgentPlugin from 'whale-girl-bot/plugins/matter/agent'
 import * as personaAgentPlugin from 'whale-girl-bot/plugins/persona-whale/agent'
 import * as workerAgentPlugin from 'whale-girl-bot/plugins/worker/agent'
 import * as gatewayAgentPlugin from 'whale-girl-bot/gateway/agent'
@@ -206,7 +206,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   // Mount real host-scope plugins.
   root.plugin(headPlugin, { dshHome: dir })
   root.plugin(routinesPlugin)
-  root.plugin(goalPlugin, { dshHome: dir })
+  root.plugin(matterPlugin, { whaleHome: dir })
   root.plugin(memoryPlugin, { whaleHome: dir })
   await new Promise((r) => setTimeout(r, 20))
 
@@ -216,7 +216,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   agentScope.plugin(personaAgentPlugin, { whaleHome: dir })
   agentScope.plugin(workerAgentPlugin)
   agentScope.plugin(gatewayAgentPlugin, { dataDir: dir })
-  agentScope.plugin(goalAgentPlugin)
+  agentScope.plugin(matterAgentPlugin)
   agentScope.plugin(headAgentPlugin)
   agentScope.plugin(memoryContextPlugin)
   agentScope.plugin(historyReadPlugin)
@@ -236,22 +236,17 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   })
   const toolNames = scopedTools.definitions(scopeKey).map((spec) => spec.name).sort()
   assert.deepEqual(toolNames, [
-    'artifact_deliver',
     'card_send',
     'card_update',
     'channel_action',
     'channel_list',
     'channel_send',
-    'goal_create',
-    'goal_get',
-    'goal_list',
-    'goal_update',
     'history_read',
+    'matter_create',
+    'matter_get',
+    'matter_list',
+    'matter_update',
     'no_reply',
-    'schedule_create',
-    'schedule_edit',
-    'schedule_list',
-    'schedule_view',
     'worker_list',
     'worker_send',
     'worker_spawn',
@@ -287,40 +282,21 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   assert.match(memMsg.content[0].text, /^<system-reminder kind="whale:memory" mode="baseline"/)
   assert.match(memMsg.content[0].text, /WHALE-MEM-77/)
 
-  // 2. Real dsh-schedule contract + Goal.paths -> sandboxPolicy.registerWritableRoot(liveSession, absDir).
+  // 2. Real dsh-schedule contract via plugins/matter (create scheduled matter -> head/rotated rebinds target sessionId).
   let idx = 0
   await root.head.ensureReady({ createSession: async () => `whale-head-${++idx}` })
-  const goalWorkDir = join(dir, 'goal-workspace')
-  mkdirSync(goalWorkDir, { recursive: true })
-  const createdGoal = await root.whaleGoals.create({
-    title: 'Integration Goal',
-    description: 'Verify schedule, sandboxPolicy & memory',
-    paths: [goalWorkDir],
+  const { item: createdMatter } = await root.matters.create({
+    kind: 'matter',
+    title: 'Integration Matter',
+    when: '2026-12-12T09:00',
+    schedule: { rrule: 'FREQ=DAILY;BYHOUR=9' },
   })
-  assert.ok(
-    grantedRoots.some((r) => r.sessionId === 'whale-head-1' && r.directory === resolve(goalWorkDir)),
-    'creating a Goal with paths must call sandboxPolicy.registerWritableRoot(liveSession, absDir)',
-  )
-  const createdSch = await root.whaleGoals.scheduleCreate({
-    goal_id: createdGoal.goal_id,
-    title: 'Check progress',
-    rrule: 'FREQ=DAILY;BYHOUR=9',
-    prompt: 'Check status',
-  })
-  const listedSch = await root.whaleGoals.scheduleList({ goal_id: createdGoal.goal_id })
-  assert.equal(listedSch.schedules.length, 1, 'scheduleList must unpack paginated dsh-schedule { items }')
-
-  await root.whaleGoals.scheduleEdit({ id: createdSch.id, action: 'update', active: false })
-  const viewedPaused = await root.whaleGoals.scheduleView({ id: createdSch.id })
-  assert.equal(viewedPaused.active, false, 'scheduleView must map status === "paused" to active: false')
+  const createdSchId = createdMatter.schedule?.schedule_id
+  assert.ok(createdSchId, 'creating a scheduled matter must register a dsh-schedule entry')
 
   // 3. Blind spot 1: head/rotated triggers memory:capture (via real prepareCall/stream + readVisibleContext) -> updates MEMORY.md & notes/.
   await root.head.rotate({ createSession: async () => `whale-head-${++idx}`, reason: 'idle' })
-  assert.equal(schedules.get(createdSch.id).target.sessionId, 'whale-head-2')
-  assert.ok(
-    grantedRoots.some((r) => r.sessionId === 'whale-head-2' && r.directory === resolve(goalWorkDir)),
-    'head/rotated must re-grant active Goal.paths to the new live HEAD Session',
-  )
+  assert.equal(schedules.get(createdSchId).target.sessionId, 'whale-head-2')
   // Wait briefly for the async memory:capture routine triggered by head/rotated to finish.
   await new Promise((r) => setTimeout(r, 80))
   assert.ok(createdWorkspaces.some((w) => w.name === '记忆' && w.path === root.memoryCqrs.rootDir), 'memory routine must register dedicated 记忆 workspace')
@@ -337,7 +313,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   const afterCaptureInjected = await runPreStep('whale-head-2')
   const memAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:memory')
   const contAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:continuity')
-  const goalsAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:goals')
+  const mattersAfterCapture = afterCaptureInjected.find((m) => m?.source?.kind === 'whale:matters')
   assert.ok(memAfterCapture, 'rotated HEAD must receive independent whale:memory injection')
   assert.match(memAfterCapture.content[0].text, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in whale:memory injection')
   assert.ok(contAfterCapture, 'rotated HEAD must receive independent whale:continuity injection')
@@ -346,9 +322,8 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   assert.match(contAfterCapture.content[0].text, /web_search/, 'Continuity handoff must include concise tool call summary')
   assert.doesNotMatch(contAfterCapture.content[0].text, /SECRET-REMINDER-NOISE/, 'Continuity handoff must filter out <system-reminder> injections')
   assert.doesNotMatch(contAfterCapture.content[0].text, /INTERNAL-SYSTEM-NOISE/, 'Continuity handoff must filter out non-user system messages')
-  assert.ok(goalsAfterCapture, 'rotated HEAD must receive independent whale:goals injection')
-  assert.match(goalsAfterCapture.content[0].text, /<system-reminder kind="whale:goals" mode="snapshot">/)
-  assert.match(goalsAfterCapture.content[0].text, /Integration Goal/)
+  assert.ok(mattersAfterCapture, 'rotated HEAD must receive independent whale:matters injection')
+  assert.match(mattersAfterCapture.content[0].text, /Integration Matter/)
 
   // Verify HyperAgent history_read: default chain tail, ref#seq jump, and cross-window query.
   const headHistoryTool = scopedTools.get('history_read', scopeKey)
@@ -373,15 +348,12 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   assert.equal(semanticSess.agentPreset, 'whale-memory')
   assert.ok(root.memoryCqrs.listTopics().some((topic) => topic.slug === 'style'), 'memory:semantic must write topics/style.md')
 
-  // Reversible pause/resume on goal close/reopen (schedules are paused, never silently deleted; manually paused schedules stay paused).
-  await root.whaleGoals.scheduleEdit({ id: createdSch.id, action: 'update', active: true })
-  await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'done' })
+  // Reversible pause/resume on matter pause/resume
+  await root.matters.update({ id: createdMatter.id, schedule: { active: false } })
   assert.equal(schedules.size, 1)
   assert.equal([...schedules.values()][0].status, 'paused')
-  await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'active' })
+  await root.matters.update({ id: createdMatter.id, schedule: { active: true } })
   assert.equal([...schedules.values()][0].status, 'active')
-  await root.whaleGoals.update({ goal_id: createdGoal.goal_id, status: 'done' })
-  assert.equal([...schedules.values()][0].status, 'paused')
 
   // 4. Built-in Worker full lifecycle via real dsh-tools: spawn -> send (normal + interrupt) -> turn/end -> stop.
   const completedEvents = []
@@ -569,7 +541,7 @@ test('real dsh-repeat-tool-reminder: cordis.patch.yml excludes no_reply so conse
   assert.ok(blockMatch, 'host/cordis.patch.yml must configure repeat-tool-reminder')
   const exclude = [...blockMatch[1].matchAll(/^\s*-\s+([a-z0-9_*]+)\s*$/gm)].map((m) => m[1])
   assert.ok(exclude.includes('no_reply'), 'repeat-tool-reminder exclude must include no_reply')
-  assert.ok(exclude.includes('goal_list'), 'repeat-tool-reminder exclude must include goal_list')
+  assert.ok(exclude.includes('matter_list'), 'repeat-tool-reminder exclude must include matter_list')
 
   const root = new Context()
   t.after(() => root.scope?.dispose?.())
