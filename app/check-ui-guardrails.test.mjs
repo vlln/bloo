@@ -109,13 +109,19 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
 
 test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guardrails', () => {
   const fullWidth = lintShortcutFormat('src/components/sample/sample-text.ts', "collapseHint: '收起（⌘.）'")
-  assert.ok(fullWidth.some((e) => e.includes('[B-Chrome]')))
+  assert.ok(fullWidth.some((e) => e.includes('[B-Tooltip]')))
 
   const middleDot = lintShortcutFormat('src/components/sample/sample-text.ts', "infoHint: '助手信息 · ⌘.'")
-  assert.ok(middleDot.some((e) => e.includes('[B-Chrome]')))
+  assert.ok(middleDot.some((e) => e.includes('[B-Tooltip]')))
 
-  const valid = lintShortcutFormat('src/components/sample/sample-text.ts', "collapseHint: '收起 (⌘.)'")
-  assert.deepEqual(valid, [])
+  const unparsed = lintShortcutFormat('src/components/sample/sample-text.ts', "backHint: '返回 ⌘['")
+  assert.ok(unparsed.some((e) => e.includes('[B-Tooltip]')))
+
+  const validDot = lintShortcutFormat('src/components/sample/sample-text.ts', "collapseHint: '收起 (⌘.)'")
+  assert.deepEqual(validDot, [])
+
+  const validBracket = lintShortcutFormat('src/components/sample/sample-text.ts', "backHint: '返回 (⌘[)'")
+  assert.deepEqual(validBracket, [])
 
   const badCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '<span>写死文案</span>')
   assert.ok(badCopy.some((e) => e.includes('[B-Copy]')))

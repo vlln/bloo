@@ -110,12 +110,30 @@ export function lintBusinessFile(rel, content) {
   return { errors, warnings }
 }
 
+const TOOLTIP_PAREN_SHORTCUT_RE = /^(.*?)\s*\(([⌘⇧⌥⌃⏎↵⎋⌫⇥A-Za-z0-9,+\-/.[\];'\\=` ]{1,16})\)$/
+const TOOLTIP_BARE_SHORTCUT_RE = /^[⌘⇧⌥⌃]+[A-Za-z0-9,./[\];'\\=`⏎↵⎋⌫⇥]?$/
+
 export function lintShortcutFormat(rel, content) {
   const errors = []
+  if (rel === 'src/components/ui/tooltip-host.tsx') return errors
   content.split('\n').forEach((line, idx) => {
     if (line.includes('ui-guardrail: ignore')) return
+    const trimmed = line.trim()
+    if (trimmed.startsWith('//') || trimmed.startsWith('*')) return
     if (/（⌘|·\s*⌘/.test(line)) {
-      errors.push(`[B-Chrome] ${rel}:${idx + 1} Tooltip 快捷键格式必须统一为 "动作 (⌘X)"，禁止全角括号或中点分隔`)
+      errors.push(`[B-Tooltip] ${rel}:${idx + 1} Tooltip 快捷键格式必须统一为 "动作 (⌘X)"，禁止全角括号或中点分隔`)
+      return
+    }
+    // Check quoted string literals containing macOS modifier symbols so every shortcut tooltip
+    // is guaranteed to parse into the unified Things-style (no-paren, muted shortcut) TooltipHost layout.
+    const matches = line.matchAll(/(['"])([^'"]*[⌘⇧⌥⌃][^'"]*)\1/g)
+    for (const m of matches) {
+      const val = m[2].trim()
+      if (!val || TOOLTIP_BARE_SHORTCUT_RE.test(val)) continue
+      const parsed = val.match(TOOLTIP_PAREN_SHORTCUT_RE)
+      if (!parsed || !parsed[1].trim()) {
+        errors.push(`[B-Tooltip] ${rel}:${idx + 1} 含快捷键的文案 "${val}" 无法被 TooltipHost 解析为无括号样式，请使用 "动作 (⌘X)" 格式`)
+      }
     }
   })
   return errors

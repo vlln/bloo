@@ -260,8 +260,7 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
   }))
   const t = settingsText.settingsMessages[settingsText.settingsLocale()]
   assert.equal('localWorkers' in t || 'activities' in t, false, 'workers and background activities moved to 「后台」; Settings keeps only configuration')
-  assert.match(caps, esc(t.skillsTitle(1)))
-  assert.match(caps, esc(`aria-label="${t.viewSkill('im')}"`))
+  assert.doesNotMatch(caps, esc(t.skillsTitle(1)), 'skills moved to 「记忆 → 知识」')
   const { ReadingModal } = await vite.ssrLoadModule('/src/components/ui/reading-modal.tsx')
   const skillHtml = renderToStaticMarkup(React.createElement(ReadingModal, {
     title: 'im', subtitle: 'Send IM messages', loading: false, loadingText: '…', content: '# IM\n\nRead one reference.', markdown: true, emptyText: '空', onClose: () => {},

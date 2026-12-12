@@ -36,7 +36,7 @@ import {
 import { PageShell } from '@/components/ui/page-shell'
 import { AnchoredPopover, ContextMenu, PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
-import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
+import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
   deleteMatter,
@@ -3838,7 +3838,8 @@ export function MattersView({
         size="reading"
         leading={
           inDetailView ? (
-            <ChromePill
+            <Button
+              variant="chrome"
               onClick={() => {
                 setEditingId(null)
                 setCreatingKind(null)
@@ -3846,12 +3847,10 @@ export function MattersView({
                 setOpenUnfiled(false)
               }}
               aria-label={t.back}
-              title={t.back}
-              className="px-3 text-[12.5px] font-medium"
+              tooltip={t.back}
             >
-              <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
-              <span>{t.back}</span>
-            </ChromePill>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
           ) : undefined
         }
         center={

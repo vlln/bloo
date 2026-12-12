@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ExternalLink, Globe, KeyRound, Monitor, Palette, Settings, Shield, Sparkles } from 'lucide-react'
+import { ExternalLink, Globe, KeyRound, Monitor, Palette, Settings, Shield } from 'lucide-react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -68,7 +68,6 @@ export function SettingsView({
   onSetWorkKey,
   dnd = false,
   onToggleDnd,
-  onOpenSkill,
 }: SettingsViewProps) {
   const locale = settingsLocale()
   const t = settingsMessages[locale]
@@ -89,7 +88,6 @@ export function SettingsView({
     return onPetWindowVisibility((v) => setPetShown({ pet: v }))
   }, [])
   const petToggle = useOptimisticMap<'pet', boolean>(petShown)
-  const skills = gatewayStatus?.skills ?? []
   const hostUrl = gatewayStatus?.hostUrl
 
   return (
@@ -283,29 +281,6 @@ export function SettingsView({
             {category === 'capabilities' && (
               <>
                 <VaultSettingsGroup connected={connected} isTauri={isTauri} />
-
-                {skills.length > 0 && (
-                  <SettingsGroup title={t.skills}>
-                    <SettingsDisclosureRow
-                      icon={<span className={tile}><Sparkles aria-hidden="true" className="h-3.5 w-3.5" /></span>}
-                      title={t.skillsTitle(skills.length)}
-                      defaultOpen={false}
-                    >
-                      <div className="divide-y divide-[var(--border-hairline)]">
-                        {skills.map((sk) => (
-                          <SettingsRow
-                            key={sk.id}
-                            compact
-                            title={sk.name}
-                            subtitle={sk.description || undefined}
-                            ariaLabel={sk.path && onOpenSkill ? t.viewSkill(sk.name) : undefined}
-                            onClick={sk.path && onOpenSkill ? () => onOpenSkill(sk.name) : undefined}
-                          />
-                        ))}
-                      </div>
-                    </SettingsDisclosureRow>
-                  </SettingsGroup>
-                )}
 
                 <SettingsGroup title={t.modelAccess}>
                   <SettingsRow

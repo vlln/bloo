@@ -6,8 +6,8 @@ export interface ParsedTooltip {
   shortcut?: string
 }
 
-const PAREN_SHORTCUT_RE = /^(.*?)\s*\(([⌘⇧⌥⌃⏎↵⎋⌫⇥A-Za-z0-9,+\-/ ]{1,12})\)$/
-const TRAILING_MAC_SHORTCUT_RE = /^(.*?)\s+([⌘⇧⌥⌃]+[A-Za-z0-9,./⏎↵⎋⌫⇥]?)$/
+const PAREN_SHORTCUT_RE = /^(.*?)\s*\(([⌘⇧⌥⌃⏎↵⎋⌫⇥A-Za-z0-9,+\-/.[\];'\\=` ]{1,16})\)$/
+const TRAILING_MAC_SHORTCUT_RE = /^(.*?)\s+([⌘⇧⌥⌃]+[A-Za-z0-9,./[\];'\\=`⏎↵⎋⌫⇥]?)$/
 
 /** Parse `Label (⌘1)` or `Move ⇧⌘M` into structured `{ label, shortcut }` for Things-style two-column tooltips. */
 export function parseTooltipText(raw: string): ParsedTooltip {

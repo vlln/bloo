@@ -19,7 +19,7 @@ import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
+import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
 
@@ -400,18 +400,17 @@ export function FilesView({
       filterBar={filterPills}
       leading={
         activeBucketGroup ? (
-          <ChromePill
+          <Button
+            variant="chrome"
             onClick={() => {
               setOpenBucket(null)
               setShown(PAGE)
             }}
             aria-label={words.back}
-            title={words.back}
-            className="px-3 text-[12.5px] font-medium"
+            tooltip={words.back}
           >
-            <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
-            <span>{words.back}</span>
-          </ChromePill>
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
         ) : undefined
       }
       center={(

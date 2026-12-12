@@ -120,6 +120,8 @@ test('classifyScheduleBucket assigns shortest-unique natural calendar buckets wi
 
 test('parseTooltipText extracts trailing and parenthesized shortcuts cleanly', () => {
   assert.deepEqual(tooltip.parseTooltipText('对话 (⌘1)'), { label: '对话', shortcut: '⌘1' })
+  assert.deepEqual(tooltip.parseTooltipText('返回 (⌘[)'), { label: '返回', shortcut: '⌘[' })
+  assert.deepEqual(tooltip.parseTooltipText('收起 (⌘.)'), { label: '收起', shortcut: '⌘.' })
   assert.deepEqual(tooltip.parseTooltipText('Move ⇧⌘M'), { label: 'Move', shortcut: '⇧⌘M' })
   assert.deepEqual(tooltip.parseTooltipText('发送 (⏎)'), { label: '发送', shortcut: '⏎' })
   assert.deepEqual(tooltip.parseTooltipText('新建事项'), { label: '新建事项' })

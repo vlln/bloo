@@ -6,7 +6,7 @@ import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message
 import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { navLocale, navMessages } from '@/components/nav/nav-text'
-import { ChromePill } from '@/components/ui/view-top-bar'
+import { Button } from '@/components/ui/button'
 import { FeedView } from '@/components/feed/FeedView'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
@@ -181,7 +181,7 @@ export function App() {
   const [turnProblems, setTurnProblems] = React.useState<TurnProblems>({})
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
-  const [quotedRef, setQuotedRef] = React.useState<{ uri: string; kind: 'matter' | 'feed' | 'files'; title: string } | null>(null)
+  const [quotedRef, setQuotedRef] = React.useState<{ uri: string; kind: 'matter' | 'feed' | 'files' | 'memory'; title: string } | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [firstUnreadId, setFirstUnreadId] = React.useState<string | null>(null)
   const chatAtBottomRef = React.useRef(true)
@@ -1217,15 +1217,14 @@ export function App() {
                 : 'left-[208px]',
             )}
           >
-            <ChromePill
+            <Button
+              variant="chrome"
               onClick={handleReturnView}
               aria-label={navWords.back}
-              title={navWords.backHint}
-              className="px-3 text-[12.5px] font-medium"
+              tooltip={navWords.backHint}
             >
-              <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
-              <span>{navWords.back}</span>
-            </ChromePill>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
           </div>
         )}
         <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
@@ -1302,7 +1301,9 @@ export function App() {
                   ? feedMessages[feedLocale()].title
                   : quotedRef.kind === 'files'
                     ? navWords.files
-                    : mattersMessages[mattersLocale()].title,
+                    : quotedRef.kind === 'memory'
+                      ? navWords.memory
+                      : mattersMessages[mattersLocale()].title,
                 text: quotedRef.title,
               } : null}
               onCancelQuote={() => {
@@ -1461,6 +1462,13 @@ export function App() {
               connected={connected}
               path={memoryPath}
               onSelectPath={setMemoryPath}
+              skills={gatewayStatus?.skills ?? []}
+              onOpenSkill={setSkillPreview}
+              onQuoteMemory={({ path, title }) => {
+                setQuotedRef({ uri: `whale://memory/${path}`, kind: 'memory', title })
+                setPrimaryView('chat')
+                window.requestAnimationFrame(() => inputRef.current?.focus())
+              }}
               refreshTick={dataSyncTick}
               onToast={pushToast}
             />
