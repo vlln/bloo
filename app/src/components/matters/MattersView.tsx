@@ -453,11 +453,23 @@ function InlineTriggerTitleInput({
   onMoveToNotes?: () => void
   onCmdEnter?: () => void
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null)
   const internalRef = useRef<HTMLInputElement>(null)
   const inputRef = externalRef ?? internalRef
   const [trigger, setTrigger] = useState<InlineTriggerMatch | null>(null)
   const [dismissedStart, setDismissedStart] = useState<number | null>(null)
   const [activeIdx, setActiveIdx] = useState(0)
+
+  useEffect(() => {
+    if (!trigger) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current?.contains(e.target as Node)) return
+      setDismissedStart(trigger.start)
+      setTrigger(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [trigger])
 
   const syncTrigger = useCallback(
     (nextVal: string, cursor: number) => {
@@ -540,7 +552,7 @@ function InlineTriggerTitleInput({
   const isArmed = Boolean(trigger && (trigger.kind === 'area' || candidateCount > 0))
 
   return (
-    <div className="relative w-full">
+    <div ref={wrapRef} className="relative w-full">
       {/* Mirror underlay: visually highlights the armed `#xxx` or `@xxx` token in place */}
       {isArmed && trigger && (
         <div
@@ -811,6 +823,11 @@ function NewDraftCard({
   return (
     <div
       ref={cardRef}
+      onMouseDown={(e) => {
+        if (popover && !(e.target as HTMLElement | null)?.closest('[data-card-popover]')) {
+          setPopover(null)
+        }
+      }}
       className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
     >
       <div className="flex items-start gap-3">
@@ -953,7 +970,7 @@ function NewDraftCard({
           {areas.map((a) => (
             <span
               key={a}
-              className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--status-success-soft)] pl-2 pr-1 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--status-success-soft)] pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
             >
               <span>{a}</span>
               <button
@@ -1024,7 +1041,7 @@ function NewDraftCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div data-card-popover="true" className="flex items-center gap-1">
           <div className="relative">
             <button
               type="button"
@@ -1110,7 +1127,7 @@ function NewDraftCard({
               setShowChecklist((v) => !v)
               requestAnimationFrame(() => newStepRef.current?.focus())
             }}
-            title={kind === 'project' ? t.addMatterToProject : t.checklistToggle}
+            title={kind === 'project' ? t.newMatter : t.checklistToggle}
             className={cn(
               'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
               showChecklist && 'text-[var(--accent-primary)]',
@@ -1132,6 +1149,7 @@ function MatterEditorCard({
   onClose,
   onSave,
   onToggleStatus,
+  onToggleScheduleActive,
   onOpenContextMenu,
 }: {
   matter: Matter
@@ -1141,6 +1159,7 @@ function MatterEditorCard({
   onClose: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
+  onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
   onOpenContextMenu: (m: Matter, x: number, y: number) => void
 }) {
   const [title, setTitle] = useState(matter.title)
@@ -1247,6 +1266,11 @@ function MatterEditorCard({
     <div
       ref={cardRef}
       className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
+      onMouseDown={(e) => {
+        if (activePopover && !(e.target as HTMLElement | null)?.closest('[data-card-popover]')) {
+          setActivePopover(null)
+        }
+      }}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -1461,17 +1485,29 @@ function MatterEditorCard({
         </div>
       </div>
 
-      {/* Footer: left interactive Things-style date & tag chips + right quick action icons */}
+      {/* Footer: left interactive Things-style date, repeat & capsule tag chips + right quick action icons */}
       <div className="mt-5 flex items-center justify-between gap-2 pl-7">
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+        <div data-card-popover="true" className="flex flex-wrap items-center gap-2 text-[12px]">
           {isRoutine && projectedBadge && (
-            <span
-              title={t.repeatActiveTooltip(cadenceText)}
-              className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-pill)] px-2 py-0.5 font-medium text-[var(--text-primary)] tabular-nums"
-            >
+            <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-pill)] px-2 py-0.5 font-medium text-[var(--text-primary)] tabular-nums select-none">
               <Calendar className={cn('h-3.5 w-3.5', projectedBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />
               <span>{projectedBadge.text}</span>
             </span>
+          )}
+          {matter.schedule && (
+            <button
+              type="button"
+              onClick={() => void onToggleScheduleActive(matter, !matter.schedule?.active)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-pill)] px-2 py-0.5 font-medium tabular-nums transition-colors cursor-pointer',
+                matter.schedule.active
+                  ? 'text-[var(--accent-primary)] hover:bg-[var(--bg-surface-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+              )}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>{cadenceText || t.repeatTag}</span>
+            </button>
           )}
           {!isRoutine && whenBadge && (
             <div className="relative">
@@ -1574,7 +1610,7 @@ function MatterEditorCard({
           {areas.map((a) => (
             <span
               key={a}
-              className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--status-success-soft)] pl-2 pr-1 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--status-success-soft)] pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
             >
               <span>{a}</span>
               <button
@@ -1589,7 +1625,7 @@ function MatterEditorCard({
           ))}
         </div>
 
-        <div className="relative flex items-center gap-1">
+        <div data-card-popover="true" className="relative flex items-center gap-1">
           <div className="relative">
             <button
               type="button"
@@ -2888,6 +2924,7 @@ export function MattersView({
           onClose={() => setEditingId(null)}
           onSave={handleSave}
           onToggleStatus={handleToggleStatus}
+          onToggleScheduleActive={handleToggleScheduleActive}
           onOpenContextMenu={handleOpenMatterContextMenu}
         />
       )
@@ -2914,9 +2951,10 @@ export function MattersView({
             ? (e) => startMatterPointerDrag(e, m, opts.dragContainerId!, opts.dragProjectId)
             : undefined
         }
-        onClick={() => {
+        onDoubleClick={() => {
           if (suppressClickRef.current) return
           setCreatingKind(null)
+          setCreatingProjectId(null)
           setEditingId(m.id)
         }}
         onContextMenu={(e) => {
@@ -3478,8 +3516,8 @@ export function MattersView({
                     trailing={
                       <button
                         type="button"
-                        title={t.addMatterToProject}
-                        aria-label={t.addMatterToProject}
+                        title={t.newMatter}
+                        aria-label={t.newMatter}
                         onClick={() => {
                           setEditingId(null)
                           setCreatingProjectId(p.id)

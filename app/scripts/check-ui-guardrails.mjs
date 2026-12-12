@@ -138,6 +138,38 @@ export function lintHardcodedCopy(rel, content) {
   return errors
 }
 
+const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add)$/
+const LONG_COPY_KEY_RE = /(?:Placeholder|Hint|Desc|Description|Empty|Notice|Error|Message|Tooltip|Prefix|Summary)$/
+const EXAMPLE_PAREN_RE = /（(?:如|例如)[:：]|\(e\.g\./i
+
+/**
+ * [B-Text] Audit `*-text.ts` dictionaries:
+ * 1. Forbid verbose parenthetical examples like `（如：…）` / `(e.g. …)`.
+ * 2. Cap short action/button/label Chinese copy at <= 6 CJK chars (excluding trailing `(#)` / `(@)` / `(⌘1)`).
+ */
+export function lintTextDictionary(relPath, content) {
+  const errors = []
+  const lines = content.split('\n')
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx]
+    const m = line.match(/^\s*([A-Za-z0-9_]+)\s*:\s*'([^']*)'/)
+    if (!m) continue
+    const [, key, rawVal] = m
+    if (EXAMPLE_PAREN_RE.test(rawVal)) {
+      errors.push(`[B-Text] ${relPath}:${idx + 1} 文案 "${key}" 禁止带举例括号 ("${rawVal}")，请保持极简命名`)
+      continue
+    }
+    if (SHORT_LABEL_KEY_RE.test(key) && !LONG_COPY_KEY_RE.test(key)) {
+      const stripped = rawVal.replace(/\s*\([^)]*\)\s*$/, '').trim()
+      const cjkCount = (stripped.match(/[\u4e00-\u9fff]/g) || []).length
+      if (cjkCount > 6) {
+        errors.push(`[B-Text] ${relPath}:${idx + 1} 短按钮/标签文案 "${key}" 过长 ("${rawVal}")，请控制在 6 字以内`)
+      }
+    }
+  }
+  return errors
+}
+
 function walk(dir, ext = '.tsx') {
   const out = []
   let entries = []
@@ -176,7 +208,11 @@ function main() {
   for (const file of [...walk(componentsRoot, '.ts'), ...walk(componentsRoot, '.tsx')]) {
     const rel = relative(ROOT, file)
     if (rel.startsWith('src/components/dev/')) continue
-    errors.push(...lintShortcutFormat(rel, readFileSync(file, 'utf8')))
+    const content = readFileSync(file, 'utf8')
+    errors.push(...lintShortcutFormat(rel, content))
+    if (rel.endsWith('-text.ts')) {
+      errors.push(...lintTextDictionary(rel, content))
+    }
   }
 
   const copyRoots = ['src/App.tsx', 'src/components']

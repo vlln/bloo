@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintBusinessFile, lintHardcodedCopy, lintShortcutFormat } from './scripts/check-ui-guardrails.mjs'
+import { lintBusinessFile, lintHardcodedCopy, lintShortcutFormat, lintTextDictionary } from './scripts/check-ui-guardrails.mjs'
 
 test('anti-false-green: every layered UI guardrail rejects bad samples and accepts compliant samples', () => {
   const cases = [
@@ -119,6 +119,15 @@ test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guard
 
   const badCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '<span>写死文案</span>')
   assert.ok(badCopy.some((e) => e.includes('[B-Copy]')))
+
+  const badExample = lintTextDictionary('src/components/sample/sample-text.ts', "newProjectPlaceholder: '项目名称（如：东京自由行）'")
+  assert.ok(badExample.some((e) => e.includes('[B-Text]')))
+
+  const badLongLabel = lintTextDictionary('src/components/sample/sample-text.ts', "addMatterToProject: '在此项目新建事项'")
+  assert.ok(badLongLabel.some((e) => e.includes('[B-Text]')))
+
+  const goodText = lintTextDictionary('src/components/sample/sample-text.ts', "newMatter: '新建事项'\nareaAdd: '标签 (#)'")
+  assert.deepEqual(goodText, [])
 
   const goodCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '// 中文注释允许\n<span>{t.label}</span>')
   assert.deepEqual(goodCopy, [])
