@@ -1413,9 +1413,9 @@ export function App() {
               focusId={selectedGoalId}
               refreshTick={dataSyncTick}
               onToast={pushToast}
-              onBringToChat={(id, title) => {
+              onBringToChat={(id, title, customPrompt) => {
                 setPrimaryView('chat')
-                const refLine = mattersMessages[mattersLocale()].bringPrefix(id, title)
+                const refLine = customPrompt ?? mattersMessages[mattersLocale()].bringPrefix(id, title)
                 window.requestAnimationFrame(() => {
                   const el = inputRef.current
                   if (!el) return

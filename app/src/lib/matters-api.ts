@@ -123,6 +123,7 @@ export async function updateMatter(payload: {
   ref?: string
   refs?: string[]
   entry?: string | { text: string; author?: string; uri?: string }
+  promote?: boolean
 }): Promise<{ ok: boolean; kind: 'matter' | 'project'; item: Matter | MatterProject }> {
   return fetchWork('/gateway/host/matters/update', {
     method: 'POST',

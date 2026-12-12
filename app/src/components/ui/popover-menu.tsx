@@ -7,16 +7,16 @@ export interface PopoverMenuProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * Unified floating popover container (10px crisp corners, solid elevated surface,
- * 1px subtle hairline border, zero native scrollbar clutter).
- * Used across Matters `#`, `@`, calendar quick-picks, `···` overflow, `+` add menu, and Area picker.
+ * Unified floating popover container (standard `.liquid-glass` material, 10px crisp corners,
+ * specular rim, zero native scrollbar clutter).
+ * Used across right-click menus, Matters `#`, `@`, calendar popovers, `+` menu, and Area picker.
  */
 export const PopoverMenu = React.forwardRef<HTMLDivElement, PopoverMenuProps>(
   ({ className, scrollable = false, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        'rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-1.5 text-[12.5px] shadow-[var(--focus-card-shadow)] select-none animate-popover-in',
+        'liquid-glass rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in',
         scrollable && 'overflow-y-auto scroll-none',
         className,
       )}

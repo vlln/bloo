@@ -301,3 +301,42 @@ test('matter when supports YYYY-MM-DDTHH:MM and syncs one-shot reminder lifecycl
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('matter v3: promoting a Matter to a Project preserves metadata and converts checklist into child matters', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-promote-'))
+  try {
+    const sch = makeFakeSchedule()
+    const svc = createMatterService({
+      storePath: join(dir, 'matters.json'),
+      legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
+      schedule: sch,
+    })
+    const created = await svc.create({
+      title: '东京自由行',
+      notes: '十月出发',
+      areas: ['旅行'],
+      when: '2099-05-01T09:00',
+      checklist: [
+        { id: 'c1', title: '办签证', done: true },
+        { id: 'c2', title: '订机票', done: false },
+      ],
+    })
+    assert.ok(created.item.reminder_schedule_id)
+
+    const promoted = await svc.update({ id: created.item.id, promote: true })
+    assert.equal(promoted.kind, 'project')
+    assert.equal(promoted.item.title, '东京自由行')
+    assert.equal(promoted.item.notes, '十月出发')
+    assert.deepEqual(promoted.item.areas, ['旅行'])
+    assert.equal(promoted.item.progress.done, 1)
+    assert.equal(promoted.item.progress.total, 2)
+
+    const snap = await svc.list({ view: 'all' })
+    assert.equal(snap.projects.length, 1)
+    assert.equal(snap.matters.length, 2)
+    assert.ok(snap.matters.every((m) => m.project_id === promoted.item.id))
+    assert.equal(sch.items.size, 0, 'old one-shot reminder removed on promote')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

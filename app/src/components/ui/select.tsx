@@ -77,7 +77,7 @@ export function Select<T extends string = string>({
       {open && (
         <ul
           role="listbox"
-          className="absolute right-0 top-full z-40 mt-1.5 min-w-full w-max max-w-[240px] space-y-0.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--focus-card-bg)] p-1.5 text-[12.5px] shadow-[var(--focus-card-shadow)] select-none animate-popover-in"
+          className="liquid-glass absolute right-0 top-full z-40 mt-1.5 min-w-full w-max max-w-[240px] space-y-0.5 rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in"
         >
           {options.map((opt) => {
             const selected = opt.value === value

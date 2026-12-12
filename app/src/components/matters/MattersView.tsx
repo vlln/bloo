@@ -59,7 +59,7 @@ export interface MattersViewProps {
   connected: boolean
   focusId?: string | null
   refreshTick?: number
-  onBringToChat?: (id: string, title: string) => void
+  onBringToChat?: (id: string, title: string, customPrompt?: string) => void
   onToast?: (msg: string) => void
 }
 
@@ -198,7 +198,7 @@ function formatDateBadge(
   const { date, time } = splitWhen(iso)
   if (!date) return null
   const suffix = time ? ` ${time}` : ''
-  if (date === today) return { text: `${t.whenToday}${suffix}`, tone: 'today', time }
+  if (date === today) return { text: time || t.whenToday, tone: 'today', time }
   const d = new Date(`${date}T00:00:00`)
   const t0 = new Date(`${today}T00:00:00`)
   if (Number.isNaN(d.getTime())) return { text: `${date}${suffix}`, tone: 'normal', time }
@@ -1094,8 +1094,6 @@ function MatterEditorCard({
   onClose,
   onSave,
   onToggleStatus,
-  onToggleScheduleActive,
-  onBringToChat,
   onOpenContextMenu,
 }: {
   matter: Matter
@@ -1105,8 +1103,6 @@ function MatterEditorCard({
   onClose: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
-  onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
-  onBringToChat?: (id: string, title: string) => void
   onOpenContextMenu: (m: Matter, x: number, y: number) => void
 }) {
   const [title, setTitle] = useState(matter.title)
@@ -1664,66 +1660,39 @@ function MatterEditorCard({
               </button>
             </>
           )}
-
-          {matter.schedule && (
-            <button
-              type="button"
-              onClick={() => void onToggleScheduleActive(matter, !matter.schedule?.active)}
-              title={
-                matter.schedule.active
-                  ? t.repeatTogglePause(cadenceText)
-                  : t.repeatToggleResume(cadenceText)
-              }
-              className={cn(
-                'flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer',
-                matter.schedule.active
-                  ? 'text-[var(--accent-primary)]'
-                  : 'text-[var(--text-muted)] opacity-60 hover:opacity-100',
-              )}
-            >
-              <RotateCw className="h-4 w-4" />
-            </button>
-          )}
-
-          {onBringToChat && (
-            <button
-              type="button"
-              onClick={() => onBringToChat(matter.id, title.trim() || matter.title)}
-              title={isRoutine ? t.adjustWithAgent : t.bringToChat}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Share className="h-4 w-4" />
-            </button>
-          )}
         </div>
       </div>
     </div>
   )
 }
 
-/** Right-click context menu for any Matter item (portaled to document.body, viewport-clamped). */
-function MatterContextMenu({
-  matter,
+type ContextTarget =
+  | { kind: 'matter'; item: Matter }
+  | { kind: 'project'; item: MatterProject }
+
+/** Right-click context menu for any Matter or Project item (portaled to document.body, Liquid Glass). */
+function ItemContextMenu({
+  target,
   x,
   y,
-  activeProjects,
   t,
   onClose,
   onSave,
+  onPromote,
   onToggleScheduleActive,
   onDelete,
   onBringToChat,
 }: {
-  matter: Matter
+  target: ContextTarget
   x: number
   y: number
-  activeProjects: MatterProject[]
   t: typeof mattersMessages.zh
   onClose: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
+  onPromote: (m: Matter) => Promise<void>
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
   onDelete: (id: string) => Promise<void>
-  onBringToChat?: (id: string, title: string) => void
+  onBringToChat?: (id: string, title: string, customPrompt?: string) => void
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: x, top: y })
@@ -1762,8 +1731,10 @@ function MatterContextMenu({
 
   if (typeof document === 'undefined') return null
 
-  const isDone = matter.status === 'done' || matter.status === 'canceled'
-  const movableProjects = activeProjects.filter((p) => p.id !== matter.project_id)
+  const item = target.item
+  const isMatter = target.kind === 'matter'
+  const matter = isMatter ? target.item : null
+  const isDone = item.status === 'done' || item.status === 'canceled'
 
   return createPortal(
     <div
@@ -1773,8 +1744,44 @@ function MatterContextMenu({
       className="fixed z-[90]"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <PopoverMenu className="min-w-[176px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
-        {matter.schedule && (
+      <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
+        {onBringToChat && (
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              onBringToChat(item.id, item.title)
+            }}
+          >
+            <Share className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{t.bringToChat}</span>
+          </PopoverMenuItem>
+        )}
+
+        {matter && !isDone && (
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              void onPromote(matter)
+            }}
+          >
+            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span>{t.promoteToProject}</span>
+          </PopoverMenuItem>
+        )}
+
+        {matter && !matter.schedule && !isDone && onBringToChat && (
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              onBringToChat(matter.id, matter.title, t.bringRepeatPrefix(matter.id, matter.title))
+            }}
+          >
+            <RotateCw className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span>{t.setRepeat}</span>
+          </PopoverMenuItem>
+        )}
+
+        {matter?.schedule && (
           <>
             <PopoverMenuItem
               onClick={() => {
@@ -1801,57 +1808,45 @@ function MatterContextMenu({
           </>
         )}
 
-        {matter.project_id && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              void onSave({ id: matter.id, project_id: null })
-            }}
-          >
-            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <span>{t.moveOutOfProject}</span>
-          </PopoverMenuItem>
-        )}
-
-        {!matter.project_id && movableProjects.map((p) => (
-          <PopoverMenuItem
-            key={p.id}
-            onClick={() => {
-              onClose()
-              void onSave({ id: matter.id, project_id: p.id })
-            }}
-          >
-            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            <span className="truncate">{p.title}</span>
-          </PopoverMenuItem>
-        ))}
+        <div className="my-1 border-t border-[var(--border-subtle)]/70" />
 
         {!isDone && (
           <PopoverMenuItem
             onClick={() => {
               onClose()
-              const nextStatus = matter.status === 'someday' ? 'active' : 'someday'
-              void onSave({ id: matter.id, status: nextStatus })
+              const nextStatus = item.status === 'someday' ? 'active' : 'someday'
+              void onSave({ id: item.id, kind: target.kind, status: nextStatus })
             }}
           >
-            {matter.status === 'someday' ? (
+            {item.status === 'someday' ? (
               <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             ) : (
               <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             )}
-            <span>{matter.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
+            <span>{item.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
           </PopoverMenuItem>
         )}
 
-        {onBringToChat && (
+        <PopoverMenuItem
+          onClick={() => {
+            onClose()
+            const nextStatus: MatterStatus = item.status === 'done' ? 'active' : 'done'
+            void onSave({ id: item.id, kind: target.kind, status: nextStatus })
+          }}
+        >
+          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
+          <span>{item.status === 'done' ? t.markActive : t.markDone}</span>
+        </PopoverMenuItem>
+
+        {item.status !== 'canceled' && (
           <PopoverMenuItem
             onClick={() => {
               onClose()
-              onBringToChat(matter.id, matter.title)
+              void onSave({ id: item.id, kind: target.kind, status: 'canceled' })
             }}
           >
-            <Share className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <span>{matter.schedule ? t.adjustWithAgent : t.bringToChat}</span>
+            <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{t.markCanceled}</span>
           </PopoverMenuItem>
         )}
 
@@ -1861,7 +1856,7 @@ function MatterContextMenu({
           danger
           onClick={() => {
             onClose()
-            void onDelete(matter.id)
+            void onDelete(item.id)
           }}
         >
           <Trash2 className="h-3.5 w-3.5 shrink-0" />
@@ -1884,7 +1879,6 @@ function ProjectDetailSheet({
   onSave,
   onCreateInProject,
   onToggleStatus,
-  onToggleScheduleActive,
   onDelete,
   onBringToChat,
   onOpenContextMenu,
@@ -1898,9 +1892,8 @@ function ProjectDetailSheet({
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onCreateInProject: (projectId: string, title: string) => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
-  onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
   onDelete: (id: string) => Promise<void>
-  onBringToChat?: (id: string, title: string) => void
+  onBringToChat?: (id: string, title: string, customPrompt?: string) => void
   onOpenContextMenu: (m: Matter, x: number, y: number) => void
 }) {
   const [title, setTitle] = useState(project.title)
@@ -2026,8 +2019,6 @@ function ProjectDetailSheet({
                     onClose={() => setEditingMatterId(null)}
                     onSave={onSave}
                     onToggleStatus={onToggleStatus}
-                    onToggleScheduleActive={onToggleScheduleActive}
-                    onBringToChat={onBringToChat}
                     onOpenContextMenu={onOpenContextMenu}
                   />
                 )
@@ -2186,10 +2177,16 @@ export function MattersView({
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
   const [somedayOpen, setSomedayOpen] = useState(false)
   const [expandedProjectDone, setExpandedProjectDone] = useState<Record<string, boolean>>({})
-  const [contextMenu, setContextMenu] = useState<{ matter: Matter; x: number; y: number } | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ target: ContextTarget; x: number; y: number } | null>(null)
+  const [draggingMatterId, setDraggingMatterId] = useState<string | null>(null)
+  const [dragOverTarget, setDragOverTarget] = useState<string | null>(null)
 
-  const handleOpenContextMenu = useCallback((matter: Matter, x: number, y: number) => {
-    setContextMenu({ matter, x, y })
+  const handleOpenMatterContextMenu = useCallback((matter: Matter, x: number, y: number) => {
+    setContextMenu({ target: { kind: 'matter', item: matter }, x, y })
+  }, [])
+
+  const handleOpenProjectContextMenu = useCallback((project: MatterProject, x: number, y: number) => {
+    setContextMenu({ target: { kind: 'project', item: project }, x, y })
   }, [])
 
   const reload = useCallback(async () => {
@@ -2410,6 +2407,25 @@ export function MattersView({
     await handleSave({ id: m.id, active: next })
   }, [handleSave])
 
+  const handlePromoteToProject = useCallback(async (m: Matter) => {
+    try {
+      await updateMatter({ id: m.id, promote: true })
+      if (editingId === m.id) setEditingId(null)
+      await reload()
+      onToast?.(t.toastPromoted)
+    } catch {
+      onToast?.(t.toastFailed)
+    }
+  }, [editingId, onToast, reload, t.toastFailed, t.toastPromoted])
+
+  const handleDropMatterToProject = useCallback(async (matterId: string, targetProjectId: string | null) => {
+    setDraggingMatterId(null)
+    setDragOverTarget(null)
+    const m = matters.find((x) => x.id === matterId)
+    if (!m || m.project_id === targetProjectId) return
+    await handleSave({ id: m.id, project_id: targetProjectId })
+  }, [handleSave, matters])
+
   const handleDelete = useCallback(async (id: string) => {
     try {
       await deleteMatter({ id })
@@ -2462,7 +2478,7 @@ export function MattersView({
     }
   }, [onToast, reload, t.toastFailed])
 
-  const renderMatterRow = (m: Matter, opts?: { showProjectBadge?: boolean }) => {
+  const renderMatterRow = (m: Matter, opts?: { showProjectBadge?: boolean; draggable?: boolean }) => {
     if (editingId === m.id) {
       return (
         <MatterEditorCard
@@ -2474,9 +2490,7 @@ export function MattersView({
           onClose={() => setEditingId(null)}
           onSave={handleSave}
           onToggleStatus={handleToggleStatus}
-          onToggleScheduleActive={handleToggleScheduleActive}
-          onBringToChat={onBringToChat}
-          onOpenContextMenu={handleOpenContextMenu}
+          onOpenContextMenu={handleOpenMatterContextMenu}
         />
       )
     }
@@ -2491,10 +2505,22 @@ export function MattersView({
     const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
     const hasChecklist = (m.checklist?.length ?? 0) > 0
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
+    const canDrag = Boolean(opts?.draggable && !isDone)
 
     return (
       <div
         key={m.id}
+        draggable={canDrag}
+        onDragStart={(e) => {
+          if (!canDrag) return
+          e.dataTransfer.setData('text/plain', m.id)
+          e.dataTransfer.effectAllowed = 'move'
+          setDraggingMatterId(m.id)
+        }}
+        onDragEnd={() => {
+          setDraggingMatterId(null)
+          setDragOverTarget(null)
+        }}
         onClick={() => {
           setCreatingKind(null)
           setEditingId(m.id)
@@ -2502,9 +2528,12 @@ export function MattersView({
         onContextMenu={(e) => {
           e.preventDefault()
           e.stopPropagation()
-          handleOpenContextMenu(m, e.clientX, e.clientY)
+          handleOpenMatterContextMenu(m, e.clientX, e.clientY)
         }}
-        className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+        className={cn(
+          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]',
+          draggingMatterId === m.id && 'opacity-45',
+        )}
       >
         <div className="mt-0.5">
           <MatterCheckbox
@@ -2607,6 +2636,11 @@ export function MattersView({
       <div
         key={p.id}
         onClick={() => setOpenProjectId(p.id)}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          handleOpenProjectContextMenu(p, e.clientX, e.clientY)
+        }}
         className="group w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
       >
         <ProjectProgressRing ratio={p.progress.ratio} status={p.status} />
@@ -2864,12 +2898,40 @@ export function MattersView({
               const openItems = pMatters.filter((m) => m.status === 'active' || m.status === 'someday')
               const doneItems = pMatters.filter((m) => m.status === 'done' || m.status === 'canceled')
               const showDone = Boolean(expandedProjectDone[p.id])
+              const isDropOver = dragOverTarget === p.id
 
               return (
-                <section key={p.id}>
+                <section
+                  key={p.id}
+                  onDragOver={(e) => {
+                    if (!draggingMatterId) return
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                    if (dragOverTarget !== p.id) setDragOverTarget(p.id)
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverTarget === p.id) {
+                      setDragOverTarget(null)
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const droppedId = e.dataTransfer.getData('text/plain') || draggingMatterId
+                    if (droppedId) void handleDropMatterToProject(droppedId, p.id)
+                  }}
+                  className={cn(
+                    'rounded-[12px] transition-colors',
+                    isDropOver && '-mx-3 bg-[var(--accent-primary)]/8 px-3 py-2 ring-1 ring-[var(--accent-primary)]/40',
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => setOpenProjectId(p.id)}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      handleOpenProjectContextMenu(p, e.clientX, e.clientY)
+                    }}
                     className="group/prj mb-2 flex w-full items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left cursor-pointer"
                   >
                     <span className="flex min-w-0 items-center gap-2">
@@ -2893,7 +2955,7 @@ export function MattersView({
                   </button>
 
                   <div className="space-y-0.5">
-                    {openItems.map((m) => renderMatterRow(m))}
+                    {openItems.map((m) => renderMatterRow(m, { draggable: true }))}
                   </div>
 
                   {doneItems.length > 0 && (
@@ -2918,13 +2980,40 @@ export function MattersView({
               )
             })}
 
-            {/* Unfiled standalone matters */}
-            {unfiledMatters.length > 0 && (
-              <section>
+            {/* Unfiled standalone matters (also serves as drop zone to remove from project) */}
+            {(unfiledMatters.length > 0 || Boolean(draggingMatterId && matters.find((x) => x.id === draggingMatterId)?.project_id)) && (
+              <section
+                onDragOver={(e) => {
+                  if (!draggingMatterId) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  if (dragOverTarget !== 'unfiled') setDragOverTarget('unfiled')
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverTarget === 'unfiled') {
+                    setDragOverTarget(null)
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const droppedId = e.dataTransfer.getData('text/plain') || draggingMatterId
+                  if (droppedId) void handleDropMatterToProject(droppedId, null)
+                }}
+                className={cn(
+                  'rounded-[12px] transition-colors',
+                  dragOverTarget === 'unfiled' && '-mx-3 bg-[var(--accent-primary)]/8 px-3 py-2 ring-1 ring-[var(--accent-primary)]/40',
+                )}
+              >
                 <SectionHeading title={t.sectionUnfiled} />
-                <div className="space-y-0.5">
-                  {unfiledMatters.map((m) => renderMatterRow(m))}
-                </div>
+                {unfiledMatters.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {unfiledMatters.map((m) => renderMatterRow(m, { draggable: true }))}
+                  </div>
+                ) : (
+                  <div className="rounded-[10px] border border-dashed border-[var(--border-subtle)] px-3 py-3 text-center text-[12px] text-[var(--text-muted)]">
+                    {t.dropToUnfile}
+                  </div>
+                )}
               </section>
             )}
 
@@ -2979,22 +3068,21 @@ export function MattersView({
           onSave={handleSave}
           onCreateInProject={handleCreateInProject}
           onToggleStatus={handleToggleStatus}
-          onToggleScheduleActive={handleToggleScheduleActive}
           onDelete={handleDelete}
           onBringToChat={onBringToChat}
-          onOpenContextMenu={handleOpenContextMenu}
+          onOpenContextMenu={handleOpenMatterContextMenu}
         />
       )}
 
       {contextMenu && (
-        <MatterContextMenu
-          matter={contextMenu.matter}
+        <ItemContextMenu
+          target={contextMenu.target}
           x={contextMenu.x}
           y={contextMenu.y}
-          activeProjects={projects.filter((p) => p.status === 'active')}
           t={t}
           onClose={() => setContextMenu(null)}
           onSave={handleSave}
+          onPromote={handlePromoteToProject}
           onToggleScheduleActive={handleToggleScheduleActive}
           onDelete={handleDelete}
           onBringToChat={onBringToChat}

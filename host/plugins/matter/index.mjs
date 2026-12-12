@@ -884,6 +884,60 @@ export function createMatterService(options = {}) {
       const matter = resolveIn(matters, input.id)
       if (!matter) throw new Error(`Matter not found: ${input.id}`)
 
+      if (input.promote === true) {
+        const ts = iso()
+        const newProj = {
+          id: makeId('prj'),
+          title: matter.title,
+          notes: matter.notes || '',
+          status: matter.status === 'someday' ? 'someday' : 'active',
+          areas: Array.isArray(matter.areas) ? [...matter.areas] : [],
+          refs: Array.isArray(matter.refs) ? [...matter.refs] : [],
+          entries: Array.isArray(matter.entries) ? [...matter.entries] : [],
+          order: nextOrder(projects),
+          created_at: matter.created_at || ts,
+          updated_at: ts,
+        }
+        projects.set(newProj.id, newProj)
+
+        const steps = Array.isArray(matter.checklist) ? matter.checklist : []
+        for (let i = 0; i < steps.length; i += 1) {
+          const st = steps[i]
+          const child = {
+            id: makeId('mt'),
+            title: st.title,
+            notes: '',
+            status: st.done ? 'done' : 'active',
+            project_id: newProj.id,
+            areas: [],
+            when: null,
+            deadline: null,
+            schedule: null,
+            reminder_schedule_id: null,
+            checklist: [],
+            refs: [],
+            entries: [],
+            order: i,
+            created_at: ts,
+            updated_at: ts,
+            ...(st.done ? { completed_at: ts } : {}),
+          }
+          matters.set(child.id, child)
+        }
+
+        const sch = getSchedule()
+        if (matter.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
+          await sch.remove(matter.schedule.schedule_id).catch(() => {})
+        }
+        if (matter.reminder_schedule_id && sch && typeof sch.remove === 'function') {
+          await sch.remove(matter.reminder_schedule_id).catch(() => {})
+        }
+        matters.delete(matter.id)
+        persist()
+        onUpdate({ action: 'promote', kind: 'project', id: newProj.id })
+        return { kind: 'project', item: decorateProject(newProj), promoted_from: matter.id }
+      }
+
       const prevScheduleId = matter.schedule?.schedule_id || null
       if (input.title !== undefined) {
         const t = String(input.title || '').trim()
