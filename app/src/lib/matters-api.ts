@@ -47,6 +47,7 @@ export interface MatterProject {
   created_at: string
   updated_at: string
   completed_at?: string
+  deleted_at?: string | null
   progress: ProjectProgress
 }
 
@@ -67,6 +68,7 @@ export interface Matter {
   created_at: string
   updated_at: string
   completed_at?: string
+  deleted_at?: string | null
 }
 
 export interface MattersSnapshot {
@@ -131,8 +133,19 @@ export async function updateMatter(payload: {
 
 export async function deleteMatter(payload: {
   id: string
-}): Promise<{ ok: boolean; kind: string; id: string }> {
+  permanent?: boolean
+}): Promise<{ ok: boolean; kind: string; id: string; soft?: boolean; permanent?: boolean }> {
   return fetchWork('/gateway/host/matters/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function restoreMatter(payload: {
+  id: string
+}): Promise<{ ok: boolean; kind: string; id: string; item: Matter | MatterProject }> {
+  return fetchWork('/gateway/host/matters/restore', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

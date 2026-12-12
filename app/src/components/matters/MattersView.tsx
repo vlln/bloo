@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Archive,
@@ -18,6 +18,7 @@ import {
   Play,
   Plus,
   Quote,
+  RotateCcw,
   RotateCw,
   Target,
   Trash2,
@@ -39,6 +40,7 @@ import {
   createMatter,
   deleteMatter,
   fetchMatters,
+  restoreMatter,
   updateMatter,
   type ChecklistItem,
   type Matter,
@@ -2073,32 +2075,45 @@ function MatterEditorCard({
   )
 }
 
+const TRASH_RETENTION_DAYS = 10
+
+function trashDaysRemaining(deletedAt: string, nowMs = Date.now()): number {
+  const ts = Date.parse(deletedAt)
+  if (Number.isNaN(ts)) return TRASH_RETENTION_DAYS
+  const expiresAt = ts + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+  return Math.max(1, Math.ceil((expiresAt - nowMs) / (24 * 60 * 60 * 1000)))
+}
+
 type ContextTarget =
   | { kind: 'matter'; item: Matter }
   | { kind: 'project'; item: MatterProject }
 
-/** Right-click context menu for any Matter or Project item (portaled to document.body, Liquid Glass). */
+/** Right-click context menu for single or multi-selected Matter/Project items (portaled to document.body, Liquid Glass). */
 function ItemContextMenu({
-  target,
+  targets,
   x,
   y,
   t,
   onClose,
   onSave,
+  onBatchStatus,
   onPromote,
   onToggleScheduleActive,
+  onRestore,
   onDelete,
   onBringToChat,
 }: {
-  target: ContextTarget
+  targets: ContextTarget[]
   x: number
   y: number
   t: typeof mattersMessages.zh
   onClose: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
+  onBatchStatus: (items: ContextTarget[], status: MatterStatus) => Promise<void>
   onPromote: (m: Matter) => Promise<void>
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
-  onDelete: (id: string) => Promise<void>
+  onRestore: (ids: string[]) => Promise<void>
+  onDelete: (ids: string[], opts?: { permanent?: boolean }) => Promise<void>
   onBringToChat?: (id: string, title: string, customPrompt?: string) => void
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
@@ -2136,8 +2151,93 @@ function ItemContextMenu({
     }
   }, [onClose])
 
-  if (typeof document === 'undefined') return null
+  if (typeof document === 'undefined' || targets.length === 0) return null
 
+  const isBatch = targets.length > 1
+  const countStr = String(targets.length)
+  const allTrash = targets.every((entry) => Boolean(entry.item.deleted_at))
+
+  if (allTrash) {
+    const ids = targets.map((entry) => entry.item.id)
+    return createPortal(
+      <div
+        ref={menuRef}
+        data-matter-context-menu="true"
+        style={{ left: pos.left, top: pos.top }}
+        className="fixed z-[90]"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              void onRestore(ids)
+            }}
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span>{isBatch ? t.batchRestore(countStr) : t.restoreActive}</span>
+          </PopoverMenuItem>
+          <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+          <PopoverMenuItem
+            danger
+            onClick={() => {
+              onClose()
+              void onDelete(ids, { permanent: true })
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" />
+            <span>{isBatch ? t.batchDeletePermanent(countStr) : t.deletePermanent}</span>
+          </PopoverMenuItem>
+        </PopoverMenu>
+      </div>,
+      document.body,
+    )
+  }
+
+  if (isBatch) {
+    const ids = targets.map((entry) => entry.item.id)
+    const openTargets = targets.filter((entry) => entry.item.status !== 'done' && entry.item.status !== 'canceled')
+    const allSomeday = openTargets.length > 0 && openTargets.every((entry) => entry.item.status === 'someday')
+    return createPortal(
+      <div
+        ref={menuRef}
+        data-matter-context-menu="true"
+        style={{ left: pos.left, top: pos.top }}
+        className="fixed z-[90]"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
+          {openTargets.length > 0 && (
+            <>
+              <PopoverMenuItem
+                onClick={() => {
+                  onClose()
+                  void onBatchStatus(openTargets, allSomeday ? 'active' : 'someday')
+                }}
+              >
+                <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                <span>{allSomeday ? t.batchRestore(String(openTargets.length)) : t.batchSomeday(String(openTargets.length))}</span>
+              </PopoverMenuItem>
+              <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+            </>
+          )}
+          <PopoverMenuItem
+            danger
+            onClick={() => {
+              onClose()
+              void onDelete(ids)
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.batchDelete(countStr)}</span>
+          </PopoverMenuItem>
+        </PopoverMenu>
+      </div>,
+      document.body,
+    )
+  }
+
+  const target = targets[0]
   const item = target.item
   const isMatter = target.kind === 'matter'
   const matter = isMatter ? target.item : null
@@ -2237,7 +2337,7 @@ function ItemContextMenu({
           danger
           onClick={() => {
             onClose()
-            void onDelete(item.id)
+            void onDelete([item.id])
           }}
         >
           <Trash2 className="h-3.5 w-3.5 shrink-0" />
@@ -2249,7 +2349,7 @@ function ItemContextMenu({
   )
 }
 
-/** Dual side-by-side pure-shadow drop slots shown in the folded/archive zone while dragging an active item. */
+/** Pure-shadow drop slot shown in the folded zone while dragging an active item (moves to Someday). */
 function DragArchiveSplitZone({
   activeAction,
   t,
@@ -2258,30 +2358,18 @@ function DragArchiveSplitZone({
   t: typeof mattersMessages.zh
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 pt-1 animate-fade-up select-none">
+    <div className="pt-1 animate-fade-up select-none">
       <div
         data-drag-action="someday"
         className={cn(
           'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12.5px] font-medium transition-transform duration-150',
           activeAction === 'someday'
-            ? 'bg-[var(--accent-primary)]/16 text-[var(--accent-primary)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.02]'
+            ? 'bg-[var(--accent-primary)]/16 text-[var(--accent-primary)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.01]'
             : 'bg-[var(--bg-surface-hover)]/65 text-[var(--text-secondary)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.16)]',
         )}
       >
         <Archive className="h-3.5 w-3.5 shrink-0" />
         <span>{t.somedayToggle}</span>
-      </div>
-      <div
-        data-drag-action="canceled"
-        className={cn(
-          'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12.5px] font-medium transition-transform duration-150',
-          activeAction === 'canceled'
-            ? 'bg-[var(--status-danger-soft)] text-[var(--status-danger)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.02]'
-            : 'bg-[var(--bg-surface-hover)]/65 text-[var(--text-secondary)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.16)]',
-        )}
-      >
-        <X className="h-3.5 w-3.5 shrink-0" />
-        <span>{t.cancelAction}</span>
       </div>
     </div>
   )
@@ -2641,7 +2729,10 @@ export function MattersView({
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
   const [creatingProjectId, setCreatingProjectId] = useState<string | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
-  const [contextMenu, setContextMenu] = useState<{ target: ContextTarget; x: number; y: number } | null>(null)
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const selectionAnchorRef = useRef<string | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ targets: ContextTarget[]; x: number; y: number } | null>(null)
   const [dragSession, setDragSession] = useState<DragSession | null>(null)
   const dragSessionRef = useRef<DragSession | null>(null)
   dragSessionRef.current = dragSession
@@ -2701,13 +2792,107 @@ export function MattersView({
     }
   }, [dragSession?.targetContainerId, dragSession?.targetIndex, dragSession?.targetAction])
 
-  const handleOpenMatterContextMenu = useCallback((matter: Matter, x: number, y: number) => {
-    setContextMenu({ target: { kind: 'matter', item: matter }, x, y })
+  const clearSelection = useCallback(() => {
+    setSelectedIds((prev) => (prev.size === 0 ? prev : new Set()))
+    selectionAnchorRef.current = null
   }, [])
 
-  const handleOpenProjectContextMenu = useCallback((project: MatterProject, x: number, y: number) => {
-    setContextMenu({ target: { kind: 'project', item: project }, x, y })
+  // Clear selection when switching tabs or drilling into/out of a project
+  useEffect(() => {
+    clearSelection()
+  }, [clearSelection, openProjectId, openUnfiled, tab])
+
+  // Clear selection on Escape or clicking outside selectable rows / context menu
+  useEffect(() => {
+    if (selectedIds.size === 0) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      if (target.closest('[data-matter-selectable-id]') || target.closest('[data-matter-context-menu]')) return
+      clearSelection()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !editingId && !creatingKind && !contextMenu) {
+        clearSelection()
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [clearSelection, contextMenu, creatingKind, editingId, selectedIds.size])
+
+  const handleSelectRow = useCallback((id: string, e: ReactMouseEvent) => {
+    const targetEl = e.target as HTMLElement | null
+    if (targetEl?.closest('button, input, textarea, a')) return
+    e.stopPropagation()
+
+    if (e.shiftKey && selectionAnchorRef.current) {
+      const visibleIds = Array.from(document.querySelectorAll<HTMLElement>('[data-matter-selectable-id]'))
+        .map((el) => el.dataset.matterSelectableId)
+        .filter((v): v is string => Boolean(v))
+      const a = visibleIds.indexOf(selectionAnchorRef.current)
+      const b = visibleIds.indexOf(id)
+      if (a !== -1 && b !== -1) {
+        const [start, end] = a < b ? [a, b] : [b, a]
+        const range = visibleIds.slice(start, end + 1)
+        setSelectedIds((prev) => {
+          const next = new Set(e.metaKey || e.ctrlKey ? prev : [])
+          for (const itemId of range) next.add(itemId)
+          return next
+        })
+        return
+      }
+    }
+
+    if (e.metaKey || e.ctrlKey) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+      selectionAnchorRef.current = id
+      return
+    }
+
+    setSelectedIds(new Set([id]))
+    selectionAnchorRef.current = id
   }, [])
+
+  const openContextForTarget = useCallback((target: ContextTarget, x: number, y: number) => {
+    if (selectedIds.has(target.item.id) && selectedIds.size > 1) {
+      const byProject = new Map(projects.map((p) => [p.id, p]))
+      const byMatter = new Map(matters.map((m) => [m.id, m]))
+      const batch: ContextTarget[] = []
+      for (const id of selectedIds) {
+        const m = byMatter.get(id)
+        if (m) {
+          batch.push({ kind: 'matter', item: m })
+          continue
+        }
+        const p = byProject.get(id)
+        if (p) batch.push({ kind: 'project', item: p })
+      }
+      if (batch.length > 0) {
+        setContextMenu({ targets: batch, x, y })
+        return
+      }
+    }
+    setSelectedIds(new Set([target.item.id]))
+    selectionAnchorRef.current = target.item.id
+    setContextMenu({ targets: [target], x, y })
+  }, [matters, projects, selectedIds])
+
+  const handleOpenMatterContextMenu = useCallback((matter: Matter, x: number, y: number) => {
+    openContextForTarget({ kind: 'matter', item: matter }, x, y)
+  }, [openContextForTarget])
+
+  const handleOpenProjectContextMenu = useCallback((project: MatterProject, x: number, y: number) => {
+    openContextForTarget({ kind: 'project', item: project }, x, y)
+  }, [openContextForTarget])
 
   const reload = useCallback(async () => {
     try {
@@ -2784,10 +2969,10 @@ export function MattersView({
       if (!prev || ts > prev) latest.set(area, ts)
     }
     for (const p of projects) {
-      if (p.status === 'active') (p.areas || []).forEach((a) => touch(a, p.updated_at || p.created_at || ''))
+      if (!p.deleted_at && p.status === 'active') (p.areas || []).forEach((a) => touch(a, p.updated_at || p.created_at || ''))
     }
     for (const m of matters) {
-      if (m.status === 'active') (m.areas || []).forEach((a) => touch(a, m.updated_at || m.created_at || ''))
+      if (!m.deleted_at && m.status === 'active') (m.areas || []).forEach((a) => touch(a, m.updated_at || m.created_at || ''))
     }
     return [...latest.entries()]
       .sort((a, b) => b[1].localeCompare(a[1]))
@@ -2812,7 +2997,7 @@ export function MattersView({
   // Time dimension: shortest-unique natural calendar buckets
   // Today -> Tomorrow -> This Week -> Next Week -> This Month -> Month (YYYY-MM)
   const { todayMatters, upcomingGroups } = useMemo(() => {
-    const activeAll = matters.filter((m) => m.status === 'active' && matchesMatterArea(m))
+    const activeAll = matters.filter((m) => !m.deleted_at && m.status === 'active' && matchesMatterArea(m))
     const todayList: Matter[] = []
     const tomorrowList: Matter[] = []
     const thisWeekList: Matter[] = []
@@ -2881,34 +3066,47 @@ export function MattersView({
 
   // Space dimension: Projects (each as a heading) + Unfiled + Someday
   const activeProjects = useMemo(
-    () => projects.filter((p) => p.status === 'active' && matchesArea(p.areas)),
+    () => projects.filter((p) => !p.deleted_at && p.status === 'active' && matchesArea(p.areas)),
     [matchesArea, projects],
   )
 
   const unfiledMatters = useMemo(
-    () => matters.filter((m) => m.status === 'active' && !m.project_id && matchesArea(m.areas)),
+    () => matters.filter((m) => !m.deleted_at && m.status === 'active' && !m.project_id && matchesArea(m.areas)),
     [matchesArea, matters],
   )
 
   const somedayProjects = useMemo(
-    () => projects.filter((p) => p.status === 'someday'),
+    () => projects.filter((p) => !p.deleted_at && p.status === 'someday'),
     [projects],
   )
   const somedayMatters = useMemo(
-    () => matters.filter((m) => m.status === 'someday' && !m.project_id),
+    () => matters.filter((m) => !m.deleted_at && m.status === 'someday' && !m.project_id),
     [matters],
   )
 
   const completedProjects = useMemo(
-    () => projects.filter((p) => p.status === 'done' || p.status === 'canceled'),
+    () => projects.filter((p) => !p.deleted_at && (p.status === 'done' || p.status === 'canceled')),
     [projects],
   )
   const completedMatters = useMemo(
     () => matters
-      .filter((m) => (m.status === 'done' || m.status === 'canceled') && !m.project_id)
+      .filter((m) => !m.deleted_at && (m.status === 'done' || m.status === 'canceled') && !m.project_id)
       .sort((a, b) => (b.completed_at || b.updated_at).localeCompare(a.completed_at || a.updated_at)),
     [matters],
   )
+
+  const trashProjects = useMemo(
+    () => projects
+      .filter((p) => Boolean(p.deleted_at))
+      .sort((a, b) => (b.deleted_at || b.updated_at).localeCompare(a.deleted_at || a.updated_at)),
+    [projects],
+  )
+  const trashMatters = useMemo(() => {
+    const deletedProjectIds = new Set(trashProjects.map((p) => p.id))
+    return matters
+      .filter((m) => Boolean(m.deleted_at) && (!m.project_id || !deletedProjectIds.has(m.project_id)))
+      .sort((a, b) => (b.deleted_at || b.updated_at).localeCompare(a.deleted_at || a.updated_at))
+  }, [matters, trashProjects])
 
   const handleSave = useCallback(async (patch: Parameters<typeof updateMatter>[0]) => {
     // 0ms optimistic local state update before network roundtrip
@@ -3213,17 +3411,42 @@ export function MattersView({
     [commitDragDrop],
   )
 
-  const handleDelete = useCallback(async (id: string) => {
+  const handleDelete = useCallback(async (ids: string[], opts?: { permanent?: boolean }) => {
+    if (ids.length === 0) return
     try {
-      await deleteMatter({ id })
-      if (editingId === id) setEditingId(null)
-      if (openProjectId === id) setOpenProjectId(null)
+      await Promise.all(ids.map((id) => deleteMatter({ id, ...(opts?.permanent ? { permanent: true } : {}) })))
+      if (editingId && ids.includes(editingId)) setEditingId(null)
+      if (openProjectId && ids.includes(openProjectId)) setOpenProjectId(null)
+      clearSelection()
       await reload()
       onToast?.(t.toastDeleted)
     } catch {
       onToast?.(t.toastFailed)
     }
-  }, [editingId, onToast, openProjectId, reload, t.toastDeleted, t.toastFailed])
+  }, [clearSelection, editingId, onToast, openProjectId, reload, t.toastDeleted, t.toastFailed])
+
+  const handleRestore = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return
+    try {
+      await Promise.all(ids.map((id) => restoreMatter({ id })))
+      clearSelection()
+      await reload()
+      onToast?.(t.toastRestored)
+    } catch {
+      onToast?.(t.toastFailed)
+    }
+  }, [clearSelection, onToast, reload, t.toastFailed, t.toastRestored])
+
+  const handleBatchStatus = useCallback(async (items: ContextTarget[], status: MatterStatus) => {
+    if (items.length === 0) return
+    try {
+      await Promise.all(items.map((entry) => updateMatter({ id: entry.item.id, kind: entry.kind, status })))
+      clearSelection()
+      await reload()
+    } catch {
+      onToast?.(t.toastFailed)
+    }
+  }, [clearSelection, onToast, reload, t.toastFailed])
 
   const handleCreateDraft = useCallback(async (payload: {
     kind: 'matter' | 'project'
@@ -3302,6 +3525,8 @@ export function MattersView({
     }
 
     const isRoutine = Boolean(m.schedule)
+    const isTrashed = Boolean(m.deleted_at)
+    const isSelected = selectedIds.has(m.id)
     const isDone = m.status === 'done' || m.status === 'canceled'
     const doneToday = isRoutine && isRoutineCompletedToday(m, today)
     const scheduledWhen = isRoutine ? projectScheduleWhen(m.schedule, today) : null
@@ -3311,22 +3536,28 @@ export function MattersView({
     const whenBadge = formatDateBadge(effectiveWhen, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const hasNotes = Boolean(m.notes)
-    const pendingDelivery = getPendingDelivery(m)
+    const pendingDelivery = isTrashed ? null : getPendingDelivery(m)
     const hasChecklist = (m.checklist?.length ?? 0) > 0
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
-    const canDrag = Boolean(opts?.dragContainerId)
+    const canDrag = !isTrashed && Boolean(opts?.dragContainerId)
 
     return (
       <div
         key={m.id}
+        data-matter-selectable-id={m.id}
         data-drag-item={canDrag ? m.id : undefined}
         onPointerDown={
           canDrag && opts?.dragContainerId
             ? (e) => startMatterPointerDrag(e, m, opts.dragContainerId!, opts.dragProjectId)
             : undefined
         }
-        onDoubleClick={() => {
+        onClick={(e) => {
           if (suppressClickRef.current) return
+          handleSelectRow(m.id, e)
+        }}
+        onDoubleClick={() => {
+          if (suppressClickRef.current || isTrashed) return
+          clearSelection()
           setCreatingKind(null)
           setCreatingProjectId(null)
           setEditingId(m.id)
@@ -3337,26 +3568,32 @@ export function MattersView({
           handleOpenMatterContextMenu(m, e.clientX, e.clientY)
         }}
         className={cn(
-          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]',
+          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer gap-3 rounded-[10px] px-3 py-2 transition-colors select-none',
+          isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-surface-hover)]',
           ownerProject ? 'items-start' : 'items-center',
-          canDrag && 'select-none',
         )}
       >
         <div className={ownerProject ? 'mt-0.5' : undefined}>
-          <MatterCheckbox
-            checked={isRoutine ? doneToday : m.status === 'done'}
-            variant={m.status === 'canceled' ? 'canceled' : m.status === 'someday' ? 'someday' : 'default'}
-            onToggle={() => void handleToggleStatus(m)}
-            title={
-              isRoutine
-                ? doneToday
-                  ? t.routineDoneToday
-                  : t.routineMarkToday
-                : isDone
-                  ? t.markActive
-                  : t.markDone
-            }
-          />
+          {isTrashed ? (
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">
+              <Trash2 className="h-3.5 w-3.5" />
+            </span>
+          ) : (
+            <MatterCheckbox
+              checked={isRoutine ? doneToday : m.status === 'done'}
+              variant={m.status === 'canceled' ? 'canceled' : m.status === 'someday' ? 'someday' : 'default'}
+              onToggle={() => void handleToggleStatus(m)}
+              title={
+                isRoutine
+                  ? doneToday
+                    ? t.routineDoneToday
+                    : t.routineMarkToday
+                  : isDone
+                    ? t.markActive
+                    : t.markDone
+              }
+            />
+          )}
         </div>
 
         <div className="min-w-0 flex-1">
@@ -3364,7 +3601,7 @@ export function MattersView({
             <span
               className={cn(
                 'truncate text-[14px] leading-snug',
-                m.status === 'canceled'
+                isTrashed || m.status === 'canceled'
                   ? 'text-[var(--text-muted)] line-through'
                   : m.status === 'done' || m.status === 'someday' || (isRoutine && !m.schedule?.active)
                     ? 'text-[var(--text-muted)]'
@@ -3440,34 +3677,42 @@ export function MattersView({
         </div>
 
         <div className="flex shrink-0 self-center items-center gap-2.5 text-[12px]">
-          {!isRoutine && deadlineBadge && !isDone && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 tabular-nums',
-                deadlineBadge.tone === 'overdue'
-                  ? 'font-medium text-[var(--status-danger)]'
-                  : deadlineBadge.tone === 'today'
-                    ? 'font-medium text-[var(--status-warning)]'
-                    : 'text-[var(--text-muted)]',
-              )}
-            >
-              <Flag className="h-3 w-3" />
-              <span>{deadlineBadge.text}</span>
+          {isTrashed && m.deleted_at ? (
+            <span className="tabular-nums text-[var(--text-muted)]">
+              {t.trashDaysLeft(String(trashDaysRemaining(m.deleted_at)))}
             </span>
-          )}
-          {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
-            <span
-              className={cn(
-                'tabular-nums',
-                whenBadge.tone === 'overdue'
-                  ? 'font-medium text-[var(--status-danger)]'
-                  : whenBadge.tone === 'today'
-                    ? 'font-medium text-[var(--accent-primary)]'
-                    : 'text-[var(--text-muted)]',
+          ) : (
+            <>
+              {!isRoutine && deadlineBadge && !isDone && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 tabular-nums',
+                    deadlineBadge.tone === 'overdue'
+                      ? 'font-medium text-[var(--status-danger)]'
+                      : deadlineBadge.tone === 'today'
+                        ? 'font-medium text-[var(--status-warning)]'
+                        : 'text-[var(--text-muted)]',
+                  )}
+                >
+                  <Flag className="h-3 w-3" />
+                  <span>{deadlineBadge.text}</span>
+                </span>
               )}
-            >
-              {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
-            </span>
+              {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
+                <span
+                  className={cn(
+                    'tabular-nums',
+                    whenBadge.tone === 'overdue'
+                      ? 'font-medium text-[var(--status-danger)]'
+                      : whenBadge.tone === 'today'
+                        ? 'font-medium text-[var(--accent-primary)]'
+                        : 'text-[var(--text-muted)]',
+                  )}
+                >
+                  {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
+                </span>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -3475,12 +3720,20 @@ export function MattersView({
   }
 
   const renderProjectRow = (p: MatterProject) => {
+    const isTrashed = Boolean(p.deleted_at)
+    const isSelected = selectedIds.has(p.id)
     const isCanceled = p.status === 'canceled'
     const isMuted = p.status === 'done' || p.status === 'canceled' || p.status === 'someday'
     return (
       <div
         key={p.id}
-        onClick={() => {
+        data-matter-selectable-id={p.id}
+        onClick={(e) => {
+          if (isTrashed || e.metaKey || e.ctrlKey || e.shiftKey) {
+            handleSelectRow(p.id, e)
+            return
+          }
+          clearSelection()
           setCreatingKind(null)
           setEditingId(null)
           setOpenProjectId(p.id)
@@ -3490,18 +3743,27 @@ export function MattersView({
           e.stopPropagation()
           handleOpenProjectContextMenu(p, e.clientX, e.clientY)
         }}
-        className="group/sec w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+        className={cn(
+          'group/sec w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors select-none',
+          isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-surface-hover)]',
+        )}
       >
-        <ProjectProgressRing
-          ratio={p.progress.ratio}
-          status={p.status}
-          title={`${p.progress.done}/${p.progress.total}`}
-        />
-        <div className="flex min-w-0 items-center gap-0.5">
+        {isTrashed ? (
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">
+            <Trash2 className="h-3.5 w-3.5" />
+          </span>
+        ) : (
+          <ProjectProgressRing
+            ratio={p.progress.ratio}
+            status={p.status}
+            title={`${p.progress.done}/${p.progress.total}`}
+          />
+        )}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
           <span
             className={cn(
               'truncate text-[14px] font-medium leading-snug',
-              isCanceled
+              isTrashed || isCanceled
                 ? 'text-[var(--text-muted)] line-through'
                 : isMuted
                   ? 'text-[var(--text-muted)]'
@@ -3510,8 +3772,15 @@ export function MattersView({
           >
             {p.title}
           </span>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
+          {!isTrashed && (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
+          )}
         </div>
+        {isTrashed && p.deleted_at && (
+          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
+            {t.trashDaysLeft(String(trashDaysRemaining(p.deleted_at)))}
+          </span>
+        )}
       </div>
     )
   }
@@ -3670,7 +3939,7 @@ export function MattersView({
         ) : activeOpenProject ? (
           <ProjectDetailCanvas
             project={activeOpenProject}
-            matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
+            matters={matters.filter((m) => !m.deleted_at && m.project_id === activeOpenProject.id)}
             t={t}
             hasExpandedMatter={Boolean(editingId)}
             creating={creatingKind === 'matter'}
@@ -4041,22 +4310,26 @@ export function MattersView({
           const archivedProjects = completedProjects.filter((p) => isArchivedItem(p))
           const archivedMatters = completedMatters.filter((m) => isArchivedItem(m))
           const archivedCount = archivedProjects.length + archivedMatters.length
-          const totalCount = completedProjects.length + completedMatters.length
+          const trashCount = trashProjects.length + trashMatters.length
+          const totalCount = completedProjects.length + completedMatters.length + trashCount
 
           return (
-            <div className="space-y-4">
+            <div className="space-y-6">
               {totalCount === 0 ? (
                 <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCompleted}</p>
               ) : (
                 <>
                   {(recentProjects.length > 0 || recentMatters.length > 0) && (
-                    <div className="space-y-0.5">
-                      {recentProjects.map(renderProjectRow)}
-                      {recentMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
-                    </div>
+                    <section className="space-y-1">
+                      <SectionHeader title={t.completedSectionLabel} />
+                      <div className="space-y-0.5">
+                        {recentProjects.map(renderProjectRow)}
+                        {recentMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                      </div>
+                    </section>
                   )}
                   {archivedCount > 0 && (
-                    <div className="space-y-1">
+                    <section className="space-y-1">
                       <button
                         type="button"
                         onClick={() => setArchivedOpen((v) => !v)}
@@ -4071,7 +4344,25 @@ export function MattersView({
                           {archivedMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
                         </div>
                       )}
-                    </div>
+                    </section>
+                  )}
+                  {trashCount > 0 && (
+                    <section className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setTrashOpen((v) => !v)}
+                        className="-ml-2 inline-flex items-center gap-1 rounded-[6px] border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {trashOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        <span>{t.trashSection(String(trashCount))}</span>
+                      </button>
+                      {trashOpen && (
+                        <div className="space-y-0.5 pt-1">
+                          {trashProjects.map(renderProjectRow)}
+                          {trashMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                        </div>
+                      )}
+                    </section>
                   )}
                 </>
               )}
@@ -4103,14 +4394,16 @@ export function MattersView({
 
       {contextMenu && (
         <ItemContextMenu
-          target={contextMenu.target}
+          targets={contextMenu.targets}
           x={contextMenu.x}
           y={contextMenu.y}
           t={t}
           onClose={() => setContextMenu(null)}
           onSave={handleSave}
+          onBatchStatus={handleBatchStatus}
           onPromote={handlePromoteToProject}
           onToggleScheduleActive={handleToggleScheduleActive}
+          onRestore={handleRestore}
           onDelete={handleDelete}
           onBringToChat={onBringToChat}
         />

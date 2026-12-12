@@ -142,8 +142,14 @@ test('matter v3: Project container + Matter atom (checklist, areas[], optional s
     await svc.rebindHeadSession('sess_head_2')
     assert.deepEqual(sch.items.get(flights.schedule.schedule_id).target, { kind: 'session', sessionId: 'sess_head_2' })
 
-    // Deleting project cascades to its matters and schedules
+    // Soft-deleting project cascades to its matters and pauses schedules; permanent delete removes them
     await svc.remove({ id: trip.id })
+    assert.equal((await svc.list({ view: 'active' })).projects.length, 0)
+    assert.equal((await svc.list({ view: 'trash' })).projects.length, 1)
+    assert.equal((await svc.list({ view: 'trash' })).matters.length, 2)
+    assert.equal(sch.items.get(flights.schedule.schedule_id).active, false)
+
+    await svc.remove({ id: trip.id, permanent: true })
     const snap = await svc.snapshot()
     assert.equal(snap.projects.length, 0)
     assert.equal(snap.matters.length, 0)
@@ -436,6 +442,52 @@ test('matter v3: deliver attaches pending delivery to Matter or Checklist step w
     })
     assert.equal(matterDelivered.item.status, 'active')
     assert.equal(matterDelivered.item.delivery.summary, '书架整理方案已出，等你确认')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('matter v3: soft-delete moves item to trash with 10-day TTL, pauses schedule, supports restore and permanent purge', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-trash-'))
+  try {
+    let clock = Date.parse('2026-12-01T10:00:00Z')
+    const sch = makeDshScheduleStub()
+    const svc = createMatterService({
+      storePath: join(dir, 'matters.json'),
+      legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
+      schedule: sch,
+      now: () => clock,
+    })
+
+    const { item: m1 } = await svc.create({ title: '喝水提醒', rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0' })
+    const { item: m2 } = await svc.create({ title: '临时草稿' })
+    assert.equal(sch.items.get(m1.schedule.schedule_id).active, true)
+
+    // Soft-delete m1 -> excluded from active list, visible in trash, schedule paused
+    const del1 = await svc.remove({ id: m1.id })
+    assert.equal(del1.soft, true)
+    assert.equal(sch.items.get(m1.schedule.schedule_id).active, false)
+    assert.equal((await svc.list({ view: 'active' })).matters.length, 1)
+    assert.equal((await svc.list({ view: 'trash' })).matters.length, 1)
+
+    // Restore m1 -> back in active list, schedule re-armed
+    await svc.restore({ id: m1.id })
+    assert.equal(sch.items.get(m1.schedule.schedule_id).active, true)
+    assert.equal((await svc.list({ view: 'active' })).matters.length, 2)
+    assert.equal((await svc.list({ view: 'trash' })).matters.length, 0)
+
+    // Soft-delete m2, advance 9 days -> still in trash; advance 10 days -> auto-purged
+    await svc.remove({ id: m2.id })
+    clock += 9 * 24 * 60 * 60 * 1000
+    assert.equal((await svc.list({ view: 'trash' })).matters.length, 1)
+    clock += 2 * 24 * 60 * 60 * 1000
+    assert.equal((await svc.list({ view: 'trash' })).matters.length, 0)
+    assert.equal((await svc.snapshot()).matters.some((m) => m.id === m2.id), false)
+
+    // Permanent delete removes immediately
+    await svc.remove({ id: m1.id, permanent: true })
+    assert.equal((await svc.snapshot()).matters.some((m) => m.id === m1.id), false)
+    assert.equal(sch.items.size, 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

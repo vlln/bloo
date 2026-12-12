@@ -643,6 +643,7 @@ export function createMatterService(options = {}) {
   const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {}
   const now = () => Number(options.now?.() ?? Date.now())
   const iso = (ms = now()) => new Date(ms).toISOString()
+  const TRASH_RETENTION_MS = 10 * 24 * 60 * 60 * 1000
 
   let initial = readStore(storePath, iso)
   if (!initial) {
@@ -685,6 +686,35 @@ export function createMatterService(options = {}) {
     })
   }
 
+  function purgeExpiredTrash() {
+    const cutoff = now() - TRASH_RETENTION_MS
+    let changed = false
+    for (const [id, m] of matters) {
+      if (!m.deleted_at) continue
+      const ts = Date.parse(m.deleted_at)
+      if (!Number.isNaN(ts) && ts <= cutoff) {
+        matters.delete(id)
+        changed = true
+      }
+    }
+    for (const [id, p] of projects) {
+      if (!p.deleted_at) continue
+      const ts = Date.parse(p.deleted_at)
+      if (!Number.isNaN(ts) && ts <= cutoff) {
+        for (const m of projectMatters(id)) {
+          if (m.deleted_at) matters.delete(m.id)
+          else m.project_id = null
+        }
+        projects.delete(id)
+        changed = true
+      }
+    }
+    if (changed) persist()
+    return changed
+  }
+
+  purgeExpiredTrash()
+
   function cleanRef(raw) {
     const s = String(raw || '').trim()
     if (!s) return ''
@@ -721,7 +751,7 @@ export function createMatterService(options = {}) {
     let done = 0
     let total = 0
     for (const m of matters.values()) {
-      if (m.project_id !== projectId || m.status === 'canceled') continue
+      if (m.project_id !== projectId || m.deleted_at || m.status === 'canceled') continue
       total += 1
       if (m.status === 'done') done += 1
     }
@@ -773,7 +803,7 @@ export function createMatterService(options = {}) {
         ? `到点处理事项「${matter.title}」：\n${matter.notes}`
         : `到点提醒用户：「${matter.title}」`)
       : null
-    const wantsActive = Boolean(sc && matter.status === 'active' && sc.active && sc.rrule && effectivePrompt)
+    const wantsActive = Boolean(sc && !matter.deleted_at && matter.status === 'active' && sc.active && sc.rrule && effectivePrompt)
 
     if (wantsActive) {
       const timing = { kind: 'rrule', rrule: formatDshRrule(sc.rrule, matter.when) }
@@ -822,7 +852,7 @@ export function createMatterService(options = {}) {
     }
 
     // One-shot timed reminder when `when` carries a clock time (`YYYY-MM-DDTHH:MM`) and no recurring schedule is set.
-    const oneShotAtIso = !wantsActive && matter.status === 'active'
+    const oneShotAtIso = !wantsActive && !matter.deleted_at && matter.status === 'active'
       ? buildOneShotAtIso(matter.when)
       : null
     const whenMs = oneShotAtIso ? Date.parse(oneShotAtIso) : NaN
@@ -880,6 +910,7 @@ export function createMatterService(options = {}) {
   }
 
   async function snapshot() {
+    purgeExpiredTrash()
     await hydrateScheduleTimes()
     return {
       version: 3,
@@ -1221,29 +1252,90 @@ export function createMatterService(options = {}) {
   async function remove(input = {}) {
     return serialized(async () => {
       const rawId = typeof input === 'string' ? input : input.id
+      const permanent = Boolean(typeof input === 'object' && input?.permanent)
       const sch = getSchedule()
+      const ts = iso()
 
       const project = resolveIn(projects, rawId)
       if (project) {
-        for (const m of projectMatters(project.id)) {
-          if (m.schedule?.schedule_id) await schDelete(sch, m.schedule.schedule_id)
-          if (m.reminder_schedule_id) await schDelete(sch, m.reminder_schedule_id)
-          matters.delete(m.id)
+        if (permanent) {
+          for (const m of projectMatters(project.id)) {
+            if (m.schedule?.schedule_id) await schDelete(sch, m.schedule.schedule_id)
+            if (m.reminder_schedule_id) await schDelete(sch, m.reminder_schedule_id)
+            matters.delete(m.id)
+          }
+          projects.delete(project.id)
+          persist()
+          onUpdate({ action: 'delete', kind: 'project', id: project.id, permanent: true })
+          return { ok: true, kind: 'project', id: project.id, permanent: true }
         }
-        projects.delete(project.id)
+        project.deleted_at = ts
+        project.updated_at = ts
+        for (const m of projectMatters(project.id)) {
+          if (!m.deleted_at) {
+            m.deleted_at = ts
+            m.updated_at = ts
+          }
+          await syncMatterSchedule(m)
+        }
         persist()
-        onUpdate({ action: 'delete', kind: 'project', id: project.id })
-        return { ok: true, kind: 'project', id: project.id }
+        onUpdate({ action: 'delete', kind: 'project', id: project.id, soft: true })
+        return { ok: true, kind: 'project', id: project.id, soft: true, deleted_at: ts }
       }
 
       const matter = resolveIn(matters, rawId)
       if (!matter) throw new Error(`Matter not found: ${rawId}`)
-      if (matter.schedule?.schedule_id) await schDelete(sch, matter.schedule.schedule_id)
-      if (matter.reminder_schedule_id) await schDelete(sch, matter.reminder_schedule_id)
-      matters.delete(matter.id)
+      if (permanent) {
+        if (matter.schedule?.schedule_id) await schDelete(sch, matter.schedule.schedule_id)
+        if (matter.reminder_schedule_id) await schDelete(sch, matter.reminder_schedule_id)
+        matters.delete(matter.id)
+        persist()
+        onUpdate({ action: 'delete', kind: 'matter', id: matter.id, permanent: true })
+        return { ok: true, kind: 'matter', id: matter.id, permanent: true }
+      }
+      matter.deleted_at = ts
+      matter.updated_at = ts
+      await syncMatterSchedule(matter)
       persist()
-      onUpdate({ action: 'delete', kind: 'matter', id: matter.id })
-      return { ok: true, kind: 'matter', id: matter.id }
+      onUpdate({ action: 'delete', kind: 'matter', id: matter.id, soft: true })
+      return { ok: true, kind: 'matter', id: matter.id, soft: true, deleted_at: ts }
+    })
+  }
+
+  async function restore(input = {}) {
+    return serialized(async () => {
+      const rawId = typeof input === 'string' ? input : input.id
+      const ts = iso()
+
+      const project = resolveIn(projects, rawId)
+      if (project) {
+        const prevDeletedAt = project.deleted_at
+        delete project.deleted_at
+        project.updated_at = ts
+        for (const m of projectMatters(project.id)) {
+          if (m.deleted_at && (!prevDeletedAt || m.deleted_at === prevDeletedAt)) {
+            delete m.deleted_at
+            m.updated_at = ts
+            await syncMatterSchedule(m)
+          }
+        }
+        persist()
+        onUpdate({ action: 'restore', kind: 'project', id: project.id })
+        return { ok: true, kind: 'project', id: project.id, item: decorateProject(project) }
+      }
+
+      const matter = resolveIn(matters, rawId)
+      if (!matter) throw new Error(`Matter not found: ${rawId}`)
+      delete matter.deleted_at
+      if (matter.project_id) {
+        const owner = projects.get(matter.project_id)
+        if (!owner || owner.deleted_at) matter.project_id = null
+      }
+      matter.updated_at = ts
+      await syncMatterSchedule(matter)
+      persist()
+      onUpdate({ action: 'restore', kind: 'matter', id: matter.id })
+      return { ok: true, kind: 'matter', id: matter.id, item: matter }
     })
   }
 
@@ -1252,15 +1344,21 @@ export function createMatterService(options = {}) {
     let pList = snap.projects
     let mList = snap.matters
 
-    const matchStatus = (s) => {
-      if (view === 'active') return s === 'active'
-      if (view === 'someday') return s === 'someday'
-      if (view === 'completed') return s === 'done' || s === 'canceled'
-      return true
+    if (view === 'trash') {
+      pList = pList.filter((p) => Boolean(p.deleted_at))
+      mList = mList.filter((m) => Boolean(m.deleted_at))
+    } else {
+      const matchStatus = (item) => {
+        if (item.deleted_at) return false
+        const s = item.status
+        if (view === 'active') return s === 'active'
+        if (view === 'someday') return s === 'someday'
+        if (view === 'completed') return s === 'done' || s === 'canceled'
+        return true
+      }
+      pList = pList.filter(matchStatus)
+      mList = mList.filter(matchStatus)
     }
-
-    pList = pList.filter((p) => matchStatus(p.status))
-    mList = mList.filter((m) => matchStatus(m.status))
 
     if (area) {
       const q = String(area).trim().toLowerCase()
@@ -1359,6 +1457,7 @@ export function createMatterService(options = {}) {
     create,
     update,
     remove,
+    restore,
     list,
     get,
     rebindHeadSession,
@@ -1422,6 +1521,16 @@ export async function handleMatterHttp(req, res, url, { matters, readBody }) {
     try {
       const body = (await readBody(req)) || {}
       const result = await matters.remove(body)
+      sendJson(res, 200, result)
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/matters/restore') {
+    try {
+      const body = (await readBody(req)) || {}
+      const result = await matters.restore(body)
       sendJson(res, 200, result)
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
