@@ -2433,7 +2433,7 @@ function ProjectDetailCanvas({
           <button
             type="button"
             onClick={() => setShowFolded((v) => !v)}
-            className="-ml-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="-ml-2 inline-flex items-center gap-1 rounded-[6px] border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedMatters.length))}
           </button>
@@ -2552,7 +2552,7 @@ function UnfiledDetailCanvas({
           <button
             type="button"
             onClick={() => setShowFolded((v) => !v)}
-            className="-ml-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="-ml-2 inline-flex items-center gap-1 rounded-[6px] border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedCount))}
           </button>
@@ -4003,7 +4003,7 @@ export function MattersView({
                       <button
                         type="button"
                         onClick={() => setArchivedOpen((v) => !v)}
-                        className="-ml-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                        className="-ml-2 inline-flex items-center gap-1 rounded-[6px] border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         {archivedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                         <span>{t.archivedSection(String(archivedCount))}</span>

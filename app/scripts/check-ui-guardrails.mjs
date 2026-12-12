@@ -141,6 +141,7 @@ export function lintHardcodedCopy(rel, content) {
 const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add)$/
 const LONG_COPY_KEY_RE = /(?:Placeholder|Hint|Desc|Description|Empty|Notice|Error|Message|Tooltip|Prefix|Summary)$/
 const EXAMPLE_PAREN_RE = /（(?:如|例如)[:：]|\(e\.g\./i
+const PREACHY_PLACEHOLDER_RE = /(?:回车(?:确认|继续|创建|提交|发送)|press\s+enter)/i
 
 /**
  * [B-Text] Audit `*-text.ts` dictionaries:
@@ -157,6 +158,10 @@ export function lintTextDictionary(relPath, content) {
     const [, key, rawVal] = m
     if (EXAMPLE_PAREN_RE.test(rawVal)) {
       errors.push(`[B-Text] ${relPath}:${idx + 1} 文案 "${key}" 禁止带举例括号 ("${rawVal}")，请保持极简命名`)
+      continue
+    }
+    if (/(?:Placeholder|Hint)$/.test(key) && PREACHY_PLACEHOLDER_RE.test(rawVal)) {
+      errors.push(`[B-Text] ${relPath}:${idx + 1} 占位文案 "${key}" 禁止带说教式按键提示 ("${rawVal}")，请保持极简名词`)
       continue
     }
     if (SHORT_LABEL_KEY_RE.test(key) && !LONG_COPY_KEY_RE.test(key)) {

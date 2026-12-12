@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { readArtifactContent, type ArtifactContentResponse } from '@/lib/gateway'
+import { readMatterRefContent } from '@/lib/matters-api'
 import { Button } from '@/components/ui/button'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { uiLocale, uiMessages } from './ui-text'
@@ -8,6 +9,7 @@ import { uiLocale, uiMessages } from './ui-text'
 interface ArtifactPreviewModalProps {
   path: string
   title?: string
+  source?: 'artifact' | 'matter'
   onClose: () => void
   onOpenExternal: (path: string) => void
 }
@@ -15,6 +17,7 @@ interface ArtifactPreviewModalProps {
 export function ArtifactPreviewModal({
   path,
   title,
+  source = 'artifact',
   onClose,
   onOpenExternal,
 }: ArtifactPreviewModalProps) {
@@ -28,7 +31,10 @@ export function ArtifactPreviewModal({
     const controller = new AbortController()
     setLoading(true)
     setError(null)
-    void readArtifactContent(path, controller.signal)
+    const loader = source === 'matter'
+      ? () => readMatterRefContent(path, controller.signal).catch(() => readArtifactContent(path, controller.signal))
+      : () => readArtifactContent(path, controller.signal)
+    void loader()
       .then((res) => {
         if (!controller.signal.aborted) setData(res)
       })

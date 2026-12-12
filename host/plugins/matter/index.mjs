@@ -3,9 +3,9 @@
 //   - Project (pure container for multi-matter goals; never wraps a lone routine/task)
 //   - Matter  (sole executable atom: when/deadline, schedule, checklist, notes, refs, entries)
 //   - areas: string[] (soft agent-maintained tags on Project or Matter; Archive is status, not a folder)
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 
@@ -1309,6 +1309,51 @@ export function createMatterService(options = {}) {
     }
   }
 
+  function readRefContent(rawPath) {
+    const cleanPath = String(rawPath || '').trim()
+    if (!cleanPath) throw new Error('Missing file path')
+    const absPath = resolve(cleanPath)
+    let allowed = false
+    for (const m of matters.values()) {
+      const refs = [
+        ...(m.refs || []),
+        ...(m.delivery?.refs || []),
+        ...(m.checklist || []).flatMap((c) => c.delivery?.refs || []),
+      ]
+      if (refs.some((r) => typeof r === 'string' && !r.startsWith('whale://') && resolve(r) === absPath)) {
+        allowed = true
+        break
+      }
+    }
+    if (!allowed) {
+      for (const p of projects.values()) {
+        if ((p.refs || []).some((r) => typeof r === 'string' && !r.startsWith('whale://') && resolve(r) === absPath)) {
+          allowed = true
+          break
+        }
+      }
+    }
+    if (!allowed) throw new Error('File is not attached to any matter')
+    if (!existsSync(absPath)) throw new Error('File no longer exists on disk')
+    const st = statSync(absPath)
+    if (st.size > 512 * 1024) throw new Error('File exceeds 512KB inline preview limit')
+    const content = readFileSync(absPath, 'utf8')
+    const name = basename(absPath)
+    return {
+      ok: true,
+      artifact_id: `matter-ref:${name}`,
+      path: absPath,
+      name,
+      title: name,
+      summary: '',
+      goal_id: '',
+      goal_title: '',
+      size: st.size,
+      created_at: st.mtime.toISOString(),
+      content,
+    }
+  }
+
   return {
     snapshot,
     create,
@@ -1317,6 +1362,7 @@ export function createMatterService(options = {}) {
     list,
     get,
     rebindHeadSession,
+    readRefContent,
   }
 }
 
@@ -1337,6 +1383,18 @@ export async function handleMatterHttp(req, res, url, { matters, readBody }) {
       sendJson(res, 200, { ok: true, ...(await matters.list({ view })) })
     } else {
       sendJson(res, 200, { ok: true, ...(await matters.snapshot()) })
+    }
+    return true
+  }
+  if (req.method === 'GET' && url.pathname === '/whale/matters/file') {
+    try {
+      const filePath = url.searchParams.get('path') || ''
+      const data = matters.readRefContent(filePath)
+      sendJson(res, 200, data)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      const status = /not attached|no longer exists/i.test(msg) ? 404 : 400
+      sendJson(res, status, { ok: false, error: msg })
     }
     return true
   }

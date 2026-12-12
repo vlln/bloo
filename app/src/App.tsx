@@ -199,7 +199,7 @@ export function App() {
     return () => ctrl.abort()
   }, [connected, dataSyncTick])
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
-  const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string } | null>(null)
+  const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string; source?: 'artifact' | 'matter' } | null>(null)
   const [modelAuth, setModelAuth] = React.useState<ModelAuthSnapshot | null>(null)
   const [modelAuthOpen, setModelAuthOpen] = React.useState(false)
   const autoPromptedAuthRef = React.useRef(false)
@@ -1442,7 +1442,7 @@ export function App() {
                 }
                 if (/\.(md|markdown|mdx|txt|json|csv|ya?ml|png|jpe?g|webp|gif|svg)$/i.test(ref)) {
                   const title = ref.split('/').filter(Boolean).pop() || ref
-                  setPreviewArtifact({ path: ref, title })
+                  setPreviewArtifact({ path: ref, title, source: 'matter' })
                   return
                 }
                 handleOpenPath(ref)
@@ -1520,6 +1520,7 @@ export function App() {
         <ArtifactPreviewModal
           path={previewArtifact.path}
           title={previewArtifact.title}
+          source={previewArtifact.source}
           onClose={() => setPreviewArtifact(null)}
           onOpenExternal={(p) => handleOpenExternalPath(p)}
         />

@@ -138,3 +138,22 @@ export async function deleteMatter(payload: {
     body: JSON.stringify(payload),
   })
 }
+
+export async function readMatterRefContent(
+  path: string,
+  signal?: AbortSignal,
+): Promise<{
+  ok: boolean
+  artifact_id: string
+  path: string
+  name: string
+  title: string
+  summary: string
+  goal_id: string
+  goal_title: string
+  size: number
+  created_at: string
+  content: string
+}> {
+  return fetchWork(`/gateway/host/matters/file?path=${encodeURIComponent(path)}`, { signal })
+}
