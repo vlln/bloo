@@ -14,6 +14,7 @@ import { createWebClientAdapter } from './adapters/client-web.mjs'
 import { createFeishuChannelAdapter } from './adapters/channel-feishu.mjs'
 import { createFeishuTransport } from './adapters/feishu-transport.mjs'
 import { createFeishuSetup } from './feishu-setup.mjs'
+import { createChannelRegistry } from './channel-registry.mjs'
 import {
   createInboundEnvelope,
   createOutboundEnvelope,
@@ -1412,7 +1413,7 @@ export function createGateway(options = {}) {
       return lastBodyCue
     },
 
-    startServer({ port = 0, host = '127.0.0.1', dataDir = '', runtimeDir: serverRuntimeDir = '', secret = '', onWhaleImage, onWhaleRecent, feishuSetup } = {}) {
+    startServer({ port = 0, host = '127.0.0.1', dataDir = '', runtimeDir: serverRuntimeDir = '', secret = '', onWhaleImage, onWhaleRecent, feishuSetup, channelRegistry } = {}) {
       const effectiveRuntimeDir = serverRuntimeDir || runtimeDir || (dataDir ? resolveWhaleRuntime({ dataDir }) : '')
       const sseClients = new Set()
       const server = createServer((req, res) => {
@@ -1503,6 +1504,7 @@ export function createGateway(options = {}) {
           if (await handleAuthenticatedGatewayRoute(req, res, url, {
             secret,
             gateway,
+            channelRegistry,
             workBridge,
             readJsonBody,
             sendJson,
@@ -1993,6 +1995,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }))
   }
   await feishuSetup?.restore()
+  const channelRegistry = createChannelRegistry({
+    runtimeDir,
+    dataDir,
+    registerChannel: gw.registerChannel,
+    unregisterChannel: gw.unregisterChannel,
+  })
+  await channelRegistry.reconcile().catch(() => {})
   const started = await gw.startServer({
     port,
     host,
@@ -2000,6 +2009,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     runtimeDir,
     secret,
     feishuSetup,
+    channelRegistry,
     ...(bridge
       ? {
           onWhaleRecent: async (_req, res, url) => {
@@ -2033,7 +2043,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   })
   process.stdout.write(`${JSON.stringify({ ok: true, url: started.url, port: started.port })}\n`)
   const shutdown = () => {
-    void Promise.all([started.close(), stopFeishu?.(), feishuSetup?.stop()]).finally(() => process.exit(0))
+    void Promise.all([started.close(), channelRegistry.stop(), stopFeishu?.(), feishuSetup?.stop()]).finally(() => process.exit(0))
   }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)

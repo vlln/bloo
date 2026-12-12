@@ -43,6 +43,11 @@ const HOST_PASSTHROUGH_PATHS = new Map([
 const GATEWAY_SPECIAL_PATHS = new Set([
   '/gateway/preview',
   '/gateway/channels',
+  '/gateway/channels/save',
+  '/gateway/channels/approve',
+  '/gateway/channels/toggle',
+  '/gateway/channels/reload',
+  '/gateway/channels/remove',
   '/gateway/send',
   '/gateway/action',
   '/gateway/cards/send',
@@ -64,6 +69,7 @@ export function isAuthenticatedGatewayPath(pathname) {
 export async function handleAuthenticatedGatewayRoute(req, res, url, {
   secret,
   gateway,
+  channelRegistry,
   workBridge,
   readJsonBody,
   sendJson,
@@ -94,8 +100,50 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
     return true
   }
   if (req.method === 'GET' && url.pathname === '/gateway/channels') {
-    sendJson(res, 200, { ok: true, channels: gateway.listChannelStates() })
+    const managed = channelRegistry ? channelRegistry.list() : []
+    sendJson(res, 200, { ok: true, channels: gateway.listChannelStates(), managed })
     return true
+  }
+  if (req.method === 'POST' && url.pathname.startsWith('/gateway/channels/')) {
+    if (!channelRegistry) { sendJson(res, 503, { ok: false, error: 'Channel registry unavailable' }); return true }
+    try {
+      if (url.pathname === '/gateway/channels/reload') {
+        await channelRegistry.reconcile()
+        sendJson(res, 200, { ok: true, managed: channelRegistry.list() })
+        return true
+      }
+      const input = await readJsonBody(req, 64 * 1024)
+      if (url.pathname === '/gateway/channels/save') {
+        const saved = await channelRegistry.saveChannel(input?.channel ?? input, {
+          autoApprove: input?.pending !== true,
+          secrets: input?.secrets ?? null,
+        })
+        sendJson(res, 200, { ok: true, channel: saved })
+        return true
+      }
+      if (url.pathname === '/gateway/channels/approve') {
+        const id = String(input?.id || '').trim()
+        if (!id || typeof input?.approved !== 'boolean') { sendJson(res, 400, { ok: false, error: 'Missing id or boolean approved' }); return true }
+        sendJson(res, 200, { ok: true, channel: await channelRegistry.approveChannel(id, input.approved) })
+        return true
+      }
+      if (url.pathname === '/gateway/channels/toggle') {
+        const id = String(input?.id || '').trim()
+        if (!id || typeof input?.enabled !== 'boolean') { sendJson(res, 400, { ok: false, error: 'Missing id or boolean enabled' }); return true }
+        sendJson(res, 200, { ok: true, channel: await channelRegistry.toggleChannel(id, input.enabled) })
+        return true
+      }
+      if (url.pathname === '/gateway/channels/remove') {
+        const id = String(input?.id || '').trim()
+        if (!id) { sendJson(res, 400, { ok: false, error: 'Missing channel id' }); return true }
+        sendJson(res, 200, { ok: true, ...(await channelRegistry.removeChannel(id)) })
+        return true
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      sendJson(res, /not found/i.test(msg) ? 404 : 400, { ok: false, error: msg })
+      return true
+    }
   }
   if (req.method === 'POST' && url.pathname === '/gateway/send') {
     sendJson(res, 200, await gateway.sendToChannel(await readJsonBody(req, 256 * 1024)))
