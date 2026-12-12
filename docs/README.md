@@ -57,6 +57,7 @@
 | [资源库数据源：文件与笔记](3-architecture/library-sources.md) | `ctx.librarySources` 只读数据源扩展点（`files` / `notes`）、交付产物与附件投影、目录型数据源的越界与上限、`plugins/vault` 挂载与可写目录约定 |
 | [`whale://` 应用内资源定位协议](3-architecture/whale-uri.md) | 统一资源地址语法、类型清单、路径越界禁止、`app://` 兼容别名与 `@` 引用书写形式 |
 | [慢环成长与动态架构规格](3-architecture/growth-and-feed.md) | `plugins/feed`（L1「动态」）、`plugins/learning`（草稿确认制持续学习）、`plugins/dream`（2 阶异步深度推断）与 `self/` 物理隔离 |
+| [运行时扩展架构：MCP 与 Channel 插槽](3-architecture/extensions.md) | `<WHALE_HOME>/{mcps,channels}` 纯标准配置、`<WHALE_RUNTIME>/extensions-state.json` 独立信任状态账本、`dsh-mcp-manager` 复用与 `feishu`/`webhook` 热插拔 |
 
 ## 4. 运维与验证手册（`4-operations/`）
 
