@@ -7,7 +7,7 @@
 // to prevent diminishing returns and hallucination amplification, and stays thin for future ablation.
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { resolveWhaleHome } from '../../lib/whale-home.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
 

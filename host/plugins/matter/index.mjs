@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createArtifactSource } from '../../lib/artifact-source.mjs'
 import { findDelivery, readHeadChain } from '../../lib/head-chain.mjs'
-import { resolveWhaleHome } from '../../lib/whale-home.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'

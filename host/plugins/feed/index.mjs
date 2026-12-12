@@ -2,7 +2,7 @@
 // Stores entries under <WHALE_HOME>/feed/ (entries.jsonl + state.json), exposes a narrow
 // service contract (`ctx.feed`), and self-registers `/whale/feed*` via `ctx.whaleHttp`.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { resolveWhaleHome } from '../../lib/whale-home.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 

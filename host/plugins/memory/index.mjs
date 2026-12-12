@@ -4,7 +4,7 @@
 // - HyperAgent gets 0 write tools; reads L1 via KV-cache-friendly injection and L2 via dsh-tool-fs.
 // - Writes happen exclusively via cursorless Background Routines: memory:capture & memory:semantic.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { resolveWhaleHome } from '../../lib/whale-home.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 

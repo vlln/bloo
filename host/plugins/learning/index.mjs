@@ -3,7 +3,7 @@
 // and delivers an interactive approval card to main chat. Nothing touches live skills
 // until the owner explicitly accepts the draft on the card.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { resolveWhaleHome } from '../../lib/whale-home.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { runRoutineSession } from '../../lib/routine-session.mjs'

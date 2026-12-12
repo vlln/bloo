@@ -4,7 +4,7 @@
 // with "built-in default + user directory override" and registers a 100% static
 // KV-cache-friendly PERSONA_PREFIX_SECTION on ctx.systemPrompt.
 import { existsSync, readFileSync } from 'node:fs'
-import { resolveWhaleHome } from '../../lib/whale-home.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'

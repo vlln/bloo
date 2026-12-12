@@ -1,7 +1,7 @@
 // HTTP transport bridges connecting the standalone Gateway process to remote
 // HyperAgent and Worker processes without importing DSH host internals.
-import { readEndpoint } from '../lib/runtime-endpoints.mjs'
-import { resolveWhaleRuntime } from '../lib/whale-home.mjs'
+import { readEndpoint } from '../protocol/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from '../protocol/whale-home.mjs'
 
 function readUiDiscovery(runtimeDir, dataDir) {
   const dir = runtimeDir || (dataDir ? resolveWhaleRuntime({ dataDir }) : '')

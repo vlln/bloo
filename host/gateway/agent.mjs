@@ -1,8 +1,8 @@
 // Agent-scope plugin for `gateway`:
 // Registers the 3 `channel_*` tools (`channel_list`, `channel_send`, `channel_action`)
 // on HyperAgent's `ctx.tools`, bridging in-process or via `endpoints.json` discovery.
-import { readEndpoint } from '../lib/runtime-endpoints.mjs'
-import { resolveWhaleRuntime } from '../lib/whale-home.mjs'
+import { readEndpoint } from '../protocol/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from '../protocol/whale-home.mjs'
 import { whaleHome } from '../protocol/home.mjs'
 import { whaleRefToId } from '../protocol/whale-uri.mjs'
 import { normalizeCardRecord } from '../protocol/cards.mjs'
