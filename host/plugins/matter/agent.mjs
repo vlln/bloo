@@ -42,7 +42,7 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_update',
-      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (never mark user-only physical/personal tasks as done on your own unless the user explicitly told you they finished it), toggle recurring schedule, update checklist/areas/project_id/dates/notes, append an entry, link a ref, or delete it.',
+      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (never mark user-only physical/personal tasks as done on your own — use `deliver` instead to hand off work for user acceptance), toggle recurring schedule, update checklist/areas/project_id/dates/notes, link a ref, or delete it.',
       parameters: {
         type: 'object',
         properties: {
@@ -57,6 +57,17 @@ export function matterToolSpecs(matters) {
           rrule: { type: ['string', 'null'] },
           active: { type: 'boolean' },
           checklist: { type: 'array', items: { type: 'object' } },
+          deliver: {
+            type: 'object',
+            description: 'Submit a delivery for user review without marking done. Omit step_id to deliver on the Matter itself, or pass step_id to deliver on a specific checklist step.',
+            properties: {
+              summary: { type: 'string', description: 'Concise one-line delivery summary.' },
+              ref: { type: 'string', description: 'Optional deliverable file path or whale:// URI.' },
+              step_id: { type: 'string', description: 'Optional checklist item id to attach this delivery to.' },
+            },
+            required: ['summary'],
+            additionalProperties: false,
+          },
           ref: { type: 'string', description: 'Append a single Resource path or URI.' },
           refs: { type: 'array', items: { type: 'string' } },
           entry: { type: 'string', description: 'Append a short progress or delivery summary entry.' },

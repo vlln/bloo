@@ -46,10 +46,17 @@
 ```ts
 type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'
 
+interface MatterDelivery {
+  summary: string               // Agent 一句话交付说明（等待人验收，不擅自标 done）
+  at: string                    // ISO 时间
+  ref?: string | null           // 可选关联产物路径或 whale:// 引用
+}
+
 interface ChecklistItem {
   id: string
   title: string
   done: boolean
+  delivery?: MatterDelivery | null
 }
 
 interface MatterSchedule {
@@ -94,6 +101,7 @@ interface Matter {
   when: string | null           // 'YYYY-MM-DD' | null
   deadline: string | null       // 'YYYY-MM-DD' | null
   schedule: MatterSchedule | null
+  delivery?: MatterDelivery | null // Agent 提交的待验收交付（人勾选完成即视为已验收）
   checklist: ChecklistItem[]    // 卡片内轻量步骤（不独立排期）
   refs: string[]
   entries: MatterEntry[]

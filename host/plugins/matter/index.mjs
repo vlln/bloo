@@ -37,6 +37,15 @@ function normalizeAreas(rawAreas, fallbackArea = null) {
   return []
 }
 
+function normalizeDelivery(raw, fallbackAt = null) {
+  if (!raw || typeof raw !== 'object') return null
+  const summary = String(raw.summary || '').trim()
+  if (!summary) return null
+  const at = typeof raw.at === 'string' && raw.at.trim() ? raw.at.trim() : (fallbackAt || new Date().toISOString())
+  const ref = typeof raw.ref === 'string' && raw.ref.trim() ? raw.ref.trim() : null
+  return { summary, at, ...(ref ? { ref } : {}) }
+}
+
 function normalizeChecklist(list) {
   if (!Array.isArray(list)) return []
   return list
@@ -48,10 +57,12 @@ function normalizeChecklist(list) {
       if (!item || typeof item !== 'object') return null
       const title = String(item.title || '').trim()
       if (!title) return null
+      const delivery = normalizeDelivery(item.delivery)
       return {
         id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeId('chk'),
         title,
         done: Boolean(item.done),
+        ...(delivery ? { delivery } : {}),
       }
     })
     .filter(Boolean)
@@ -545,15 +556,31 @@ function readStore(filePath, nowIso) {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
     if (Number(parsed?.version) === 3 && Array.isArray(parsed?.projects) && Array.isArray(parsed?.matters)) {
       let migrated = false
-      // COMPAT: migrate legacy `schedule.prompt` (pre-0.13) into `notes` and drop `prompt`; remove on major version bump.
+      // COMPAT: migrate legacy `schedule.prompt` (pre-0.13) into `notes`, and lift latest `交付：` entry into `delivery`; remove on major version bump.
       const matters = parsed.matters.map((m) => {
-        if (m?.schedule && Object.prototype.hasOwnProperty.call(m.schedule, 'prompt')) {
+        let next = m
+        if (next?.schedule && Object.prototype.hasOwnProperty.call(next.schedule, 'prompt')) {
           migrated = true
-          const { prompt: legacyPrompt, ...restSchedule } = m.schedule
-          const notes = String(m.notes || '').trim() || String(legacyPrompt || '').trim()
-          return { ...m, notes, schedule: restSchedule }
+          const { prompt: legacyPrompt, ...restSchedule } = next.schedule
+          const notes = String(next.notes || '').trim() || String(legacyPrompt || '').trim()
+          next = { ...next, notes, schedule: restSchedule }
         }
-        return m
+        if (next && next.delivery === undefined && next.status === 'active' && Array.isArray(next.entries)) {
+          const hit = next.entries.find((e) => e?.text && /^交付\s*[:：]/.test(String(e.text).trim()))
+          if (hit) {
+            migrated = true
+            const summary = String(hit.text).trim().replace(/^交付\s*[:：]\s*/, '')
+            next = {
+              ...next,
+              delivery: {
+                summary,
+                at: hit.at || next.updated_at || nowIso(),
+                ...(hit.uri ? { ref: hit.uri } : {}),
+              },
+            }
+          }
+        }
+        return next
       })
       return { version: 3, projects: parsed.projects, matters, migrated }
     }
@@ -928,7 +955,32 @@ export function createMatterService(options = {}) {
           if (input.status === 'done' || input.status === 'canceled') project.completed_at = iso()
           else delete project.completed_at
         }
-        if (input.entry) {
+        if (input.deliver !== undefined) {
+        if (input.deliver === null) {
+          delete matter.delivery
+        } else if (typeof input.deliver === 'object') {
+          const deliv = normalizeDelivery(input.deliver, iso())
+          if (deliv) {
+            const stepId = typeof input.deliver.step_id === 'string' && input.deliver.step_id.trim()
+              ? input.deliver.step_id.trim()
+              : null
+            if (stepId) {
+              const steps = Array.isArray(matter.checklist) ? matter.checklist : []
+              const idx = steps.findIndex((c) => c.id === stepId)
+              if (idx < 0) throw new Error(`Checklist step not found: ${stepId}`)
+              steps[idx] = { ...steps[idx], delivery: deliv }
+              matter.checklist = steps
+            } else {
+              matter.delivery = deliv
+            }
+            if (deliv.ref && !matter.refs.includes(deliv.ref)) {
+              matter.refs.push(deliv.ref)
+            }
+          }
+        }
+      }
+
+      if (input.entry) {
           const isObj = typeof input.entry === 'object' && input.entry !== null
           const text = String(isObj ? input.entry.text : input.entry).trim()
           if (text) {
@@ -1083,6 +1135,31 @@ export function createMatterService(options = {}) {
 
       if (!matter.schedule && prevScheduleId) {
         await schDelete(getSchedule(), prevScheduleId)
+      }
+
+      if (input.deliver !== undefined) {
+        if (input.deliver === null) {
+          delete matter.delivery
+        } else if (typeof input.deliver === 'object') {
+          const deliv = normalizeDelivery(input.deliver, iso())
+          if (deliv) {
+            const stepId = typeof input.deliver.step_id === 'string' && input.deliver.step_id.trim()
+              ? input.deliver.step_id.trim()
+              : null
+            if (stepId) {
+              const steps = Array.isArray(matter.checklist) ? matter.checklist : []
+              const idx = steps.findIndex((c) => c.id === stepId)
+              if (idx < 0) throw new Error(`Checklist step not found: ${stepId}`)
+              steps[idx] = { ...steps[idx], delivery: deliv }
+              matter.checklist = steps
+            } else {
+              matter.delivery = deliv
+            }
+            if (deliv.ref && !matter.refs.includes(deliv.ref)) {
+              matter.refs.push(deliv.ref)
+            }
+          }
+        }
       }
 
       if (input.entry) {

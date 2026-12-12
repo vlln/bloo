@@ -7,10 +7,17 @@ import { fetchWork } from '@/lib/gateway'
 export type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'
 export type MatterTab = 'today' | 'schedule' | 'projects' | 'completed'
 
+export interface MatterDelivery {
+  summary: string
+  at: string
+  ref?: string | null
+}
+
 export interface ChecklistItem {
   id: string
   title: string
   done: boolean
+  delivery?: MatterDelivery | null
 }
 
 export interface MatterSchedule {
@@ -62,6 +69,7 @@ export interface Matter {
   when: string | null
   deadline: string | null
   schedule: MatterSchedule | null
+  delivery?: MatterDelivery | null
   checklist: ChecklistItem[]
   refs: string[]
   entries: MatterEntry[]
@@ -118,6 +126,7 @@ export async function updateMatter(payload: {
   rrule?: string | null
   active?: boolean
   checklist?: ChecklistItem[]
+  deliver?: { summary: string; ref?: string | null; step_id?: string | null } | null
   ref?: string
   refs?: string[]
   entry?: string | { text: string; author?: string; uri?: string }

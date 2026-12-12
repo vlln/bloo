@@ -400,3 +400,42 @@ test('matter v3: recurring schedule auto-hydrates when from next_run_at and pres
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('matter v3: deliver attaches pending delivery to Matter or Checklist step without marking done', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-deliver-'))
+  try {
+    const sch = makeDshScheduleStub()
+    const svc = createMatterService({
+      storePath: join(dir, 'matters.json'),
+      legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
+      schedule: sch,
+    })
+
+    const { item: m } = await svc.create({
+      title: '整理书架',
+      checklist: ['分类清单'],
+    })
+    const stepId = m.checklist[0].id
+
+    // Deliver on checklist step -> step stays undone, delivery attached
+    const stepDelivered = await svc.update({
+      id: m.id,
+      deliver: { step_id: stepId, summary: '已按三档整理好清单', ref: 'whale://files/books.md' },
+    })
+    assert.equal(stepDelivered.item.status, 'active')
+    assert.equal(stepDelivered.item.checklist[0].done, false)
+    assert.equal(stepDelivered.item.checklist[0].delivery.summary, '已按三档整理好清单')
+    assert.equal(stepDelivered.item.checklist[0].delivery.ref, 'whale://files/books.md')
+    assert.ok(stepDelivered.item.refs.includes('whale://files/books.md'))
+
+    // Deliver on matter itself -> matter stays active, delivery attached
+    const matterDelivered = await svc.update({
+      id: m.id,
+      deliver: { summary: '书架整理方案已出，等你确认' },
+    })
+    assert.equal(matterDelivered.item.status, 'active')
+    assert.equal(matterDelivered.item.delivery.summary, '书架整理方案已出，等你确认')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

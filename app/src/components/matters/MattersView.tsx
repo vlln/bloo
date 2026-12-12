@@ -81,6 +81,19 @@ function isRoutineCompletedToday(m: Matter, today: string): boolean {
   return (m.entries || []).some((e) => e.author === 'user' && (e.at || '').slice(0, 10) === today)
 }
 
+function getPendingDeliverySummary(m: Matter): string | null {
+  if (m.status !== 'active') return null
+  if (m.delivery?.summary) return m.delivery.summary
+  const stepHit = (m.checklist || []).find((c) => !c.done && c.delivery?.summary)
+  return stepHit?.delivery?.summary ?? null
+}
+
+function autoResizeTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+
 function focusAtEnd(el: HTMLInputElement | HTMLTextAreaElement | null) {
   if (!el) return
   el.focus()
@@ -903,6 +916,10 @@ function NewDraftCard({
     }
   }, [commit, onCancel, popover])
 
+  useLayoutEffect(() => {
+    autoResizeTextarea(notesRef.current)
+  }, [notes])
+
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
   const cadenceLabel = rrule ? formatRruleLabel(rrule, t) : ''
@@ -973,18 +990,20 @@ function NewDraftCard({
               }
             }}
             placeholder={kind === 'project' ? t.projectNotesPlaceholder : t.notesPlaceholder}
-            rows={2}
-            className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+            rows={1}
+            className="mt-1.5 w-full resize-none overflow-hidden bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
           {showChecklist && (
-            <div className="mt-3 space-y-1.5">
+            <div className="mt-2.5 border-t border-[var(--border-subtle)]/70 pt-2.5 space-y-1">
               {checklist.map((step) => (
                 <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
                   <span
                     className={cn(
-                      'flex shrink-0 border border-[var(--border-strong)]',
-                      kind === 'project' ? 'h-4 w-4 rounded-[4px]' : 'h-3.5 w-3.5 rounded-full',
+                      'flex shrink-0 border',
+                      kind === 'project'
+                        ? 'h-4 w-4 rounded-[4px] border-[var(--border-strong)]'
+                        : 'h-3.5 w-3.5 rounded-full border-[var(--accent-primary)]/70',
                     )}
                   />
                   <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{step.title}</span>
@@ -998,8 +1017,15 @@ function NewDraftCard({
                   </button>
                 </div>
               ))}
-              <div className="flex items-center gap-2.5 pt-0.5">
-                <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <div className="flex items-center gap-2.5 rounded-[6px] -mx-1.5 px-1.5 py-1 transition-colors focus-within:bg-[var(--bg-surface-hover)]/65 focus-within:ring-1 focus-within:ring-[var(--border-subtle)]">
+                <span
+                  className={cn(
+                    'flex shrink-0 border',
+                    kind === 'project'
+                      ? 'h-4 w-4 rounded-[4px] border-[var(--border-strong)]/70'
+                      : 'h-3.5 w-3.5 rounded-full border-[var(--accent-primary)]/60',
+                  )}
+                />
                 <input
                   ref={newStepRef}
                   type="text"
@@ -1266,6 +1292,7 @@ function NewDraftCard({
           <button
             type="button"
             onClick={() => {
+              setPopover(null)
               setShowChecklist((v) => !v)
               requestAnimationFrame(() => newStepRef.current?.focus())
             }}
@@ -1438,11 +1465,14 @@ function MatterEditorCard({
     }
   }, [activePopover, flushAndClose])
 
+  useLayoutEffect(() => {
+    autoResizeTextarea(notesRef.current)
+  }, [notes])
+
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
   const cadenceLabel = draftRrule ? formatRruleLabel(draftRrule, t) : ''
   const scheduleActive = matter.schedule ? matter.schedule.active : true
-  const visibleEntries = (matter.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 5)
 
   return (
     <div
@@ -1527,55 +1557,69 @@ function MatterEditorCard({
               }
             }}
             placeholder={t.notesPlaceholder}
-            rows={notes.length > 80 ? 3 : 2}
-            className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+            rows={1}
+            className="mt-1.5 w-full resize-none overflow-hidden bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
-          {/* In-card lightweight Checklist (zero inner dividers, pure spacing) */}
+          {/* In-card lightweight Checklist (Things 3 hairline + accent circle + focused step pill) */}
           {showChecklist && (
-            <div className="mt-3.5 space-y-1.5">
+            <div className="mt-2.5 border-t border-[var(--border-subtle)]/70 pt-2.5 space-y-1">
               {checklist.map((step) => (
-                <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      dirtyRef.current = true
-                      setChecklist((prev) =>
-                        prev.map((c) => (c.id === step.id ? { ...c, done: !c.done } : c)),
-                      )
-                    }}
-                    className={cn(
-                      'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer',
-                      step.done
-                        ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
-                        : 'border-[var(--border-strong)] hover:border-[var(--accent-primary)]',
-                    )}
-                  >
-                    {step.done && <Check className="h-2.5 w-2.5 stroke-[2.6]" />}
-                  </button>
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate',
-                      step.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
-                    )}
-                  >
-                    {step.title}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      dirtyRef.current = true
-                      setChecklist((prev) => prev.filter((c) => c.id !== step.id))
-                    }}
-                    className="opacity-0 text-[var(--text-muted)] transition-opacity hover:text-[var(--status-danger)] group-hover/step:opacity-100 cursor-pointer"
-                    aria-label={t.delete}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                <div key={step.id} className="space-y-0.5">
+                  <div className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dirtyRef.current = true
+                        setChecklist((prev) =>
+                          prev.map((c) => (c.id === step.id ? { ...c, done: !c.done } : c)),
+                        )
+                      }}
+                      className={cn(
+                        'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer',
+                        step.done
+                          ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                          : 'border-[var(--accent-primary)]/70 hover:border-[var(--accent-primary)]',
+                      )}
+                    >
+                      {step.done && <Check className="h-2.5 w-2.5 stroke-[2.6]" />}
+                    </button>
+                    <span
+                      className={cn(
+                        'min-w-0 flex-1 truncate',
+                        step.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
+                      )}
+                    >
+                      {step.title}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dirtyRef.current = true
+                        setChecklist((prev) => prev.filter((c) => c.id !== step.id))
+                      }}
+                      className="opacity-0 text-[var(--text-muted)] transition-opacity hover:text-[var(--status-danger)] group-hover/step:opacity-100 cursor-pointer"
+                      aria-label={t.delete}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                  {!step.done && step.delivery && (
+                    <div className="ml-6 flex flex-wrap items-center gap-1.5 border-l-2 border-[var(--accent-primary)]/60 pl-2 py-0.5 text-[12px] text-[var(--text-secondary)]">
+                      <span className="text-[11px] font-medium text-[var(--accent-primary)]">{t.deliveredTag}</span>
+                      <span>{step.delivery.summary}</span>
+                      {step.delivery.ref && (
+                        <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                          <FileText className="h-2.5 w-2.5 shrink-0 text-[var(--text-muted)]" />
+                          <span className="max-w-[160px] truncate">{step.delivery.ref.replace(/^whale:\/\/[^/]+\//, '')}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
-              <div className="flex items-center gap-2.5 pt-0.5">
-                <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <div className="flex items-center gap-2.5 rounded-[6px] -mx-1.5 px-1.5 py-1 transition-colors focus-within:bg-[var(--bg-surface-hover)]/65 focus-within:ring-1 focus-within:ring-[var(--border-subtle)]">
+                <span className="flex h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--accent-primary)]/60" />
                 <input
                   ref={newStepRef}
                   type="text"
@@ -1643,18 +1687,35 @@ function MatterEditorCard({
             </div>
           )}
 
-          {/* Recent deliveries / entries */}
-          {visibleEntries.length > 0 && (
-            <div className="mt-4 space-y-1.5">
-              <div className="text-[11px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
-              {visibleEntries.map((entry) => (
-                <div key={entry.id} className="flex items-baseline gap-2 text-[12px] leading-relaxed">
-                  <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-                    {formatShortTime(entry.at, t)}
+          {/* Agent delivery awaiting user acceptance */}
+          {matter.status !== 'done' && matter.delivery && (
+            <div className="mt-3 flex items-start justify-between gap-3 rounded-[8px] border-l-2 border-[var(--accent-primary)]/75 bg-[var(--bg-surface-hover)]/45 py-2 pl-3 pr-2.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="font-medium text-[var(--accent-primary)]">{t.deliveredTag}</span>
+                  <span className="tabular-nums text-[var(--text-muted)]">
+                    {formatShortTime(matter.delivery.at, t)}
                   </span>
-                  <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
                 </div>
-              ))}
+                <div className="text-[12.5px] leading-relaxed text-[var(--text-primary)]">
+                  {matter.delivery.summary}
+                </div>
+                {matter.delivery.ref && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                    <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <span className="max-w-[220px] truncate">{matter.delivery.ref.replace(/^whale:\/\/[^/]+\//, '')}</span>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void onToggleStatus(matter)}
+                title={t.acceptDelivery}
+                className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-primary)] hover:text-white cursor-pointer"
+              >
+                <Check className="h-3 w-3" />
+                <span>{t.acceptDelivery}</span>
+              </button>
             </div>
           )}
         </div>
@@ -1949,6 +2010,7 @@ function MatterEditorCard({
           <button
             type="button"
             onClick={() => {
+              setActivePopover(null)
               setShowChecklist((v) => {
                 const next = !v
                 if (next) requestAnimationFrame(() => focusAtEnd(newStepRef.current))
@@ -2258,7 +2320,6 @@ function ProjectDetailCanvas({
 
   const activeMatters = matters.filter((m) => m.status === 'active')
   const foldedMatters = matters.filter((m) => m.status !== 'active')
-  const visibleEntries = (project.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 8)
 
   const flushProjectMeta = () => {
     const tTrim = title.trim()
@@ -2370,21 +2431,6 @@ function ProjectDetailCanvas({
               {renderFoldedList(foldedMatters)}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Agent deliveries / progress log */}
-      {visibleEntries.length > 0 && (
-        <div className="space-y-1.5 pt-2">
-          <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
-          {visibleEntries.map((entry) => (
-            <div key={entry.id} className="flex items-baseline gap-2 text-[12.5px] leading-relaxed">
-              <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-                {formatShortTime(entry.at, t)}
-              </span>
-              <span className="min-w-0 flex-1 text-[var(--text-secondary)]">{entry.text}</span>
-            </div>
-          ))}
         </div>
       )}
     </div>
@@ -3214,7 +3260,8 @@ export function MattersView({
     const whenBadge = formatDateBadge(effectiveWhen, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
-    const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
+    const hasNotes = Boolean(m.notes)
+    const pendingDelivery = getPendingDeliverySummary(m)
     const hasChecklist = (m.checklist?.length ?? 0) > 0
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
     const canDrag = Boolean(opts?.dragContainerId)
@@ -3276,7 +3323,13 @@ export function MattersView({
             >
               {m.title}
             </span>
-            {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {hasNotes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {pendingDelivery && (
+              <span
+                title={`${t.deliveredTag} · ${pendingDelivery}`}
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
+              />
+            )}
             {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {isRoutine && (
               <span
