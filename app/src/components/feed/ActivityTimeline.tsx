@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, CheckCircle2, Cpu, Repeat, Square, XCircle } from 'lucide-react'
+import { Activity, CheckCircle2, Cpu, Square, Target, XCircle } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
@@ -23,7 +23,6 @@ interface ActivityRecord {
   kind: 'worker' | 'matter' | 'system'
   title: string
   summary: string
-  tag: string
   status: 'running' | 'done' | 'failed' | 'interrupted'
   at: string
   createdAt?: string
@@ -105,9 +104,8 @@ export function ActivityTimeline({
           records.push({
             id: `wrk:${a.id}`,
             kind: 'worker',
-            title: cleanActivityTitle(a.title || '', a.typeName || t.activityKindWorker),
-            summary: [a.typeName, elapsed].filter(Boolean).join(' · '),
-            tag: a.typeName || t.activityKindWorker,
+            title: cleanActivityTitle(a.title || '', t.activityKindWorker),
+            summary: elapsed || '',
             status: mapAgentStatus(a.status),
             at,
             createdAt: a.createdAt || undefined,
@@ -120,7 +118,6 @@ export function ActivityTimeline({
             kind: 'system',
             title: a.title,
             summary: a.status === 'failed' ? t.activityFailed : t.activityDone,
-            tag: t.activityKindSystem,
             status: mapAgentStatus(a.status),
             at: a.lastActiveAt,
             agentId: a.id,
@@ -135,7 +132,6 @@ export function ActivityTimeline({
             kind: 'matter',
             title: m.title,
             summary: m.delivery.summary,
-            tag: t.activityKindMatter,
             status: 'done',
             at: m.delivery.at,
             matterId: m.id,
@@ -148,7 +144,6 @@ export function ActivityTimeline({
               kind: 'matter',
               title: `${m.title} · ${step.title}`,
               summary: step.delivery.summary,
-              tag: t.activityKindMatter,
               status: 'done',
               at: step.delivery.at,
               matterId: m.id,
@@ -170,7 +165,7 @@ export function ActivityTimeline({
     } finally {
       setLoading(false)
     }
-  }, [locale, t.activityDone, t.activityFailed, t.activityKindMatter, t.activityKindSystem, t.activityKindWorker])
+  }, [locale, t.activityDone, t.activityFailed, t.activityKindWorker])
 
   React.useEffect(() => {
     if (!connected) return
@@ -235,7 +230,7 @@ export function ActivityTimeline({
           <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">{t.activityEmptyHint}</p>
         </div>
       ) : (
-        <div className="divide-y divide-[var(--border-hairline)]">
+        <div className="space-y-0.5">
           {items.map((item) => {
             const clickable = Boolean(item.agentId || (item.matterId && onOpenMatter))
             return (
@@ -246,71 +241,67 @@ export function ActivityTimeline({
                   else if (item.matterId && onOpenMatter) onOpenMatter(item.matterId)
                 }}
                 className={cn(
-                  'py-3.5 flex items-start gap-3 transition-colors',
-                  clickable && 'w-[calc(100%+24px)] -mx-3 px-3 rounded-[10px] hover:bg-[var(--bg-surface-hover)] cursor-pointer',
+                  'w-[calc(100%+24px)] -mx-3 flex flex-col rounded-[10px] px-3 py-2.5 transition-colors',
+                  clickable && 'hover:bg-[var(--bg-surface-hover)] cursor-pointer',
                 )}
               >
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)]">
-                  {item.kind === 'worker' ? (
-                    <Cpu className="h-3.5 w-3.5" />
-                  ) : item.kind === 'matter' ? (
-                    <Repeat className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  ) : (
-                    <Activity className="h-3.5 w-3.5" />
-                  )}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)]">
+                    {item.kind === 'worker' ? (
+                      <Cpu className="h-3.5 w-3.5" />
+                    ) : item.kind === 'matter' ? (
+                      <Target className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    ) : (
+                      <Activity className="h-3.5 w-3.5" />
+                    )}
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
-                        {item.title}
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                      {item.title}
+                    </span>
+                    {item.status === 'running' && (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
+                        <span>{t.activityRunning}</span>
                       </span>
-                      <span className="shrink-0 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-muted)]">
-                        {item.tag}
+                    )}
+                    {item.status === 'failed' && (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--status-danger)]">
+                        <XCircle className="h-3 w-3" />
+                        <span>{t.activityFailed}</span>
                       </span>
-                      {item.status === 'running' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)]">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
-                          <span>{t.activityRunning}</span>
-                        </span>
-                      )}
-                      {item.status === 'failed' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--status-danger)]">
-                          <XCircle className="h-3 w-3" />
-                          <span>{t.activityFailed}</span>
-                        </span>
-                      )}
-                      {item.status === 'interrupted' && (
-                        <span className="text-[11px] text-[var(--text-muted)]">{t.activityInterrupted}</span>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {item.status === 'running' && item.workerKey && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            void handleStopWorker(item.workerKey!)
-                          }}
-                        >
-                          <Square className="h-3 w-3" />
-                          <span>{t.stopWorker}</span>
-                        </Button>
-                      )}
-                      <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
-                        {formatActivityAgo(item.at, locale, t)}
-                      </span>
-                    </div>
+                    )}
+                    {item.status === 'interrupted' && (
+                      <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{t.activityInterrupted}</span>
+                    )}
                   </div>
 
-                  {item.summary && (
-                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)] line-clamp-2">
-                      {item.summary}
-                    </p>
-                  )}
+                  <div className="flex shrink-0 items-center gap-2">
+                    {item.status === 'running' && item.workerKey && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleStopWorker(item.workerKey!)
+                        }}
+                      >
+                        <Square className="h-3 w-3" />
+                        <span>{t.stopWorker}</span>
+                      </Button>
+                    )}
+                    <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                      {formatActivityAgo(item.at, locale, t)}
+                    </span>
+                  </div>
                 </div>
+
+                {item.summary && (
+                  <p className="mt-0.5 pl-9 text-[12.5px] leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                    {item.summary}
+                  </p>
+                )}
               </div>
             )
           })}
