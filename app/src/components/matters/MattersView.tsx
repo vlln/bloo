@@ -1872,6 +1872,44 @@ function ItemContextMenu({
   )
 }
 
+/** Dual side-by-side pure-shadow drop slots shown in the folded/archive zone while dragging an active item. */
+function DragArchiveSplitZone({
+  activeAction,
+  t,
+}: {
+  activeAction: 'someday' | 'canceled' | null
+  t: typeof mattersMessages.zh
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2.5 pt-1 animate-fade-up select-none">
+      <div
+        data-drag-action="someday"
+        className={cn(
+          'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12.5px] font-medium transition-transform duration-150',
+          activeAction === 'someday'
+            ? 'bg-[var(--accent-primary)]/16 text-[var(--accent-primary)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.02]'
+            : 'bg-[var(--bg-surface-hover)]/65 text-[var(--text-secondary)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.16)]',
+        )}
+      >
+        <Archive className="h-3.5 w-3.5 shrink-0" />
+        <span>{t.somedayToggle}</span>
+      </div>
+      <div
+        data-drag-action="canceled"
+        className={cn(
+          'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12.5px] font-medium transition-transform duration-150',
+          activeAction === 'canceled'
+            ? 'bg-[var(--status-danger-soft)] text-[var(--status-danger)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.02]'
+            : 'bg-[var(--bg-surface-hover)]/65 text-[var(--text-secondary)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.16)]',
+        )}
+      >
+        <X className="h-3.5 w-3.5 shrink-0" />
+        <span>{t.cancelAction}</span>
+      </div>
+    </div>
+  )
+}
+
 /** In-place Project drill-in canvas (replaces modal sheet; reuses renderMatterRow directly). */
 function ProjectDetailCanvas({
   project,
@@ -1881,13 +1919,16 @@ function ProjectDetailCanvas({
   creating,
   today,
   availableAreas,
+  draggingActiveMatter,
+  draggingFoldedMatter,
+  activeDropAction,
   onCancelCreate,
   onCreateMatter,
   onBack,
   onSave,
   onOpenProjectContextMenu,
-  renderMatterRow,
   renderActiveList,
+  renderFoldedList,
 }: {
   project: MatterProject
   matters: Matter[]
@@ -1896,6 +1937,9 @@ function ProjectDetailCanvas({
   creating: boolean
   today: string
   availableAreas: string[]
+  draggingActiveMatter: boolean
+  draggingFoldedMatter: boolean
+  activeDropAction: 'someday' | 'canceled' | null
   onCancelCreate: () => void
   onCreateMatter: (payload: {
     kind: 'matter' | 'project'
@@ -1912,8 +1956,8 @@ function ProjectDetailCanvas({
   onBack: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onOpenProjectContextMenu: (p: MatterProject, x: number, y: number) => void
-  renderMatterRow: (m: Matter) => ReactNode
   renderActiveList: (items: Matter[]) => ReactNode
+  renderFoldedList: (items: Matter[]) => ReactNode
 }) {
   const [title, setTitle] = useState(project.title)
   const [notes, setNotes] = useState(project.notes)
@@ -2018,18 +2062,23 @@ function ProjectDetailCanvas({
         />
       )}
 
-      {/* Active Project Matters */}
-      {activeMatters.length > 0 && (
+      {/* Active Project Matters (also accepts folded items dragged up to restore) */}
+      {(activeMatters.length > 0 || draggingFoldedMatter) && (
         <div
           data-drag-container={project.id}
           data-drag-project-id={project.id}
-          className="space-y-0.5"
+          className="min-h-[36px] space-y-0.5"
         >
           {renderActiveList(activeMatters)}
         </div>
       )}
 
-      {/* Unified folded section: Someday + Done + Canceled (distinguished by checkbox & text style) */}
+      {/* Dual archive/someday shadow slots appear while dragging an active item */}
+      {draggingActiveMatter && (
+        <DragArchiveSplitZone activeAction={activeDropAction} t={t} />
+      )}
+
+      {/* Unified folded section: Someday + Done + Canceled (also draggable) */}
       {foldedMatters.length > 0 && (
         <div className="space-y-1">
           <button
@@ -2040,8 +2089,12 @@ function ProjectDetailCanvas({
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedMatters.length))}
           </button>
           {showFolded && (
-            <div className="space-y-0.5 pt-1">
-              {foldedMatters.map((m) => renderMatterRow(m))}
+            <div
+              data-drag-container={`folded:${project.id}`}
+              data-drag-folded="true"
+              className="space-y-0.5 pt-1"
+            >
+              {renderFoldedList(foldedMatters)}
             </div>
           )}
         </div>
@@ -2076,11 +2129,14 @@ function UnfiledDetailCanvas({
   creating,
   today,
   availableAreas,
+  draggingActiveMatter,
+  draggingFoldedMatter,
+  activeDropAction,
   onCancelCreate,
   onCreateMatter,
   onBack,
-  renderMatterRow,
   renderActiveList,
+  renderFoldedList,
   renderProjectRow,
 }: {
   activeMatters: Matter[]
@@ -2092,6 +2148,9 @@ function UnfiledDetailCanvas({
   creating: boolean
   today: string
   availableAreas: string[]
+  draggingActiveMatter: boolean
+  draggingFoldedMatter: boolean
+  activeDropAction: 'someday' | 'canceled' | null
   onCancelCreate: () => void
   onCreateMatter: (payload: {
     kind: 'matter' | 'project'
@@ -2106,8 +2165,8 @@ function UnfiledDetailCanvas({
     areas?: string[]
   }) => Promise<void>
   onBack: () => void
-  renderMatterRow: (m: Matter) => ReactNode
   renderActiveList: (items: Matter[]) => ReactNode
+  renderFoldedList: (items: Matter[]) => ReactNode
   renderProjectRow: (p: MatterProject) => ReactNode
 }) {
   const [showFolded, setShowFolded] = useState(false)
@@ -2140,14 +2199,18 @@ function UnfiledDetailCanvas({
         />
       )}
 
-      {activeMatters.length > 0 && (
+      {(activeMatters.length > 0 || draggingFoldedMatter) && (
         <div
           data-drag-container="unfiled"
           data-drag-project-id=""
-          className="space-y-0.5"
+          className="min-h-[36px] space-y-0.5"
         >
           {renderActiveList(activeMatters)}
         </div>
+      )}
+
+      {draggingActiveMatter && (
+        <DragArchiveSplitZone activeAction={activeDropAction} t={t} />
       )}
 
       {foldedCount > 0 && (
@@ -2160,10 +2223,13 @@ function UnfiledDetailCanvas({
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedCount))}
           </button>
           {showFolded && (
-            <div className="space-y-0.5 pt-1">
+            <div
+              data-drag-container="folded:unfiled"
+              data-drag-folded="true"
+              className="space-y-0.5 pt-1"
+            >
               {somedayProjects.map(renderProjectRow)}
-              {somedayMatters.map((m) => renderMatterRow(m))}
-              {loggedMatters.map((m) => renderMatterRow(m))}
+              {renderFoldedList([...somedayMatters, ...loggedMatters])}
             </div>
           )}
         </div>
@@ -2174,8 +2240,8 @@ function UnfiledDetailCanvas({
 
 interface DragSession {
   matter: Matter
-  clientX: number
-  clientY: number
+  initialX: number
+  initialY: number
   offsetX: number
   offsetY: number
   width: number
@@ -2183,7 +2249,9 @@ interface DragSession {
   targetContainerId: string
   /** undefined = reorder only (keep project_id); null = unfiled; string = target project id */
   targetProjectId: string | null | undefined
+  targetFolded: boolean
   targetIndex: number
+  targetAction: 'someday' | 'canceled' | null
 }
 
 export function MattersView({
@@ -2214,8 +2282,40 @@ export function MattersView({
   const [dragSession, setDragSession] = useState<DragSession | null>(null)
   const dragSessionRef = useRef<DragSession | null>(null)
   dragSessionRef.current = dragSession
+  const ghostRef = useRef<HTMLDivElement>(null)
+  const flipPrevTopsRef = useRef<Map<string, number>>(new Map())
   const suppressClickRef = useRef(false)
   const dragContainersRef = useRef<Map<string, Matter[]>>(new Map())
+
+  // Smooth Apple-style FLIP glide whenever displaced rows shift around the magnetic shadow slot
+  useLayoutEffect(() => {
+    const prevTops = flipPrevTopsRef.current
+    if (prevTops.size === 0) return
+    const items = document.querySelectorAll<HTMLElement>('[data-drag-item]')
+    const animated: HTMLElement[] = []
+    for (const el of items) {
+      const id = el.dataset.dragItem
+      if (!id) continue
+      const prevTop = prevTops.get(id)
+      if (prevTop === undefined) continue
+      const nextTop = el.getBoundingClientRect().top
+      const dy = prevTop - nextTop
+      if (Math.abs(dy) >= 1) {
+        el.style.transition = 'none'
+        el.style.transform = `translate3d(0, ${dy}px, 0)`
+        animated.push(el)
+      }
+    }
+    prevTops.clear()
+    if (animated.length > 0) {
+      // Force single layout flush before gliding smoothly back to natural slot
+      void animated[0].offsetHeight
+      for (const el of animated) {
+        el.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+        el.style.transform = 'translate3d(0, 0, 0)'
+      }
+    }
+  }, [dragSession?.targetContainerId, dragSession?.targetIndex, dragSession?.targetAction])
 
   const handleOpenMatterContextMenu = useCallback((matter: Matter, x: number, y: number) => {
     setContextMenu({ target: { kind: 'matter', item: matter }, x, y })
@@ -2461,27 +2561,53 @@ export function MattersView({
   }, [editingId, onToast, reload, t.toastFailed, t.toastPromoted])
 
   const commitDragDrop = useCallback(async (session: DragSession) => {
+    // 1. Dropped onto dual archive/someday split action slot
+    if (session.targetAction) {
+      const nextStatus: MatterStatus = session.targetAction
+      if (session.matter.status === nextStatus) return
+      setMatters((prev) => prev.map((m) => (m.id === session.matter.id ? { ...m, status: nextStatus } : m)))
+      await handleSave({ id: session.matter.id, status: nextStatus })
+      return
+    }
+
     const rawItems = dragContainersRef.current.get(session.targetContainerId) ?? []
     const siblings = rawItems.filter((x) => x.id !== session.matter.id)
     const nextOrder = computeInsertedOrder(siblings, session.targetIndex)
     const nextProjectId = session.targetProjectId === undefined ? session.matter.project_id : session.targetProjectId
+    const restoreToActive = session.matter.status !== 'active' && !session.targetFolded
+    const nextStatus: MatterStatus = restoreToActive ? 'active' : session.matter.status
 
     const projectChanged = nextProjectId !== session.matter.project_id
+    const statusChanged = nextStatus !== session.matter.status
     const currentIndex = rawItems.findIndex((x) => x.id === session.matter.id)
-    const sameSpot = !projectChanged && currentIndex !== -1 && currentIndex === session.targetIndex
+    const sameSpot = !projectChanged && !statusChanged && currentIndex !== -1 && currentIndex === session.targetIndex
     if (sameSpot) return
 
     // Optimistic local update so drop has zero snap-back flicker
     setMatters((prev) =>
       prev
-        .map((m) => (m.id === session.matter.id ? { ...m, project_id: nextProjectId, order: nextOrder } : m))
+        .map((m) =>
+          m.id === session.matter.id
+            ? { ...m, project_id: nextProjectId, status: nextStatus, order: nextOrder }
+            : m,
+        )
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     )
 
     const patch: Parameters<typeof updateMatter>[0] = { id: session.matter.id, order: nextOrder }
     if (projectChanged) patch.project_id = nextProjectId
+    if (statusChanged) patch.status = nextStatus
     await handleSave(patch)
   }, [handleSave])
+
+  const captureFlipPositions = () => {
+    const map = new Map<string, number>()
+    for (const el of document.querySelectorAll<HTMLElement>('[data-drag-item]')) {
+      const id = el.dataset.dragItem
+      if (id) map.set(id, el.getBoundingClientRect().top)
+    }
+    flipPrevTopsRef.current = map
+  }
 
   const startMatterPointerDrag = useCallback(
     (
@@ -2504,17 +2630,29 @@ export function MattersView({
       const height = rect.height
       let armed = false
 
-      const computeTarget = (clientY: number): {
+      const computeTarget = (clientX: number, clientY: number): {
         containerId: string
         projectId: string | null | undefined
+        folded: boolean
         index: number
+        action: 'someday' | 'canceled' | null
       } => {
+        // Check dual action slots first (Someday / Cancel)
+        const actionNodes = Array.from(document.querySelectorAll<HTMLElement>('[data-drag-action]'))
+        for (const node of actionNodes) {
+          const r = node.getBoundingClientRect()
+          if (clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 6 && clientY <= r.bottom + 6) {
+            const act = node.dataset.dragAction === 'canceled' ? 'canceled' : 'someday'
+            return { containerId: '__action__', projectId: undefined, folded: true, index: 0, action: act }
+          }
+        }
+
         const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-drag-container]'))
         let chosen: HTMLElement | null = null
         let bestDist = Infinity
         for (const node of nodes) {
           const r = node.getBoundingClientRect()
-          if (clientY >= r.top - 12 && clientY <= r.bottom + 12) {
+          if (clientY >= r.top - 14 && clientY <= r.bottom + 14) {
             chosen = node
             break
           }
@@ -2525,11 +2663,12 @@ export function MattersView({
           }
         }
         if (!chosen) {
-          return { containerId: initialContainerId, projectId: initialProjectId, index: 0 }
+          return { containerId: initialContainerId, projectId: initialProjectId, folded: matter.status !== 'active', index: 0, action: null }
         }
         const containerId = chosen.dataset.dragContainer || initialContainerId
         const hasProjectAttr = 'dragProjectId' in chosen.dataset
         const projectId = hasProjectAttr ? (chosen.dataset.dragProjectId || null) : undefined
+        const folded = chosen.dataset.dragFolded === 'true'
         const itemNodes = Array.from(chosen.querySelectorAll<HTMLElement>('[data-drag-item]')).filter(
           (n) => n.dataset.dragItem !== matter.id,
         )
@@ -2541,7 +2680,7 @@ export function MattersView({
             break
           }
         }
-        return { containerId, projectId, index }
+        return { containerId, projectId, folded, index, action: null }
       }
 
       const onMove = (ev: PointerEvent) => {
@@ -2549,21 +2688,43 @@ export function MattersView({
           if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
           armed = true
           suppressClickRef.current = true
+          window.getSelection()?.removeAllRanges()
           document.body.style.userSelect = 'none'
           setEditingId(null)
         }
-        const hit = computeTarget(ev.clientY)
+
+        // 120fps direct GPU transform on the floating ghost card (zero React lag)
+        const gx = ev.clientX - offsetX
+        const gy = ev.clientY - offsetY
+        if (ghostRef.current) {
+          ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.02)`
+        }
+
+        const hit = computeTarget(ev.clientX, ev.clientY)
+        const prev = dragSessionRef.current
+        if (
+          prev
+          && prev.targetContainerId === hit.containerId
+          && prev.targetIndex === hit.index
+          && prev.targetAction === hit.action
+        ) {
+          return
+        }
+
+        captureFlipPositions()
         const nextSession: DragSession = {
           matter,
-          clientX: ev.clientX,
-          clientY: ev.clientY,
+          initialX: gx,
+          initialY: gy,
           offsetX,
           offsetY,
           width,
           height,
           targetContainerId: hit.containerId,
           targetProjectId: hit.projectId,
+          targetFolded: hit.folded,
           targetIndex: hit.index,
+          targetAction: hit.action,
         }
         dragSessionRef.current = nextSession
         setDragSession(nextSession)
@@ -2686,7 +2847,7 @@ export function MattersView({
     const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
     const hasChecklist = (m.checklist?.length ?? 0) > 0
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
-    const canDrag = Boolean(opts?.dragContainerId && !isDone && m.status !== 'someday')
+    const canDrag = Boolean(opts?.dragContainerId)
 
     return (
       <div
@@ -2707,7 +2868,10 @@ export function MattersView({
           e.stopPropagation()
           handleOpenMatterContextMenu(m, e.clientX, e.clientY)
         }}
-        className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+        className={cn(
+          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]',
+          canDrag && 'select-none',
+        )}
       >
         <div className="mt-0.5">
           <MatterCheckbox
@@ -2853,7 +3017,7 @@ export function MattersView({
     opts?: { showProjectBadge?: boolean; dragProjectId?: string | null },
   ) => {
     dragContainersRef.current.set(containerId, items)
-    const isTarget = dragSession?.targetContainerId === containerId
+    const isTarget = dragSession?.targetContainerId === containerId && !dragSession.targetAction
     const visible = dragSession ? items.filter((x) => x.id !== dragSession.matter.id) : items
     const nodes: ReactNode[] = []
     const insertAt = isTarget ? Math.max(0, Math.min(dragSession.targetIndex, visible.length)) : -1
@@ -2864,7 +3028,7 @@ export function MattersView({
           <div
             key="__drag-placeholder"
             style={{ height: dragSession.height }}
-            className="w-[calc(100%+24px)] -mx-3 rounded-[10px] bg-[var(--accent-primary)]/10 ring-1 ring-inset ring-[var(--accent-primary)]/35 shadow-[inset_0_2px_8px_rgba(0,0,0,0.14)] transition-opacity duration-150"
+            className="w-[calc(100%+24px)] -mx-3 rounded-[10px] bg-[var(--bg-surface-hover)]/75 shadow-[inset_0_2px_10px_rgba(0,0,0,0.20)] transition-opacity duration-150"
           />,
         )
       }
@@ -3006,6 +3170,9 @@ export function MattersView({
             creating={creatingKind === 'matter'}
             today={today}
             availableAreas={availableAreas}
+            draggingActiveMatter={Boolean(dragSession && dragSession.matter.status === 'active')}
+            draggingFoldedMatter={Boolean(dragSession && dragSession.matter.status !== 'active')}
+            activeDropAction={dragSession?.targetAction ?? null}
             onCancelCreate={() => setCreatingKind(null)}
             onCreateMatter={handleCreateDraft}
             onBack={() => {
@@ -3015,9 +3182,11 @@ export function MattersView({
             }}
             onSave={handleSave}
             onOpenProjectContextMenu={handleOpenProjectContextMenu}
-            renderMatterRow={(m) => renderMatterRow(m)}
             renderActiveList={(items) =>
               renderDraggableItems(activeOpenProject.id, items, { dragProjectId: activeOpenProject.id })
+            }
+            renderFoldedList={(items) =>
+              renderDraggableItems(`folded:${activeOpenProject.id}`, items, { dragProjectId: activeOpenProject.id })
             }
           />
         ) : openUnfiled ? (
@@ -3031,6 +3200,9 @@ export function MattersView({
             creating={creatingKind === 'matter'}
             today={today}
             availableAreas={availableAreas}
+            draggingActiveMatter={Boolean(dragSession && dragSession.matter.status === 'active')}
+            draggingFoldedMatter={Boolean(dragSession && dragSession.matter.status !== 'active')}
+            activeDropAction={dragSession?.targetAction ?? null}
             onCancelCreate={() => setCreatingKind(null)}
             onCreateMatter={handleCreateDraft}
             onBack={() => {
@@ -3038,9 +3210,11 @@ export function MattersView({
               setCreatingKind(null)
               setOpenUnfiled(false)
             }}
-            renderMatterRow={(m) => renderMatterRow(m)}
             renderActiveList={(items) =>
               renderDraggableItems('unfiled', items, { dragProjectId: null })
+            }
+            renderFoldedList={(items) =>
+              renderDraggableItems('folded:unfiled', items, { dragProjectId: null })
             }
             renderProjectRow={renderProjectRow}
           />
@@ -3349,12 +3523,14 @@ export function MattersView({
 
       {dragSession && typeof document !== 'undefined' && createPortal(
         <div
+          ref={ghostRef}
           style={{
-            left: dragSession.clientX - dragSession.offsetX,
-            top: dragSession.clientY - dragSession.offsetY,
+            left: 0,
+            top: 0,
             width: dragSession.width,
+            transform: `translate3d(${dragSession.initialX}px, ${dragSession.initialY}px, 0) scale(1.02)`,
           }}
-          className="fixed z-[95] pointer-events-none flex items-center gap-3 rounded-[10px] bg-[var(--focus-card-bg)] px-3 py-2 shadow-[var(--focus-card-shadow)] ring-1 ring-[var(--accent-primary)]/35 scale-[1.015] select-none"
+          className="fixed z-[95] pointer-events-none flex items-center gap-3 rounded-[10px] bg-[var(--focus-card-bg)] px-3 py-2 shadow-[0_20px_44px_rgba(0,0,0,0.36),0_6px_16px_rgba(0,0,0,0.22)] select-none will-change-transform"
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)]" />
           <span className="min-w-0 flex-1 truncate text-[14px] leading-snug text-[var(--text-primary)]">
