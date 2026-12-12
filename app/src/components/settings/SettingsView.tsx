@@ -15,7 +15,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { StatusBanner } from '@/components/ui/status-banner'
 import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
@@ -110,10 +109,6 @@ export function SettingsView({
         />
       }
     >
-            {!connected && category !== 'appearance' && (
-              <StatusBanner message={t.offlineBanner} />
-            )}
-
             {category === 'appearance' && (
               <>
                 <SettingsGroup title={t.appearance}>

@@ -10,7 +10,7 @@ import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu } from '@/components/ui/popover-menu'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
@@ -324,7 +324,9 @@ export function FeedView({
         />
       ) : (
         <>
-          {error && <div className="mb-4"><StatusBanner message={error} /></div>}
+          {error && entries.length === 0 && (
+            <ContentUnavailable title={error} />
+          )}
 
           {!loading && entries.length === 0 && !error && (
             <div className="py-16 text-center">

@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { CollapsibleSectionRow, PanelRow, SectionPanel } from '@/components/ui/section-panel'
 import { Badge } from '@/components/ui/badge'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import { RichCard } from '@/components/chat/RichCard'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
@@ -169,7 +169,7 @@ export function UiShowcase() {
             <TicketLayerDemo narrow={narrow} />
           </SectionPanel>
 
-          <StatusBanner message="后台正在准备，稍候自动恢复。" />
+          <ContentUnavailable title="后台正在准备" />
         </div>
       </div>
     </div>

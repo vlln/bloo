@@ -37,7 +37,7 @@ import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { memoryLocale, memoryMessages } from './memory-text'
 import { humanizeError, isRetryableError } from '@/lib/humanize-error'
@@ -678,25 +678,24 @@ export function MemoryView({
         </>
       }
     >
-      {error && (
-        <div className="mb-6">
-          <StatusBanner
-            message={error}
-            action={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  retryCountRef.current = 0
-                  setReloadTick((n) => n + 1)
-                }}
-              >
-                {words.retry}
-              </Button>
-            }
-          />
-        </div>
-      )}
+      {error && !memory ? (
+        <ContentUnavailable
+          title={error}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                retryCountRef.current = 0
+                setReloadTick((n) => n + 1)
+              }}
+            >
+              {words.retry}
+            </Button>
+          }
+        />
+      ) : (
+        <>
 
       {/* Tab 1: 知识 (folders -> headings, files -> rows) */}
       {tab === 'knowledge' && (
@@ -900,6 +899,8 @@ export function MemoryView({
             </div>
           </section>
         </div>
+      )}
+        </>
       )}
     </PageShell>
   )

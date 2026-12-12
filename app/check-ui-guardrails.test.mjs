@@ -94,6 +94,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       good: '<div className="transition-opacity duration-[var(--duration-panel)]" />',
       tag: '[B-Motion]',
     },
+    {
+      name: '[B-Error] deprecated inline StatusBanner in business view',
+      bad: '<StatusBanner message="后台未连接" />',
+      good: '<ContentUnavailable title="后台未连接" />',
+      tag: '[B-Error]',
+    },
   ]
 
   for (const c of cases) {

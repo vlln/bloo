@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import {
@@ -184,7 +184,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
       >
 
           {listError ? (
-            <StatusBanner message={humanizeError(listError, locale)} action={<Button size="sm" variant="ghost" onClick={reload}>{w.retry}</Button>} />
+            <ContentUnavailable title={humanizeError(listError, locale)} action={<Button size="sm" variant="secondary" onClick={reload}>{w.retry}</Button>} />
           ) : !loaded ? (
             <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
           ) : (
@@ -342,7 +342,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
         </header>
         <div className="flex-1 overflow-y-auto scroll-none px-3 pb-4 space-y-4">
           {error ? (
-            <StatusBanner message={error} action={<Button size="sm" variant="ghost" onClick={onReload}>{w.retry}</Button>} />
+            <ContentUnavailable compact title={error} action={<Button size="sm" variant="secondary" onClick={onReload}>{w.retry}</Button>} />
           ) : !loaded ? (
             <p role="status" className="px-2 text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
           ) : (
@@ -472,7 +472,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
     if (detailError) {
       return detailError.missing
         ? <p className="pt-10 text-center text-[13px] text-[var(--text-secondary)]">{w.notFound}</p>
-        : <StatusBanner message={detailError.message} action={<Button size="sm" variant="ghost" onClick={onRetry}>{w.retry}</Button>} />
+        : <ContentUnavailable title={detailError.message} action={<Button size="sm" variant="secondary" onClick={onRetry}>{w.retry}</Button>} />
     }
     if (!shown) return <p role="status" className="pt-10 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
     const { agent } = shown

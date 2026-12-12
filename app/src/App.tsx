@@ -1202,6 +1202,7 @@ export function App() {
         feedUnreadCount={feedUnreadCount}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
+        connected={connected}
         hasNotes={notesMounted}
         isTauri={isTauri}
       />

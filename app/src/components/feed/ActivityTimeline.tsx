@@ -5,7 +5,7 @@ import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { listRowClassName } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatElapsed, formatShortTime } from '@/lib/format-time'
 import {
@@ -217,9 +217,9 @@ export function ActivityTimeline({
 
   return (
     <>
-      {error && <div className="mb-4"><StatusBanner message={error} /></div>}
-
-      {loading ? (
+      {error && items.length === 0 ? (
+        <ContentUnavailable title={error} />
+      ) : loading ? (
         <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
           {t.activityLoading}
         </div>

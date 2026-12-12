@@ -97,6 +97,11 @@ export function lintBusinessFile(rel, content) {
     if (/\bduration-\[\d+ms\]/.test(line)) {
       errors.push(`[B-Motion] ${rel}:${lineNo} 禁止硬编码毫秒时长，请使用 tokens.css 动效令牌或标准 Tailwind 时长`)
     }
+
+    // ── [B-Error] Apple HIG 三层错误与空态规范 ────────────────────────────────
+    if (/<StatusBanner\b|from ['"]@\/components\/ui\/status-banner['"]/.test(line)) {
+      errors.push(`[B-Error] ${rel}:${lineNo} 已废弃正文顶部内联 StatusBanner，请改用居中 <ContentUnavailable>、全局连接态指示或 Toast`)
+    }
   })
 
   // ── [B-Card] 卡片嵌套层级与弹层规范 ────────────────────────────────────────

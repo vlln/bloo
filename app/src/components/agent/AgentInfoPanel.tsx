@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { SectionHeader } from '@/components/ui/section-header'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { humanizeError } from '@/lib/humanize-error'
@@ -318,10 +318,11 @@ export function AgentInfoPanel({
         </div>
 
         <div className="scroll-none flex-1 overflow-y-auto px-4 pb-5 pt-1 space-y-6">
-          {memError && (
-            <StatusBanner
-              message={memError}
-              action={<Button size="sm" variant="ghost" onClick={() => setReloadTick((t) => t + 1)}>{words.retry}</Button>}
+          {memError && !memory && (
+            <ContentUnavailable
+              compact
+              title={memError}
+              action={<Button size="sm" variant="secondary" onClick={() => setReloadTick((t) => t + 1)}>{words.retry}</Button>}
             />
           )}
 

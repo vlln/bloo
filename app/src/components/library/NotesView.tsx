@@ -6,7 +6,7 @@ import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
 
@@ -191,7 +191,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
             {!selection?.path ? (
               <div className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{words.pickNote}</div>
             ) : error ? (
-              <StatusBanner message={error} />
+              <ContentUnavailable title={error} />
             ) : !open ? (
               <div className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</div>
             ) : (

@@ -16,6 +16,8 @@ interface PrimaryNavProps {
   hasPendingApproval?: boolean
   /** A Worker is running: a dot on 「后台」. */
   hasRunningAgents?: boolean
+  /** Live gateway connection state: drives the single peripheral status dot. */
+  connected?: boolean
   /** Mounted external note library: show 「笔记」 as an independent L1 nav item. */
   hasNotes?: boolean
   isTauri?: boolean
@@ -31,6 +33,7 @@ export function PrimaryNav({
   feedUnreadCount = 0,
   hasPendingApproval = false,
   hasRunningAgents = false,
+  connected = true,
   hasNotes = false,
   isTauri = false,
 }: PrimaryNavProps) {
@@ -184,7 +187,11 @@ export function PrimaryNav({
               aria-hidden="true"
               className={cn(
                 'h-2 w-2 rounded-full',
-                hasRunningAgents ? 'bg-[var(--accent-primary)] animate-pulse' : 'bg-[var(--status-success)]',
+                !connected
+                  ? 'bg-[var(--status-danger)]'
+                  : hasRunningAgents
+                    ? 'bg-[var(--accent-primary)] animate-pulse'
+                    : 'bg-[var(--status-success)]',
               )}
             />
             <span>{t.agents}</span>

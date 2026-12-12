@@ -95,6 +95,13 @@ export function createDiscoveryBridge({
         if (res.status >= 400 && res.status < 500) {
           throw Object.assign(new Error(data?.error || 'Work action failed'), { statusCode: res.status })
         }
+        // HTTP 500 is an actual host internal error, never disguise it as unreachable.
+        if (res.status === 500) {
+          throw Object.assign(new Error(data?.error || 'Task host internal error'), {
+            code: 'host_error',
+            statusCode: 500,
+          })
+        }
         throw makeHostError('host_unreachable', 'Task host unreachable')
       }
       if (data === null) {

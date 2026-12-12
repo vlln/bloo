@@ -18,7 +18,7 @@ import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
@@ -455,16 +455,12 @@ export function FilesView({
         </>
       )}
     >
-      {error && (
-        <div className="mb-4">
-          <StatusBanner
-            message={error}
-            action={<Button size="sm" variant="secondary" onClick={retry}>{words.retry}</Button>}
-          />
-        </div>
-      )}
-
-      {!loaded ? (
+      {error && filtered.length === 0 ? (
+        <ContentUnavailable
+          title={error}
+          action={<Button size="sm" variant="secondary" onClick={retry}>{words.retry}</Button>}
+        />
+      ) : !loaded ? (
         <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</p>
       ) : filtered.length === 0 ? (
         <p className="py-16 text-center text-[13.5px] text-[var(--text-muted)]">{words.filesEmpty}</p>

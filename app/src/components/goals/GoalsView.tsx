@@ -27,7 +27,7 @@ import {
 } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconAction } from '@/components/ui/button'
-import { StatusBanner } from '@/components/ui/status-banner'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { PageShell } from '@/components/ui/page-shell'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { Switch } from '@/components/ui/switch'
@@ -525,10 +525,10 @@ export function GoalsView({
           ) : undefined
         }
       >
-        {error && (
-          <StatusBanner
-            message={error}
-            action={<Button size="sm" variant="ghost" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>}
+        {error && goals.length === 0 && (
+          <ContentUnavailable
+            title={error}
+            action={<Button size="sm" variant="secondary" onClick={() => { retryCountRef.current = 0; setReloadTick((t) => t + 1) }}>{words.retry}</Button>}
           />
         )}
 

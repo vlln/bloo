@@ -10,23 +10,26 @@ import { detectLocale, type UiLocale } from './locale'
 const copy: Record<UiLocale, {
   starting: string
   unreachable: string
+  serverError: string
   notFound: string
   offline: string
   generic: string
 }> = {
   zh: {
-    starting: '后台正在准备，稍候自动恢复',
-    unreachable: '后台服务暂时连不上',
+    starting: '后台正在准备',
+    unreachable: '后台未连接',
+    serverError: '服务出错',
     notFound: '没有这个内容',
-    offline: '连接不上后台服务',
-    generic: '出了点问题，稍候再试',
+    offline: '后台未连接',
+    generic: '出了点问题，稍后再试',
   },
   en: {
-    starting: 'Getting ready — will recover shortly',
-    unreachable: 'The service is temporarily unreachable',
-    notFound: 'This content does not exist',
-    offline: 'Cannot reach the service',
-    generic: 'Something went wrong, please try again later',
+    starting: 'Getting ready',
+    unreachable: 'Service offline',
+    serverError: 'Service error',
+    notFound: 'Not found',
+    offline: 'Service offline',
+    generic: 'Something went wrong',
   },
 }
 
@@ -86,6 +89,7 @@ export function humanizeError(err: unknown, locale: UiLocale = detectLocale()): 
   if (isNetworkFailure(err)) return words.offline
   if (isStartingError(e)) return words.starting
   if (isUnreachableError(e)) return words.unreachable
+  if (statusOf(e) === 500 || e.code === 'host_error') return words.serverError
   if (statusOf(e) === 404) return words.notFound
   return words.generic
 }
