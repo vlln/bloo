@@ -153,3 +153,24 @@ test('parseRepeatConfig, buildRepeatRrule, and syncRruleTimeWithWhen round-trip 
   assert.equal(triggers.syncRruleTimeWithWhen(daily3, '2026-12-20'), daily3)
   assert.equal(triggers.syncRruleTimeWithWhen(null, '2026-12-20T10:00'), null)
 })
+
+test('computeNextWholeHour and appendTimeToQuery produce standard parseable date+time strings with time selected', () => {
+  assert.equal(triggers.computeNextWholeHour(new Date(2026, 11, 12, 1, 14)), '02:00')
+  assert.equal(triggers.computeNextWholeHour(new Date(2026, 11, 12, 23, 45)), '00:00')
+
+  const fromEmpty = triggers.appendTimeToQuery('', null, '2026-12-12', '今天', '02:00')
+  assert.equal(fromEmpty.text, '今天 02:00')
+  assert.equal(fromEmpty.text.slice(fromEmpty.selectStart, fromEmpty.selectEnd), '02:00')
+
+  const fromSelected = triggers.appendTimeToQuery('', '2026-12-25', '2026-12-12', '今天', '02:00')
+  assert.equal(fromSelected.text, '12/25 02:00')
+  assert.equal(fromSelected.text.slice(fromSelected.selectStart, fromSelected.selectEnd), '02:00')
+
+  const fromTyped = triggers.appendTimeToQuery('明天', null, '2026-12-12', '今天', '02:00')
+  assert.equal(fromTyped.text, '明天 02:00')
+  assert.equal(fromTyped.text.slice(fromTyped.selectStart, fromTyped.selectEnd), '02:00')
+
+  const replaced = triggers.appendTimeToQuery('明天 09:00', null, '2026-12-12', '今天', '02:00')
+  assert.equal(replaced.text, '明天 02:00')
+  assert.equal(replaced.text.slice(replaced.selectStart, replaced.selectEnd), '02:00')
+})

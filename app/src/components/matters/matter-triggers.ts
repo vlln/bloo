@@ -600,3 +600,42 @@ export function syncRruleTimeWithWhen(
   if (!hasMinute) updated.push(`BYMINUTE=${m}`)
   return updated.join(';')
 }
+
+/** Nearest upcoming whole hour in `HH:MM` (e.g. 01:14 -> `02:00`, 23:30 -> `00:00`). */
+export function computeNextWholeHour(now: Date = new Date()): string {
+  const nextHour = (now.getHours() + 1) % 24
+  return `${String(nextHour).padStart(2, '0')}:00`
+}
+
+/**
+ * Append (or replace) a standard `HH:MM` time token in the MiniCalendar quick-input query
+ * and return the selection range covering `HH:MM` so typing immediately overrides the time.
+ */
+export function appendTimeToQuery(
+  currentQuery: string,
+  selectedWhen: string | null | undefined,
+  todayStr: string,
+  todayLabel: string,
+  hhmm: string,
+): { text: string; selectStart: number; selectEnd: number } {
+  const trimmed = currentQuery.trim()
+  if (trimmed) {
+    const trailingClock = trimmed.match(/^(.*?)\s*\d{1,2}:\d{2}$/)
+    const prefix = trailingClock ? trailingClock[1].trim() : trimmed
+    const text = prefix ? `${prefix} ${hhmm}` : hhmm
+    const start = text.length - hhmm.length
+    return { text, selectStart: start, selectEnd: text.length }
+  }
+
+  const { date } = splitWhen(selectedWhen)
+  let datePrefix = todayLabel
+  if (date && date !== todayStr) {
+    const parts = date.split('-')
+    if (parts.length === 3) {
+      datePrefix = `${Number(parts[1])}/${Number(parts[2])}`
+    }
+  }
+  const text = `${datePrefix} ${hhmm}`
+  const start = text.length - hhmm.length
+  return { text, selectStart: start, selectEnd: text.length }
+}

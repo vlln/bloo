@@ -8,8 +8,8 @@ import {
   ChevronUp,
   Pause,
   Play,
-  RotateCw,
   Star,
+  Timer,
   X,
 } from 'lucide-react'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -22,59 +22,58 @@ export interface MiniCalendarQueryCandidate {
   value: string
 }
 
-export type MiniCalendarRepeatUnit = 'daily' | 'weekdays' | 'weekly' | 'monthly'
-
-export interface MiniCalendarRepeatValue {
-  unit: MiniCalendarRepeatUnit
-  interval: number
-  until: string | null
-}
-
-export interface MiniCalendarRepeatProps {
-  value: MiniCalendarRepeatValue | null
-  active?: boolean
-  /** Open directly into the Repeat sub-view (e.g. when clicking the repeat chip). */
-  initialOpen?: boolean
-  labels: {
-    title: string
-    daily: string
-    weekdays: string
-    weekly: string
-    monthly: string
-    everyPrefix: string
-    unitDay: string
-    unitWeek: string
-    unitMonth: string
-    stopLabel: string
-    stopNever: string
-    stopOnDate: string
-    untilShort: (dateStr: string) => string
-    pause?: string
-    resume?: string
-    clear: string
-  }
-  onChange: (next: MiniCalendarRepeatValue | null) => void
-  onToggleActive?: () => void
+export interface MiniCalendarLabels {
+  today: string
+  tomorrow: string
+  clear: string
+  weekdays: string[]
+  monthYear: (year: string, month: string) => string
+  monthShort?: (month: string) => string
+  backToToday?: string
+  inputPlaceholder?: string
 }
 
 export interface MiniCalendarPopoverProps {
   value: string // '' | 'YYYY-MM-DD' | 'YYYY-MM-DDTHH:MM'
   todayStr: string
-  labels: {
-    today: string
-    tomorrow: string
-    clear: string
-    weekdays: string[]
-    monthYear: (year: string, month: string) => string
-    monthShort?: (month: string) => string
-    backToToday?: string
-    inputPlaceholder?: string
-  }
+  labels: MiniCalendarLabels
   /** Optional natural date/time parser; when provided, renders a seamless borderless input at top. */
   onQuery?: (query: string) => MiniCalendarQueryCandidate[]
-  /** Optional integrated Repeat sub-view triggered from the right side of the date input. */
-  repeat?: MiniCalendarRepeatProps
+  /** Optional stopwatch trigger on right of input that appends nearest upcoming whole hour. */
+  onAppendTime?: (currentQuery: string) => { text: string; selectStart: number; selectEnd: number }
+  appendTimeTitle?: string
   onSelect: (next: string) => void
+  className?: string
+}
+
+export type RepeatPopoverUnit = 'daily' | 'weekdays' | 'weekly' | 'monthly'
+
+export interface RepeatPopoverValue {
+  unit: RepeatPopoverUnit
+  interval: number
+  until: string | null
+}
+
+export interface RepeatPopoverProps {
+  value: RepeatPopoverValue | null
+  active?: boolean
+  todayStr: string
+  calendarLabels: MiniCalendarLabels
+  labels: {
+    weekdays: string
+    everyPrefix: string
+    unitDay: string
+    unitWeek: string
+    unitMonth: string
+    stopLabel: string
+    stopTitle: string
+    stopNever: string
+    pause?: string
+    resume?: string
+    clear: string
+  }
+  onChange: (next: RepeatPopoverValue | null) => void
+  onToggleActive?: () => void
   className?: string
 }
 
@@ -97,6 +96,13 @@ function dateOnly(value: string): string {
   return m ? m[1] : ''
 }
 
+function formatShortIsoDate(iso: string, todayStr: string): string {
+  const parts = iso.split('-')
+  if (parts.length !== 3) return iso
+  const [y, m, d] = parts
+  return y === todayStr.slice(0, 4) ? `${Number(m)}/${Number(d)}` : `${y}/${Number(m)}/${Number(d)}`
+}
+
 type RollingCell =
   | { kind: 'empty'; key: string }
   | { kind: 'day'; key: string; iso: string; day: number; isToday: boolean }
@@ -115,22 +121,24 @@ interface WaterfallDay {
 
 /**
  * Reusable 3-week rolling strip + bidirectionally infinite waterfall calendar grid.
- * Shared between the primary Date view (`when`) and the on-demand Repeat Stop-Date picker (`until`).
+ * Supports parent-controlled `waterfallMode` so entering waterfall cleanly replaces
+ * outer quick-picks (Things 3 replacement style).
  */
 function CalendarGrid({
   selectedDate,
   todayStr,
   labels,
+  waterfallMode,
+  onEnterWaterfall,
   onPickDate,
-  compactHeight,
 }: {
   selectedDate: string
   todayStr: string
-  labels: MiniCalendarPopoverProps['labels']
+  labels: MiniCalendarLabels
+  waterfallMode: boolean
+  onEnterWaterfall: () => void
   onPickDate: (iso: string) => void
-  compactHeight?: boolean
 }) {
-  const [waterfallMode, setWaterfallMode] = React.useState(false)
   const [weekRange, setWeekRange] = React.useState({ start: -12, end: 52 })
   const [isScrolling, setIsScrolling] = React.useState(false)
   const [hudYm, setHudYm] = React.useState<{ y: number; m: number } | null>(null)
@@ -209,6 +217,10 @@ function CalendarGrid({
   }, [waterfallMode, weekRange.start])
 
   React.useEffect(() => {
+    if (!waterfallMode) initializedScrollRef.current = false
+  }, [waterfallMode])
+
+  React.useEffect(() => {
     return () => {
       if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current)
     }
@@ -258,10 +270,7 @@ function CalendarGrid({
           <div
             ref={scrollRef}
             onScroll={handleWaterfallScroll}
-            className={cn(
-              'overflow-y-auto scroll-none',
-              compactHeight ? 'max-h-[160px]' : 'max-h-[212px]',
-            )}
+            className="max-h-[212px] overflow-y-auto scroll-none"
           >
             <div
               className={cn(
@@ -363,10 +372,7 @@ function CalendarGrid({
               <button
                 key={c.key}
                 type="button"
-                onClick={() => {
-                  initializedScrollRef.current = false
-                  setWaterfallMode(true)
-                }}
+                onClick={onEnterWaterfall}
                 className="mx-auto flex h-[22px] w-[26px] items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -406,46 +412,26 @@ function CalendarGrid({
 
 /**
  * Compact Things 3-style mini calendar popover:
- * - Seamless borderless top quick-input (reuses natural date/time parser)
- * - Optional right-side `↻` trigger that switches into an integrated `← Repeat` sub-view
- *   with frequency presets, custom interval (`Every N d/w/mo`), and an on-demand Stop-Date calendar
- * - Default 3-week rolling strip starting from Today (★) + infinite waterfall calendar
+ * - Seamless borderless top quick-input with optional stopwatch (`Timer`) icon that appends
+ *   the nearest upcoming whole hour and selects `HH:MM` for instant typing
+ * - Default 3-week rolling strip starting from Today (★)
+ * - Clicking `>` replaces the popover body with the bidirectionally infinite waterfall calendar
  */
 export function MiniCalendarPopover({
   value,
   todayStr,
   labels,
   onQuery,
-  repeat,
+  onAppendTime,
+  appendTimeTitle,
   onSelect,
   className,
 }: MiniCalendarPopoverProps) {
   const selectedDate = dateOnly(value)
-  const [subView, setSubView] = React.useState<'date' | 'repeat'>(
-    repeat?.initialOpen ? 'repeat' : 'date',
-  )
+  const [waterfallMode, setWaterfallMode] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [activeIdx, setActiveIdx] = React.useState(0)
-
-  // Repeat sub-view local draft controls
-  const [intervalInput, setIntervalInput] = React.useState(() =>
-    String(repeat?.value?.interval ?? 1),
-  )
-  const [customUnit, setCustomUnit] = React.useState<'daily' | 'weekly' | 'monthly'>(() => {
-    const u = repeat?.value?.unit
-    return u === 'weekly' || u === 'monthly' ? u : 'daily'
-  })
-  const [stopCalendarOpen, setStopCalendarOpen] = React.useState(() =>
-    Boolean(repeat?.value?.until),
-  )
-
-  React.useEffect(() => {
-    if (!repeat?.value) return
-    setIntervalInput(String(repeat.value.interval))
-    if (repeat.value.unit !== 'weekdays') {
-      setCustomUnit(repeat.value.unit)
-    }
-  }, [repeat?.value?.interval, repeat?.value?.unit])
+  const inputRef = React.useRef<HTMLInputElement>(null)
 
   const tomorrowStr = React.useMemo(() => addDaysIso(todayStr, 1), [todayStr])
 
@@ -456,230 +442,18 @@ export function MiniCalendarPopover({
 
   const showingCandidates = Boolean(onQuery && query.trim().length > 0)
 
-  const commitRepeat = (next: MiniCalendarRepeatValue) => {
-    repeat?.onChange(next)
-  }
-
-  const currentUntil = repeat?.value?.until ?? null
-  const isCustomActive = Boolean(
-    repeat?.value && repeat.value.unit !== 'weekdays' && repeat.value.interval > 1,
-  )
-
-  if (subView === 'repeat' && repeat) {
-    const presets: Array<{ unit: MiniCalendarRepeatUnit; label: string }> = [
-      { unit: 'daily', label: repeat.labels.daily },
-      { unit: 'weekdays', label: repeat.labels.weekdays },
-      { unit: 'weekly', label: repeat.labels.weekly },
-      { unit: 'monthly', label: repeat.labels.monthly },
-    ]
-    const customUnits: Array<{ unit: 'daily' | 'weekly' | 'monthly'; label: string }> = [
-      { unit: 'daily', label: repeat.labels.unitDay },
-      { unit: 'weekly', label: repeat.labels.unitWeek },
-      { unit: 'monthly', label: repeat.labels.unitMonth },
-    ]
-    const parsedN = Math.max(1, Math.min(99, Number.parseInt(intervalInput, 10) || 1))
-
-    return (
-      <PopoverMenu
-        className={cn('w-[220px] p-2', className)}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Seamless top header matching Date input bar */}
-        <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border-subtle)]/70 px-1 pb-1.5 pt-0.5">
-          <button
-            type="button"
-            onClick={() => setSubView('date')}
-            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            <span>{repeat.labels.title}</span>
-          </button>
-          {repeat.value && repeat.onToggleActive && repeat.labels.pause && repeat.labels.resume && (
-            <button
-              type="button"
-              onClick={repeat.onToggleActive}
-              title={repeat.active ? repeat.labels.pause : repeat.labels.resume}
-              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              {repeat.active ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 text-[var(--accent-primary)]" />}
-            </button>
-          )}
-        </div>
-
-        {/* Clean transparent menu rows (same grammar as Today/Tomorrow, checkmark instead of blue slabs) */}
-        <div className="space-y-0.5">
-          {presets.map((p) => {
-            const selected =
-              repeat.value?.unit === p.unit
-              && (p.unit === 'weekdays' || repeat.value.interval === 1)
-            return (
-              <PopoverMenuItem
-                key={p.unit}
-                onClick={() => {
-                  setIntervalInput('1')
-                  if (p.unit !== 'weekdays') setCustomUnit(p.unit)
-                  commitRepeat({ unit: p.unit, interval: 1, until: currentUntil })
-                }}
-                className="justify-between"
-              >
-                <span className={cn(selected && 'font-medium text-[var(--text-primary)]')}>
-                  {p.label}
-                </span>
-                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
-              </PopoverMenuItem>
-            )
-          })}
-        </div>
-
-        {/* Quiet inline custom interval: Every [ N ]  d | w | mo */}
-        <div className="mt-1 flex items-center justify-between gap-1.5 px-2 py-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[12px] text-[var(--text-secondary)]">
-              {repeat.labels.everyPrefix}
-            </span>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={intervalInput}
-              onChange={(e) => {
-                const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 2)
-                setIntervalInput(digits)
-                const n = Number.parseInt(digits, 10)
-                if (Number.isFinite(n) && n >= 1) {
-                  commitRepeat({ unit: customUnit, interval: n, until: currentUntil })
-                }
-              }}
-              onBlur={() => {
-                const n = Math.max(1, Math.min(99, Number.parseInt(intervalInput, 10) || 1))
-                setIntervalInput(String(n))
-              }}
-              className={cn(
-                'h-[22px] w-8 rounded-[5px] bg-[var(--bg-surface-hover)] text-center text-[12px] font-medium tabular-nums outline-none ring-1 transition-colors',
-                isCustomActive
-                  ? 'text-[var(--accent-primary)] ring-[var(--accent-primary)]/40'
-                  : 'text-[var(--text-primary)] ring-transparent focus:ring-[var(--border-strong)]',
-              )}
-            />
-          </div>
-
-          <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[var(--bg-surface-hover)]/60 p-0.5">
-            {customUnits.map((u) => {
-              const selected = repeat.value?.unit === u.unit
-              return (
-                <button
-                  key={u.unit}
-                  type="button"
-                  onClick={() => {
-                    setCustomUnit(u.unit)
-                    commitRepeat({ unit: u.unit, interval: parsedN, until: currentUntil })
-                  }}
-                  className={cn(
-                    'rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
-                    selected
-                      ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  {u.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Lower section: Stop condition (Ends: Never / On date) */}
-        <div className="mt-1.5 border-t border-[var(--border-subtle)]/70 pt-2">
-          <div className="flex items-center justify-between gap-2 px-1.5">
-            <span className="text-[12px] text-[var(--text-secondary)]">
-              {repeat.labels.stopLabel}
-            </span>
-            <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[var(--bg-surface-hover)]/60 p-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setStopCalendarOpen(false)
-                  if (repeat.value && repeat.value.until) {
-                    commitRepeat({ ...repeat.value, until: null })
-                  }
-                }}
-                className={cn(
-                  'rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
-                  !stopCalendarOpen && !currentUntil
-                    ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                {repeat.labels.stopNever}
-              </button>
-              <button
-                type="button"
-                onClick={() => setStopCalendarOpen(true)}
-                className={cn(
-                  'rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
-                  stopCalendarOpen || Boolean(currentUntil)
-                    ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                {repeat.labels.stopOnDate}
-              </button>
-            </div>
-          </div>
-
-          {currentUntil && (
-            <div className="mt-1.5 flex items-center justify-between px-1.5 text-[11.5px]">
-              <span className="font-medium text-[var(--accent-primary)] tabular-nums">
-                {repeat.labels.untilShort(currentUntil)}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setStopCalendarOpen(false)
-                  if (repeat.value) commitRepeat({ ...repeat.value, until: null })
-                }}
-                aria-label={labels.clear}
-                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
-
-          {stopCalendarOpen && (
-            <div className="mt-2">
-              <CalendarGrid
-                selectedDate={currentUntil ?? ''}
-                todayStr={todayStr}
-                labels={labels}
-                compactHeight
-                onPickDate={(iso) => {
-                  const base: MiniCalendarRepeatValue = repeat.value ?? {
-                    unit: customUnit,
-                    interval: parsedN,
-                    until: null,
-                  }
-                  commitRepeat({ ...base, until: iso })
-                }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Bottom subtle clear button matching Date view */}
-        {repeat.value && (
-          <button
-            type="button"
-            onClick={() => {
-              setStopCalendarOpen(false)
-              repeat.onChange(null)
-            }}
-            className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-          >
-            {repeat.labels.clear}
-          </button>
-        )}
-      </PopoverMenu>
-    )
+  const handleAppendTime = () => {
+    if (!onAppendTime) return
+    const next = onAppendTime(query)
+    setWaterfallMode(false)
+    setQuery(next.text)
+    setActiveIdx(0)
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(next.selectStart, next.selectEnd)
+    })
   }
 
   return (
@@ -687,11 +461,12 @@ export function MiniCalendarPopover({
       className={cn('w-[220px] p-2', className)}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Seamless borderless quick-input + optional right-side Repeat trigger */}
+      {/* Seamless borderless quick-input + optional stopwatch trigger */}
       {onQuery && (
         <div className="mb-1.5 flex items-center gap-1.5 border-b border-[var(--border-subtle)]/70 px-1.5 pb-1.5 pt-0.5">
           <Calendar className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           <input
+            ref={inputRef}
             autoFocus
             type="text"
             value={query}
@@ -722,19 +497,14 @@ export function MiniCalendarPopover({
             placeholder={labels.inputPlaceholder ?? labels.today}
             className="min-w-0 flex-1 bg-transparent text-[12.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
           />
-          {repeat && (
+          {onAppendTime && (
             <button
               type="button"
-              onClick={() => setSubView('repeat')}
-              title={repeat.labels.title}
-              className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer',
-                repeat.value
-                  ? 'text-[var(--accent-primary)] hover:bg-[var(--bg-surface-hover)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-              )}
+              onClick={handleAppendTime}
+              title={appendTimeTitle}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
-              <RotateCw className="h-3.5 w-3.5" />
+              <Timer className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -764,6 +534,26 @@ export function MiniCalendarPopover({
             </PopoverMenuItem>
           ))}
         </div>
+      ) : waterfallMode ? (
+        <>
+          <CalendarGrid
+            selectedDate={selectedDate}
+            todayStr={todayStr}
+            labels={labels}
+            waterfallMode
+            onEnterWaterfall={() => setWaterfallMode(true)}
+            onPickDate={onSelect}
+          />
+          {value && (
+            <button
+              type="button"
+              onClick={() => onSelect('')}
+              className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              {labels.clear}
+            </button>
+          )}
+        </>
       ) : (
         <>
           {/* Compact quick picks: Today / Tomorrow */}
@@ -799,6 +589,8 @@ export function MiniCalendarPopover({
               selectedDate={selectedDate}
               todayStr={todayStr}
               labels={labels}
+              waterfallMode={false}
+              onEnterWaterfall={() => setWaterfallMode(true)}
               onPickDate={onSelect}
             />
           </div>
@@ -812,6 +604,242 @@ export function MiniCalendarPopover({
               {labels.clear}
             </button>
           )}
+        </>
+      )}
+    </PopoverMenu>
+  )
+}
+
+/**
+ * Minimal standalone Liquid Glass Repeat popover:
+ * - Main view: inline `Every [N] [d|w|mo]` + `Weekdays` row + `Ends · Never ›` row
+ * - Clicking `Ends` replaces the popover body with the compact calendar picker (Things 3 replacement style)
+ */
+export function RepeatPopover({
+  value,
+  active,
+  todayStr,
+  calendarLabels,
+  labels,
+  onChange,
+  onToggleActive,
+  className,
+}: RepeatPopoverProps) {
+  const [view, setView] = React.useState<'main' | 'until'>('main')
+  const [untilWaterfall, setUntilWaterfall] = React.useState(false)
+  const [intervalInput, setIntervalInput] = React.useState(() =>
+    String(value?.interval ?? 1),
+  )
+  const [customUnit, setCustomUnit] = React.useState<'daily' | 'weekly' | 'monthly'>(() => {
+    const u = value?.unit
+    return u === 'weekly' || u === 'monthly' ? u : 'daily'
+  })
+
+  React.useEffect(() => {
+    if (!value) return
+    setIntervalInput(String(value.interval))
+    if (value.unit !== 'weekdays') setCustomUnit(value.unit)
+  }, [value?.interval, value?.unit])
+
+  const currentUntil = value?.until ?? null
+  const parsedN = Math.max(1, Math.min(99, Number.parseInt(intervalInput, 10) || 1))
+  const customUnits: Array<{ unit: 'daily' | 'weekly' | 'monthly'; label: string }> = [
+    { unit: 'daily', label: labels.unitDay },
+    { unit: 'weekly', label: labels.unitWeek },
+    { unit: 'monthly', label: labels.unitMonth },
+  ]
+
+  if (view === 'until') {
+    return (
+      <PopoverMenu
+        className={cn('w-[220px] p-2', className)}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-1.5 flex items-center border-b border-[var(--border-subtle)]/70 px-1 pb-1.5 pt-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              setUntilWaterfall(false)
+              setView('main')
+            }}
+            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <span>{labels.stopTitle}</span>
+          </button>
+        </div>
+
+        <CalendarGrid
+          selectedDate={currentUntil ?? ''}
+          todayStr={todayStr}
+          labels={calendarLabels}
+          waterfallMode={untilWaterfall}
+          onEnterWaterfall={() => setUntilWaterfall(true)}
+          onPickDate={(iso) => {
+            const base: RepeatPopoverValue = value ?? {
+              unit: customUnit,
+              interval: parsedN,
+              until: null,
+            }
+            onChange({ ...base, until: iso })
+            setUntilWaterfall(false)
+            setView('main')
+          }}
+        />
+
+        {currentUntil && (
+          <button
+            type="button"
+            onClick={() => {
+              if (value) onChange({ ...value, until: null })
+              setUntilWaterfall(false)
+              setView('main')
+            }}
+            className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            {labels.stopNever}
+          </button>
+        )}
+      </PopoverMenu>
+    )
+  }
+
+  const isWeekdays = value?.unit === 'weekdays'
+  const isCustomSelected = Boolean(value && value.unit !== 'weekdays')
+
+  return (
+    <PopoverMenu
+      className={cn('w-[220px] p-2', className)}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Inline custom interval: Every [ 1 ]  d | w | mo */}
+      <div className="flex items-center justify-between gap-1.5 px-2 py-1">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[12.5px] text-[var(--text-secondary)]">
+            {labels.everyPrefix}
+          </span>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={intervalInput}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 2)
+              setIntervalInput(digits)
+              const n = Number.parseInt(digits, 10)
+              if (Number.isFinite(n) && n >= 1) {
+                onChange({ unit: customUnit, interval: n, until: currentUntil })
+              }
+            }}
+            onBlur={() => {
+              const n = Math.max(1, Math.min(99, Number.parseInt(intervalInput, 10) || 1))
+              setIntervalInput(String(n))
+            }}
+            className={cn(
+              'h-[22px] w-8 rounded-[5px] bg-[var(--bg-surface-hover)] text-center text-[12px] font-medium tabular-nums outline-none ring-1 transition-colors',
+              isCustomSelected
+                ? 'text-[var(--text-primary)] ring-[var(--border-strong)]'
+                : 'text-[var(--text-secondary)] ring-transparent focus:ring-[var(--border-strong)]',
+            )}
+          />
+        </div>
+
+        <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[var(--bg-surface-hover)]/60 p-0.5">
+          {customUnits.map((u) => {
+            const selected = isCustomSelected && value?.unit === u.unit
+            return (
+              <button
+                key={u.unit}
+                type="button"
+                onClick={() => {
+                  setCustomUnit(u.unit)
+                  onChange({ unit: u.unit, interval: parsedN, until: currentUntil })
+                }}
+                className={cn(
+                  'rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
+                  selected
+                    ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                )}
+              >
+                {u.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Weekdays option */}
+      <PopoverMenuItem
+        onClick={() => {
+          onChange({ unit: 'weekdays', interval: 1, until: currentUntil })
+        }}
+        className="mt-0.5 justify-between"
+      >
+        <span>{labels.weekdays}</span>
+        {isWeekdays && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
+      </PopoverMenuItem>
+
+      {/* Stop condition row — replaces popover body with Calendar on click */}
+      <div className="my-1.5 border-t border-[var(--border-subtle)]/70" />
+      <PopoverMenuItem
+        onClick={() => {
+          setUntilWaterfall(false)
+          setView('until')
+        }}
+        className="justify-between"
+      >
+        <span className="inline-flex items-center gap-2">
+          <Calendar className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <span>{labels.stopLabel}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-[11.5px]">
+          {currentUntil ? (
+            <>
+              <span className="font-medium text-[var(--accent-primary)] tabular-nums">
+                {formatShortIsoDate(currentUntil, todayStr)}
+              </span>
+              <span
+                role="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (value) onChange({ ...value, until: null })
+                }}
+                aria-label={calendarLabels.clear}
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3 w-3" />
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-[var(--text-muted)]">{labels.stopNever}</span>
+              <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            </>
+          )}
+        </span>
+      </PopoverMenuItem>
+
+      {/* Pause/Resume & Clear when active */}
+      {value && (
+        <>
+          {onToggleActive && labels.pause && labels.resume && (
+            <PopoverMenuItem onClick={onToggleActive} className="mt-0.5">
+              {active ? (
+                <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              ) : (
+                <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              )}
+              <span>{active ? labels.pause : labels.resume}</span>
+            </PopoverMenuItem>
+          )}
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            {labels.clear}
+          </button>
         </>
       )}
     </PopoverMenu>
