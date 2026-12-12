@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
+import { SectionHeader } from '@/components/ui/section-header'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -364,28 +365,21 @@ export function AgentInfoPanel({
             </section>
           )}
 
-          {/* 记忆摘要（Things 3 风格：hover 标题浮现 >，零右侧常驻按钮） */}
+          {/* 记忆摘要（复用统一 SectionHeader 原语） */}
           <section aria-label={words.memory}>
-            <div className="section-heading-things mb-2.5 flex items-center justify-between gap-2">
-              {onOpenLibrary ? (
-                <button
-                  type="button"
-                  aria-label={words.openLibrary}
-                  onClick={() => onOpenLibrary()}
-                  className="group/sec inline-flex items-center gap-0.5 hover:opacity-80 transition-opacity cursor-pointer"
-                >
-                  <span>{words.memory}</span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 group-hover/sec:opacity-100 transition-opacity" />
-                </button>
-              ) : (
-                <span>{words.memory}</span>
-              )}
-              {lastConsolidatedAt !== null && (
-                <span className="text-[11px] font-normal text-[var(--text-muted)] tabular-nums shrink-0">
-                  {words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}
-                </span>
-              )}
-            </div>
+            <SectionHeader
+              title={words.memory}
+              ariaLabel={words.openLibrary}
+              onClick={onOpenLibrary ? () => onOpenLibrary() : undefined}
+              className="mb-2.5"
+              trailing={
+                lastConsolidatedAt !== null ? (
+                  <span className="text-[11px] font-normal text-[var(--text-muted)] tabular-nums shrink-0">
+                    {words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}
+                  </span>
+                ) : undefined
+              }
+            />
             <div className="space-y-2">
               {memoryItems.length > 0 ? (
                 <ul className="space-y-2">
@@ -405,24 +399,14 @@ export function AgentInfoPanel({
             </div>
           </section>
 
-          {/* 近期文件（Things 3 风格：hover 标题浮现 >） */}
+          {/* 近期文件（复用统一 SectionHeader 原语） */}
           {recentFiles.length > 0 && (
             <section aria-label={words.recentFiles}>
-              <div className="section-heading-things mb-2 flex items-center justify-between gap-2">
-                {onOpenFiles ? (
-                  <button
-                    type="button"
-                    aria-label={words.openFiles}
-                    onClick={onOpenFiles}
-                    className="group/sec inline-flex items-center gap-0.5 hover:opacity-80 transition-opacity cursor-pointer"
-                  >
-                    <span>{words.recentFiles}</span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 group-hover/sec:opacity-100 transition-opacity" />
-                  </button>
-                ) : (
-                  <span>{words.recentFiles}</span>
-                )}
-              </div>
+              <SectionHeader
+                title={words.recentFiles}
+                ariaLabel={words.openFiles}
+                onClick={onOpenFiles}
+              />
               <div className="space-y-0.5">
                 {recentFiles.slice(0, 5).map((item) => (
                   <button

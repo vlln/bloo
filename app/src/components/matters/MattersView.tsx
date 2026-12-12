@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
+import { SectionHeader } from '@/components/ui/section-header'
 import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
@@ -758,6 +759,10 @@ function NewDraftCard({
   const commit = useCallback(async () => {
     const d = draftRef.current
     const trimmed = d.title.trim()
+    const pendingStep = newStepRef.current?.value.trim()
+    const finalChecklist = pendingStep
+      ? [...d.checklist, { id: `chk_${Date.now().toString(36)}`, title: pendingStep, done: false }]
+      : d.checklist
     if (trimmed) {
       await onCreate({
         kind,
@@ -769,9 +774,9 @@ function NewDraftCard({
               when: d.when,
               deadline: d.deadline,
               ...(d.rrule ? { rrule: d.rrule, active: true } : {}),
-              ...(d.checklist.length > 0 ? { checklist: d.checklist } : {}),
             }
           : {}),
+        ...(finalChecklist.length > 0 ? { checklist: finalChecklist } : {}),
         ...(d.areas.length > 0 ? { areas: d.areas } : {}),
       })
     }
@@ -837,14 +842,12 @@ function NewDraftCard({
             value={notes}
             onChange={(e) => {
               const val = e.target.value
-              if (kind === 'matter') {
-                const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
-                if (hit) {
-                  setNotes(hit.nextNotes)
-                  setShowChecklist(true)
-                  requestAnimationFrame(() => focusAtEnd(newStepRef.current))
-                  return
-                }
+              const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
+              if (hit) {
+                setNotes(hit.nextNotes)
+                setShowChecklist(true)
+                requestAnimationFrame(() => focusAtEnd(newStepRef.current))
+                return
               }
               setNotes(val)
             }}
@@ -860,7 +863,7 @@ function NewDraftCard({
                 focusAtEnd(titleRef.current)
                 return
               }
-              if (e.key === 'ArrowDown' && kind === 'matter' && showChecklist && isCursorOnLastLine(e.currentTarget)) {
+              if (e.key === 'ArrowDown' && showChecklist && isCursorOnLastLine(e.currentTarget)) {
                 e.preventDefault()
                 focusAtEnd(newStepRef.current)
               }
@@ -870,11 +873,16 @@ function NewDraftCard({
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
-          {kind === 'matter' && showChecklist && (
+          {showChecklist && (
             <div className="mt-3 space-y-1.5">
               {checklist.map((step) => (
                 <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
-                  <span className="flex h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--border-strong)]" />
+                  <span
+                    className={cn(
+                      'flex shrink-0 border border-[var(--border-strong)]',
+                      kind === 'project' ? 'h-4 w-4 rounded-[4px]' : 'h-3.5 w-3.5 rounded-full',
+                    )}
+                  />
                   <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">{step.title}</span>
                   <button
                     type="button"
@@ -931,7 +939,7 @@ function NewDraftCard({
                       }
                     }
                   }}
-                  placeholder={t.checklistPlaceholder}
+                  placeholder={kind === 'project' ? t.projectMattersPlaceholder : t.checklistPlaceholder}
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                 />
               </div>
@@ -1094,22 +1102,22 @@ function NewDraftCard({
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowChecklist((v) => !v)
-                  requestAnimationFrame(() => newStepRef.current?.focus())
-                }}
-                title={t.checklistToggle}
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  showChecklist && 'text-[var(--accent-primary)]',
-                )}
-              >
-                <ListTodo className="h-4 w-4" />
-              </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setShowChecklist((v) => !v)
+              requestAnimationFrame(() => newStepRef.current?.focus())
+            }}
+            title={kind === 'project' ? t.addMatterToProject : t.checklistToggle}
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+              showChecklist && 'text-[var(--accent-primary)]',
+            )}
+          >
+            <ListTodo className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </div>
@@ -2084,7 +2092,7 @@ function ProjectDetailCanvas({
           <button
             type="button"
             onClick={() => setShowFolded((v) => !v)}
-            className="text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+            className="-ml-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedMatters.length))}
           </button>
@@ -2218,7 +2226,7 @@ function UnfiledDetailCanvas({
           <button
             type="button"
             onClick={() => setShowFolded((v) => !v)}
-            className="text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+            className="-ml-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedCount))}
           </button>
@@ -2277,6 +2285,7 @@ export function MattersView({
   const [openUnfiled, setOpenUnfiled] = useState(false)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
+  const [creatingProjectId, setCreatingProjectId] = useState<string | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ target: ContextTarget; x: number; y: number } | null>(null)
   const [dragSession, setDragSession] = useState<DragSession | null>(null)
@@ -2718,8 +2727,11 @@ export function MattersView({
           suppressClickRef.current = true
           window.getSelection()?.removeAllRanges()
           document.body.style.userSelect = 'none'
+          document.body.style.setProperty('-webkit-user-select', 'none')
+          document.documentElement.style.cursor = 'grabbing'
           setEditingId(null)
         }
+        ev.preventDefault()
 
         // 120fps direct GPU transform on the floating ghost card (zero React lag)
         const gx = ev.clientX - offsetX
@@ -2763,6 +2775,8 @@ export function MattersView({
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onCancel)
         document.body.style.userSelect = ''
+        document.body.style.removeProperty('-webkit-user-select')
+        document.documentElement.style.cursor = ''
       }
 
       const onUp = () => {
@@ -2817,11 +2831,29 @@ export function MattersView({
     areas?: string[]
   }) => {
     try {
-      const basePayload = payload.kind === 'matter' && openProjectId
-        ? { ...payload, project_id: openProjectId }
-        : payload
-      const finalPayload = basePayload.kind === 'matter'
-        && !openProjectId
+      const targetProjectId = payload.kind === 'matter' ? (creatingProjectId ?? openProjectId ?? null) : null
+      if (payload.kind === 'project') {
+        const { checklist: initialMatters, ...projPayload } = payload
+        const res = await createMatter(projPayload)
+        const newProjId = res.item?.id
+        if (newProjId && initialMatters && initialMatters.length > 0) {
+          for (const item of initialMatters) {
+            if (item.title.trim()) {
+              await createMatter({ kind: 'matter', title: item.title.trim(), project_id: newProjId })
+            }
+          }
+        }
+        await reload()
+        if (newProjId) {
+          setTab('projects')
+          setOpenUnfiled(false)
+          setOpenProjectId(newProjId)
+        }
+        return
+      }
+
+      const basePayload = targetProjectId ? { ...payload, project_id: targetProjectId } : payload
+      const finalPayload = !targetProjectId
         && !openUnfiled
         && (tab === 'today' || tab === 'schedule')
         && !basePayload.when
@@ -2829,17 +2861,13 @@ export function MattersView({
         && basePayload.status !== 'someday'
         ? { ...basePayload, when: today }
         : basePayload
-      const res = await createMatter(finalPayload)
+      await createMatter(finalPayload)
+      setCreatingProjectId(null)
       await reload()
-      if (payload.kind === 'project' && res.item?.id) {
-        setTab('projects')
-        setOpenUnfiled(false)
-        setOpenProjectId(res.item.id)
-      }
     } catch {
       onToast?.(t.toastFailed)
     }
-  }, [onToast, openProjectId, openUnfiled, reload, t.toastFailed, tab, today])
+  }, [creatingProjectId, onToast, openProjectId, openUnfiled, reload, t.toastFailed, tab, today])
 
   const renderMatterRow = (
     m: Matter,
@@ -3386,7 +3414,7 @@ export function MattersView({
               </div>
             ) : tab === 'projects' ? (
               <div className="space-y-8">
-                {creatingKind && (
+                {creatingKind && !creatingProjectId && (
                   <NewDraftCard
                     kind={creatingKind}
                     today={today}
@@ -3398,7 +3426,7 @@ export function MattersView({
                   />
                 )}
 
-            {/* Space Dimension: each Project IS a clickable Section Heading with ONLY active matters beneath */}
+            {/* Space Dimension: each Project uses shared SectionHeader (only title+arrow clickable, right + adds matter) */}
             {activeProjects.map((p) => {
               const activeItems = matters.filter((m) => m.project_id === p.id && m.status === 'active')
               const isDropOver = dragSession?.targetContainerId === p.id
@@ -3413,10 +3441,18 @@ export function MattersView({
                     isDropOver && '-mx-3 bg-[var(--accent-primary)]/5 px-3 py-2',
                   )}
                 >
-                  <button
-                    type="button"
+                  <SectionHeader
+                    title={p.title}
+                    icon={
+                      <ProjectProgressRing
+                        ratio={p.progress.ratio}
+                        status={p.status}
+                        title={`${p.progress.done}/${p.progress.total}`}
+                      />
+                    }
                     onClick={() => {
                       setCreatingKind(null)
+                      setCreatingProjectId(null)
                       setEditingId(null)
                       setOpenProjectId(p.id)
                     }}
@@ -3425,28 +3461,51 @@ export function MattersView({
                       e.stopPropagation()
                       handleOpenProjectContextMenu(p, e.clientX, e.clientY)
                     }}
-                    className="group/sec mb-2 flex w-full items-center gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left transition-opacity hover:opacity-85 cursor-pointer"
-                  >
-                    <ProjectProgressRing
-                      ratio={p.progress.ratio}
-                      status={p.status}
-                      title={`${p.progress.done}/${p.progress.total}`}
-                    />
-                    <span className="inline-flex min-w-0 items-center gap-0.5">
-                      <span className="truncate text-[13.5px] font-semibold text-[var(--accent-primary)]">
-                        {p.title}
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
-                    </span>
-                    {!selectedArea && (p.areas || []).map((a) => (
-                      <span
-                        key={a}
-                        className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+                    tags={
+                      !selectedArea && (p.areas || []).length > 0 ? (
+                        <>
+                          {(p.areas || []).map((a) => (
+                            <span
+                              key={a}
+                              className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+                            >
+                              {a}
+                            </span>
+                          ))}
+                        </>
+                      ) : undefined
+                    }
+                    trailing={
+                      <button
+                        type="button"
+                        title={t.addMatterToProject}
+                        aria-label={t.addMatterToProject}
+                        onClick={() => {
+                          setEditingId(null)
+                          setCreatingProjectId(p.id)
+                          setCreatingKind('matter')
+                        }}
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] opacity-0 transition-opacity hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] group-hover/row:opacity-100 cursor-pointer"
                       >
-                        {a}
-                      </span>
-                    ))}
-                  </button>
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    }
+                  />
+
+                  {creatingKind === 'matter' && creatingProjectId === p.id && (
+                    <NewDraftCard
+                      kind="matter"
+                      today={today}
+                      area={selectedArea}
+                      availableAreas={availableAreas}
+                      t={t}
+                      onCancel={() => {
+                        setCreatingKind(null)
+                        setCreatingProjectId(null)
+                      }}
+                      onCreate={handleCreateDraft}
+                    />
+                  )}
 
                   {(activeItems.length > 0 || isDropOver) && (
                     <div className="space-y-0.5">
@@ -3457,7 +3516,7 @@ export function MattersView({
               )
             })}
 
-            {/* Unfiled standalone matters (clickable heading drills in just like a Project; also magnetic drop zone) */}
+            {/* Unfiled standalone matters (uses shared SectionHeader; also magnetic drop zone) */}
             {(unfiledMatters.length > 0 || somedayCount > 0 || Boolean(dragSession?.matter.project_id)) && (
               <section
                 data-drag-container="unfiled"
@@ -3467,20 +3526,15 @@ export function MattersView({
                   dragSession?.targetContainerId === 'unfiled' && '-mx-3 bg-[var(--accent-primary)]/5 px-3 py-2',
                 )}
               >
-                <button
-                  type="button"
+                <SectionHeader
+                  title={t.sectionUnfiled}
                   onClick={() => {
                     setCreatingKind(null)
+                    setCreatingProjectId(null)
                     setEditingId(null)
                     setOpenUnfiled(true)
                   }}
-                  className="group/sec mb-2 flex w-full items-center gap-0.5 border-b border-[var(--border-subtle)] pb-1.5 text-left transition-opacity hover:opacity-85 cursor-pointer"
-                >
-                  <span className="text-[13.5px] font-semibold text-[var(--accent-primary)]">
-                    {t.sectionUnfiled}
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
-                </button>
+                />
                 {(unfiledMatters.length > 0 || dragSession?.targetContainerId === 'unfiled') ? (
                   <div className="space-y-0.5">
                     {renderDraggableItems('unfiled', unfiledMatters, { dragProjectId: null })}
@@ -3528,7 +3582,7 @@ export function MattersView({
                       <button
                         type="button"
                         onClick={() => setArchivedOpen((v) => !v)}
-                        className="flex items-center gap-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+                        className="-ml-2 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         {archivedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                         <span>{t.archivedSection(String(archivedCount))}</span>
