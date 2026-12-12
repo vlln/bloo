@@ -99,7 +99,7 @@ interface CardAction {
 
 ### 4.1 下行与持久化（防重启与换窗退化）
 
-- 宿主维护轻量持久化 `CardStore`（`<WHALE_HOME>/cards.jsonl` 或按 `card_id` 索引），记录每张卡的最新快照与 `status`。
+- 宿主维护轻量持久化 `CardStore`（`<WHALE_HOME>/cards/cards.jsonl`，按 `card_id` 索引），记录每张卡的最新快照与 `status`。
 - `card_send` / `card_update` / `artifact_deliver` 写入 `CardStore` 后经 Gateway SSE 推送 `card_upsert` 事件；前端拉取 `/gateway/history` 时，宿主将 `CardStore` 快照与对话历史按时间戳/引用对齐投影，确保**重启 App 或 `HEAD` 换窗后卡片仍完整呈现，绝不退化成纯文本**。
 
 ### 4.2 上行三路分流（`POST /gateway/card-action`）

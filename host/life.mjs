@@ -234,20 +234,11 @@ export function startLife(ctx, config) {
   debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
   const workspace = join(dir, 'workspace')
   const memoryDir = join(workspace, 'memory')
-  const userPath = join(workspace, 'USER.md')
   const inboxPath = join(dir, 'inbox.jsonl')
   const inboxStatePath = join(dir, 'inbox.state.json')
-  const notesPath = join(workspace, 'NOTES.md')
-  // The memory page's "她在盯" block still reads the old commitments file; since
-  // 0.2.8 that content lives in NOTES.md. Same file, so nothing is lost — and
-  // the page no longer throws on the missing constant.
-  const commitmentsPath = notesPath
-  const notesSeenPath = join(dir, 'notes.seen.md')
   const outboxPath = join(dir, 'outbox.jsonl')
   const confirmationHistoryPath = join(dir, 'confirmations', 'history.jsonl')
   const statePath = join(dir, 'state.json')
-  const firstMeetPath = join(dir, 'first-meet.json')
-  const packLogPath = join(dir, 'pack.log')
   const uiPath = join(dir, 'ui.json')
   const room = c.roomSession
 
@@ -280,7 +271,7 @@ export function startLife(ctx, config) {
     outboxReady = true
   })()
 
-  const cardStore = createCardStore(join(dir, 'cards.jsonl'))
+  const cardStore = createCardStore(join(dir, 'cards', 'cards.jsonl'))
 
   async function appendOutbox(text, session, source, id, replyTo, blocks, card, ref) {
     while (!outboxReady) await new Promise((resolve) => setTimeout(resolve, 50))
@@ -379,7 +370,6 @@ export function startLife(ctx, config) {
     // so it stays visible in DSH's session list for debugging.
     try {
       await readSession(sessionId)
-      void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'inspect', sessionId, hit: true })}\n`).catch(() => {})
       if (workspaceId && ctx.workspaceRegistry?.get) {
         const ws = ctx.workspaceRegistry.get(workspaceId)
         if (ws && Array.isArray(ws.sessionIds) && !ws.sessionIds.includes(sessionId) && typeof ws.attachSession === 'function') {
@@ -391,8 +381,6 @@ export function startLife(ctx, config) {
     } catch {
       // not there yet: first boot or fresh HEAD rotation
     }
-    void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, stack: new Error().stack?.split('\n').slice(1, 4).join(' | ') })}\n`).catch(() => {})
-    void appendRotatingLog(join(dir, 'create.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), call: 'create', sessionId, workspaceId: workspaceId || '' })}\n`).catch(() => {})
     ctx.logger?.info?.(`[whale-girl] creating ${sessionId} in ${workspaceId || '(cwd)'}`)
     await ctx.sessionController.create(
       workspaceId
@@ -781,7 +769,7 @@ export function startLife(ctx, config) {
       dayState.woke += 1
       dayState.lastWake = now.toISOString()
       void writeState()
-      void auditSessions()
+      // (session audit removed)
 
       const material = entries.map((entry) => `#${entry.seq} ${entry.at} [${entry.via}]\n${entry.raw}`).join('\n\n')
       lastCheck = { commitment: '', headline: '' }
@@ -818,7 +806,6 @@ export function startLife(ctx, config) {
     await cleanupDrafts().catch(() => {})
     await localWorkers.types().catch((err) => console.warn(`[whale-girl] worker types not read: ${err?.message ?? err}`))
     await localWorkers.hydrate().catch((err) => console.warn(`[whale-girl] worker records not rebuilt: ${err?.message ?? err}`))
-    await auditSessions()
     await writeState()
     // Stickers are whale:// resources, not tools (2026-12-05 ruling): discovery is
     // reading the catalog where SHE reads — her own workspace. Republished every boot
@@ -833,25 +820,6 @@ export function startLife(ctx, config) {
       await writeFile(join(workspace, 'stickers.catalog.json'), JSON.stringify(catalog, null, 2) + '\n')
     } catch { /* housekeeping only */ }
   })()
-  // Which sessions live in her workspace right now? Written only when it
-  // changes, so a stray is traceable to a boot or a specific moment.
-  let lastAudit = ''
-  const auditSessions = async () => {
-    try {
-      const file = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'storages', 'workspace.json')
-      const data = JSON.parse(await readFile(file, 'utf8'))
-      const tables = data?.tables?.workspaces ?? {}
-      const mine = Object.values(tables).find((w) => w && (w.title === '鲸鱼娘' || (w.path || '') === workspace))
-      const ids = Array.isArray(mine?.sessionIds) ? [...mine.sessionIds].sort() : []
-      const line = JSON.stringify({ at: new Date().toISOString(), ids })
-      if (line === lastAudit) return
-      lastAudit = line
-      await appendRotatingLog(join(dir, 'audit.jsonl'), line + '\n').catch(() => {})
-    } catch {
-      // audit is diagnostic only
-    }
-  }
-
   const stateTimer = setInterval(() => void writeState(), 30_000)
   stateTimer.unref?.()
   ctx.effect(() => () => clearInterval(stateTimer))

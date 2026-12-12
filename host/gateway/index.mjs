@@ -149,7 +149,7 @@ export function createGateway(options = {}) {
   let presenceSync = null
   let lastPresenceSyncSignature = ''
   let lastBodyCue = null
-  const localCardStore = createCardStore(options.cardStorePath || (options.workspace ? join(options.workspace, 'cards.jsonl') : ''))
+  const localCardStore = createCardStore(options.cardStorePath || (options.workspace ? join(options.workspace, 'cards', 'cards.jsonl') : ''))
   let currentPresence = {
     personaName: '鲸鱼娘',
     coreState: 'idle',
