@@ -1105,9 +1105,9 @@ function NewDraftCard({
                 type="button"
                 onClick={() => toggleArea(a)}
                 aria-label={t.whenClear}
-                className="rounded p-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+                className="rounded-full p-0.5 opacity-70 transition-colors hover:bg-black/15 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
               >
-                <X className="h-2.5 w-2.5" />
+                <X className="h-3 w-3" />
               </button>
             </span>
           ))}
@@ -1920,9 +1920,9 @@ function MatterEditorCard({
                 type="button"
                 onClick={() => toggleArea(a)}
                 aria-label={t.whenClear}
-                className="rounded p-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+                className="rounded-full p-0.5 opacity-70 transition-colors hover:bg-black/15 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
               >
-                <X className="h-2.5 w-2.5" />
+                <X className="h-3 w-3" />
               </button>
             </span>
           ))}

@@ -138,7 +138,7 @@ export function lintHardcodedCopy(rel, content) {
   return errors
 }
 
-const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add)$/
+const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add|Tag)$|Kind[A-Z]/
 const LONG_COPY_KEY_RE = /(?:Placeholder|Hint|Desc|Description|Empty|Notice|Error|Message|Tooltip|Prefix|Summary)$/
 const EXAMPLE_PAREN_RE = /（(?:如|例如)[:：]|\(e\.g\./i
 const PREACHY_PLACEHOLDER_RE = /(?:回车(?:确认|继续|创建|提交|发送)|press\s+enter)/i

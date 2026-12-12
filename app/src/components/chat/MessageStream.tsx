@@ -759,19 +759,34 @@ export function MessageStream({
         </div>
         {displayUserText && userAttachments(msg)}
         {whaleQuoteMatch && (
-          <button
-            type="button"
-            onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
-            className="mt-1.5 inline-flex max-w-[76%] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {whaleQuoteMatch[3] === 'feed' ? (
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--nav-feed)]" />
-            ) : (
+          whaleQuoteMatch[3] === 'feed' ? (
+            <button
+              type="button"
+              onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
+              className="mt-1.5 flex max-w-[min(260px,76%)] flex-col gap-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 shrink-0 text-[var(--nav-feed)]" />
+                  <span>{words.quoteFeedLabel}</span>
+                </span>
+                <ChevronRight className="h-3 w-3 shrink-0" />
+              </span>
+              <span className="line-clamp-2 text-[12px] leading-snug text-[var(--text-secondary)]">
+                {whaleQuoteMatch[1]}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
+              className="mt-1.5 inline-flex max-w-[min(260px,76%)] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
               <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            )}
-            <span className="truncate font-medium text-[var(--text-primary)]">{whaleQuoteMatch[1]}</span>
-            <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-          </button>
+              <span className="truncate font-medium text-[var(--text-primary)]">{whaleQuoteMatch[1]}</span>
+              <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+            </button>
+          )
         )}
         {displayQuote && (
           <QuoteFootnote
