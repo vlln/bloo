@@ -117,8 +117,8 @@
     background-color: var(--glass-bg);
     background-image: var(--glass-specular);
     border: 1px solid var(--glass-border);
-    backdrop-filter: blur(20px) saturate(190%);
-    -webkit-backdrop-filter: blur(20px) saturate(190%);
+    backdrop-filter: blur(8px) saturate(210%);
+    -webkit-backdrop-filter: blur(8px) saturate(210%);
     box-shadow: var(--glass-shadow);
   }
 
@@ -127,8 +127,8 @@
     background-color: var(--glass-bg);
     background-image: var(--glass-specular);
     border: 1px solid var(--glass-border);
-    backdrop-filter: blur(20px) saturate(190%);
-    -webkit-backdrop-filter: blur(20px) saturate(190%);
+    backdrop-filter: blur(8px) saturate(210%);
+    -webkit-backdrop-filter: blur(8px) saturate(210%);
     box-shadow: var(--glass-shadow);
     color: var(--text-primary);
     transition: background-color var(--duration-press) ease-out, transform var(--duration-press) ease-out, box-shadow var(--duration-press) ease-out;
