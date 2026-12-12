@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, Quote, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, Quote } from 'lucide-react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -14,9 +14,10 @@ import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/overlay-scrollbar'
+import { ListRow } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
+import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -44,6 +45,10 @@ export function filesAddressToSelection(address: WhaleAddress): FilesSelection |
 }
 
 type Entry = LibraryFileEntry & { source: string }
+
+function entryKeyOf(entry: Entry): string {
+  return `${entry.source}:${entry.path}`
+}
 
 function entryOriginOf(entry: Entry): 'delivered' | 'received' {
   if (entry.origin === 'delivered' || entry.origin === 'received') return entry.origin
@@ -120,7 +125,7 @@ function ImageThumb({ entry, className }: { entry: Entry; className?: string }) 
 function groupByTimeBucket(
   list: Entry[],
   words: (typeof libraryMessages)[keyof typeof libraryMessages],
-): Array<{ key: 'today' | 'week' | 'earlier'; label: string; items: Entry[] }> {
+): Array<{ key: TimeBucketKey; label: string; items: Entry[] }> {
   const now = new Date()
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const dayOfWeek = (now.getDay() + 6) % 7 // Monday = 0
@@ -137,7 +142,7 @@ function groupByTimeBucket(
     else earlier.push(entry)
   }
 
-  const groups: Array<{ key: 'today' | 'week' | 'earlier'; label: string; items: Entry[] }> = []
+  const groups: Array<{ key: TimeBucketKey; label: string; items: Entry[] }> = []
   if (today.length > 0) groups.push({ key: 'today', label: words.bucketToday, items: today })
   if (week.length > 0) groups.push({ key: 'week', label: words.bucketThisWeek, items: week })
   if (earlier.length > 0) groups.push({ key: 'earlier', label: words.bucketEarlier, items: earlier })
@@ -165,8 +170,6 @@ export function FilesView({
   selection,
   onSelect,
   onOpenExternal,
-  onOpenGoal,
-  onOpenMessage,
   onQuoteFile,
   refreshTick,
 }: FilesViewProps) {
@@ -177,9 +180,72 @@ export function FilesView({
   const [typeFilter, setTypeFilter] = React.useState<TypeFilter>('all')
   const [openBucket, setOpenBucket] = React.useState<TimeBucketKey | null>(null)
   const [shown, setShown] = React.useState(PAGE)
+  const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(() => new Set())
+  const selectionAnchorRef = React.useRef<string | null>(null)
   const [ctxMenu, setCtxMenu] = React.useState<{ entry: Entry; x: number; y: number } | null>(null)
 
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
+
+  const clearSelection = React.useCallback(() => {
+    setSelectedKeys((prev) => (prev.size === 0 ? prev : new Set()))
+    selectionAnchorRef.current = null
+  }, [])
+
+  React.useEffect(() => {
+    clearSelection()
+  }, [clearSelection, openBucket, originFilter, typeFilter])
+
+  React.useEffect(() => {
+    if (selectedKeys.size === 0) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      if (target.closest('[data-file-selectable-key]') || target.closest('[data-file-context-menu]')) return
+      clearSelection()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !selection && !ctxMenu) clearSelection()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [clearSelection, ctxMenu, selectedKeys.size, selection])
+
+  const handleSelectItem = React.useCallback((key: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (e.shiftKey && selectionAnchorRef.current) {
+      const visibleKeys = Array.from(document.querySelectorAll<HTMLElement>('[data-file-selectable-key]'))
+        .map((el) => el.dataset.fileSelectableKey)
+        .filter((v): v is string => Boolean(v))
+      const a = visibleKeys.indexOf(selectionAnchorRef.current)
+      const b = visibleKeys.indexOf(key)
+      if (a !== -1 && b !== -1) {
+        const [start, end] = a < b ? [a, b] : [b, a]
+        const range = visibleKeys.slice(start, end + 1)
+        setSelectedKeys((prev) => {
+          const next = new Set(e.metaKey || e.ctrlKey ? prev : [])
+          for (const k of range) next.add(k)
+          return next
+        })
+        return
+      }
+    }
+    if (e.metaKey || e.ctrlKey) {
+      setSelectedKeys((prev) => {
+        const next = new Set(prev)
+        if (next.has(key)) next.delete(key)
+        else next.add(key)
+        return next
+      })
+      selectionAnchorRef.current = key
+      return
+    }
+    setSelectedKeys(new Set([key]))
+    selectionAnchorRef.current = key
+  }, [])
 
   const filtered = React.useMemo(() => {
     return entries.filter((entry) => {
@@ -209,6 +275,11 @@ export function FilesView({
   const openEntryContextMenu = (entry: Entry, e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    const key = entryKeyOf(entry)
+    if (!selectedKeys.has(key)) {
+      setSelectedKeys(new Set([key]))
+      selectionAnchorRef.current = key
+    }
     setCtxMenu({ entry, x: e.clientX, y: e.clientY })
   }
 
@@ -216,14 +287,20 @@ export function FilesView({
     const title = entry.title || entry.name
     const origin = entryOriginOf(entry)
     const originLabel = origin === 'delivered' ? words.originDelivered : words.originReceived
+    const selected = selectedKeys.has(key)
 
     return (
-      <button
+      <ListRow
         key={key}
-        type="button"
-        onClick={() => onSelect({ source: entry.source, id: entry.path })}
+        data-file-selectable-key={key}
+        selected={selected}
+        onClick={(e) => handleSelectItem(key, e)}
+        onDoubleClick={() => {
+          clearSelection()
+          onSelect({ source: entry.source, id: entry.path })
+        }}
         onContextMenu={(e) => openEntryContextMenu(entry, e)}
-        className="w-[calc(100%+24px)] -mx-3 flex items-center gap-3 rounded-[10px] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer focus:outline-none"
+        className="flex items-center gap-3"
       >
         {entry.type === 'image' ? (
           <ImageThumb entry={entry} className="h-7 w-7 shrink-0 rounded-[7px]" />
@@ -243,26 +320,34 @@ export function FilesView({
           {originFilter === 'all' && <span>{originLabel}</span>}
           <span>{when(entry.addedAt ?? entry.mtime)}</span>
         </div>
-      </button>
+      </ListRow>
     )
   }
 
   const renderImageTile = (entry: Entry, key: string) => {
     const title = entry.title || entry.name
+    const selected = selectedKeys.has(key)
     return (
-      <button
+      <div
         key={key}
-        type="button"
-        onClick={() => onSelect({ source: entry.source, id: entry.path })}
+        data-file-selectable-key={key}
+        onClick={(e) => handleSelectItem(key, e)}
+        onDoubleClick={() => {
+          clearSelection()
+          onSelect({ source: entry.source, id: entry.path })
+        }}
         onContextMenu={(e) => openEntryContextMenu(entry, e)}
-        className="group relative aspect-[4/3] w-full overflow-hidden rounded-[10px] bg-[var(--bg-pill)] text-left cursor-pointer focus:outline-none"
+        className={cn(
+          'group relative aspect-[4/3] w-full overflow-hidden rounded-[10px] bg-[var(--bg-pill)] text-left cursor-pointer select-none',
+          selected && 'ring-2 ring-[var(--accent-primary)] ring-offset-2 ring-offset-[var(--bg-canvas)]',
+        )}
       >
         <ImageThumb entry={entry} className="h-full w-full transition-transform duration-200 group-hover:scale-[1.03]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2.5 pb-2 pt-6 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
           <div className="truncate text-[12px] font-medium text-white">{title}</div>
           <div className="text-[10.5px] text-white/75 tabular-nums">{when(entry.addedAt ?? entry.mtime)}</div>
         </div>
-      </button>
+      </div>
     )
   }
 
@@ -346,9 +431,6 @@ export function FilesView({
               refreshTick={refreshTick}
               onClose={() => onSelect(null)}
               onOpenExternal={onOpenExternal}
-              onOpenGoal={onOpenGoal}
-              onOpenMessage={onOpenMessage}
-              onQuoteFile={onQuoteFile}
             />
           )}
           {ctxMenu && (
@@ -387,11 +469,11 @@ export function FilesView({
         <div className="space-y-4">
           {typeFilter === 'image' ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {activeBucketGroup.items.slice(0, shown).map((e) => renderImageTile(e, `${e.source}:${e.path}`))}
+              {activeBucketGroup.items.slice(0, shown).map((e) => renderImageTile(e, entryKeyOf(e)))}
             </div>
           ) : (
             <div className="space-y-0.5">
-              {activeBucketGroup.items.slice(0, shown).map((e) => renderFileRow(e, `${e.source}:${e.path}`))}
+              {activeBucketGroup.items.slice(0, shown).map((e) => renderFileRow(e, entryKeyOf(e)))}
             </div>
           )}
           {activeBucketGroup.items.length > shown && (
@@ -428,11 +510,11 @@ export function FilesView({
                 )}
                 {typeFilter === 'image' ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-                    {shownItems.map((e) => renderImageTile(e, `${e.source}:${e.path}`))}
+                    {shownItems.map((e) => renderImageTile(e, entryKeyOf(e)))}
                   </div>
                 ) : (
                   <div className="space-y-0.5">
-                    {shownItems.map((e) => renderFileRow(e, `${e.source}:${e.path}`))}
+                    {shownItems.map((e) => renderFileRow(e, entryKeyOf(e)))}
                   </div>
                 )}
               </section>
@@ -501,6 +583,7 @@ function FileContextMenu({
   return createPortal(
     <div
       ref={menuRef}
+      data-file-context-menu="true"
       style={{ left: pos.left, top: pos.top }}
       className="fixed z-[90]"
       onContextMenu={(e) => e.preventDefault()}
@@ -541,27 +624,20 @@ function FileContextMenu({
   )
 }
 
-/** In-place centered Liquid Glass preview modal (preserves list scroll position). */
+/** Unified ReadingModal preview: pure file content, max 2 header actions (Copy + Open). */
 function FilePreviewModal({
   selection,
   refreshTick,
   onClose,
   onOpenExternal,
-  onOpenGoal,
-  onOpenMessage,
-  onQuoteFile,
 }: {
   selection: FilesSelection
   refreshTick?: number
   onClose: () => void
   onOpenExternal: (path: string) => void
-  onOpenGoal: (goalId: string) => void
-  onOpenMessage: (ref: { sessionId: string; seq: number }) => void
-  onQuoteFile?: (uri: string, title: string) => void
 }) {
-  const locale = libraryLocale()
-  const words = libraryMessages[locale]
-  const backdropPressRef = React.useRef(false)
+  const words = libraryMessages[libraryLocale()]
+  const [copied, setCopied] = React.useState(false)
   const [state, setState] = React.useState<{ key: string; file: LibraryFile | null; error: string | null } | null>(null)
   const key = `${selection.source}\n${selection.id}`
 
@@ -574,144 +650,43 @@ function FilePreviewModal({
     return () => controller.abort()
   }, [key, selection.source, selection.id, refreshTick])
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  if (typeof document === 'undefined') return null
-
   const file = state?.key === key ? state.file : null
   const error = state?.key === key ? state.error : null
-  const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
   const title = file?.title || file?.name || selection.id.split('/').pop() || ''
+  const copyText = file?.kind === 'text' ? file.content : ''
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onMouseDown={(e) => {
-        backdropPressRef.current = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && backdropPressRef.current) onClose()
-        backdropPressRef.current = false
-      }}
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-backdrop-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[720px] h-[82vh] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
-      >
-        <div className="h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <FileText className="h-4 w-4 text-[var(--nav-files)] shrink-0" />
-            <span className="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">{title}</span>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {file && onQuoteFile && (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={words.quote}
-                tooltip={words.quote}
-                onClick={() => {
-                  onClose()
-                  onQuoteFile(`whale://files/${selection.source}/${selection.id}`, title)
-                }}
-              >
-                <Quote className="h-3.5 w-3.5" />
+  const handleCopy = () => {
+    if (!copyText) return
+    void navigator.clipboard?.writeText(copyText).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1400)
+    })
+  }
+
+  return (
+    <ReadingModal
+      title={title}
+      loading={!file && !error}
+      loadingText={words.loading}
+      error={error}
+      body={file ? <SourcePreview file={file} /> : undefined}
+      actions={
+        file ? (
+          <>
+            {copyText && (
+              <Button variant="ghost" size="sm" onClick={handleCopy}>
+                {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-success)]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? words.copied : words.copy}
               </Button>
             )}
-            {file && (
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={words.revealFolder}
-                  tooltip={words.revealFolder}
-                  onClick={() => onOpenExternal(parentDirOf(file.absPath))}
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={words.openExternal}
-                  tooltip={words.openExternal}
-                  onClick={() => onOpenExternal(file.absPath)}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Button>
-              </>
-            )}
-            <Button size="sm" variant="ghost" aria-label={words.close} tooltip={words.close} onClick={onClose}>
-              <X className="h-4 w-4" />
+            <Button variant="secondary" size="sm" onClick={() => onOpenExternal(file.absPath)}>
+              <ExternalLink className="h-3.5 w-3.5" />
+              {words.openExternal}
             </Button>
-          </div>
-        </div>
-
-        <ScrollArea viewportClassName="px-6 py-5">
-          {error ? (
-            <StatusBanner message={error} />
-          ) : !file ? (
-            <p role="status" className="py-12 text-center text-[12px] text-[var(--text-secondary)]">{words.loading}</p>
-          ) : (() => {
-            const firstOrigin = file.origins?.[0]
-            return (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-3 border-b border-[var(--border-hairline)] text-[12px] text-[var(--text-muted)]">
-                  <span>{file.origin === 'delivered' ? words.originDelivered : words.originReceived}</span>
-                  {firstOrigin?.at && (
-                    <>
-                      <span>·</span>
-                      <span className="tabular-nums">{when(firstOrigin.at)}</span>
-                    </>
-                  )}
-                  {file.goal && (
-                    <>
-                      <span>·</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose()
-                          onOpenGoal(file.goal!.id)
-                        }}
-                        className="text-[var(--accent-primary)] hover:underline cursor-pointer"
-                      >
-                        {file.goal.title || file.goal.id}
-                      </button>
-                    </>
-                  )}
-                  {firstOrigin?.ref && (
-                    <>
-                      <span>·</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose()
-                          onOpenMessage(firstOrigin.ref!)
-                        }}
-                        className="text-[var(--accent-primary)] hover:underline cursor-pointer"
-                      >
-                        {words.viewMessage}
-                      </button>
-                    </>
-                  )}
-                </div>
-                <div className={cn(file.kind === 'image' && 'pt-1')}>
-                  <SourcePreview file={file} />
-                </div>
-              </div>
-            )
-          })()}
-        </ScrollArea>
-      </div>
-    </div>,
-    document.body,
+          </>
+        ) : undefined
+      }
+      onClose={onClose}
+    />
   )
 }

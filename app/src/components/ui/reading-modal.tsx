@@ -13,7 +13,8 @@ export function ReadingModal({
   error,
   errorAction,
   content,
-  markdown,
+  markdown = false,
+  body,
   emptyText,
   actions,
   onClose,
@@ -25,9 +26,11 @@ export function ReadingModal({
   loadingText: string
   error?: string | null
   errorAction?: React.ReactNode
-  content: string
-  markdown: boolean
-  emptyText: string
+  content?: string
+  markdown?: boolean
+  /** Optional custom rich body (e.g. image/file renderer) replacing plain content rendering */
+  body?: React.ReactNode
+  emptyText?: string
   actions?: React.ReactNode
   onClose: () => void
 }) {
@@ -83,6 +86,8 @@ export function ReadingModal({
               <p className="text-[13px] text-[var(--text-secondary)]">{error}</p>
               {errorAction}
             </div>
+          ) : body ? (
+            body
           ) : content ? (
             markdown ? (
               <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">

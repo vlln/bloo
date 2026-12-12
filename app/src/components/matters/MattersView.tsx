@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { Button } from '@/components/ui/button'
+import { listRowClassName } from '@/components/ui/list-row'
 import {
   MiniCalendarPopover,
   RepeatPopover,
@@ -3567,10 +3568,10 @@ export function MattersView({
           e.stopPropagation()
           handleOpenMatterContextMenu(m, e.clientX, e.clientY)
         }}
-        className={cn(
-          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer flex-col rounded-[10px] px-3 py-2 transition-colors select-none',
-          isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-surface-hover)]',
-        )}
+        className={listRowClassName({
+          selected: isSelected,
+          className: 'flex flex-col',
+        })}
       >
         <div className="flex min-h-[20px] items-center gap-3">
           {isTrashed ? (
@@ -3741,10 +3742,10 @@ export function MattersView({
           e.stopPropagation()
           handleOpenProjectContextMenu(p, e.clientX, e.clientY)
         }}
-        className={cn(
-          'group/sec w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors select-none',
-          isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-surface-hover)]',
-        )}
+        className={listRowClassName({
+          selected: isSelected,
+          className: 'group/sec flex items-center gap-3',
+        })}
       >
         {isTrashed ? (
           <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">

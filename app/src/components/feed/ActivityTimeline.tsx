@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Activity, CheckCircle2, Cpu, Square, Target, XCircle } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
+import { listRowClassName } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
@@ -16,7 +17,6 @@ import {
 } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
 import { fetchMatters } from '@/lib/matters-api'
-import { cn } from '@/lib/utils'
 
 interface ActivityRecord {
   id: string
@@ -240,10 +240,10 @@ export function ActivityTimeline({
                   if (item.agentId) setSelectedAgentId(item.agentId)
                   else if (item.matterId && onOpenMatter) onOpenMatter(item.matterId)
                 }}
-                className={cn(
-                  'w-[calc(100%+24px)] -mx-3 flex flex-col rounded-[10px] px-3 py-2.5 transition-colors',
-                  clickable && 'hover:bg-[var(--bg-surface-hover)] cursor-pointer',
-                )}
+                className={listRowClassName({
+                  interactive: clickable,
+                  className: 'flex flex-col py-2.5',
+                })}
               >
                 <div className="flex items-center gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)]">
