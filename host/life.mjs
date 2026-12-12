@@ -1087,7 +1087,7 @@ export function startLife(ctx, config) {
   // "她记得的": one page, three blocks. Served here so it can read and write
   // her files; the page secret comes from the same data folder the pet reads.
   const uiSecret = randomUUID()
-  void writeFile(uiPath, JSON.stringify({ secret: uiSecret })).catch(() => {})
+  try { writeEndpoint(runtimeDir, 'host', { secret: uiSecret }) } catch { /* best effort */ }
 
   const memoryUser = async () => {
     const items = (injectedMemory?.facts?.records() ?? []).filter((entry) => entry.status === 'active' && entry.scope === 'user')
@@ -1729,7 +1729,7 @@ export function startLife(ctx, config) {
               // no day files yet
             }
             await ensureWorkspaceAgents()
-            await writeFile(join(uiPath, '..', 'cleared.json'), JSON.stringify({ at: new Date().toISOString(), backup })).catch(() => {})
+            await writeFile(join(runtimeDir, 'cleared.json'), JSON.stringify({ at: new Date().toISOString(), backup })).catch(() => {})
           }
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ ok: true }))
