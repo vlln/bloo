@@ -32,6 +32,12 @@ const HOST_PASSTHROUGH_PATHS = new Map([
   ['/gateway/work/files', { methods: ['GET', 'POST'], limit: 512 * 1024 }],
   ['/gateway/work/settings', { methods: ['GET'] }],
   ['/gateway/work/usages', { methods: ['GET', 'POST'], limit: 64 * 1024 }],
+  ['/gateway/mcps', { methods: ['GET', 'POST'], limit: 64 * 1024 }],
+  ['/gateway/mcps/approve', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/mcps/toggle', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/mcps/probe', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/mcps/restart', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/mcps/remove', { methods: ['POST'], limit: 16 * 1024 }],
 ])
 
 const GATEWAY_SPECIAL_PATHS = new Set([

@@ -62,6 +62,8 @@
       name: whale-girl-bot/plugins/library
     - id: whale-attachment-library
       name: whale-girl-bot/plugins/attachment-library
+    - id: whale-mcp-registry
+      name: whale-girl-bot/plugins/mcp-registry
     # The owner's note library; mounted from Settings, which edits this row's config.
     - id: whale-vault
       name: whale-girl-bot/plugins/vault
