@@ -55,16 +55,18 @@
   --action-dock-bg: #252932;
   --action-dock-fg: #f3f5f8;
 
-  /* Layer 2: Top-Level Liquid Glass (pure neutral translucent glass + single specular rim) */
+  /* Layer 2: Top-Level Liquid Glass (pure neutral translucent glass + native GPU-antialiased rim) */
   --glass-bg: rgba(255, 255, 255, 0.46);
   --glass-bg-hover: rgba(255, 255, 255, 0.64);
   --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0) 45%, rgba(255, 255, 255, 0.16) 100%);
-  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.22) 38%, rgba(255, 255, 255, 0.14) 62%, rgba(255, 255, 255, 0.88) 100%);
+  --glass-border: rgba(255, 255, 255, 0.72);
   --glass-pill-active: rgba(255, 255, 255, 0.90);
   --glass-shadow:
     0 6px 20px rgba(0, 0, 0, 0.08),
     0 1px 3px rgba(0, 0, 0, 0.05),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.92);
+    0 0 0 0.5px rgba(0, 0, 0, 0.06),
+    inset 0.5px 1px 0 rgba(255, 255, 255, 0.95),
+    inset -0.5px -0.5px 0 rgba(255, 255, 255, 0.55);
   --glass-drag-bar-bg: rgba(255, 255, 255, 0.42);
   --glass-drag-bar-border: rgba(0, 0, 0, 0.04);
   --glass-menu-bg: rgba(255, 255, 255, 0.78);
@@ -199,16 +201,17 @@
   --action-dock-bg: #323845;
   --action-dock-fg: #f3f5f8;
 
-  /* Layer 2: Dark Liquid Glass (pure neutral macOS Tahoe glass + single crisp specular rim) */
+  /* Layer 2: Dark Liquid Glass (pure neutral macOS Tahoe glass + native GPU-antialiased rim) */
   --glass-bg: rgba(24, 24, 26, 0.36);
   --glass-bg-hover: rgba(42, 42, 46, 0.48);
   --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0.03) 100%);
-  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.10) 35%, rgba(255, 255, 255, 0.08) 65%, rgba(255, 255, 255, 0.30) 100%);
+  --glass-border: rgba(255, 255, 255, 0.16);
   --glass-pill-active: rgba(255, 255, 255, 0.16);
   --glass-shadow:
     0 8px 24px rgba(0, 0, 0, 0.36),
     0 1.5px 4px rgba(0, 0, 0, 0.22),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+    inset 0.5px 1px 0 rgba(255, 255, 255, 0.24),
+    inset -0.5px -0.5px 0 rgba(255, 255, 255, 0.10);
   --glass-drag-bar-bg: rgba(24, 24, 26, 0.44);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
   --glass-menu-bg: rgba(28, 28, 30, 0.72);
