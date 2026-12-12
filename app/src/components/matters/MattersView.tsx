@@ -31,7 +31,7 @@ import {
   type RepeatPopoverValue,
 } from '@/components/ui/mini-calendar'
 import { PageShell } from '@/components/ui/page-shell'
-import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
+import { AnchoredPopover, PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
@@ -699,63 +699,65 @@ function InlineTriggerTitleInput({
       />
 
       {isArmed && trigger && (
-        <PopoverMenu
-          className="absolute left-0 top-7 z-50 w-[224px]"
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-none">
-            {trigger.kind === 'area' ? (
-              areaCandidates.length > 0 ? (
-                areaCandidates.map((item, idx) => (
+        <AnchoredPopover align="left" sideOffset={4}>
+          <PopoverMenu
+            className="w-[224px]"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <div className="max-h-[196px] space-y-0.5 overflow-y-auto scroll-none">
+              {trigger.kind === 'area' ? (
+                areaCandidates.length > 0 ? (
+                  areaCandidates.map((item, idx) => (
+                    <PopoverMenuItem
+                      key={item.key}
+                      active={idx === activeIdx}
+                      onMouseEnter={() => setActiveIdx(idx)}
+                      onClick={() => confirmArea(item.value)}
+                      className="justify-between"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {item.isCreate ? (
+                          <Plus className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
+                        ) : (
+                          <Hash className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.selected && <Check className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />}
+                    </PopoverMenuItem>
+                  ))
+                ) : (
+                  <div className="px-2 py-1.5 text-[12px] text-[var(--text-muted)]">{t.areaEmptyHint}</div>
+                )
+              ) : (
+                timeCandidates.map((item, idx) => (
                   <PopoverMenuItem
-                    key={item.key}
+                    key={item.id}
                     active={idx === activeIdx}
                     onMouseEnter={() => setActiveIdx(idx)}
-                    onClick={() => confirmArea(item.value)}
+                    onClick={() => confirmTime(item.action)}
                     className="justify-between"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      {item.isCreate ? (
-                        <Plus className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
-                      ) : (
-                        <Hash className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />
-                      )}
+                      <Calendar className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    {item.selected && <Check className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--status-success)]')} />}
+                    {item.hint && (
+                      <span
+                        className={cn(
+                          'shrink-0 text-[11.5px] tabular-nums',
+                          idx === activeIdx ? 'text-white/85' : 'text-[var(--text-muted)]',
+                        )}
+                      >
+                        {item.hint}
+                      </span>
+                    )}
                   </PopoverMenuItem>
                 ))
-              ) : (
-                <div className="px-2 py-1.5 text-[12px] text-[var(--text-muted)]">{t.areaEmptyHint}</div>
-              )
-            ) : (
-              timeCandidates.map((item, idx) => (
-                <PopoverMenuItem
-                  key={item.id}
-                  active={idx === activeIdx}
-                  onMouseEnter={() => setActiveIdx(idx)}
-                  onClick={() => confirmTime(item.action)}
-                  className="justify-between"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Calendar className={cn('h-3.5 w-3.5 shrink-0', idx === activeIdx ? 'text-white' : 'text-[var(--accent-primary)]')} />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.hint && (
-                    <span
-                      className={cn(
-                        'shrink-0 text-[11.5px] tabular-nums',
-                        idx === activeIdx ? 'text-white/85' : 'text-[var(--text-muted)]',
-                      )}
-                    >
-                      {item.hint}
-                    </span>
-                  )}
-                </PopoverMenuItem>
-              ))
-            )}
-          </div>
-        </PopoverMenu>
+              )}
+            </div>
+          </PopoverMenu>
+        </AnchoredPopover>
       )}
     </div>
   )
@@ -883,6 +885,7 @@ function NewDraftCard({
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null
       if (!target || cardRef.current?.contains(target)) return
+      if (target.closest('[data-card-popover]') || target.closest('[data-popover-menu]')) return
       void commit()
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1105,7 +1108,7 @@ function NewDraftCard({
                 </button>
               </div>
               {popover === 'repeat-left' && (
-                <div className="absolute left-0 top-8 z-40">
+                <AnchoredPopover align="left">
                   <RepeatPopover
                     value={parseRepeatConfig(rrule)}
                     todayStr={today}
@@ -1114,7 +1117,7 @@ function NewDraftCard({
                     onChange={handleRepeatChange}
                     onClose={() => setPopover(null)}
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -1162,14 +1165,14 @@ function NewDraftCard({
               <Hash className="h-4 w-4" />
             </button>
             {popover === 'area' && (
-              <div className="absolute right-0 top-9 z-40">
+              <AnchoredPopover align="right">
                 <AreaPickerPopover
                   selectedAreas={areas}
                   availableAreas={availableAreas}
                   t={t}
                   onToggleArea={toggleArea}
                 />
-              </div>
+              </AnchoredPopover>
             )}
           </div>
 
@@ -1185,7 +1188,7 @@ function NewDraftCard({
                   <Calendar className="h-4 w-4" />
                 </button>
                 {popover === 'when' && (
-                  <div className="absolute right-0 top-9 z-40">
+                  <AnchoredPopover align="right">
                     <MiniCalendarPopover
                       value={when ?? ''}
                       todayStr={today}
@@ -1195,7 +1198,7 @@ function NewDraftCard({
                       appendTimeTitle={t.appendTimeLabel}
                       onSelect={handleWhenSelect}
                     />
-                  </div>
+                  </AnchoredPopover>
                 )}
               </div>
               {(!rrule || popover === 'repeat-right') && (
@@ -1221,7 +1224,7 @@ function NewDraftCard({
                     <RotateCw className="h-4 w-4" />
                   </button>
                   {popover === 'repeat-right' && (
-                    <div className="absolute right-0 top-9 z-40">
+                    <AnchoredPopover align="right">
                       <RepeatPopover
                         value={parseRepeatConfig(rrule)}
                         todayStr={today}
@@ -1230,7 +1233,7 @@ function NewDraftCard({
                         onChange={handleRepeatChange}
                         onClose={() => setPopover(null)}
                       />
-                    </div>
+                    </AnchoredPopover>
                   )}
                 </div>
               )}
@@ -1244,7 +1247,7 @@ function NewDraftCard({
                   <Flag className="h-4 w-4" />
                 </button>
                 {popover === 'deadline' && (
-                  <div className="absolute right-0 top-9 z-40">
+                  <AnchoredPopover align="right">
                     <MiniCalendarPopover
                       value={deadline ?? ''}
                       todayStr={today}
@@ -1255,7 +1258,7 @@ function NewDraftCard({
                         setDeadline(val ? splitWhen(val).date : null)
                       }}
                     />
-                  </div>
+                  </AnchoredPopover>
                 )}
               </div>
             </>
@@ -1289,7 +1292,6 @@ function MatterEditorCard({
   onSave,
   onToggleStatus,
   onToggleScheduleActive,
-  onOpenContextMenu,
 }: {
   matter: Matter
   availableAreas: string[]
@@ -1299,7 +1301,6 @@ function MatterEditorCard({
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
-  onOpenContextMenu: (m: Matter, x: number, y: number) => void
 }) {
   const [title, setTitle] = useState(matter.title)
   const [notes, setNotes] = useState(matter.notes)
@@ -1412,7 +1413,9 @@ function MatterEditorCard({
       if (!target) return
       if (cardRef.current?.contains(target)) return
       if (
-        target.closest('[data-radix-popper-content-wrapper]')
+        target.closest('[data-card-popover]')
+        || target.closest('[data-popover-menu]')
+        || target.closest('[data-radix-popper-content-wrapper]')
         || target.closest('[role="listbox"]')
         || target.closest('[data-matter-context-menu]')
       ) {
@@ -1451,11 +1454,6 @@ function MatterEditorCard({
         }
       }}
       onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        onOpenContextMenu(matter, e.clientX, e.clientY)
-      }}
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5">
@@ -1500,15 +1498,13 @@ function MatterEditorCard({
             value={notes}
             onChange={(e) => {
               const val = e.target.value
-              if (!isRoutine) {
-                const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
-                if (hit) {
-                  dirtyRef.current = true
-                  setNotes(hit.nextNotes)
-                  setShowChecklist(true)
-                  requestAnimationFrame(() => focusAtEnd(newStepRef.current))
-                  return
-                }
+              const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
+              if (hit) {
+                dirtyRef.current = true
+                setNotes(hit.nextNotes)
+                setShowChecklist(true)
+                requestAnimationFrame(() => focusAtEnd(newStepRef.current))
+                return
               }
               dirtyRef.current = true
               setNotes(val)
@@ -1525,18 +1521,18 @@ function MatterEditorCard({
                 focusAtEnd(titleRef.current)
                 return
               }
-              if (e.key === 'ArrowDown' && !isRoutine && showChecklist && isCursorOnLastLine(e.currentTarget)) {
+              if (e.key === 'ArrowDown' && showChecklist && isCursorOnLastLine(e.currentTarget)) {
                 e.preventDefault()
                 focusAtEnd(newStepRef.current)
               }
             }}
-            placeholder={isRoutine ? t.routineNotesPlaceholder : t.notesPlaceholder}
+            placeholder={t.notesPlaceholder}
             rows={notes.length > 80 ? 3 : 2}
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
           {/* In-card lightweight Checklist (zero inner dividers, pure spacing) */}
-          {!isRoutine && showChecklist && (
+          {showChecklist && (
             <div className="mt-3.5 space-y-1.5">
               {checklist.map((step) => (
                 <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
@@ -1697,7 +1693,7 @@ function MatterEditorCard({
                 </button>
               </div>
               {activePopover === 'when' && (
-                <div className="absolute left-0 top-8 z-40">
+                <AnchoredPopover align="left">
                   <MiniCalendarPopover
                     value={when ?? ''}
                     todayStr={today}
@@ -1707,7 +1703,7 @@ function MatterEditorCard({
                     appendTimeTitle={t.appendTimeLabel}
                     onSelect={handleWhenSelect}
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -1741,7 +1737,7 @@ function MatterEditorCard({
                 </button>
               </div>
               {activePopover === 'repeat-left' && (
-                <div className="absolute left-0 top-8 z-40">
+                <AnchoredPopover align="left">
                   <RepeatPopover
                     value={parseRepeatConfig(draftRrule)}
                     active={scheduleActive}
@@ -1759,7 +1755,7 @@ function MatterEditorCard({
                         : undefined
                     }
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -1795,7 +1791,7 @@ function MatterEditorCard({
                 </button>
               </div>
               {activePopover === 'deadline' && (
-                <div className="absolute left-0 top-8 z-40">
+                <AnchoredPopover align="left">
                   <MiniCalendarPopover
                     value={deadline ?? ''}
                     todayStr={today}
@@ -1807,7 +1803,7 @@ function MatterEditorCard({
                       setDeadline(val ? splitWhen(val).date : null)
                     }}
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -1843,14 +1839,14 @@ function MatterEditorCard({
               <Hash className="h-4 w-4" />
             </button>
             {activePopover === 'area' && (
-              <div className="absolute right-0 top-9 z-40">
+              <AnchoredPopover align="right">
                 <AreaPickerPopover
                   selectedAreas={areas}
                   availableAreas={availableAreas}
                   t={t}
                   onToggleArea={toggleArea}
                 />
-              </div>
+              </AnchoredPopover>
             )}
           </div>
           {!whenBadge && (
@@ -1867,7 +1863,7 @@ function MatterEditorCard({
                 <Calendar className="h-4 w-4" />
               </button>
               {activePopover === 'when' && (
-                <div className="absolute right-0 top-9 z-40">
+                <AnchoredPopover align="right">
                   <MiniCalendarPopover
                     value={when ?? ''}
                     todayStr={today}
@@ -1877,7 +1873,7 @@ function MatterEditorCard({
                     appendTimeTitle={t.appendTimeLabel}
                     onSelect={handleWhenSelect}
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -1905,7 +1901,7 @@ function MatterEditorCard({
                 <RotateCw className="h-4 w-4" />
               </button>
               {activePopover === 'repeat-right' && (
-                <div className="absolute right-0 top-9 z-40">
+                <AnchoredPopover align="right">
                   <RepeatPopover
                     value={parseRepeatConfig(draftRrule)}
                     todayStr={today}
@@ -1914,7 +1910,7 @@ function MatterEditorCard({
                     onChange={handleRepeatChange}
                     onClose={() => setActivePopover(null)}
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -1933,7 +1929,7 @@ function MatterEditorCard({
                 <Flag className="h-4 w-4" />
               </button>
               {activePopover === 'deadline' && (
-                <div className="absolute right-0 top-9 z-40">
+                <AnchoredPopover align="right">
                   <MiniCalendarPopover
                     value={deadline ?? ''}
                     todayStr={today}
@@ -1945,7 +1941,7 @@ function MatterEditorCard({
                       setDeadline(val ? splitWhen(val).date : null)
                     }}
                   />
-                </div>
+                </AnchoredPopover>
               )}
             </div>
           )}
@@ -2850,7 +2846,6 @@ export function MattersView({
             : typeof patch.rrule === 'string'
               ? {
                   rrule: patch.rrule,
-                  prompt: m.schedule?.prompt ?? null,
                   active: patch.active ?? m.schedule?.active ?? true,
                   schedule_id: m.schedule?.schedule_id ?? null,
                   next_run_at: m.schedule?.next_run_at ?? null,
@@ -3208,7 +3203,6 @@ export function MattersView({
           onSave={handleSave}
           onToggleStatus={handleToggleStatus}
           onToggleScheduleActive={handleToggleScheduleActive}
-          onOpenContextMenu={handleOpenMatterContextMenu}
         />
       )
     }

@@ -15,7 +15,7 @@ export function matterToolSpecs(matters) {
   return [
     {
       name: 'matter_create',
-      description: 'Create a Matter (default, the sole executable atom: supports project_id, areas[], when, deadline, rrule+prompt for routines/reminders, checklist[], notes, refs) or a Project (kind="project", a pure container ONLY for multi-matter goals like "Tokyo Trip"; NEVER create a Project to wrap a single task or lone routine).',
+      description: 'Create a Matter (default, the sole executable atom: supports project_id, areas[], when, deadline, rrule for routines/reminders, checklist[], notes, refs) or a Project (kind="project", a pure container ONLY for multi-matter goals like "Tokyo Trip"; NEVER create a Project to wrap a single task or lone routine).',
       parameters: {
         type: 'object',
         properties: {
@@ -23,12 +23,11 @@ export function matterToolSpecs(matters) {
           title: { type: 'string', description: 'Concise title.' },
           project_id: { type: 'string', description: 'Optional Project id (prj_... or whale://matter/prj_...).' },
           areas: { type: 'array', items: { type: 'string' }, description: 'Optional soft area tags maintained by you (e.g. ["旅行", "工作"]).' },
-          notes: { type: 'string', description: 'Short action notes or project background (put long docs in Resources and link via refs).' },
+          notes: { type: 'string', description: 'Short action notes, execution/reminder instructions when recurring, or project background (put long docs in Resources and link via refs).' },
           status: { type: 'string', enum: ['active', 'someday'], description: 'Initial status (defaults to "active").' },
-          when: { type: 'string', description: 'Planned date (YYYY-MM-DD).' },
+          when: { type: 'string', description: 'Planned date or local datetime (YYYY-MM-DD or YYYY-MM-DDTHH:MM).' },
           deadline: { type: 'string', description: 'Hard due date (YYYY-MM-DD).' },
           rrule: { type: 'string', description: 'Optional RRULE string for recurring trigger.' },
-          prompt: { type: 'string', description: 'Optional instruction for you to run automatically when rrule fires.' },
           active: { type: 'boolean', description: 'Whether the recurring schedule is active (default true).' },
           checklist: { type: 'array', items: { type: 'string' }, description: 'Optional lightweight in-card checklist steps.' },
           refs: { type: 'array', items: { type: 'string' }, description: 'Optional file paths or whale:// URIs referencing middle-layer Resources.' },
@@ -56,7 +55,6 @@ export function matterToolSpecs(matters) {
           when: { type: ['string', 'null'] },
           deadline: { type: ['string', 'null'] },
           rrule: { type: ['string', 'null'] },
-          prompt: { type: ['string', 'null'] },
           active: { type: 'boolean' },
           checklist: { type: 'array', items: { type: 'object' } },
           ref: { type: 'string', description: 'Append a single Resource path or URI.' },

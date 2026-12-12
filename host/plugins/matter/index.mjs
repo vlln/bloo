@@ -137,9 +137,6 @@ function normalizeSchedule(raw, existing = null) {
   if (!rrule) return null
   return {
     rrule,
-    prompt: raw.prompt !== undefined
-      ? (raw.prompt === null ? null : (String(raw.prompt).trim() || null))
-      : (existing?.prompt ?? null),
     active: raw.active !== undefined ? Boolean(raw.active) : (existing?.active ?? true),
     schedule_id: raw.schedule_id !== undefined ? raw.schedule_id : (existing?.schedule_id ?? null),
     next_run_at: raw.next_run_at !== undefined ? raw.next_run_at : (existing?.next_run_at ?? null),
@@ -547,7 +544,18 @@ function readStore(filePath, nowIso) {
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
     if (Number(parsed?.version) === 3 && Array.isArray(parsed?.projects) && Array.isArray(parsed?.matters)) {
-      return { version: 3, projects: parsed.projects, matters: parsed.matters, migrated: false }
+      let migrated = false
+      // COMPAT: migrate legacy `schedule.prompt` (pre-0.13) into `notes` and drop `prompt`; remove on major version bump.
+      const matters = parsed.matters.map((m) => {
+        if (m?.schedule && Object.prototype.hasOwnProperty.call(m.schedule, 'prompt')) {
+          migrated = true
+          const { prompt: legacyPrompt, ...restSchedule } = m.schedule
+          const notes = String(m.notes || '').trim() || String(legacyPrompt || '').trim()
+          return { ...m, notes, schedule: restSchedule }
+        }
+        return m
+      })
+      return { version: 3, projects: parsed.projects, matters, migrated }
     }
     // COMPAT: one-time v2 (parent_id) -> v3 (Project + Matter) upgrade.
     // Remove after v0.13 when no v2 matters.json exists on disk.
@@ -700,11 +708,11 @@ export function createMatterService(options = {}) {
     const sch = getSchedule()
     if (!sch) return
     const sc = matter.schedule
-    const effectivePrompt = sc?.prompt || (sc?.rrule
+    const effectivePrompt = sc?.rrule
       ? (matter.notes
         ? `到点处理事项「${matter.title}」：\n${matter.notes}`
         : `到点提醒用户：「${matter.title}」`)
-      : null)
+      : null
     const wantsActive = Boolean(sc && matter.status === 'active' && sc.active && sc.rrule && effectivePrompt)
 
     if (wantsActive) {
@@ -808,7 +816,6 @@ export function createMatterService(options = {}) {
       if (!entry) continue
       m.schedule.next_run_at = entry.scheduledAt || entry.nextRunAt || entry.next_run_at || m.schedule.next_run_at || null
       if (!m.schedule.rrule && entry.rrule) m.schedule.rrule = entry.rrule
-      if (!m.schedule.prompt && entry.prompt) m.schedule.prompt = entry.prompt
     }
   }
 
@@ -861,13 +868,16 @@ export function createMatterService(options = {}) {
 
       const rawSchedule = input.schedule !== undefined
         ? input.schedule
-        : (input.rrule ? { rrule: input.rrule, prompt: input.prompt ?? null, active: input.active ?? true } : null)
+        : (input.rrule ? { rrule: input.rrule, active: input.active ?? true } : null)
       const schedule = normalizeSchedule(rawSchedule, null)
+      // COMPAT: migrate legacy `prompt` input (pre-0.13) into `notes` when notes is empty; remove on major version bump.
+      const legacyPrompt = input.prompt ?? input.schedule?.prompt
+      const notes = String(input.notes || legacyPrompt || '').trim()
 
       const matter = {
         id: makeId('mt'),
         title,
-        notes: String(input.notes || '').trim(),
+        notes,
         status,
         project_id: projectId,
         areas: normalizeAreas(input.areas, input.area),
@@ -1055,7 +1065,6 @@ export function createMatterService(options = {}) {
         matter.schedule = normalizeSchedule(input.schedule, matter.schedule)
       } else if (
         input.rrule !== undefined
-        || input.prompt !== undefined
         || input.active !== undefined
         || input.last_summary !== undefined
         || input.last_run_at !== undefined
@@ -1065,7 +1074,6 @@ export function createMatterService(options = {}) {
         } else {
           matter.schedule = normalizeSchedule({
             ...(input.rrule !== undefined ? { rrule: input.rrule } : {}),
-            ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
             ...(input.active !== undefined ? { active: input.active } : {}),
             ...(input.last_summary !== undefined ? { last_summary: input.last_summary } : {}),
             ...(input.last_run_at !== undefined ? { last_run_at: input.last_run_at } : {}),

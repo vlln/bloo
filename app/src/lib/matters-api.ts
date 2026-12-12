@@ -15,7 +15,6 @@ export interface ChecklistItem {
 
 export interface MatterSchedule {
   rrule: string
-  prompt: string | null
   active: boolean
   schedule_id?: string | null
   next_run_at?: string | null
@@ -93,7 +92,6 @@ export async function createMatter(payload: {
   when?: string | null
   deadline?: string | null
   rrule?: string | null
-  prompt?: string | null
   active?: boolean
   checklist?: Array<string | ChecklistItem>
   refs?: string[]
@@ -118,7 +116,6 @@ export async function updateMatter(payload: {
   order?: number
   schedule?: MatterSchedule | null
   rrule?: string | null
-  prompt?: string | null
   active?: boolean
   checklist?: ChecklistItem[]
   ref?: string

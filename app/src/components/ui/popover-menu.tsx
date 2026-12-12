@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 
 /**
@@ -135,3 +136,96 @@ export const PopoverMenuItem = React.forwardRef<HTMLButtonElement, PopoverMenuIt
   ),
 )
 PopoverMenuItem.displayName = 'PopoverMenuItem'
+
+export interface AnchoredPopoverProps {
+  /** Horizontal alignment relative to the trigger element (default: `'right'`). */
+  align?: 'left' | 'right'
+  /** Vertical gap between trigger and popover in px (default: `6`). */
+  sideOffset?: number
+  children: React.ReactNode
+}
+
+/**
+ * Collision-aware Portal wrapper for floating popovers:
+ * - Renders into `document.body` (`position: fixed`) so no ancestor `overflow` ever clips it
+ * - Automatically flips above the trigger when bottom viewport space is insufficient
+ * - Clamps horizontally & vertically inside the viewport (8px margin)
+ * - Re-measures via `ResizeObserver` so height transitions (e.g. 3-week strip -> waterfall calendar) flip cleanly
+ */
+export function AnchoredPopover({
+  align = 'right',
+  sideOffset = 6,
+  children,
+}: AnchoredPopoverProps) {
+  const markerRef = React.useRef<HTMLSpanElement | null>(null)
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = React.useState<{ top: number; left: number; ready: boolean }>({
+    top: -9999,
+    left: -9999,
+    ready: false,
+  })
+
+  const reposition = React.useCallback(() => {
+    const anchor = markerRef.current?.parentElement
+    const pop = contentRef.current
+    if (!anchor || !pop) return
+    const ar = anchor.getBoundingClientRect()
+    const pr = pop.getBoundingClientRect()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const pad = 8
+
+    let top = ar.bottom + sideOffset
+    const spaceBelow = vh - ar.bottom - sideOffset - pad
+    const spaceAbove = ar.top - sideOffset - pad
+    if (pr.height > spaceBelow && spaceAbove > spaceBelow) {
+      top = Math.max(pad, ar.top - sideOffset - pr.height)
+    } else if (top + pr.height > vh - pad) {
+      top = Math.max(pad, vh - pad - pr.height)
+    }
+
+    let left = align === 'left' ? ar.left : ar.right - pr.width
+    left = Math.max(pad, Math.min(left, vw - pad - pr.width))
+
+    setPos((prev) =>
+      prev.ready && Math.abs(prev.top - top) < 0.5 && Math.abs(prev.left - left) < 0.5
+        ? prev
+        : { top, left, ready: true },
+    )
+  }, [align, sideOffset])
+
+  React.useLayoutEffect(() => {
+    reposition()
+    const pop = contentRef.current
+    const ro = typeof ResizeObserver !== 'undefined' && pop ? new ResizeObserver(reposition) : null
+    if (ro && pop) ro.observe(pop)
+    window.addEventListener('resize', reposition)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', reposition)
+    }
+  }, [reposition])
+
+  return (
+    <>
+      <span ref={markerRef} className="pointer-events-none hidden" aria-hidden="true" />
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={contentRef}
+            data-card-popover="true"
+            style={{
+              position: 'fixed',
+              top: pos.top,
+              left: pos.left,
+              zIndex: 60,
+              visibility: pos.ready ? 'visible' : 'hidden',
+            }}
+          >
+            {children}
+          </div>,
+          document.body,
+        )}
+    </>
+  )
+}

@@ -35,7 +35,7 @@
    - `areas: string[]` 由 Agent 自动维护，一条 `Project` 或 `Matter` 可挂 0~N 个 `area`（通常 0~2 个），用户零维护负担；
    - 已完成（`done`）、已取消（`canceled`）、以后再说（`someday`）均为状态，不单设归档容器。
 5. **不设静态归属字段**：人机边界（「谁能完成」）作为 Agent 的行为常识，不落盘为强迫用户维护的枚举字段——只能由用户亲自完成的事项（如办签证、提交报税），Agent 自主推进时不得擅自标为 `done`。
-6. **重复 = `when`（实例层）+ `schedule`（规则与开关层）**：`when`（`YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM`）统一表示**下一次具体发生日期/时刻**（天然承载「多久后开始」，单次与重复共用同一套日期直操）；`schedule.rrule` 为标准 RFC 5545 规则层（UI 提供 `每天 / 工作日 / 每周 / 每月` 极简单选浮层；复杂规则如间隔、`COUNT` 次数、`UNTIL` 停止日期由 Agent 通过对话配置）；`schedule.active` 为开关层（UI 以 `[↻ 每天 ×]` 表达启停、换频与取消，取消重复时保留当前 `when` 退回为普通单次事项）。无重复规则且 `when` 带未来时刻时，自动注册一次性提醒（`COUNT=1`），完成或清除时自动撤销。
+6. **重复 = `when`（实例层）+ `schedule`（规则与开关层）**：`when`（`YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM`）统一表示**下一次具体发生日期/时刻**（天然承载「多久后开始」，单次与重复共用同一套日期直操）；`schedule.rrule` 为标准 RFC 5545 规则层（UI 提供 `每 N 天/周/月`、`工作日` 与替换式 `停止日期` 浮层，无独立 `prompt` 字段，`notes` 即唯一执行/提醒说明源）；`schedule.active` 为开关层（UI 以 `[↻ 每天 ×]` 表达启停、换频与取消，取消重复时保留当前 `when` 退回为普通单次事项）。无重复规则且 `when` 带未来时刻时，自动注册一次性提醒（`timing.kind = 'at'`），完成或清除时自动撤销。
 
 ---
 
@@ -54,7 +54,6 @@ interface ChecklistItem {
 
 interface MatterSchedule {
   rrule: string                 // 标准 RRULE（含 DTSTART 或 BYHOUR/BYMINUTE）
-  prompt: string | null         // 到点唤醒鲸鱼娘的执行/提醒约定
   active: boolean               // 例行开关
   schedule_id?: string | null   // 内部托管的 ctx.schedule ID
   next_run_at?: string | null   // 由 ctx.schedule 实时水合
