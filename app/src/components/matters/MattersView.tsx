@@ -64,7 +64,8 @@ export interface MattersViewProps {
 }
 
 type RepeatFreq = 'daily' | 'weekly' | 'monthly' | 'hourly'
-type ActivePopover = 'when' | 'deadline' | 'area' | null
+type RepeatPreset = 'daily' | 'weekdays' | 'weekly' | 'monthly'
+type ActivePopover = 'when' | 'deadline' | 'repeat' | 'area' | null
 
 function isRoutineCompletedToday(m: Matter, today: string): boolean {
   if (!m.schedule) return false
@@ -139,14 +140,97 @@ function projectScheduleWhen(schedule: Matter['schedule'], today: string): strin
   return null
 }
 
+function detectRepeatPreset(rrule: string | null | undefined): RepeatPreset | null {
+  if (!rrule) return null
+  const upper = rrule.toUpperCase()
+  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) return 'weekdays'
+  if (upper.includes('FREQ=DAILY')) return 'daily'
+  if (upper.includes('FREQ=WEEKLY')) return 'weekly'
+  if (upper.includes('FREQ=MONTHLY')) return 'monthly'
+  return null
+}
+
+function buildPresetRrule(preset: RepeatPreset, whenStr: string | null): string {
+  const { time } = splitWhen(whenStr)
+  const [hStr = '9', mStr = '0'] = (time || '09:00').split(':')
+  const h = Math.max(0, Math.min(23, Number(hStr) || 0))
+  const m = Math.max(0, Math.min(59, Number(mStr) || 0))
+  if (preset === 'weekdays') return `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=${h};BYMINUTE=${m}`
+  return `FREQ=${preset.toUpperCase()};BYHOUR=${h};BYMINUTE=${m}`
+}
+
+function formatRruleLabel(rrule: string | null | undefined, t: typeof mattersMessages.zh): string {
+  if (!rrule) return ''
+  const upper = rrule.toUpperCase()
+  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) return t.weekdaysRepeat
+  const { freq } = parseRrule(rrule)
+  if (freq === 'daily') return t.daily
+  if (freq === 'hourly') return t.hourly
+  if (freq === 'weekly') return t.weekly
+  if (freq === 'monthly') return t.monthly
+  return t.repeatTag
+}
+
 function formatRruleShort(rrule: string | null | undefined, t: typeof mattersMessages.zh): string {
   if (!rrule) return ''
+  const upper = rrule.toUpperCase()
   const { freq, time } = parseRrule(rrule)
+  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) return time ? `${t.weekdaysRepeat} ${time}` : t.weekdaysRepeat
   if (freq === 'daily') return time ? t.dailyAt(time) : t.daily
   if (freq === 'hourly') return t.hourly
   if (freq === 'weekly') return time ? `${t.weekly} ${time}` : t.weekly
   if (freq === 'monthly') return time ? `${t.monthly} ${time}` : t.monthly
   return ''
+}
+
+/** Minimal 4-preset Liquid Glass repeat selector (no form inputs; complex rules stay with Agent). */
+function RepeatPresetPopover({
+  rrule,
+  active,
+  t,
+  onSelectPreset,
+  onToggleActive,
+}: {
+  rrule: string | null | undefined
+  active?: boolean
+  t: typeof mattersMessages.zh
+  onSelectPreset: (preset: RepeatPreset) => void
+  onToggleActive?: () => void
+}) {
+  const current = detectRepeatPreset(rrule)
+  const options: Array<{ value: RepeatPreset; label: string }> = [
+    { value: 'daily', label: t.daily },
+    { value: 'weekdays', label: t.weekdaysRepeat },
+    { value: 'weekly', label: t.weekly },
+    { value: 'monthly', label: t.monthly },
+  ]
+  return (
+    <PopoverMenu className="min-w-[144px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
+      {options.map((opt) => (
+        <PopoverMenuItem
+          key={opt.value}
+          onClick={() => onSelectPreset(opt.value)}
+          className="justify-between"
+        >
+          <span>{opt.label}</span>
+          {current === opt.value && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
+        </PopoverMenuItem>
+      ))}
+      {onToggleActive && (
+        <>
+          <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+          <PopoverMenuItem onClick={onToggleActive}>
+            {active ? (
+              <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            ) : (
+              <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            )}
+            <span>{active ? t.pauseRoutine : t.resumeRoutine}</span>
+          </PopoverMenuItem>
+        </>
+      )}
+    </PopoverMenu>
+  )
 }
 
 function queryMiniCalendar(
@@ -746,7 +830,7 @@ function NewDraftCard({
   const [checklist, setChecklist] = useState<ChecklistItem[]>([])
   const [showChecklist, setShowChecklist] = useState(false)
   const [newStep, setNewStep] = useState('')
-  const [popover, setPopover] = useState<'when' | 'deadline' | 'area' | null>(null)
+  const [popover, setPopover] = useState<'when' | 'deadline' | 'repeat' | 'area' | null>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
@@ -818,7 +902,7 @@ function NewDraftCard({
 
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
-  const cadenceText = rrule ? formatRruleShort(rrule, t) : ''
+  const cadenceLabel = rrule ? formatRruleLabel(rrule, t) : ''
 
   return (
     <div
@@ -997,19 +1081,42 @@ function NewDraftCard({
               </button>
             </span>
           )}
-          {kind === 'matter' && cadenceText && (
-            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--text-primary)] tabular-nums">
-              <RotateCw className="h-3 w-3 text-[var(--accent-primary)]" />
-              <span>{cadenceText}</span>
-              <button
-                type="button"
-                onClick={() => setRrule(null)}
-                aria-label={t.whenClear}
-                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
+          {kind === 'matter' && cadenceLabel && (
+            <div data-card-popover="true" className="relative">
+              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--accent-primary)]">
+                <button
+                  type="button"
+                  onClick={() => setPopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                  className="inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCw className="h-3 w-3" />
+                  <span>{cadenceLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRrule(null)
+                    if (popover === 'repeat') setPopover(null)
+                  }}
+                  aria-label={t.clearRepeat}
+                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              {popover === 'repeat' && (
+                <div className="absolute left-0 top-8 z-40">
+                  <RepeatPresetPopover
+                    rrule={rrule}
+                    t={t}
+                    onSelectPreset={(preset) => {
+                      setRrule(buildPresetRrule(preset, when))
+                      setPopover(null)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           )}
           {kind === 'matter' && whenBadge && (
             <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--accent-primary)]">
@@ -1095,6 +1202,33 @@ function NewDraftCard({
                   </div>
                 )}
               </div>
+              {!rrule && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setPopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                    title={t.repeatTag}
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                      popover === 'repeat' && 'text-[var(--accent-primary)]',
+                    )}
+                  >
+                    <RotateCw className="h-4 w-4" />
+                  </button>
+                  {popover === 'repeat' && (
+                    <div className="absolute right-0 top-9 z-40">
+                      <RepeatPresetPopover
+                        rrule={rrule}
+                        t={t}
+                        onSelectPreset={(preset) => {
+                          setRrule(buildPresetRrule(preset, when))
+                          setPopover(null)
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="relative">
                 <button
                   type="button"
@@ -1170,17 +1304,17 @@ function MatterEditorCard({
   const [checklist, setChecklist] = useState<ChecklistItem[]>(matter.checklist ?? [])
   const [showChecklist, setShowChecklist] = useState((matter.checklist?.length ?? 0) > 0)
   const [newStep, setNewStep] = useState('')
-  const [hasSchedule, setHasSchedule] = useState(Boolean(matter.schedule))
+  const [draftRrule, setDraftRrule] = useState<string | null>(matter.schedule?.rrule ?? null)
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
-  const isRoutine = hasSchedule && Boolean(matter.schedule)
+  const isRoutine = Boolean(draftRrule)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const dirtyRef = useRef(false)
-  const draftRef = useRef({ title, notes, when, deadline, areas, checklist, hasSchedule })
-  draftRef.current = { title, notes, when, deadline, areas, checklist, hasSchedule }
+  const draftRef = useRef({ title, notes, when, deadline, areas, checklist, draftRrule })
+  draftRef.current = { title, notes, when, deadline, areas, checklist, draftRrule }
 
   const toggleArea = useCallback((a: string) => {
     dirtyRef.current = true
@@ -1206,14 +1340,14 @@ function MatterEditorCard({
     const areasChanged =
       d.areas.length !== (matter.areas?.length ?? 0)
       || d.areas.some((a, idx) => a !== (matter.areas ?? [])[idx])
-    const scheduleCleared = Boolean(matter.schedule) && !d.hasSchedule
+    const rruleChanged = d.draftRrule !== (matter.schedule?.rrule ?? null)
     const changed = dirtyRef.current
       || trimmedTitle !== matter.title
       || d.notes.trim() !== matter.notes
       || d.when !== (matter.when ?? projectScheduleWhen(matter.schedule, today))
       || d.deadline !== matter.deadline
       || areasChanged
-      || scheduleCleared
+      || rruleChanged
 
     // Close immediately (0ms) and rely on optimistic handleSave so UI never stalls
     onClose()
@@ -1226,7 +1360,11 @@ function MatterEditorCard({
         deadline: d.deadline,
         areas: d.areas,
         checklist: d.checklist,
-        ...(scheduleCleared ? { rrule: null } : {}),
+        ...(rruleChanged
+          ? d.draftRrule
+            ? { rrule: d.draftRrule, active: matter.schedule?.active ?? true }
+            : { rrule: null }
+          : {}),
       })
     }
   }, [matter, onClose, onSave, today])
@@ -1262,7 +1400,8 @@ function MatterEditorCard({
 
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
-  const cadenceText = isRoutine ? formatRruleShort(matter.schedule?.rrule, t) : ''
+  const cadenceLabel = draftRrule ? formatRruleLabel(draftRrule, t) : ''
+  const scheduleActive = matter.schedule ? matter.schedule.active : true
   const visibleEntries = (matter.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 5)
 
   return (
@@ -1539,32 +1678,57 @@ function MatterEditorCard({
               )}
             </div>
           )}
-          {isRoutine && matter.schedule && (
-            <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
-              <button
-                type="button"
-                onClick={() => void onToggleScheduleActive(matter, !matter.schedule?.active)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 font-medium tabular-nums transition-colors cursor-pointer',
-                  matter.schedule.active
-                    ? 'text-[var(--accent-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                <RotateCw className="h-3.5 w-3.5" />
-                <span>{cadenceText || t.repeatTag}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  dirtyRef.current = true
-                  setHasSchedule(false)
-                }}
-                aria-label={t.clearRepeat}
-                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
+          {draftRrule && (
+            <div className="relative">
+              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 font-medium transition-colors cursor-pointer',
+                    scheduleActive
+                      ? 'text-[var(--accent-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span>{cadenceLabel || t.repeatTag}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dirtyRef.current = true
+                    setDraftRrule(null)
+                    if (activePopover === 'repeat') setActivePopover(null)
+                  }}
+                  aria-label={t.clearRepeat}
+                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              {activePopover === 'repeat' && (
+                <div className="absolute left-0 top-8 z-40">
+                  <RepeatPresetPopover
+                    rrule={draftRrule}
+                    active={scheduleActive}
+                    t={t}
+                    onSelectPreset={(preset) => {
+                      dirtyRef.current = true
+                      setDraftRrule(buildPresetRrule(preset, when))
+                      setActivePopover(null)
+                    }}
+                    onToggleActive={
+                      matter.schedule
+                        ? () => {
+                            setActivePopover(null)
+                            void onToggleScheduleActive(matter, !matter.schedule?.active)
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
             </div>
           )}
           {deadlineBadge && (
@@ -1683,6 +1847,35 @@ function MatterEditorCard({
                       if (!val) setWhen(null)
                       else if (val.includes('T')) setWhen(val)
                       else setWhen(combineWhen(val, splitWhen(when).time))
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {!draftRrule && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                title={t.repeatTag}
+                className={cn(
+                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
+                  activePopover === 'repeat' && 'text-[var(--accent-primary)]',
+                )}
+              >
+                <RotateCw className="h-4 w-4" />
+              </button>
+              {activePopover === 'repeat' && (
+                <div className="absolute right-0 top-9 z-40">
+                  <RepeatPresetPopover
+                    rrule={draftRrule}
+                    t={t}
+                    onSelectPreset={(preset) => {
+                      dirtyRef.current = true
+                      setDraftRrule(buildPresetRrule(preset, when))
+                      setActivePopover(null)
                     }}
                   />
                 </div>
@@ -2618,9 +2811,17 @@ export function MattersView({
           if (m.id !== patch.id) return m
           const nextSchedule = patch.rrule === null
             ? null
-            : patch.active !== undefined && m.schedule
-              ? { ...m.schedule, active: patch.active }
-              : m.schedule
+            : typeof patch.rrule === 'string'
+              ? {
+                  rrule: patch.rrule,
+                  prompt: m.schedule?.prompt ?? null,
+                  active: patch.active ?? m.schedule?.active ?? true,
+                  schedule_id: m.schedule?.schedule_id ?? null,
+                  next_run_at: m.schedule?.next_run_at ?? null,
+                }
+              : patch.active !== undefined && m.schedule
+                ? { ...m.schedule, active: patch.active }
+                : m.schedule
           return {
             ...m,
             ...(patch.title !== undefined ? { title: patch.title } : {}),
