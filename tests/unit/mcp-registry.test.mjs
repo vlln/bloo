@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createMcpRegistryService, handleMcpHttp } from 'whale-girl-bot/plugins/mcp-registry'
+import { createMcpRegistryService, handleMcpHttp, mcpToolSpecs } from 'whale-girl-bot/plugins/mcp-registry'
 
 function createFakeMcpManager() {
   const registered = new Map()
@@ -105,6 +105,27 @@ test('mcp-registry preserves pure standard MCP JSON, enforces approval & tamper 
     const rRemove = await call('POST', '/whale/mcps/remove', { name: 'docs' })
     assert.equal(rRemove.status, 200)
     assert.equal(reg.list().some((s) => s.name === 'docs'), false)
+
+    // mcp_propose: stays pending when rejected, activates live when approved
+    const [proposeRejected] = mcpToolSpecs(reg, { approval: { request: async () => 'rejected' } })
+    const resRej = await proposeRejected.execute({
+      name: 'linear',
+      transport: 'streamable-http',
+      url: 'https://mcp.linear.app/mcp',
+      reason: 'Read Linear issues',
+    })
+    assert.equal(resRej.approved, false)
+    assert.equal(mgr.registered.has('linear'), false)
+
+    const [proposeApproved] = mcpToolSpecs(reg, { approval: { request: async () => 'allowed-once' } })
+    const resApp = await proposeApproved.execute({
+      name: 'linear',
+      transport: 'streamable-http',
+      url: 'https://mcp.linear.app/mcp',
+      reason: 'Read Linear issues',
+    })
+    assert.equal(resApp.approved, true)
+    assert.equal(mgr.registered.has('linear'), true)
 
     reg.dispose()
   } finally {

@@ -409,6 +409,63 @@ export async function handleMcpHttp(req, res, url, { mcpRegistry, readBody } = {
   return false
 }
 
+export function mcpToolSpecs(mcpRegistry, { approval } = {}) {
+  return [
+    {
+      name: 'mcp_propose',
+      description: 'Propose adding a standard MCP server into ~/.whale/mcps/<name>.json. Always starts pending and requests explicit user approval before activating.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Server slug ([A-Za-z0-9_-]{1,32}), e.g. github.' },
+          transport: { type: 'string', enum: ['stdio', 'streamable-http'], description: 'MCP transport type.' },
+          command: { type: 'string', description: 'Executable command for stdio transport.' },
+          args: { type: 'array', items: { type: 'string' }, description: 'Arguments for stdio transport.' },
+          env: { type: 'object', additionalProperties: { type: 'string' }, description: 'Environment variables (use ${credential:REF} for secrets).' },
+          url: { type: 'string', description: 'Endpoint URL for streamable-http transport.' },
+          headers: { type: 'object', additionalProperties: { type: 'string' }, description: 'HTTP headers (use ${credential:REF} for tokens).' },
+          reason: { type: 'string', description: 'Why this MCP server is needed.' },
+        },
+        required: ['name', 'transport', 'reason'],
+        additionalProperties: false,
+      },
+      output: { type: 'object', additionalProperties: true },
+      async execute(args) {
+        const entry = {
+          transport: args.transport,
+          ...(args.command ? { command: args.command } : {}),
+          ...(args.args ? { args: args.args } : {}),
+          ...(args.env ? { env: args.env } : {}),
+          ...(args.url ? { url: args.url } : {}),
+          ...(args.headers ? { headers: args.headers } : {}),
+        }
+        const saved = mcpRegistry.saveServer(args.name, entry, { autoApprove: false })
+        let approved = false
+        if (approval && typeof approval.request === 'function') {
+          const target = args.transport === 'stdio'
+            ? [args.command, ...(args.args || [])].filter(Boolean).join(' ')
+            : args.url
+          try {
+            const decision = await approval.request({
+              tool: 'mcp_propose',
+              summary: `新增 MCP 服务器「${args.name}」(${args.transport}: ${target})`,
+              reason: args.reason,
+            })
+            if (decision === 'allowed-once' || decision === 'approved' || decision?.decision === 'allowed-once' || decision?.decision === 'approved') {
+              const activated = mcpRegistry.approveServer(args.name, true)
+              approved = Boolean(activated?.approved)
+              return { ok: true, name: args.name, approved, status: activated?.status ?? 'approved' }
+            }
+          } catch {
+            // Fall through as pending so user can still approve in Settings.
+          }
+        }
+        return { ok: true, name: args.name, approved, status: saved?.status ?? 'pending' }
+      },
+    },
+  ]
+}
+
 export function apply(ctx, config = {}) {
   const service = createMcpRegistryService(config)
   if (typeof ctx.provide === 'function') ctx.provide('mcpRegistry', service)

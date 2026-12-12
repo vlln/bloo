@@ -31,6 +31,7 @@
     "./plugins/learning/agent": "./plugins/learning/agent.mjs",
     "./plugins/learning/review-agent": "./plugins/learning/review-agent.mjs",
     "./plugins/matter/agent": "./plugins/matter/agent.mjs",
+    "./plugins/mcp-registry/agent": "./plugins/mcp-registry/agent.mjs",
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",
     "./plugins/memory/context": "./plugins/memory/context.mjs",
     "./plugins/persona-whale/agent": "./plugins/persona-whale/agent.mjs",

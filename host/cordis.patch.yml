@@ -110,6 +110,9 @@
           - id: learning-agent
             name: whale-girl-bot/plugins/learning/agent
 
+          - id: mcp-registry-agent
+            name: whale-girl-bot/plugins/mcp-registry/agent
+
           - id: feed-agent
             name: whale-girl-bot/plugins/feed/agent
 
