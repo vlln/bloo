@@ -154,7 +154,7 @@ interface FilesViewProps {
   selection: FilesSelection | null
   onSelect: (selection: FilesSelection | null) => void
   onOpenExternal: (path: string) => void
-  onOpenGoal: (goalId: string) => void
+  onOpenGoal: (goalId: string, goalTitle?: string) => void
   /** Jump to the message a file came with (`whale://chat/<sessionId>#seq:<n>`). */
   onOpenMessage: (ref: { sessionId: string; seq: number }) => void
   /** Quote a file into the Chat composer (`whale://files/<source>/<path>`). */
@@ -549,7 +549,7 @@ function FileContextMenu({
   onQuote?: () => void
   onReveal: () => void
   onOpenExternal: () => void
-  onOpenGoal?: (goalId: string) => void
+  onOpenGoal?: (goalId: string, goalTitle?: string) => void
   onOpenMessage?: (ref: { sessionId: string; seq: number }) => void
 }) {
   const goalId = entry.goal?.id
@@ -599,7 +599,7 @@ function FileContextMenu({
             <PopoverMenuItem
               onClick={() => {
                 onClose()
-                onOpenGoal!(goalId!)
+                onOpenGoal!(goalId!, entry.goal?.title)
               }}
             >
               <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />

@@ -122,7 +122,7 @@ export function App() {
   React.useEffect(() => {
     if (primaryView !== 'chat') setChatJump(null)
   }, [primaryView])
-  const [selectedGoalId, setSelectedGoalId] = React.useState<string | null>(null)
+  const [focusMatter, setFocusMatter] = React.useState<{ id: string; title?: string; nonce: number } | null>(null)
   const [memoryPath, setMemoryPath] = React.useState<string>(DEFAULT_MEMORY_PATH)
   const [notesSelection, setNotesSelection] = React.useState<NotesSelection | null>(null)
   const [filesSelection, setFilesSelection] = React.useState<FilesSelection | null>(null)
@@ -890,6 +890,8 @@ export function App() {
         } else {
           void (async () => {
             let merged = messages
+            const fetchedPages: ChatMessage[][] = []
+            let found: ChatMessage | null = null
             for (let i = 0; i < 10; i += 1) {
               const cursor = historyCursorRef.current
               if (!cursor) break
@@ -900,19 +902,22 @@ export function App() {
                 const older = (page.items || []).map(historyItemToMessage)
                 if (!older.length) break
                 for (const m of older) seenIdsRef.current.add(m.id)
+                fetchedPages.push(older)
                 merged = prependTimelinePage(merged, older)
-                setMessages((prev) => prependTimelinePage(prev, older))
-                const found = findAnchoredMessage(merged, id, seq)
-                if (found) {
-                  setChatJump({ id: found.id, nonce: Date.now() })
-                  return
-                }
-                if (!page.hasMore) break
+                found = findAnchoredMessage(merged, id, seq)
+                if (found || !page.hasMore) break
               } catch {
                 break
               }
             }
-            pushToast(chatMessages[chatLocale()].anchorMissing)
+            if (fetchedPages.length > 0) {
+              setMessages((prev) => fetchedPages.reduce((acc, batch) => prependTimelinePage(acc, batch), prev))
+            }
+            if (found) {
+              setChatJump({ id: found.id, nonce: Date.now() })
+            } else {
+              pushToast(chatMessages[chatLocale()].anchorMissing)
+            }
           })()
         }
       }
@@ -924,7 +929,7 @@ export function App() {
       return true
     }
     if (kind === 'matter' || kind === 'goal' || kind === 'schedule') {
-      if (id) setSelectedGoalId(id)
+      if (id) setFocusMatter({ id, nonce: Date.now() })
       jumpToView('goals')
       return true
     }
@@ -1398,9 +1403,9 @@ export function App() {
               selection={filesSelection}
               onSelect={setFilesSelection}
               onOpenExternal={handleOpenExternalPath}
-              onOpenGoal={(goalId) => {
-                setSelectedGoalId(goalId)
-                setPrimaryView('goals')
+              onOpenGoal={(goalId, goalTitle) => {
+                setFocusMatter({ id: goalId, title: goalTitle, nonce: Date.now() })
+                jumpToView('goals')
               }}
               onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
               onQuoteFile={(uri, title) => {
@@ -1435,7 +1440,7 @@ export function App() {
               refreshTick={dataSyncTick}
               onUnreadChange={setFeedUnreadCount}
               onOpenMatter={(id) => {
-                setSelectedGoalId(id)
+                setFocusMatter({ id, nonce: Date.now() })
                 jumpToView('goals')
               }}
               onToast={pushToast}
@@ -1466,7 +1471,7 @@ export function App() {
           <div className={primaryView === 'goals' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <MattersView
               connected={connected}
-              focusId={selectedGoalId}
+              focusRequest={focusMatter}
               refreshTick={dataSyncTick}
               onToast={pushToast}
               onOpenRef={(ref) => {

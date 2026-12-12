@@ -72,6 +72,7 @@ import { mattersLocale, mattersMessages } from './matters-text'
 export interface MattersViewProps {
   connected: boolean
   focusId?: string | null
+  focusRequest?: { id: string; title?: string; nonce: number } | null
   refreshTick?: number
   onOpenRef?: (ref: string) => void
   onBringToChat?: (id: string, title: string, customPrompt?: string) => void
@@ -2333,6 +2334,7 @@ function ProjectDetailCanvas({
   onOpenProjectContextMenu,
   renderActiveList,
   renderFoldedList,
+  forceFoldedOpenNonce = 0,
 }: {
   project: MatterProject
   matters: Matter[]
@@ -2362,10 +2364,15 @@ function ProjectDetailCanvas({
   onOpenProjectContextMenu: (p: MatterProject, x: number, y: number) => void
   renderActiveList: (items: Matter[]) => ReactNode
   renderFoldedList: (items: Matter[]) => ReactNode
+  forceFoldedOpenNonce?: number
 }) {
   const [title, setTitle] = useState(project.title)
   const [notes, setNotes] = useState(project.notes)
   const [showFolded, setShowFolded] = useState(false)
+
+  useEffect(() => {
+    if (forceFoldedOpenNonce > 0) setShowFolded(true)
+  }, [forceFoldedOpenNonce])
 
   useEffect(() => {
     setTitle(project.title)
@@ -2526,6 +2533,7 @@ function UnfiledDetailCanvas({
   renderActiveList,
   renderFoldedList,
   renderProjectRow,
+  forceFoldedOpenNonce = 0,
 }: {
   activeMatters: Matter[]
   somedayMatters: Matter[]
@@ -2556,8 +2564,13 @@ function UnfiledDetailCanvas({
   renderActiveList: (items: Matter[]) => ReactNode
   renderFoldedList: (items: Matter[]) => ReactNode
   renderProjectRow: (p: MatterProject) => ReactNode
+  forceFoldedOpenNonce?: number
 }) {
   const [showFolded, setShowFolded] = useState(false)
+
+  useEffect(() => {
+    if (forceFoldedOpenNonce > 0) setShowFolded(true)
+  }, [forceFoldedOpenNonce])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2645,6 +2658,7 @@ interface DragSession {
 export function MattersView({
   connected,
   focusId,
+  focusRequest,
   refreshTick,
   onOpenRef,
   onBringToChat,
@@ -2669,6 +2683,7 @@ export function MattersView({
   const [creatingProjectId, setCreatingProjectId] = useState<string | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [trashOpen, setTrashOpen] = useState(false)
+  const [forceFoldedOpenNonce, setForceFoldedOpenNonce] = useState(0)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const selectionAnchorRef = useRef<string | null>(null)
   const [contextMenu, setContextMenu] = useState<{ targets: ContextTarget[]; x: number; y: number } | null>(null)
@@ -2882,8 +2897,12 @@ export function MattersView({
     return () => document.removeEventListener('mousedown', onDown)
   }, [areaOverflowOpen])
 
+  const effectiveFocusId = focusRequest?.id ?? focusId ?? null
+  const effectiveFocusTitle = focusRequest?.title
+  const effectiveFocusNonce = focusRequest?.nonce ?? 0
+
   useEffect(() => {
-    if (!focusId || (matters.length === 0 && projects.length === 0)) return
+    if (!effectiveFocusId || (matters.length === 0 && projects.length === 0)) return
     const scrollRowIntoView = (id: string) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -2892,7 +2911,8 @@ export function MattersView({
         })
       })
     }
-    const p = projects.find((x) => x.id === focusId)
+    const p = projects.find((x) => x.id === effectiveFocusId)
+      ?? (effectiveFocusTitle ? projects.find((x) => !x.deleted_at && x.title === effectiveFocusTitle) : undefined)
     if (p) {
       pendingFocusSelectRef.current = p.id
       setEditingId(null)
@@ -2909,7 +2929,8 @@ export function MattersView({
       scrollRowIntoView(p.id)
       return
     }
-    const m = matters.find((x) => x.id === focusId)
+    const m = matters.find((x) => x.id === effectiveFocusId)
+      ?? (effectiveFocusTitle ? matters.find((x) => !x.deleted_at && x.title === effectiveFocusTitle) : undefined)
     if (m) {
       pendingFocusSelectRef.current = m.id
       setEditingId(null)
@@ -2925,8 +2946,14 @@ export function MattersView({
       } else {
         setTab('projects')
         if (m.status === 'someday') {
-          if (m.project_id) setOpenProjectId(m.project_id)
-          else setOpenUnfiled(true)
+          if (m.project_id) {
+            setOpenProjectId(m.project_id)
+            setOpenUnfiled(false)
+          } else {
+            setOpenProjectId(null)
+            setOpenUnfiled(true)
+          }
+          setForceFoldedOpenNonce((n) => n + 1)
         } else {
           setOpenProjectId(null)
           setOpenUnfiled(false)
@@ -2936,7 +2963,7 @@ export function MattersView({
       selectionAnchorRef.current = m.id
       scrollRowIntoView(m.id)
     }
-  }, [focusId, matters, projects])
+  }, [effectiveFocusId, effectiveFocusTitle, effectiveFocusNonce, matters, projects])
 
   const projectById = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
@@ -4023,6 +4050,7 @@ export function MattersView({
             renderFoldedList={(items) =>
               renderDraggableItems(`folded:${activeOpenProject.id}`, items, { dragProjectId: activeOpenProject.id })
             }
+            forceFoldedOpenNonce={forceFoldedOpenNonce}
           />
         ) : openUnfiled ? (
           <UnfiledDetailCanvas
@@ -4052,6 +4080,7 @@ export function MattersView({
               renderDraggableItems('folded:unfiled', items, { dragProjectId: null })
             }
             renderProjectRow={renderProjectRow}
+            forceFoldedOpenNonce={forceFoldedOpenNonce}
           />
         ) : (
           <>
