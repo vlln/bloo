@@ -14,7 +14,7 @@ import { DEFAULT_MEMORY_PATH, MemoryView, memoryAddressToPath } from '@/componen
 import { NotesView, notesAddressToSelection, type NotesSelection } from '@/components/library/NotesView'
 import { FilesView, LibraryFilePreviewModal, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
 import { dispatchClosePopovers } from '@/components/ui/popover-menu'
-import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
+import { AgentInfoPanel } from '@/components/agent/AgentInfoPanel'
 import { MattersView } from '@/components/matters/MattersView'
 import { mattersLocale, mattersMessages } from '@/components/matters/matters-text'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
@@ -30,11 +30,6 @@ import {
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
-  fetchAgents,
-  fetchLibraryList,
-  searchLibrary,
-  fetchHeadContext,
-  fetchMemoryCqrs,
   fetchModelAuth,
   focusMainWindow,
   initGatewayDiscovery,
@@ -52,7 +47,6 @@ import {
   type ConfirmationCard,
   type CoreAgentState,
   type GatewayStatusSnapshot,
-  type LibraryFileEntry,
   type ModelAuthSnapshot,
   type OutgoingAttachment,
   type PresenceState,
@@ -68,8 +62,8 @@ import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/Ag
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
 import { formatWhaleUri, isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
-import { buildMentionCandidates, libraryHitCandidates, useMentionSources } from '@/components/chat/mention-candidates'
-import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
+import { useChatCommands } from '@/components/chat/useChatCommands'
+import type { LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 
@@ -686,7 +680,6 @@ export function App() {
     return () => controller.abort()
   }, [booted, connected, dataSyncTick])
 
-  const [recentFiles, setRecentFiles] = React.useState<RecentArtifactItem[]>([])
 
   // One older page per call, prepended. The cursor is opaque — the host walks
   // the session chain; the client only remembers where the oldest page ended.
@@ -973,120 +966,19 @@ export function App() {
   }
 
   const chatWords = chatMessages[chatLocale()]
-  const mentionSources = useMentionSources(connected, dataSyncTick, gatewayStatus)
-  // L3 「近期文件」 shares the exact same file sources as L1 「文件」 (deliverables + attachments).
-  const fileSourceIds = mentionSources.sources
-    .filter((src) => src.section === 'files')
-    .map((src) => src.id)
-    .join(',')
-  React.useEffect(() => {
-    if (!booted || !connected || !inspectorOpen || !fileSourceIds) return
-    const controller = new AbortController()
-    void Promise.all(
-      fileSourceIds.split(',').map(async (source) =>
-        (await fetchLibraryList(source, '', controller.signal)).map((e) => ({ ...(e as LibraryFileEntry), source })),
-      ),
-    )
-      .then((lists) => {
-        if (controller.signal.aborted) return
-        const merged = lists
-          .flat()
-          .sort((a, b) => String(b.addedAt ?? b.mtime).localeCompare(String(a.addedAt ?? a.mtime)))
-          .slice(0, 5)
-          .map<RecentArtifactItem>((e) => ({
-            source: e.source,
-            id: e.path,
-            name: e.title || e.name,
-            kind: e.type === 'image' ? 'image' : 'file',
-          }))
-        setRecentFiles(merged)
-      })
-      .catch(() => {
-        // Best-effort recent files preview in right rail.
-      })
-    return () => controller.abort()
-  }, [booted, connected, inspectorOpen, fileSourceIds, dataSyncTick])
-  // Note-library files are looked up only while `@` is being typed: no index, no preload.
-  const [libraryHits, setLibraryHits] = React.useState<MentionRef[]>([])
-  const hasLibrary = mentionSources.sources.length > 0
-  const mentionQueryTimer = React.useRef<number | null>(null)
-  const handleMentionQuery = React.useCallback((query: string) => {
-    if (mentionQueryTimer.current) window.clearTimeout(mentionQueryTimer.current)
-    if (!query || !hasLibrary) {
-      setLibraryHits([])
-      return
-    }
-    mentionQueryTimer.current = window.setTimeout(() => {
-      void searchLibrary(query)
-        .then((hits) => setLibraryHits(libraryHitCandidates(hits, mentionSources.sources)))
-        .catch((err) => {
-          console.warn('library search failed', err)
-          setLibraryHits([])
-        })
-    }, 150)
-  }, [hasLibrary, mentionSources.sources])
-  const mentionCandidates = React.useMemo(
-    () => [...buildMentionCandidates(mentionSources, chatWords.hotMemory), ...libraryHits],
-    [mentionSources, chatWords.hotMemory, libraryHits],
-  )
-
-  const pushLocalPanel = (panel: LocalPanel) => {
+  const pushLocalPanel = React.useCallback((panel: LocalPanel) => {
     setMessages((prev) => [...prev, { id: `local-${Date.now()}`, role: 'system', text: panel.title, at: new Date().toISOString(), panel }])
-  }
-
-  const slashCandidates: MentionRef[] = [
-    {
-      id: 'activity',
-      kind: 'command',
-      label: 'activity',
-      detail: chatWords.slashActivity,
-      onExecute: () => {
-        void fetchAgents()
-          .then((res) => pushLocalPanel(activityPanel(chatWords, res.agents ?? [], presence.personaName || chatWords.defaultPersonaName)))
-          .catch(() => pushToast(chatWords.slashFailed))
-      },
-    },
-    {
-      id: 'memory',
-      kind: 'command',
-      label: 'memory',
-      detail: chatWords.slashMemory,
-      onExecute: () => {
-        void fetchMemoryCqrs()
-          .then((memory) => pushLocalPanel(memoryPanel(chatWords, gatewayStatus, memory)))
-          .catch(() => pushToast(chatWords.slashFailed))
-      },
-    },
-    {
-      id: 'usage',
-      kind: 'command',
-      label: 'usage',
-      detail: chatWords.slashUsage,
-      onExecute: () => {
-        void fetchHeadContext()
-          .then((ctx) => pushLocalPanel(usagePanel(chatWords, ctx)))
-          .catch(() => pushToast(chatWords.slashFailed))
-      },
-    },
-    {
-      id: 'context',
-      kind: 'command',
-      label: 'context',
-      detail: chatWords.slashContext,
-      onExecute: () => {
-        void fetchHeadContext()
-          .then((ctx) => pushLocalPanel(contextPanel(chatWords, ctx)))
-          .catch(() => pushToast(chatWords.slashFailed))
-      },
-    },
-    {
-      id: 'skills',
-      kind: 'command',
-      label: 'skills',
-      detail: chatWords.slashSkills,
-      onExecute: () => pushLocalPanel(skillsPanel(chatWords, gatewayStatus)),
-    },
-  ]
+  }, [])
+  const { mentionSources, recentFiles, handleMentionQuery, mentionCandidates, slashCandidates } = useChatCommands({
+    booted,
+    connected,
+    inspectorOpen,
+    dataSyncTick,
+    gatewayStatus,
+    personaName: presence.personaName || chatWords.defaultPersonaName,
+    pushLocalPanel,
+    pushToast,
+  })
 
   const openMemoryHome = () => {
     setMemoryPath(DEFAULT_MEMORY_PATH)
