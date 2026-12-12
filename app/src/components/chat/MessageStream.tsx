@@ -1071,19 +1071,25 @@ export function MessageStream({
               <div
                 key={msg.id}
                 id={`msg-${msg.id}`}
-                className="w-full max-w-[560px]"
+                className="relative w-fit max-w-full"
                 onMouseEnter={() => setHoveredMsgId(msg.id)}
               >
-                <RichCard
-                  card={msg.card}
-                  disabled={!connected}
-                  highlighted={highlightedCardId === msg.id}
-                  onOpenTarget={(target, title) => {
-                    if (onRichCardOpen) onRichCardOpen(target, title)
-                    else onOpenFile?.(target)
-                  }}
-                  onSubmitAction={onRichCardSubmit}
-                />
+                <div className="w-[min(340px,100%)] max-w-[560px]">
+                  <RichCard
+                    card={msg.card}
+                    disabled={!connected}
+                    highlighted={highlightedCardId === msg.id}
+                    onOpenTarget={(target, title) => {
+                      if (onRichCardOpen) onRichCardOpen(target, title)
+                      else onOpenFile?.(target)
+                    }}
+                    onSubmitAction={onRichCardSubmit}
+                  />
+                </div>
+                <div className="absolute left-full top-1.5 ml-1.5 flex items-center gap-1.5">
+                  {metaRow(msg, undefined, false)}
+                </div>
+                {reactionChips(msg, 'right')}
               </div>
             )
           }

@@ -12,7 +12,8 @@ import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
 import { DEFAULT_MEMORY_PATH, MemoryView, memoryAddressToPath } from '@/components/memory/MemoryView'
 import { NotesView, notesAddressToSelection, type NotesSelection } from '@/components/library/NotesView'
-import { FilesView, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
+import { FilesView, LibraryFilePreviewModal, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
+import { dispatchClosePopovers } from '@/components/ui/popover-menu'
 import { AgentInfoPanel, type RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
 import { MattersView } from '@/components/matters/MattersView'
 import { mattersLocale, mattersMessages } from '@/components/matters/matters-text'
@@ -88,10 +89,12 @@ export function App() {
   const [returnView, setReturnView] = React.useState<PrimaryView | null>(null)
   const navWords = navMessages[navLocale()]
   const selectPrimaryView = React.useCallback((view: PrimaryView) => {
+    dispatchClosePopovers()
     setReturnView(null)
     setPrimaryView(view)
   }, [])
   const jumpToView = React.useCallback((target: PrimaryView) => {
+    dispatchClosePopovers()
     setPrimaryView((cur) => {
       if (target !== cur) setReturnView(cur)
       return target
@@ -123,6 +126,7 @@ export function App() {
   const [memoryPath, setMemoryPath] = React.useState<string>(DEFAULT_MEMORY_PATH)
   const [notesSelection, setNotesSelection] = React.useState<NotesSelection | null>(null)
   const [filesSelection, setFilesSelection] = React.useState<FilesSelection | null>(null)
+  const [recentFilePreview, setRecentFilePreview] = React.useState<FilesSelection | null>(null)
   // ⌘5 opens 「笔记」 only while a note library is mounted (the shortcut handler reads this).
   const notesMountedRef = React.useRef(false)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
@@ -1062,8 +1066,7 @@ export function App() {
   }
 
   const handleOpenRecentFile = (sel: { source: string; id: string }) => {
-    setFilesSelection(sel)
-    jumpToView('files')
+    setRecentFilePreview(sel)
   }
 
   const openWhaleUri = (uri: string) => {
@@ -1516,6 +1519,15 @@ export function App() {
           }}
           onClose={() => setModelAuthOpen(false)}
           onToast={pushToast}
+        />
+      )}
+
+      {recentFilePreview && (
+        <LibraryFilePreviewModal
+          selection={recentFilePreview}
+          refreshTick={dataSyncTick}
+          onClose={() => setRecentFilePreview(null)}
+          onOpenExternal={(p) => handleOpenExternalPath(p)}
         />
       )}
 

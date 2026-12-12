@@ -229,3 +229,102 @@ export function AnchoredPopover({
     </>
   )
 }
+
+const CLOSE_POPOVERS_EVENT = 'whale:close-popovers'
+
+/** Broadcast to immediately dismiss any portaled context menus (e.g. on L1 view switch). */
+export function dispatchClosePopovers(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(CLOSE_POPOVERS_EVENT))
+  }
+}
+
+export interface ContextMenuProps {
+  x: number
+  y: number
+  onClose: () => void
+  className?: string
+  dataAttr?: Record<string, string>
+  children: React.ReactNode
+}
+
+/**
+ * Unified right-click ContextMenu primitive (same `.liquid-glass-menu` surface & padding as `#`/`@` popovers).
+ * Uses capture-phase pointerdown, Escape, scroll, window blur, and view-switch broadcast so portaled menus
+ * never linger across L1 view switches or background polls.
+ */
+export function ContextMenu({
+  x,
+  y,
+  onClose,
+  className,
+  dataAttr,
+  children,
+}: ContextMenuProps) {
+  const menuRef = React.useRef<HTMLDivElement>(null)
+  const onCloseRef = React.useRef(onClose)
+  onCloseRef.current = onClose
+  const [pos, setPos] = React.useState({ left: x, top: y })
+
+  React.useLayoutEffect(() => {
+    const el = menuRef.current
+    if (!el) return
+    const reposition = () => {
+      const rect = el.getBoundingClientRect()
+      const margin = 8
+      setPos({
+        left: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
+        top: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)),
+      })
+    }
+    reposition()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(reposition) : null
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [x, y])
+
+  React.useEffect(() => {
+    const close = () => onCloseRef.current()
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      close()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        close()
+      }
+    }
+    const onScroll = () => close()
+    const onBlur = () => close()
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener(CLOSE_POPOVERS_EVENT, close)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener(CLOSE_POPOVERS_EVENT, close)
+    }
+  }, [])
+
+  if (typeof document === 'undefined') return null
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      {...dataAttr}
+      style={{ left: pos.left, top: pos.top }}
+      className="fixed z-[90]"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <PopoverMenu className={cn('min-w-[180px] space-y-0.5', className)} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </PopoverMenu>
+    </div>,
+    document.body,
+  )
+}

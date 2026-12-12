@@ -34,7 +34,7 @@ import {
   type RepeatPopoverValue,
 } from '@/components/ui/mini-calendar'
 import { PageShell } from '@/components/ui/page-shell'
-import { AnchoredPopover, PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
+import { AnchoredPopover, ContextMenu, PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
@@ -443,7 +443,7 @@ function AreaPickerPopover({
   const exactExists = trimmed.length > 0 && availableAreas.some((a) => a.toLowerCase() === trimmed.toLowerCase())
 
   return (
-    <PopoverMenu className="w-[210px] p-2" onClick={(e) => e.stopPropagation()}>
+    <PopoverMenu className="w-[210px]" onClick={(e) => e.stopPropagation()}>
       <div className="mb-1.5 flex items-center gap-1.5 border-b border-[var(--border-subtle)]/70 px-1.5 pb-1.5 pt-0.5">
         <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
         <input
@@ -2117,42 +2117,7 @@ function ItemContextMenu({
   onDelete: (ids: string[], opts?: { permanent?: boolean }) => Promise<void>
   onBringToChat?: (id: string, title: string, customPrompt?: string) => void
 }) {
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ left: x, top: y })
-
-  useLayoutEffect(() => {
-    const el = menuRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const margin = 8
-    const left = Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin))
-    const top = Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin))
-    setPos({ left, top })
-  }, [x, y])
-
-  useEffect(() => {
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      onClose()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    const onScroll = () => onClose()
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    window.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('scroll', onScroll, true)
-    }
-  }, [onClose])
-
-  if (typeof document === 'undefined' || targets.length === 0) return null
+  if (targets.length === 0) return null
 
   const isBatch = targets.length > 1
   const countStr = String(targets.length)
@@ -2160,38 +2125,29 @@ function ItemContextMenu({
 
   if (allTrash) {
     const ids = targets.map((entry) => entry.item.id)
-    return createPortal(
-      <div
-        ref={menuRef}
-        data-matter-context-menu="true"
-        style={{ left: pos.left, top: pos.top }}
-        className="fixed z-[90]"
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              void onRestore(ids)
-            }}
-          >
-            <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            <span>{isBatch ? t.batchRestore(countStr) : t.restoreActive}</span>
-          </PopoverMenuItem>
-          <div className="my-1 border-t border-[var(--border-subtle)]/70" />
-          <PopoverMenuItem
-            danger
-            onClick={() => {
-              onClose()
-              void onDelete(ids, { permanent: true })
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5 shrink-0" />
-            <span>{isBatch ? t.batchDeletePermanent(countStr) : t.deletePermanent}</span>
-          </PopoverMenuItem>
-        </PopoverMenu>
-      </div>,
-      document.body,
+    return (
+      <ContextMenu x={x} y={y} onClose={onClose} dataAttr={{ 'data-matter-context-menu': 'true' }}>
+        <PopoverMenuItem
+          onClick={() => {
+            onClose()
+            void onRestore(ids)
+          }}
+        >
+          <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+          <span>{isBatch ? t.batchRestore(countStr) : t.restoreActive}</span>
+        </PopoverMenuItem>
+        <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+        <PopoverMenuItem
+          danger
+          onClick={() => {
+            onClose()
+            void onDelete(ids, { permanent: true })
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5 shrink-0" />
+          <span>{isBatch ? t.batchDeletePermanent(countStr) : t.deletePermanent}</span>
+        </PopoverMenuItem>
+      </ContextMenu>
     )
   }
 
@@ -2199,42 +2155,33 @@ function ItemContextMenu({
     const ids = targets.map((entry) => entry.item.id)
     const openTargets = targets.filter((entry) => entry.item.status !== 'done' && entry.item.status !== 'canceled')
     const allSomeday = openTargets.length > 0 && openTargets.every((entry) => entry.item.status === 'someday')
-    return createPortal(
-      <div
-        ref={menuRef}
-        data-matter-context-menu="true"
-        style={{ left: pos.left, top: pos.top }}
-        className="fixed z-[90]"
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
-          {openTargets.length > 0 && (
-            <>
-              <PopoverMenuItem
-                onClick={() => {
-                  onClose()
-                  void onBatchStatus(openTargets, allSomeday ? 'active' : 'someday')
-                }}
-              >
-                <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                <span>{allSomeday ? t.batchRestore(String(openTargets.length)) : t.batchSomeday(String(openTargets.length))}</span>
-              </PopoverMenuItem>
-              <div className="my-1 border-t border-[var(--border-subtle)]/70" />
-            </>
-          )}
-          <PopoverMenuItem
-            danger
-            onClick={() => {
-              onClose()
-              void onDelete(ids)
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5 shrink-0" />
-            <span>{t.batchDelete(countStr)}</span>
-          </PopoverMenuItem>
-        </PopoverMenu>
-      </div>,
-      document.body,
+    return (
+      <ContextMenu x={x} y={y} onClose={onClose} dataAttr={{ 'data-matter-context-menu': 'true' }}>
+        {openTargets.length > 0 && (
+          <>
+            <PopoverMenuItem
+              onClick={() => {
+                onClose()
+                void onBatchStatus(openTargets, allSomeday ? 'active' : 'someday')
+              }}
+            >
+              <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <span>{allSomeday ? t.batchRestore(String(openTargets.length)) : t.batchSomeday(String(openTargets.length))}</span>
+            </PopoverMenuItem>
+            <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+          </>
+        )}
+        <PopoverMenuItem
+          danger
+          onClick={() => {
+            onClose()
+            void onDelete(ids)
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.batchDelete(countStr)}</span>
+        </PopoverMenuItem>
+      </ContextMenu>
     )
   }
 
@@ -2244,109 +2191,100 @@ function ItemContextMenu({
   const matter = isMatter ? target.item : null
   const isDone = item.status === 'done' || item.status === 'canceled'
 
-  return createPortal(
-    <div
-      ref={menuRef}
-      data-matter-context-menu="true"
-      style={{ left: pos.left, top: pos.top }}
-      className="fixed z-[90]"
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
-        {onBringToChat && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              onBringToChat(item.id, item.title)
-            }}
-          >
-            <Quote className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <span>{t.bringToChat}</span>
-          </PopoverMenuItem>
-        )}
-
-        {matter && !isDone && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              void onPromote(matter)
-            }}
-          >
-            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            <span>{t.promoteToProject}</span>
-          </PopoverMenuItem>
-        )}
-
-        {matter && !matter.schedule && !isDone && onBringToChat && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              onBringToChat(matter.id, matter.title, t.bringRepeatPrefix(matter.id, matter.title))
-            }}
-          >
-            <RotateCw className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            <span>{t.setRepeat}</span>
-          </PopoverMenuItem>
-        )}
-
-        {matter?.schedule && (
-          <>
-            <PopoverMenuItem
-              onClick={() => {
-                onClose()
-                void onToggleScheduleActive(matter, !matter.schedule?.active)
-              }}
-            >
-              {matter.schedule.active ? (
-                <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-              ) : (
-                <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-              )}
-              <span>{matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}</span>
-            </PopoverMenuItem>
-            <PopoverMenuItem
-              onClick={() => {
-                onClose()
-                void onSave({ id: matter.id, rrule: null })
-              }}
-            >
-              <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-              <span>{t.clearRepeat}</span>
-            </PopoverMenuItem>
-          </>
-        )}
-
-        {!isDone && (
-          <>
-            <div className="my-1 border-t border-[var(--border-subtle)]/70" />
-            <PopoverMenuItem
-              onClick={() => {
-                onClose()
-                const nextStatus = item.status === 'someday' ? 'active' : 'someday'
-                void onSave({ id: item.id, kind: target.kind, status: nextStatus })
-              }}
-            >
-              <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-              <span>{item.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
-            </PopoverMenuItem>
-          </>
-        )}
-
-        <div className="my-1 border-t border-[var(--border-subtle)]/70" />
-
+  return (
+    <ContextMenu x={x} y={y} onClose={onClose} dataAttr={{ 'data-matter-context-menu': 'true' }}>
+      {onBringToChat && (
         <PopoverMenuItem
-          danger
           onClick={() => {
             onClose()
-            void onDelete([item.id])
+            onBringToChat(item.id, item.title)
           }}
         >
-          <Trash2 className="h-3.5 w-3.5 shrink-0" />
-          <span>{t.delete}</span>
+          <Quote className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <span>{t.bringToChat}</span>
         </PopoverMenuItem>
-      </PopoverMenu>
-    </div>,
-    document.body,
+      )}
+
+      {matter && !isDone && (
+        <PopoverMenuItem
+          onClick={() => {
+            onClose()
+            void onPromote(matter)
+          }}
+        >
+          <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+          <span>{t.promoteToProject}</span>
+        </PopoverMenuItem>
+      )}
+
+      {matter && !matter.schedule && !isDone && onBringToChat && (
+        <PopoverMenuItem
+          onClick={() => {
+            onClose()
+            onBringToChat(matter.id, matter.title, t.bringRepeatPrefix(matter.id, matter.title))
+          }}
+        >
+          <RotateCw className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+          <span>{t.setRepeat}</span>
+        </PopoverMenuItem>
+      )}
+
+      {matter?.schedule && (
+        <>
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              void onToggleScheduleActive(matter, !matter.schedule?.active)
+            }}
+          >
+            {matter.schedule.active ? (
+              <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            ) : (
+              <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            )}
+            <span>{matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}</span>
+          </PopoverMenuItem>
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              void onSave({ id: matter.id, rrule: null })
+            }}
+          >
+            <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{t.clearRepeat}</span>
+          </PopoverMenuItem>
+        </>
+      )}
+
+      {!isDone && (
+        <>
+          <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              const nextStatus = item.status === 'someday' ? 'active' : 'someday'
+              void onSave({ id: item.id, kind: target.kind, status: nextStatus })
+            }}
+          >
+            <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{item.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
+          </PopoverMenuItem>
+        </>
+      )}
+
+      <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+
+      <PopoverMenuItem
+        danger
+        onClick={() => {
+          onClose()
+          void onDelete([item.id])
+        }}
+      >
+        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+        <span>{t.delete}</span>
+      </PopoverMenuItem>
+    </ContextMenu>
   )
 }
 

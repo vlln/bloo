@@ -1,6 +1,5 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
-import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, Quote } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, MessageCircle, Quote, Target } from 'lucide-react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -16,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
-import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
+import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { StatusBanner } from '@/components/ui/status-banner'
@@ -170,6 +169,8 @@ export function FilesView({
   selection,
   onSelect,
   onOpenExternal,
+  onOpenGoal,
+  onOpenMessage,
   onQuoteFile,
   refreshTick,
 }: FilesViewProps) {
@@ -426,7 +427,7 @@ export function FilesView({
       overlay={(
         <>
           {selection && (
-            <FilePreviewModal
+            <LibraryFilePreviewModal
               selection={selection}
               refreshTick={refreshTick}
               onClose={() => onSelect(null)}
@@ -447,6 +448,8 @@ export function FilesView({
               }
               onReveal={() => void handleOpenExternalEntry(ctxMenu.entry, true)}
               onOpenExternal={() => void handleOpenExternalEntry(ctxMenu.entry, false)}
+              onOpenGoal={onOpenGoal}
+              onOpenMessage={onOpenMessage}
             />
           )}
         </>
@@ -535,6 +538,8 @@ function FileContextMenu({
   onQuote,
   onReveal,
   onOpenExternal,
+  onOpenGoal,
+  onOpenMessage,
 }: {
   entry: Entry
   x: number
@@ -544,88 +549,96 @@ function FileContextMenu({
   onQuote?: () => void
   onReveal: () => void
   onOpenExternal: () => void
+  onOpenGoal?: (goalId: string) => void
+  onOpenMessage?: (ref: { sessionId: string; seq: number }) => void
 }) {
-  const menuRef = React.useRef<HTMLDivElement>(null)
-  const [pos, setPos] = React.useState({ left: x, top: y })
-
-  React.useLayoutEffect(() => {
-    const el = menuRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const margin = 8
-    setPos({
-      left: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
-      top: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)),
-    })
-  }, [x, y])
+  const [meta, setMeta] = React.useState<{
+    goalId?: string
+    messageRef?: { sessionId: string; seq: number }
+  } | null>(null)
 
   React.useEffect(() => {
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      onClose()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    const onScroll = () => onClose()
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    window.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('scroll', onScroll, true)
-    }
-  }, [onClose])
+    const controller = new AbortController()
+    void readLibraryFile(entry.source, entry.path, controller.signal)
+      .then((file) => {
+        if (controller.signal.aborted || !file) return
+        const msgRef = file.origins?.find((o) => o.ref)?.ref
+        setMeta({
+          goalId: file.goal?.id || undefined,
+          messageRef: msgRef,
+        })
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [entry.path, entry.source])
 
-  if (typeof document === 'undefined' || !entry) return null
+  const hasOriginJump = Boolean((meta?.messageRef && onOpenMessage) || (meta?.goalId && onOpenGoal))
 
-  return createPortal(
-    <div
-      ref={menuRef}
-      data-file-context-menu="true"
-      style={{ left: pos.left, top: pos.top }}
-      className="fixed z-[90]"
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <PopoverMenu className="min-w-[180px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
-        {onQuote && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              onQuote()
-            }}
-          >
-            <Quote className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <span>{words.quote}</span>
-          </PopoverMenuItem>
-        )}
+  return (
+    <ContextMenu x={x} y={y} onClose={onClose} dataAttr={{ 'data-file-context-menu': 'true' }}>
+      {onQuote && (
         <PopoverMenuItem
           onClick={() => {
             onClose()
-            onReveal()
+            onQuote()
           }}
         >
-          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-          <span>{words.revealFolder}</span>
+          <Quote className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <span>{words.quote}</span>
         </PopoverMenuItem>
-        <PopoverMenuItem
-          onClick={() => {
-            onClose()
-            onOpenExternal()
-          }}
-        >
-          <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-          <span>{words.openExternal}</span>
-        </PopoverMenuItem>
-      </PopoverMenu>
-    </div>,
-    document.body,
+      )}
+      {hasOriginJump && (
+        <>
+          {onQuote && <div className="my-1 border-t border-[var(--border-subtle)]/70" />}
+          {meta?.messageRef && onOpenMessage && (
+            <PopoverMenuItem
+              onClick={() => {
+                onClose()
+                onOpenMessage(meta.messageRef!)
+              }}
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <span>{words.viewMessage}</span>
+            </PopoverMenuItem>
+          )}
+          {meta?.goalId && onOpenGoal && (
+            <PopoverMenuItem
+              onClick={() => {
+                onClose()
+                onOpenGoal(meta.goalId!)
+              }}
+            >
+              <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              <span>{words.viewMatter}</span>
+            </PopoverMenuItem>
+          )}
+        </>
+      )}
+      <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+      <PopoverMenuItem
+        onClick={() => {
+          onClose()
+          onReveal()
+        }}
+      >
+        <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+        <span>{words.revealFolder}</span>
+      </PopoverMenuItem>
+      <PopoverMenuItem
+        onClick={() => {
+          onClose()
+          onOpenExternal()
+        }}
+      >
+        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+        <span>{words.openExternal}</span>
+      </PopoverMenuItem>
+    </ContextMenu>
   )
 }
 
 /** Unified ReadingModal preview: pure file content, max 2 header actions (Copy + Open). */
-function FilePreviewModal({
+export function LibraryFilePreviewModal({
   selection,
   refreshTick,
   onClose,
