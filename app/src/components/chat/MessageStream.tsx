@@ -758,36 +758,40 @@ export function MessageStream({
           {reactionChips(msg, 'left')}
         </div>
         {displayUserText && userAttachments(msg)}
-        {whaleQuoteMatch && (
-          whaleQuoteMatch[3] === 'feed' ? (
+        {whaleQuoteMatch && (() => {
+          const isFeed = whaleQuoteMatch[3] === 'feed'
+          return (
             <button
               type="button"
               onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
-              className="mt-1.5 flex max-w-[min(260px,76%)] flex-col gap-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+              className="group/card mt-1.5 w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
             >
-              <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--text-muted)]">
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 shrink-0 text-[var(--nav-feed)]" />
-                  <span>{words.quoteFeedLabel}</span>
+              <span
+                className={cn(
+                  'h-10 w-10 shrink-0 rounded-[10px] flex items-center justify-center',
+                  isFeed
+                    ? 'bg-[var(--status-warning-soft)] text-[var(--nav-feed)]'
+                    : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
+                )}
+              >
+                {isFeed
+                  ? <Sparkles className="h-5 w-5 shrink-0" />
+                  : <Target className="h-5 w-5 shrink-0" />}
+              </span>
+              <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+                  {whaleQuoteMatch[1]}
                 </span>
-                <ChevronRight className="h-3 w-3 shrink-0" />
+                <span className="truncate text-[12px] leading-snug text-[var(--text-secondary)]">
+                  {isFeed ? words.quoteFeedLabel : words.quoteMatterLabel}
+                </span>
+              </div>
+              <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
+                <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
               </span>
-              <span className="line-clamp-2 text-[12px] leading-snug text-[var(--text-secondary)]">
-                {whaleQuoteMatch[1]}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
-              className="mt-1.5 inline-flex max-w-[min(260px,76%)] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-              <span className="truncate font-medium text-[var(--text-primary)]">{whaleQuoteMatch[1]}</span>
-              <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
             </button>
           )
-        )}
+        })()}
         {displayQuote && (
           <QuoteFootnote
             sender={displayQuote.sender}
