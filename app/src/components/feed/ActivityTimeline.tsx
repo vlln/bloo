@@ -129,19 +129,31 @@ export function ActivityTimeline({
       }
 
       for (const m of mattersRes.matters || []) {
-        for (const e of m.entries || []) {
-          const text = (e.text || '').trim()
-          if (!text || /^Goal created:/i.test(text)) continue
+        if (m.delivery?.summary && m.delivery.at) {
           records.push({
-            id: `mt:${m.id}:${e.id}`,
+            id: `mt:${m.id}:delivery:${m.delivery.at}`,
             kind: 'matter',
             title: m.title,
-            summary: text,
+            summary: m.delivery.summary,
             tag: t.activityKindMatter,
             status: 'done',
-            at: e.at,
+            at: m.delivery.at,
             matterId: m.id,
           })
+        }
+        for (const step of m.checklist || []) {
+          if (step.delivery?.summary && step.delivery.at) {
+            records.push({
+              id: `mt:${m.id}:step:${step.id}:${step.delivery.at}`,
+              kind: 'matter',
+              title: `${m.title} · ${step.title}`,
+              summary: step.delivery.summary,
+              tag: t.activityKindMatter,
+              status: 'done',
+              at: step.delivery.at,
+              matterId: m.id,
+            })
+          }
         }
       }
 

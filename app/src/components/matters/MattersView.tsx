@@ -19,6 +19,7 @@ import {
   Plus,
   RotateCw,
   Share,
+  Sparkles,
   Target,
   Trash2,
   X,
@@ -78,7 +79,7 @@ type ActivePopover = 'when' | 'deadline' | 'repeat-left' | 'repeat-right' | 'are
 
 function isRoutineCompletedToday(m: Matter, today: string): boolean {
   if (!m.schedule) return false
-  return (m.entries || []).some((e) => e.author === 'user' && (e.at || '').slice(0, 10) === today)
+  return m.schedule.last_done_date === today
 }
 
 function getPendingDeliverySummary(m: Matter): string | null {
@@ -288,14 +289,6 @@ function formatDeadlineCountdown(
   if (diffDays === 0) return { text: t.deadlineToday, tone: 'today' }
   if (diffDays <= 30) return { text: t.deadlineDaysLeft(String(diffDays)), tone: 'normal' }
   return { text: t.monthDay(String(d.getMonth() + 1), String(d.getDate())), tone: 'normal' }
-}
-
-function formatShortTime(iso: string, t: typeof mattersMessages.zh): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${t.monthDay(String(d.getMonth() + 1), String(d.getDate()))} ${hh}:${mm}`
 }
 
 /** Things 3 style pie-ring progress indicator for Projects. */
@@ -1605,8 +1598,7 @@ function MatterEditorCard({
                     </button>
                   </div>
                   {!step.done && step.delivery && (
-                    <div className="ml-6 flex flex-wrap items-center gap-1.5 border-l-2 border-[var(--accent-primary)]/60 pl-2 py-0.5 text-[12px] text-[var(--text-secondary)]">
-                      <span className="text-[11px] font-medium text-[var(--accent-primary)]">{t.deliveredTag}</span>
+                    <div className="ml-6 flex flex-wrap items-center gap-1.5 py-0.5 text-[12px] text-[var(--text-muted)]">
                       <span>{step.delivery.summary}</span>
                       {step.delivery.ref && (
                         <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
@@ -1687,35 +1679,21 @@ function MatterEditorCard({
             </div>
           )}
 
-          {/* Agent delivery awaiting user acceptance */}
+          {/* Agent delivery awaiting user acceptance (flat Things grammar: hairline + quiet icon + text, zero callout box) */}
           {matter.status !== 'done' && matter.delivery && (
-            <div className="mt-3 flex items-start justify-between gap-3 rounded-[8px] border-l-2 border-[var(--accent-primary)]/75 bg-[var(--bg-surface-hover)]/45 py-2 pl-3 pr-2.5">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2 text-[11px]">
-                  <span className="font-medium text-[var(--accent-primary)]">{t.deliveredTag}</span>
-                  <span className="tabular-nums text-[var(--text-muted)]">
-                    {formatShortTime(matter.delivery.at, t)}
-                  </span>
+            <div className="mt-2.5 border-t border-[var(--border-subtle)]/70 pt-2.5">
+              <div className="flex items-start gap-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                <Sparkles className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]/85" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div>{matter.delivery.summary}</div>
+                  {matter.delivery.ref && (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                      <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                      <span className="max-w-[220px] truncate">{matter.delivery.ref.replace(/^whale:\/\/[^/]+\//, '')}</span>
+                    </span>
+                  )}
                 </div>
-                <div className="text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-                  {matter.delivery.summary}
-                </div>
-                {matter.delivery.ref && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
-                    <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                    <span className="max-w-[220px] truncate">{matter.delivery.ref.replace(/^whale:\/\/[^/]+\//, '')}</span>
-                  </span>
-                )}
               </div>
-              <button
-                type="button"
-                onClick={() => void onToggleStatus(matter)}
-                title={t.acceptDelivery}
-                className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-primary)] hover:text-white cursor-pointer"
-              >
-                <Check className="h-3 w-3" />
-                <span>{t.acceptDelivery}</span>
-              </button>
             </div>
           )}
         </div>
@@ -2896,8 +2874,12 @@ export function MattersView({
                   schedule_id: m.schedule?.schedule_id ?? null,
                   next_run_at: m.schedule?.next_run_at ?? null,
                 }
-              : patch.active !== undefined && m.schedule
-                ? { ...m.schedule, active: patch.active }
+              : (patch.active !== undefined || patch.last_done_date !== undefined) && m.schedule
+                ? {
+                    ...m.schedule,
+                    ...(patch.active !== undefined ? { active: patch.active } : {}),
+                    ...(patch.last_done_date !== undefined ? { last_done_date: patch.last_done_date } : {}),
+                  }
                 : m.schedule
           return {
             ...m,
@@ -2928,12 +2910,12 @@ export function MattersView({
   const handleToggleStatus = useCallback(async (m: Matter) => {
     if (m.schedule) {
       if (isRoutineCompletedToday(m, today)) return
-      await handleSave({ id: m.id, entry: { text: t.routineDoneTodayEntry, author: 'user' } })
+      await handleSave({ id: m.id, last_done_date: today })
       onToast?.(t.toastRoutineDoneToday)
       return
     }
     await handleSave({ id: m.id, status: m.status === 'done' ? 'active' : 'done' })
-  }, [handleSave, onToast, t.routineDoneTodayEntry, t.toastRoutineDoneToday, today])
+  }, [handleSave, onToast, t.toastRoutineDoneToday, today])
 
   const handleToggleScheduleActive = useCallback(async (m: Matter, next: boolean) => {
     await handleSave({ id: m.id, active: next })

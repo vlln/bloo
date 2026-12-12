@@ -24,7 +24,7 @@
 
 ## 2. 核心设计公理
 
-1. **唯一可执行原子 `Matter`（= `agent.task`）**：只有 `Matter` 携带执行字段（`when`、`deadline`、`schedule`、`checklist`、`notes`、`refs`、`entries`）。
+1. **唯一可执行原子 `Matter`（= `agent.task`）**：只有 `Matter` 携带执行字段（`when`、`deadline`、`schedule`、`delivery`、`checklist`、`notes`、`refs`）。
 2. **`Project` 是克制的纯容器（无 `Heading`，不套假壳）**：
    - `Matter` 的容器只有 `Project` 或无归类（`project_id: null`）；
    - **克制铁律**：单次待办与单条周期例行直接无归类平铺，**绝不为 1 条 `Matter` 建 `Project`**；仅当 2 条及以上 `Matter` 共享同一终点与共同资料产物（如「东京自由行」）时才聚合成 `Project`；
@@ -65,16 +65,8 @@ interface MatterSchedule {
   schedule_id?: string | null   // 内部托管的 ctx.schedule ID
   next_run_at?: string | null   // 由 ctx.schedule 实时水合
   last_run_at?: string | null
-  last_summary?: string | null
+  last_done_date?: string | null // 周期事项最近一次打卡日期（YYYY-MM-DD）
   paused_by_project?: boolean   // 因所属 Project 切离 active 而被动暂停
-}
-
-interface MatterEntry {
-  id: string
-  at: string
-  author: string
-  text: string
-  uri?: string | null
 }
 
 interface Project {
@@ -84,7 +76,6 @@ interface Project {
   status: MatterStatus
   areas: string[]               // Agent 自动维护的软分类 Tag（0~N）
   refs: string[]                // 挂载的中层资料/产物路径或 whale:// 引用
-  entries: MatterEntry[]        // 阶段进展
   order: number
   created_at: string
   updated_at: string
@@ -98,13 +89,12 @@ interface Matter {
   status: MatterStatus
   project_id: string | null     // 归属 Project，或 null（无归类平铺）
   areas: string[]               // 软分类 Tag（0~N）
-  when: string | null           // 'YYYY-MM-DD' | null
+  when: string | null           // 'YYYY-MM-DD' | 'YYYY-MM-DDTHH:MM' | null
   deadline: string | null       // 'YYYY-MM-DD' | null
   schedule: MatterSchedule | null
   delivery?: MatterDelivery | null // Agent 提交的待验收交付（人勾选完成即视为已验收）
   checklist: ChecklistItem[]    // 卡片内轻量步骤（不独立排期）
   refs: string[]
-  entries: MatterEntry[]
   order: number
   created_at: string
   updated_at: string

@@ -26,16 +26,8 @@ export interface MatterSchedule {
   schedule_id?: string | null
   next_run_at?: string | null
   last_run_at?: string | null
-  last_summary?: string | null
+  last_done_date?: string | null
   paused_by_project?: boolean
-}
-
-export interface MatterEntry {
-  id: string
-  at: string
-  author: string
-  text: string
-  uri?: string | null
 }
 
 export interface ProjectProgress {
@@ -51,7 +43,6 @@ export interface MatterProject {
   status: MatterStatus
   areas: string[]
   refs: string[]
-  entries: MatterEntry[]
   order: number
   created_at: string
   updated_at: string
@@ -72,7 +63,6 @@ export interface Matter {
   delivery?: MatterDelivery | null
   checklist: ChecklistItem[]
   refs: string[]
-  entries: MatterEntry[]
   order: number
   created_at: string
   updated_at: string
@@ -125,11 +115,11 @@ export async function updateMatter(payload: {
   schedule?: MatterSchedule | null
   rrule?: string | null
   active?: boolean
+  last_done_date?: string | null
   checklist?: ChecklistItem[]
   deliver?: { summary: string; ref?: string | null; step_id?: string | null } | null
   ref?: string
   refs?: string[]
-  entry?: string | { text: string; author?: string; uri?: string }
   promote?: boolean
 }): Promise<{ ok: boolean; kind: 'matter' | 'project'; item: Matter | MatterProject }> {
   return fetchWork('/gateway/host/matters/update', {

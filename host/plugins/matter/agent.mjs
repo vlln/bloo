@@ -70,7 +70,6 @@ export function matterToolSpecs(matters) {
           },
           ref: { type: 'string', description: 'Append a single Resource path or URI.' },
           refs: { type: 'array', items: { type: 'string' } },
-          entry: { type: 'string', description: 'Append a short progress or delivery summary entry.' },
           delete: { type: 'boolean', description: 'Set true to permanently delete this item (deleting a Project also deletes its Matters).' },
         },
         required: ['id'],

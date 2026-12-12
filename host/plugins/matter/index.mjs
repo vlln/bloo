@@ -152,9 +152,9 @@ function normalizeSchedule(raw, existing = null) {
     schedule_id: raw.schedule_id !== undefined ? raw.schedule_id : (existing?.schedule_id ?? null),
     next_run_at: raw.next_run_at !== undefined ? raw.next_run_at : (existing?.next_run_at ?? null),
     last_run_at: raw.last_run_at !== undefined ? raw.last_run_at : (existing?.last_run_at ?? null),
-    last_summary: raw.last_summary !== undefined
-      ? (raw.last_summary === null ? null : (String(raw.last_summary).trim() || null))
-      : (existing?.last_summary ?? null),
+    last_done_date: raw.last_done_date !== undefined
+      ? normalizeDateOnly(raw.last_done_date)
+      : (existing?.last_done_date ?? null),
     ...(raw.paused_by_project !== undefined
       ? (raw.paused_by_project ? { paused_by_project: true } : {})
       : (existing?.paused_by_project || existing?.paused_by_parent ? { paused_by_project: true } : {})),
@@ -556,7 +556,16 @@ function readStore(filePath, nowIso) {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
     if (Number(parsed?.version) === 3 && Array.isArray(parsed?.projects) && Array.isArray(parsed?.matters)) {
       let migrated = false
-      // COMPAT: migrate legacy `schedule.prompt` (pre-0.13) into `notes`, and lift latest `交付：` entry into `delivery`; remove on major version bump.
+      // COMPAT: migrate legacy `schedule.prompt` (pre-0.13) into `notes`, lift latest `交付：` entry into `delivery`,
+      // lift user check-in date into `schedule.last_done_date`, and strip retired `entries[]`; remove on major version bump.
+      const projects = parsed.projects.map((p) => {
+        if (p && Object.prototype.hasOwnProperty.call(p, 'entries')) {
+          migrated = true
+          const { entries: _drop, ...rest } = p
+          return rest
+        }
+        return p
+      })
       const matters = parsed.matters.map((m) => {
         let next = m
         if (next?.schedule && Object.prototype.hasOwnProperty.call(next.schedule, 'prompt')) {
@@ -565,24 +574,38 @@ function readStore(filePath, nowIso) {
           const notes = String(next.notes || '').trim() || String(legacyPrompt || '').trim()
           next = { ...next, notes, schedule: restSchedule }
         }
-        if (next && next.delivery === undefined && next.status === 'active' && Array.isArray(next.entries)) {
-          const hit = next.entries.find((e) => e?.text && /^交付\s*[:：]/.test(String(e.text).trim()))
-          if (hit) {
-            migrated = true
-            const summary = String(hit.text).trim().replace(/^交付\s*[:：]\s*/, '')
-            next = {
-              ...next,
-              delivery: {
-                summary,
-                at: hit.at || next.updated_at || nowIso(),
-                ...(hit.uri ? { ref: hit.uri } : {}),
-              },
+        if (next && Object.prototype.hasOwnProperty.call(next, 'entries')) {
+          migrated = true
+          const legacyEntries = Array.isArray(next.entries) ? next.entries : []
+          const { entries: _drop, ...rest } = next
+          next = rest
+          if (next.delivery === undefined && next.status === 'active') {
+            const hit = legacyEntries.find((e) => e?.text && /^交付\s*[:：]/.test(String(e.text).trim()))
+            if (hit) {
+              const summary = String(hit.text).trim().replace(/^交付\s*[:：]\s*/, '')
+              next = {
+                ...next,
+                delivery: {
+                  summary,
+                  at: hit.at || next.updated_at || nowIso(),
+                  ...(hit.uri ? { ref: hit.uri } : {}),
+                },
+              }
+            }
+          }
+          if (next.schedule && !next.schedule.last_done_date) {
+            const userDone = legacyEntries.find((e) => e?.author === 'user' && e?.at)
+            if (userDone) {
+              next = {
+                ...next,
+                schedule: { ...next.schedule, last_done_date: String(userDone.at).slice(0, 10) },
+              }
             }
           }
         }
         return next
       })
-      return { version: 3, projects: parsed.projects, matters, migrated }
+      return { version: 3, projects, matters, migrated }
     }
     // COMPAT: one-time v2 (parent_id) -> v3 (Project + Matter) upgrade.
     // Remove after v0.13 when no v2 matters.json exists on disk.
@@ -874,7 +897,6 @@ export function createMatterService(options = {}) {
           status,
           areas: normalizeAreas(input.areas, input.area),
           refs: normalizeStringList(input.refs),
-          entries: [],
           order: nextOrder(projects),
           created_at: ts,
           updated_at: ts,
@@ -913,7 +935,6 @@ export function createMatterService(options = {}) {
         schedule,
         checklist: normalizeChecklist(input.checklist),
         refs: normalizeStringList(input.refs),
-        entries: [],
         order: nextOrder(matters),
         created_at: ts,
         updated_at: ts,
@@ -1035,7 +1056,6 @@ export function createMatterService(options = {}) {
           status: matter.status === 'someday' ? 'someday' : 'active',
           areas: Array.isArray(matter.areas) ? [...matter.areas] : [],
           refs: Array.isArray(matter.refs) ? [...matter.refs] : [],
-          entries: Array.isArray(matter.entries) ? [...matter.entries] : [],
           order: nextOrder(projects),
           created_at: matter.created_at || ts,
           updated_at: ts,
@@ -1058,7 +1078,6 @@ export function createMatterService(options = {}) {
             reminder_schedule_id: null,
             checklist: [],
             refs: [],
-            entries: [],
             order: i,
             created_at: ts,
             updated_at: ts,
@@ -1118,7 +1137,7 @@ export function createMatterService(options = {}) {
       } else if (
         input.rrule !== undefined
         || input.active !== undefined
-        || input.last_summary !== undefined
+        || input.last_done_date !== undefined
         || input.last_run_at !== undefined
       ) {
         if (input.rrule === null) {
@@ -1127,7 +1146,7 @@ export function createMatterService(options = {}) {
           matter.schedule = normalizeSchedule({
             ...(input.rrule !== undefined ? { rrule: input.rrule } : {}),
             ...(input.active !== undefined ? { active: input.active } : {}),
-            ...(input.last_summary !== undefined ? { last_summary: input.last_summary } : {}),
+            ...(input.last_done_date !== undefined ? { last_done_date: input.last_done_date } : {}),
             ...(input.last_run_at !== undefined ? { last_run_at: input.last_run_at } : {}),
           }, matter.schedule)
         }
