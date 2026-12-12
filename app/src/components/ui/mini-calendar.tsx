@@ -1,6 +1,7 @@
 import * as React from 'react'
 import {
   Calendar,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -480,53 +481,60 @@ export function MiniCalendarPopover({
 
     return (
       <PopoverMenu
-        className={cn('w-[224px] p-2', className)}
+        className={cn('w-[220px] p-2', className)}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Sub-view header: ← Repeat */}
-        <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)]/70 pb-1.5">
+        {/* Seamless top header matching Date input bar */}
+        <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border-subtle)]/70 px-1 pb-1.5 pt-0.5">
           <button
             type="button"
             onClick={() => setSubView('date')}
-            className="inline-flex items-center gap-1 rounded-[5px] px-1 py-0.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5 text-[var(--text-muted)]" />
             <span>{repeat.labels.title}</span>
           </button>
+          {repeat.value && repeat.onToggleActive && repeat.labels.pause && repeat.labels.resume && (
+            <button
+              type="button"
+              onClick={repeat.onToggleActive}
+              title={repeat.active ? repeat.labels.pause : repeat.labels.resume}
+              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              {repeat.active ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 text-[var(--accent-primary)]" />}
+            </button>
+          )}
         </div>
 
-        {/* Upper section: Quick 4 presets */}
-        <div className="grid grid-cols-2 gap-1">
+        {/* Clean transparent menu rows (same grammar as Today/Tomorrow, checkmark instead of blue slabs) */}
+        <div className="space-y-0.5">
           {presets.map((p) => {
-            const active =
+            const selected =
               repeat.value?.unit === p.unit
               && (p.unit === 'weekdays' || repeat.value.interval === 1)
             return (
-              <button
+              <PopoverMenuItem
                 key={p.unit}
-                type="button"
                 onClick={() => {
                   setIntervalInput('1')
                   if (p.unit !== 'weekdays') setCustomUnit(p.unit)
                   commitRepeat({ unit: p.unit, interval: 1, until: currentUntil })
                 }}
-                className={cn(
-                  'rounded-[6px] px-2 py-1.5 text-center text-[12px] font-medium transition-colors cursor-pointer',
-                  active
-                    ? 'bg-[var(--accent-primary)] text-white'
-                    : 'bg-[var(--bg-pill)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-                )}
+                className="justify-between"
               >
-                {p.label}
-              </button>
+                <span className={cn(selected && 'font-medium text-[var(--text-primary)]')}>
+                  {p.label}
+                </span>
+                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
+              </PopoverMenuItem>
             )
           })}
         </div>
 
-        {/* Custom interval row: Every [ N ] [ d | w | mo ] */}
-        <div className="mt-2 flex items-center justify-between gap-1.5 px-0.5">
+        {/* Quiet inline custom interval: Every [ N ]  d | w | mo */}
+        <div className="mt-1 flex items-center justify-between gap-1.5 px-2 py-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+            <span className="text-[12px] text-[var(--text-secondary)]">
               {repeat.labels.everyPrefix}
             </span>
             <input
@@ -546,20 +554,17 @@ export function MiniCalendarPopover({
                 setIntervalInput(String(n))
               }}
               className={cn(
-                'h-[24px] w-9 rounded-[5px] bg-[var(--bg-pill)] text-center text-[12px] font-semibold tabular-nums outline-none ring-1 transition-colors',
+                'h-[22px] w-8 rounded-[5px] bg-[var(--bg-surface-hover)] text-center text-[12px] font-medium tabular-nums outline-none ring-1 transition-colors',
                 isCustomActive
-                  ? 'text-[var(--accent-primary)] ring-[var(--accent-primary)]/45'
-                  : 'text-[var(--text-primary)] ring-transparent focus:ring-[var(--accent-primary)]/45',
+                  ? 'text-[var(--accent-primary)] ring-[var(--accent-primary)]/40'
+                  : 'text-[var(--text-primary)] ring-transparent focus:ring-[var(--border-strong)]',
               )}
             />
           </div>
 
-          <div className="inline-flex items-center rounded-[6px] bg-[var(--bg-pill)] p-0.5">
+          <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[var(--bg-surface-hover)]/60 p-0.5">
             {customUnits.map((u) => {
-              const selected =
-                repeat.value?.unit === u.unit
-                || (!repeat.value && customUnit === u.unit)
-                || (repeat.value?.unit === 'weekdays' && customUnit === u.unit)
+              const selected = repeat.value?.unit === u.unit
               return (
                 <button
                   key={u.unit}
@@ -569,10 +574,10 @@ export function MiniCalendarPopover({
                     commitRepeat({ unit: u.unit, interval: parsedN, until: currentUntil })
                   }}
                   className={cn(
-                    'rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
-                    selected && repeat.value?.unit === u.unit
-                      ? 'bg-[var(--accent-primary)] text-white'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                    'rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
+                    selected
+                      ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
                   )}
                 >
                   {u.label}
@@ -583,12 +588,12 @@ export function MiniCalendarPopover({
         </div>
 
         {/* Lower section: Stop condition (Ends: Never / On date) */}
-        <div className="mt-2.5 border-t border-[var(--border-subtle)]/70 pt-2">
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+        <div className="mt-1.5 border-t border-[var(--border-subtle)]/70 pt-2">
+          <div className="flex items-center justify-between gap-2 px-1.5">
+            <span className="text-[12px] text-[var(--text-secondary)]">
               {repeat.labels.stopLabel}
             </span>
-            <div className="inline-flex items-center rounded-[6px] bg-[var(--bg-pill)] p-0.5">
+            <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[var(--bg-surface-hover)]/60 p-0.5">
               <button
                 type="button"
                 onClick={() => {
@@ -598,10 +603,10 @@ export function MiniCalendarPopover({
                   }
                 }}
                 className={cn(
-                  'rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
+                  'rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
                   !stopCalendarOpen && !currentUntil
-                    ? 'bg-[var(--accent-primary)] text-white'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                    ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
                 )}
               >
                 {repeat.labels.stopNever}
@@ -610,10 +615,10 @@ export function MiniCalendarPopover({
                 type="button"
                 onClick={() => setStopCalendarOpen(true)}
                 className={cn(
-                  'rounded-[5px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
+                  'rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
                   stopCalendarOpen || Boolean(currentUntil)
-                    ? 'bg-[var(--accent-primary)] text-white'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                    ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
                 )}
               >
                 {repeat.labels.stopOnDate}
@@ -622,8 +627,8 @@ export function MiniCalendarPopover({
           </div>
 
           {currentUntil && (
-            <div className="mt-1.5 flex items-center justify-between rounded-[6px] bg-[var(--bg-pill)] px-2 py-1 text-[11.5px]">
-              <span className="font-medium text-[var(--text-primary)] tabular-nums">
+            <div className="mt-1.5 flex items-center justify-between px-1.5 text-[11.5px]">
+              <span className="font-medium text-[var(--accent-primary)] tabular-nums">
                 {repeat.labels.untilShort(currentUntil)}
               </span>
               <button
@@ -660,30 +665,18 @@ export function MiniCalendarPopover({
           )}
         </div>
 
-        {/* Bottom actions: Pause/Resume & Remove repeat */}
+        {/* Bottom subtle clear button matching Date view */}
         {repeat.value && (
-          <div className="mt-2 space-y-1 border-t border-[var(--border-subtle)]/70 pt-2">
-            {repeat.onToggleActive && repeat.labels.pause && repeat.labels.resume && (
-              <PopoverMenuItem onClick={repeat.onToggleActive}>
-                {repeat.active ? (
-                  <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                ) : (
-                  <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-                )}
-                <span>{repeat.active ? repeat.labels.pause : repeat.labels.resume}</span>
-              </PopoverMenuItem>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setStopCalendarOpen(false)
-                repeat.onChange(null)
-              }}
-              className="w-full rounded-[6px] bg-[var(--bg-pill)] py-1 text-center text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
-            >
-              {repeat.labels.clear}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setStopCalendarOpen(false)
+              repeat.onChange(null)
+            }}
+            className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            {repeat.labels.clear}
+          </button>
         )}
       </PopoverMenu>
     )
@@ -691,7 +684,7 @@ export function MiniCalendarPopover({
 
   return (
     <PopoverMenu
-      className={cn('w-[224px] p-2', className)}
+      className={cn('w-[220px] p-2', className)}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Seamless borderless quick-input + optional right-side Repeat trigger */}
@@ -737,8 +730,8 @@ export function MiniCalendarPopover({
               className={cn(
                 'flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer',
                 repeat.value
-                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                  ? 'text-[var(--accent-primary)] hover:bg-[var(--bg-surface-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
               )}
             >
               <RotateCw className="h-3.5 w-3.5" />
@@ -814,7 +807,7 @@ export function MiniCalendarPopover({
             <button
               type="button"
               onClick={() => onSelect('')}
-              className="mt-2 w-full rounded-[6px] bg-[var(--bg-pill)] py-1 text-center text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+              className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {labels.clear}
             </button>
