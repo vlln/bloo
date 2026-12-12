@@ -5,6 +5,8 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { readEndpoint, removeEndpoint, writeEndpoint } from '../lib/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from '../lib/whale-home.mjs'
 import { createDiscoveryBridge } from './bridges.mjs'
 import { handleAuthenticatedGatewayRoute } from './work-routes.mjs'
 import { registerDesktopChannels } from './adapters/client-desktop.mjs'
@@ -72,10 +74,11 @@ function sendJson(res, status, payload) {
 
 export function createGateway(options = {}) {
   const workBridge = options.workBridge
+  const runtimeDir = options.runtimeDir || (options.workspace ? resolveWhaleRuntime({ dataDir: options.workspace }) : '')
   const outbox =
     options.outbox ??
     new GatewayOutbox({
-      workspace: options.workspace || '',
+      workspace: runtimeDir,
       storagePrefix: 'gateway-',
       nowFn: options.nowFn,
     })
@@ -143,7 +146,7 @@ export function createGateway(options = {}) {
       return null
     }
   }
-  const replyCursorPath = options.workspace ? join(options.workspace, '.host-reply-cursor.json') : ''
+  const replyCursorPath = runtimeDir ? join(runtimeDir, '.host-reply-cursor.json') : ''
   let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
   let replySync = null
   let presenceSync = null
@@ -1415,7 +1418,8 @@ export function createGateway(options = {}) {
       return lastBodyCue
     },
 
-    startServer({ port = 0, host = '127.0.0.1', dataDir = '', secret = '', onWhaleImage, onWhaleRecent, feishuSetup } = {}) {
+    startServer({ port = 0, host = '127.0.0.1', dataDir = '', runtimeDir: serverRuntimeDir = '', secret = '', onWhaleImage, onWhaleRecent, feishuSetup } = {}) {
+      const effectiveRuntimeDir = serverRuntimeDir || runtimeDir || (dataDir ? resolveWhaleRuntime({ dataDir }) : '')
       const sseClients = new Set()
       const server = createServer((req, res) => {
         void (async () => {
@@ -1529,16 +1533,9 @@ export function createGateway(options = {}) {
             let routines = []
             let skills = []
             let hostUrl = null
-            if (dataDir) {
-              try {
-                const uiPath = join(dataDir, 'ui.json')
-                if (existsSync(uiPath)) {
-                  const uiInfo = JSON.parse(readFileSync(uiPath, 'utf8'))
-                  hostUrl = uiInfo?.url || uiInfo?.origin || null
-                }
-              } catch {
-                // Best-effort host URL discovery.
-              }
+            if (effectiveRuntimeDir) {
+              const uiInfo = readEndpoint(effectiveRuntimeDir, 'host')
+              hostUrl = uiInfo?.url || uiInfo?.origin || null
             }
             if (workBridge?.getSnapshot) {
               try {
@@ -1975,14 +1972,14 @@ export function createGateway(options = {}) {
           const addr = server.address()
           const resolvedPort = typeof addr === 'object' && addr ? addr.port : port
           const origin = `http://${host}:${resolvedPort}`
-          const infoPath = dataDir ? join(dataDir, 'gateway.json') : ''
-          if (infoPath) {
+          if (effectiveRuntimeDir) {
             try {
-              mkdirSync(dataDir, { recursive: true })
-              writeFileSync(
-                infoPath,
-                `${JSON.stringify({ origin, url: origin, port: resolvedPort, ...(secret ? { secret } : {}), pid: process.pid }, null, 2)}\n`,
-              )
+              writeEndpoint(effectiveRuntimeDir, 'gateway', {
+                origin,
+                url: origin,
+                port: resolvedPort,
+                ...(secret ? { secret } : {}),
+              })
             } catch {
               // Non-fatal if discovery file cannot be written.
             }
@@ -2061,10 +2058,10 @@ export function createGateway(options = {}) {
               await replySync?.catch(() => {})
               await presenceSync?.catch(() => {})
               return new Promise((done) => {
-                if (infoPath) {
+                if (effectiveRuntimeDir) {
                   try {
-                    const current = JSON.parse(readFileSync(infoPath, 'utf8'))
-                    if (current?.pid === process.pid) rmSync(infoPath, { force: true })
+                    const current = readEndpoint(effectiveRuntimeDir, 'gateway')
+                    if (current?.pid === process.pid) removeEndpoint(effectiveRuntimeDir, 'gateway')
                   } catch {
                     // Ignore cleanup errors.
                   }
@@ -2094,14 +2091,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(flag('--port', process.env.WHALE_GATEWAY_PORT || '0')) || 0
   const host = flag('--host', process.env.WHALE_GATEWAY_HOST || '127.0.0.1')
   const dataDir = flag('--data-dir', process.env.WHALE_HOME || '')
+  const runtimeDir = flag('--runtime-dir', resolveWhaleRuntime({ dataDir: dataDir || undefined }))
   const secret = flag('--secret', process.env.WHALE_GATEWAY_SECRET || '')
   const hostOrigin = flag('--host-url', process.env.WHALE_HYPERAGENT_URL || '')
   const hostSecret = flag('--host-secret', process.env.WHALE_HYPERAGENT_SECRET || '')
   const bridge = (dataDir || hostOrigin)
-    ? createDiscoveryBridge({ dataDir, baseUrl: hostOrigin, secret: hostSecret })
+    ? createDiscoveryBridge({ dataDir, runtimeDir, baseUrl: hostOrigin, secret: hostSecret })
     : null
   const gw = createGateway({
     workspace: dataDir,
+    runtimeDir,
     ...(bridge ? { hyperAgent: bridge.hyperAgent, workerRouter: bridge.workerRouter, workBridge: bridge.work } : {}),
   })
   await registerDesktopChannels(gw)
@@ -2127,6 +2126,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     port,
     host,
     dataDir,
+    runtimeDir,
     secret,
     feishuSetup,
     ...(bridge

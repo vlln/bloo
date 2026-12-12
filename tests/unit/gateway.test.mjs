@@ -377,7 +377,8 @@ test('Gateway handles Path A (HyperAgent replies stay in the conversation) and P
   // Standalone HTTP server end-to-end check.
   const srv = await gateway.startServer({ port: 0, dataDir: workspace, secret: 'gw-secret-1' })
   try {
-    const gwInfo = JSON.parse(await readFile(join(workspace, 'gateway.json'), 'utf8'))
+    const endpoints = JSON.parse(await readFile(join(workspace, 'endpoints.json'), 'utf8'))
+    const gwInfo = endpoints.gateway
     assert.equal(gwInfo.origin, srv.url)
     assert.equal(gwInfo.secret, 'gw-secret-1')
 
@@ -423,7 +424,7 @@ test('Gateway handles Path A (HyperAgent replies stay in the conversation) and P
     assert.ok(web.delivered.some((e) => e.blocks?.[0]?.text?.includes('HTTP桌面发言')), 'the reply landed in the conversation')
   } finally {
     await srv.close()
-    await assert.rejects(() => readFile(join(workspace, 'gateway.json'), 'utf8'))
+    await assert.rejects(() => readFile(join(workspace, 'endpoints.json'), 'utf8'))
     await rm(workspace, { recursive: true, force: true })
   }
 })
@@ -468,7 +469,7 @@ test('createDiscoveryBridge resolves ui.json and bridges Path A + Path B over HT
     await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve))
     const addr = hostServer.address()
     const origin = `http://127.0.0.1:${addr.port}`
-    await writeFile(join(dir, 'ui.json'), JSON.stringify({ origin, secret: 'host-secret-123' }))
+    await writeFile(join(dir, 'endpoints.json'), JSON.stringify({ host: { origin, secret: 'host-secret-123' } }))
 
     const bridge = createDiscoveryBridge({ dataDir: dir })
     const gw = createGateway({
@@ -536,7 +537,7 @@ test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves 
   })
   await new Promise((resolve) => mockHost.listen(0, '127.0.0.1', resolve))
   const hostPort = mockHost.address().port
-  await writeFile(join(dir, 'ui.json'), JSON.stringify({ origin: `http://127.0.0.1:${hostPort}`, secret: 'host-cli-sec' }))
+  await writeFile(join(dir, 'endpoints.json'), JSON.stringify({ host: { origin: `http://127.0.0.1:${hostPort}`, secret: 'host-cli-sec' } }))
 
   const child = spawn(
     process.execPath,
@@ -564,7 +565,7 @@ test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves 
     assert.equal(info.ok, true)
     assert.ok(info.port > 0)
 
-    const gwJson = JSON.parse(await readFile(join(dir, 'gateway.json'), 'utf8'))
+    const gwJson = JSON.parse(await readFile(join(dir, 'endpoints.json'), 'utf8')).gateway
     assert.equal(gwJson.origin, info.url)
     assert.equal(gwJson.secret, 'cli-sec-9')
 

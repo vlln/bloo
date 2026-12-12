@@ -32,6 +32,8 @@ import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, buildObjectReceiptCard, createCardStore } from './protocol/cards.mjs'
 import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
+import { readEndpoint, writeEndpoint } from './lib/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from './lib/whale-home.mjs'
 import { appendJournal, compactJournal, appendRotatingLog, writeRecoveryState } from './protocol/durable-log.mjs'
 import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
@@ -232,14 +234,14 @@ export function startLife(ctx, config) {
   const life = { debugBus }
   if (typeof ctx.provide === 'function') ctx.provide('whaleGirlLife', life)
   debugBus.push({ source: 'host', domain: 'system', event: 'host:started', summary: `Whale Girl host initialized (home=${dir})` })
+  const runtimeDir = resolveWhaleRuntime({ dataDir: c.dataDir || undefined })
   const workspace = join(dir, 'workspace')
   const memoryDir = join(workspace, 'memory')
-  const inboxPath = join(dir, 'inbox.jsonl')
-  const inboxStatePath = join(dir, 'inbox.state.json')
-  const outboxPath = join(dir, 'outbox.jsonl')
-  const confirmationHistoryPath = join(dir, 'confirmations', 'history.jsonl')
-  const statePath = join(dir, 'state.json')
-  const uiPath = join(dir, 'ui.json')
+  const inboxPath = join(runtimeDir, 'inbox.jsonl')
+  const inboxStatePath = join(runtimeDir, 'inbox.state.json')
+  const outboxPath = join(runtimeDir, 'outbox.jsonl')
+  const confirmationHistoryPath = join(runtimeDir, 'confirmations', 'history.jsonl')
+  const statePath = join(runtimeDir, 'state.json')
   const room = c.roomSession
 
   async function ensureWorkspaceAgents() {
@@ -555,13 +557,7 @@ export function startLife(ctx, config) {
     return 'unavailable'
   }
   ctx.on?.('approval/request', async (req, next) => {
-    const gwFile = join(dir, 'gateway.json')
-    let gw = null
-    try {
-      if (existsSync(gwFile)) gw = JSON.parse(await readFile(gwFile, 'utf8'))
-    } catch {
-      gw = null
-    }
+    const gw = readEndpoint(runtimeDir, 'gateway')
     if (!gw?.origin || !gw?.secret) {
       return typeof next === 'function' ? next() : 'unavailable'
     }
@@ -842,7 +838,7 @@ export function startLife(ctx, config) {
   //
   // Scope: her own turns — the whale preset at delegation depth 0. A standard
   // session in her workspace is not her voice and must not bubble.
-  const cursorsPath = join(dir, 'outbox.cursors.json')
+  const cursorsPath = join(runtimeDir, 'outbox.cursors.json')
   const cursors = {}
   const bootAt = Date.now()
   let cursorsReady = false
@@ -931,9 +927,8 @@ export function startLife(ctx, config) {
       observedRpcIds.delete(first)
     }
     try {
-      const gwFile = join(dir, 'gateway.json')
-      if (!existsSync(gwFile)) return
-      const gw = JSON.parse(await readFile(gwFile, 'utf8'))
+      const gw = readEndpoint(runtimeDir, 'gateway')
+      if (!gw?.origin) return
       const at = new Date(Number(event?.time) || Date.now()).toISOString()
       await fetch(`${gw.origin}/gateway/observe`, {
         method: 'POST',
@@ -1037,7 +1032,7 @@ export function startLife(ctx, config) {
       if (pending.length) await saveCursors()
     })().catch((err) => {
       if (process.env.WHALE_DEBUG) {
-        void appendRotatingLog(join(dir, 'outbox.log'), `${new Date().toISOString()} flush ${sessionId} failed: ${String(err?.message ?? err)}\n`).catch(() => {})
+        void appendRotatingLog(join(runtimeDir, 'outbox.log'), `${new Date().toISOString()} flush ${sessionId} failed: ${String(err?.message ?? err)}\n`).catch(() => {})
       }
     }).finally(() => {
       flushing.delete(sessionId)
@@ -1051,7 +1046,7 @@ export function startLife(ctx, config) {
   ctx.on('agent/status', (payload = {}) => {
     const header = payload.agent?.session?.header
     if (process.env.WHALE_DEBUG) {
-      void appendRotatingLog(join(dir, 'outbox.log'), `${new Date().toISOString()} status=${payload.status} session=${header?.id} header=${header?.agentPreset} preset=${presetOf(payload.agent)}\n`).catch(() => {})
+      void appendRotatingLog(join(runtimeDir, 'outbox.log'), `${new Date().toISOString()} status=${payload.status} session=${header?.id} header=${header?.agentPreset} preset=${presetOf(payload.agent)}\n`).catch(() => {})
     }
     const waiting = turnWaiters.get(header?.id)
     if (waiting?.length) {
@@ -1381,7 +1376,7 @@ export function startLife(ctx, config) {
             const host = req.headers.host
             if (host) return `http://${host}`
             try {
-              const ui = JSON.parse(readFileSync(join(dir, 'ui.json'), 'utf8'))
+              const ui = readEndpoint(runtimeDir, 'host')
               if (ui?.url) return new URL(ui.url).origin
             } catch {}
             return `http://127.0.0.1:${process.env.WHALE_HOST_PORT || 54379}`
@@ -2061,7 +2056,7 @@ export function startLife(ctx, config) {
   if (process.env.WHALE_REAP_WHEN_ORPHANED === '1' && typeof process.ppid === 'number') {
     const reaper = setInterval(() => {
       if (process.ppid <= 1) {
-        try { appendFileSync(join(dir, 'route-debug.log'), `${new Date().toISOString()} orphaned (ppid=${process.ppid}); self-reaping\n`) } catch { /* best effort */ }
+        try { appendFileSync(join(runtimeDir, 'route-debug.log'), `${new Date().toISOString()} orphaned (ppid=${process.ppid}); self-reaping\n`) } catch { /* best effort */ }
         process.exit(0)
       }
     }, 10_000)
@@ -2085,7 +2080,7 @@ export function startLife(ctx, config) {
       } catch {
         url = base
       }
-      void writeFile(uiPath, JSON.stringify({ url, origin: base, secret: uiSecret })).catch(() => {})
+      try { writeEndpoint(runtimeDir, 'host', { url, origin: base, secret: uiSecret }) } catch { /* best effort */ }
     }
     publish()
     const publishTimer = setInterval(publish, 30_000)
@@ -2115,9 +2110,8 @@ export function startLife(ctx, config) {
     },
     triggerApprovalTest: async ({ tool = 'bash', summary = 'Whale Debug Test Approval' } = {}) => {
       const id = `appr_dbg_${randomUUID().slice(0, 8)}`
-      const gwFile = join(dir, 'gateway.json')
-      if (!existsSync(gwFile)) throw new Error('gateway.json not found')
-      const gw = JSON.parse(await readFile(gwFile, 'utf8'))
+      const gw = readEndpoint(runtimeDir, 'gateway')
+      if (!gw?.origin) throw new Error('gateway endpoint not found')
       const presentRes = await fetch(`${gw.origin}/gateway/approval/present`, {
         method: 'POST',
         headers: { authorization: `Bearer ${gw.secret}`, 'content-type': 'application/json' },
@@ -2152,9 +2146,8 @@ export function startLife(ctx, config) {
       entry.resolve(decision)
       // Best-effort sync resolution back to gateway so pet/web approval cards dismiss cleanly.
       try {
-        const gwFile = join(dir, 'gateway.json')
-        if (existsSync(gwFile)) {
-          const gw = JSON.parse(await readFile(gwFile, 'utf8'))
+        const gw = readEndpoint(runtimeDir, 'gateway')
+        if (gw?.origin && gw?.secret) {
           await fetch(`${gw.origin}/gateway/approval/${encodeURIComponent(id)}/decision`, {
             method: 'POST',
             headers: { authorization: `Bearer ${gw.secret}`, 'content-type': 'application/json' },

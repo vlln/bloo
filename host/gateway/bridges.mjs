@@ -1,22 +1,18 @@
 // HTTP transport bridges connecting the standalone Gateway process to remote
 // HyperAgent and Worker processes without importing DSH host internals.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readEndpoint } from '../lib/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from '../lib/whale-home.mjs'
 
-function readUiDiscovery(dataDir) {
-  if (!dataDir) return null
-  try {
-    const raw = readFileSync(join(dataDir, 'ui.json'), 'utf8')
-    const parsed = JSON.parse(raw)
-    if (parsed?.origin) return parsed
-  } catch {
-    // Discovery file not ready yet.
-  }
-  return null
+function readUiDiscovery(runtimeDir, dataDir) {
+  const dir = runtimeDir || (dataDir ? resolveWhaleRuntime({ dataDir }) : '')
+  if (!dir) return null
+  const ep = readEndpoint(dir, 'host')
+  return ep?.origin ? ep : null
 }
 
 export function createDiscoveryBridge({
   dataDir = '',
+  runtimeDir = '',
   baseUrl = '',
   secret = '',
   prefix = '/whale',
@@ -30,9 +26,9 @@ export function createDiscoveryBridge({
         headers: secret ? { 'x-whale-secret': secret } : {},
       }
     }
-    const ui = readUiDiscovery(dataDir)
+    const ui = readUiDiscovery(runtimeDir, dataDir)
     if (!ui?.origin) {
-      throw new Error('HyperAgent host origin unavailable (missing baseUrl and ui.json)')
+      throw new Error('HyperAgent host origin unavailable (missing baseUrl and endpoints.json)')
     }
     const origin = String(ui.origin).replace(/\/+$/, '')
     const resolvedSecret = secret || ui.secret || ''

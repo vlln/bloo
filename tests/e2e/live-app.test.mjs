@@ -68,8 +68,9 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
     rmSync(root, { recursive: true, force: true })
   })
 
-  const ui = await waitForFile(join(root, 'home', 'ui.json'))
-  const gw = await waitForFile(join(root, 'home', 'gateway.json'))
+  const endpoints = await waitForFile(join(root, 'runtime', 'endpoints.json'))
+  const ui = endpoints.host
+  const gw = endpoints.gateway
   const hHeaders = { 'x-whale-secret': ui.secret }
   const gHeaders = { authorization: `Bearer ${gw.secret}` }
 
@@ -568,8 +569,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const firstHeadId = rotatedHeadId
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   await new Promise((r) => setTimeout(r, 1500))
-  rmSync(join(root, 'home', 'ui.json'), { force: true })
-  rmSync(join(root, 'home', 'gateway.json'), { force: true })
+  rmSync(join(root, 'runtime', 'endpoints.json'), { force: true })
 
   const child2 = spawn(APP_BIN, [], {
     env: { ...process.env, ...E2E_ENV, WHALE_ROOT: root },
@@ -581,8 +581,9 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
     await new Promise((r) => setTimeout(r, 1000))
   })
 
-  const ui2 = await waitForFile(join(root, 'home', 'ui.json'))
-  const gw2 = await waitForFile(join(root, 'home', 'gateway.json'))
+  const endpoints2 = await waitForFile(join(root, 'runtime', 'endpoints.json'))
+  const ui2 = endpoints2.host
+  const gw2 = endpoints2.gateway
   const gHeaders2 = { authorization: `Bearer ${gw2.secret}` }
   await expect200('restarted gw /gateway/status', `${gw2.origin}/gateway/status`, gHeaders2)
 

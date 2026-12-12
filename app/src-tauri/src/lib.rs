@@ -226,30 +226,38 @@ fn whale_home(root: &Path) -> PathBuf {
     root.join("home")
 }
 
+fn runtime_dir(root: &Path) -> PathBuf {
+    if let Ok(dir) = env::var("WHALE_RUNTIME") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    root.join("runtime")
+}
+
 fn read_json_str(path: &Path, key: &str) -> Option<String> {
     let raw = fs::read_to_string(path).ok()?;
     let val = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
     val.get(key).and_then(|v| v.as_str()).map(|s| s.to_string())
 }
 
-/// gateway writes its discovery file into --data-dir (<root>/home); <root> is
-/// probed too so a root-level gateway.json still wins if present.
-fn gateway_json_paths(root: &Path) -> [PathBuf; 2] {
-    [
-        whale_home(root).join("gateway.json"),
-        root.join("gateway.json"),
-    ]
+fn read_endpoint_str(root: &Path, role: &str, key: &str) -> Option<String> {
+    let raw = fs::read_to_string(runtime_dir(root).join("endpoints.json")).ok()?;
+    let val = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
+    val.get(role)
+        .and_then(|r| r.get(key))
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
 }
 
 fn probe_gateway_json(root: &Path) -> Option<String> {
-    for path in gateway_json_paths(root) {
-        if let Some(url) =
-            read_json_str(&path, "url").or_else(|| read_json_str(&path, "origin"))
-        {
-            let trimmed = normalize_url(&url);
-            if !trimmed.is_empty() && is_url_reachable(&trimmed) {
-                return Some(trimmed);
-            }
+    if let Some(url) = read_endpoint_str(root, "gateway", "url")
+        .or_else(|| read_endpoint_str(root, "gateway", "origin"))
+    {
+        let trimmed = normalize_url(&url);
+        if !trimmed.is_empty() && is_url_reachable(&trimmed) {
+            return Some(trimmed);
         }
     }
     None
@@ -600,6 +608,9 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         }
         _ => "--max-http-header-size=65536".to_string(),
     };
+    let rt_dir = runtime_dir(root);
+    fs::create_dir_all(&rt_dir)
+        .map_err(|e| format!("mkdir {}: {e}", rt_dir.display()))?;
     let mut cmd = Command::new(dsh);
     cmd.arg("--profile")
         .arg(PROFILE_NAME)
@@ -608,11 +619,9 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         .arg(&host_port)
         .env("DSH_HOME", dsh_home(root))
         .env("WHALE_HOME", &home)
+        .env("WHALE_RUNTIME", &rt_dir)
         .env("WHALE_DATA", root)
         .env("DSH_PERMISSION_MODE", "danger-full-access")
-        // 宿主被我们拉起：允许它在变成孤儿（ppid 1）时自我收割。手工调试实例
-        // 不带此变量，不受影响。孤儿宿主持旧版插件抢写 ui.json，曾制造出
-        // 「路由运行中消失」的幻象故障（2026-12-04 实证）。
         .env("WHALE_REAP_WHEN_ORPHANED", "1")
         .env("NODE_OPTIONS", &node_options)
         .env("PATH", augmented_path())
@@ -620,7 +629,7 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    scrub_env(&mut cmd, &["WHALE_HOME", "WHALE_DATA"]);
+    scrub_env(&mut cmd, &["WHALE_HOME", "WHALE_RUNTIME", "WHALE_DATA"]);
 
     let mut child = cmd.spawn().map_err(|e| format!("spawn dsh host: {e}"))?;
     if let Some(stdout) = child.stdout.take() {
@@ -630,24 +639,20 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         tee_pipe(stderr, Arc::clone(&log), None);
     }
 
-    let ui_path = home.join("ui.json");
-    // ui.json is shared mutable state: a previous host (or a stray debug
-    // instance) keeps re-writing it with ITS origin. Only writes newer than
-    // this child's spawn can belong to this child — capture the baseline
-    // before spawning and trust nothing older.
-    let ui_baseline_mtime = fs::metadata(&ui_path)
+    let endpoints_path = rt_dir.join("endpoints.json");
+    let ui_baseline_mtime = fs::metadata(&endpoints_path)
         .and_then(|m| m.modified())
         .unwrap_or(SystemTime::UNIX_EPOCH);
     let deadline = Instant::now() + HOST_READY_TIMEOUT;
     let mut origin_seen: Option<String> = None;
     loop {
         if origin_seen.is_none() {
-            let fresh_enough = fs::metadata(&ui_path)
+            let fresh_enough = fs::metadata(&endpoints_path)
                 .and_then(|m| m.modified())
                 .map(|t| t > ui_baseline_mtime)
                 .unwrap_or(false);
             if fresh_enough {
-                if let Some(origin) = read_json_str(&ui_path, "origin") {
+                if let Some(origin) = read_endpoint_str(root, "host", "origin") {
                     if !origin.trim().is_empty() {
                         origin_seen = Some(normalize_url(&origin));
                     }
@@ -729,6 +734,9 @@ fn spawn_gateway(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "0".to_string());
+    let rt_dir = runtime_dir(root);
+    fs::create_dir_all(&rt_dir)
+        .map_err(|e| format!("mkdir {}: {e}", rt_dir.display()))?;
     let mut cmd = Command::new("node");
     cmd.arg(&entry)
         .arg("--host")
@@ -737,15 +745,18 @@ fn spawn_gateway(
         .arg(&gw_port)
         .arg("--data-dir")
         .arg(&home)
+        .arg("--runtime-dir")
+        .arg(&rt_dir)
         .env("WHALE_GATEWAY_SECRET", work_key)
         .env("WHALE_HOME", &home)
+        .env("WHALE_RUNTIME", &rt_dir)
         .env("WHALE_DATA", root)
         .env("PATH", augmented_path())
         .current_dir(&home)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    scrub_env(&mut cmd, &["WHALE_GATEWAY_SECRET", "WHALE_HOME", "WHALE_DATA"]);
+    scrub_env(&mut cmd, &["WHALE_GATEWAY_SECRET", "WHALE_HOME", "WHALE_RUNTIME", "WHALE_DATA"]);
 
     let mut child = cmd.spawn().map_err(|e| format!("spawn gateway: {e}"))?;
     if let Some(stdout) = child.stdout.take() {
@@ -987,12 +998,10 @@ fn boot_status() -> serde_json::Value {
         .and_then(|r| read_json_str(&r.join("secrets.json"), "workKey"));
     let host_origin = root
         .as_ref()
-        .and_then(|r| read_json_str(&whale_home(r).join("ui.json"), "origin"));
-    // ui.json.url carries the auth token; that is the link worth handing to a
-    // browser, since the bare origin 401s.
+        .and_then(|r| read_endpoint_str(r, "host", "origin"));
     let host_url = root
         .as_ref()
-        .and_then(|r| read_json_str(&whale_home(r).join("ui.json"), "url"))
+        .and_then(|r| read_endpoint_str(r, "host", "url"))
         .or_else(|| host_origin.clone());
     let gateway_url = gateway_url
         .or_else(|| root.as_ref().and_then(|r| probe_gateway_json(r)));
@@ -1480,9 +1489,8 @@ pub fn run() {
                     }
                     "open_host" => {
                         if let Some(root) = resolve_root() {
-                            let ui = whale_home(&root).join("ui.json");
-                            if let Some(url) = read_json_str(&ui, "url")
-                                .or_else(|| read_json_str(&ui, "origin"))
+                            if let Some(url) = read_endpoint_str(&root, "host", "url")
+                                .or_else(|| read_endpoint_str(&root, "host", "origin"))
                             {
                                 let _ = open_path(url);
                             }

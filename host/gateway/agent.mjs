@@ -1,8 +1,8 @@
 // Agent-scope plugin for `gateway`:
 // Registers the 3 `channel_*` tools (`channel_list`, `channel_send`, `channel_action`)
-// on HyperAgent's `ctx.tools`, bridging in-process or via `gateway.json` discovery.
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+// on HyperAgent's `ctx.tools`, bridging in-process or via `endpoints.json` discovery.
+import { readEndpoint } from '../lib/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from '../lib/whale-home.mjs'
 import { whaleHome } from '../protocol/home.mjs'
 import { whaleRefToId } from '../protocol/whale-uri.mjs'
 import { normalizeCardRecord } from '../protocol/cards.mjs'
@@ -27,15 +27,8 @@ export const name = 'whale-gateway-agent'
 export const inject = ['tools']
 
 function readGatewayDiscovery(home) {
-  try {
-    const file = join(home, 'gateway.json')
-    if (!existsSync(file)) return null
-    const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    if (parsed?.origin && parsed?.secret) return parsed
-  } catch {
-    // Ignore malformed discovery file.
-  }
-  return null
+  const ep = readEndpoint(resolveWhaleRuntime({ dataDir: home }), 'gateway')
+  return ep?.origin && ep?.secret ? ep : null
 }
 
 function createGatewayFallbackAdapter(ctx, home) {
