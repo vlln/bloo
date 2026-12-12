@@ -48,7 +48,12 @@ test('life.mjs funnels every internal event injection through the envelope', () 
   // truth per the 2026-12-05 ruling), so it satisfies the contract like the formatters.
   // No agent.followup payload may be built from raw template/text variables:
   // every createUserMessage text argument passed to followup must come from a wrapping formatter.
-  const payloads = [...LIFE_SRC.matchAll(/agent\.followup\(createUserMessage\(\{[\s\S]*?text:\s*([^,\n}]+)/g)]
+  const ALL_HOST_HTTP_SRC = [
+    LIFE_SRC,
+    readFileSync(new URL('../../host/lib/runtime-http.mjs', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../host/lib/talk-http.mjs', import.meta.url), 'utf8'),
+  ].join('\n')
+  const payloads = [...ALL_HOST_HTTP_SRC.matchAll(/agent\.followup\(createUserMessage\(\{[\s\S]*?text:\s*([^,\n}]+)/g)]
   assert.ok(payloads.length >= 3, 'expected at least the funnel + two channel:event followup sites')
   for (const m of payloads) {
     const expr = m[1].trim()

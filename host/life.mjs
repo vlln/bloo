@@ -32,6 +32,7 @@ import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, buildObjectReceiptCard, createCardStore } from './protocol/cards.mjs'
 import { handleCardsHttp } from './lib/cards-http.mjs'
 import { handleRuntimeHttp } from './lib/runtime-http.mjs'
+import { handleTalkHttp } from './lib/talk-http.mjs'
 import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { readEndpoint, writeEndpoint } from './protocol/runtime-endpoints.mjs'
@@ -1414,155 +1415,22 @@ export function startLife(ctx, config) {
         if (!result.duplicate && !waking) void wake({ via: 'event' })
         return
       }
-      if (req.method === 'GET' && url.pathname === '/whale/talk/recent') {
-        // Single source of truth: project pure user/assistant messages from the HEAD session chain.
-        // Pagination (2026-12-05 owner ruling): the chain is walked in full — the cursor
-        // (an opaque base64 of {s: sessionId, q: beforeSeq}) marks the oldest already-seen
-        // message, and because chain sessions partition time, seq comparisons extend
-        // naturally into older sessions without the client knowing the topology.
-        const chainIds = injectedHead?.snapshot
-          ? [...new Set((injectedHead.snapshot().chain || []).map((e) => e.sessionId).filter(Boolean))].reverse()
-          : []
-        const sessionIds = chainIds.length ? chainIds : [injectedHead?.currentSessionId || room].filter(Boolean)
-        const sessions = []
-        for (const sid of sessionIds) {
-          sessions.push({ sessionId: sid, events: (await readSession(sid).catch(() => undefined))?.events ?? [] })
-        }
-        const history = projectTalkHistory({
-          sessions,
-          cardStore,
-          personaName: c.personaName,
-          limit: url.searchParams.get('limit'),
-          cursor: url.searchParams.get('cursor'),
-          attachmentPath: (kind, ref) => {
-            try {
-              return kind === 'image' ? injectedAttachments?.imageHostPath?.(ref) : injectedAttachments?.fileHostPath?.(ref)
-            } catch {
-              return undefined
-            }
-          },
-        })
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({
-          items: history.items,
-          running: roomRunning.value,
-          hasMore: history.hasMore,
-          nextCursor: history.nextCursor,
-          pendingQuestion: history.pendingQuestion,
-        }))
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/talk/image') {
-        // The panel paints what `recent` named. An id is opaque; nothing about
-        // it goes into a log, and the bytes never enter a response body as text.
-        const id = String(url.searchParams.get('id') ?? '')
-        if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(id)) {
-          res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
-          res.end('bad id')
-          return
-        }
-        let found
-        try {
-          found = await ctx.sessionController.attachment({ sessionId: room, attachmentId: id })
-        } catch {
-          // not referenced by this room, unknown id, unreadable store: all 404
-          ctx.logger?.warn?.('[whale-girl] talk image unavailable')
-          found = undefined
-        }
-        const data = found ? Buffer.from(String(found.data ?? ''), 'base64') : undefined
-        if (!data || data.length === 0) {
-          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
-          res.end('not found')
-          return
-        }
-        res.writeHead(200, {
-          'content-type': String(found.attachment?.mediaType ?? 'application/octet-stream'),
-          'cache-control': 'no-store',
-          'content-length': String(data.length),
-        })
-        res.end(data)
-        return
-      }
-      if (req.method === 'POST' && url.pathname === '/whale/talk/say') {
-        const chunks = []
-        for await (const chunk of req) chunks.push(chunk)
-        let body = {}
-        try {
-          body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
-        } catch {
-          body = {}
-        }
-        const images = talkImageParts(body?.images)
-        if (!images.ok) {
-          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ accepted: false, error: 'bad-images' }))
-          return
-        }
-        debugBus.push({
-          source: body?.triggerType === 'event' || body?.layer === 'event' ? 'client' : 'gateway',
-          domain: body?.channelId === 'pet' || body?.layer === 'event' ? 'pet' : 'gateway',
-          event: body?.triggerType === 'event' || body?.layer === 'event' ? 'inbound:event' : 'inbound:message',
-          summary: `[${body?.channelId || 'unknown'}] ${String(body?.text || body?.eventType || '(content)').slice(0, 100)}`,
-          data: { channelId: body?.channelId, triggerType: body?.triggerType, layer: body?.layer, eventType: body?.eventType },
-        })
-        // Keep user messages 100% pure: non-user channel events wake the agent via
-        // agent.followup(..., source: { kind: 'body_interaction' }) instead of forging a user prompt.
-        if (body?.triggerType === 'event' || body?.layer === 'event') {
-          const eventText = String(
-            body?.text ?? (Array.isArray(body?.content) ? body.content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n') : ''),
-          ).trim()
-          if (eventText) {
-            const targetSession = injectedHead?.currentSessionId || room
-            try {
-              await ensureSession(targetSession)
-              let agent = injectedAgents?.get?.(targetSession)
-              if (!agent && typeof ctx.sessionController?.resume === 'function') {
-                await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
-                agent = injectedAgents?.get?.(targetSession)
-              }
-              if (agent && typeof agent.followup === 'function') {
-                const channelId = String(body?.channelId || 'desktop:pet')
-                const wrappedText = eventText.startsWith('<system-reminder')
-                  ? eventText
-                  : wrapSystemReminder({ kind: 'channel:event', attrs: { channel: channelId }, body: eventText })
-                agent.followup(createUserMessage({
-                  content: [{ type: 'text', text: wrappedText }],
-                  source: { kind: 'channel:event', channelId },
-                }))
-              }
-            } catch {
-              // Non-fatal: reflex cue already played on pet surface.
-            }
-          }
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(JSON.stringify({ ok: true, accepted: true, eventOnly: true }))
-          return
-        }
-        const text = String(body?.text ?? '').trim()
-        // Words are optional only when she is being shown something.
-        if (!text && images.parts.length === 0) {
-          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ accepted: false, error: 'empty' }))
-          return
-        }
-        await ensureSession(room)
-        // 她正在干活时插话走 steer：agent 在下一个 step 的边界就读到，不用等这一轮跑完。
-        // 闲着时照旧开一轮（steer 在 idle driver 上也会开一轮，但 queue 的语义更直白）。
-        const steering = roomRunning.value === true
-        await ctx.sessionController.prompt(
-          {
-            sessionId: room,
-            requestId: `${room}-talk-${Date.now()}`,
-            mode: steering ? 'steer' : 'queue',
-            content: talkContent(text, images.parts),
-          },
-          new AbortController().signal,
-        )
-        ctx.logger?.info?.(`[whale-girl] talk say: ${steering ? 'steer' : 'queue'}${images.parts.length ? ` +${images.parts.length} image` : ''}`)
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ accepted: true, steered: steering }))
-        return
-      }
+      if (await handleTalkHttp(req, res, url, {
+        room,
+        personaName: c.personaName,
+        cardStore,
+        injectedHead,
+        injectedAttachments,
+        injectedAgents,
+        readSession,
+        ensureSession,
+        roomRunning,
+        ctx,
+        debugBus,
+        talkImageParts,
+        talkContent,
+        createUserMessage,
+      })) return
       if (await handleCardsHttp(req, res, url, {
         cardStore,
         readBody: readJsonBody,
