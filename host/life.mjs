@@ -1333,7 +1333,7 @@ export function startLife(ctx, config) {
       }
       if (await injectedWhaleHttp?.dispatch(req, res, url, { readBody: readJsonBody })) return
       if (await handleWorkHttp(req, res, url, {
-        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, memoryCqrs: injectedMemoryCqrs, matters: injectedMatters, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(dir, 'personas'),
+        tasks: injectedTasks, workers: injectedWorkers, localWorkers, extensions: null, memory: injectedMemory, matters: injectedMatters, routines: injectedRoutines, headState: () => ({ running: roomRunning.value === true, lastActiveAt: injectedHead?.snapshot?.().lastActiveAt ?? null }), personaDir: join(dir, 'personas'),
         listLiveSkills: async () => {
           const skillsSvc = typeof ctx.get === 'function' ? ctx.get('skills') : ctx.skills
           if (!skillsSvc || typeof skillsSvc.snapshot !== 'function') return []

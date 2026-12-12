@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createMemoryCqrsService } from 'whale-girl-bot/plugins/memory'
+import { createMemoryCqrsService, handleMemoryHttp } from 'whale-girl-bot/plugins/memory'
 import { createMatterService } from 'whale-girl-bot/plugins/matter'
+import { handlePersonaHttp } from 'whale-girl-bot/plugins/persona-whale'
 import { handleWorkHttp } from 'whale-girl-bot/lib/work-http'
 import { createRoutinesService } from 'whale-girl-bot/plugins/routines'
 
-function makeHarness(deps) {
+function makeHarness(deps, handlers = [handleWorkHttp]) {
   return async (method, pathAndQuery, body) => {
     const url = new URL(`http://127.0.0.1${pathAndQuery}`)
     let status = 0
@@ -18,10 +19,14 @@ function makeHarness(deps) {
       end(chunk) { raw += String(chunk ?? '') },
     }
     const req = { method }
-    const handled = await handleWorkHttp(req, res, url, {
-      ...deps,
-      readBody: async () => body,
-    })
+    let handled = false
+    for (const handler of handlers) {
+      handled = await handler(req, res, url, {
+        ...deps,
+        readBody: async () => body,
+      })
+      if (handled) break
+    }
     assert.equal(handled, true, `expected ${method} ${pathAndQuery} to be handled`)
     return { status, json: JSON.parse(raw) }
   }
@@ -31,7 +36,7 @@ test('M2 /whale/memory/cqrs/file reads and atomically writes MEMORY.md, notes, a
   const dir = mkdtempSync(join(tmpdir(), 'whale-m2-mem-'))
   try {
     const memoryCqrs = createMemoryCqrsService({ rootDir: join(dir, 'memory') })
-    const call = makeHarness({ memoryCqrs })
+    const call = makeHarness({ memoryCqrs }, [handleMemoryHttp])
 
     // Read initial MEMORY.md
     const initial = await call('GET', '/whale/memory/cqrs/file?path=MEMORY.md')
@@ -212,7 +217,7 @@ test('M2 /whale/persona reads/writes IDENTITY.md and SOUL.md safely, and /whale/
     const localWorkers = {
       list: () => [{ worker_id: 'wrk_1', label: 'Search Worker', status: 'running', task: 'Fetch AI news' }],
     }
-    const call = makeHarness({ personaDir: dir, routines, localWorkers })
+    const call = makeHarness({ personaDir: dir, routines, localWorkers }, [handlePersonaHttp, handleWorkHttp])
 
     const wId = await call('POST', '/whale/persona', {
       file: 'IDENTITY.md',

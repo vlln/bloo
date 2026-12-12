@@ -1,7 +1,13 @@
 // Cordis plugin: Whale Girl persona configuration, quiet-hours policy, and desktop motion slots.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { isQuietHours } from '../../protocol/envelope.mjs'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
+
+const BUILTIN_PERSONAS_DIR = fileURLToPath(new URL('../../personas', import.meta.url))
+const PERSONA_FILES = ['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md']
 const TASK_STATUS = Object.freeze({
   PENDING: 'pending',
   DISPATCHED: 'dispatched',
@@ -131,6 +137,52 @@ export function createPersonaService(config = {}) {
   }
 }
 
+export async function handlePersonaHttp(req, res, url, { personaDir, readBody } = {}) {
+  if (url.pathname !== '/whale/persona' || !['GET', 'POST'].includes(req.method)) return false
+  const reply = (status, body) => {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(body))
+    return true
+  }
+  if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
+
+  const readPersonaFile = (fileName) => {
+    const overridePath = join(personaDir, fileName)
+    if (existsSync(overridePath)) {
+      const raw = readFileSync(overridePath, 'utf8')
+      if (raw.trim()) return raw
+    }
+    const builtinPath = join(BUILTIN_PERSONAS_DIR, fileName)
+    return existsSync(builtinPath) ? readFileSync(builtinPath, 'utf8') : ''
+  }
+
+  if (req.method === 'GET') {
+    const identity = readPersonaFile('IDENTITY.md')
+    const world = readPersonaFile('WORLD.md')
+    const values = readPersonaFile('VALUES.md')
+    const soul = readPersonaFile('SOUL.md')
+    const summary = identity
+      .replace(/^---\n[\s\S]*?\n---\n?/, '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*_]{3,}$/.test(l))
+      ?.replace(/^[-*]\s+/, '') || ''
+    return reply(200, { ok: true, identity, world, values, soul, summary })
+  }
+
+  const input = await readBody(req, 256 * 1024)
+  const file = String(input?.file || '').trim()
+  if (!PERSONA_FILES.includes(file) || typeof input?.content !== 'string') {
+    return reply(400, { ok: false, error: 'Invalid persona file write' })
+  }
+  mkdirSync(personaDir, { recursive: true })
+  const abs = join(personaDir, file)
+  const tmp = `${abs}.tmp.${process.pid}.${Date.now()}`
+  writeFileSync(tmp, input.content, 'utf8')
+  renameSync(tmp, abs)
+  return reply(200, { ok: true, file, content: input.content })
+}
+
 export const name = 'whale-persona-whale'
 
 export function apply(ctx, config = {}) {
@@ -138,9 +190,17 @@ export function apply(ctx, config = {}) {
   if (existing) {
     return existing
   }
+  const personaDir = config?.personaDir || join(resolveWhaleHome(config), 'personas')
   const service = createPersonaService(config)
   if (typeof ctx?.provide === 'function') {
     ctx.provide('persona', service)
+  }
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
+      (req, res, url, { readBody }) => handlePersonaHttp(req, res, url, { personaDir, readBody }),
+    ))
+  } else if (ctx?.whaleHttp?.register) {
+    ctx.whaleHttp.register((req, res, url, { readBody }) => handlePersonaHttp(req, res, url, { personaDir, readBody }))
   }
   return service
 }

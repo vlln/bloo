@@ -1,12 +1,10 @@
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { agentDetail, collectAgents } from './agents.mjs'
 
 
 const BUILTIN_SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
-const BUILTIN_PERSONAS_DIR = fileURLToPath(new URL('../personas', import.meta.url))
 
 function listInstalledSkills(extraDir) {
   const seen = new Map()
@@ -52,15 +50,12 @@ async function resolveSkills({ listLiveSkills, personaDir }) {
   return listInstalledSkills(personaDir ? join(dirname(personaDir), 'skills') : null)
 }
 
-export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, memoryCqrs, matters, routines, personaDir, listLiveSkills, readHeadContext, headState, doing, usages, readBody, modelAuth }) {
+export async function handleWorkHttp(req, res, url, { tasks, workers, localWorkers, extensions, memory, matters, routines, personaDir, listLiveSkills, readHeadContext, headState, doing, usages, readBody, modelAuth }) {
   const reading = req.method === 'GET' && url.pathname === '/whale/work'
   const settings = url.pathname === '/whale/work/settings' && req.method === 'GET'
   const acting = req.method === 'POST' && url.pathname === '/whale/work/actions'
   const receiving = req.method === 'POST' && url.pathname === '/whale/work/receipts'
   const evidence = req.method === 'GET' && url.pathname === '/whale/work/evidence'
-  const memoryCqrsPath = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
-  const memoryCqrsFilePath = url.pathname === '/whale/memory/cqrs/file' && ['GET', 'POST'].includes(req.method)
-  const personaPath = url.pathname === '/whale/persona' && ['GET', 'POST'].includes(req.method)
   const artifactsPath = req.method === 'GET' && url.pathname === '/whale/artifacts'
   const artifactReadPath = req.method === 'GET' && url.pathname === '/whale/artifacts/read'
   const modelAuthPath = url.pathname === '/whale/model-auth' && ['GET', 'POST'].includes(req.method)
@@ -74,7 +69,7 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
   const skillReadPath = req.method === 'GET' && url.pathname === '/whale/skills/read'
   const systemSummaryPath = req.method === 'GET' && url.pathname === '/whale/system-summary'
   const files = url.pathname === '/whale/work/files' && ['GET', 'POST'].includes(req.method)
-  if (!reading && !settings && !acting && !receiving && !evidence && !memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files) return false
+  if (!reading && !settings && !acting && !receiving && !evidence && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files) return false
 
   const reply = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -82,44 +77,8 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
     return true
   }
   if (files && !memory?.files) return reply(503, { ok: false, error: 'Memory service unavailable' })
-  if (!memoryCqrsPath && !memoryCqrsFilePath && !personaPath && !artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files && !settings && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
+  if (!artifactsPath && !artifactReadPath && !modelAuthPath && !schedulesPath && !workersListPath && !workerCancelPath && !routineTogglePath && !headContextPath && !agentsPath && !agentDetailPath && !skillReadPath && !systemSummaryPath && !files && !settings && !tasks) return reply(503, { ok: false, error: 'Task service unavailable' })
   try {
-    if (personaPath) {
-      if (!personaDir) return reply(503, { ok: false, error: 'Persona directory unavailable' })
-      const readPersonaFile = (name) => {
-        const overridePath = join(personaDir, name)
-        if (existsSync(overridePath)) {
-          const raw = readFileSync(overridePath, 'utf8')
-          if (raw.trim()) return raw
-        }
-        const builtinPath = join(BUILTIN_PERSONAS_DIR, name)
-        return existsSync(builtinPath) ? readFileSync(builtinPath, 'utf8') : ''
-      }
-      if (req.method === 'GET') {
-        const identity = readPersonaFile('IDENTITY.md')
-        const world = readPersonaFile('WORLD.md')
-        const values = readPersonaFile('VALUES.md')
-        const soul = readPersonaFile('SOUL.md')
-        const summary = identity
-          .replace(/^---\n[\s\S]*?\n---\n?/, '')
-          .split('\n')
-          .map((l) => l.trim())
-          .find((l) => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*_]{3,}$/.test(l))
-          ?.replace(/^[-*]\s+/, '') || ''
-        return reply(200, { ok: true, identity, world, values, soul, summary })
-      }
-      const input = await readBody(req, 256 * 1024)
-      const file = String(input?.file || '').trim()
-      if (!['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md'].includes(file) || typeof input?.content !== 'string') {
-        return reply(400, { ok: false, error: 'Invalid persona file write' })
-      }
-      mkdirSync(personaDir, { recursive: true })
-      const abs = join(personaDir, file)
-      const tmp = `${abs}.tmp.${process.pid}.${Date.now()}`
-      writeFileSync(tmp, input.content, 'utf8')
-      renameSync(tmp, abs)
-      return reply(200, { ok: true, file, content: input.content })
-    }
     if (modelAuthPath) {
       const dsAccount = modelAuth?.deepseekAccount
       const creds = modelAuth?.credentials
@@ -537,73 +496,6 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         : []
       const skills = await resolveSkills({ listLiveSkills, personaDir })
       return reply(200, { ok: true, routines: routineList, workers: workerList, skills })
-    }
-    if (memoryCqrsPath) {
-      if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
-      return reply(200, {
-        ok: true,
-        hot: memoryCqrs.readHotCache(),
-        notes: memoryCqrs.listNotes(Infinity),
-        topics: memoryCqrs.listTopics(),
-      })
-    }
-    if (memoryCqrsFilePath) {
-      if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
-      const resolveSafeMemPath = (rawRel) => {
-        const rel = String(rawRel || '').replace(/^\/+/, '').trim()
-        if (!rel || !/^(MEMORY\.md|(notes|topics)\/[^/\\]+\.md)$/.test(rel)) return null
-        const root = resolve(memoryCqrs.rootDir)
-        const abs = resolve(root, rel)
-        const check = relative(root, abs)
-        if (!check || check.startsWith('..') || check.includes('..')) return null
-        return { rel, abs }
-      }
-      if (req.method === 'GET') {
-        const target = resolveSafeMemPath(url.searchParams.get('path'))
-        if (!target) return reply(400, { ok: false, error: 'Invalid memory file path' })
-        if (target.rel === 'MEMORY.md') {
-          const hot = memoryCqrs.readHotCache()
-          return reply(200, { ok: true, path: target.rel, content: hot.content, lines: hot.lines, hash: hot.hash })
-        }
-        if (!existsSync(target.abs)) return reply(404, { ok: false, error: 'Memory file not found' })
-        const content = readFileSync(target.abs, 'utf8')
-        return reply(200, {
-          ok: true,
-          path: target.rel,
-          content,
-          lines: content ? content.split('\n').length : 0,
-          hash: createHash('sha256').update(content).digest('hex'),
-        })
-      }
-      const input = await readBody(req, 512 * 1024)
-      const target = resolveSafeMemPath(input?.path)
-      if (!target || typeof input?.content !== 'string') return reply(400, { ok: false, error: 'Invalid memory file write' })
-      if (typeof input.baseHash === 'string') {
-        const current = target.rel === 'MEMORY.md'
-          ? memoryCqrs.readHotCache()
-          : (() => {
-              const content = existsSync(target.abs) ? readFileSync(target.abs, 'utf8') : ''
-              return { content, lines: content ? content.split('\n').length : 0, hash: createHash('sha256').update(content).digest('hex') }
-            })()
-        if (current.hash !== input.baseHash) {
-          return reply(409, { ok: false, conflict: true, error: 'Memory file changed since it was loaded', path: target.rel, content: current.content, lines: current.lines, hash: current.hash })
-        }
-      }
-      if (target.rel === 'MEMORY.md') {
-        const saved = memoryCqrs.writeHotCache(input.content)
-        return reply(200, { ok: true, path: target.rel, content: saved?.content ?? input.content, lines: saved.lines, hash: saved.hash })
-      }
-      mkdirSync(dirname(target.abs), { recursive: true })
-      const tmp = `${target.abs}.tmp.${process.pid}.${Date.now()}`
-      writeFileSync(tmp, input.content, 'utf8')
-      renameSync(tmp, target.abs)
-      return reply(200, {
-        ok: true,
-        path: target.rel,
-        content: input.content,
-        lines: input.content ? input.content.split('\n').length : 0,
-        hash: createHash('sha256').update(input.content).digest('hex'),
-      })
     }
     if (artifactsPath) {
       if (!matters?.listArtifacts) return reply(503, { ok: false, error: 'Artifacts service unavailable' })

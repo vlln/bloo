@@ -5,7 +5,7 @@
 // - Writes happen exclusively via cursorless Background Routines: memory:capture & memory:semantic.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 export const name = 'whale-memory'
@@ -403,6 +403,84 @@ export function createDefaultMemoryRunners({
   }
 }
 
+export async function handleMemoryHttp(req, res, url, { memoryCqrs, readBody } = {}) {
+  const isSnapshot = req.method === 'GET' && url.pathname === '/whale/memory/cqrs'
+  const isFile = url.pathname === '/whale/memory/cqrs/file' && ['GET', 'POST'].includes(req.method)
+  if (!isSnapshot && !isFile) return false
+
+  const reply = (status, body) => {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(body))
+    return true
+  }
+
+  if (!memoryCqrs) return reply(503, { ok: false, error: 'CQRS memory service unavailable' })
+
+  if (isSnapshot) {
+    return reply(200, {
+      ok: true,
+      hot: memoryCqrs.readHotCache(),
+      notes: memoryCqrs.listNotes(Infinity),
+      topics: memoryCqrs.listTopics(),
+    })
+  }
+
+  const resolveSafeMemPath = (rawRel) => {
+    const rel = String(rawRel || '').replace(/^\/+/, '').trim()
+    if (!rel || !/^(MEMORY\.md|(notes|topics)\/[^/\\]+\.md)$/.test(rel)) return null
+    const root = resolve(memoryCqrs.rootDir)
+    const abs = resolve(root, rel)
+    const check = relative(root, abs)
+    if (!check || check.startsWith('..') || check.includes('..')) return null
+    return { rel, abs }
+  }
+
+  if (req.method === 'GET') {
+    const target = resolveSafeMemPath(url.searchParams.get('path'))
+    if (!target) return reply(400, { ok: false, error: 'Invalid memory file path' })
+    if (target.rel === 'MEMORY.md') {
+      const hot = memoryCqrs.readHotCache()
+      return reply(200, { ok: true, path: target.rel, content: hot.content, lines: hot.lines, hash: hot.hash })
+    }
+    if (!existsSync(target.abs)) return reply(404, { ok: false, error: 'Memory file not found' })
+    const content = readFileSync(target.abs, 'utf8')
+    return reply(200, {
+      ok: true,
+      path: target.rel,
+      content,
+      lines: content ? content.split('\n').length : 0,
+      hash: sha256(content),
+    })
+  }
+
+  const input = await readBody(req, 512 * 1024)
+  const target = resolveSafeMemPath(input?.path)
+  if (!target || typeof input?.content !== 'string') return reply(400, { ok: false, error: 'Invalid memory file write' })
+  if (typeof input.baseHash === 'string') {
+    const current = target.rel === 'MEMORY.md'
+      ? memoryCqrs.readHotCache()
+      : (() => {
+          const content = existsSync(target.abs) ? readFileSync(target.abs, 'utf8') : ''
+          return { content, lines: content ? content.split('\n').length : 0, hash: sha256(content) }
+        })()
+    if (current.hash !== input.baseHash) {
+      return reply(409, { ok: false, conflict: true, error: 'Memory file changed since it was loaded', path: target.rel, content: current.content, lines: current.lines, hash: current.hash })
+    }
+  }
+  if (target.rel === 'MEMORY.md') {
+    const saved = memoryCqrs.writeHotCache(input.content)
+    return reply(200, { ok: true, path: target.rel, content: saved?.content ?? input.content, lines: saved.lines, hash: saved.hash })
+  }
+  atomicWrite(target.abs, input.content)
+  return reply(200, {
+    ok: true,
+    path: target.rel,
+    content: input.content,
+    lines: input.content ? input.content.split('\n').length : 0,
+    hash: sha256(input.content),
+  })
+}
+
 export function apply(ctx, config = {}) {
   const service = createMemoryCqrsService(config)
   if (typeof ctx.provide === 'function') ctx.provide('memoryCqrs', service)
@@ -445,8 +523,14 @@ export function apply(ctx, config = {}) {
   }
   if (typeof ctx.inject === 'function') {
     ctx.inject(['routines'], (scoped) => bindRoutines(scoped.routines))
-  } else if (ctx.routines) {
-    bindRoutines(ctx.routines)
+    ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
+      (req, res, url, { readBody }) => handleMemoryHttp(req, res, url, { memoryCqrs: service, readBody }),
+    ))
+  } else {
+    if (ctx.routines) bindRoutines(ctx.routines)
+    if (ctx.whaleHttp?.register) {
+      ctx.whaleHttp.register((req, res, url, { readBody }) => handleMemoryHttp(req, res, url, { memoryCqrs: service, readBody }))
+    }
   }
   return service
 }
