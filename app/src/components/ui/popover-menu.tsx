@@ -38,6 +38,28 @@ export function attachPopoverWheelGuard(root: HTMLElement | null): () => void {
   return () => root.removeEventListener('wheel', onWheel)
 }
 
+let openPopoverCount = 0
+
+function onGlobalWheelWhilePopoverOpen(e: WheelEvent) {
+  const target = e.target as HTMLElement | null
+  if (target?.closest('[data-popover-menu]')) return
+  e.preventDefault()
+}
+
+function retainPopoverBackgroundScrollLock(): () => void {
+  if (typeof window === 'undefined') return () => {}
+  openPopoverCount += 1
+  if (openPopoverCount === 1) {
+    window.addEventListener('wheel', onGlobalWheelWhilePopoverOpen, { passive: false, capture: true })
+  }
+  return () => {
+    openPopoverCount = Math.max(0, openPopoverCount - 1)
+    if (openPopoverCount === 0) {
+      window.removeEventListener('wheel', onGlobalWheelWhilePopoverOpen, { capture: true })
+    }
+  }
+}
+
 export interface PopoverMenuProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Optional scroll container max-height; defaults to none. */
   scrollable?: boolean
@@ -60,11 +82,19 @@ export const PopoverMenu = React.forwardRef<HTMLDivElement, PopoverMenuProps>(
       [ref],
     )
 
-    React.useEffect(() => attachPopoverWheelGuard(innerRef.current), [])
+    React.useEffect(() => {
+      const releaseInner = attachPopoverWheelGuard(innerRef.current)
+      const releaseOuter = retainPopoverBackgroundScrollLock()
+      return () => {
+        releaseInner()
+        releaseOuter()
+      }
+    }, [])
 
     return (
       <div
         ref={setRefs}
+        data-popover-menu="true"
         className={cn(
           'liquid-glass-menu overscroll-contain rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in',
           scrollable && 'overflow-y-auto scroll-none',

@@ -9,34 +9,67 @@ import {
 } from 'whale-girl-bot/plugins/matter'
 import { matterToolSpecs } from 'whale-girl-bot/plugins/matter/agent'
 
-function makeFakeSchedule() {
+function makeDshScheduleStub() {
   const items = new Map()
   let seq = 0
   return {
     items,
-    async create(payload) {
-      const id = `sch_${++seq}`
+    async create(request) {
+      assert.ok(request.title, 'dsh-schedule create requires title')
+      assert.ok(request.prompt, 'dsh-schedule create requires prompt')
+      assert.ok(request.timing && typeof request.timing === 'object', 'dsh-schedule create requires timing object')
+      if (request.timing.kind === 'rrule') {
+        assert.match(request.timing.rrule, /^DTSTART;TZID=.+\nRRULE:/, 'dsh-schedule rrule timing requires 2-line DTSTART + RRULE')
+      } else if (request.timing.kind === 'at') {
+        assert.ok(Number.isFinite(Date.parse(request.timing.at)), 'dsh-schedule at timing requires valid ISO timestamp')
+      } else {
+        assert.fail(`unexpected timing.kind: ${request.timing.kind}`)
+      }
+      assert.ok(request.target && (request.target.kind === 'session' || request.target.kind === 'new_once'), 'dsh-schedule create requires target')
+      const id = `schedule-${++seq}`
       const rec = {
         id,
-        title: payload.title,
-        rrule: payload.rrule,
-        prompt: payload.prompt,
-        targetSessionId: payload.targetSessionId || null,
+        kind: request.timing.kind,
+        title: request.title,
+        prompt: request.prompt,
+        rrule: request.timing.kind === 'rrule' ? request.timing.rrule : undefined,
+        at: request.timing.kind === 'at' ? request.timing.at : undefined,
+        target: request.target,
+        status: 'active',
         active: true,
-        nextRunAt: '2026-12-11T08:00:00.000Z',
+        scheduledAt: request.timing.kind === 'at' ? request.timing.at : '2026-12-11T08:00:00.000Z',
       }
       items.set(id, rec)
       return rec
     },
-    async update(id, patch) {
-      const rec = items.get(id)
-      if (!rec) return null
-      Object.assign(rec, patch)
-      return rec
-    },
-    async remove(id) {
-      items.delete(id)
-      return true
+    async edit(request) {
+      const rec = items.get(request.id)
+      if (!rec) return { id: request.id, code: 'schedule_not_found' }
+      if (request.action === 'delete') {
+        items.delete(request.id)
+        return { id: request.id, deleted: true }
+      }
+      if (request.action === 'update') {
+        const p = request.patch || {}
+        if (p.title !== undefined) rec.title = p.title
+        if (p.prompt !== undefined) rec.prompt = p.prompt
+        if (p.timing !== undefined) {
+          if (p.timing.kind === 'rrule') {
+            assert.match(p.timing.rrule, /^DTSTART;TZID=.+\nRRULE:/)
+            rec.rrule = p.timing.rrule
+          } else if (p.timing.kind === 'at') {
+            rec.at = p.timing.at
+            rec.scheduledAt = p.timing.at
+          }
+        }
+        if (p.active !== undefined) {
+          rec.active = p.active
+          rec.status = p.active ? 'active' : 'paused'
+        }
+        if (p.target !== undefined) rec.target = p.target
+        return rec
+      }
+      assert.fail(`unexpected edit action: ${request.action}`)
     },
     catalog() {
       return [...items.values()]
@@ -47,7 +80,7 @@ function makeFakeSchedule() {
 test('matter v3: Project container + Matter atom (checklist, areas[], optional schedule with default prompt) & reversible project pause', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-matter-v3-'))
   try {
-    const sch = makeFakeSchedule()
+    const sch = makeDshScheduleStub()
     const svc = createMatterService({
       storePath: join(dir, 'matters.json'),
       legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
@@ -107,7 +140,7 @@ test('matter v3: Project container + Matter atom (checklist, areas[], optional s
     // Rebind head session
     await svc.update({ id: flights.id, status: 'active' })
     await svc.rebindHeadSession('sess_head_2')
-    assert.equal(sch.items.get(flights.schedule.schedule_id).targetSessionId, 'sess_head_2')
+    assert.deepEqual(sch.items.get(flights.schedule.schedule_id).target, { kind: 'session', sessionId: 'sess_head_2' })
 
     // Deleting project cascades to its matters and schedules
     await svc.remove({ id: trip.id })
@@ -224,7 +257,7 @@ test('matter v3: HTTP routes, tools, and cold-start migration from legacy goals.
       artifacts: [],
     }))
 
-    const sch = makeFakeSchedule()
+    const sch = makeDshScheduleStub()
     sch.items.set('sch_1', {
       id: 'sch_1',
       title: '每日热点快讯',
@@ -275,13 +308,13 @@ test('matter v3: HTTP routes, tools, and cold-start migration from legacy goals.
 test('matter when supports YYYY-MM-DDTHH:MM and syncs one-shot reminder lifecycle', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-matter-timed-'))
   try {
-    const sch = makeFakeSchedule()
+    const sch = makeDshScheduleStub()
     const svc = createMatterService({
       storePath: join(dir, 'matters', 'matters.json'),
       schedule: sch,
     })
 
-    // Create a future timed matter -> preserves YYYY-MM-DDTHH:MM and creates COUNT=1 host schedule
+    // Create a future timed matter -> preserves YYYY-MM-DDTHH:MM and creates one-shot `at` host schedule
     const created = await svc.create({
       title: '开会提醒',
       when: '2099-12-25 20:30',
@@ -290,8 +323,8 @@ test('matter when supports YYYY-MM-DDTHH:MM and syncs one-shot reminder lifecycl
     assert.ok(created.item.reminder_schedule_id)
     const hostEntry = sch.items.get(created.item.reminder_schedule_id)
     assert.ok(hostEntry)
-    assert.match(hostEntry.rrule, /20991225T203000/)
-    assert.match(hostEntry.rrule, /COUNT=1/)
+    assert.equal(hostEntry.kind, 'at')
+    assert.ok(hostEntry.at && hostEntry.at.startsWith('2099-12-'))
 
     // Completing the matter automatically removes the one-shot reminder
     const done = await svc.update({ id: created.item.id, status: 'done' })
@@ -305,7 +338,7 @@ test('matter when supports YYYY-MM-DDTHH:MM and syncs one-shot reminder lifecycl
 test('matter v3: promoting a Matter to a Project preserves metadata and converts checklist into child matters', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-matter-promote-'))
   try {
-    const sch = makeFakeSchedule()
+    const sch = makeDshScheduleStub()
     const svc = createMatterService({
       storePath: join(dir, 'matters.json'),
       legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
@@ -344,7 +377,7 @@ test('matter v3: promoting a Matter to a Project preserves metadata and converts
 test('matter v3: recurring schedule auto-hydrates when from next_run_at and preserves when when repeat is cleared', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-matter-when-repeat-'))
   try {
-    const sch = makeFakeSchedule()
+    const sch = makeDshScheduleStub()
     const svc = createMatterService({
       storePath: join(dir, 'matters.json'),
       legacyGoalsPath: join(dir, 'nonexistent-goals.json'),

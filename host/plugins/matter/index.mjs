@@ -92,11 +92,42 @@ function isoToLocalWhen(isoStr) {
   return `${y}-${mo}-${d}T${hh}:${mm}`
 }
 
-function buildOneShotReminderRrule(whenWithTime) {
+function formatDshRrule(rawRrule, whenStr = null) {
+  const s = String(rawRrule || '').trim()
+  if (!s) return ''
+  if (/^DTSTART/im.test(s) && s.includes('\n')) return s
+  const ruleBody = s.replace(/^RRULE:/i, '').trim()
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+  let y, mo, d, hh, mm
+  const whenMatch = String(whenStr || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/)
+  if (whenMatch) {
+    y = whenMatch[1]
+    mo = whenMatch[2]
+    d = whenMatch[3]
+    hh = whenMatch[4] || null
+    mm = whenMatch[5] || null
+  } else {
+    const now = new Date()
+    y = String(now.getFullYear())
+    mo = String(now.getMonth() + 1).padStart(2, '0')
+    d = String(now.getDate()).padStart(2, '0')
+  }
+
+  if (!hh) {
+    const bh = ruleBody.match(/(?:^|;)BYHOUR=(\d{1,2})/i)
+    const bm = ruleBody.match(/(?:^|;)BYMINUTE=(\d{1,2})/i)
+    hh = bh ? bh[1].padStart(2, '0') : '09'
+    mm = bm ? bm[1].padStart(2, '0') : '00'
+  }
+  return `DTSTART;TZID=${tz}:${y}${mo}${d}T${hh}${mm}00\nRRULE:${ruleBody}`
+}
+
+function buildOneShotAtIso(whenWithTime) {
   const m = String(whenWithTime || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
   if (!m) return null
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-  return `DTSTART;TZID=${tz}:${m[1]}${m[2]}${m[3]}T${m[4]}${m[5]}00\nRRULE:FREQ=DAILY;COUNT=1`
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0)
+  return Number.isNaN(dt.getTime()) ? null : dt.toISOString()
 }
 
 function normalizeSchedule(raw, existing = null) {
@@ -633,45 +664,79 @@ export function createMatterService(options = {}) {
     return { ...p, progress: computeProgress(p.id) }
   }
 
+  async function schCreate(sch, { title, prompt, timing, sessionId }) {
+    if (!sch || typeof sch.create !== 'function') return null
+    const target = sessionId ? { kind: 'session', sessionId } : { kind: 'new_once' }
+    const created = await sch.create({ title, prompt, timing, target })
+    return {
+      id: created?.id || null,
+      nextRunAt: created?.scheduledAt || created?.nextRunAt || created?.next_run_at || null,
+    }
+  }
+
+  async function schUpdate(sch, id, { title, prompt, timing, active, sessionId }) {
+    if (!sch || !id || typeof sch.edit !== 'function') return null
+    const patch = {}
+    if (title !== undefined) patch.title = title
+    if (prompt !== undefined) patch.prompt = prompt
+    if (timing !== undefined) patch.timing = timing
+    if (active !== undefined) patch.active = active
+    if (sessionId) patch.target = { kind: 'session', sessionId }
+    if (Object.keys(patch).length === 0) return null
+    const updated = await sch.edit({ id, action: 'update', patch })
+    if (updated?.code === 'schedule_not_found') return null
+    return {
+      id: updated?.id || id,
+      nextRunAt: updated?.scheduledAt || updated?.nextRunAt || updated?.next_run_at || null,
+    }
+  }
+
+  async function schDelete(sch, id) {
+    if (!sch || !id || typeof sch.edit !== 'function') return
+    await sch.edit({ id, action: 'delete' }).catch(() => {})
+  }
+
   async function syncMatterSchedule(matter) {
     const sch = getSchedule()
     if (!sch) return
     const sc = matter.schedule
-    const effectivePrompt = sc?.prompt || (sc?.rrule ? `到点提醒用户：「${matter.title}」` : null)
+    const effectivePrompt = sc?.prompt || (sc?.rrule
+      ? (matter.notes
+        ? `到点处理事项「${matter.title}」：\n${matter.notes}`
+        : `到点提醒用户：「${matter.title}」`)
+      : null)
     const wantsActive = Boolean(sc && matter.status === 'active' && sc.active && sc.rrule && effectivePrompt)
 
     if (wantsActive) {
-      if (!sc.schedule_id && typeof sch.create === 'function') {
-        const sessionId = getTargetSessionId()
-        const created = await sch.create({
+      const timing = { kind: 'rrule', rrule: formatDshRrule(sc.rrule, matter.when) }
+      const sessionId = getTargetSessionId()
+      let synced = null
+      if (sc.schedule_id) {
+        synced = await schUpdate(sch, sc.schedule_id, {
           title: matter.title,
-          rrule: sc.rrule,
           prompt: effectivePrompt,
-          ...(sessionId ? { targetSessionId: sessionId } : {}),
-        })
-        sc.schedule_id = created?.id || null
-        sc.next_run_at = created?.nextRunAt || created?.next_run_at || null
-      } else if (sc.schedule_id && typeof sch.update === 'function') {
-        const sessionId = getTargetSessionId()
-        const updated = await sch.update(sc.schedule_id, {
-          title: matter.title,
-          rrule: sc.rrule,
-          prompt: effectivePrompt,
+          timing,
           active: true,
-          enabled: true,
-          ...(sessionId ? { targetSessionId: sessionId } : {}),
+          sessionId,
         })
-        if (updated) {
-          sc.next_run_at = updated.nextRunAt || updated.next_run_at || sc.next_run_at || null
-        }
+      }
+      if (!synced) {
+        synced = await schCreate(sch, {
+          title: matter.title,
+          prompt: effectivePrompt,
+          timing,
+          sessionId,
+        })
+      }
+      if (synced) {
+        sc.schedule_id = synced.id || sc.schedule_id || null
+        sc.next_run_at = synced.nextRunAt || sc.next_run_at || null
       }
       if (!matter.when && sc.next_run_at) {
         matter.when = isoToLocalWhen(sc.next_run_at)
       }
       if (matter.reminder_schedule_id) {
-        if (typeof sch.remove === 'function') {
-          await sch.remove(matter.reminder_schedule_id).catch(() => {})
-        }
+        await schDelete(sch, matter.reminder_schedule_id)
         delete matter.reminder_schedule_id
       }
       return
@@ -679,49 +744,49 @@ export function createMatterService(options = {}) {
 
     if (sc?.schedule_id) {
       if (!sc.rrule) {
-        if (typeof sch.remove === 'function') {
-          await sch.remove(sc.schedule_id).catch(() => {})
-        }
+        await schDelete(sch, sc.schedule_id)
         sc.schedule_id = null
         sc.next_run_at = null
-      } else if (typeof sch.update === 'function') {
-        await sch.update(sc.schedule_id, { active: false, enabled: false }).catch(() => {})
+      } else {
+        await schUpdate(sch, sc.schedule_id, { active: false }).catch(() => {})
         sc.next_run_at = null
       }
     }
 
     // One-shot timed reminder when `when` carries a clock time (`YYYY-MM-DDTHH:MM`) and no recurring schedule is set.
-    const oneShotRrule = !wantsActive && matter.status === 'active'
-      ? buildOneShotReminderRrule(matter.when)
+    const oneShotAtIso = !wantsActive && matter.status === 'active'
+      ? buildOneShotAtIso(matter.when)
       : null
-    const whenMs = oneShotRrule ? new Date(matter.when).getTime() : NaN
-    const wantsOneShot = Boolean(oneShotRrule && Number.isFinite(whenMs) && whenMs > Date.now() - 60_000)
+    const whenMs = oneShotAtIso ? Date.parse(oneShotAtIso) : NaN
+    const wantsOneShot = Boolean(oneShotAtIso && Number.isFinite(whenMs) && whenMs > Date.now() + 5_000)
 
     if (wantsOneShot) {
-      const reminderPrompt = `到点提醒用户：「${matter.title}」`
+      const reminderPrompt = matter.notes
+        ? `到点提醒用户「${matter.title}」：\n${matter.notes}`
+        : `到点提醒用户：「${matter.title}」`
+      const timing = { kind: 'at', at: oneShotAtIso }
       const sessionId = getTargetSessionId()
-      if (!matter.reminder_schedule_id && typeof sch.create === 'function') {
-        const created = await sch.create({
+      let synced = null
+      if (matter.reminder_schedule_id) {
+        synced = await schUpdate(sch, matter.reminder_schedule_id, {
           title: matter.title,
-          rrule: oneShotRrule,
           prompt: reminderPrompt,
-          ...(sessionId ? { targetSessionId: sessionId } : {}),
-        })
-        matter.reminder_schedule_id = created?.id || null
-      } else if (matter.reminder_schedule_id && typeof sch.update === 'function') {
-        await sch.update(matter.reminder_schedule_id, {
-          title: matter.title,
-          rrule: oneShotRrule,
-          prompt: reminderPrompt,
+          timing,
           active: true,
-          enabled: true,
-          ...(sessionId ? { targetSessionId: sessionId } : {}),
+          sessionId,
         })
       }
-    } else if (matter.reminder_schedule_id) {
-      if (typeof sch.remove === 'function') {
-        await sch.remove(matter.reminder_schedule_id).catch(() => {})
+      if (!synced) {
+        synced = await schCreate(sch, {
+          title: matter.title,
+          prompt: reminderPrompt,
+          timing,
+          sessionId,
+        })
       }
+      if (synced?.id) matter.reminder_schedule_id = synced.id
+    } else if (matter.reminder_schedule_id) {
+      await schDelete(sch, matter.reminder_schedule_id)
       delete matter.reminder_schedule_id
     }
   }
@@ -741,7 +806,7 @@ export function createMatterService(options = {}) {
       if (!m.schedule?.schedule_id) continue
       const entry = byId.get(m.schedule.schedule_id)
       if (!entry) continue
-      m.schedule.next_run_at = entry.nextRunAt || entry.next_run_at || m.schedule.next_run_at || null
+      m.schedule.next_run_at = entry.scheduledAt || entry.nextRunAt || entry.next_run_at || m.schedule.next_run_at || null
       if (!m.schedule.rrule && entry.rrule) m.schedule.rrule = entry.rrule
       if (!m.schedule.prompt && entry.prompt) m.schedule.prompt = entry.prompt
     }
@@ -941,12 +1006,8 @@ export function createMatterService(options = {}) {
         }
 
         const sch = getSchedule()
-        if (matter.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
-          await sch.remove(matter.schedule.schedule_id).catch(() => {})
-        }
-        if (matter.reminder_schedule_id && sch && typeof sch.remove === 'function') {
-          await sch.remove(matter.reminder_schedule_id).catch(() => {})
-        }
+        if (matter.schedule?.schedule_id) await schDelete(sch, matter.schedule.schedule_id)
+        if (matter.reminder_schedule_id) await schDelete(sch, matter.reminder_schedule_id)
         matters.delete(matter.id)
         persist()
         onUpdate({ action: 'promote', kind: 'project', id: newProj.id })
@@ -1013,10 +1074,7 @@ export function createMatterService(options = {}) {
       }
 
       if (!matter.schedule && prevScheduleId) {
-        const sch = getSchedule()
-        if (sch && typeof sch.remove === 'function') {
-          await sch.remove(prevScheduleId).catch(() => {})
-        }
+        await schDelete(getSchedule(), prevScheduleId)
       }
 
       if (input.entry) {
@@ -1054,12 +1112,8 @@ export function createMatterService(options = {}) {
       const project = resolveIn(projects, rawId)
       if (project) {
         for (const m of projectMatters(project.id)) {
-          if (m.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
-            await sch.remove(m.schedule.schedule_id).catch(() => {})
-          }
-          if (m.reminder_schedule_id && sch && typeof sch.remove === 'function') {
-            await sch.remove(m.reminder_schedule_id).catch(() => {})
-          }
+          if (m.schedule?.schedule_id) await schDelete(sch, m.schedule.schedule_id)
+          if (m.reminder_schedule_id) await schDelete(sch, m.reminder_schedule_id)
           matters.delete(m.id)
         }
         projects.delete(project.id)
@@ -1070,12 +1124,8 @@ export function createMatterService(options = {}) {
 
       const matter = resolveIn(matters, rawId)
       if (!matter) throw new Error(`Matter not found: ${rawId}`)
-      if (matter.schedule?.schedule_id && sch && typeof sch.remove === 'function') {
-        await sch.remove(matter.schedule.schedule_id).catch(() => {})
-      }
-      if (matter.reminder_schedule_id && sch && typeof sch.remove === 'function') {
-        await sch.remove(matter.reminder_schedule_id).catch(() => {})
-      }
+      if (matter.schedule?.schedule_id) await schDelete(sch, matter.schedule.schedule_id)
+      if (matter.reminder_schedule_id) await schDelete(sch, matter.reminder_schedule_id)
       matters.delete(matter.id)
       persist()
       onUpdate({ action: 'delete', kind: 'matter', id: matter.id })
@@ -1137,10 +1187,10 @@ export function createMatterService(options = {}) {
   async function rebindHeadSession(sessionId) {
     if (!sessionId) return
     const sch = getSchedule()
-    if (!sch || typeof sch.update !== 'function') return
+    if (!sch || typeof sch.edit !== 'function') return
     for (const m of matters.values()) {
       if (m.schedule?.schedule_id && m.status === 'active' && m.schedule.active) {
-        await sch.update(m.schedule.schedule_id, { targetSessionId: sessionId }).catch(() => {})
+        await schUpdate(sch, m.schedule.schedule_id, { sessionId }).catch(() => {})
       }
     }
   }
