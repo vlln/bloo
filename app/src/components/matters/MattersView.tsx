@@ -303,10 +303,12 @@ function SectionHeading({ title }: { title: string }) {
 
 function MatterCheckbox({
   checked,
+  variant = 'default',
   onToggle,
   title,
 }: {
   checked: boolean
+  variant?: 'default' | 'canceled' | 'someday'
   onToggle: () => void
   title: string
 }) {
@@ -321,12 +323,20 @@ function MatterCheckbox({
       aria-label={title}
       className={cn(
         'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors cursor-pointer',
-        checked
-          ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
-          : 'border-[var(--border-strong)] bg-transparent hover:border-[var(--accent-primary)]',
+        variant === 'canceled'
+          ? 'border-[var(--accent-primary)]/70 bg-[var(--accent-primary)]/75 text-white'
+          : checked
+            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+            : variant === 'someday'
+              ? 'border-dashed border-[var(--border-strong)] bg-transparent hover:border-[var(--accent-primary)]'
+              : 'border-[var(--border-strong)] bg-transparent hover:border-[var(--accent-primary)]',
       )}
     >
-      {checked && <Check className="h-2.5 w-2.5 stroke-[2.6]" />}
+      {variant === 'canceled' ? (
+        <X className="h-2.5 w-2.5 stroke-[2.6]" />
+      ) : checked ? (
+        <Check className="h-2.5 w-2.5 stroke-[2.6]" />
+      ) : null}
     </button>
   )
 }
@@ -1909,8 +1919,7 @@ function ProjectDetailCanvas({
 }) {
   const [title, setTitle] = useState(project.title)
   const [notes, setNotes] = useState(project.notes)
-  const [showSomeday, setShowSomeday] = useState(false)
-  const [showLogged, setShowLogged] = useState(false)
+  const [showFolded, setShowFolded] = useState(false)
 
   useEffect(() => {
     setTitle(project.title)
@@ -1933,8 +1942,7 @@ function ProjectDetailCanvas({
   }, [creating, hasExpandedMatter, onBack])
 
   const activeMatters = matters.filter((m) => m.status === 'active')
-  const somedayMatters = matters.filter((m) => m.status === 'someday')
-  const loggedMatters = matters.filter((m) => m.status === 'done' || m.status === 'canceled')
+  const foldedMatters = matters.filter((m) => m.status !== 'active')
   const visibleEntries = (project.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 8)
 
   const flushProjectMeta = () => {
@@ -2019,38 +2027,19 @@ function ProjectDetailCanvas({
         </div>
       )}
 
-      {/* Folded Someday inside project */}
-      {somedayMatters.length > 0 && (
+      {/* Unified folded section: Someday + Done + Canceled (distinguished by checkbox & text style) */}
+      {foldedMatters.length > 0 && (
         <div className="space-y-1">
           <button
             type="button"
-            onClick={() => setShowSomeday((v) => !v)}
-            className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+            onClick={() => setShowFolded((v) => !v)}
+            className="text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
           >
-            {showSomeday ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            <span>{t.sectionSomeday(String(somedayMatters.length))}</span>
+            {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedMatters.length))}
           </button>
-          {showSomeday && (
+          {showFolded && (
             <div className="space-y-0.5 pt-1">
-              {somedayMatters.map((m) => renderMatterRow(m))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Logged / completed matters inside project */}
-      {loggedMatters.length > 0 && (
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => setShowLogged((v) => !v)}
-            className="text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {showLogged ? t.hideDoneInProject : t.showDoneInProject(String(loggedMatters.length))}
-          </button>
-          {showLogged && (
-            <div className="space-y-0.5 pt-1">
-              {loggedMatters.map((m) => renderMatterRow(m))}
+              {foldedMatters.map((m) => renderMatterRow(m))}
             </div>
           )}
         </div>
@@ -2117,8 +2106,7 @@ function UnfiledDetailCanvas({
   renderMatterRow: (m: Matter) => ReactNode
   renderProjectRow: (p: MatterProject) => ReactNode
 }) {
-  const [showSomeday, setShowSomeday] = useState(false)
-  const [showLogged, setShowLogged] = useState(false)
+  const [showFolded, setShowFolded] = useState(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2130,7 +2118,7 @@ function UnfiledDetailCanvas({
     return () => window.removeEventListener('keydown', onKey)
   }, [creating, hasExpandedMatter, onBack])
 
-  const somedayCount = somedayMatters.length + somedayProjects.length
+  const foldedCount = somedayProjects.length + somedayMatters.length + loggedMatters.length
 
   return (
     <div className="space-y-6">
@@ -2154,36 +2142,19 @@ function UnfiledDetailCanvas({
         </div>
       )}
 
-      {somedayCount > 0 && (
+      {foldedCount > 0 && (
         <div className="space-y-1">
           <button
             type="button"
-            onClick={() => setShowSomeday((v) => !v)}
-            className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+            onClick={() => setShowFolded((v) => !v)}
+            className="text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
           >
-            {showSomeday ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            <span>{t.sectionSomeday(String(somedayCount))}</span>
+            {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedCount))}
           </button>
-          {showSomeday && (
+          {showFolded && (
             <div className="space-y-0.5 pt-1">
               {somedayProjects.map(renderProjectRow)}
               {somedayMatters.map((m) => renderMatterRow(m))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {loggedMatters.length > 0 && (
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => setShowLogged((v) => !v)}
-            className="text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {showLogged ? t.hideDoneInProject : t.showDoneInProject(String(loggedMatters.length))}
-          </button>
-          {showLogged && (
-            <div className="space-y-0.5 pt-1">
               {loggedMatters.map((m) => renderMatterRow(m))}
             </div>
           )}
@@ -2216,6 +2187,7 @@ export function MattersView({
   const [openUnfiled, setOpenUnfiled] = useState(false)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
+  const [archivedOpen, setArchivedOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ target: ContextTarget; x: number; y: number } | null>(null)
   const [draggingMatterId, setDraggingMatterId] = useState<string | null>(null)
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null)
@@ -2579,7 +2551,8 @@ export function MattersView({
       >
         <div className="mt-0.5">
           <MatterCheckbox
-            checked={isRoutine ? doneToday : isDone}
+            checked={isRoutine ? doneToday : m.status === 'done'}
+            variant={m.status === 'canceled' ? 'canceled' : m.status === 'someday' ? 'someday' : 'default'}
             onToggle={() => void handleToggleStatus(m)}
             title={
               isRoutine
@@ -2598,9 +2571,9 @@ export function MattersView({
             <span
               className={cn(
                 'truncate text-[14px] leading-snug',
-                isDone
+                m.status === 'canceled'
                   ? 'text-[var(--text-muted)] line-through'
-                  : isRoutine && !m.schedule?.active
+                  : m.status === 'done' || m.status === 'someday' || (isRoutine && !m.schedule?.active)
                     ? 'text-[var(--text-muted)]'
                     : 'text-[var(--text-primary)]',
               )}
@@ -2673,33 +2646,43 @@ export function MattersView({
   }
 
   const renderProjectRow = (p: MatterProject) => {
-    const isDone = p.status === 'done' || p.status === 'canceled'
+    const isCanceled = p.status === 'canceled'
+    const isMuted = p.status === 'done' || p.status === 'canceled' || p.status === 'someday'
     return (
       <div
         key={p.id}
-        onClick={() => setOpenProjectId(p.id)}
+        onClick={() => {
+          setCreatingKind(null)
+          setEditingId(null)
+          setOpenProjectId(p.id)
+        }}
         onContextMenu={(e) => {
           e.preventDefault()
           e.stopPropagation()
           handleOpenProjectContextMenu(p, e.clientX, e.clientY)
         }}
-        className="group w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
+        className="group/sec w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
       >
-        <ProjectProgressRing ratio={p.progress.ratio} status={p.status} />
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <ProjectProgressRing
+          ratio={p.progress.ratio}
+          status={p.status}
+          title={`${p.progress.done}/${p.progress.total}`}
+        />
+        <div className="flex min-w-0 items-center gap-0.5">
           <span
             className={cn(
               'truncate text-[14px] font-medium leading-snug',
-              isDone ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]',
+              isCanceled
+                ? 'text-[var(--text-muted)] line-through'
+                : isMuted
+                  ? 'text-[var(--text-muted)]'
+                  : 'text-[var(--text-primary)]',
             )}
           >
             {p.title}
           </span>
-          <span className="shrink-0 rounded-[4px] border border-[var(--border-subtle)] px-1 text-[10.5px] font-medium leading-[15px] text-[var(--text-muted)] tabular-nums">
-            {p.progress.done}/{p.progress.total}
-          </span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100" />
       </div>
     )
   }
@@ -3053,26 +3036,27 @@ export function MattersView({
                       e.stopPropagation()
                       handleOpenProjectContextMenu(p, e.clientX, e.clientY)
                     }}
-                    className="group/prj mb-2 flex w-full items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left cursor-pointer"
+                    className="group/sec mb-2 flex w-full items-center gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left transition-opacity hover:opacity-85 cursor-pointer"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <ProjectProgressRing ratio={p.progress.ratio} status={p.status} />
+                    <ProjectProgressRing
+                      ratio={p.progress.ratio}
+                      status={p.status}
+                      title={`${p.progress.done}/${p.progress.total}`}
+                    />
+                    <span className="inline-flex min-w-0 items-center gap-0.5">
                       <span className="truncate text-[13.5px] font-semibold text-[var(--accent-primary)]">
                         {p.title}
                       </span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">
-                        {p.progress.done}/{p.progress.total}
-                      </span>
-                      {!selectedArea && (p.areas || []).map((a) => (
-                        <span
-                          key={a}
-                          className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
-                        >
-                          {a}
-                        </span>
-                      ))}
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
                     </span>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/prj:opacity-100" />
+                    {!selectedArea && (p.areas || []).map((a) => (
+                      <span
+                        key={a}
+                        className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+                      >
+                        {a}
+                      </span>
+                    ))}
                   </button>
 
                   {activeItems.length > 0 && (
@@ -3115,12 +3099,12 @@ export function MattersView({
                     setEditingId(null)
                     setOpenUnfiled(true)
                   }}
-                  className="group/unfiled mb-2 flex w-full items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left cursor-pointer"
+                  className="group/sec mb-2 flex w-full items-center gap-0.5 border-b border-[var(--border-subtle)] pb-1.5 text-left transition-opacity hover:opacity-85 cursor-pointer"
                 >
-                  <span className="text-[13px] font-semibold text-[var(--accent-primary)]">
+                  <span className="text-[13.5px] font-semibold text-[var(--accent-primary)]">
                     {t.sectionUnfiled}
                   </span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/unfiled:opacity-100" />
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] opacity-0 transition-opacity group-hover/sec:opacity-100" />
                 </button>
                 {unfiledMatters.length > 0 ? (
                   <div className="space-y-0.5">
@@ -3138,18 +3122,55 @@ export function MattersView({
               <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyProjects}</p>
             )}
           </div>
-        ) : (
-          <div className="space-y-1">
-            {completedProjects.length === 0 && completedMatters.length === 0 ? (
-              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCompleted}</p>
-            ) : (
-              <>
-                {completedProjects.map(renderProjectRow)}
-                {completedMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
-              </>
-            )}
-          </div>
-            )}
+        ) : (() => {
+          const archiveCutoffMs = Date.now() - 7 * 86400000
+          const isArchivedItem = (item: { status: MatterStatus; completed_at?: string; updated_at: string }) => {
+            if (item.status === 'canceled') return true
+            const ts = Date.parse(item.completed_at || item.updated_at)
+            return !Number.isNaN(ts) && ts < archiveCutoffMs
+          }
+          const recentProjects = completedProjects.filter((p) => !isArchivedItem(p))
+          const recentMatters = completedMatters.filter((m) => !isArchivedItem(m))
+          const archivedProjects = completedProjects.filter((p) => isArchivedItem(p))
+          const archivedMatters = completedMatters.filter((m) => isArchivedItem(m))
+          const archivedCount = archivedProjects.length + archivedMatters.length
+          const totalCount = completedProjects.length + completedMatters.length
+
+          return (
+            <div className="space-y-4">
+              {totalCount === 0 ? (
+                <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCompleted}</p>
+              ) : (
+                <>
+                  {(recentProjects.length > 0 || recentMatters.length > 0) && (
+                    <div className="space-y-0.5">
+                      {recentProjects.map(renderProjectRow)}
+                      {recentMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                    </div>
+                  )}
+                  {archivedCount > 0 && (
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setArchivedOpen((v) => !v)}
+                        className="flex items-center gap-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {archivedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        <span>{t.archivedSection(String(archivedCount))}</span>
+                      </button>
+                      {archivedOpen && (
+                        <div className="space-y-0.5 pt-1">
+                          {archivedProjects.map(renderProjectRow)}
+                          {archivedMatters.map((m) => renderMatterRow(m, { showProjectBadge: true }))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )
+        })()}
           </>
         )}
       </PageShell>
