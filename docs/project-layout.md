@@ -29,8 +29,8 @@
 | `cordis.patch.yml` | 装配宿主行与鲸鱼娘 preset，声明工具、人设与自引用 | preset 决定 Agent 看见什么；不在宿主全局泄漏人格 |
 | `index.mjs` | Cordis 宿主入口：启动生命周期，在 Agent 作用域注册工具 | 同包也被 preset 引用，不把每次挂载都当一次新的生命周期 |
 | `life.mjs` | 进程级生命周期：`HEAD`、例行活动、心跳、出站、桌面接口的装配点 | 计时器与 store 保持单例；运行时数据写内容家，不写回源码 |
-| `plugins/` | 子能力，每个一目录：`index.mjs` 宿主入口，`agent.mjs` Agent 工具 | 插件之间不互相 import，经注入的服务协作 |
-| `lib/` | 宿主辅助模块：工作面 HTTP（`work-http`）、对话历史投影（`talk-history`，从 `HEAD` 会话链纯函数投影）、回合事实日志（`turn-facts`）、会话文本读取（`session-text`）、心跳、产物、调试总线、`dsh.client` web half（`client.js`） | `client.js` 是 dsh 网页后台的客户端，与 `app/` 是两个概念 |
+| `plugins/` | 子能力，每个一目录：`index.mjs` 宿主入口（自管 Store + `ctx.whaleHttp` 路由），`agent.mjs` Agent 工具 | 插件之间不互相 import，经注入的服务协作 |
+| `lib/` | 宿主辅助模块：工作面 HTTP（`work-http`）、对话历史投影（`talk-history`，从 `HEAD` 会话链纯函数投影）、回合事实日志（`turn-facts`）、会话文本读取（`session-text`）、心跳、产物、调试总线、`dsh.client` web half（`client.js`） | `client.js` 是 dsh 网页后台的客户端，与 `app/` 是两个概念；`gateway/` 禁止 import `host/lib/` |
 | `protocol/` | 纯协议：信封、卡片、确认、上下文注入、`whale://` 解析等 | 不 import Cordis 或宿主服务；gateway、宿主、App 三方共享 |
 | `gateway/` | 独立 gateway 进程：通道适配器（`adapters/`）、按她点名的通道投递、SSE（`sse-egress` 是事件到流的唯一映射表）、outbox、宿主桥接 | 由 Tauri 编排拉起；`vendor/` 是构建时 vendor 的飞书 SDK |
 | `personas/` | 出厂人设（`IDENTITY / WORLD / VALUES / SOUL`）与动作素材 | 可分发内容，不是用户的实时记忆 |
@@ -38,28 +38,32 @@
 | `skills/` | 随产品提供的技能 | 安装后会被重装覆盖，不在安装目录里手改 |
 | `locale/` | 包元数据文案 | 与 App 界面文案分开 |
 
-`plugins/` 各子能力：
+`plugins/` 各子能力（依赖方向：`life.mjs → plugins → protocol`，`gateway → protocol`）：
 
 | 插件 | 做什么 | 架构文档 |
 |---|---|---|
 | `head` | `HEAD` 指针、换窗交接、`no_reply()` 静默 | [HyperAgent 运行时](3-architecture/hyperagent-runtime.md) |
-| `goal` | 目标与归属定时任务（`goal_*`、`schedule_*`） | [目标与定时](3-architecture/goal-and-schedule.md) |
+| `matter` | 统一事项、项目、日程与交付物（`matter_*`、`project_*`） | [事项规格](3-architecture/matters.md) |
 | `worker` | 后台执行器（`worker_*`）与 `worker/completed` 回传 | [执行层](3-architecture/worker.md) |
-| `memory` | 用户记忆 CQRS：读接口与后台捕获、整理 | [个人记忆](3-architecture/memory.md) |
+| `memory` | 用户记忆 CQRS：读接口、HTTP 路由与后台捕获、整理 | [个人记忆](3-architecture/memory.md) |
+| `feed` / `dream` / `learning` | 动态流、夜间做梦、偏好学习 | [成长与动态](3-architecture/growth-and-feed.md) |
+| `library` / `vault` / `attachment-library` | 资料库数据源聚合、笔记库挂载与附件索引 | [工具规格](3-architecture/tools-spec.md) |
 | `routines` | `ctx.routines` 例行活动底座（记忆整理、心跳）与开关 | [HyperAgent 运行时](3-architecture/hyperagent-runtime.md) |
 | `history-read` | 只读历史查询 `history_read` | [工具规格](3-architecture/tools-spec.md) |
-| `persona-whale` | 人设注入 | [人设规格](3-architecture/persona.md) |
+| `persona-whale` | 人设注入与 `/whale/persona` HTTP 路由 | [人设规格](3-architecture/persona.md) |
+| `http-router` / `debug-registry` | Host HTTP 路由自注册（`ctx.whaleHttp`）与调试面板聚合 | [HyperAgent 运行时](3-architecture/hyperagent-runtime.md) |
 
-## app/：Tauri 产品壳
+## app/：Tauri 产品壳（前端四层 MVP 单向依赖：`App → 业务域(Presenter+View) → ui / shared`）
 
 | 位置 | 职责 |
 |---|---|
 | `src-tauri/src/lib.rs` | 进程编排：找 dsh/node、建隔离 `DSH_HOME`、按版本与 SHA-256 装插件、拉起宿主与 gateway、托盘与窗口 |
-| `src-tauri/tauri.conf.json` | 窗口定义（main 960×700、pet 240×320）与打包资源 |
-| `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `pet-studio`、`showcase`），主窗口状态与 L1 视图 |
-| `src/lib/` | 数据访问（`gateway.ts`、`pet-gateway.ts`）、回合事实的临时状态（`turn-facts.ts`）、`whale://` 导航、本地路径打开规则、乐观更新、locale、主题 |
-| `src/components/ui/` | 无业务原语：按钮、开关、选择、面板、阅读浮层、提示条、toast |
-| `src/components/<域>/` | 业务组件，按 L1 视图与区域分：`chat` 对话、`goals` 目标、`library` 文件与笔记、`memory` 记忆、`agents` 后台、`settings` 设置、`agent` 右栏、`work` 执行器与确认、`skills` 技能预览、`setup` 启动引导、`nav` 导航、`pet` 桌宠渲染 |
+| `src-tauri/tauri.conf.json` | 窗口定义（main 960×700、pet 240×320）与打包资源（仅含 `host/gateway` 与 `host/protocol`） |
+| `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `pet-studio`、`showcase`），顶层 L1 导航、全局快捷键与浮层宿主 |
+| `src/shared/api/` | 按域拆分的 Gateway HTTP/SSE 客户端（`client` / `chat` / `matters` / `memory` / `library` / `feed` / `system`），无 React 视图依赖 |
+| `src/lib/` | 纯前端工具与运行态辅助（`gateway.ts` 兼容汇总出口、`pet-gateway.ts`、`turn-facts.ts`、`whale-nav.ts`、`open-target.ts`、`locale.ts`、`theme.ts`） |
+| `src/components/ui/` | 纯设计系统原语（Button / ListRow / SectionHeader / ContextMenu / ReadingModal / ContentUnavailable / Toast / LiquidGlass）；**禁止 import API 或业务域** |
+| `src/components/<域>/` | 业务域（按 MVP 组织：Presenter Hook 管理异步与状态，View 组件只负责渲染与交互）：`chat` 对话、`feed` 动态、`matters` 事项、`library` 资料与笔记、`memory` 记忆、`agents` 后台、`settings` 设置、`agent` 右栏、`work` 确认、`skills` 技能、`setup` 引导、`nav` 导航、`pet` 桌宠 |
 | `src/styles/` | 视觉令牌（`tokens.css`）与全局样式 |
 | `public/pet-assets/` | 桌宠运行时素材，**由 `pet/assets/` 同步生成，不手改** |
 | `scripts/check-ui-guardrails.mjs` | UI 静态守卫，`npm run build` 自动执行 |

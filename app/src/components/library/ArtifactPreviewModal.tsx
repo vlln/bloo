@@ -4,7 +4,7 @@ import { readArtifactContent, type ArtifactContentResponse } from '@/lib/gateway
 import { readMatterRefContent } from '@/lib/matters-api'
 import { Button } from '@/components/ui/button'
 import { ReadingModal } from '@/components/ui/reading-modal'
-import { uiLocale, uiMessages } from './ui-text'
+import { uiLocale, uiMessages } from '@/components/ui/ui-text'
 
 interface ArtifactPreviewModalProps {
   path: string

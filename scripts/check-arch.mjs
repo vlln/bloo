@@ -8,8 +8,9 @@
  *   2. host/package.json 打包白名单（files + 静态 exports）与必需入口存在性
  *   3. host/life.mjs 行数只减不增水位线（新能力必须做成 Cordis 插件）
  *   4. 文档内部相对 Markdown 链接无断链（docs/、README.md、AGENTS.md、CHANGELOG.md）
- *   5. 串联前端 UI 静态守卫（app/scripts/check-ui-guardrails.mjs）
- *   6. 顺手统计 COMPAT: 标记数量（只读报告，便于版本升级时审计淘汰）
+ *   5. 跨层依赖方向守卫（host/gateway 禁引 host/lib；app UI 原语层禁引 API 与业务域）
+ *   6. 串联前端 UI 静态守卫（app/scripts/check-ui-guardrails.mjs）
+ *   7. 顺手统计 COMPAT: 标记数量（只读报告，便于版本升级时审计淘汰）
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -160,7 +161,50 @@ function checkDocLinks() {
   notes.push(`docs-links=${checked}`)
 }
 
-// 5. COMPAT: 标记统计（只读审计提示）
+// 5. 跨层依赖方向守卫
+function walkSourceFiles(dir, out = []) {
+  if (!existsSync(dir)) return out
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === 'vendor' || name === 'dist') continue
+    const full = join(dir, name)
+    const st = statSync(full)
+    if (st.isDirectory()) walkSourceFiles(full, out)
+    else if (/\.(m?js|cjs|ts|tsx)$/.test(name)) out.push(full)
+  }
+  return out
+}
+
+function checkLayerBoundaries() {
+  // 5a. host/gateway/** 禁止 import host/lib/**（Tauri 仅打包 host/gateway 与 host/protocol）
+  const gatewayFiles = walkSourceFiles(join(ROOT, 'host/gateway'))
+  const gatewayBadRe = /from\s+['"][^'"]*\.\.\/lib\//g
+  for (const file of gatewayFiles) {
+    const text = readFileSync(file, 'utf8')
+    if (gatewayBadRe.test(text)) {
+      fail('layer-gateway', `${relative(ROOT, file)} 不得 import ../lib/（Tauri 打包不含 host/lib，请放到 host/protocol/）`)
+    }
+    gatewayBadRe.lastIndex = 0
+  }
+
+  // 5b. app/src/components/ui/**（及 app/src/ui/**）禁止 import API 层或业务域
+  const uiDirs = [join(ROOT, 'app/src/components/ui'), join(ROOT, 'app/src/ui')]
+  const uiApiBadRe = /from\s+['"](?:@\/lib\/(?:gateway|[^'"]*-api)|@\/shared\/api(?:\/[^'"]*)?)['"]/
+  const uiDomainBadRe = /from\s+['"]@\/(?:features|components\/(?:matters|memory|library|feed|settings|agents|agent|work|pet|setup|skills))\//
+  for (const dir of uiDirs) {
+    for (const file of walkSourceFiles(dir)) {
+      const text = readFileSync(file, 'utf8')
+      if (uiApiBadRe.test(text)) {
+        fail('layer-ui', `${relative(ROOT, file)} 属于纯 UI 原语层，不得依赖 API 客户端（请把数据请求留在业务域/Presenter）`)
+      }
+      if (uiDomainBadRe.test(text)) {
+        fail('layer-ui', `${relative(ROOT, file)} 属于纯 UI 原语层，不得反向依赖业务域组件`)
+      }
+    }
+  }
+  notes.push('layers=ok')
+}
+
+// 6. COMPAT: 标记统计（只读审计提示）
 function countCompatMarkers() {
   const dirs = ['host', 'app/src', 'scripts'].map((d) => join(ROOT, d))
   let count = 0
@@ -201,6 +245,7 @@ checkVersionLockstep()
 checkHostPackageManifest()
 checkLifeWaterline()
 checkDocLinks()
+checkLayerBoundaries()
 countCompatMarkers()
 runUiGuardrails()
 

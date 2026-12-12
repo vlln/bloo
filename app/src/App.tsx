@@ -22,7 +22,7 @@ import { DeepSeekAuthModal } from '@/components/settings/DeepSeekAuthModal'
 import { SetupScreen } from '@/components/setup/SetupScreen'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
 import { TooltipHost } from '@/components/ui/tooltip-host'
-import { ArtifactPreviewModal } from '@/components/ui/ArtifactPreviewModal'
+import { ArtifactPreviewModal } from '@/components/library/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
   connectGatewayStream,
