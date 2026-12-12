@@ -28,7 +28,7 @@ import { Button } from '@/components/ui/button'
 import { MiniCalendarPopover } from '@/components/ui/mini-calendar'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
-import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
+import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
   deleteMatter,
@@ -232,43 +232,64 @@ function formatShortTime(iso: string, t: typeof mattersMessages.zh): string {
 }
 
 /** Things 3 style pie-ring progress indicator for Projects. */
-function ProjectProgressRing({ ratio, status }: { ratio: number; status: MatterStatus }) {
+function ProjectProgressRing({
+  ratio,
+  status,
+  size = 'sm',
+  title,
+}: {
+  ratio: number
+  status: MatterStatus
+  size?: 'sm' | 'lg'
+  title?: string
+}) {
+  const dim = size === 'lg' ? 'h-[22px] w-[22px]' : 'h-4 w-4'
   if (status === 'done') {
     return (
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]">
-        <Check className="h-2.5 w-2.5 stroke-[2.6]" />
+      <span
+        title={title}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-full border border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]',
+          dim,
+        )}
+      >
+        <Check className={size === 'lg' ? 'h-3.5 w-3.5 stroke-[2.6]' : 'h-2.5 w-2.5 stroke-[2.6]'} />
       </span>
     )
   }
   const clamped = Math.max(0, Math.min(1, ratio))
-  const r = 6.5
-  const circ = 2 * Math.PI * r
+  const pieR = 4.6
+  const angle = clamped * 2 * Math.PI
+  const endX = 8 + pieR * Math.sin(angle)
+  const endY = 8 - pieR * Math.cos(angle)
+  const largeArc = clamped > 0.5 ? 1 : 0
+  const toneClass = status === 'someday' ? 'text-[var(--text-muted)]' : 'text-[var(--accent-primary)]'
+
   return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
-      <circle
-        cx="8"
-        cy="8"
-        r={r}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        className={status === 'someday' ? 'text-[var(--text-muted)]' : 'text-[var(--accent-primary)]'}
-        strokeOpacity="0.35"
-      />
-      {clamped > 0 && (
+    <span title={title} className={cn('inline-flex shrink-0 items-center justify-center', dim)}>
+      <svg viewBox="0 0 16 16" className="h-full w-full" aria-hidden="true">
         <circle
           cx="8"
           cy="8"
-          r={r}
+          r="6.6"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.8"
-          strokeDasharray={`${clamped * circ} ${circ}`}
-          transform="rotate(-90 8 8)"
-          className="text-[var(--accent-primary)]"
+          strokeWidth={size === 'lg' ? '1.4' : '1.5'}
+          className={toneClass}
+          strokeOpacity="0.85"
         />
-      )}
-    </svg>
+        {clamped > 0 && clamped < 1 && (
+          <path
+            d={`M 8 8 L 8 ${8 - pieR} A ${pieR} ${pieR} 0 ${largeArc} 1 ${endX.toFixed(2)} ${endY.toFixed(2)} Z`}
+            fill="currentColor"
+            className={toneClass}
+          />
+        )}
+        {clamped >= 1 && (
+          <circle cx="8" cy="8" r={pieR} fill="currentColor" className={toneClass} />
+        )}
+      </svg>
+    </span>
   )
 }
 
@@ -1913,10 +1934,15 @@ function ProjectDetailCanvas({
           e.stopPropagation()
           onOpenProjectContextMenu(project, e.clientX, e.clientY)
         }}
-        className="space-y-2"
+        className="space-y-2.5"
       >
         <div className="flex items-center gap-3">
-          <ProjectProgressRing ratio={project.progress.ratio} status={project.status} />
+          <ProjectProgressRing
+            ratio={project.progress.ratio}
+            status={project.status}
+            size="lg"
+            title={`${project.progress.done}/${project.progress.total}`}
+          />
           <input
             type="text"
             value={title}
@@ -1929,13 +1955,10 @@ function ProjectDetailCanvas({
             }}
             className="min-w-0 flex-1 bg-transparent text-[24px] font-bold tracking-tight text-[var(--text-primary)] outline-none"
           />
-          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
-            {project.progress.done}/{project.progress.total}
-          </span>
         </div>
 
         {(project.areas || []).length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pl-7">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(project.areas || []).map((a) => (
               <span
                 key={a}
@@ -1953,7 +1976,7 @@ function ProjectDetailCanvas({
           onBlur={flushProjectMeta}
           placeholder={t.projectNotesPlaceholder}
           rows={notes.length > 80 ? 3 : 2}
-          className="w-full resize-none bg-transparent pl-7 text-[13.5px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+          className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
         />
       </div>
 
@@ -2002,7 +2025,7 @@ function ProjectDetailCanvas({
 
       {/* Agent deliveries / progress log */}
       {visibleEntries.length > 0 && (
-        <div className="space-y-1.5 border-t border-[var(--border-subtle)]/70 pt-4">
+        <div className="space-y-1.5 pt-2">
           <div className="text-[11.5px] font-medium text-[var(--text-muted)]">{t.recentDeliveries}</div>
           {visibleEntries.map((entry) => (
             <div key={entry.id} className="flex items-baseline gap-2 text-[12.5px] leading-relaxed">
@@ -2540,18 +2563,16 @@ export function MattersView({
         contentKey={activeOpenProject ? `project:${activeOpenProject.id}` : `tab:${tab}`}
         leading={
           activeOpenProject ? (
-            <Button
-              variant="chrome"
-              size="sm"
+            <ChromePill
               onClick={() => {
                 setEditingId(null)
                 setOpenProjectId(null)
               }}
-              className="gap-1 pl-2 pr-3"
+              className="gap-1 pl-2.5 pr-3.5 text-[13px] font-medium"
             >
               <ChevronLeft className="h-4 w-4" />
               <span>{t.tabProjects}</span>
-            </Button>
+            </ChromePill>
           ) : undefined
         }
         center={
