@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
+import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
 import { cn } from '@/lib/utils'
 import { useOptimisticMap } from '@/lib/use-optimistic'
 import { settingsLocale, settingsMessages } from './settings-text'
@@ -269,6 +270,7 @@ export function SettingsView({
                   >
                     <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
                   </SettingsDisclosureRow>
+                  <ManagedChannelsGroup connected={connected} />
                 </SettingsGroup>
               </>
             )}
@@ -276,6 +278,7 @@ export function SettingsView({
             {category === 'capabilities' && (
               <>
                 <VaultSettingsGroup connected={connected} isTauri={isTauri} />
+                <McpSettingsGroup connected={connected} />
 
                 <SettingsGroup title={t.modelAccess}>
                   <SettingsRow
