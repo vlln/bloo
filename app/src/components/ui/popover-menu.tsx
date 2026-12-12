@@ -16,7 +16,7 @@ export const PopoverMenu = React.forwardRef<HTMLDivElement, PopoverMenuProps>(
     <div
       ref={ref}
       className={cn(
-        'liquid-glass rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in',
+        'liquid-glass-menu rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in',
         scrollable && 'overflow-y-auto scroll-none',
         className,
       )}

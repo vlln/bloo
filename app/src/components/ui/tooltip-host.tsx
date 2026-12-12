@@ -182,7 +182,7 @@ export function TooltipHost() {
           ? { left: `${pos.left}px`, top: `${pos.top}px` }
           : { left: '-9999px', top: '-9999px' }
       }
-      className="!fixed z-[100] pointer-events-none liquid-glass rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in"
+      className="fixed z-[100] pointer-events-none liquid-glass-menu rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in"
     >
       <div className="flex items-center justify-between gap-3">
         <span className="font-semibold leading-snug">{tip.label}</span>

@@ -69,6 +69,12 @@
     inset 0 -1px 1.5px rgba(15, 28, 48, 0.06);
   --glass-drag-bar-bg: rgba(255, 255, 255, 0.40);
   --glass-drag-bar-border: rgba(29, 32, 36, 0.04);
+  --glass-menu-bg: rgba(250, 251, 253, 0.80);
+  --glass-menu-border: rgba(15, 28, 48, 0.10);
+  --glass-menu-shadow:
+    0 14px 36px rgba(15, 28, 48, 0.16),
+    0 2px 8px rgba(15, 28, 48, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --sheet-bg: rgba(255, 255, 255, 0.86);
   --sheet-backdrop: rgba(15, 24, 38, 0.16);
   --sheet-shadow:
@@ -189,6 +195,13 @@
     inset 0 -1px 1.5px rgba(0, 0, 0, 0.32);
   --glass-drag-bar-bg: rgba(33, 36, 43, 0.48);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
+  --glass-menu-bg: rgba(38, 42, 50, 0.78);
+  --glass-menu-border: rgba(255, 255, 255, 0.13);
+  --glass-menu-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.52),
+    0 4px 12px rgba(0, 0, 0, 0.30),
+    0 0 0 0.5px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --sheet-bg: rgba(42, 46, 56, 0.88);
   --sheet-backdrop: rgba(0, 0, 0, 0.42);
   --sheet-shadow:

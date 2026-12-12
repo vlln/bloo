@@ -154,6 +154,15 @@
   .liquid-glass-btn:active:not(:disabled) {
     transform: scale(0.955);
   }
+
+  /* Calibrated macOS 26 NSMenu / Popover / Tooltip glass: deep frosted blur, uniform 1px hairline, zero corner glare */
+  .liquid-glass-menu {
+    background-color: var(--glass-menu-bg);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid var(--glass-menu-border);
+    box-shadow: var(--glass-menu-shadow);
+  }
 }
 
 /* macOS 26 Top Drag Strip: 100% pure transparent at rest, reveals airy frosted drag bar ONLY on top-edge hover */

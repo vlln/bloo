@@ -1808,46 +1808,24 @@ function ItemContextMenu({
           </>
         )}
 
-        <div className="my-1 border-t border-[var(--border-subtle)]/70" />
-
         {!isDone && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              const nextStatus = item.status === 'someday' ? 'active' : 'someday'
-              void onSave({ id: item.id, kind: target.kind, status: nextStatus })
-            }}
-          >
-            {item.status === 'someday' ? (
-              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            ) : (
-              <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            )}
-            <span>{item.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
-          </PopoverMenuItem>
-        )}
-
-        <PopoverMenuItem
-          onClick={() => {
-            onClose()
-            const nextStatus: MatterStatus = item.status === 'done' ? 'active' : 'done'
-            void onSave({ id: item.id, kind: target.kind, status: nextStatus })
-          }}
-        >
-          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]" />
-          <span>{item.status === 'done' ? t.markActive : t.markDone}</span>
-        </PopoverMenuItem>
-
-        {item.status !== 'canceled' && (
-          <PopoverMenuItem
-            onClick={() => {
-              onClose()
-              void onSave({ id: item.id, kind: target.kind, status: 'canceled' })
-            }}
-          >
-            <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <span>{t.markCanceled}</span>
-          </PopoverMenuItem>
+          <>
+            <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+            <PopoverMenuItem
+              onClick={() => {
+                onClose()
+                const nextStatus = item.status === 'someday' ? 'active' : 'someday'
+                void onSave({ id: item.id, kind: target.kind, status: nextStatus })
+              }}
+            >
+              {item.status === 'someday' ? (
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              ) : (
+                <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              )}
+              <span>{item.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
+            </PopoverMenuItem>
+          </>
         )}
 
         <div className="my-1 border-t border-[var(--border-subtle)]/70" />
