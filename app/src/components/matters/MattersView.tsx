@@ -17,8 +17,8 @@ import {
   Pause,
   Play,
   Plus,
+  Quote,
   RotateCw,
-  Share,
   Target,
   Trash2,
   X,
@@ -2132,7 +2132,7 @@ function ItemContextMenu({
               onBringToChat(item.id, item.title)
             }}
           >
-            <Share className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <Quote className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             <span>{t.bringToChat}</span>
           </PopoverMenuItem>
         )}

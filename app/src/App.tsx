@@ -178,6 +178,7 @@ export function App() {
   const [turnProblems, setTurnProblems] = React.useState<TurnProblems>({})
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
+  const [quotedMatter, setQuotedMatter] = React.useState<{ id: string; title: string } | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [firstUnreadId, setFirstUnreadId] = React.useState<string | null>(null)
   const chatAtBottomRef = React.useRef(true)
@@ -622,8 +623,9 @@ export function App() {
         }
       }
       if (e.key === 'Escape') {
-        if (quoteTarget) {
+        if (quoteTarget || quotedMatter) {
           setQuoteTarget(null)
+          setQuotedMatter(null)
           return
         }
         if (narrowWindow && inspectorOpen) {
@@ -633,7 +635,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [quoteTarget, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
+  }, [quoteTarget, quotedMatter, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
 
   const pendingCards = React.useMemo(
     () => messages.filter((m) => (m.confirmation ? isOpenConfirmation(m.confirmation) : m.pendingCard && !m.resolvedLabel)),
@@ -757,6 +759,12 @@ export function App() {
     replyTo?: ReplyRef,
   ) => {
     const localId = `user-${Date.now()}`
+    const isMatterQuote = Boolean(replyTo?.envelopeId?.startsWith('whale://matter/'))
+    const safeTitle = (replyTo?.excerpt || '').replace(/[\[\]\n]/g, ' ').trim()
+    const effectiveText = isMatterQuote
+      ? `> [${safeTitle}](${replyTo!.envelopeId})\n\n${text.trim()}`
+      : text.trim()
+    const effectiveReplyTo = isMatterQuote ? undefined : replyTo
     // Attachments ride with the message into DSH's attachment store; the echo shows them
     // as the replay will (file rows, pasted images inline).
     const outgoing: OutgoingAttachment[] = files.map(({ id: _id, preview: _preview, ...a }) => a)
@@ -765,15 +773,16 @@ export function App() {
       {
         id: localId,
         role: 'user',
-        text: text.trim(),
+        text: effectiveText,
         at: new Date().toISOString(),
-        replyTo,
+        replyTo: effectiveReplyTo,
         sendState: 'sending',
         ...(outgoing.length ? { blocks: attachmentEchoBlocks(files), outgoing } : {}),
       },
     ])
     setQuoteTarget(null)
-    await dispatchMessage(localId, text, replyTo, outgoing)
+    setQuotedMatter(null)
+    await dispatchMessage(localId, effectiveText, effectiveReplyTo, outgoing)
   }
 
   const handleRetrySend = (msg: ChatMessage) => {
@@ -1249,9 +1258,22 @@ export function App() {
                 },
                 sender: quoteTarget.role === 'user' ? chatWords.you : personaName,
                 text: quoteTarget.card?.title || quoteTarget.text,
+              } : quotedMatter ? {
+                ref: {
+                  envelopeId: `whale://matter/${quotedMatter.id}`,
+                  excerpt: quotedMatter.title,
+                },
+                sender: mattersMessages[mattersLocale()].title,
+                text: quotedMatter.title,
               } : null}
-              onCancelQuote={() => setQuoteTarget(null)}
-              onJumpToQuote={(id) => setChatJump({ id, nonce: Date.now() })}
+              onCancelQuote={() => {
+                setQuoteTarget(null)
+                setQuotedMatter(null)
+              }}
+              onJumpToQuote={(id) => {
+                if (id.startsWith('whale://')) openWhaleUri(id)
+                else setChatJump({ id, nonce: Date.now() })
+              }}
               onAttachError={(name) => pushToast(chatWords.attachFailed(name))}
               onSend={handleSend}
               mentionCandidates={mentionCandidates}
@@ -1427,14 +1449,19 @@ export function App() {
               }}
               onBringToChat={(id, title, customPrompt) => {
                 setPrimaryView('chat')
-                const refLine = customPrompt ?? mattersMessages[mattersLocale()].bringPrefix(id, title)
-                window.requestAnimationFrame(() => {
-                  const el = inputRef.current
-                  if (!el) return
-                  el.focus()
-                  el.textContent = refLine
-                  el.dispatchEvent(new Event('input', { bubbles: true }))
-                })
+                if (customPrompt) {
+                  window.requestAnimationFrame(() => {
+                    const el = inputRef.current
+                    if (!el) return
+                    el.focus()
+                    el.textContent = customPrompt
+                    el.dispatchEvent(new Event('input', { bubbles: true }))
+                  })
+                  return
+                }
+                setQuoteTarget(null)
+                setQuotedMatter({ id, title })
+                window.requestAnimationFrame(() => inputRef.current?.focus())
               }}
             />
           </div>
