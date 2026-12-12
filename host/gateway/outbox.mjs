@@ -2,9 +2,9 @@
 // Routing is the agent's call, not the Gateway's: an envelope goes to the channel it names
 // (`targetChannelId`, set by channel_send / card_send), and everything else stays in the
 // conversation itself (the main window, `web`). No fallback chain, no source-channel echo.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DeliveryIndex } from './delivery-index.mjs'
+import { IpcStore } from './ipc-store.mjs'
 import {
   createOutboundEnvelope,
   degradeEnvelopeForChannel,
@@ -28,104 +28,51 @@ function resolveAdapter(candidateId, channelsMap) {
 export class GatewayOutbox {
   constructor({
     workspace = '',
-    storagePrefix = '',
     maxRecords = 1000,
   } = {}) {
     this.workspace = workspace
-
-    this.outboxPath = workspace ? join(workspace, `${storagePrefix}outbox.jsonl`) : ''
-    this.statePath = workspace ? join(workspace, `.${storagePrefix}outbox-state.json`) : ''
-    this.legacyWorkspace = storagePrefix ? workspace : ''
-
-    this.seq = 0
+    this.maxRecords = Math.max(1, Math.trunc(maxRecords) || 1000)
     this.deliveredIds = new Set()
     this.records = []
-    this.maxRecords = Math.max(1, Math.trunc(maxRecords) || 1000)
-    this.recordLines = 0
-    if (workspace) mkdirSync(workspace, { recursive: true })
-    this.deliveryIndex = workspace ? new DeliveryIndex(join(workspace, `.${storagePrefix}delivery-index.sqlite`)) : null
+    this.seq = 0
     this.tail = Promise.resolve()
 
-    this.#loadSync()
-    this.seq = Math.max(this.seq, this.deliveryIndex?.sequence() ?? 0)
-    if (this.records.length > this.maxRecords) this.#compactSync()
-    this.#trimIds()
-  }
-
-  #loadSync() {
-    if (!this.workspace) return
-    const legacyPath = this.legacyWorkspace && !existsSync(this.outboxPath) ? join(this.legacyWorkspace, 'outbox.jsonl') : ''
-    const sourcePath = legacyPath || this.outboxPath
-    if (sourcePath && existsSync(sourcePath)) {
-      try {
-        const raw = readFileSync(sourcePath, 'utf8')
-        for (const line of raw.split('\n')) {
-          if (!line.trim()) continue
-          const rec = JSON.parse(line)
-          if (rec.kind === 'say') continue
-          this.records.push(rec)
-          this.recordLines++
-          if (typeof rec.seq === 'number') this.seq = Math.max(this.seq, rec.seq)
-          if (typeof rec.id === 'string' && rec.id) { this.deliveredIds.add(rec.id); this.deliveryIndex?.add(rec.id, rec.seq ?? 0) }
-        }
-      } catch (error) {
-        if (error.code?.startsWith('ERR_SQLITE')) throw error
-        // Retain whatever records parsed cleanly.
+    if (workspace) {
+      mkdirSync(workspace, { recursive: true })
+      this.store = new IpcStore(join(workspace, 'ipc.sqlite'), { maxRecords: this.maxRecords })
+      this.records = this.store.loadRecentRecords(this.maxRecords)
+      this.seq = this.store.maxSequence()
+      for (const rec of this.records) {
+        if (typeof rec.id === 'string' && rec.id) this.deliveredIds.add(rec.id)
       }
-    }
-    if (legacyPath && this.records.length) writeFileSync(this.outboxPath, this.records.map((record) => JSON.stringify(record) + '\n').join(''))
-    const statePath = this.legacyWorkspace && !existsSync(this.statePath)
-      ? join(this.legacyWorkspace, '.outbox-state.json') : this.statePath
-    if (statePath && existsSync(statePath)) {
-      try {
-        const state = JSON.parse(readFileSync(statePath, 'utf8'))
-        if (typeof state.seq === 'number') this.seq = Math.max(this.seq, state.seq)
-        for (const id of state.deliveredIds ?? []) {
-          if (typeof id === 'string' && id) { this.deliveredIds.add(id); this.deliveryIndex?.add(id) }
-        }
-      } catch (error) {
-        if (error.code?.startsWith('ERR_SQLITE')) throw error
-        // Ignore corrupt outbox state cache.
-      }
+    } else {
+      this.store = null
     }
   }
 
-  #saveStateSync() {
-    if (!this.workspace || !this.statePath) return
-    mkdirSync(this.workspace, { recursive: true })
-    const tmp = `${this.statePath}.tmp-${process.pid}`
-    const payload = {
-      seq: this.seq,
-      deliveredIds: [...this.deliveredIds].slice(-1000),
-    }
-    writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`)
-    renameSync(tmp, this.statePath)
+  #delivered(id) {
+    return this.deliveredIds.has(id) || Boolean(this.store?.hasDelivered(id))
   }
-
-  #appendRecordSync(record) {
-    this.records.push(record)
-    if (this.records.length > this.maxRecords) this.records.shift()
-    if (!this.workspace || !this.outboxPath) return
-    mkdirSync(this.workspace, { recursive: true })
-    appendFileSync(this.outboxPath, `${JSON.stringify(record)}\n`)
-    if (++this.recordLines >= this.maxRecords * 2) this.#compactSync()
-  }
-
-  #delivered(id) { return this.deliveredIds.has(id) || this.deliveryIndex?.has(id) }
 
   #trimIds() {
-    if (this.deliveryIndex) while (this.deliveredIds.size > this.maxRecords) this.deliveredIds.delete(this.deliveredIds.values().next().value)
+    if (this.store) {
+      while (this.deliveredIds.size > this.maxRecords) {
+        this.deliveredIds.delete(this.deliveredIds.values().next().value)
+      }
+    }
   }
 
-  #compactSync() {
-    this.records = this.records.slice(-this.maxRecords)
-    const tmp = `${this.outboxPath}.compact`
-    writeFileSync(tmp, this.records.map(record => `${JSON.stringify(record)}\n`).join(''))
-    renameSync(tmp, this.outboxPath)
-    this.recordLines = this.records.length
+  getCursor(name, fallback = 0) {
+    return this.store ? this.store.getCursor(name, fallback) : fallback
   }
 
-  close() { this.deliveryIndex?.close() }
+  setCursor(name, value) {
+    this.store?.setCursor(name, value)
+  }
+
+  close() {
+    this.store?.close()
+  }
 
   #enqueue(fn) {
     const run = this.tail.then(fn)
@@ -147,7 +94,6 @@ export class GatewayOutbox {
         if (result?.delivered) {
           this.deliveredIds.add(envelope.id)
           this.seq += 1
-          this.deliveryIndex?.add(envelope.id, this.seq)
           this.#trimIds()
           const record = {
             seq: this.seq,
@@ -162,8 +108,9 @@ export class GatewayOutbox {
             envelope: degraded,
             at: new Date().toISOString(),
           }
-          this.#appendRecordSync(record)
-          this.#saveStateSync()
+          this.records.push(record)
+          if (this.records.length > this.maxRecords) this.records.shift()
+          this.store?.recordDelivery(envelope.id, this.seq, record)
           return {
             delivered: true,
             channelId: adapter.id,

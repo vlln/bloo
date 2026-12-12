@@ -9,6 +9,7 @@ import * as life from '../../host/life.mjs'
 import { createDiscoveryBridge } from '../../host/gateway/bridges.mjs'
 import { createGateway } from '../../host/gateway/index.mjs'
 import { GatewayOutbox } from '../../host/gateway/outbox.mjs'
+import { IpcStore } from '../../host/gateway/ipc-store.mjs'
 import { createWebClientAdapter } from '../../host/gateway/adapters/client-web.mjs'
 
 async function homeFor(t) {
@@ -172,11 +173,13 @@ test('Gateway migrates legacy transport history without treating the host owner 
   assert.equal(migrated.records[0].text, 'old transport reply')
 })
 
-test('Gateway automatically rewinds stale .host-reply-cursor.json when host outbox is reset', async (t) => {
+test('Gateway automatically rewinds stale host_reply_cursor in ipc.sqlite when host outbox is reset', async (t) => {
   const home = await homeFor(t)
   const outboxPath = join(home, 'outbox.jsonl')
   // Simulate stale cursor (seq=50) left behind after outbox.jsonl was cleared and restarted at seq=1.
-  await writeFile(join(home, '.host-reply-cursor.json'), JSON.stringify({ seq: 50 }))
+  const seed = new IpcStore(join(home, 'ipc.sqlite'))
+  seed.setCursor('host_reply_cursor', 50)
+  seed.close()
   await writeFile(outboxPath, JSON.stringify(line(1, 'reset-recovery-reply')) + '\n')
 
   const web = createWebClientAdapter()

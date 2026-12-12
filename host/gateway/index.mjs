@@ -146,8 +146,7 @@ export function createGateway(options = {}) {
       return null
     }
   }
-  const replyCursorPath = runtimeDir ? join(runtimeDir, '.host-reply-cursor.json') : ''
-  let hostReplyCursor = Number(readJsonSafe(replyCursorPath, {}).seq) || 0
+  let hostReplyCursor = Number(outbox.getCursor?.('host_reply_cursor', 0)) || 0
   let replySync = null
   let presenceSync = null
   let lastPresenceSyncSignature = ''
@@ -330,10 +329,7 @@ export function createGateway(options = {}) {
       // Self-heal if host outbox was cleared/recreated while a larger legacy cursor remained on disk.
       if (Number.isSafeInteger(page?.maxSeq) && hostReplyCursor > page.maxSeq) {
         hostReplyCursor = 0
-        if (replyCursorPath) {
-          writeFileSync(`${replyCursorPath}.tmp`, JSON.stringify({ seq: 0 }))
-          renameSync(`${replyCursorPath}.tmp`, replyCursorPath)
-        }
+        outbox.setCursor?.('host_reply_cursor', 0)
         page = await hyperAgent.readReplies(0)
       }
       for (const entry of page.entries) {
@@ -363,10 +359,7 @@ export function createGateway(options = {}) {
         }
         if (!result.delivered && !result.deduplicated) break
         hostReplyCursor = entry.seq
-        if (replyCursorPath) {
-          writeFileSync(`${replyCursorPath}.tmp`, JSON.stringify({ seq: hostReplyCursor }))
-          renameSync(`${replyCursorPath}.tmp`, replyCursorPath)
-        }
+        outbox.setCursor?.('host_reply_cursor', hostReplyCursor)
       }
     })().finally(() => { replySync = null })
     return replySync
