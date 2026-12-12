@@ -292,7 +292,6 @@ export function MemoryView({ connected, path: selectedPath, onSelectPath, refres
         title={words.title}
         icon={<Brain className="h-[22px] w-[22px]" strokeWidth={2.1} />}
         iconColor="var(--nav-memory)"
-        contentKey={activeTab}
         contentClassName="space-y-8"
         center={
           <TopSegmentedTabs

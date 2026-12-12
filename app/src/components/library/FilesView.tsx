@@ -99,17 +99,28 @@ function cleanMarkdownExcerpt(raw: string): string {
     .trim()
 }
 
-/** Lazy thumbnail loader for image entries (used in both list row mini-preview and pure image grid). */
+const thumbUrlCache = new Map<string, string>()
+
+/** Lazy thumbnail loader with module-level URL cache so tab/filter switches show images in 0ms. */
 function ImageThumb({ entry, className }: { entry: Entry; className?: string }) {
-  const [url, setUrl] = React.useState<string | null>(null)
+  const cacheKey = `${entry.source}\n${entry.path}`
+  const [url, setUrl] = React.useState<string | null>(() => thumbUrlCache.get(cacheKey) ?? null)
   React.useEffect(() => {
     if (entry.type !== 'image') return
+    const cached = thumbUrlCache.get(cacheKey)
+    if (cached) {
+      setUrl(cached)
+      return
+    }
     let live = true
     void libraryThumb(entry.source, entry.path)
-      .then((u) => { if (live) setUrl(u) })
+      .then((u) => {
+        if (u) thumbUrlCache.set(cacheKey, u)
+        if (live) setUrl(u)
+      })
       .catch(() => {})
     return () => { live = false }
-  }, [entry.type, entry.source, entry.path])
+  }, [cacheKey, entry.type, entry.source, entry.path])
   if (!url) {
     return (
       <div className={cn('flex items-center justify-center bg-[var(--bg-pill)] text-[var(--text-muted)]', className)}>
@@ -326,7 +337,6 @@ export function FilesView({
       icon={!activeBucketGroup ? <Files className="h-[22px] w-[22px]" strokeWidth={2.1} /> : undefined}
       iconColor="var(--nav-files)"
       size="reading"
-      contentKey={openBucket ? `bucket:${openBucket}` : originFilter}
       filterBar={filterPills}
       leading={
         activeBucketGroup ? (

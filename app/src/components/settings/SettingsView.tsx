@@ -97,7 +97,6 @@ export function SettingsView({
       title={t.title}
       icon={<Settings className="h-[22px] w-[22px]" strokeWidth={2.1} />}
       iconColor="var(--text-secondary)"
-      contentKey={category}
       contentClassName="space-y-7"
       center={
         <TopSegmentedTabs

@@ -3829,7 +3829,6 @@ export function MattersView({
         icon={inDetailView ? undefined : <Target className="h-[22px] w-[22px]" />}
         iconColor="var(--nav-goals)"
         size="reading"
-        contentKey={activeOpenProject ? `project:${activeOpenProject.id}` : openUnfiled ? 'unfiled' : `tab:${tab}`}
         leading={
           inDetailView ? (
             <ChromePill

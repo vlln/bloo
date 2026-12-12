@@ -509,7 +509,6 @@ export function GoalsView({
         title={words.title}
         icon={<Target className="h-[22px] w-[22px]" strokeWidth={2.1} />}
         iconColor="var(--nav-goals)"
-        contentKey={activeTab}
         contentClassName="space-y-8"
         center={
           loaded && !error && (goals.length > 0 || schedules.length > 0) ? (

@@ -11,15 +11,13 @@ export interface PageShellProps {
   iconColor?: string
   /** Optional inline element aligned to the right of the page title row */
   titleAside?: React.ReactNode
-  /** Optional stationary L3 filter/tag pill bar directly under title (outside contentKey, uniform spacing) */
+  /** Optional stationary L3 filter/tag pill bar directly under title (uniform spacing) */
   filterBar?: React.ReactNode
   leading?: React.ReactNode
   center?: React.ReactNode
   trailing?: React.ReactNode
   /** 'reading' = 660px single-column (default); 'wide' = 920px grid/gallery */
   size?: PageShellSize
-  /** Optional key on the inner content wrapper to replay animate-view-in on tab switch */
-  contentKey?: string
   contentClassName?: string
   /** Optional modals/sheets rendered alongside the scroll viewport */
   overlay?: React.ReactNode
@@ -43,7 +41,6 @@ export function PageShell({
   center,
   trailing,
   size = 'reading',
-  contentKey,
   contentClassName,
   overlay,
   children,
@@ -82,9 +79,7 @@ export function PageShell({
               {filterBar}
             </div>
           )}
-          <div key={contentKey} className={contentKey ? 'animate-view-in' : undefined}>
-            {children}
-          </div>
+          {children}
         </div>
       </div>
       <OverlayScrollbar scrollRef={scrollRef} topInset={56} />
