@@ -123,8 +123,7 @@ export function App() {
   const [memoryPath, setMemoryPath] = React.useState<string>(DEFAULT_MEMORY_PATH)
   const [notesSelection, setNotesSelection] = React.useState<NotesSelection | null>(null)
   const [filesSelection, setFilesSelection] = React.useState<FilesSelection | null>(null)
-  const [resourcesTab, setResourcesTab] = React.useState<'files' | 'notes'>('files')
-  // ⌘4 opens 「笔记」 only while a note library is mounted (the shortcut handler reads this).
+  // ⌘5 opens 「笔记」 only while a note library is mounted (the shortcut handler reads this).
   const notesMountedRef = React.useRef(false)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
@@ -178,7 +177,7 @@ export function App() {
   const [turnProblems, setTurnProblems] = React.useState<TurnProblems>({})
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
-  const [quotedRef, setQuotedRef] = React.useState<{ uri: string; kind: 'matter' | 'feed'; title: string } | null>(null)
+  const [quotedRef, setQuotedRef] = React.useState<{ uri: string; kind: 'matter' | 'feed' | 'files'; title: string } | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [firstUnreadId, setFirstUnreadId] = React.useState<string | null>(null)
   const chatAtBottomRef = React.useRef(true)
@@ -850,8 +849,7 @@ export function App() {
     })
     if (route.kind === 'source') {
       setNotesSelection({ source: route.source, path: route.path })
-      setResourcesTab('notes')
-      jumpToView('files')
+      jumpToView('notes')
       return
     }
     if (route.kind === 'skill') {
@@ -912,13 +910,11 @@ export function App() {
       const next = notesAddressToSelection(address)
       if (!next) return false
       setNotesSelection(next)
-      setResourcesTab('notes')
-      setPrimaryView('files')
+      setPrimaryView('notes')
       return true
     }
     if (kind === 'files') {
       setFilesSelection(filesAddressToSelection(address) ?? null)
-      setResourcesTab('files')
       setPrimaryView('files')
       return true
     }
@@ -1170,6 +1166,7 @@ export function App() {
         feedUnreadCount={feedUnreadCount}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
+        hasNotes={notesMounted}
         isTauri={isTauri}
       />
 
@@ -1267,7 +1264,9 @@ export function App() {
                 },
                 sender: quotedRef.kind === 'feed'
                   ? feedMessages[feedLocale()].title
-                  : mattersMessages[mattersLocale()].title,
+                  : quotedRef.kind === 'files'
+                    ? navWords.files
+                    : mattersMessages[mattersLocale()].title,
                 text: quotedRef.title,
               } : null}
               onCancelQuote={() => {
@@ -1362,33 +1361,38 @@ export function App() {
 
         {isViewMounted('files') && (
           <div className={primaryView === 'files' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
-            {resourcesTab === 'notes' && notesMounted ? (
-              <NotesView
-                connected={connected}
-                sources={noteSources}
-                selection={notesSelection}
-                onSelect={setNotesSelection}
-                onOpenExternal={handleOpenExternalPath}
-                onSwitchToFiles={() => setResourcesTab('files')}
-                refreshTick={dataSyncTick}
-              />
-            ) : (
-              <FilesView
-                connected={connected}
-                sources={fileSources}
-                selection={filesSelection}
-                onSelect={setFilesSelection}
-                onOpenExternal={handleOpenExternalPath}
-                onOpenGoal={(goalId) => {
-                  setSelectedGoalId(goalId)
-                  setPrimaryView('goals')
-                }}
-                onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
-                hasNotes={notesMounted}
-                onSwitchToNotes={() => setResourcesTab('notes')}
-                refreshTick={dataSyncTick}
-              />
-            )}
+            <FilesView
+              connected={connected}
+              sources={fileSources}
+              selection={filesSelection}
+              onSelect={setFilesSelection}
+              onOpenExternal={handleOpenExternalPath}
+              onOpenGoal={(goalId) => {
+                setSelectedGoalId(goalId)
+                setPrimaryView('goals')
+              }}
+              onOpenMessage={(ref) => openWhaleUri(formatWhaleUri('chat', [ref.sessionId], `seq:${ref.seq}`))}
+              onQuoteFile={(uri, title) => {
+                setQuoteTarget(null)
+                setQuotedRef({ kind: 'files', uri, title })
+                selectPrimaryView('chat')
+                setTimeout(() => inputRef.current?.focus(), 60)
+              }}
+              refreshTick={dataSyncTick}
+            />
+          </div>
+        )}
+
+        {isViewMounted('notes') && notesMounted && (
+          <div className={primaryView === 'notes' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+            <NotesView
+              connected={connected}
+              sources={noteSources}
+              selection={notesSelection}
+              onSelect={setNotesSelection}
+              onOpenExternal={handleOpenExternalPath}
+              refreshTick={dataSyncTick}
+            />
           </div>
         )}
 

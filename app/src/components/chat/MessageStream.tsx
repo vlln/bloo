@@ -694,7 +694,7 @@ export function MessageStream({
     const isLast = pos === group.messages.length - 1
     const mdQuoteMatch = /^>\s+([^\n]+)\n\n([\s\S]+)$/.exec(msg.text || '')
     const whaleQuoteMatch = mdQuoteMatch
-      ? /^\[([^\]\n]+)\]\((whale:\/\/(matter|feed)\/[^)\n]+)\)$/.exec(mdQuoteMatch[1].trim())
+      ? /^\[([^\]\n]+)\]\((whale:\/\/(matter|feed|files)\/[^)\n]+)\)$/.exec(mdQuoteMatch[1].trim())
       : null
     const displayQuote = whaleQuoteMatch
       ? null
@@ -759,7 +759,9 @@ export function MessageStream({
         </div>
         {displayUserText && userAttachments(msg)}
         {whaleQuoteMatch && (() => {
-          const isFeed = whaleQuoteMatch[3] === 'feed'
+          const kind = whaleQuoteMatch[3]
+          const isFeed = kind === 'feed'
+          const isFile = kind === 'files'
           return (
             <button
               type="button"
@@ -771,19 +773,23 @@ export function MessageStream({
                   'h-10 w-10 shrink-0 rounded-[10px] flex items-center justify-center',
                   isFeed
                     ? 'bg-[var(--status-warning-soft)] text-[var(--nav-feed)]'
-                    : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
+                    : isFile
+                      ? 'bg-[var(--status-success-soft)] text-[var(--nav-files)]'
+                      : 'bg-[var(--accent-soft)] text-[var(--accent-primary)]',
                 )}
               >
                 {isFeed
                   ? <Sparkles className="h-5 w-5 shrink-0" />
-                  : <Target className="h-5 w-5 shrink-0" />}
+                  : isFile
+                    ? <FileText className="h-5 w-5 shrink-0" />
+                    : <Target className="h-5 w-5 shrink-0" />}
               </span>
               <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                 <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
                   {whaleQuoteMatch[1]}
                 </span>
                 <span className="truncate text-[12px] leading-snug text-[var(--text-secondary)]">
-                  {isFeed ? words.quoteFeedLabel : words.quoteMatterLabel}
+                  {isFeed ? words.quoteFeedLabel : isFile ? words.quoteFileLabel : words.quoteMatterLabel}
                 </span>
               </div>
               <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">

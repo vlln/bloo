@@ -127,12 +127,11 @@ interface NotesViewProps {
   selection: NotesSelection | null
   onSelect: (selection: NotesSelection) => void
   onOpenExternal: (path: string) => void
-  onSwitchToFiles?: () => void
   refreshTick?: number
 }
 
-/** Mounted external note libraries inside unified L1 「资料」, browsed folder by folder and read only. */
-export function NotesView({ connected, sources, selection, onSelect, onOpenExternal, onSwitchToFiles, refreshTick }: NotesViewProps) {
+/** Independent L1 「笔记」 (shown only when external note libraries are mounted), browsed folder by folder. */
+export function NotesView({ connected, sources, selection, onSelect, onOpenExternal, refreshTick }: NotesViewProps) {
   const words = libraryMessages[libraryLocale()]
   const [file, setFile] = React.useState<{ key: string; file: LibraryFile | null; error: string | null } | null>(null)
   const key = connected && selection?.path ? `${selection.source}\n${selection.path}` : null
@@ -160,11 +159,6 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
       <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
         <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none">
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.notesTitle}</h1>
-          {onSwitchToFiles && (
-            <Button size="sm" variant="ghost" onClick={onSwitchToFiles}>
-              {words.resourcesFiles}
-            </Button>
-          )}
         </header>
         <nav aria-label={words.notesTitle} className="flex-1 overflow-y-auto scroll-none px-3 pb-4 space-y-4">
           {sources.map((src) => (
