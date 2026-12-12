@@ -11,6 +11,8 @@ export interface PageShellProps {
   iconColor?: string
   /** Optional inline element aligned to the right of the page title row */
   titleAside?: React.ReactNode
+  /** Optional stationary L3 filter/tag pill bar directly under title (outside contentKey, uniform spacing) */
+  filterBar?: React.ReactNode
   leading?: React.ReactNode
   center?: React.ReactNode
   trailing?: React.ReactNode
@@ -36,6 +38,7 @@ export function PageShell({
   icon,
   iconColor,
   titleAside,
+  filterBar,
   leading,
   center,
   trailing,
@@ -74,7 +77,12 @@ export function PageShell({
               {titleAside}
             </div>
           )}
-          <div key={contentKey} className="animate-view-in">
+          {filterBar && (
+            <div className="-mt-3 mb-6 flex flex-wrap items-center gap-1.5">
+              {filterBar}
+            </div>
+          )}
+          <div key={contentKey} className={contentKey ? 'animate-view-in' : undefined}>
             {children}
           </div>
         </div>

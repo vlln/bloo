@@ -139,6 +139,7 @@ export function lintHardcodedCopy(rel, content) {
 }
 
 const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add|Tag)$|Kind[A-Z]/
+const EMPTY_COPY_KEY_RE = /(?:^empty[A-Z]|Empty(?:Hint|Title)?$)/
 const LONG_COPY_KEY_RE = /(?:Placeholder|Hint|Desc|Description|Empty|Notice|Error|Message|Tooltip|Prefix|Summary)$/
 const EXAMPLE_PAREN_RE = /（(?:如|例如)[:：]|\(e\.g\./i
 const PREACHY_PLACEHOLDER_RE = /(?:回车(?:确认|继续|创建|提交|发送)|press\s+enter)/i
@@ -146,7 +147,9 @@ const PREACHY_PLACEHOLDER_RE = /(?:回车(?:确认|继续|创建|提交|发送)|
 /**
  * [B-Text] Audit `*-text.ts` dictionaries:
  * 1. Forbid verbose parenthetical examples like `（如：…）` / `(e.g. …)`.
- * 2. Cap short action/button/label Chinese copy at <= 6 CJK chars (excluding trailing `(#)` / `(@)` / `(⌘1)`).
+ * 2. Forbid preachy keyboard hints in placeholders (`回车确认/继续/创建`).
+ * 3. Cap empty-state copy (`empty*` / `*Empty`) at <= 10 CJK chars (no lecturing prose).
+ * 4. Cap short action/button/label Chinese copy at <= 6 CJK chars (excluding trailing `(#)` / `(@)` / `(⌘1)`).
  */
 export function lintTextDictionary(relPath, content) {
   const errors = []
@@ -162,6 +165,13 @@ export function lintTextDictionary(relPath, content) {
     }
     if (/(?:Placeholder|Hint)$/.test(key) && PREACHY_PLACEHOLDER_RE.test(rawVal)) {
       errors.push(`[B-Text] ${relPath}:${idx + 1} 占位文案 "${key}" 禁止带说教式按键提示 ("${rawVal}")，请保持极简名词`)
+      continue
+    }
+    if (EMPTY_COPY_KEY_RE.test(key)) {
+      const cjkCount = (rawVal.match(/[\u4e00-\u9fff]/g) || []).length
+      if (cjkCount > 10) {
+        errors.push(`[B-Text] ${relPath}:${idx + 1} 空态文案 "${key}" 过长 ("${rawVal}")，请控制在 10 字以内，不要写说教解释`)
+      }
       continue
     }
     if (SHORT_LABEL_KEY_RE.test(key) && !LONG_COPY_KEY_RE.test(key)) {

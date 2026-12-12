@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, Quote, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, Quote, X } from 'lucide-react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -20,7 +20,7 @@ import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
 import { StatusBanner } from '@/components/ui/status-banner'
-import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
+import { ChromePill, TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
 
@@ -32,6 +32,9 @@ export interface FilesSelection {
 
 type OriginFilter = 'all' | 'delivered' | 'received'
 type TypeFilter = 'all' | 'text' | 'image' | 'other'
+type TimeBucketKey = 'today' | 'week' | 'earlier'
+const PREVIEW_LIST_LIMIT = 5
+const PREVIEW_GRID_LIMIT = 6
 const PAGE = 60
 
 /** `whale://files[/<source>/<id>]` → that file, or the list (null) when no file is named. */
@@ -175,6 +178,7 @@ export function FilesView({
   const { entries, loaded, error, retry } = useFileEntries(connected, sources, refreshTick)
   const [originFilter, setOriginFilter] = React.useState<OriginFilter>('all')
   const [typeFilter, setTypeFilter] = React.useState<TypeFilter>('all')
+  const [openBucket, setOpenBucket] = React.useState<TimeBucketKey | null>(null)
   const [shown, setShown] = React.useState(PAGE)
   const [ctxMenu, setCtxMenu] = React.useState<{ entry: Entry; x: number; y: number } | null>(null)
 
@@ -188,8 +192,9 @@ export function FilesView({
     })
   }, [entries, originFilter, typeFilter])
 
-  const visible = filtered.slice(0, shown)
-  const groups = React.useMemo(() => groupByTimeBucket(visible, words), [visible, words])
+  const allGroups = React.useMemo(() => groupByTimeBucket(filtered, words), [filtered, words])
+  const activeBucketGroup = openBucket ? allGroups.find((g) => g.key === openBucket) ?? null : null
+  const previewLimit = typeFilter === 'image' ? PREVIEW_GRID_LIMIT : PREVIEW_LIST_LIMIT
 
   const handleOpenExternalEntry = React.useCallback(
     async (entry: Entry, revealOnly: boolean) => {
@@ -289,20 +294,62 @@ export function FilesView({
     { value: 'other', label: words.filterOther },
   ]
 
+  const filterPills = (
+    <>
+      {typeOptions.map((opt) => {
+        const active = typeFilter === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => {
+              setTypeFilter(opt.value)
+              setShown(PAGE)
+            }}
+            className={cn(
+              'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+              active
+                ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+            )}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </>
+  )
+
   return (
     <PageShell
-      title={words.filesTitle}
-      icon={<Files className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      title={activeBucketGroup ? activeBucketGroup.label : words.filesTitle}
+      icon={!activeBucketGroup ? <Files className="h-[22px] w-[22px]" strokeWidth={2.1} /> : undefined}
       iconColor="var(--nav-files)"
-      size={typeFilter === 'image' ? 'wide' : 'reading'}
-      contentKey={`${originFilter}:${typeFilter}`}
-      contentClassName="space-y-6"
+      size="reading"
+      contentKey={openBucket ? `bucket:${openBucket}` : originFilter}
+      filterBar={filterPills}
+      leading={
+        activeBucketGroup ? (
+          <ChromePill
+            onClick={() => {
+              setOpenBucket(null)
+              setShown(PAGE)
+            }}
+            aria-label={words.back}
+            className="px-3 text-[12.5px] font-medium"
+          >
+            <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
+            <span>{words.filesTitle}</span>
+          </ChromePill>
+        ) : undefined
+      }
       center={(
         <TopSegmentedTabs
           value={originFilter}
           options={originOptions}
           onChange={(v) => {
             setOriginFilter(v)
+            setOpenBucket(null)
             setShown(PAGE)
           }}
         />
@@ -339,65 +386,74 @@ export function FilesView({
         </>
       )}
     >
-      {/* Lightweight type filter pills directly under page title (matches MattersView area bar) */}
-      <div className="-mt-3 mb-2 flex flex-wrap items-center gap-1.5">
-        {typeOptions.map((opt) => {
-          const active = typeFilter === opt.value
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                setTypeFilter(opt.value)
-                setShown(PAGE)
-              }}
-              className={cn(
-                'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                active
-                  ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-              )}
-            >
-              {opt.label}
-            </button>
-          )
-        })}
-      </div>
-
       {error && (
-        <StatusBanner
-          message={error}
-          action={<Button size="sm" variant="secondary" onClick={retry}>{words.retry}</Button>}
-        />
+        <div className="mb-4">
+          <StatusBanner
+            message={error}
+            action={<Button size="sm" variant="secondary" onClick={retry}>{words.retry}</Button>}
+          />
+        </div>
       )}
 
       {!loaded ? (
         <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</p>
       ) : filtered.length === 0 ? (
         <p className="py-16 text-center text-[13.5px] text-[var(--text-muted)]">{words.filesEmpty}</p>
-      ) : (
-        <div className="space-y-6">
-          {groups.map((group) => (
-            <section key={group.key} className="space-y-1">
-              <SectionHeader title={group.label} />
-              {typeFilter === 'image' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-1">
-                  {group.items.map((e) => renderImageTile(e, `${e.source}:${e.path}`))}
-                </div>
-              ) : (
-                <div className="space-y-0.5">
-                  {group.items.map((e) => renderFileRow(e, `${e.source}:${e.path}`))}
-                </div>
-              )}
-            </section>
-          ))}
-          {filtered.length > shown && (
+      ) : activeBucketGroup ? (
+        <div className="space-y-4">
+          {typeFilter === 'image' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {activeBucketGroup.items.slice(0, shown).map((e) => renderImageTile(e, `${e.source}:${e.path}`))}
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              {activeBucketGroup.items.slice(0, shown).map((e) => renderFileRow(e, `${e.source}:${e.path}`))}
+            </div>
+          )}
+          {activeBucketGroup.items.length > shown && (
             <div className="pt-2 text-center">
               <Button size="sm" variant="ghost" onClick={() => setShown((n) => n + PAGE)}>
                 {words.loadMore}
               </Button>
             </div>
           )}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {allGroups.map((group) => {
+            const hasMore = group.items.length > previewLimit
+            const shownItems = hasMore ? group.items.slice(0, previewLimit) : group.items
+            return (
+              <section key={group.key} className="space-y-1">
+                {hasMore ? (
+                  <div className="section-heading-things flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenBucket(group.key)
+                        setShown(PAGE)
+                      }}
+                      className="group/hdr inline-flex min-w-0 items-center gap-0.5 text-left transition-opacity hover:opacity-80 cursor-pointer"
+                    >
+                      <span className="truncate">{group.label}</span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-75 transition-transform duration-150 group-hover/hdr:translate-x-0.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <SectionHeader title={group.label} />
+                )}
+                {typeFilter === 'image' ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                    {shownItems.map((e) => renderImageTile(e, `${e.source}:${e.path}`))}
+                  </div>
+                ) : (
+                  <div className="space-y-0.5">
+                    {shownItems.map((e) => renderFileRow(e, `${e.source}:${e.path}`))}
+                  </div>
+                )}
+              </section>
+            )
+          })}
         </div>
       )}
     </PageShell>

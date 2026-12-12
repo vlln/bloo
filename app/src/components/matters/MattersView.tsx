@@ -3922,6 +3922,89 @@ export function MattersView({
             </div>
           ) : undefined
         }
+        filterBar={
+          !loading && !error && !activeOpenProject && !openUnfiled && tab !== 'completed' && availableAreas.length >= 1 ? (() => {
+            const primaryAreas = availableAreas.slice(0, 5)
+            const overflowAreas = availableAreas.slice(5)
+            const overflowSelected = Boolean(selectedArea && overflowAreas.includes(selectedArea))
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSelectedArea(null)}
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+                    selectedArea === null
+                      ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  {t.areaAll}
+                </button>
+                {primaryAreas.map((area) => {
+                  const active = selectedArea === area
+                  const idx = hashTagIndex(area)
+                  return (
+                    <button
+                      key={area}
+                      type="button"
+                      onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
+                      style={active ? tagPillStyle(area) : undefined}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+                        active
+                          ? 'font-medium'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: `var(--tag-${idx}-fg)` }}
+                        className="h-1.5 w-1.5 shrink-0 rounded-full opacity-80"
+                      />
+                      <span>{area}</span>
+                    </button>
+                  )
+                })}
+                {overflowAreas.length > 0 && (
+                  <div className="relative" data-area-overflow>
+                    <button
+                      type="button"
+                      onClick={() => setAreaOverflowOpen((v) => !v)}
+                      title={t.areaMore}
+                      aria-label={t.areaMore}
+                      className={cn(
+                        'flex h-6 items-center gap-1 rounded-full px-2 text-[12px] transition-colors cursor-pointer',
+                        overflowSelected
+                          ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                      )}
+                    >
+                      {overflowSelected ? <span>{selectedArea}</span> : <MoreHorizontal className="h-3.5 w-3.5" />}
+                    </button>
+                    {areaOverflowOpen && (
+                      <PopoverMenu className="absolute left-0 top-7 z-40 min-w-[144px] space-y-0.5">
+                        {overflowAreas.map((area) => (
+                          <PopoverMenuItem
+                            key={area}
+                            onClick={() => {
+                              setSelectedArea((cur) => (cur === area ? null : area))
+                              setAreaOverflowOpen(false)
+                            }}
+                            className="justify-between"
+                          >
+                            <span className="truncate">{area}</span>
+                            {selectedArea === area && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
+                          </PopoverMenuItem>
+                        ))}
+                      </PopoverMenu>
+                    )}
+                  </div>
+                )}
+              </>
+            )
+          })() : undefined
+        }
       >
         {loading ? (
           <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
@@ -3993,89 +4076,6 @@ export function MattersView({
           />
         ) : (
           <>
-            {/* Shared Things-style Area filter bar directly under page title */}
-            {tab !== 'completed' && availableAreas.length >= 1 && (() => {
-              const primaryAreas = availableAreas.slice(0, 5)
-              const overflowAreas = availableAreas.slice(5)
-              const overflowSelected = Boolean(selectedArea && overflowAreas.includes(selectedArea))
-              return (
-                <div className="-mt-3 mb-6 flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedArea(null)}
-                    className={cn(
-                      'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                      selectedArea === null
-                        ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                    )}
-                  >
-                    {t.areaAll}
-                  </button>
-                  {primaryAreas.map((area) => {
-                    const active = selectedArea === area
-                    const idx = hashTagIndex(area)
-                    return (
-                      <button
-                        key={area}
-                        type="button"
-                        onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
-                        style={active ? tagPillStyle(area) : undefined}
-                        className={cn(
-                          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                          active
-                            ? 'font-medium'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                        )}
-                      >
-                        <span
-                          aria-hidden="true"
-                          style={{ backgroundColor: `var(--tag-${idx}-fg)` }}
-                          className="h-1.5 w-1.5 shrink-0 rounded-full opacity-80"
-                        />
-                        <span>{area}</span>
-                      </button>
-                    )
-                  })}
-                  {overflowAreas.length > 0 && (
-                    <div className="relative" data-area-overflow>
-                      <button
-                        type="button"
-                        onClick={() => setAreaOverflowOpen((v) => !v)}
-                        title={t.areaMore}
-                        aria-label={t.areaMore}
-                        className={cn(
-                          'flex h-6 items-center gap-1 rounded-full px-2 text-[12px] transition-colors cursor-pointer',
-                          overflowSelected
-                            ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                        )}
-                      >
-                        {overflowSelected ? <span>{selectedArea}</span> : <MoreHorizontal className="h-3.5 w-3.5" />}
-                      </button>
-                      {areaOverflowOpen && (
-                        <PopoverMenu className="absolute left-0 top-7 z-40 min-w-[144px] space-y-0.5">
-                          {overflowAreas.map((area) => (
-                            <PopoverMenuItem
-                              key={area}
-                              onClick={() => {
-                                setSelectedArea((cur) => (cur === area ? null : area))
-                                setAreaOverflowOpen(false)
-                              }}
-                              className="justify-between"
-                            >
-                              <span className="truncate">{area}</span>
-                              {selectedArea === area && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
-                            </PopoverMenuItem>
-                          ))}
-                        </PopoverMenu>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })()}
-
             {tab === 'today' ? (() => {
               const todayOneShot = todayMatters.filter((m) => !m.schedule)
               const todayRoutines = todayMatters.filter((m) => Boolean(m.schedule))
