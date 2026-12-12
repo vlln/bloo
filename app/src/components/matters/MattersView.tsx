@@ -1872,9 +1872,13 @@ function ProjectDetailCanvas({
   matters,
   t,
   hasExpandedMatter,
+  creating,
+  today,
+  availableAreas,
+  onCancelCreate,
+  onCreateMatter,
   onBack,
   onSave,
-  onCreateInProject,
   onOpenProjectContextMenu,
   renderMatterRow,
 }: {
@@ -1882,15 +1886,30 @@ function ProjectDetailCanvas({
   matters: Matter[]
   t: typeof mattersMessages.zh
   hasExpandedMatter: boolean
+  creating: boolean
+  today: string
+  availableAreas: string[]
+  onCancelCreate: () => void
+  onCreateMatter: (payload: {
+    kind: 'matter' | 'project'
+    title: string
+    notes?: string
+    status?: 'active' | 'someday'
+    when?: string | null
+    deadline?: string | null
+    rrule?: string | null
+    active?: boolean
+    checklist?: ChecklistItem[]
+    areas?: string[]
+  }) => Promise<void>
   onBack: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
-  onCreateInProject: (projectId: string, title: string) => Promise<void>
   onOpenProjectContextMenu: (p: MatterProject, x: number, y: number) => void
   renderMatterRow: (m: Matter) => ReactNode
 }) {
   const [title, setTitle] = useState(project.title)
   const [notes, setNotes] = useState(project.notes)
-  const [newMatterTitle, setNewMatterTitle] = useState('')
+  const [showSomeday, setShowSomeday] = useState(false)
   const [showLogged, setShowLogged] = useState(false)
 
   useEffect(() => {
@@ -1900,7 +1919,7 @@ function ProjectDetailCanvas({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !hasExpandedMatter) {
+      if (e.key === 'Escape' && !hasExpandedMatter && !creating) {
         const tag = (e.target as HTMLElement | null)?.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA') {
           ;(e.target as HTMLElement).blur()
@@ -1911,9 +1930,10 @@ function ProjectDetailCanvas({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [hasExpandedMatter, onBack])
+  }, [creating, hasExpandedMatter, onBack])
 
-  const openMatters = matters.filter((m) => m.status === 'active' || m.status === 'someday')
+  const activeMatters = matters.filter((m) => m.status === 'active')
+  const somedayMatters = matters.filter((m) => m.status === 'someday')
   const loggedMatters = matters.filter((m) => m.status === 'done' || m.status === 'canceled')
   const visibleEntries = (project.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 8)
 
@@ -1980,30 +2000,43 @@ function ProjectDetailCanvas({
         />
       </div>
 
-      {/* Project Matters */}
-      <div className="space-y-0.5">
-        {openMatters.map((m) => renderMatterRow(m))}
+      {creating && (
+        <NewDraftCard
+          kind="matter"
+          today={today}
+          area={null}
+          availableAreas={availableAreas}
+          t={t}
+          onCancel={onCancelCreate}
+          onCreate={onCreateMatter}
+        />
+      )}
 
-        {/* Inline add matter inside project */}
-        <div className="-mx-3 flex items-center gap-3 px-3 py-2">
-          <Plus className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            value={newMatterTitle}
-            onChange={(e) => setNewMatterTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && newMatterTitle.trim() && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                const val = newMatterTitle.trim()
-                setNewMatterTitle('')
-                void onCreateInProject(project.id, val)
-              }
-            }}
-            placeholder={t.addInProjectPlaceholder}
-            className="w-full bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-          />
+      {/* Active Project Matters */}
+      {activeMatters.length > 0 && (
+        <div className="space-y-0.5">
+          {activeMatters.map((m) => renderMatterRow(m))}
         </div>
-      </div>
+      )}
+
+      {/* Folded Someday inside project */}
+      {somedayMatters.length > 0 && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setShowSomeday((v) => !v)}
+            className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            {showSomeday ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            <span>{t.sectionSomeday(String(somedayMatters.length))}</span>
+          </button>
+          {showSomeday && (
+            <div className="space-y-0.5 pt-1">
+              {somedayMatters.map((m) => renderMatterRow(m))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Logged / completed matters inside project */}
       {loggedMatters.length > 0 && (
@@ -2041,6 +2074,125 @@ function ProjectDetailCanvas({
   )
 }
 
+/** In-place Unfiled (Inbox) drill-in canvas: mirrors ProjectDetailCanvas for standalone matters. */
+function UnfiledDetailCanvas({
+  activeMatters,
+  somedayMatters,
+  somedayProjects,
+  loggedMatters,
+  t,
+  hasExpandedMatter,
+  creating,
+  today,
+  availableAreas,
+  onCancelCreate,
+  onCreateMatter,
+  onBack,
+  renderMatterRow,
+  renderProjectRow,
+}: {
+  activeMatters: Matter[]
+  somedayMatters: Matter[]
+  somedayProjects: MatterProject[]
+  loggedMatters: Matter[]
+  t: typeof mattersMessages.zh
+  hasExpandedMatter: boolean
+  creating: boolean
+  today: string
+  availableAreas: string[]
+  onCancelCreate: () => void
+  onCreateMatter: (payload: {
+    kind: 'matter' | 'project'
+    title: string
+    notes?: string
+    status?: 'active' | 'someday'
+    when?: string | null
+    deadline?: string | null
+    rrule?: string | null
+    active?: boolean
+    checklist?: ChecklistItem[]
+    areas?: string[]
+  }) => Promise<void>
+  onBack: () => void
+  renderMatterRow: (m: Matter) => ReactNode
+  renderProjectRow: (p: MatterProject) => ReactNode
+}) {
+  const [showSomeday, setShowSomeday] = useState(false)
+  const [showLogged, setShowLogged] = useState(false)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !hasExpandedMatter && !creating) {
+        onBack()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [creating, hasExpandedMatter, onBack])
+
+  const somedayCount = somedayMatters.length + somedayProjects.length
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">{t.sectionUnfiled}</h1>
+
+      {creating && (
+        <NewDraftCard
+          kind="matter"
+          today={today}
+          area={null}
+          availableAreas={availableAreas}
+          t={t}
+          onCancel={onCancelCreate}
+          onCreate={onCreateMatter}
+        />
+      )}
+
+      {activeMatters.length > 0 && (
+        <div className="space-y-0.5">
+          {activeMatters.map((m) => renderMatterRow(m))}
+        </div>
+      )}
+
+      {somedayCount > 0 && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setShowSomeday((v) => !v)}
+            className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            {showSomeday ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            <span>{t.sectionSomeday(String(somedayCount))}</span>
+          </button>
+          {showSomeday && (
+            <div className="space-y-0.5 pt-1">
+              {somedayProjects.map(renderProjectRow)}
+              {somedayMatters.map((m) => renderMatterRow(m))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {loggedMatters.length > 0 && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setShowLogged((v) => !v)}
+            className="text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            {showLogged ? t.hideDoneInProject : t.showDoneInProject(String(loggedMatters.length))}
+          </button>
+          {showLogged && (
+            <div className="space-y-0.5 pt-1">
+              {loggedMatters.map((m) => renderMatterRow(m))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function MattersView({
   connected,
   focusId,
@@ -2061,10 +2213,9 @@ export function MattersView({
   const [error, setError] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [openProjectId, setOpenProjectId] = useState<string | null>(null)
+  const [openUnfiled, setOpenUnfiled] = useState(false)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
-  const [somedayOpen, setSomedayOpen] = useState(false)
-  const [expandedProjectDone, setExpandedProjectDone] = useState<Record<string, boolean>>({})
   const [contextMenu, setContextMenu] = useState<{ target: ContextTarget; x: number; y: number } | null>(null)
   const [draggingMatterId, setDraggingMatterId] = useState<string | null>(null)
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null)
@@ -2127,9 +2278,15 @@ export function MattersView({
     }
     const m = matters.find((x) => x.id === focusId)
     if (m) {
-      if (m.status === 'done' || m.status === 'canceled') setTab('completed')
-      else setTab('projects')
-      if (m.status === 'someday') setSomedayOpen(true)
+      if (m.status === 'done' || m.status === 'canceled') {
+        setTab('completed')
+      } else {
+        setTab('projects')
+        if (m.status === 'someday') {
+          if (m.project_id) setOpenProjectId(m.project_id)
+          else setOpenUnfiled(true)
+        }
+      }
       setEditingId(m.id)
     }
   }, [focusId, matters, projects])
@@ -2339,32 +2496,29 @@ export function MattersView({
     areas?: string[]
   }) => {
     try {
-      const finalPayload = payload.kind === 'matter'
-        && (tab === 'today' || tab === 'schedule')
-        && !payload.when
-        && !payload.rrule
-        && payload.status !== 'someday'
-        ? { ...payload, when: today }
+      const basePayload = payload.kind === 'matter' && openProjectId
+        ? { ...payload, project_id: openProjectId }
         : payload
+      const finalPayload = basePayload.kind === 'matter'
+        && !openProjectId
+        && !openUnfiled
+        && (tab === 'today' || tab === 'schedule')
+        && !basePayload.when
+        && !basePayload.rrule
+        && basePayload.status !== 'someday'
+        ? { ...basePayload, when: today }
+        : basePayload
       const res = await createMatter(finalPayload)
       await reload()
       if (payload.kind === 'project' && res.item?.id) {
         setTab('projects')
+        setOpenUnfiled(false)
         setOpenProjectId(res.item.id)
       }
     } catch {
       onToast?.(t.toastFailed)
     }
-  }, [onToast, reload, t.toastFailed, tab, today])
-
-  const handleCreateInProject = useCallback(async (projectId: string, title: string) => {
-    try {
-      await createMatter({ title, project_id: projectId })
-      await reload()
-    } catch {
-      onToast?.(t.toastFailed)
-    }
-  }, [onToast, reload, t.toastFailed])
+  }, [onToast, openProjectId, openUnfiled, reload, t.toastFailed, tab, today])
 
   const renderMatterRow = (m: Matter, opts?: { showProjectBadge?: boolean; draggable?: boolean }) => {
     if (editingId === m.id) {
@@ -2551,22 +2705,25 @@ export function MattersView({
   }
 
   const activeOpenProject = openProjectId ? projects.find((p) => p.id === openProjectId) ?? null : null
+  const inDetailView = Boolean(activeOpenProject || openUnfiled)
   const somedayCount = somedayProjects.length + somedayMatters.length
 
   return (
     <>
       <PageShell
-        title={activeOpenProject ? null : t.title}
-        icon={activeOpenProject ? undefined : <Target className="h-[22px] w-[22px]" />}
+        title={inDetailView ? null : t.title}
+        icon={inDetailView ? undefined : <Target className="h-[22px] w-[22px]" />}
         iconColor="var(--nav-goals)"
         size="reading"
-        contentKey={activeOpenProject ? `project:${activeOpenProject.id}` : `tab:${tab}`}
+        contentKey={activeOpenProject ? `project:${activeOpenProject.id}` : openUnfiled ? 'unfiled' : `tab:${tab}`}
         leading={
-          activeOpenProject ? (
+          inDetailView ? (
             <ChromePill
               onClick={() => {
                 setEditingId(null)
+                setCreatingKind(null)
                 setOpenProjectId(null)
+                setOpenUnfiled(false)
               }}
               className="gap-1 pl-2.5 pr-3.5 text-[13px] font-medium"
             >
@@ -2580,7 +2737,9 @@ export function MattersView({
             value={tab}
             onChange={(next) => {
               setOpenProjectId(null)
+              setOpenUnfiled(false)
               setEditingId(null)
+              setCreatingKind(null)
               setTab(next)
             }}
             ariaLabel={t.title}
@@ -2593,7 +2752,20 @@ export function MattersView({
           />
         }
         trailing={
-          !activeOpenProject && tab !== 'completed' ? (
+          inDetailView ? (
+            <Button
+              variant="chrome"
+              size="icon"
+              title={t.newMatter}
+              aria-label={t.newMatter}
+              onClick={() => {
+                setEditingId(null)
+                setCreatingKind('matter')
+              }}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          ) : tab !== 'completed' ? (
             <div className="relative flex items-center">
               <Button
                 variant="chrome"
@@ -2654,14 +2826,40 @@ export function MattersView({
             matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
             t={t}
             hasExpandedMatter={Boolean(editingId)}
+            creating={creatingKind === 'matter'}
+            today={today}
+            availableAreas={availableAreas}
+            onCancelCreate={() => setCreatingKind(null)}
+            onCreateMatter={handleCreateDraft}
             onBack={() => {
               setEditingId(null)
+              setCreatingKind(null)
               setOpenProjectId(null)
             }}
             onSave={handleSave}
-            onCreateInProject={handleCreateInProject}
             onOpenProjectContextMenu={handleOpenProjectContextMenu}
             renderMatterRow={(m) => renderMatterRow(m)}
+          />
+        ) : openUnfiled ? (
+          <UnfiledDetailCanvas
+            activeMatters={unfiledMatters}
+            somedayMatters={somedayMatters}
+            somedayProjects={somedayProjects}
+            loggedMatters={completedMatters}
+            t={t}
+            hasExpandedMatter={Boolean(editingId)}
+            creating={creatingKind === 'matter'}
+            today={today}
+            availableAreas={availableAreas}
+            onCancelCreate={() => setCreatingKind(null)}
+            onCreateMatter={handleCreateDraft}
+            onBack={() => {
+              setEditingId(null)
+              setCreatingKind(null)
+              setOpenUnfiled(false)
+            }}
+            renderMatterRow={(m) => renderMatterRow(m)}
+            renderProjectRow={renderProjectRow}
           />
         ) : (
           <>
@@ -2814,12 +3012,9 @@ export function MattersView({
                   />
                 )}
 
-            {/* Space Dimension: each Project IS a clickable Section Heading with its matters directly beneath */}
+            {/* Space Dimension: each Project IS a clickable Section Heading with ONLY active matters beneath */}
             {activeProjects.map((p) => {
-              const pMatters = matters.filter((m) => m.project_id === p.id)
-              const openItems = pMatters.filter((m) => m.status === 'active' || m.status === 'someday')
-              const doneItems = pMatters.filter((m) => m.status === 'done' || m.status === 'canceled')
-              const showDone = Boolean(expandedProjectDone[p.id])
+              const activeItems = matters.filter((m) => m.project_id === p.id && m.status === 'active')
               const isDropOver = dragOverTarget === p.id
 
               return (
@@ -2848,7 +3043,11 @@ export function MattersView({
                 >
                   <button
                     type="button"
-                    onClick={() => setOpenProjectId(p.id)}
+                    onClick={() => {
+                      setCreatingKind(null)
+                      setEditingId(null)
+                      setOpenProjectId(p.id)
+                    }}
                     onContextMenu={(e) => {
                       e.preventDefault()
                       e.stopPropagation()
@@ -2876,34 +3075,17 @@ export function MattersView({
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/prj:opacity-100" />
                   </button>
 
-                  <div className="space-y-0.5">
-                    {openItems.map((m) => renderMatterRow(m, { draggable: true }))}
-                  </div>
-
-                  {doneItems.length > 0 && (
-                    <div className="mt-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedProjectDone((prev) => ({ ...prev, [p.id]: !prev[p.id] }))
-                        }
-                        className="text-[11.5px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
-                      >
-                        {showDone ? t.hideDoneInProject : t.showDoneInProject(String(doneItems.length))}
-                      </button>
-                      {showDone && (
-                        <div className="mt-1 space-y-0.5">
-                          {doneItems.map((m) => renderMatterRow(m))}
-                        </div>
-                      )}
+                  {activeItems.length > 0 && (
+                    <div className="space-y-0.5">
+                      {activeItems.map((m) => renderMatterRow(m, { draggable: true }))}
                     </div>
                   )}
                 </section>
               )
             })}
 
-            {/* Unfiled standalone matters (also serves as drop zone to remove from project) */}
-            {(unfiledMatters.length > 0 || Boolean(draggingMatterId && matters.find((x) => x.id === draggingMatterId)?.project_id)) && (
+            {/* Unfiled standalone matters (clickable heading drills in just like a Project; also drop zone to remove from project) */}
+            {(unfiledMatters.length > 0 || somedayCount > 0 || Boolean(draggingMatterId && matters.find((x) => x.id === draggingMatterId)?.project_id)) && (
               <section
                 onDragOver={(e) => {
                   if (!draggingMatterId) return
@@ -2926,41 +3108,34 @@ export function MattersView({
                   dragOverTarget === 'unfiled' && '-mx-3 bg-[var(--accent-primary)]/8 px-3 py-2 ring-1 ring-[var(--accent-primary)]/40',
                 )}
               >
-                <SectionHeading title={t.sectionUnfiled} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatingKind(null)
+                    setEditingId(null)
+                    setOpenUnfiled(true)
+                  }}
+                  className="group/unfiled mb-2 flex w-full items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-left cursor-pointer"
+                >
+                  <span className="text-[13px] font-semibold text-[var(--accent-primary)]">
+                    {t.sectionUnfiled}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover/unfiled:opacity-100" />
+                </button>
                 {unfiledMatters.length > 0 ? (
                   <div className="space-y-0.5">
                     {unfiledMatters.map((m) => renderMatterRow(m, { draggable: true }))}
                   </div>
-                ) : (
+                ) : draggingMatterId && matters.find((x) => x.id === draggingMatterId)?.project_id ? (
                   <div className="rounded-[10px] border border-dashed border-[var(--border-subtle)] px-3 py-3 text-center text-[12px] text-[var(--text-muted)]">
                     {t.dropToUnfile}
                   </div>
-                )}
+                ) : null}
               </section>
             )}
 
             {activeProjects.length === 0 && unfiledMatters.length === 0 && somedayCount === 0 && !creatingKind && (
               <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyProjects}</p>
-            )}
-
-            {/* Folded Someday */}
-            {somedayCount > 0 && (
-              <section className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSomedayOpen((v) => !v)}
-                  className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {somedayOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  <span>{t.sectionSomeday(String(somedayCount))}</span>
-                </button>
-                {somedayOpen && (
-                  <div className="mt-2 space-y-0.5">
-                    {somedayProjects.map(renderProjectRow)}
-                    {somedayMatters.map((m) => renderMatterRow(m))}
-                  </div>
-                )}
-              </section>
             )}
           </div>
         ) : (
