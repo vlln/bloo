@@ -103,6 +103,26 @@
   --nav-memory: #52ae78;
   --nav-agents: #6b7d94;
 
+  /* Deterministic 6-hue low-saturation tag palette (Scheme B) */
+  --tag-0-fg: #2b7a57;
+  --tag-0-bg: rgba(43, 122, 87, 0.11);
+  --tag-0-border: rgba(43, 122, 87, 0.24);
+  --tag-1-fg: #2b6cb0;
+  --tag-1-bg: rgba(43, 108, 176, 0.11);
+  --tag-1-border: rgba(43, 108, 176, 0.24);
+  --tag-2-fg: #6d56a8;
+  --tag-2-bg: rgba(109, 86, 168, 0.11);
+  --tag-2-border: rgba(109, 86, 168, 0.24);
+  --tag-3-fg: #a86c1b;
+  --tag-3-bg: rgba(168, 108, 27, 0.11);
+  --tag-3-border: rgba(168, 108, 27, 0.24);
+  --tag-4-fg: #b84d69;
+  --tag-4-bg: rgba(184, 77, 105, 0.11);
+  --tag-4-border: rgba(184, 77, 105, 0.24);
+  --tag-5-fg: #237a80;
+  --tag-5-bg: rgba(35, 122, 128, 0.11);
+  --tag-5-border: rgba(35, 122, 128, 0.24);
+
   /* Mechanism tickets: crisp white elevated paper cards clearly distinct from soft gray chat bubbles */
   --bg-ticket: #ffffff;
   --border-ticket: rgba(29, 32, 36, 0.08);
@@ -228,6 +248,26 @@
   --nav-goals: #e57a92;
   --nav-files: #62ba9b;
   --nav-notes: #97a3b3;
+
+  /* Deterministic 6-hue low-saturation tag palette (Dark) */
+  --tag-0-fg: #68b891;
+  --tag-0-bg: rgba(104, 184, 145, 0.14);
+  --tag-0-border: rgba(104, 184, 145, 0.28);
+  --tag-1-fg: #6ba4ea;
+  --tag-1-bg: rgba(107, 164, 234, 0.14);
+  --tag-1-border: rgba(107, 164, 234, 0.28);
+  --tag-2-fg: #a58ce6;
+  --tag-2-bg: rgba(165, 140, 230, 0.14);
+  --tag-2-border: rgba(165, 140, 230, 0.28);
+  --tag-3-fg: #d9a45b;
+  --tag-3-bg: rgba(217, 164, 91, 0.14);
+  --tag-3-border: rgba(217, 164, 91, 0.28);
+  --tag-4-fg: #e07d96;
+  --tag-4-bg: rgba(224, 125, 150, 0.14);
+  --tag-4-border: rgba(224, 125, 150, 0.28);
+  --tag-5-fg: #5eb8be;
+  --tag-5-bg: rgba(94, 184, 190, 0.14);
+  --tag-5-border: rgba(94, 184, 190, 0.28);
   --nav-memory: #6ac28e;
   --nav-agents: #8598b0;
 

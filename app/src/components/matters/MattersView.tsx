@@ -83,6 +83,31 @@ function isRoutineCompletedToday(m: Matter, today: string): boolean {
   return m.schedule.last_done_date === today
 }
 
+function hashTagIndex(tag: string): number {
+  let h = 2166136261
+  for (let i = 0; i < tag.length; i += 1) {
+    h ^= tag.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0) % 6
+}
+
+function tagPillStyle(tag: string): React.CSSProperties {
+  const idx = hashTagIndex(tag)
+  return {
+    color: `var(--tag-${idx}-fg)`,
+    backgroundColor: `var(--tag-${idx}-bg)`,
+  }
+}
+
+function tagOutlineStyle(tag: string): React.CSSProperties {
+  const idx = hashTagIndex(tag)
+  return {
+    color: `var(--tag-${idx}-fg)`,
+    borderColor: `var(--tag-${idx}-border)`,
+  }
+}
+
 function formatRefBasename(refUri: string): string {
   const cleaned = refUri.replace(/^whale:\/\/[^/]+\//, '')
   const parts = cleaned.split('/').filter(Boolean)
@@ -1072,7 +1097,8 @@ function NewDraftCard({
           {areas.map((a) => (
             <span
               key={a}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--status-success-soft)] pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
+              style={tagPillStyle(a)}
+              className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium"
             >
               <span>{a}</span>
               <button
@@ -1886,7 +1912,8 @@ function MatterEditorCard({
           {areas.map((a) => (
             <span
               key={a}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--status-success-soft)] pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium text-[var(--status-success)]"
+              style={tagPillStyle(a)}
+              className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium"
             >
               <span>{a}</span>
               <button
@@ -3398,7 +3425,8 @@ export function MattersView({
             {!selectedArea && (m.areas || []).map((a) => (
               <span
                 key={a}
-                className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
+                style={tagOutlineStyle(a)}
+                className="shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] leading-none"
               >
                 {a}
               </span>
@@ -3717,21 +3745,31 @@ export function MattersView({
                   >
                     {t.areaAll}
                   </button>
-                  {primaryAreas.map((area) => (
-                    <button
-                      key={area}
-                      type="button"
-                      onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
-                      className={cn(
-                        'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                        selectedArea === area
-                          ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                      )}
-                    >
-                      {area}
-                    </button>
-                  ))}
+                  {primaryAreas.map((area) => {
+                    const active = selectedArea === area
+                    const idx = hashTagIndex(area)
+                    return (
+                      <button
+                        key={area}
+                        type="button"
+                        onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
+                        style={active ? tagPillStyle(area) : undefined}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
+                          active
+                            ? 'font-medium'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: `var(--tag-${idx}-fg)` }}
+                          className="h-1.5 w-1.5 shrink-0 rounded-full opacity-80"
+                        />
+                        <span>{area}</span>
+                      </button>
+                    )
+                  })}
                   {overflowAreas.length > 0 && (
                     <div className="relative" data-area-overflow>
                       <button
@@ -3771,28 +3809,49 @@ export function MattersView({
               )
             })()}
 
-            {tab === 'today' ? (
-              <div>
-                {creatingKind === 'matter' && (
-                  <NewDraftCard
-                    kind="matter"
-                    today={today}
-                    area={selectedArea}
-                    availableAreas={availableAreas}
-                    t={t}
-                    onCancel={() => setCreatingKind(null)}
-                    onCreate={handleCreateDraft}
-                  />
-                )}
-                {todayMatters.length > 0 ? (
-                  <div data-drag-container="today" className="space-y-0.5">
-                    {renderDraggableItems('today', todayMatters, { showProjectBadge: true })}
-                  </div>
-                ) : !creatingKind && (
-                  <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyToday}</p>
-                )}
-              </div>
-            ) : tab === 'schedule' ? (
+            {tab === 'today' ? (() => {
+              const todayOneShot = todayMatters.filter((m) => !m.schedule)
+              const todayRoutines = todayMatters.filter((m) => Boolean(m.schedule))
+              return (
+                <div>
+                  {creatingKind === 'matter' && (
+                    <NewDraftCard
+                      kind="matter"
+                      today={today}
+                      area={selectedArea}
+                      availableAreas={availableAreas}
+                      t={t}
+                      onCancel={() => setCreatingKind(null)}
+                      onCreate={handleCreateDraft}
+                    />
+                  )}
+                  {todayMatters.length > 0 ? (
+                    <div className="space-y-6">
+                      {todayOneShot.length > 0 && (
+                        <div data-drag-container="today" className="space-y-0.5">
+                          {renderDraggableItems('today', todayOneShot, { showProjectBadge: true })}
+                        </div>
+                      )}
+                      {todayRoutines.length > 0 && (
+                        <section>
+                          {todayOneShot.length > 0 && (
+                            <div className="mb-1.5 flex items-center gap-1.5 border-b border-[var(--border-subtle)]/70 pb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
+                              <RotateCw className="h-3 w-3 text-[var(--accent-primary)]/80" />
+                              <span>{t.todayRoutinesLabel}</span>
+                            </div>
+                          )}
+                          <div data-drag-container="today-routines" className="space-y-0.5">
+                            {renderDraggableItems('today-routines', todayRoutines, { showProjectBadge: true })}
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  ) : !creatingKind && (
+                    <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyToday}</p>
+                  )}
+                </div>
+              )
+            })() : tab === 'schedule' ? (
               <div className="space-y-8">
                 {/* Time Dimension Block 1: Today */}
                 {(todayMatters.length > 0 || creatingKind === 'matter') && (

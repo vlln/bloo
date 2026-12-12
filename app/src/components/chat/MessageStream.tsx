@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, Target, X } from 'lucide-react'
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,7 @@ import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptCompos
 import { MentionText } from '@/components/chat/MentionText'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import { useImeGuard } from '@/lib/ime'
+import { useWhaleNav } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
 import { EmojiPickerPanel } from './EmojiPicker'
 import { FullPickerOverlay } from './FullPickerOverlay'
@@ -199,6 +200,7 @@ export function MessageStream({
   const prevLenRef = React.useRef(messages.length)
   const commentIme = useImeGuard()
   const words = chatMessages[chatLocale()]
+  const openWhaleNav = useWhaleNav()
 
   const handleJumpHighlight = React.useCallback((id: string) => {
     setJumpedMsgId(id)
@@ -691,7 +693,12 @@ export function MessageStream({
     const isFirst = pos === 0
     const isLast = pos === group.messages.length - 1
     const mdQuoteMatch = /^>\s+([^\n]+)\n\n([\s\S]+)$/.exec(msg.text || '')
-    const displayQuote = quotedFor(msg, mdQuoteMatch ? mdQuoteMatch[1] : undefined)
+    const matterQuoteMatch = mdQuoteMatch
+      ? /^\[([^\]\n]+)\]\((whale:\/\/matter\/[^)\n]+)\)$/.exec(mdQuoteMatch[1].trim())
+      : null
+    const displayQuote = matterQuoteMatch
+      ? null
+      : quotedFor(msg, mdQuoteMatch ? mdQuoteMatch[1] : undefined)
     const displayUserText = mdQuoteMatch ? mdQuoteMatch[2] : msg.text
     return (
       <div
@@ -751,6 +758,17 @@ export function MessageStream({
           {reactionChips(msg, 'left')}
         </div>
         {displayUserText && userAttachments(msg)}
+        {matterQuoteMatch && (
+          <button
+            type="button"
+            onClick={() => openWhaleNav?.(matterQuoteMatch[2])}
+            className="mt-1.5 inline-flex max-w-[76%] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span className="truncate font-medium text-[var(--text-primary)]">{matterQuoteMatch[1]}</span>
+            <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+          </button>
+        )}
         {displayQuote && (
           <QuoteFootnote
             sender={displayQuote.sender}
