@@ -3568,12 +3568,11 @@ export function MattersView({
           handleOpenMatterContextMenu(m, e.clientX, e.clientY)
         }}
         className={cn(
-          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer gap-3 rounded-[10px] px-3 py-2 transition-colors select-none',
+          'w-[calc(100%+24px)] -mx-3 flex cursor-pointer flex-col rounded-[10px] px-3 py-2 transition-colors select-none',
           isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-surface-hover)]',
-          ownerProject ? 'items-start' : 'items-center',
         )}
       >
-        <div className={ownerProject ? 'mt-0.5' : undefined}>
+        <div className="flex min-h-[20px] items-center gap-3">
           {isTrashed ? (
             <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">
               <Trash2 className="h-3.5 w-3.5" />
@@ -3594,10 +3593,8 @@ export function MattersView({
               }
             />
           )}
-        </div>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <span
               className={cn(
                 'truncate text-[14px] leading-snug',
@@ -3622,7 +3619,7 @@ export function MattersView({
                     onOpenRef?.(pendingDelivery.refs[0])
                   }}
                   title={pendingDelivery.summary}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
+                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
                 >
                   <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
                   <span className="max-w-[120px] truncate">{formatRefBasename(pendingDelivery.refs[0])}</span>
@@ -3641,7 +3638,7 @@ export function MattersView({
                     setEditingId(m.id)
                   }}
                   title={pendingDelivery.summary}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
+                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
                 >
                   <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
                   <span>{t.deliveredTag}</span>
@@ -3663,58 +3660,59 @@ export function MattersView({
               <span
                 key={a}
                 style={tagOutlineStyle(a)}
-                className="shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] leading-none"
+                className="inline-flex h-4 shrink-0 items-center rounded-full border px-2 text-[10.5px] leading-none"
               >
                 {a}
               </span>
             ))}
           </div>
-          {ownerProject && (
-            <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">
-              {ownerProject.title}
-            </div>
-          )}
+
+          <div className="flex shrink-0 items-center gap-2.5 text-[12px] leading-none">
+            {isTrashed && m.deleted_at ? (
+              <span className="tabular-nums text-[var(--text-muted)]">
+                {t.trashDaysLeft(String(trashDaysRemaining(m.deleted_at)))}
+              </span>
+            ) : (
+              <>
+                {!isRoutine && deadlineBadge && !isDone && (
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 tabular-nums',
+                      deadlineBadge.tone === 'overdue'
+                        ? 'font-medium text-[var(--status-danger)]'
+                        : deadlineBadge.tone === 'today'
+                          ? 'font-medium text-[var(--status-warning)]'
+                          : 'text-[var(--text-muted)]',
+                    )}
+                  >
+                    <Flag className="h-3 w-3" />
+                    <span>{deadlineBadge.text}</span>
+                  </span>
+                )}
+                {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
+                  <span
+                    className={cn(
+                      'tabular-nums',
+                      whenBadge.tone === 'overdue'
+                        ? 'font-medium text-[var(--status-danger)]'
+                        : whenBadge.tone === 'today'
+                          ? 'font-medium text-[var(--accent-primary)]'
+                          : 'text-[var(--text-muted)]',
+                    )}
+                  >
+                    {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="flex shrink-0 self-center items-center gap-2.5 text-[12px]">
-          {isTrashed && m.deleted_at ? (
-            <span className="tabular-nums text-[var(--text-muted)]">
-              {t.trashDaysLeft(String(trashDaysRemaining(m.deleted_at)))}
-            </span>
-          ) : (
-            <>
-              {!isRoutine && deadlineBadge && !isDone && (
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 tabular-nums',
-                    deadlineBadge.tone === 'overdue'
-                      ? 'font-medium text-[var(--status-danger)]'
-                      : deadlineBadge.tone === 'today'
-                        ? 'font-medium text-[var(--status-warning)]'
-                        : 'text-[var(--text-muted)]',
-                  )}
-                >
-                  <Flag className="h-3 w-3" />
-                  <span>{deadlineBadge.text}</span>
-                </span>
-              )}
-              {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
-                <span
-                  className={cn(
-                    'tabular-nums',
-                    whenBadge.tone === 'overdue'
-                      ? 'font-medium text-[var(--status-danger)]'
-                      : whenBadge.tone === 'today'
-                        ? 'font-medium text-[var(--accent-primary)]'
-                        : 'text-[var(--text-muted)]',
-                  )}
-                >
-                  {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
-                </span>
-              )}
-            </>
-          )}
-        </div>
+        {ownerProject && (
+          <div className="mt-0.5 pl-7 truncate text-[12px] leading-tight text-[var(--text-muted)]">
+            {ownerProject.title}
+          </div>
+        )}
       </div>
     )
   }
