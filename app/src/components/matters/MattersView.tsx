@@ -2284,29 +2284,50 @@ export function MattersView({
   dragSessionRef.current = dragSession
   const ghostRef = useRef<HTMLDivElement>(null)
   const flipPrevTopsRef = useRef<Map<string, number>>(new Map())
+  const flipPrevPlaceholderRef = useRef<{ left: number; top: number } | null>(null)
   const suppressClickRef = useRef(false)
   const dragContainersRef = useRef<Map<string, Matter[]>>(new Map())
 
-  // Smooth Apple-style FLIP glide whenever displaced rows shift around the magnetic shadow slot
+  // Smooth Apple-style FLIP glide for BOTH displaced sibling rows AND the magnetic placeholder shadow itself
   useLayoutEffect(() => {
     const prevTops = flipPrevTopsRef.current
-    if (prevTops.size === 0) return
-    const items = document.querySelectorAll<HTMLElement>('[data-drag-item]')
+    const prevPlaceholder = flipPrevPlaceholderRef.current
+    if (prevTops.size === 0 && !prevPlaceholder) return
     const animated: HTMLElement[] = []
-    for (const el of items) {
-      const id = el.dataset.dragItem
-      if (!id) continue
-      const prevTop = prevTops.get(id)
-      if (prevTop === undefined) continue
-      const nextTop = el.getBoundingClientRect().top
-      const dy = prevTop - nextTop
-      if (Math.abs(dy) >= 1) {
-        el.style.transition = 'none'
-        el.style.transform = `translate3d(0, ${dy}px, 0)`
-        animated.push(el)
+
+    if (prevTops.size > 0) {
+      const items = document.querySelectorAll<HTMLElement>('[data-drag-item]')
+      for (const el of items) {
+        const id = el.dataset.dragItem
+        if (!id) continue
+        const prevTop = prevTops.get(id)
+        if (prevTop === undefined) continue
+        const nextTop = el.getBoundingClientRect().top
+        const dy = prevTop - nextTop
+        if (Math.abs(dy) >= 1) {
+          el.style.transition = 'none'
+          el.style.transform = `translate3d(0, ${dy}px, 0)`
+          animated.push(el)
+        }
       }
+      prevTops.clear()
     }
-    prevTops.clear()
+
+    if (prevPlaceholder) {
+      const phEl = document.querySelector<HTMLElement>('[data-drag-placeholder]')
+      if (phEl) {
+        const nextRect = phEl.getBoundingClientRect()
+        const dx = prevPlaceholder.left - nextRect.left
+        const dy = prevPlaceholder.top - nextRect.top
+        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+          phEl.style.transition = 'none'
+          phEl.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+          animated.push(phEl)
+        }
+      }
+      flipPrevPlaceholderRef.current = null
+    }
+
     if (animated.length > 0) {
       // Force single layout flush before gliding smoothly back to natural slot
       void animated[0].offsetHeight
@@ -2607,6 +2628,13 @@ export function MattersView({
       if (id) map.set(id, el.getBoundingClientRect().top)
     }
     flipPrevTopsRef.current = map
+    const phEl = document.querySelector<HTMLElement>('[data-drag-placeholder]')
+    if (phEl) {
+      const r = phEl.getBoundingClientRect()
+      flipPrevPlaceholderRef.current = { left: r.left, top: r.top }
+    } else {
+      flipPrevPlaceholderRef.current = null
+    }
   }
 
   const startMatterPointerDrag = useCallback(
@@ -3027,8 +3055,9 @@ export function MattersView({
         nodes.push(
           <div
             key="__drag-placeholder"
+            data-drag-placeholder="true"
             style={{ height: dragSession.height }}
-            className="w-[calc(100%+24px)] -mx-3 rounded-[10px] bg-[var(--bg-surface-hover)]/75 shadow-[inset_0_2px_10px_rgba(0,0,0,0.20)] transition-opacity duration-150"
+            className="w-[calc(100%+24px)] -mx-3 rounded-[10px] bg-[var(--bg-surface-hover)]/75 shadow-[inset_0_2px_10px_rgba(0,0,0,0.20)] will-change-transform"
           />,
         )
       }
