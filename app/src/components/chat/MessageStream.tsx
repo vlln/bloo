@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, Target, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, Sparkles, Target, X } from 'lucide-react'
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { Badge } from '@/components/ui/badge'
@@ -693,10 +693,10 @@ export function MessageStream({
     const isFirst = pos === 0
     const isLast = pos === group.messages.length - 1
     const mdQuoteMatch = /^>\s+([^\n]+)\n\n([\s\S]+)$/.exec(msg.text || '')
-    const matterQuoteMatch = mdQuoteMatch
-      ? /^\[([^\]\n]+)\]\((whale:\/\/matter\/[^)\n]+)\)$/.exec(mdQuoteMatch[1].trim())
+    const whaleQuoteMatch = mdQuoteMatch
+      ? /^\[([^\]\n]+)\]\((whale:\/\/(matter|feed)\/[^)\n]+)\)$/.exec(mdQuoteMatch[1].trim())
       : null
-    const displayQuote = matterQuoteMatch
+    const displayQuote = whaleQuoteMatch
       ? null
       : quotedFor(msg, mdQuoteMatch ? mdQuoteMatch[1] : undefined)
     const displayUserText = mdQuoteMatch ? mdQuoteMatch[2] : msg.text
@@ -758,14 +758,18 @@ export function MessageStream({
           {reactionChips(msg, 'left')}
         </div>
         {displayUserText && userAttachments(msg)}
-        {matterQuoteMatch && (
+        {whaleQuoteMatch && (
           <button
             type="button"
-            onClick={() => openWhaleNav?.(matterQuoteMatch[2])}
+            onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
             className="mt-1.5 inline-flex max-w-[76%] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-            <span className="truncate font-medium text-[var(--text-primary)]">{matterQuoteMatch[1]}</span>
+            {whaleQuoteMatch[3] === 'feed' ? (
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--nav-feed)]" />
+            ) : (
+              <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            )}
+            <span className="truncate font-medium text-[var(--text-primary)]">{whaleQuoteMatch[1]}</span>
             <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
           </button>
         )}

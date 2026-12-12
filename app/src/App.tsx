@@ -178,7 +178,7 @@ export function App() {
   const [turnProblems, setTurnProblems] = React.useState<TurnProblems>({})
   const [sentTick, setSentTick] = React.useState(0)
   const [quoteTarget, setQuoteTarget] = React.useState<ChatMessage | null>(null)
-  const [quotedMatter, setQuotedMatter] = React.useState<{ id: string; title: string } | null>(null)
+  const [quotedRef, setQuotedRef] = React.useState<{ uri: string; kind: 'matter' | 'feed'; title: string } | null>(null)
   const [highlightedCardId, setHighlightedCardId] = React.useState<string | null>(null)
   const [firstUnreadId, setFirstUnreadId] = React.useState<string | null>(null)
   const chatAtBottomRef = React.useRef(true)
@@ -623,9 +623,9 @@ export function App() {
         }
       }
       if (e.key === 'Escape') {
-        if (quoteTarget || quotedMatter) {
+        if (quoteTarget || quotedRef) {
           setQuoteTarget(null)
-          setQuotedMatter(null)
+          setQuotedRef(null)
           return
         }
         if (narrowWindow && inspectorOpen) {
@@ -635,7 +635,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [quoteTarget, quotedMatter, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
+  }, [quoteTarget, quotedRef, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
 
   const pendingCards = React.useMemo(
     () => messages.filter((m) => (m.confirmation ? isOpenConfirmation(m.confirmation) : m.pendingCard && !m.resolvedLabel)),
@@ -759,12 +759,14 @@ export function App() {
     replyTo?: ReplyRef,
   ) => {
     const localId = `user-${Date.now()}`
-    const isMatterQuote = Boolean(replyTo?.envelopeId?.startsWith('whale://matter/'))
+    const isRefQuote = Boolean(
+      replyTo?.envelopeId?.startsWith('whale://matter/') || replyTo?.envelopeId?.startsWith('whale://feed/'),
+    )
     const safeTitle = (replyTo?.excerpt || '').replace(/[\[\]\n]/g, ' ').trim()
-    const effectiveText = isMatterQuote
+    const effectiveText = isRefQuote
       ? `> [${safeTitle}](${replyTo!.envelopeId})\n\n${text.trim()}`
       : text.trim()
-    const effectiveReplyTo = isMatterQuote ? undefined : replyTo
+    const effectiveReplyTo = isRefQuote ? undefined : replyTo
     // Attachments ride with the message into DSH's attachment store; the echo shows them
     // as the replay will (file rows, pasted images inline).
     const outgoing: OutgoingAttachment[] = files.map(({ id: _id, preview: _preview, ...a }) => a)
@@ -781,7 +783,7 @@ export function App() {
       },
     ])
     setQuoteTarget(null)
-    setQuotedMatter(null)
+    setQuotedRef(null)
     await dispatchMessage(localId, effectiveText, effectiveReplyTo, outgoing)
   }
 
@@ -1258,17 +1260,19 @@ export function App() {
                 },
                 sender: quoteTarget.role === 'user' ? chatWords.you : personaName,
                 text: quoteTarget.card?.title || quoteTarget.text,
-              } : quotedMatter ? {
+              } : quotedRef ? {
                 ref: {
-                  envelopeId: `whale://matter/${quotedMatter.id}`,
-                  excerpt: quotedMatter.title,
+                  envelopeId: quotedRef.uri,
+                  excerpt: quotedRef.title,
                 },
-                sender: mattersMessages[mattersLocale()].title,
-                text: quotedMatter.title,
+                sender: quotedRef.kind === 'feed'
+                  ? feedMessages[feedLocale()].title
+                  : mattersMessages[mattersLocale()].title,
+                text: quotedRef.title,
               } : null}
               onCancelQuote={() => {
                 setQuoteTarget(null)
-                setQuotedMatter(null)
+                setQuotedRef(null)
               }}
               onJumpToQuote={(id) => {
                 if (id.startsWith('whale://')) openWhaleUri(id)
@@ -1401,16 +1405,11 @@ export function App() {
               }}
               onToast={pushToast}
               onBringToChat={(entry: FeedEntry) => {
+                const snippet = (entry.card?.title || entry.body || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+                setQuoteTarget(null)
+                setQuotedRef({ uri: `whale://feed/${entry.id}`, kind: 'feed', title: snippet || feedMessages[feedLocale()].title })
                 setPrimaryView('chat')
-                const snippet = (entry.body || entry.card?.title || '').replace(/\s+/g, ' ').trim().slice(0, 120)
-                const refLine = feedMessages[feedLocale()].bringPrefix(entry.id, snippet)
-                window.requestAnimationFrame(() => {
-                  const el = inputRef.current
-                  if (!el) return
-                  el.focus()
-                  el.textContent = refLine
-                  el.dispatchEvent(new Event('input', { bubbles: true }))
-                })
+                window.requestAnimationFrame(() => inputRef.current?.focus())
               }}
             />
           </div>
@@ -1460,7 +1459,7 @@ export function App() {
                   return
                 }
                 setQuoteTarget(null)
-                setQuotedMatter({ id, title })
+                setQuotedRef({ uri: `whale://matter/${id}`, kind: 'matter', title })
                 window.requestAnimationFrame(() => inputRef.current?.focus())
               }}
             />

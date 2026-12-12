@@ -3826,20 +3826,18 @@ export function MattersView({
                     />
                   )}
                   {todayMatters.length > 0 ? (
-                    <div className="space-y-6">
+                    <div className="space-y-8">
                       {todayOneShot.length > 0 && (
-                        <div data-drag-container="today" className="space-y-0.5">
-                          {renderDraggableItems('today', todayOneShot, { showProjectBadge: true })}
-                        </div>
+                        <section>
+                          <SectionHeading title={t.todayTodoLabel} />
+                          <div data-drag-container="today" className="space-y-0.5">
+                            {renderDraggableItems('today', todayOneShot, { showProjectBadge: true })}
+                          </div>
+                        </section>
                       )}
                       {todayRoutines.length > 0 && (
                         <section>
-                          {todayOneShot.length > 0 && (
-                            <div className="mb-1.5 flex items-center gap-1.5 border-b border-[var(--border-subtle)]/70 pb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-                              <RotateCw className="h-3 w-3 text-[var(--accent-primary)]/80" />
-                              <span>{t.todayRoutinesLabel}</span>
-                            </div>
-                          )}
+                          <SectionHeading title={t.todayRoutinesLabel} />
                           <div data-drag-container="today-routines" className="space-y-0.5">
                             {renderDraggableItems('today-routines', todayRoutines, { showProjectBadge: true })}
                           </div>

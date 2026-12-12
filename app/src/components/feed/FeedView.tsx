@@ -2,7 +2,7 @@ import * as React from 'react'
 import {
   Heart,
   MessageCircle,
-  Share,
+  Quote,
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react'
@@ -429,7 +429,7 @@ export function FeedView({
                         label={t.discuss}
                         onClick={() => onBringToChat(entry)}
                       >
-                        <Share className="h-4 w-4 shrink-0" />
+                        <Quote className="h-4 w-4 shrink-0" />
                       </IconAction>
                     </div>
 
