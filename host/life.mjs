@@ -30,6 +30,7 @@ import { inboundFileParts, stageInboundAttachments } from './lib/inbound-attachm
 import { projectTalkHistory } from './lib/talk-history.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, buildObjectReceiptCard, createCardStore } from './protocol/cards.mjs'
+import { handleCardsHttp } from './lib/cards-http.mjs'
 import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { readEndpoint, writeEndpoint } from './protocol/runtime-endpoints.mjs'
@@ -1767,80 +1768,14 @@ export function startLife(ctx, config) {
         res.end(JSON.stringify({ ok: true, approvalId, resolved: Boolean(entry) }))
         return
       }
-      if (url.pathname === '/whale/cards') {
-        if (req.method === 'GET') {
-          const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 200)))
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(JSON.stringify({ ok: true, cards: cardStore.list(limit) }))
-          return
-        }
-        if (req.method === 'POST') {
-          let body = {}
-          try { body = await readJsonBody(req, 512 * 1024) } catch { body = {} }
-          try {
-            if (body?.op === 'update' && body?.card_id) {
-              const updated = cardStore.update(String(body.card_id), body.patch ?? body)
-              if (!updated) {
-                res.writeHead(404, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-                res.end(JSON.stringify({ ok: false, error: `card_not_found: ${body.card_id}` }))
-                return
-              }
-              res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-              res.end(JSON.stringify({ ok: true, card: updated }))
-              return
-            }
-            const created = cardStore.upsert(body?.card ?? body)
-            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-            res.end(JSON.stringify({ ok: true, card: created }))
-            return
-          } catch (err) {
-            res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-            res.end(JSON.stringify({ ok: false, error: String(err?.message ?? err) }))
-            return
-          }
-        }
-      }
-      if (req.method === 'POST' && url.pathname === '/whale/card-action') {
-        let body = {}
-        try { body = await readJsonBody(req, 128 * 1024) } catch { body = {} }
-        const cardId = String(body?.card_id ?? body?.cardId ?? '').trim()
-        if (!cardId) {
-          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(JSON.stringify({ ok: false, error: 'missing card_id' }))
-          return
-        }
-        const resolved = cardStore.resolve(cardId, {
-          actionId: body?.action_id ?? body?.actionId,
-          label: body?.label,
-          values: body?.values,
-          summary: body?.summary,
-        })
-        if (!resolved.ok) {
-          res.writeHead(resolved.alreadySettled ? 409 : 404, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(JSON.stringify(resolved))
-          return
-        }
-        const card = resolved.card
-        ctx.emit?.('card/action', { card, actionId: body?.action_id ?? body?.actionId, values: body?.values })
-        const lines = [
-          `[Card Action] 用户在卡片「${card.title}」(card_id=${card.card_id}) 上完成了操作：${card.resolved_summary || '已提交'}`,
-        ]
-        if (body?.values && typeof body.values === 'object' && Object.keys(body.values).length > 0) {
-          lines.push(`提交数据：${JSON.stringify(body.values)}`)
-        }
-        const targetSession = injectedHead?.currentSessionId || room
-        void injectInternalEvent(targetSession, lines.join('\n'), 'card_action')
-        debugBus.push({
-          source: 'client',
-          domain: 'gateway',
-          event: 'card:action',
-          summary: `${card.title} -> ${card.resolved_summary || card.status}`,
-          data: { cardId: card.card_id, actionId: body?.action_id ?? body?.actionId, values: body?.values },
-        })
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, card }))
-        return
-      }
+      if (await handleCardsHttp(req, res, url, {
+        cardStore,
+        readBody: readJsonBody,
+        ctx,
+        getTargetSession: () => injectedHead?.currentSessionId || room,
+        injectInternalEvent,
+        debugBus,
+      })) return
       if (req.method === 'POST' && url.pathname === '/whale/hyperagent/inbound') {
         let body
         try {
