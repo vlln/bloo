@@ -1413,6 +1413,7 @@ export function App() {
               focusId={selectedGoalId}
               refreshTick={dataSyncTick}
               onToast={pushToast}
+              onOpenRef={(ref) => (ref.startsWith('whale://') ? openWhaleUri(ref) : handleOpenPath(ref))}
               onBringToChat={(id, title, customPrompt) => {
                 setPrimaryView('chat')
                 const refLine = customPrompt ?? mattersMessages[mattersLocale()].bringPrefix(id, title)

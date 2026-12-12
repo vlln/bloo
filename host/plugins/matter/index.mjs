@@ -42,8 +42,18 @@ function normalizeDelivery(raw, fallbackAt = null) {
   const summary = String(raw.summary || '').trim()
   if (!summary) return null
   const at = typeof raw.at === 'string' && raw.at.trim() ? raw.at.trim() : (fallbackAt || new Date().toISOString())
-  const ref = typeof raw.ref === 'string' && raw.ref.trim() ? raw.ref.trim() : null
-  return { summary, at, ...(ref ? { ref } : {}) }
+  const list = []
+  if (Array.isArray(raw.refs)) {
+    for (const r of raw.refs) {
+      const s = String(r || '').trim()
+      if (s && !list.includes(s)) list.push(s)
+    }
+  }
+  // COMPAT: accept single `ref` alongside `refs[]` during v0.12 transition; remove on major version bump.
+  if (typeof raw.ref === 'string' && raw.ref.trim() && !list.includes(raw.ref.trim())) {
+    list.push(raw.ref.trim())
+  }
+  return { summary, at, ...(list.length > 0 ? { refs: list } : {}) }
 }
 
 function normalizeChecklist(list) {
@@ -588,7 +598,7 @@ function readStore(filePath, nowIso) {
                 delivery: {
                   summary,
                   at: hit.at || next.updated_at || nowIso(),
-                  ...(hit.uri ? { ref: hit.uri } : {}),
+                  ...(hit.uri ? { refs: [hit.uri] } : {}),
                 },
               }
             }
@@ -994,8 +1004,8 @@ export function createMatterService(options = {}) {
             } else {
               matter.delivery = deliv
             }
-            if (deliv.ref && !matter.refs.includes(deliv.ref)) {
-              matter.refs.push(deliv.ref)
+            for (const r of deliv.refs || []) {
+              if (!matter.refs.includes(r)) matter.refs.push(r)
             }
           }
         }
@@ -1174,8 +1184,8 @@ export function createMatterService(options = {}) {
             } else {
               matter.delivery = deliv
             }
-            if (deliv.ref && !matter.refs.includes(deliv.ref)) {
-              matter.refs.push(deliv.ref)
+            for (const r of deliv.refs || []) {
+              if (!matter.refs.includes(r)) matter.refs.push(r)
             }
           }
         }

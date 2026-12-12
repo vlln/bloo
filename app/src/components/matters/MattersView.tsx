@@ -19,11 +19,11 @@ import {
   Plus,
   RotateCw,
   Share,
-  Sparkles,
   Target,
   Trash2,
   X,
 } from 'lucide-react'
+import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { Button } from '@/components/ui/button'
 import {
   MiniCalendarPopover,
@@ -70,6 +70,7 @@ export interface MattersViewProps {
   connected: boolean
   focusId?: string | null
   refreshTick?: number
+  onOpenRef?: (ref: string) => void
   onBringToChat?: (id: string, title: string, customPrompt?: string) => void
   onToast?: (msg: string) => void
 }
@@ -82,11 +83,22 @@ function isRoutineCompletedToday(m: Matter, today: string): boolean {
   return m.schedule.last_done_date === today
 }
 
-function getPendingDeliverySummary(m: Matter): string | null {
+function formatRefBasename(refUri: string): string {
+  const cleaned = refUri.replace(/^whale:\/\/[^/]+\//, '')
+  const parts = cleaned.split('/').filter(Boolean)
+  return parts[parts.length - 1] || cleaned
+}
+
+function getPendingDelivery(m: Matter): { summary: string; refs: string[] } | null {
   if (m.status !== 'active') return null
-  if (m.delivery?.summary) return m.delivery.summary
+  if (m.delivery?.summary) {
+    return { summary: m.delivery.summary, refs: m.delivery.refs ?? [] }
+  }
   const stepHit = (m.checklist || []).find((c) => !c.done && c.delivery?.summary)
-  return stepHit?.delivery?.summary ?? null
+  if (stepHit?.delivery) {
+    return { summary: stepHit.delivery.summary, refs: stepHit.delivery.refs ?? [] }
+  }
+  return null
 }
 
 function autoResizeTextarea(el: HTMLTextAreaElement | null) {
@@ -1312,6 +1324,7 @@ function MatterEditorCard({
   onSave,
   onToggleStatus,
   onToggleScheduleActive,
+  onOpenRef,
 }: {
   matter: Matter
   availableAreas: string[]
@@ -1321,6 +1334,7 @@ function MatterEditorCard({
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
+  onOpenRef?: (ref: string) => void
 }) {
   const [title, setTitle] = useState(matter.title)
   const [notes, setNotes] = useState(matter.notes)
@@ -1599,13 +1613,22 @@ function MatterEditorCard({
                   </div>
                   {!step.done && step.delivery && (
                     <div className="ml-6 flex flex-wrap items-center gap-1.5 py-0.5 text-[12px] text-[var(--text-muted)]">
+                      <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full object-contain opacity-90" />
                       <span>{step.delivery.summary}</span>
-                      {step.delivery.ref && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                      {(step.delivery.refs || []).map((refUri) => (
+                        <button
+                          key={refUri}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onOpenRef?.(refUri)
+                          }}
+                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                        >
                           <FileText className="h-2.5 w-2.5 shrink-0 text-[var(--text-muted)]" />
-                          <span className="max-w-[160px] truncate">{step.delivery.ref.replace(/^whale:\/\/[^/]+\//, '')}</span>
-                        </span>
-                      )}
+                          <span className="max-w-[160px] truncate">{formatRefBasename(refUri)}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1666,31 +1689,48 @@ function MatterEditorCard({
 
           {/* Middle-layer refs */}
           {matter.refs.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {matter.refs.map((refUri) => (
-                <span
+                <button
                   key={refUri}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenRef?.(refUri)
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                 >
                   <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                  <span className="max-w-[220px] truncate">{refUri.replace(/^whale:\/\/[^/]+\//, '')}</span>
-                </span>
+                  <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
+                </button>
               ))}
             </div>
           )}
 
-          {/* Agent delivery awaiting user acceptance (flat Things grammar: hairline + quiet icon + text, zero callout box) */}
+          {/* Agent delivery awaiting user acceptance (flat Things grammar: hairline + whale mark + text + clickable refs) */}
           {matter.status !== 'done' && matter.delivery && (
             <div className="mt-2.5 border-t border-[var(--border-subtle)]/70 pt-2.5">
               <div className="flex items-start gap-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                <Sparkles className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]/85" />
+                <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full object-contain opacity-95" />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div>{matter.delivery.summary}</div>
-                  {matter.delivery.ref && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
-                      <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                      <span className="max-w-[220px] truncate">{matter.delivery.ref.replace(/^whale:\/\/[^/]+\//, '')}</span>
-                    </span>
+                  {(matter.delivery.refs?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(matter.delivery.refs || []).map((refUri) => (
+                        <button
+                          key={refUri}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onOpenRef?.(refUri)
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                        >
+                          <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                          <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
@@ -2555,6 +2595,7 @@ export function MattersView({
   connected,
   focusId,
   refreshTick,
+  onOpenRef,
   onBringToChat,
   onToast,
 }: MattersViewProps) {
@@ -3231,6 +3272,7 @@ export function MattersView({
           onSave={handleSave}
           onToggleStatus={handleToggleStatus}
           onToggleScheduleActive={handleToggleScheduleActive}
+          onOpenRef={onOpenRef}
         />
       )
     }
@@ -3243,7 +3285,7 @@ export function MattersView({
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
     const hasNotes = Boolean(m.notes)
-    const pendingDelivery = getPendingDeliverySummary(m)
+    const pendingDelivery = getPendingDelivery(m)
     const hasChecklist = (m.checklist?.length ?? 0) > 0
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
     const canDrag = Boolean(opts?.dragContainerId)
@@ -3306,13 +3348,43 @@ export function MattersView({
               {m.title}
             </span>
             {hasNotes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-            {pendingDelivery && (
-              <span
-                title={`${t.deliveredTag} · ${pendingDelivery}`}
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
-              />
-            )}
             {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {pendingDelivery && (
+              pendingDelivery.refs.length > 0 ? (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenRef?.(pendingDelivery.refs[0])
+                  }}
+                  title={pendingDelivery.summary}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
+                >
+                  <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
+                  <span className="max-w-[120px] truncate">{formatRefBasename(pendingDelivery.refs[0])}</span>
+                  {pendingDelivery.refs.length > 1 && (
+                    <span className="opacity-75">+{pendingDelivery.refs.length - 1}</span>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setCreatingKind(null)
+                    setCreatingProjectId(null)
+                    setEditingId(m.id)
+                  }}
+                  title={pendingDelivery.summary}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
+                >
+                  <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
+                  <span>{t.deliveredTag}</span>
+                </button>
+              )
+            )}
             {isRoutine && (
               <span
                 title={m.schedule?.active ? t.repeatActiveTooltip(cadence) : t.repeatPausedTooltip(cadence)}

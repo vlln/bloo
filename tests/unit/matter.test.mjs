@@ -417,16 +417,17 @@ test('matter v3: deliver attaches pending delivery to Matter or Checklist step w
     })
     const stepId = m.checklist[0].id
 
-    // Deliver on checklist step -> step stays undone, delivery attached
+    // Deliver on checklist step with multiple refs -> step stays undone, delivery attached
     const stepDelivered = await svc.update({
       id: m.id,
-      deliver: { step_id: stepId, summary: '已按三档整理好清单', ref: 'whale://files/books.md' },
+      deliver: { step_id: stepId, summary: '已按三档整理好清单', refs: ['whale://files/books.md', 'whale://files/chart.png'] },
     })
     assert.equal(stepDelivered.item.status, 'active')
     assert.equal(stepDelivered.item.checklist[0].done, false)
     assert.equal(stepDelivered.item.checklist[0].delivery.summary, '已按三档整理好清单')
-    assert.equal(stepDelivered.item.checklist[0].delivery.ref, 'whale://files/books.md')
+    assert.deepEqual(stepDelivered.item.checklist[0].delivery.refs, ['whale://files/books.md', 'whale://files/chart.png'])
     assert.ok(stepDelivered.item.refs.includes('whale://files/books.md'))
+    assert.ok(stepDelivered.item.refs.includes('whale://files/chart.png'))
 
     // Deliver on matter itself -> matter stays active, delivery attached
     const matterDelivered = await svc.update({

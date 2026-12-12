@@ -10,7 +10,7 @@ export type MatterTab = 'today' | 'schedule' | 'projects' | 'completed'
 export interface MatterDelivery {
   summary: string
   at: string
-  ref?: string | null
+  refs?: string[]
 }
 
 export interface ChecklistItem {
@@ -117,7 +117,7 @@ export async function updateMatter(payload: {
   active?: boolean
   last_done_date?: string | null
   checklist?: ChecklistItem[]
-  deliver?: { summary: string; ref?: string | null; step_id?: string | null } | null
+  deliver?: { summary: string; refs?: string[]; step_id?: string | null } | null
   ref?: string
   refs?: string[]
   promote?: boolean

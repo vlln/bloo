@@ -62,7 +62,7 @@ export function matterToolSpecs(matters) {
             description: 'Submit a delivery for user review without marking done. Omit step_id to deliver on the Matter itself, or pass step_id to deliver on a specific checklist step.',
             properties: {
               summary: { type: 'string', description: 'Concise one-line delivery summary.' },
-              ref: { type: 'string', description: 'Optional deliverable file path or whale:// URI.' },
+              refs: { type: 'array', items: { type: 'string' }, description: 'Optional deliverable file paths or whale:// URIs.' },
               step_id: { type: 'string', description: 'Optional checklist item id to attach this delivery to.' },
             },
             required: ['summary'],

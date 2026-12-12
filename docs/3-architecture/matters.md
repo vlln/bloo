@@ -49,7 +49,7 @@ type MatterStatus = 'active' | 'someday' | 'done' | 'canceled'
 interface MatterDelivery {
   summary: string               // Agent 一句话交付说明（等待人验收，不擅自标 done）
   at: string                    // ISO 时间
-  ref?: string | null           // 可选关联产物路径或 whale:// 引用
+  refs?: string[]               // 可选关联产物路径或 whale:// 引用（支持多文件）
 }
 
 interface ChecklistItem {
