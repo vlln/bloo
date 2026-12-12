@@ -74,7 +74,7 @@ export interface MattersViewProps {
 }
 
 type RepeatFreq = 'daily' | 'weekly' | 'monthly' | 'hourly'
-type ActivePopover = 'when' | 'deadline' | 'repeat' | 'area' | null
+type ActivePopover = 'when' | 'deadline' | 'repeat-left' | 'repeat-right' | 'area' | null
 
 function isRoutineCompletedToday(m: Matter, today: string): boolean {
   if (!m.schedule) return false
@@ -188,13 +188,13 @@ function formatRruleShort(rrule: string | null | undefined, t: typeof mattersMes
 
 function buildRepeatLabels(t: typeof mattersMessages.zh): RepeatPopoverProps['labels'] {
   return {
+    backTitle: t.repeatTag,
     weekdays: t.weekdaysRepeat,
     everyPrefix: t.repeatEveryPrefix,
     unitDay: t.repeatUnitDay,
     unitWeek: t.repeatUnitWeek,
     unitMonth: t.repeatUnitMonth,
     stopLabel: t.repeatStopLabel,
-    stopTitle: t.repeatStopTitle,
     stopNever: t.repeatStopNever,
     pause: t.pauseRoutine,
     resume: t.resumeRoutine,
@@ -799,7 +799,7 @@ function NewDraftCard({
   const [checklist, setChecklist] = useState<ChecklistItem[]>([])
   const [showChecklist, setShowChecklist] = useState(false)
   const [newStep, setNewStep] = useState('')
-  const [popover, setPopover] = useState<'when' | 'deadline' | 'repeat' | 'area' | null>(null)
+  const [popover, setPopover] = useState<ActivePopover>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
@@ -1081,12 +1081,12 @@ function NewDraftCard({
               </button>
             </span>
           )}
-          {kind === 'matter' && cadenceLabel && (
+          {kind === 'matter' && cadenceLabel && popover !== 'repeat-right' && (
             <div data-card-popover="true" className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--accent-primary)]">
                 <button
                   type="button"
-                  onClick={() => setPopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                  onClick={() => setPopover((p) => (p === 'repeat-left' ? null : 'repeat-left'))}
                   className="inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCw className="h-3 w-3" />
@@ -1096,7 +1096,7 @@ function NewDraftCard({
                   type="button"
                   onClick={() => {
                     setRrule(null)
-                    if (popover === 'repeat') setPopover(null)
+                    if (popover === 'repeat-left') setPopover(null)
                   }}
                   aria-label={t.clearRepeat}
                   className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -1104,7 +1104,7 @@ function NewDraftCard({
                   <X className="h-3 w-3" />
                 </button>
               </div>
-              {popover === 'repeat' && (
+              {popover === 'repeat-left' && (
                 <div className="absolute left-0 top-8 z-40">
                   <RepeatPopover
                     value={parseRepeatConfig(rrule)}
@@ -1112,6 +1112,7 @@ function NewDraftCard({
                     calendarLabels={buildCalendarLabels(t)}
                     labels={buildRepeatLabels(t)}
                     onChange={handleRepeatChange}
+                    onClose={() => setPopover(null)}
                   />
                 </div>
               )}
@@ -1197,20 +1198,29 @@ function NewDraftCard({
                   </div>
                 )}
               </div>
-              {!rrule && (
+              {(!rrule || popover === 'repeat-right') && (
                 <div className="relative">
                   <button
                     type="button"
-                    onClick={() => setPopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                    onClick={() => {
+                      if (popover === 'repeat-right') {
+                        setPopover(null)
+                        return
+                      }
+                      if (!rrule) {
+                        handleRepeatChange({ unit: 'daily', interval: 1, until: null })
+                      }
+                      setPopover('repeat-right')
+                    }}
                     title={t.repeatTag}
                     className={cn(
                       'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                      popover === 'repeat' && 'text-[var(--accent-primary)]',
+                      popover === 'repeat-right' && 'text-[var(--accent-primary)]',
                     )}
                   >
                     <RotateCw className="h-4 w-4" />
                   </button>
-                  {popover === 'repeat' && (
+                  {popover === 'repeat-right' && (
                     <div className="absolute right-0 top-9 z-40">
                       <RepeatPopover
                         value={parseRepeatConfig(rrule)}
@@ -1218,6 +1228,7 @@ function NewDraftCard({
                         calendarLabels={buildCalendarLabels(t)}
                         labels={buildRepeatLabels(t)}
                         onChange={handleRepeatChange}
+                        onClose={() => setPopover(null)}
                       />
                     </div>
                   )}
@@ -1700,12 +1711,12 @@ function MatterEditorCard({
               )}
             </div>
           )}
-          {draftRrule && (
+          {draftRrule && activePopover !== 'repeat-right' && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                  onClick={() => setActivePopover((p) => (p === 'repeat-left' ? null : 'repeat-left'))}
                   className={cn(
                     'inline-flex items-center gap-1.5 font-medium transition-colors cursor-pointer',
                     scheduleActive
@@ -1721,7 +1732,7 @@ function MatterEditorCard({
                   onClick={() => {
                     dirtyRef.current = true
                     setDraftRrule(null)
-                    if (activePopover === 'repeat') setActivePopover(null)
+                    if (activePopover === 'repeat-left') setActivePopover(null)
                   }}
                   aria-label={t.clearRepeat}
                   className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -1729,7 +1740,7 @@ function MatterEditorCard({
                   <X className="h-3 w-3" />
                 </button>
               </div>
-              {activePopover === 'repeat' && (
+              {activePopover === 'repeat-left' && (
                 <div className="absolute left-0 top-8 z-40">
                   <RepeatPopover
                     value={parseRepeatConfig(draftRrule)}
@@ -1738,6 +1749,7 @@ function MatterEditorCard({
                     calendarLabels={buildCalendarLabels(t)}
                     labels={buildRepeatLabels(t)}
                     onChange={handleRepeatChange}
+                    onClose={() => setActivePopover(null)}
                     onToggleActive={
                       matter.schedule
                         ? () => {
@@ -1870,20 +1882,29 @@ function MatterEditorCard({
             </div>
           )}
 
-          {!draftRrule && (
+          {(!draftRrule || activePopover === 'repeat-right') && (
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
+                onClick={() => {
+                  if (activePopover === 'repeat-right') {
+                    setActivePopover(null)
+                    return
+                  }
+                  if (!draftRrule) {
+                    handleRepeatChange({ unit: 'daily', interval: 1, until: null })
+                  }
+                  setActivePopover('repeat-right')
+                }}
                 title={t.repeatTag}
                 className={cn(
                   'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  activePopover === 'repeat' && 'text-[var(--accent-primary)]',
+                  activePopover === 'repeat-right' && 'text-[var(--accent-primary)]',
                 )}
               >
                 <RotateCw className="h-4 w-4" />
               </button>
-              {activePopover === 'repeat' && (
+              {activePopover === 'repeat-right' && (
                 <div className="absolute right-0 top-9 z-40">
                   <RepeatPopover
                     value={parseRepeatConfig(draftRrule)}
@@ -1891,6 +1912,7 @@ function MatterEditorCard({
                     calendarLabels={buildCalendarLabels(t)}
                     labels={buildRepeatLabels(t)}
                     onChange={handleRepeatChange}
+                    onClose={() => setActivePopover(null)}
                   />
                 </div>
               )}

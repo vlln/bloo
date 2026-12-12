@@ -60,13 +60,13 @@ export interface RepeatPopoverProps {
   todayStr: string
   calendarLabels: MiniCalendarLabels
   labels: {
+    backTitle: string
     weekdays: string
     everyPrefix: string
     unitDay: string
     unitWeek: string
     unitMonth: string
     stopLabel: string
-    stopTitle: string
     stopNever: string
     pause?: string
     resume?: string
@@ -74,6 +74,7 @@ export interface RepeatPopoverProps {
   }
   onChange: (next: RepeatPopoverValue | null) => void
   onToggleActive?: () => void
+  onClose?: () => void
   className?: string
 }
 
@@ -623,10 +624,10 @@ export function RepeatPopover({
   labels,
   onChange,
   onToggleActive,
+  onClose,
   className,
 }: RepeatPopoverProps) {
   const [view, setView] = React.useState<'main' | 'until'>('main')
-  const [untilWaterfall, setUntilWaterfall] = React.useState(false)
   const [intervalInput, setIntervalInput] = React.useState(() =>
     String(value?.interval ?? 1),
   )
@@ -658,14 +659,11 @@ export function RepeatPopover({
         <div className="mb-1.5 flex items-center border-b border-[var(--border-subtle)]/70 px-1 pb-1.5 pt-0.5">
           <button
             type="button"
-            onClick={() => {
-              setUntilWaterfall(false)
-              setView('main')
-            }}
+            onClick={() => setView('main')}
             className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            <span>{labels.stopTitle}</span>
+            <span>{labels.backTitle}</span>
           </button>
         </div>
 
@@ -673,8 +671,8 @@ export function RepeatPopover({
           selectedDate={currentUntil ?? ''}
           todayStr={todayStr}
           labels={calendarLabels}
-          waterfallMode={untilWaterfall}
-          onEnterWaterfall={() => setUntilWaterfall(true)}
+          waterfallMode
+          onEnterWaterfall={() => {}}
           onPickDate={(iso) => {
             const base: RepeatPopoverValue = value ?? {
               unit: customUnit,
@@ -682,8 +680,7 @@ export function RepeatPopover({
               until: null,
             }
             onChange({ ...base, until: iso })
-            setUntilWaterfall(false)
-            setView('main')
+            onClose?.()
           }}
         />
 
@@ -692,7 +689,6 @@ export function RepeatPopover({
             type="button"
             onClick={() => {
               if (value) onChange({ ...value, until: null })
-              setUntilWaterfall(false)
               setView('main')
             }}
             className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
@@ -705,7 +701,9 @@ export function RepeatPopover({
   }
 
   const isWeekdays = value?.unit === 'weekdays'
-  const isCustomSelected = Boolean(value && value.unit !== 'weekdays')
+  const isCustomSelected = !isWeekdays
+  const activeUnit: 'daily' | 'weekly' | 'monthly' =
+    value && value.unit !== 'weekdays' ? value.unit : customUnit
 
   return (
     <PopoverMenu
@@ -745,7 +743,7 @@ export function RepeatPopover({
 
         <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[var(--bg-surface-hover)]/60 p-0.5">
           {customUnits.map((u) => {
-            const selected = isCustomSelected && value?.unit === u.unit
+            const selected = isCustomSelected && activeUnit === u.unit
             return (
               <button
                 key={u.unit}
@@ -779,13 +777,10 @@ export function RepeatPopover({
         {isWeekdays && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />}
       </PopoverMenuItem>
 
-      {/* Stop condition row — replaces popover body with Calendar on click */}
+      {/* Stop condition row — replaces popover body directly with scrolling waterfall calendar */}
       <div className="my-1.5 border-t border-[var(--border-subtle)]/70" />
       <PopoverMenuItem
-        onClick={() => {
-          setUntilWaterfall(false)
-          setView('until')
-        }}
+        onClick={() => setView('until')}
         className="justify-between"
       >
         <span className="inline-flex items-center gap-2">
@@ -835,7 +830,10 @@ export function RepeatPopover({
           )}
           <button
             type="button"
-            onClick={() => onChange(null)}
+            onClick={() => {
+              onChange(null)
+              onClose?.()
+            }}
             className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             {labels.clear}
