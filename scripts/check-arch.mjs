@@ -18,7 +18,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const LIFE_MJS_MAX_LINES = 2120
+const LIFE_MJS_MAX_LINES = 1920
 
 const errors = []
 const notes = []

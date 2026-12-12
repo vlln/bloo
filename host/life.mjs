@@ -31,6 +31,7 @@ import { projectTalkHistory } from './lib/talk-history.mjs'
 import { normalizeChannelId } from './gateway/channel-tools.mjs'
 import { buildArtifactCard, buildObjectReceiptCard, createCardStore } from './protocol/cards.mjs'
 import { handleCardsHttp } from './lib/cards-http.mjs'
+import { handleRuntimeHttp } from './lib/runtime-http.mjs'
 import { formatMarkdownQuote, normalizeQuoteText } from './protocol/quote-reply.mjs'
 import { startPromiseWakes } from './lib/promise-wake.mjs'
 import { readEndpoint, writeEndpoint } from './protocol/runtime-endpoints.mjs'
@@ -40,7 +41,6 @@ import { runReplies } from './protocol/run-replies.mjs'
 import { HER_NAME, isQuiet, mutedToday as mutedTodayInDir } from './plugins/persona-whale/index.mjs'
 import { createHeartbeat, DEFAULT_HEARTBEAT_IDLE_MS, HEARTBEAT_SOURCE_KIND } from './lib/heartbeat.mjs'
 import { formatInternalEvent, wrapSystemReminder } from './protocol/context-injection.mjs'
-import { composeReactionInjection, reduceReactionEvents, reactionPresent } from './protocol/reactions.mjs'
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url))
 
@@ -109,12 +109,6 @@ async function defaultWorkspaceId() {
 
 
 
-
-function parseCommitment(line) {
-  const match = /^-\s*\[( |x|X)\]\s*(.+?)(?:\s*\[since: (\d{4}-\d{2}-\d{2})(?:; last: (\d{4}-\d{2}-\d{2}))?\])?\s*$/.exec(line.trim())
-  if (!match) return undefined
-  return { open: match[1] === ' ', text: match[2].trim(), since: match[3], last: match[4] }
-}
 
 function formatSessionStamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0')
@@ -1090,39 +1084,6 @@ export function startLife(ctx, config) {
   const uiSecret = randomUUID()
   try { writeEndpoint(runtimeDir, 'host', { secret: uiSecret }) } catch { /* best effort */ }
 
-  const memoryUser = async () => {
-    const items = (injectedMemory?.facts?.records() ?? []).filter((entry) => entry.status === 'active' && entry.scope === 'user')
-      .map((entry) => ({ ...entry, index: entry.id, observed: entry.added, source: entry.source?.kind }))
-    return { raw: '', items }
-  }
-
-  const memoryCommitments = async () => {
-    return ''
-  }
-
-  const memoryRecent = async () => {
-    const days = []
-    let names = []
-    try {
-      names = readdirSync(memoryDir)
-    } catch {
-      names = []
-    }
-    for (const name of names.filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n)).sort().slice(-3).reverse()) {
-      const raw = await readFile(join(memoryDir, name), 'utf8').catch(() => '')
-      const lines = raw
-        .split('\n')
-        .map((line) => line.replace(/^-\s*/, '').trim())
-        .filter((line) => line && !line.startsWith('定时检查') && !line.startsWith('（无事）'))
-        .slice(-6)
-      if (lines.length) {
-        const [, month, date] = name.slice(0, 10).split('-')
-        days.push({ label: `${Number(month)}月${Number(date)}日`, lines })
-      }
-    }
-    return days
-  }
-
   const saveLines = async (path, lines) => writeFile(path, `${lines.join('\n')}\n`)
 
   let injectedWorkers = null
@@ -1399,103 +1360,24 @@ export function startLife(ctx, config) {
         }
         return events
       }
-      if (req.method === 'GET' && url.pathname === '/whale/reactions') {
-        const events = await loadReactionEvents()
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, reactions: reduceReactionEvents(events) }))
-        return
-      }
-      if (req.method === 'POST' && url.pathname === '/whale/react') {
-        const body = await readJsonBody(req, 16 * 1024)
-        const emoji = typeof body?.emoji === 'string' ? body.emoji.trim().slice(0, 8) : ''
-        const target = typeof body?.target === 'string' ? body.target.trim().slice(0, 300) : ''
-        const actor = body?.actor === 'agent' ? 'agent' : 'user'
-        const channel = typeof body?.channel === 'string' && body.channel.trim() ? body.channel.trim().slice(0, 40) : 'desktop'
-        if (!emoji || !target) {
-          res.writeHead(400, { 'content-type': 'application/json' })
-          res.end(JSON.stringify({ ok: false, error: 'emoji and target are required' }))
-          return
-        }
-        // Toggle against the stream truth, never against memory: after a restart the
-        // only correct answer to "is it there" comes from folding the events.
-        const events = await loadReactionEvents()
-        const action = reactionPresent(events, target, emoji, actor) ? 'removed' : 'added'
-        const injection = composeReactionInjection({ target, emoji, action, actor, channel })
-        const targetSession = injectedHead?.currentSessionId || room
-        try {
-          await ensureSession(targetSession)
-          let agent = injectedAgents?.get?.(targetSession)
-          if (!agent && typeof ctx.sessionController?.resume === 'function') {
-            await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
-            agent = injectedAgents?.get?.(targetSession)
-          }
-          if (agent && typeof agent.followup === 'function') {
-            agent.followup(createUserMessage({
-              content: [{ type: 'text', text: injection }],
-              source: { kind: 'channel:reaction', channelId: String(body?.channelId || 'desktop') },
-            }))
-          }
-        } catch {
-          // injection failure must not block the state reply — the next write retries
-        }
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, target, emoji, action, actor }))
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/events') {
-        res.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache, no-transform',
-          connection: 'keep-alive',
-        })
-        res.write(': connected\n\n')
-        const keepalive = setInterval(() => {
-          try { res.write(': keepalive\n\n') } catch {}
-        }, 25_000)
-        keepalive.unref?.()
-        const writer = (frame) => {
-          if (frame === null) {
-            clearInterval(keepalive)
-            try { res.end() } catch {}
-            return
-          }
-          res.write(frame)
-        }
-        hostEventClients.add(writer)
-        const cleanup = () => {
-          clearInterval(keepalive)
-          hostEventClients.delete(writer)
-        }
-        req.on('close', cleanup)
-        res.on('close', cleanup)
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/turn-facts') {
-        const after = Number(url.searchParams.get('after') ?? '0')
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify(turnFacts.page(after)))
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/presence') {
-        // What the room is doing right now, for the gateway's presence fan-out.
-        const works = localWorkers?.list ? localWorkers.list({ limit: 12 }) : []
-        const workers = works.map((w) => ({
-          worker_id: w.worker_id || w.id,
-          status: w.status || (w.running ? 'running' : 'done'),
-          running: Boolean(w.running || w.status === 'running'),
-          owner: w.owner || { kind: 'chat', ref: 'desktop' },
-          created_at: w.created_at || null,
-          completed_at: w.completed_at || null,
-          prompt_preview: w.prompt_preview || '',
-          result_preview: w.result_preview || null,
-        }))
-        const doing = doingNow.snapshot({ tasks: [], works })
-        const running = roomRunning.value
-        const busy = running || ['tool', 'thinking', 'working'].includes(doing.state)
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, busy, running, activity: doing.state, doing, workers }))
-        return
-      }
+      if (await handleRuntimeHttp(req, res, url, {
+        readBody: readJsonBody,
+        loadReactionEvents,
+        getTargetSession: () => injectedHead?.currentSessionId || room,
+        ensureSession,
+        getAgent: (sid) => injectedAgents?.get?.(sid),
+        resumeSession: typeof ctx.sessionController?.resume === 'function'
+          ? (sid) => ctx.sessionController.resume({ sessionId: sid }, new AbortController().signal)
+          : null,
+        createUserMessage,
+        hostEventClients,
+        turnFacts,
+        localWorkers,
+        doingNow,
+        roomRunning,
+        debugBus,
+        pendingApprovals,
+      })) return
       if (req.method === 'GET' && url.pathname === '/whale/outbox') {
         const after = Number(url.searchParams.get('after') ?? '0')
         if (!Number.isSafeInteger(after) || after < 0) {
@@ -1679,93 +1561,6 @@ export function startLife(ctx, config) {
         ctx.logger?.info?.(`[whale-girl] talk say: ${steering ? 'steer' : 'queue'}${images.parts.length ? ` +${images.parts.length} image` : ''}`)
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
         res.end(JSON.stringify({ accepted: true, steered: steering }))
-        return
-      }
-      if (req.method === 'GET' && url.pathname === '/whale/memory/data') {
-        const user = await memoryUser()
-        const commitmentsRaw = await memoryCommitments()
-        const commitments = []
-        commitmentsRaw.split('\n').forEach((line, index) => {
-          const parsed = parseCommitment(line)
-          if (parsed?.open) commitments.push({ index, text: parsed.text })
-        })
-        const body = JSON.stringify({
-          user: user.items.map(({ id, revision, text, confidence }) => ({ id, revision, text, confidence })),
-          commitments,
-          recent: await memoryRecent(),
-        })
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(body)
-        return
-      }
-      if (req.method === 'POST' && url.pathname === '/whale/memory/action') {
-        const chunks = []
-        for await (const chunk of req) chunks.push(chunk)
-        let action = {}
-        try {
-          action = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
-        } catch {
-          action = {}
-        }
-        try {
-          if (action.action === 'user/update') {
-            await injectedMemory.facts.change({ op: 'correct', id: action.id ?? action.index, revision: action.revision, text: action.text }, { kind: 'user_said', ref: 'web:memory' })
-          } else if (action.action === 'user/delete') {
-            await injectedMemory.facts.change({ op: 'revoke', id: action.id ?? action.index, revision: action.revision }, { kind: 'user_said', ref: 'web:memory' })
-          } else if (action.action === 'commitment/close') {
-            throw new Error('NOTES is retired; use the Task API')
-          } else if (action.action === 'memory/clear') {
-            for (const entry of injectedMemory?.facts?.records() ?? []) {
-              if (entry.status === 'active') await injectedMemory.facts.change({ op: 'revoke', id: entry.id, revision: entry.revision }, { kind: 'user_said', ref: 'web:clear' })
-            }
-            const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-            const backup = join(dir, `memory-backup-${stamp}`)
-            await mkdir(backup, { recursive: true })
-            for (const name of ['DREAMS.md']) {
-              await rename(join(workspace, name), join(backup, name)).catch(() => {})
-            }
-            try {
-              for (const name of readdirSync(memoryDir)) await rename(join(memoryDir, name), join(backup, `day-${name}`)).catch(() => {})
-            } catch {
-              // no day files yet
-            }
-            await ensureWorkspaceAgents()
-            await writeFile(join(runtimeDir, 'cleared.json'), JSON.stringify({ at: new Date().toISOString(), backup })).catch(() => {})
-          }
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ ok: true }))
-        } catch (err) {
-          res.writeHead(err?.statusCode || 500, { 'content-type': 'text/plain; charset=utf-8' })
-          res.end(String(err?.message ?? err))
-        }
-        return
-      }
-      if (req.method === 'POST' && url.pathname === '/whale/debug/event') {
-        let body = {}
-        try { body = await readJsonBody(req, 64 * 1024) } catch { body = {} }
-        const entry = debugBus.push({
-          source: body?.source || 'gateway',
-          domain: body?.domain || 'gateway',
-          event: body?.event || 'event',
-          level: body?.level || 'info',
-          summary: body?.summary || '',
-          data: body?.data,
-          at: body?.at,
-        })
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, seq: entry.seq }))
-        return
-      }
-      if (req.method === 'POST' && url.pathname.startsWith('/whale/approval/')) {
-        const approvalId = decodeURIComponent(url.pathname.slice('/whale/approval/'.length))
-        let body = {}
-        try { body = await readJsonBody(req, 64 * 1024) } catch { body = {} }
-        const entry = pendingApprovals.get(approvalId)
-        if (entry) {
-          entry.resolve(body?.decision ?? 'allowed-once')
-        }
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-        res.end(JSON.stringify({ ok: true, approvalId, resolved: Boolean(entry) }))
         return
       }
       if (await handleCardsHttp(req, res, url, {
