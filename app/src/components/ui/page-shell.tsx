@@ -51,9 +51,8 @@ export function PageShell({
       <ViewTopBar leading={leading} center={center} trailing={trailing} />
       <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scroll-none px-8 pb-14 pt-[64px]">
         <div
-          key={contentKey}
           className={cn(
-            'mx-auto w-full animate-view-in',
+            'mx-auto w-full',
             size === 'wide' ? 'max-w-[920px]' : 'max-w-[660px]',
             contentClassName,
           )}
@@ -75,7 +74,9 @@ export function PageShell({
               {titleAside}
             </div>
           )}
-          {children}
+          <div key={contentKey} className="animate-view-in">
+            {children}
+          </div>
         </div>
       </div>
       <OverlayScrollbar scrollRef={scrollRef} topInset={56} />
