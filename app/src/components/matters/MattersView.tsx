@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Archive,
@@ -7,7 +7,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Clock,
   FileText,
   Flag,
   FolderKanban,
@@ -17,7 +16,6 @@ import {
   Pause,
   Play,
   Plus,
-  Repeat,
   RotateCcw,
   RotateCw,
   Share,
@@ -66,7 +64,7 @@ export interface MattersViewProps {
 }
 
 type RepeatFreq = 'daily' | 'weekly' | 'monthly' | 'hourly'
-type ActivePopover = 'when' | 'deadline' | 'repeat' | 'area' | 'more' | null
+type ActivePopover = 'when' | 'deadline' | 'area' | null
 
 function isRoutineCompletedToday(m: Matter, today: string): boolean {
   if (!m.schedule) return false
@@ -118,16 +116,27 @@ function parseRrule(rrule: string | null | undefined): { freq: RepeatFreq; time:
   return { freq, time: time || '09:00' }
 }
 
-function buildRrule(freq: RepeatFreq, time: string, original: string | null): string {
-  if (original) {
-    const prev = parseRrule(original)
-    if (prev.freq === freq && (freq === 'hourly' || prev.time === time)) return original
+/**
+ * Project an active recurring schedule into its next concrete local occurrence (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`).
+ * Returns null when the schedule is missing or paused.
+ */
+function projectScheduleWhen(schedule: Matter['schedule'], today: string): string | null {
+  if (!schedule || !schedule.active) return null
+  if (schedule.next_run_at) {
+    const dt = new Date(schedule.next_run_at)
+    if (!Number.isNaN(dt.getTime())) {
+      const y = dt.getFullYear()
+      const mo = String(dt.getMonth() + 1).padStart(2, '0')
+      const d = String(dt.getDate()).padStart(2, '0')
+      const hh = String(dt.getHours()).padStart(2, '0')
+      const mm = String(dt.getMinutes()).padStart(2, '0')
+      return `${y}-${mo}-${d}T${hh}:${mm}`
+    }
   }
-  if (freq === 'hourly') return 'FREQ=HOURLY'
-  const [hStr = '9', mStr = '0'] = (time || '09:00').split(':')
-  const h = Math.max(0, Math.min(23, Number(hStr) || 0))
-  const m = Math.max(0, Math.min(59, Number(mStr) || 0))
-  return `FREQ=${freq.toUpperCase()};BYHOUR=${h};BYMINUTE=${m}`
+  const { freq, time } = parseRrule(schedule.rrule)
+  if (freq === 'daily' && time) return `${today}T${time}`
+  if (freq === 'hourly') return today
+  return null
 }
 
 function formatRruleShort(rrule: string | null | undefined, t: typeof mattersMessages.zh): string {
@@ -1079,52 +1088,45 @@ function NewDraftCard({
 
 function MatterEditorCard({
   matter,
-  projects,
   availableAreas,
   today,
   t,
   onClose,
   onSave,
-  onDelete,
   onToggleStatus,
   onToggleScheduleActive,
   onBringToChat,
+  onOpenContextMenu,
 }: {
   matter: Matter
-  projects: MatterProject[]
   availableAreas: string[]
   today: string
   t: typeof mattersMessages.zh
   onClose: () => void
   onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
-  onDelete: () => Promise<void>
   onToggleStatus: (m: Matter) => Promise<void>
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
   onBringToChat?: (id: string, title: string) => void
+  onOpenContextMenu: (m: Matter, x: number, y: number) => void
 }) {
   const [title, setTitle] = useState(matter.title)
   const [notes, setNotes] = useState(matter.notes)
   const [when, setWhen] = useState<string | null>(matter.when)
   const [deadline, setDeadline] = useState<string | null>(matter.deadline)
-  const [projectId, setProjectId] = useState<string | null>(matter.project_id)
   const [areas, setAreas] = useState<string[]>(matter.areas ?? [])
   const [checklist, setChecklist] = useState<ChecklistItem[]>(matter.checklist ?? [])
   const [showChecklist, setShowChecklist] = useState((matter.checklist?.length ?? 0) > 0)
   const [newStep, setNewStep] = useState('')
-  const parsed = useMemo(() => parseRrule(matter.schedule?.rrule), [matter.schedule?.rrule])
-  const [hasRepeat, setHasRepeat] = useState(Boolean(matter.schedule))
-  const [repeatFreq, setRepeatFreq] = useState<RepeatFreq>(parsed.freq)
-  const [repeatTime, setRepeatTime] = useState(parsed.time)
-  const [repeatPrompt, setRepeatPrompt] = useState(matter.schedule?.prompt ?? '')
   const [activePopover, setActivePopover] = useState<ActivePopover>(null)
 
+  const isRoutine = Boolean(matter.schedule)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const newStepRef = useRef<HTMLInputElement>(null)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const dirtyRef = useRef(false)
-  const draftRef = useRef({ title, notes, when, deadline, projectId, areas, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt })
-  draftRef.current = { title, notes, when, deadline, projectId, areas, checklist, hasRepeat, repeatFreq, repeatTime, repeatPrompt }
+  const draftRef = useRef({ title, notes, when, deadline, areas, checklist })
+  draftRef.current = { title, notes, when, deadline, areas, checklist }
 
   const toggleArea = useCallback((a: string) => {
     dirtyRef.current = true
@@ -1139,7 +1141,6 @@ function MatterEditorCard({
   const applyTimeAction = useCallback(
     (action: TimeTriggerAction) => {
       dirtyRef.current = true
-      setHasRepeat(false)
       setWhen(action.value)
     },
     [],
@@ -1148,8 +1149,6 @@ function MatterEditorCard({
   const flushAndClose = useCallback(async () => {
     const d = draftRef.current
     const trimmedTitle = d.title.trim()
-    const nextRrule = d.hasRepeat ? buildRrule(d.repeatFreq, d.repeatTime, matter.schedule?.rrule ?? null) : null
-    const nextPrompt = d.hasRepeat ? (d.repeatPrompt.trim() || null) : null
     const areasChanged =
       d.areas.length !== (matter.areas?.length ?? 0)
       || d.areas.some((a, idx) => a !== (matter.areas ?? [])[idx])
@@ -1158,10 +1157,7 @@ function MatterEditorCard({
       || d.notes.trim() !== matter.notes
       || d.when !== matter.when
       || d.deadline !== matter.deadline
-      || d.projectId !== matter.project_id
       || areasChanged
-      || d.hasRepeat !== Boolean(matter.schedule)
-      || (d.hasRepeat && (nextRrule !== (matter.schedule?.rrule ?? null) || nextPrompt !== (matter.schedule?.prompt ?? null)))
 
     if (changed && trimmedTitle) {
       await onSave({
@@ -1170,12 +1166,8 @@ function MatterEditorCard({
         notes: d.notes.trim(),
         when: d.when,
         deadline: d.deadline,
-        project_id: d.projectId,
         areas: d.areas,
         checklist: d.checklist,
-        ...(d.hasRepeat
-          ? { rrule: nextRrule, prompt: nextPrompt, active: matter.schedule?.active ?? true }
-          : { rrule: null }),
       })
     }
     onClose()
@@ -1186,7 +1178,13 @@ function MatterEditorCard({
       const target = e.target as HTMLElement | null
       if (!target) return
       if (cardRef.current?.contains(target)) return
-      if (target.closest('[data-radix-popper-content-wrapper]') || target.closest('[role="listbox"]')) return
+      if (
+        target.closest('[data-radix-popper-content-wrapper]')
+        || target.closest('[role="listbox"]')
+        || target.closest('[data-matter-context-menu]')
+      ) {
+        return
+      }
       void flushAndClose()
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1204,79 +1202,31 @@ function MatterEditorCard({
     }
   }, [activePopover, flushAndClose])
 
+  const projectedWhen = isRoutine ? projectScheduleWhen(matter.schedule, today) : null
+  const projectedBadge = formatDateBadge(projectedWhen, today, t)
   const whenBadge = formatDateBadge(when, today, t)
   const deadlineBadge = formatDeadlineCountdown(deadline, today, t)
-  const cadenceText = hasRepeat ? formatRruleShort(buildRrule(repeatFreq, repeatTime, matter.schedule?.rrule ?? null), t) : ''
+  const cadenceText = isRoutine ? formatRruleShort(matter.schedule?.rrule, t) : ''
   const visibleEntries = (matter.entries || []).filter((e) => !/^Goal created:/i.test(e.text || '')).slice(0, 5)
-  const activeProjects = projects.filter((p) => p.status === 'active')
-
-  const repeatPopoverContent = (
-    <PopoverMenu className="w-[248px] p-3" onClick={(e) => e.stopPropagation()}>
-      <div className="space-y-2.5 text-[12px]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--text-muted)]">{t.repeatLabel}</span>
-          <Select
-            value={repeatFreq}
-            onValueChange={(v) => {
-              dirtyRef.current = true
-              setHasRepeat(true)
-              setRepeatFreq(v as RepeatFreq)
-            }}
-            options={[
-              { value: 'daily', label: t.repeatDaily },
-              { value: 'weekly', label: t.repeatWeekly },
-              { value: 'monthly', label: t.repeatMonthly },
-              { value: 'hourly', label: t.repeatHourly },
-            ]}
-            className="h-7 w-[132px] text-[12px]"
-          />
-        </div>
-        {repeatFreq !== 'hourly' && (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-muted)]">{t.repeatTimeLabel}</span>
-            <input
-              type="time"
-              value={repeatTime}
-              onChange={(e) => {
-                dirtyRef.current = true
-                setHasRepeat(true)
-                setRepeatTime(e.target.value)
-              }}
-              className="h-7 w-[132px] rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2 text-[12px] text-[var(--text-primary)] tabular-nums outline-none focus:border-[var(--accent-primary)]"
-            />
-          </div>
-        )}
-        <div className="space-y-1">
-          <span className="text-[11px] text-[var(--text-muted)]">{t.repeatPromptLabel}</span>
-          <input
-            type="text"
-            value={repeatPrompt}
-            onChange={(e) => {
-              dirtyRef.current = true
-              setHasRepeat(true)
-              setRepeatPrompt(e.target.value)
-            }}
-            placeholder={t.repeatPromptPlaceholder}
-            className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2 py-1 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
-          />
-        </div>
-      </div>
-    </PopoverMenu>
-  )
 
   return (
     <div
       ref={cardRef}
       className="relative my-3 rounded-[12px] bg-[var(--focus-card-bg)] px-5 py-4 shadow-[var(--focus-card-shadow)] animate-fade-up"
       onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onOpenContextMenu(matter, e.clientX, e.clientY)
+      }}
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5">
           <MatterCheckbox
-            checked={hasRepeat ? isRoutineCompletedToday(matter, today) : matter.status === 'done'}
+            checked={isRoutine ? isRoutineCompletedToday(matter, today) : matter.status === 'done'}
             onToggle={() => void onToggleStatus(matter)}
             title={
-              hasRepeat
+              isRoutine
                 ? isRoutineCompletedToday(matter, today)
                   ? t.routineDoneToday
                   : t.routineMarkToday
@@ -1313,7 +1263,7 @@ function MatterEditorCard({
             value={notes}
             onChange={(e) => {
               const val = e.target.value
-              if (!hasRepeat) {
+              if (!isRoutine) {
                 const hit = detectNotesChecklistTrigger(val, e.target.selectionStart ?? val.length)
                 if (hit) {
                   dirtyRef.current = true
@@ -1338,18 +1288,18 @@ function MatterEditorCard({
                 focusAtEnd(titleRef.current)
                 return
               }
-              if (e.key === 'ArrowDown' && !hasRepeat && showChecklist && isCursorOnLastLine(e.currentTarget)) {
+              if (e.key === 'ArrowDown' && !isRoutine && showChecklist && isCursorOnLastLine(e.currentTarget)) {
                 e.preventDefault()
                 focusAtEnd(newStepRef.current)
               }
             }}
-            placeholder={hasRepeat ? t.routineNotesPlaceholder : t.notesPlaceholder}
+            placeholder={isRoutine ? t.routineNotesPlaceholder : t.notesPlaceholder}
             rows={notes.length > 80 ? 3 : 2}
             className="mt-1.5 w-full resize-none bg-transparent text-[13px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
           />
 
           {/* In-card lightweight Checklist (zero inner dividers, pure spacing) */}
-          {!hasRepeat && showChecklist && (
+          {!isRoutine && showChecklist && (
             <div className="mt-3.5 space-y-1.5">
               {checklist.map((step) => (
                 <div key={step.id} className="group/step flex items-center gap-2.5 py-0.5 text-[13px]">
@@ -1477,39 +1427,19 @@ function MatterEditorCard({
         </div>
       </div>
 
-      {/* Footer: left interactive Things-style date & repeat chips + right icons & "..." overflow */}
+      {/* Footer: left interactive Things-style date & tag chips + right quick action icons */}
       <div className="mt-5 flex items-center justify-between gap-2 pl-7">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          {hasRepeat && (
-            <div className="relative">
-              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'repeat' ? null : 'repeat'))}
-                  className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] tabular-nums cursor-pointer"
-                >
-                  <Clock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  <span>{cadenceText}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    dirtyRef.current = true
-                    setHasRepeat(false)
-                    if (activePopover === 'repeat') setActivePopover(null)
-                  }}
-                  aria-label={t.whenClear}
-                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-              {activePopover === 'repeat' && (
-                <div className="absolute left-0 top-8 z-40">{repeatPopoverContent}</div>
-              )}
-            </div>
+          {isRoutine && projectedBadge && (
+            <span
+              title={t.repeatActiveTooltip(cadenceText)}
+              className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--bg-pill)] px-2 py-0.5 font-medium text-[var(--text-primary)] tabular-nums"
+            >
+              <Calendar className={cn('h-3.5 w-3.5', projectedBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />
+              <span>{projectedBadge.text}</span>
+            </span>
           )}
-          {!hasRepeat && whenBadge && (
+          {!isRoutine && whenBadge && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
@@ -1559,7 +1489,7 @@ function MatterEditorCard({
               )}
             </div>
           )}
-          {!hasRepeat && deadlineBadge && (
+          {!isRoutine && deadlineBadge && (
             <div className="relative">
               <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
                 <button
@@ -1649,7 +1579,7 @@ function MatterEditorCard({
               </div>
             )}
           </div>
-          {!hasRepeat && (
+          {!isRoutine && (
             <>
               {!whenBadge && (
                 <div className="relative">
@@ -1735,115 +1665,217 @@ function MatterEditorCard({
             </>
           )}
 
+          {matter.schedule && (
+            <button
+              type="button"
+              onClick={() => void onToggleScheduleActive(matter, !matter.schedule?.active)}
+              title={
+                matter.schedule.active
+                  ? t.repeatTogglePause(cadenceText)
+                  : t.repeatToggleResume(cadenceText)
+              }
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer',
+                matter.schedule.active
+                  ? 'text-[var(--accent-primary)]'
+                  : 'text-[var(--text-muted)] opacity-60 hover:opacity-100',
+              )}
+            >
+              <RotateCw className="h-4 w-4" />
+            </button>
+          )}
+
           {onBringToChat && (
             <button
               type="button"
               onClick={() => onBringToChat(matter.id, title.trim() || matter.title)}
-              title={hasRepeat ? t.adjustWithAgent : t.bringToChat}
+              title={isRoutine ? t.adjustWithAgent : t.bringToChat}
               className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <Share className="h-4 w-4" />
             </button>
           )}
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setActivePopover((p) => (p === 'more' ? null : 'more'))}
-              title={t.moreActions}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
-            {activePopover === 'more' && (
-              <PopoverMenu
-                className="absolute right-0 top-9 z-40 min-w-[172px] space-y-0.5"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {!hasRepeat ? (
-                  <PopoverMenuItem
-                    onClick={() => {
-                      dirtyRef.current = true
-                      setHasRepeat(true)
-                      setActivePopover('repeat')
-                    }}
-                  >
-                    <Repeat className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-                    <span>{t.setRepeat}</span>
-                  </PopoverMenuItem>
-                ) : matter.schedule && (
-                  <PopoverMenuItem
-                    onClick={() => {
-                      setActivePopover(null)
-                      void onToggleScheduleActive(matter, !matter.schedule?.active)
-                    }}
-                  >
-                    {matter.schedule.active ? (
-                      <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                    ) : (
-                      <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-                    )}
-                    <span>{matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}</span>
-                  </PopoverMenuItem>
-                )}
-                {projectId && (
-                  <PopoverMenuItem
-                    onClick={() => {
-                      setActivePopover(null)
-                      dirtyRef.current = true
-                      setProjectId(null)
-                    }}
-                  >
-                    <FolderKanban className="h-3.5 w-3.5 shrink-0" />
-                    <span>{t.moveOutOfProject}</span>
-                  </PopoverMenuItem>
-                )}
-                {!projectId && activeProjects.length > 0 && activeProjects.map((p) => (
-                  <PopoverMenuItem
-                    key={p.id}
-                    onClick={() => {
-                      setActivePopover(null)
-                      dirtyRef.current = true
-                      setProjectId(p.id)
-                    }}
-                  >
-                    <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-                    <span className="truncate">{p.title}</span>
-                  </PopoverMenuItem>
-                ))}
-                <PopoverMenuItem
-                  onClick={() => {
-                    setActivePopover(null)
-                    const nextStatus = matter.status === 'someday' ? 'active' : 'someday'
-                    void onSave({ id: matter.id, status: nextStatus }).then(onClose)
-                  }}
-                >
-                  {matter.status === 'someday' ? <RotateCcw className="h-3.5 w-3.5 shrink-0" /> : <Archive className="h-3.5 w-3.5 shrink-0" />}
-                  <span>{matter.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
-                </PopoverMenuItem>
-                <PopoverMenuItem
-                  danger
-                  onClick={() => {
-                    setActivePopover(null)
-                    void onDelete()
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t.delete}</span>
-                </PopoverMenuItem>
-              </PopoverMenu>
-            )}
-          </div>
         </div>
       </div>
     </div>
   )
 }
 
+/** Right-click context menu for any Matter item (portaled to document.body, viewport-clamped). */
+function MatterContextMenu({
+  matter,
+  x,
+  y,
+  activeProjects,
+  t,
+  onClose,
+  onSave,
+  onToggleScheduleActive,
+  onDelete,
+  onBringToChat,
+}: {
+  matter: Matter
+  x: number
+  y: number
+  activeProjects: MatterProject[]
+  t: typeof mattersMessages.zh
+  onClose: () => void
+  onSave: (patch: Parameters<typeof updateMatter>[0]) => Promise<void>
+  onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
+  onDelete: (id: string) => Promise<void>
+  onBringToChat?: (id: string, title: string) => void
+}) {
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left: x, top: y })
+
+  useLayoutEffect(() => {
+    const el = menuRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const margin = 8
+    const left = Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin))
+    const top = Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin))
+    setPos({ left, top })
+  }, [x, y])
+
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      onClose()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    const onScroll = () => onClose()
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [onClose])
+
+  if (typeof document === 'undefined') return null
+
+  const isDone = matter.status === 'done' || matter.status === 'canceled'
+  const movableProjects = activeProjects.filter((p) => p.id !== matter.project_id)
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      data-matter-context-menu="true"
+      style={{ left: pos.left, top: pos.top }}
+      className="fixed z-[90]"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <PopoverMenu className="min-w-[176px] space-y-0.5" onClick={(e) => e.stopPropagation()}>
+        {matter.schedule && (
+          <>
+            <PopoverMenuItem
+              onClick={() => {
+                onClose()
+                void onToggleScheduleActive(matter, !matter.schedule?.active)
+              }}
+            >
+              {matter.schedule.active ? (
+                <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              ) : (
+                <Play className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              )}
+              <span>{matter.schedule.active ? t.pauseRoutine : t.resumeRoutine}</span>
+            </PopoverMenuItem>
+            <PopoverMenuItem
+              onClick={() => {
+                onClose()
+                void onSave({ id: matter.id, rrule: null })
+              }}
+            >
+              <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <span>{t.clearRepeat}</span>
+            </PopoverMenuItem>
+          </>
+        )}
+
+        {matter.project_id && (
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              void onSave({ id: matter.id, project_id: null })
+            }}
+          >
+            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{t.moveOutOfProject}</span>
+          </PopoverMenuItem>
+        )}
+
+        {!matter.project_id && movableProjects.map((p) => (
+          <PopoverMenuItem
+            key={p.id}
+            onClick={() => {
+              onClose()
+              void onSave({ id: matter.id, project_id: p.id })
+            }}
+          >
+            <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span className="truncate">{p.title}</span>
+          </PopoverMenuItem>
+        ))}
+
+        {!isDone && (
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              const nextStatus = matter.status === 'someday' ? 'active' : 'someday'
+              void onSave({ id: matter.id, status: nextStatus })
+            }}
+          >
+            {matter.status === 'someday' ? (
+              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            ) : (
+              <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            )}
+            <span>{matter.status === 'someday' ? t.restoreActive : t.somedayToggle}</span>
+          </PopoverMenuItem>
+        )}
+
+        {onBringToChat && (
+          <PopoverMenuItem
+            onClick={() => {
+              onClose()
+              onBringToChat(matter.id, matter.title)
+            }}
+          >
+            <Share className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{matter.schedule ? t.adjustWithAgent : t.bringToChat}</span>
+          </PopoverMenuItem>
+        )}
+
+        <div className="my-1 border-t border-[var(--border-subtle)]/70" />
+
+        <PopoverMenuItem
+          danger
+          onClick={() => {
+            onClose()
+            void onDelete(matter.id)
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.delete}</span>
+        </PopoverMenuItem>
+      </PopoverMenu>
+    </div>,
+    document.body,
+  )
+}
+
 /** Centered OS 26 Project Detail Sheet (portaled to document.body). */
 function ProjectDetailSheet({
   project,
-  allProjects,
   availableAreas,
   matters,
   today,
@@ -1855,9 +1887,9 @@ function ProjectDetailSheet({
   onToggleScheduleActive,
   onDelete,
   onBringToChat,
+  onOpenContextMenu,
 }: {
   project: MatterProject
-  allProjects: MatterProject[]
   availableAreas: string[]
   matters: Matter[]
   today: string
@@ -1869,6 +1901,7 @@ function ProjectDetailSheet({
   onToggleScheduleActive: (m: Matter, next: boolean) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onBringToChat?: (id: string, title: string) => void
+  onOpenContextMenu: (m: Matter, x: number, y: number) => void
 }) {
   const [title, setTitle] = useState(project.title)
   const [notes, setNotes] = useState(project.notes)
@@ -1981,29 +2014,37 @@ function ProjectDetailSheet({
 
           {/* Active matters inside project */}
           <div className="space-y-0.5">
-            {openMatters.map((m) =>
-              editingMatterId === m.id ? (
-                <MatterEditorCard
-                  key={m.id}
-                  matter={m}
-                  projects={allProjects}
-                  availableAreas={availableAreas}
-                  today={today}
-                  t={t}
-                  onClose={() => setEditingMatterId(null)}
-                  onSave={onSave}
-                  onDelete={async () => {
-                    await onDelete(m.id)
-                    setEditingMatterId(null)
-                  }}
-                  onToggleStatus={onToggleStatus}
-                  onToggleScheduleActive={onToggleScheduleActive}
-                  onBringToChat={onBringToChat}
-                />
-              ) : (
+            {openMatters.map((m) => {
+              if (editingMatterId === m.id) {
+                return (
+                  <MatterEditorCard
+                    key={m.id}
+                    matter={m}
+                    availableAreas={availableAreas}
+                    today={today}
+                    t={t}
+                    onClose={() => setEditingMatterId(null)}
+                    onSave={onSave}
+                    onToggleStatus={onToggleStatus}
+                    onToggleScheduleActive={onToggleScheduleActive}
+                    onBringToChat={onBringToChat}
+                    onOpenContextMenu={onOpenContextMenu}
+                  />
+                )
+              }
+              const cadence = m.schedule ? formatRruleShort(m.schedule.rrule, t) : ''
+              const projectedBadge = m.schedule
+                ? formatDateBadge(projectScheduleWhen(m.schedule, today), today, t)
+                : formatDateBadge(m.when, today, t)
+              return (
                 <div
                   key={m.id}
                   onClick={() => setEditingMatterId(m.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onOpenContextMenu(m, e.clientX, e.clientY)
+                  }}
                   className="flex cursor-pointer items-center gap-3 rounded-[8px] px-2 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
                 >
                   <MatterCheckbox
@@ -2028,16 +2069,26 @@ function ProjectDetailSheet({
                     </span>
                     {m.notes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
                     {m.checklist.length > 0 && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-                    {m.schedule && <RotateCw aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+                    {m.schedule && (
+                      <span
+                        title={m.schedule.active ? t.repeatActiveTooltip(cadence) : t.repeatPausedTooltip(cadence)}
+                        className={cn(
+                          'inline-flex shrink-0 items-center',
+                          m.schedule.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)] opacity-55',
+                        )}
+                      >
+                        <RotateCw aria-hidden="true" className="h-3 w-3" />
+                      </span>
+                    )}
                   </div>
-                  {m.schedule && (
+                  {projectedBadge && (
                     <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
-                      {formatRruleShort(m.schedule.rrule, t)}
+                      {projectedBadge.text}
                     </span>
                   )}
                 </div>
-              ),
-            )}
+              )
+            })}
 
             {/* Inline add matter inside project */}
             <div className="flex items-center gap-3 px-2 py-2">
@@ -2135,6 +2186,11 @@ export function MattersView({
   const [creatingKind, setCreatingKind] = useState<'matter' | 'project' | null>(null)
   const [somedayOpen, setSomedayOpen] = useState(false)
   const [expandedProjectDone, setExpandedProjectDone] = useState<Record<string, boolean>>({})
+  const [contextMenu, setContextMenu] = useState<{ matter: Matter; x: number; y: number } | null>(null)
+
+  const handleOpenContextMenu = useCallback((matter: Matter, x: number, y: number) => {
+    setContextMenu({ matter, x, y })
+  }, [])
 
   const reload = useCallback(async () => {
     try {
@@ -2249,7 +2305,7 @@ export function MattersView({
         && (m.schedule.rrule.toUpperCase().includes('FREQ=DAILY') || m.schedule.rrule.toUpperCase().includes('FREQ=HOURLY')),
       )
       const whenDate = splitWhen(m.when).date
-      const nextRunDate = m.schedule?.active && m.schedule.next_run_at ? m.schedule.next_run_at.slice(0, 10) : null
+      const nextRunDate = splitWhen(projectScheduleWhen(m.schedule, today)).date
       const dueDate = whenDate || m.deadline || nextRunDate
 
       if ((whenDate && whenDate <= today) || (m.deadline && m.deadline <= today) || isDailyOrHourly || (nextRunDate && nextRunDate <= today)) {
@@ -2412,16 +2468,15 @@ export function MattersView({
         <MatterEditorCard
           key={m.id}
           matter={m}
-          projects={projects}
           availableAreas={availableAreas}
           today={today}
           t={t}
           onClose={() => setEditingId(null)}
           onSave={handleSave}
-          onDelete={() => handleDelete(m.id)}
           onToggleStatus={handleToggleStatus}
           onToggleScheduleActive={handleToggleScheduleActive}
           onBringToChat={onBringToChat}
+          onOpenContextMenu={handleOpenContextMenu}
         />
       )
     }
@@ -2429,7 +2484,8 @@ export function MattersView({
     const isRoutine = Boolean(m.schedule)
     const isDone = m.status === 'done' || m.status === 'canceled'
     const doneToday = isRoutine && isRoutineCompletedToday(m, today)
-    const whenBadge = formatDateBadge(m.when, today, t)
+    const effectiveWhen = isRoutine ? projectScheduleWhen(m.schedule, today) : m.when
+    const whenBadge = formatDateBadge(effectiveWhen, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
     const cadence = isRoutine ? formatRruleShort(m.schedule?.rrule, t) : ''
     const hasNotesOrLog = Boolean(m.notes || (m.entries && m.entries.some((e) => !/^Goal created:/i.test(e.text || ''))))
@@ -2442,6 +2498,11 @@ export function MattersView({
         onClick={() => {
           setCreatingKind(null)
           setEditingId(m.id)
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          handleOpenContextMenu(m, e.clientX, e.clientY)
         }}
         className="w-[calc(100%+24px)] -mx-3 flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2 transition-colors hover:bg-[var(--bg-surface-hover)]"
       >
@@ -2477,7 +2538,17 @@ export function MattersView({
             </span>
             {hasNotesOrLog && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-            {isRoutine && <RotateCw aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
+            {isRoutine && (
+              <span
+                title={m.schedule?.active ? t.repeatActiveTooltip(cadence) : t.repeatPausedTooltip(cadence)}
+                className={cn(
+                  'inline-flex shrink-0 items-center',
+                  m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)] opacity-55',
+                )}
+              >
+                <RotateCw aria-hidden="true" className="h-3 w-3" />
+              </span>
+            )}
             {!isRoutine && whenBadge?.time && <Bell aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {!selectedArea && (m.areas || []).map((a) => (
               <span
@@ -2496,40 +2567,34 @@ export function MattersView({
         </div>
 
         <div className="mt-0.5 flex shrink-0 items-center gap-2.5 text-[12px]">
-          {isRoutine && !isDone ? (
-            cadence ? <span className="tabular-nums text-[var(--text-muted)]">{cadence}</span> : null
-          ) : (
-            <>
-              {deadlineBadge && !isDone && (
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 tabular-nums',
-                    deadlineBadge.tone === 'overdue'
-                      ? 'font-medium text-[var(--status-danger)]'
-                      : deadlineBadge.tone === 'today'
-                        ? 'font-medium text-[var(--status-warning)]'
-                        : 'text-[var(--text-muted)]',
-                  )}
-                >
-                  <Flag className="h-3 w-3" />
-                  <span>{deadlineBadge.text}</span>
-                </span>
+          {!isRoutine && deadlineBadge && !isDone && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 tabular-nums',
+                deadlineBadge.tone === 'overdue'
+                  ? 'font-medium text-[var(--status-danger)]'
+                  : deadlineBadge.tone === 'today'
+                    ? 'font-medium text-[var(--status-warning)]'
+                    : 'text-[var(--text-muted)]',
               )}
-              {!deadlineBadge && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
-                <span
-                  className={cn(
-                    'tabular-nums',
-                    whenBadge.tone === 'overdue'
-                      ? 'font-medium text-[var(--status-danger)]'
-                      : whenBadge.tone === 'today'
-                        ? 'font-medium text-[var(--accent-primary)]'
-                        : 'text-[var(--text-muted)]',
-                  )}
-                >
-                  {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
-                </span>
+            >
+              <Flag className="h-3 w-3" />
+              <span>{deadlineBadge.text}</span>
+            </span>
+          )}
+          {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
+            <span
+              className={cn(
+                'tabular-nums',
+                whenBadge.tone === 'overdue'
+                  ? 'font-medium text-[var(--status-danger)]'
+                  : whenBadge.tone === 'today'
+                    ? 'font-medium text-[var(--accent-primary)]'
+                    : 'text-[var(--text-muted)]',
               )}
-            </>
+            >
+              {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
+            </span>
           )}
         </div>
       </div>
@@ -2906,7 +2971,6 @@ export function MattersView({
       {activeOpenProject && typeof document !== 'undefined' && (
         <ProjectDetailSheet
           project={activeOpenProject}
-          allProjects={projects}
           availableAreas={availableAreas}
           matters={matters.filter((m) => m.project_id === activeOpenProject.id)}
           today={today}
@@ -2915,6 +2979,22 @@ export function MattersView({
           onSave={handleSave}
           onCreateInProject={handleCreateInProject}
           onToggleStatus={handleToggleStatus}
+          onToggleScheduleActive={handleToggleScheduleActive}
+          onDelete={handleDelete}
+          onBringToChat={onBringToChat}
+          onOpenContextMenu={handleOpenContextMenu}
+        />
+      )}
+
+      {contextMenu && (
+        <MatterContextMenu
+          matter={contextMenu.matter}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          activeProjects={projects.filter((p) => p.status === 'active')}
+          t={t}
+          onClose={() => setContextMenu(null)}
+          onSave={handleSave}
           onToggleScheduleActive={handleToggleScheduleActive}
           onDelete={handleDelete}
           onBringToChat={onBringToChat}
