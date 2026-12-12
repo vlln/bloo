@@ -2736,8 +2736,17 @@ export function MattersView({
     selectionAnchorRef.current = null
   }, [])
 
+  const pendingFocusSelectRef = useRef<string | null>(null)
+
   // Clear selection when switching tabs or drilling into/out of a project
   useEffect(() => {
+    if (pendingFocusSelectRef.current) {
+      const targetId = pendingFocusSelectRef.current
+      pendingFocusSelectRef.current = null
+      setSelectedIds(new Set([targetId]))
+      selectionAnchorRef.current = targetId
+      return
+    }
     clearSelection()
   }, [clearSelection, openProjectId, openUnfiled, tab])
 
@@ -2875,24 +2884,57 @@ export function MattersView({
 
   useEffect(() => {
     if (!focusId || (matters.length === 0 && projects.length === 0)) return
+    const scrollRowIntoView = (id: string) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const el = document.querySelector<HTMLElement>(`[data-matter-selectable-id="${CSS.escape(id)}"]`)
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        })
+      })
+    }
     const p = projects.find((x) => x.id === focusId)
     if (p) {
-      setTab(p.status === 'done' || p.status === 'canceled' ? 'completed' : 'projects')
-      setOpenProjectId(p.id)
+      pendingFocusSelectRef.current = p.id
+      setEditingId(null)
+      if (p.deleted_at) {
+        setTab('completed')
+        setTrashOpen(true)
+        setOpenProjectId(null)
+      } else {
+        setTab(p.status === 'done' || p.status === 'canceled' ? 'completed' : 'projects')
+        setOpenProjectId(p.id)
+      }
+      setSelectedIds(new Set([p.id]))
+      selectionAnchorRef.current = p.id
+      scrollRowIntoView(p.id)
       return
     }
     const m = matters.find((x) => x.id === focusId)
     if (m) {
-      if (m.status === 'done' || m.status === 'canceled') {
+      pendingFocusSelectRef.current = m.id
+      setEditingId(null)
+      if (m.deleted_at) {
         setTab('completed')
+        setTrashOpen(true)
+        setOpenProjectId(null)
+        setOpenUnfiled(false)
+      } else if (m.status === 'done' || m.status === 'canceled') {
+        setTab('completed')
+        setOpenProjectId(null)
+        setOpenUnfiled(false)
       } else {
         setTab('projects')
         if (m.status === 'someday') {
           if (m.project_id) setOpenProjectId(m.project_id)
           else setOpenUnfiled(true)
+        } else {
+          setOpenProjectId(null)
+          setOpenUnfiled(false)
         }
       }
-      setEditingId(m.id)
+      setSelectedIds(new Set([m.id]))
+      selectionAnchorRef.current = m.id
+      scrollRowIntoView(m.id)
     }
   }, [focusId, matters, projects])
 
@@ -3508,32 +3550,32 @@ export function MattersView({
         }}
         className={listRowClassName({
           selected: isSelected,
-          className: 'flex flex-col',
+          className: 'flex min-h-[36px] items-center gap-3',
         })}
       >
-        <div className="flex min-h-[20px] items-center gap-3">
-          {isTrashed ? (
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">
-              <Trash2 className="h-3.5 w-3.5" />
-            </span>
-          ) : (
-            <MatterCheckbox
-              checked={isRoutine ? doneToday : m.status === 'done'}
-              variant={m.status === 'canceled' ? 'canceled' : m.status === 'someday' ? 'someday' : 'default'}
-              onToggle={() => void handleToggleStatus(m)}
-              title={
-                isRoutine
-                  ? doneToday
-                    ? t.routineDoneToday
-                    : t.routineMarkToday
-                  : isDone
-                    ? t.markActive
-                    : t.markDone
-              }
-            />
-          )}
+        {isTrashed ? (
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">
+            <Trash2 className="h-3.5 w-3.5" />
+          </span>
+        ) : (
+          <MatterCheckbox
+            checked={isRoutine ? doneToday : m.status === 'done'}
+            variant={m.status === 'canceled' ? 'canceled' : m.status === 'someday' ? 'someday' : 'default'}
+            onToggle={() => void handleToggleStatus(m)}
+            title={
+              isRoutine
+                ? doneToday
+                  ? t.routineDoneToday
+                  : t.routineMarkToday
+                : isDone
+                  ? t.markActive
+                  : t.markDone
+            }
+          />
+        )}
 
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-h-[20px] min-w-0 items-center gap-1.5">
             <span
               className={cn(
                 'truncate text-[14px] leading-snug',
@@ -3605,53 +3647,52 @@ export function MattersView({
               </span>
             ))}
           </div>
-
-          <div className="flex shrink-0 items-center gap-2.5 text-[12px] leading-none">
-            {isTrashed && m.deleted_at ? (
-              <span className="tabular-nums text-[var(--text-muted)]">
-                {t.trashDaysLeft(String(trashDaysRemaining(m.deleted_at)))}
-              </span>
-            ) : (
-              <>
-                {!isRoutine && deadlineBadge && !isDone && (
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 tabular-nums',
-                      deadlineBadge.tone === 'overdue'
-                        ? 'font-medium text-[var(--status-danger)]'
-                        : deadlineBadge.tone === 'today'
-                          ? 'font-medium text-[var(--status-warning)]'
-                          : 'text-[var(--text-muted)]',
-                    )}
-                  >
-                    <Flag className="h-3 w-3" />
-                    <span>{deadlineBadge.text}</span>
-                  </span>
-                )}
-                {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
-                  <span
-                    className={cn(
-                      'tabular-nums',
-                      whenBadge.tone === 'overdue'
-                        ? 'font-medium text-[var(--status-danger)]'
-                        : whenBadge.tone === 'today'
-                          ? 'font-medium text-[var(--accent-primary)]'
-                          : 'text-[var(--text-muted)]',
-                    )}
-                  >
-                    {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
+          {ownerProject && (
+            <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">
+              {ownerProject.title}
+            </div>
+          )}
         </div>
 
-        {ownerProject && (
-          <div className="mt-0.5 pl-7 truncate text-[12px] leading-tight text-[var(--text-muted)]">
-            {ownerProject.title}
-          </div>
-        )}
+        <div className="flex shrink-0 items-center gap-2.5 text-[12px] leading-none">
+          {isTrashed && m.deleted_at ? (
+            <span className="tabular-nums text-[var(--text-muted)]">
+              {t.trashDaysLeft(String(trashDaysRemaining(m.deleted_at)))}
+            </span>
+          ) : (
+            <>
+              {!isRoutine && deadlineBadge && !isDone && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 tabular-nums',
+                    deadlineBadge.tone === 'overdue'
+                      ? 'font-medium text-[var(--status-danger)]'
+                      : deadlineBadge.tone === 'today'
+                        ? 'font-medium text-[var(--status-warning)]'
+                        : 'text-[var(--text-muted)]',
+                  )}
+                >
+                  <Flag className="h-3 w-3" />
+                  <span>{deadlineBadge.text}</span>
+                </span>
+              )}
+              {(isRoutine || !deadlineBadge) && whenBadge && !isDone && (tab !== 'today' && tab !== 'schedule' || whenBadge.time) && (
+                <span
+                  className={cn(
+                    'tabular-nums',
+                    whenBadge.tone === 'overdue'
+                      ? 'font-medium text-[var(--status-danger)]'
+                      : whenBadge.tone === 'today'
+                        ? 'font-medium text-[var(--accent-primary)]'
+                        : 'text-[var(--text-muted)]',
+                  )}
+                >
+                  {(tab === 'today' || tab === 'schedule') && whenBadge.time ? whenBadge.time : whenBadge.text}
+                </span>
+              )}
+            </>
+          )}
+        </div>
       </div>
     )
   }

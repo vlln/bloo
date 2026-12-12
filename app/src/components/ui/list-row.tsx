@@ -17,7 +17,7 @@ export function listRowClassName({
   className?: string
 } = {}): string {
   return cn(
-    'w-[calc(100%+24px)] -mx-3 rounded-[10px] px-3 py-2 transition-colors select-none',
+    'w-[calc(100%+24px)] -mx-3 min-h-[36px] rounded-[10px] px-3 py-2 transition-colors select-none',
     interactive && 'cursor-pointer',
     selected
       ? 'bg-[var(--accent-soft)]'

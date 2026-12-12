@@ -301,23 +301,23 @@ export function FilesView({
           onSelect({ source: entry.source, id: entry.path })
         }}
         onContextMenu={(e) => openEntryContextMenu(entry, e)}
-        className="flex items-center gap-3"
+        className="flex min-h-[36px] items-center gap-3"
       >
         {entry.type === 'image' ? (
-          <ImageThumb entry={entry} className="h-7 w-7 shrink-0 rounded-[7px]" />
+          <ImageThumb entry={entry} className="h-5 w-5 shrink-0 rounded-[5px]" />
         ) : (
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-pill)] text-[var(--text-secondary)]">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--bg-pill)] text-[var(--text-secondary)]">
             {entry.type === 'text'
               ? <FileText className="h-3.5 w-3.5" aria-hidden="true" />
               : <File className="h-3.5 w-3.5" aria-hidden="true" />}
           </span>
         )}
 
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">
+        <span className="min-w-0 flex-1 truncate text-[14px] leading-snug text-[var(--text-primary)]">
           {title}
         </span>
 
-        <div className="flex shrink-0 items-center gap-2.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+        <div className="flex shrink-0 items-center gap-2.5 text-[12px] leading-none text-[var(--text-muted)] tabular-nums">
           {originFilter === 'all' && <span>{originLabel}</span>}
           <span>{when(entry.addedAt ?? entry.mtime)}</span>
         </div>
@@ -552,27 +552,21 @@ function FileContextMenu({
   onOpenGoal?: (goalId: string) => void
   onOpenMessage?: (ref: { sessionId: string; seq: number }) => void
 }) {
-  const [meta, setMeta] = React.useState<{
-    goalId?: string
-    messageRef?: { sessionId: string; seq: number }
-  } | null>(null)
+  const goalId = entry.goal?.id
+  const canOpenMessage = Boolean(onOpenMessage)
+  const canOpenGoal = Boolean(goalId && onOpenGoal)
+  const hasOriginJump = canOpenMessage || canOpenGoal
 
-  React.useEffect(() => {
-    const controller = new AbortController()
-    void readLibraryFile(entry.source, entry.path, controller.signal)
-      .then((file) => {
-        if (controller.signal.aborted || !file) return
-        const msgRef = file.origins?.find((o) => o.ref)?.ref
-        setMeta({
-          goalId: file.goal?.id || undefined,
-          messageRef: msgRef,
-        })
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [entry.path, entry.source])
-
-  const hasOriginJump = Boolean((meta?.messageRef && onOpenMessage) || (meta?.goalId && onOpenGoal))
+  const handleOpenMessage = async () => {
+    if (!onOpenMessage) return
+    try {
+      const file = await readLibraryFile(entry.source, entry.path)
+      const msgRef = file?.origins?.find((o) => o.ref)?.ref
+      if (msgRef) onOpenMessage(msgRef)
+    } catch {
+      // Ignore unreadable file errors from context menu
+    }
+  }
 
   return (
     <ContextMenu x={x} y={y} onClose={onClose} dataAttr={{ 'data-file-context-menu': 'true' }}>
@@ -590,22 +584,22 @@ function FileContextMenu({
       {hasOriginJump && (
         <>
           {onQuote && <div className="my-1 border-t border-[var(--border-subtle)]/70" />}
-          {meta?.messageRef && onOpenMessage && (
+          {canOpenMessage && (
             <PopoverMenuItem
               onClick={() => {
                 onClose()
-                onOpenMessage(meta.messageRef!)
+                void handleOpenMessage()
               }}
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               <span>{words.viewMessage}</span>
             </PopoverMenuItem>
           )}
-          {meta?.goalId && onOpenGoal && (
+          {canOpenGoal && (
             <PopoverMenuItem
               onClick={() => {
                 onClose()
-                onOpenGoal(meta.goalId!)
+                onOpenGoal!(goalId!)
               }}
             >
               <Target className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />

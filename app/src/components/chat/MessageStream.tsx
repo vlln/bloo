@@ -212,13 +212,22 @@ export function MessageStream({
     if (jumpTimerRef.current) window.clearTimeout(jumpTimerRef.current)
   }, [])
 
+  const jumpRequestRef = React.useRef(jumpRequest)
+  jumpRequestRef.current = jumpRequest
+
   React.useEffect(() => {
-    if (!jumpRequest) return
-    const timer = window.setTimeout(() => {
-      if (scrollToMessage(jumpRequest.id)) handleJumpHighlight(jumpRequest.id)
-    }, 30)
-    return () => window.clearTimeout(timer)
-  }, [jumpRequest, handleJumpHighlight])
+    if (!jumpRequest || !surfaceVisible) return
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (scrollToMessage(jumpRequest.id)) handleJumpHighlight(jumpRequest.id)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(raf1)
+      if (raf2) cancelAnimationFrame(raf2)
+    }
+  }, [jumpRequest, surfaceVisible, handleJumpHighlight])
 
   const byId = React.useMemo(() => new Map(messages.map((msg) => [msg.id, msg])), [messages])
   const groups = React.useMemo(() => groupMessages(messages), [messages])
@@ -432,6 +441,9 @@ export function MessageStream({
 
   React.useEffect(() => {
     if (!surfaceVisible) return
+    // When returning to chat via an explicit message jump (e.g. "查看原消息"), let the
+    // jumpRequest effect own scroll positioning instead of snapping back to the old anchor.
+    if (jumpRequestRef.current) return
     // Application-driven restoration (owner acceptance round 3): the view switch is
     // an application event, so it drives restoration directly — the previous
     // ResizeObserver watched the scroller's own box, whose size never changes
