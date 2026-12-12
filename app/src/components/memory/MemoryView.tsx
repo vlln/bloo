@@ -39,12 +39,11 @@ import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
-import { MarkdownText } from '@/components/chat/MarkdownText'
 import { memoryLocale, memoryMessages } from './memory-text'
 import { humanizeError, isRetryableError } from '@/lib/humanize-error'
 
 const MAX_AUTO_RETRIES = 5
-const EARLIER_PREVIEW_LIMIT = 7
+const FOLDER_PREVIEW_LIMIT = 7
 
 /**
  * Unsaved memory drafts survive L1 view switches; keyed by path. The saved `hash`
@@ -55,7 +54,8 @@ const draftCache = new Map<string, { original: string; draft: string; hash: stri
 export const DEFAULT_MEMORY_PATH = 'MEMORY.md'
 export const SELF_MEMORY_PATH = 'self/SELF.md'
 
-type MemoryTab = 'core' | 'knowledge' | 'logs' | 'persona'
+type MemoryTab = 'knowledge' | 'logs' | 'persona'
+type LogFolder = 'notes' | 'dreams'
 
 const PERSONA_FILES: PersonaFileName[] = ['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md']
 const isSelfPath = (path: string) => path.startsWith('self/')
@@ -98,34 +98,11 @@ interface MemoryDoc {
   error: string | null
 }
 
-interface LogEntry {
-  key: string
-  path: string
-  kind: 'note' | 'dream'
-  date: string
-  title: string
-}
-
-type LogBucket = 'today' | 'week' | 'earlier'
-
-function classifyDateBucket(dateStr: string): LogBucket {
-  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (!m) return 'earlier'
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const diffDays = Math.floor((todayStart - d.getTime()) / 86_400_000)
-  if (diffDays <= 0) return 'today'
-  if (diffDays < 7) return 'week'
-  return 'earlier'
-}
-
 function tabForPath(path: string): MemoryTab {
-  if (path === DEFAULT_MEMORY_PATH || path === SELF_MEMORY_PATH) return 'core'
   if (path.startsWith('topics/')) return 'knowledge'
   if (path.startsWith('notes/') || path.startsWith('self/dreams/')) return 'logs'
-  if (isPersonaPath(path)) return 'persona'
-  return 'core'
+  if (path === DEFAULT_MEMORY_PATH || path === SELF_MEMORY_PATH || isPersonaPath(path)) return 'persona'
+  return 'knowledge'
 }
 
 function personaContentFromSnapshot(snap: PersonaFilesSnapshot | null, file: PersonaFileName): string {
@@ -149,7 +126,12 @@ interface MemoryViewProps {
   onToast?: (label: string) => void
 }
 
-/** L1 「记忆」: 4 cognitive tiers — 核心 (Core) | 知识 (Knowledge) | 日志 (Logs) | 人格 (Persona). */
+/**
+ * L1 「记忆」: uniform folder-to-list mapping across 3 tabs:
+ * - 知识 (Knowledge): topics/ + skills/
+ * - 日志 (Logs): notes/ + dreams/ (click heading > to drill in when > 7)
+ * - 人格 (Persona): 记忆 (MEMORY.md, SELF.md) + 三观 (IDENTITY, WORLD, VALUES, SOUL)
+ */
 export function MemoryView({
   connected,
   path: selectedPath,
@@ -161,7 +143,7 @@ export function MemoryView({
   onToast,
 }: MemoryViewProps) {
   const words = memoryMessages[memoryLocale()]
-  const [tab, setTab] = React.useState<MemoryTab>(() => tabForPath(selectedPath))
+  const [tab, setTab] = React.useState<MemoryTab>('knowledge')
   const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
   const [selfIndex, setSelfIndex] = React.useState<SelfMemoryIndex | null>(null)
   const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
@@ -172,7 +154,7 @@ export function MemoryView({
   const retryableRef = React.useRef(false)
 
   const [selectedRowKey, setSelectedRowKey] = React.useState<string | null>(null)
-  const [openEarlierLogs, setOpenEarlierLogs] = React.useState(false)
+  const [openLogFolder, setOpenLogFolder] = React.useState<LogFolder | null>(null)
   const [modalDoc, setModalDoc] = React.useState<MemoryDoc | null>(null)
   const [discardTarget, setDiscardTarget] = React.useState<'close' | null>(null)
   const [copiedModal, setCopiedModal] = React.useState(false)
@@ -196,7 +178,6 @@ export function MemoryView({
     }
   }, [words])
 
-  // Fetch all 3 memory stores in parallel whenever connected or refreshed.
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
@@ -235,7 +216,6 @@ export function MemoryView({
     return () => window.clearTimeout(timer)
   }, [error])
 
-  // Open a document in the unified ReadingModal (read or direct edit mode).
   const openDoc = React.useCallback(async (opts: {
     path: string
     title: string
@@ -247,7 +227,6 @@ export function MemoryView({
     setCopiedModal(false)
     setDiscardTarget(null)
 
-    // Persona files are already loaded in memory snapshot.
     if (isPersonaPath(path)) {
       const file = stripPersonaPrefix(path)
       let content = personaContentFromSnapshot(persona, file)
@@ -324,13 +303,15 @@ export function MemoryView({
     lastExternalPathRef.current = selectedPath
     const resolved = resolveMemoryPath(selectedPath, memory)
     setTab(tabForPath(resolved))
-    setOpenEarlierLogs(false)
-    if (resolved !== DEFAULT_MEMORY_PATH && resolved !== SELF_MEMORY_PATH) {
-      const name = resolved.split('/').pop() || resolved
-      const cleanTitle = name.replace(/\.md$/i, '')
-      void openDoc({ path: resolved, title: cleanTitle })
-    }
-  }, [selectedPath, memory, openDoc])
+    setOpenLogFolder(null)
+    const name = resolved.split('/').pop() || resolved
+    const title = resolved === DEFAULT_MEMORY_PATH
+      ? words.sectionYou
+      : resolved === SELF_MEMORY_PATH
+        ? words.sectionHer
+        : name.replace(/\.md$/i, '')
+    void openDoc({ path: resolved, title, subtitle: name })
+  }, [selectedPath, memory, openDoc, words.sectionYou, words.sectionHer])
 
   const modalDirty = Boolean(modalDoc && modalDoc.editing && modalDoc.draft !== modalDoc.original)
 
@@ -421,61 +402,46 @@ export function MemoryView({
     }).catch(() => {})
   }, [onToast, words.copied])
 
-  // Build unified chronological logs (daily notes + dream reflections).
-  const logEntries = React.useMemo<LogEntry[]>(() => {
-    const out: LogEntry[] = []
-    for (const n of memory?.notes ?? []) {
-      const date = n.name.replace(/\.md$/i, '')
-      out.push({ key: `note:${n.name}`, path: `notes/${n.name}`, kind: 'note', date, title: date })
-    }
-    for (const d of selfIndex?.dreams ?? []) {
-      const date = d.date || d.name.replace(/\.md$/i, '')
-      out.push({ key: `dream:${d.name}`, path: `self/${d.path}`, kind: 'dream', date, title: date })
-    }
-    out.sort((a, b) => {
-      if (a.date !== b.date) return b.date.localeCompare(a.date)
-      return a.kind === 'note' ? -1 : 1
-    })
-    return out
-  }, [memory?.notes, selfIndex?.dreams])
-
-  const groupedLogs = React.useMemo(() => {
-    const today: LogEntry[] = []
-    const week: LogEntry[] = []
-    const earlier: LogEntry[] = []
-    for (const item of logEntries) {
-      const bucket = classifyDateBucket(item.date)
-      if (bucket === 'today') today.push(item)
-      else if (bucket === 'week') week.push(item)
-      else earlier.push(item)
-    }
-    return { today, week, earlier }
-  }, [logEntries])
-
   const topics = memory?.topics ?? []
+  const dailyNotes = React.useMemo(
+    () => [...(memory?.notes ?? [])].sort((a, b) => b.name.localeCompare(a.name)),
+    [memory?.notes],
+  )
+  const dreamNotes = React.useMemo(
+    () => [...(selfIndex?.dreams ?? [])].sort((a, b) => (b.date || b.name).localeCompare(a.date || a.name)),
+    [selfIndex?.dreams],
+  )
+
   const tabOptions = React.useMemo(() => [
-    { value: 'core' as MemoryTab, label: words.tabCore },
     { value: 'knowledge' as MemoryTab, label: words.tabKnowledge },
     { value: 'logs' as MemoryTab, label: words.tabLogs },
     { value: 'persona' as MemoryTab, label: words.tabPersona },
-  ], [words.tabCore, words.tabKnowledge, words.tabLogs, words.tabPersona])
+  ], [words.tabKnowledge, words.tabLogs, words.tabPersona])
 
-  const inLogsDrillIn = tab === 'logs' && openEarlierLogs
-  const pageTitle = inLogsDrillIn ? words.bucketEarlier : words.title
+  const inLogDrillIn = tab === 'logs' && openLogFolder !== null
+  const pageTitle = inLogDrillIn
+    ? (openLogFolder === 'notes' ? words.logsDaily : words.logsDreams)
+    : words.title
 
-  const renderLogRow = (entry: LogEntry) => {
-    const rowKey = entry.key
-    const selected = selectedRowKey === rowKey
-    const isDream = entry.kind === 'dream'
-    const kindLabel = isDream ? words.kindDream : words.kindNote
+  const renderDocRow = (opts: {
+    rowKey: string
+    path: string
+    title: string
+    meta?: string
+    subtitle?: string
+    icon: React.ReactNode
+    quotable?: boolean
+    tabular?: boolean
+  }) => {
+    const { rowKey, path, title, meta, subtitle, icon, quotable = false, tabular = false } = opts
     return (
       <ListRow
         key={rowKey}
-        selected={selected}
+        selected={selectedRowKey === rowKey}
         onClick={() => setSelectedRowKey(rowKey)}
         onDoubleClick={() => {
-          onSelectPath(entry.path)
-          void openDoc({ path: entry.path, title: entry.title, subtitle: kindLabel })
+          onSelectPath(path)
+          void openDoc({ path, title, subtitle: subtitle ?? meta })
         }}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -484,22 +450,22 @@ export function MemoryView({
             x: e.clientX,
             y: e.clientY,
             kind: 'doc',
-            path: entry.path,
-            title: entry.title,
-            subtitle: kindLabel,
-            quotable: !isDream,
+            path,
+            title,
+            subtitle: subtitle ?? meta,
+            quotable,
           })
         }}
       >
-        {isDream
-          ? <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-          : <FileText className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />}
-        <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--text-primary)] tabular-nums">
-          {entry.title}
+        {icon}
+        <span className={cn('min-w-0 flex-1 truncate text-[13.5px] text-[var(--text-primary)]', tabular && 'tabular-nums')}>
+          {title}
         </span>
-        <span className="shrink-0 text-[11.5px] text-[var(--text-muted)]">
-          {kindLabel}
-        </span>
+        {meta && (
+          <span className="shrink-0 font-mono text-[11.5px] text-[var(--text-muted)]">
+            {meta}
+          </span>
+        )}
       </ListRow>
     )
   }
@@ -511,10 +477,10 @@ export function MemoryView({
       iconColor="var(--nav-memory)"
       size="reading"
       leading={
-        inLogsDrillIn ? (
+        inLogDrillIn ? (
           <Button
             variant="chrome"
-            onClick={() => setOpenEarlierLogs(false)}
+            onClick={() => setOpenLogFolder(null)}
             aria-label={words.back}
             tooltip={words.back}
           >
@@ -527,7 +493,7 @@ export function MemoryView({
           value={tab}
           onChange={(next) => {
             setTab(next)
-            setOpenEarlierLogs(false)
+            setOpenLogFolder(null)
             setSelectedRowKey(null)
           }}
           options={tabOptions}
@@ -732,72 +698,7 @@ export function MemoryView({
         </div>
       )}
 
-      {/* Tab 1: 核心 (MEMORY.md + SELF.md) */}
-      {tab === 'core' && (
-        <div className="space-y-8">
-          <section>
-            <SectionHeader
-              title={words.sectionYou}
-              trailing={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void openDoc({
-                    path: DEFAULT_MEMORY_PATH,
-                    title: words.sectionYou,
-                    subtitle: 'MEMORY.md',
-                    startEditing: true,
-                  })}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  {words.edit}
-                </Button>
-              }
-            />
-            {memory?.hot?.content ? (
-              <div className="text-[14px] leading-[1.7] text-[var(--text-primary)]">
-                <MarkdownText text={memory.hot.content} />
-              </div>
-            ) : (
-              <p className="py-3 text-[13px] text-[var(--text-muted)]">
-                {loaded ? words.emptyCore : words.loading}
-              </p>
-            )}
-          </section>
-
-          <section>
-            <SectionHeader
-              title={words.sectionHer}
-              trailing={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void openDoc({
-                    path: SELF_MEMORY_PATH,
-                    title: words.sectionHer,
-                    subtitle: 'SELF.md',
-                    startEditing: true,
-                  })}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  {words.edit}
-                </Button>
-              }
-            />
-            {selfIndex?.selfContent ? (
-              <div className="text-[14px] leading-[1.7] text-[var(--text-primary)]">
-                <MarkdownText text={selfIndex.selfContent} />
-              </div>
-            ) : (
-              <p className="py-3 text-[13px] text-[var(--text-muted)]">
-                {loaded ? words.emptyCore : words.loading}
-              </p>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* Tab 2: 知识 (topics/*.md + Skills) */}
+      {/* Tab 1: 知识 (folders -> headings, files -> rows) */}
       {tab === 'knowledge' && (
         <div className="space-y-8">
           {topics.length === 0 && skills.length === 0 ? (
@@ -810,40 +711,16 @@ export function MemoryView({
                 <section>
                   <SectionHeader title={words.topics} />
                   <div className="space-y-0.5">
-                    {topics.map((topic) => {
-                      const path = `topics/${topic.name}`
-                      const title = topic.slug || topic.name.replace(/\.md$/i, '')
-                      const rowKey = `topic:${topic.name}`
-                      return (
-                        <ListRow
-                          key={rowKey}
-                          selected={selectedRowKey === rowKey}
-                          onClick={() => setSelectedRowKey(rowKey)}
-                          onDoubleClick={() => {
-                            onSelectPath(path)
-                            void openDoc({ path, title, subtitle: words.topics })
-                          }}
-                          onContextMenu={(e) => {
-                            e.preventDefault()
-                            setSelectedRowKey(rowKey)
-                            setCtxMenu({
-                              x: e.clientX,
-                              y: e.clientY,
-                              kind: 'doc',
-                              path,
-                              title,
-                              subtitle: words.topics,
-                              quotable: true,
-                            })
-                          }}
-                        >
-                          <BookOpen className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                          <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--text-primary)]">
-                            {title}
-                          </span>
-                        </ListRow>
-                      )
-                    })}
+                    {topics.map((topic) =>
+                      renderDocRow({
+                        rowKey: `topic:${topic.name}`,
+                        path: `topics/${topic.name}`,
+                        title: topic.slug || topic.name.replace(/\.md$/i, ''),
+                        subtitle: words.topics,
+                        icon: <BookOpen className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />,
+                        quotable: true,
+                      }),
+                    )}
                   </div>
                 </section>
               )}
@@ -893,43 +770,89 @@ export function MemoryView({
         </div>
       )}
 
-      {/* Tab 3: 日志 (notes/*.md + dreams/*.md grouped by Today / This week / Earlier) */}
+      {/* Tab 2: 日志 (folders -> headings, files -> rows) */}
       {tab === 'logs' && (
         <div className="space-y-8">
-          {logEntries.length === 0 ? (
+          {dailyNotes.length === 0 && dreamNotes.length === 0 ? (
             <p className="py-12 text-center text-[13px] text-[var(--text-muted)]">
               {loaded ? words.emptyLogs : words.loading}
             </p>
-          ) : inLogsDrillIn ? (
+          ) : openLogFolder === 'notes' ? (
             <div className="space-y-0.5">
-              {groupedLogs.earlier.map(renderLogRow)}
+              {dailyNotes.map((n) =>
+                renderDocRow({
+                  rowKey: `note:${n.name}`,
+                  path: `notes/${n.name}`,
+                  title: n.name.replace(/\.md$/i, ''),
+                  subtitle: words.logsDaily,
+                  icon: <FileText className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />,
+                  quotable: true,
+                  tabular: true,
+                }),
+              )}
+            </div>
+          ) : openLogFolder === 'dreams' ? (
+            <div className="space-y-0.5">
+              {dreamNotes.map((d) =>
+                renderDocRow({
+                  rowKey: `dream:${d.name}`,
+                  path: `self/${d.path}`,
+                  title: d.date || d.name.replace(/\.md$/i, ''),
+                  subtitle: words.logsDreams,
+                  icon: <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />,
+                  tabular: true,
+                }),
+              )}
             </div>
           ) : (
             <>
-              {groupedLogs.today.length > 0 && (
-                <section>
-                  <SectionHeader title={words.bucketToday} />
-                  <div className="space-y-0.5">{groupedLogs.today.map(renderLogRow)}</div>
-                </section>
-              )}
-              {groupedLogs.week.length > 0 && (
-                <section>
-                  <SectionHeader title={words.bucketWeek} />
-                  <div className="space-y-0.5">{groupedLogs.week.map(renderLogRow)}</div>
-                </section>
-              )}
-              {groupedLogs.earlier.length > 0 && (
+              {dailyNotes.length > 0 && (
                 <section>
                   <SectionHeader
-                    title={words.bucketEarlier}
+                    title={words.logsDaily}
                     onClick={
-                      groupedLogs.earlier.length > EARLIER_PREVIEW_LIMIT
-                        ? () => setOpenEarlierLogs(true)
+                      dailyNotes.length > FOLDER_PREVIEW_LIMIT
+                        ? () => setOpenLogFolder('notes')
                         : undefined
                     }
                   />
                   <div className="space-y-0.5">
-                    {groupedLogs.earlier.slice(0, EARLIER_PREVIEW_LIMIT).map(renderLogRow)}
+                    {dailyNotes.slice(0, FOLDER_PREVIEW_LIMIT).map((n) =>
+                      renderDocRow({
+                        rowKey: `note:${n.name}`,
+                        path: `notes/${n.name}`,
+                        title: n.name.replace(/\.md$/i, ''),
+                        subtitle: words.logsDaily,
+                        icon: <FileText className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />,
+                        quotable: true,
+                        tabular: true,
+                      }),
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {dreamNotes.length > 0 && (
+                <section>
+                  <SectionHeader
+                    title={words.logsDreams}
+                    onClick={
+                      dreamNotes.length > FOLDER_PREVIEW_LIMIT
+                        ? () => setOpenLogFolder('dreams')
+                        : undefined
+                    }
+                  />
+                  <div className="space-y-0.5">
+                    {dreamNotes.slice(0, FOLDER_PREVIEW_LIMIT).map((d) =>
+                      renderDocRow({
+                        rowKey: `dream:${d.name}`,
+                        path: `self/${d.path}`,
+                        title: d.date || d.name.replace(/\.md$/i, ''),
+                        subtitle: words.logsDreams,
+                        icon: <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />,
+                        tabular: true,
+                      }),
+                    )}
                   </div>
                 </section>
               )}
@@ -938,48 +861,45 @@ export function MemoryView({
         </div>
       )}
 
-      {/* Tab 4: 人格 (IDENTITY / WORLD / VALUES / SOUL) */}
+      {/* Tab 3: 人格 (记忆 + 三观) */}
       {tab === 'persona' && (
-        <section>
-          <SectionHeader title={words.personaSection} />
-          <div className="space-y-0.5">
-            {PERSONA_FILES.map((file) => {
-              const path = `persona/${file}`
-              const label = personaLabel(file)
-              const rowKey = `persona:${file}`
-              return (
-                <ListRow
-                  key={rowKey}
-                  selected={selectedRowKey === rowKey}
-                  onClick={() => setSelectedRowKey(rowKey)}
-                  onDoubleClick={() => {
-                    void openDoc({ path, title: label, subtitle: file })
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    setSelectedRowKey(rowKey)
-                    setCtxMenu({
-                      x: e.clientX,
-                      y: e.clientY,
-                      kind: 'doc',
-                      path,
-                      title: label,
-                      subtitle: file,
-                    })
-                  }}
-                >
-                  <Shield className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                  <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--text-primary)]">
-                    {label}
-                  </span>
-                  <span className="shrink-0 font-mono text-[11.5px] text-[var(--text-muted)]">
-                    {file}
-                  </span>
-                </ListRow>
-              )
-            })}
-          </div>
-        </section>
+        <div className="space-y-8">
+          <section>
+            <SectionHeader title={words.personaMemory} />
+            <div className="space-y-0.5">
+              {renderDocRow({
+                rowKey: 'core:memory',
+                path: DEFAULT_MEMORY_PATH,
+                title: words.sectionYou,
+                meta: 'MEMORY.md',
+                icon: <FileText className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />,
+                quotable: true,
+              })}
+              {renderDocRow({
+                rowKey: 'core:self',
+                path: SELF_MEMORY_PATH,
+                title: words.sectionHer,
+                meta: 'SELF.md',
+                icon: <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />,
+              })}
+            </div>
+          </section>
+
+          <section>
+            <SectionHeader title={words.personaValuesGroup} />
+            <div className="space-y-0.5">
+              {PERSONA_FILES.map((file) =>
+                renderDocRow({
+                  rowKey: `persona:${file}`,
+                  path: `persona/${file}`,
+                  title: personaLabel(file),
+                  meta: file,
+                  icon: <Shield className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />,
+                }),
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </PageShell>
   )

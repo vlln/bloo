@@ -70,18 +70,15 @@ test('a memory file that is gone falls back to core memory (no null state)', () 
   assert.equal(resolveMemoryPath('MEMORY.md', null), 'MEMORY.md')
 })
 
-test('「记忆」 shows 4 unified tabs (核心/知识/日志/人格) and core sections; 「文件」 explains itself when empty', async () => {
+test('「记忆」 shows 3 unified folder tabs (知识/日志/人格); 「文件」 explains itself when empty', async () => {
   const html = renderToStaticMarkup(React.createElement(MemoryView, { connected: false, path: 'MEMORY.md', onSelectPath: () => {} }))
   const mem = await vite.ssrLoadModule('/src/components/memory/memory-text.ts')
   const words = mem.memoryMessages[mem.memoryLocale()]
   const esc = (t) => t.replace(/'/g, '&#x27;')
   assert.ok(html.includes(words.title))
-  assert.ok(html.includes(words.tabCore))
   assert.ok(html.includes(words.tabKnowledge))
   assert.ok(html.includes(words.tabLogs))
   assert.ok(html.includes(words.tabPersona))
-  assert.ok(html.includes(words.sectionYou))
-  assert.ok(html.includes(words.sectionHer))
   assert.doesNotMatch(html, /vault/i)
   const lib = await vite.ssrLoadModule('/src/components/library/library-text.ts')
   const lw = lib.libraryMessages[lib.libraryLocale()]
