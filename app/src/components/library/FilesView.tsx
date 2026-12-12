@@ -406,10 +406,11 @@ export function FilesView({
               setShown(PAGE)
             }}
             aria-label={words.back}
+            title={words.back}
             className="px-3 text-[12.5px] font-medium"
           >
             <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
-            <span>{words.filesTitle}</span>
+            <span>{words.back}</span>
           </ChromePill>
         ) : undefined
       }

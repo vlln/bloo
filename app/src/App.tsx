@@ -1219,12 +1219,12 @@ export function App() {
           >
             <ChromePill
               onClick={handleReturnView}
-              aria-label={navWords.returnTo(navWords[returnView])}
-              title={navWords.returnToHint(navWords[returnView])}
+              aria-label={navWords.back}
+              title={navWords.backHint}
               className="px-3 text-[12.5px] font-medium"
             >
               <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
-              <span>{navWords[returnView]}</span>
+              <span>{navWords.back}</span>
             </ChromePill>
           </div>
         )}

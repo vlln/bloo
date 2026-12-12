@@ -3845,10 +3845,12 @@ export function MattersView({
                 setOpenProjectId(null)
                 setOpenUnfiled(false)
               }}
-              className="gap-1 pl-2.5 pr-3.5 text-[13px] font-medium"
+              aria-label={t.back}
+              title={t.back}
+              className="px-3 text-[12.5px] font-medium"
             >
-              <ChevronLeft className="h-4 w-4" />
-              <span>{t.tabProjects}</span>
+              <ChevronLeft className="h-3.5 w-3.5 -ml-0.5 shrink-0" />
+              <span>{t.back}</span>
             </ChromePill>
           ) : undefined
         }

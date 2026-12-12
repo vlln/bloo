@@ -15,8 +15,8 @@ export const navMessages = {
     settings: '设置',
     collapseSidebar: '收起侧边栏',
     expandSidebar: '展开侧边栏',
-    returnTo: (label: string) => `返回${label}`,
-    returnToHint: (label: string) => `返回${label} (⌘[)`,
+    back: '返回',
+    backHint: '返回 (⌘[)',
   },
   en: {
     primary: 'Main navigation',
@@ -30,7 +30,7 @@ export const navMessages = {
     settings: 'Settings',
     collapseSidebar: 'Hide sidebar',
     expandSidebar: 'Show sidebar',
-    returnTo: (label: string) => `Back to ${label}`,
-    returnToHint: (label: string) => `Back to ${label} (⌘[)`,
+    back: 'Back',
+    backHint: 'Back (⌘[)',
   },
 } as const
