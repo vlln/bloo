@@ -124,3 +124,13 @@ test('parseTooltipText extracts trailing and parenthesized shortcuts cleanly', (
   assert.deepEqual(tooltip.parseTooltipText('发送 (⏎)'), { label: '发送', shortcut: '⏎' })
   assert.deepEqual(tooltip.parseTooltipText('新建事项'), { label: '新建事项' })
 })
+
+
+test('computeInsertedOrder computes clean midpoint, head, tail, and empty orders', async () => {
+  const { computeInsertedOrder } = await vite.ssrLoadModule('/src/components/matters/matter-drag.ts')
+  assert.equal(computeInsertedOrder([], 0), 10)
+  assert.equal(computeInsertedOrder([{ order: 10 }, { order: 20 }], 0), 0)
+  assert.equal(computeInsertedOrder([{ order: 10 }, { order: 20 }], 1), 15)
+  assert.equal(computeInsertedOrder([{ order: 10 }, { order: 20 }], 2), 30)
+  assert.equal(computeInsertedOrder([{ order: 10 }, { order: 10 }], 1), 10.001)
+})

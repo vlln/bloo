@@ -115,6 +115,7 @@ export async function updateMatter(payload: {
   areas?: string[]
   when?: string | null
   deadline?: string | null
+  order?: number
   schedule?: MatterSchedule | null
   rrule?: string | null
   prompt?: string | null
