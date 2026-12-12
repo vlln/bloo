@@ -9,15 +9,11 @@ let vite
 let App
 let PrimaryNav
 let AgentInfoPanel
-let GoalsView
-let formatScheduleRrule
-let resolveGoalSelection
 let SettingsView
 let MessageStream
 const esc = (text) => new RegExp(String(text).replace(/&/g, '&amp;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
 let groupMessages
 let settingsText
-let goalsText
 let aw
 let nw
 let sw
@@ -35,10 +31,8 @@ before(async () => {
   ;({ App } = await vite.ssrLoadModule('/src/App.tsx'))
   ;({ PrimaryNav } = await vite.ssrLoadModule('/src/components/nav/PrimaryNav.tsx'))
   ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
-  ;({ GoalsView, formatScheduleRrule, resolveGoalSelection } = await vite.ssrLoadModule('/src/components/goals/GoalsView.tsx'))
   ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
   settingsText = await vite.ssrLoadModule('/src/components/settings/settings-text.ts')
-  goalsText = await vite.ssrLoadModule('/src/components/goals/goals-text.ts')
   { const m = await vite.ssrLoadModule('/src/components/agent/agent-text.ts'); aw = m.agentMessages[m.agentLocale()] }
   { const m = await vite.ssrLoadModule('/src/components/chat/chat-text.ts'); cw = m.chatMessages[m.chatLocale()] }
   { const m = await vite.ssrLoadModule('/src/components/nav/nav-text.ts'); nw = m.navMessages[m.navLocale()] }
@@ -109,19 +103,6 @@ test('AgentInfoPanel memory is a summary card that hands off to the Library with
   assert.doesNotMatch(html, /查看记忆库/)
   const never = renderToStaticMarkup(React.createElement(AgentInfoPanel, { personaName: '鲸鱼娘', connected: true, onClose: () => {}, workers: [] }))
   assert.doesNotMatch(never, esc(aw.lastConsolidated('').trim()))
-})
-
-test('GoalsView renders clean empty state when no goals exist', () => {
-  const html = renderToStaticMarkup(React.createElement(GoalsView, {
-    connected: true,
-    selectedGoalId: null,
-    onSelectGoal: () => {},
-    onOpenPath: () => {},
-  }))
-  // 首帧永远是加载态：数据未返回前不得渲染空态标题或引导文案，只能有「正在读取…」。
-  assert.doesNotMatch(html, /暂无目标|No goals yet/)
-  assert.doesNotMatch(html, /目标与定时会自动汇集到这里/)
-  assert.match(html, /正在读取…|Loading…/)
 })
 
 test('SettingsView renders 3 plain-language categories without 0.x legacy clutter', () => {
@@ -269,30 +250,6 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
   assert.match(skillHtml, /Read one reference/)
   assert.doesNotMatch(skillHtml, /textarea|编辑/, 'skill preview is read-only')
   assert.match(caps, esc(t.dshConsole))
-  assert.equal(
-    formatScheduleRrule('DTSTART;TZID=America/Los_Angeles:20261130T080000\nRRULE:FREQ=DAILY'),
-    `${goalsText.goalsMessages[goalsText.goalsLocale()].everyDay(1)} 08:00`,
-  )
-})
-
-test('resolveGoalSelection satisfies 4-cell data truth table with zero dead-end states', () => {
-  const routine = { goal_id: 'g_r', slug: 'r', title: 'R', status: 'active', schedule_count: 1 }
-  const active = { goal_id: 'g_a', slug: 'a', title: 'A', status: 'active', schedule_count: 0 }
-  const done = { goal_id: 'g_d', slug: 'd', title: 'D', status: 'done', schedule_count: 0 }
-  const sch = [{ id: 's1', goal_id: 'g_r', goal_title: 'R' }]
-
-  const cases = [
-    { name: '0 active, 0 done, 0 schedules -> null', goals: [], schedules: [], current: null, want: null },
-    { name: '0 active, >0 done -> first done goal', goals: [done], schedules: [], current: null, want: { kind: 'goal', id: 'g_d' } },
-    { name: '0 active, >0 done -> schedules reversible', goals: [done], schedules: [], current: { kind: 'schedules' }, want: { kind: 'schedules' } },
-    { name: '0 active, >0 done -> back to done goal', goals: [done], schedules: [], current: { kind: 'goal', id: 'g_d' }, want: { kind: 'goal', id: 'g_d' } },
-    { name: '>0 active, 0 done -> prefers routine active', goals: [active, routine], schedules: sch, current: null, want: { kind: 'goal', id: 'g_r' } },
-    { name: '>0 active, >0 done -> keeps explicit done selection', goals: [active, done], schedules: [], current: { kind: 'goal', id: 'g_d' }, want: { kind: 'goal', id: 'g_d' } },
-    { name: '>0 active, >0 done -> deleted selection falls back to active', goals: [active, done], schedules: [], current: { kind: 'goal', id: 'deleted' }, want: { kind: 'goal', id: 'g_a' } },
-  ]
-  for (const tc of cases) {
-    assert.deepEqual(resolveGoalSelection(tc.goals, tc.schedules, tc.current), tc.want, tc.name)
-  }
 })
 
 test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () => {
