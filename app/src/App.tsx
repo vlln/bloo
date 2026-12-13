@@ -790,6 +790,13 @@ export function App() {
     setRecentFilePreview(sel)
   }
 
+  const handleQuoteRecentFile = (item: { source: string; id: string; name: string }) => {
+    const uri = formatWhaleUri('files', [item.source, ...item.id.split('/').filter(Boolean)])
+    setQuoteTarget(null)
+    setQuotedRef({ kind: 'files', uri, title: item.name })
+    window.requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
   const openWhaleUri = (uri: string) => {
     const address = parseWhaleUri(uri)
     if (!address || !navigateWhale(address)) pushToast(chatMessages[chatLocale()].targetMissing)
@@ -1046,6 +1053,7 @@ export function App() {
                   onOpenMatter={openMatterById}
                   recentFiles={recentFiles}
                   onOpenFile={handleOpenRecentFile}
+                  onQuoteFile={handleQuoteRecentFile}
                   onOpenFiles={openFilesHome}
                   refreshTick={dataSyncTick}
                   onToast={pushToast}
@@ -1074,6 +1082,7 @@ export function App() {
                   onOpenMatter={openMatterById}
                   recentFiles={recentFiles}
                   onOpenFile={handleOpenRecentFile}
+                  onQuoteFile={handleQuoteRecentFile}
                   onOpenFiles={openFilesHome}
                   refreshTick={dataSyncTick}
                   onToast={pushToast}

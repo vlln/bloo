@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Activity, ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, Save, Target, X } from 'lucide-react'
+import { Activity, BookOpen, Cpu, FileText, Image as ImageIcon, Pencil, Quote, Save, Target, X } from 'lucide-react'
 import {
   fetchPersonaFiles,
   savePersonaFile,
@@ -12,7 +12,9 @@ import {
 import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
+import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -36,6 +38,7 @@ interface AgentInfoPanelProps {
   workers: GatewayStatusSnapshot['workers']
   recentFiles?: RecentArtifactItem[]
   onOpenFile?: (selection: { source: string; id: string }) => void
+  onQuoteFile?: (item: RecentArtifactItem) => void
   onOpenFiles?: () => void
   onOpenActivity?: () => void
   onOpenMatter?: (id: string) => void
@@ -87,6 +90,7 @@ export function AgentInfoPanel({
   workers,
   recentFiles = [],
   onOpenFile,
+  onQuoteFile,
   onOpenFiles,
   onOpenActivity,
   onOpenMatter,
@@ -100,6 +104,7 @@ export function AgentInfoPanel({
   const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
   const [editor, setEditor] = React.useState<DocEditorState | null>(null)
+  const [fileCtxMenu, setFileCtxMenu] = React.useState<{ x: number; y: number; item: RecentArtifactItem } | null>(null)
 
   const workerStatusKey = React.useMemo(
     () => (workers ?? []).map((w) => `${w.name}:${w.status}`).join(','),
@@ -316,9 +321,12 @@ export function AgentInfoPanel({
                       ? formatRelativeTime(ts)
                       : ''
                   return (
-                    <button
+                    <ListRow
                       key={item.id}
-                      type="button"
+                      density="compact"
+                      role="button"
+                      tabIndex={0}
+                      title={item.title}
                       onClick={() => {
                         if (item.kind === 'matter' && item.matterId) {
                           onOpenMatter?.(item.matterId)
@@ -326,12 +334,21 @@ export function AgentInfoPanel({
                           onOpenActivity?.()
                         }
                       }}
-                      title={item.title}
-                      className="w-[calc(100%+16px)] px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          if (item.kind === 'matter' && item.matterId) {
+                            onOpenMatter?.(item.matterId)
+                          } else {
+                            onOpenActivity?.()
+                          }
+                        }
+                      }}
+                      className="justify-between"
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         {item.status === 'running' ? (
-                          <span className="relative flex h-3.5 w-3.5 items-center justify-center shrink-0">
+                          <span className="relative flex h-4 w-4 items-center justify-center shrink-0">
                             <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)]/35 animate-ping" />
                             <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
                           </span>
@@ -355,7 +372,7 @@ export function AgentInfoPanel({
                           {timeLabel}
                         </span>
                       )}
-                    </button>
+                    </ListRow>
                   )
                 })}
               </div>
@@ -374,27 +391,62 @@ export function AgentInfoPanel({
               />
               <div className="space-y-0.5">
                 {recentFiles.slice(0, 5).map((item) => (
-                  <button
+                  <ListRow
                     key={`${item.source}:${item.id}`}
-                    type="button"
-                    onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
+                    density="compact"
+                    role="button"
+                    tabIndex={0}
                     title={item.name}
-                    className="w-[calc(100%+16px)] px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                    onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        onOpenFile?.({ source: item.source, id: item.id })
+                      }
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      setFileCtxMenu({ x: e.clientX, y: e.clientY, item })
+                    }}
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      {item.kind === 'image'
-                        ? <ImageIcon className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
-                        : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
-                      <span className="text-[13px] text-[var(--text-body)] truncate">{item.name}</span>
-                    </span>
-                    <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-                  </button>
+                    {item.kind === 'image'
+                      ? <ImageIcon className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                      : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
+                    <span className="min-w-0 flex-1 text-[13px] text-[var(--text-body)] truncate">{item.name}</span>
+                  </ListRow>
                 ))}
               </div>
             </section>
           )}
         </div>
       </aside>
+
+      {fileCtxMenu && (
+        <ContextMenu x={fileCtxMenu.x} y={fileCtxMenu.y} onClose={() => setFileCtxMenu(null)}>
+          <PopoverMenuItem
+            onClick={() => {
+              const target = fileCtxMenu.item
+              setFileCtxMenu(null)
+              onOpenFile?.({ source: target.source, id: target.id })
+            }}
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span>{words.open}</span>
+          </PopoverMenuItem>
+          {onQuoteFile && (
+            <PopoverMenuItem
+              onClick={() => {
+                const target = fileCtxMenu.item
+                setFileCtxMenu(null)
+                onQuoteFile(target)
+              }}
+            >
+              <Quote className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <span>{words.quote}</span>
+            </PopoverMenuItem>
+          )}
+        </ContextMenu>
+      )}
 
       {/* 居中人设（4 Tab）OS 26 液态玻璃阅读与无框沉浸编辑 Sheet */}
       {editor && typeof document !== 'undefined' && createPortal(

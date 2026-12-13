@@ -10,14 +10,18 @@ import { cn } from '@/lib/utils'
 export function listRowClassName({
   selected = false,
   interactive = true,
+  density = 'default',
   className,
 }: {
   selected?: boolean
   interactive?: boolean
+  density?: 'default' | 'compact'
   className?: string
 } = {}): string {
   return cn(
-    'w-[calc(100%+24px)] -mx-3 min-h-[36px] rounded-[10px] px-3 py-2 transition-colors select-none',
+    density === 'compact'
+      ? 'w-[calc(100%+16px)] -mx-2 min-h-[34px] rounded-[10px] px-2 py-1.5 transition-colors select-none'
+      : 'w-[calc(100%+24px)] -mx-3 min-h-[36px] rounded-[10px] px-3 py-2 transition-colors select-none',
     interactive && 'cursor-pointer',
     selected
       ? 'bg-[var(--accent-soft)]'
@@ -31,16 +35,18 @@ export function listRowClassName({
 export interface ListRowProps extends React.HTMLAttributes<HTMLDivElement> {
   selected?: boolean
   interactive?: boolean
+  density?: 'default' | 'compact'
 }
 
 export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
-  ({ selected = false, interactive = true, className, ...props }, ref) => (
+  ({ selected = false, interactive = true, density = 'default', className, ...props }, ref) => (
     <div
       ref={ref}
       className={listRowClassName({
         selected,
         interactive,
-        className: cn('flex items-center gap-3', className),
+        density,
+        className: cn('flex items-center', density === 'compact' ? 'gap-2.5' : 'gap-3', className),
       })}
       {...props}
     />

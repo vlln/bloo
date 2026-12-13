@@ -56,7 +56,7 @@ export function PrimaryNav({
         title={`${label} (${shortcut})`}
         onClick={() => onSelect(view)}
         className={cn(
-          'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[8px] text-[13.5px] transition-colors duration-150 focus:outline-none cursor-pointer',
+          'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[13.5px] transition-colors duration-150 focus:outline-none cursor-pointer',
           selected
             ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
             : 'text-[var(--text-body)] font-medium hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
@@ -177,7 +177,7 @@ export function PrimaryNav({
             aria-current={active === 'agents' ? 'page' : undefined}
             onClick={() => onSelect('agents')}
             className={cn(
-              'flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-[12.5px] transition-colors cursor-pointer',
+              'flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] text-[12.5px] transition-colors cursor-pointer',
               active === 'agents'
                 ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
@@ -204,7 +204,7 @@ export function PrimaryNav({
             aria-current={active === 'settings' ? 'page' : undefined}
             onClick={() => onSelect('settings')}
             className={cn(
-              'flex h-8 w-8 items-center justify-center rounded-[7px] transition-colors cursor-pointer',
+              'flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors cursor-pointer',
               active === 'settings'
                 ? 'bg-[var(--bg-pill)] text-[var(--text-primary)]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
