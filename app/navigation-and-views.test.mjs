@@ -67,42 +67,34 @@ test('PrimaryNav renders L1 Chat, Goals, Settings and unread corner badge when a
 })
 
 test('AgentInfoPanel hides running workers block when empty and renders Memory without heavy DND card', () => {
-  const emptyWorkers = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
+  const panel = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
     personaName: '鲸鱼娘',
     connected: true,
     onClose: () => {},
     workers: [],
+    onOpenActivity: () => {},
   }))
-  assert.doesNotMatch(emptyWorkers, /勿扰模式/)
-  assert.match(emptyWorkers, esc(`aria-label="${aw.memory}"`))
-  assert.doesNotMatch(emptyWorkers, esc(aw.running))
-
-  const withWorker = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
-    personaName: '鲸鱼娘',
-    connected: true,
-    onClose: () => {},
-    workers: [{ id: 'w1', name: 'Local Runner', status: 'running', currentTask: 'Running tests' }],
-  }))
-  assert.match(withWorker, esc(aw.running))
-  assert.match(withWorker, esc(aw.runningWorkers(1)), 'a one-line summary; the list and stopping live in 「后台」')
-  assert.doesNotMatch(withWorker, /Local Runner/)
+  assert.doesNotMatch(panel, /勿扰模式/)
+  assert.match(panel, esc(`aria-label="${aw.personaEditor}"`))
+  assert.match(panel, esc(`aria-label="${aw.activity}"`))
+  assert.match(panel, esc(aw.openActivity))
 })
 
-test('AgentInfoPanel memory is a summary card that hands off to the Library with the last consolidation time', () => {
-  const recent = new Date(Date.now() - 5 * 60_000).toISOString()
+test('AgentInfoPanel renders centered clickable avatar hero and hands off to Activity & Files', () => {
   const html = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
     personaName: '鲸鱼娘',
     connected: true,
     onClose: () => {},
     workers: [],
-    routines: [{ name: 'memory:capture', lastRunAt: recent }, { name: 'heartbeat', lastRunAt: new Date().toISOString() }],
-    onOpenLibrary: () => {},
+    onOpenActivity: () => {},
+    recentFiles: [{ source: 'artifacts', id: 'f1', name: 'brief.md', kind: 'file' }],
+    onOpenFiles: () => {},
   }))
-  assert.match(html, esc(aw.openLibrary))
-  assert.match(html, esc(aw.lastConsolidated(aw.minutesAgo(5))))
+  assert.match(html, esc(`aria-label="${aw.personaEditor}"`))
+  assert.match(html, esc(aw.activity))
+  assert.match(html, esc(aw.recentFiles))
+  assert.match(html, /brief\.md/)
   assert.doesNotMatch(html, /查看记忆库/)
-  const never = renderToStaticMarkup(React.createElement(AgentInfoPanel, { personaName: '鲸鱼娘', connected: true, onClose: () => {}, workers: [] }))
-  assert.doesNotMatch(never, esc(aw.lastConsolidated('').trim()))
 })
 
 test('SettingsView renders 3 plain-language categories without 0.x legacy clutter', () => {
@@ -213,9 +205,12 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     onClose: () => {},
     workers: [],
     recentFiles: [{ source: 'artifacts', id: 'f1', name: 'report.md', kind: 'file' }],
+    onOpenActivity: () => {},
     onOpenFiles: () => {},
   }))
-  assert.match(panel, esc(aw.persona))
+  assert.match(panel, esc(`aria-label="${aw.personaEditor}"`))
+  assert.match(panel, esc(aw.activity))
+  assert.match(panel, esc(aw.openActivity))
   assert.match(panel, esc(aw.recentFiles))
   assert.match(panel, esc(aw.openFiles))
   assert.match(panel, /report\.md/)

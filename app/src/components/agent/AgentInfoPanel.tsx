@@ -1,17 +1,15 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, Save, Sparkles, X } from 'lucide-react'
+import { Activity, ChevronRight, Cpu, FileText, Image as ImageIcon, Pencil, Save, Target, X } from 'lucide-react'
 import {
-  fetchMemoryCqrs,
   fetchPersonaFiles,
   savePersonaFile,
   type GatewayStatusSnapshot,
-  type MemoryCqrsSnapshot,
-  type RoutineSummary,
   type PersonaFileName,
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
+import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
@@ -39,11 +37,10 @@ interface AgentInfoPanelProps {
   recentFiles?: RecentArtifactItem[]
   onOpenFile?: (selection: { source: string; id: string }) => void
   onOpenFiles?: () => void
+  onOpenActivity?: () => void
+  onOpenMatter?: (id: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
-  routines?: RoutineSummary[]
-  onOpenLibrary?: () => void
-  onOpenBackground?: () => void
 }
 
 const PERSONA_TABS: Array<{ value: PersonaFileName; label: 'tabIdentity' | 'tabWorld' | 'tabValues' | 'tabSoul'; field: 'identity' | 'world' | 'values' | 'soul' }> = [
@@ -91,50 +88,55 @@ export function AgentInfoPanel({
   recentFiles = [],
   onOpenFile,
   onOpenFiles,
+  onOpenActivity,
+  onOpenMatter,
   refreshTick = 0,
   onToast,
-  routines = [],
-  onOpenLibrary,
-  onOpenBackground,
 }: AgentInfoPanelProps) {
   const words = agentMessages[agentLocale()]
-  const [memory, setMemory] = React.useState<MemoryCqrsSnapshot | null>(null)
+  const [activities, setActivities] = React.useState<ActivityRecord[]>([])
+  const [activityLoaded, setActivityLoaded] = React.useState(false)
+  const [activityError, setActivityError] = React.useState<string | null>(null)
   const [persona, setPersona] = React.useState<PersonaFilesSnapshot | null>(null)
-  const [, setMemLoading] = React.useState(false)
-  const [memError, setMemError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
   const [editor, setEditor] = React.useState<DocEditorState | null>(null)
 
-  const runningWorkers = React.useMemo(
-    () => (workers ?? []).filter((w) => w.status === 'busy' || w.status === 'running'),
+  const workerStatusKey = React.useMemo(
+    () => (workers ?? []).map((w) => `${w.name}:${w.status}`).join(','),
     [workers],
   )
 
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
-    setMemLoading(true)
     void Promise.all([
-      fetchMemoryCqrs(controller.signal).then((snap) => {
+      loadActivityRecords(
+        {
+          workerFallback: words.activityWorker,
+          done: words.activityDone,
+          failed: words.activityFailed,
+        },
+        { limit: 5, signal: controller.signal },
+      ).then((rows) => {
         if (!controller.signal.aborted) {
-          setMemory(snap)
-          setMemError(null)
+          setActivities(rows)
+          setActivityError(null)
+          setActivityLoaded(true)
         }
       }).catch((err) => {
         if (controller.signal.aborted) return
-        console.debug('memory snapshot fetch failed', err)
-        setMemError(humanizeError(err))
+        console.debug('activity snapshot fetch failed', err)
+        setActivityError(humanizeError(err))
+        setActivityLoaded(true)
       }),
       fetchPersonaFiles(controller.signal).then((snap) => {
         if (!controller.signal.aborted) setPersona(snap)
       }).catch(() => {
         // Persona snapshot is best-effort.
       }),
-    ]).finally(() => {
-      if (!controller.signal.aborted) setMemLoading(false)
-    })
+    ])
     return () => controller.abort()
-  }, [connected, refreshTick, reloadTick])
+  }, [connected, refreshTick, reloadTick, workerStatusKey, words.activityWorker, words.activityDone, words.activityFailed])
 
   const openPersonaDoc = async (tab: PersonaFileName = 'IDENTITY.md') => {
     const existing = persona
@@ -247,53 +249,8 @@ export function AgentInfoPanel({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [editor, handleSaveEditor, requestCloseEditor])
 
-  const hotPreview = React.useMemo(() => {
-    const raw = memory?.hot?.content?.trim()
-    if (!raw) return ''
-    const joined = raw
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith('#'))
-      .map((line) => line
-        .replace(/^[-*]\s+/, '')
-        .replace(/^\[(rule|fact|pref|preference)\]\s*/i, '')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .replace(/`/g, ''))
-      .filter(Boolean)
-      .slice(0, 3)
-      .join('\n')
-    return joined.length > 130 ? `${joined.slice(0, 130).trimEnd()}…` : joined
-  }, [memory?.hot?.content])
-
-  const memoryItems = React.useMemo(() => {
-    const raw = memory?.hot?.content || ''
-    if (!raw.trim()) return []
-    return raw
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.startsWith('- ') || line.startsWith('* '))
-      .map((line) =>
-        line
-          .replace(/^[-*]\s+/, '')
-          .replace(/^\[(?:pref|fact|decision|rule|note)\]\s*/i, '')
-          .replace(/\s*\((?:src|来源):[^)]*\)\s*$/i, '')
-          .replace(/\s*\[src:[^\]]*\]\s*/gi, ' ')
-          .trim(),
-      )
-      .filter((line) => line && !line.startsWith('`topics/') && !line.startsWith('`notes/'))
-      .slice(0, 5)
-  }, [memory?.hot?.content])
-
   const editorBackdropDownRef = React.useRef(false)
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
-
-  const lastConsolidatedAt = React.useMemo(() => {
-    const times = routines
-      .filter((r) => r.name.startsWith('memory:') && r.lastRunAt)
-      .map((r) => Date.parse(r.lastRunAt!))
-      .filter((t) => Number.isFinite(t))
-    return times.length ? Math.max(...times) : null
-  }, [routines])
 
   return (
     <>
@@ -318,86 +275,93 @@ export function AgentInfoPanel({
         </div>
 
         <div className="scroll-none flex-1 overflow-y-auto px-4 pb-5 pt-1 space-y-6">
-          {memError && !memory && (
+          {activityError && activities.length === 0 && (
             <ContentUnavailable
               compact
-              title={memError}
+              title={activityError}
               action={<Button size="sm" variant="secondary" onClick={() => setReloadTick((t) => t + 1)}>{words.retry}</Button>}
             />
           )}
 
-          {/* 对象头（Hero）：独立成块，简洁亲和 */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span
-                aria-hidden="true"
-                className="h-10 w-10 rounded-full bg-[var(--accent-soft)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0"
-              >
-                <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[14.5px] font-bold text-[var(--text-primary)] truncate">{personaName}</div>
-                <div className="text-[12px] text-[var(--text-secondary)] truncate">
-                  {persona?.summary || words.defaultSummary}
-                </div>
-              </div>
+          {/* 对象头（Hero）：居中头像，点击打开人设 */}
+          <div className="flex flex-col items-center gap-2 pt-1 text-center">
+            <button
+              type="button"
+              onClick={() => void openPersonaDoc('IDENTITY.md')}
+              aria-label={words.personaEditor}
+              title={words.personaEditor}
+              className="h-14 w-14 rounded-full bg-[var(--accent-soft)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-shadow hover:ring-2 hover:ring-[var(--accent-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+            >
+              <img src={whaleAvatarUrl} alt={personaName} className="h-full w-full object-cover" />
+            </button>
+            <div className="text-[14.5px] font-bold text-[var(--text-primary)] truncate max-w-full">
+              {personaName}
             </div>
-            <Button size="sm" variant="secondary" onClick={() => void openPersonaDoc('IDENTITY.md')}>
-              <Sparkles className="h-3.5 w-3.5" />
-              {words.persona}
-            </Button>
           </div>
 
-          {/* 正在执行（按需出现） */}
-          {runningWorkers.length > 0 && (
-            <section aria-label={words.running}>
-              <div className="section-heading-things mb-2">{words.running}</div>
-              <button
-                type="button"
-                onClick={() => onOpenBackground?.()}
-                className="w-[calc(100%+16px)] px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <Cpu className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
-                  <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">{words.runningWorkers(runningWorkers.length)}</span>
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-              </button>
-            </section>
-          )}
-
-          {/* 记忆摘要（复用统一 SectionHeader 原语） */}
-          <section aria-label={words.memory}>
+          {/* 活动（运行中置顶 + 最近记录） */}
+          <section aria-label={words.activity}>
             <SectionHeader
-              title={words.memory}
-              ariaLabel={words.openLibrary}
-              onClick={onOpenLibrary ? () => onOpenLibrary() : undefined}
-              className="mb-2.5"
-              trailing={
-                lastConsolidatedAt !== null ? (
-                  <span className="text-[11px] font-normal text-[var(--text-muted)] tabular-nums shrink-0">
-                    {words.lastConsolidated(formatRelativeTime(lastConsolidatedAt))}
-                  </span>
-                ) : undefined
-              }
+              title={words.activity}
+              ariaLabel={words.openActivity}
+              onClick={onOpenActivity}
             />
-            <div className="space-y-2">
-              {memoryItems.length > 0 ? (
-                <ul className="space-y-2">
-                  {memoryItems.slice(0, 3).map((item, idx) => (
-                    <li key={idx} className="text-[13px] leading-relaxed text-[var(--text-body)] line-clamp-2 [&_p]:m-0">
-                      <MarkdownText text={item} />
-                    </li>
-                  ))}
-                </ul>
-              ) : hotPreview ? (
-                <div className="text-[13px] leading-relaxed text-[var(--text-body)] line-clamp-3 [&_p]:m-0">
-                  <MarkdownText text={hotPreview} />
-                </div>
-              ) : (
-                <p className="text-[12px] text-[var(--text-muted)]">{words.memoryEmpty}</p>
-              )}
-            </div>
+            {activities.length > 0 ? (
+              <div className="space-y-0.5">
+                {activities.map((item) => {
+                  const ts = Date.parse(item.at)
+                  const timeLabel = item.status === 'running'
+                    ? words.activityRunning
+                    : Number.isFinite(ts)
+                      ? formatRelativeTime(ts)
+                      : ''
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        if (item.kind === 'matter' && item.matterId) {
+                          onOpenMatter?.(item.matterId)
+                        } else {
+                          onOpenActivity?.()
+                        }
+                      }}
+                      title={item.title}
+                      className="w-[calc(100%+16px)] px-2 py-2 -mx-2 rounded-[8px] flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        {item.status === 'running' ? (
+                          <span className="relative flex h-3.5 w-3.5 items-center justify-center shrink-0">
+                            <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-[var(--accent-primary)]/35 animate-ping" />
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
+                          </span>
+                        ) : item.kind === 'worker' ? (
+                          <Cpu className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                        ) : item.kind === 'matter' ? (
+                          <Target className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                        ) : (
+                          <Activity className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                        )}
+                        <span className="text-[13px] text-[var(--text-body)] truncate">{item.title}</span>
+                      </span>
+                      {timeLabel && (
+                        <span
+                          className={
+                            item.status === 'running'
+                              ? 'text-[11px] font-medium text-[var(--accent-primary)] shrink-0'
+                              : 'text-[11px] text-[var(--text-muted)] tabular-nums shrink-0'
+                          }
+                        >
+                          {timeLabel}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : activityLoaded ? (
+              <p className="text-[12px] text-[var(--text-muted)]">{words.activityEmpty}</p>
+            ) : null}
           </section>
 
           {/* 近期文件（复用统一 SectionHeader 原语） */}

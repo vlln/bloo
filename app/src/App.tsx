@@ -94,6 +94,7 @@ export function App() {
   }, [])
   const [feedUnreadCount, setFeedUnreadCount] = React.useState(0)
   const [focusFeedId, setFocusFeedId] = React.useState<string | null>(null)
+  const [focusFeedTab, setFocusFeedTab] = React.useState<{ tab: 'posts' | 'activity'; nonce: number } | null>(null)
   // Lazy-mount each L1 view on first visit and keep it mounted with `hidden` so switching
   // tabs is instant (no remount flash / thumbnail refetch / scroll loss).
   const [visitedViews, setVisitedViews] = React.useState<Set<PrimaryView>>(() => new Set(['chat']))
@@ -775,6 +776,16 @@ export function App() {
     jumpToView('files')
   }
 
+  const openActivityView = () => {
+    setFocusFeedTab({ tab: 'activity', nonce: Date.now() })
+    jumpToView('feed')
+  }
+
+  const openMatterById = (id: string) => {
+    setFocusMatter({ id, nonce: Date.now() })
+    jumpToView('goals')
+  }
+
   const handleOpenRecentFile = (sel: { source: string; id: string }) => {
     setRecentFilePreview(sel)
   }
@@ -1031,9 +1042,8 @@ export function App() {
                   onToggleDnd={handleToggleDnd}
                   onClose={() => setInspectorOpen(false)}
                   workers={gatewayStatus?.workers ?? []}
-                  routines={gatewayStatus?.routines ?? []}
-                  onOpenLibrary={openMemoryHome}
-                  onOpenBackground={() => jumpToView('agents')}
+                  onOpenActivity={openActivityView}
+                  onOpenMatter={openMatterById}
                   recentFiles={recentFiles}
                   onOpenFile={handleOpenRecentFile}
                   onOpenFiles={openFilesHome}
@@ -1060,9 +1070,8 @@ export function App() {
                   onToggleDnd={handleToggleDnd}
                   onClose={() => setInspectorOpen(false)}
                   workers={gatewayStatus?.workers ?? []}
-                  routines={gatewayStatus?.routines ?? []}
-                  onOpenLibrary={openMemoryHome}
-                  onOpenBackground={() => jumpToView('agents')}
+                  onOpenActivity={openActivityView}
+                  onOpenMatter={openMatterById}
                   recentFiles={recentFiles}
                   onOpenFile={handleOpenRecentFile}
                   onOpenFiles={openFilesHome}
@@ -1116,6 +1125,7 @@ export function App() {
             <FeedView
               connected={connected}
               focusEntryId={focusFeedId}
+              focusTab={focusFeedTab}
               refreshTick={dataSyncTick}
               onUnreadChange={setFeedUnreadCount}
               onOpenMatter={(id) => {

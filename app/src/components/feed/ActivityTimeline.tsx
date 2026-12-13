@@ -7,41 +7,14 @@ import { listRowClassName } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
-import { formatElapsed, formatShortTime } from '@/lib/format-time'
+import { formatShortTime } from '@/lib/format-time'
 import {
   cancelWorker,
   fetchAgentDetail,
-  fetchAgents,
   type AgentDetail,
-  type AgentItem,
 } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
-import { fetchMatters } from '@/lib/matters-api'
-
-interface ActivityRecord {
-  id: string
-  kind: 'worker' | 'matter' | 'system'
-  title: string
-  summary: string
-  status: 'running' | 'done' | 'failed' | 'interrupted'
-  at: string
-  createdAt?: string
-  agentId?: string
-  workerKey?: string
-  matterId?: string
-}
-
-function cleanActivityTitle(raw: string, fallback: string): string {
-  const firstLine = String(raw || '')
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .find(Boolean) || ''
-  const stripped = firstLine
-    .replace(/^(?:任务|Task)\s*[:：]\s*/i, '')
-    .replace(/\s*(?:要求|Requirements?)\s*[:：][\s\S]*$/i, '')
-    .trim()
-  return stripped || fallback
-}
+import { cleanActivityTitle, loadActivityRecords, type ActivityRecord } from '@/shared/activity'
 
 function formatActivityAgo(iso: string, locale: string, t: (typeof feedMessages)['zh']): string {
   const ts = Date.parse(iso)
@@ -55,13 +28,6 @@ function formatActivityAgo(iso: string, locale: string, t: (typeof feedMessages)
   const diffDay = Math.floor(diffHour / 24)
   if (diffDay < 14) return t.daysAgo(String(diffDay))
   return formatShortTime(iso, locale)
-}
-
-function mapAgentStatus(status: AgentItem['status']): ActivityRecord['status'] {
-  if (status === 'running') return 'running'
-  if (status === 'failed') return 'failed'
-  if (status === 'interrupted') return 'interrupted'
-  return 'done'
 }
 
 export function ActivityTimeline({
@@ -89,77 +55,15 @@ export function ActivityTimeline({
   const load = React.useCallback(async () => {
     try {
       setError('')
-      const [agentsRes, mattersRes] = await Promise.all([
-        fetchAgents().catch(() => ({ ok: false, agents: [] as AgentItem[] })),
-        fetchMatters().catch(() => ({ ok: false, version: 2, matters: [] })),
-      ])
-
-      const records: ActivityRecord[] = []
-
-      for (const a of agentsRes.agents || []) {
-        if (a.kind === 'worker') {
-          const at = a.lastActiveAt || a.createdAt || ''
-          if (!at) continue
-          const elapsed = formatElapsed(a.createdAt, a.status === 'running' ? null : a.lastActiveAt)
-          records.push({
-            id: `wrk:${a.id}`,
-            kind: 'worker',
-            title: cleanActivityTitle(a.title || '', t.activityKindWorker),
-            summary: elapsed || '',
-            status: mapAgentStatus(a.status),
-            at,
-            createdAt: a.createdAt || undefined,
-            agentId: a.id,
-            workerKey: a.key || a.id.replace(/^worker:/, ''),
-          })
-        } else if (a.kind === 'system' && a.lastActiveAt) {
-          records.push({
-            id: `sys:${a.id}:${a.lastActiveAt}`,
-            kind: 'system',
-            title: a.title,
-            summary: a.status === 'failed' ? t.activityFailed : t.activityDone,
-            status: mapAgentStatus(a.status),
-            at: a.lastActiveAt,
-            agentId: a.id,
-          })
-        }
-      }
-
-      for (const m of mattersRes.matters || []) {
-        if (m.delivery?.summary && m.delivery.at) {
-          records.push({
-            id: `mt:${m.id}:delivery:${m.delivery.at}`,
-            kind: 'matter',
-            title: m.title,
-            summary: m.delivery.summary,
-            status: 'done',
-            at: m.delivery.at,
-            matterId: m.id,
-          })
-        }
-        for (const step of m.checklist || []) {
-          if (step.delivery?.summary && step.delivery.at) {
-            records.push({
-              id: `mt:${m.id}:step:${step.id}:${step.delivery.at}`,
-              kind: 'matter',
-              title: `${m.title} · ${step.title}`,
-              summary: step.delivery.summary,
-              status: 'done',
-              at: step.delivery.at,
-              matterId: m.id,
-            })
-          }
-        }
-      }
-
-      // Running items first, then reverse chronological by timestamp
-      records.sort((a, b) => {
-        if (a.status === 'running' && b.status !== 'running') return -1
-        if (b.status === 'running' && a.status !== 'running') return 1
-        return Date.parse(b.at) - Date.parse(a.at)
-      })
-
-      setItems(records.slice(0, 80))
+      const records = await loadActivityRecords(
+        {
+          workerFallback: t.activityKindWorker,
+          done: t.activityDone,
+          failed: t.activityFailed,
+        },
+        { limit: 80 },
+      )
+      setItems(records)
     } catch (err) {
       setError(humanizeError(err, locale))
     } finally {

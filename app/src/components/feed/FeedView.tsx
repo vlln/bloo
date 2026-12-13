@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils'
 export interface FeedViewProps {
   connected: boolean
   focusEntryId?: string | null
+  focusTab?: { tab: 'posts' | 'activity'; nonce: number } | null
   refreshTick?: number
   onBringToChat: (entry: FeedEntry) => void
   onOpenMatter?: (id: string) => void
@@ -121,6 +122,7 @@ function FeedMediaGrid({ media }: { media: FeedMedia[] }) {
 export function FeedView({
   connected,
   focusEntryId,
+  focusTab,
   refreshTick = 0,
   onBringToChat,
   onOpenMatter,
@@ -131,6 +133,9 @@ export function FeedView({
   const t = feedMessages[locale]
 
   const [tab, setTab] = React.useState<'posts' | 'activity'>('posts')
+  React.useEffect(() => {
+    if (focusTab?.tab) setTab(focusTab.tab)
+  }, [focusTab])
   const [entries, setEntries] = React.useState<FeedEntry[]>([])
   const [nextCursor, setNextCursor] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(false)
