@@ -8,11 +8,10 @@
 ## 1. 前端技术栈与 Surface 路由分流
 
 - **应用栈**：React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + `@base-ui/react`（`app/`）。
-- **单一入口分流（`src/main.tsx`）**：按 `?surface=` 查询参数路由至四个独立运行时视图：
+- **单一入口分流（`src/main.tsx`）**：按 `?surface=` 查询参数路由至三个独立运行时视图：
   - `main`（默认）：主交互窗口（`App.tsx`）；
-  - `pet`：透明桌宠窗口（`PetSurfaceApp.tsx`，设置 `<html data-surface="pet">`）；
-  - `pet-studio`（仅 `import.meta.env.DEV`）：桌宠分层与动作调试工具（`PetStudioApp.tsx`）；
-  - `showcase`（仅 `import.meta.env.DEV`）：六类标准原语与多主题核对页（`UiShowcase.tsx`）。
+  - `pet`：透明 3D 桌宠窗口（`PetSurfaceApp.tsx` 懒加载，设置 `<html data-surface="pet">`）；
+  - `showcase`（仅 `import.meta.env.DEV`）：标准原语与多主题核对页（`UiShowcase.tsx`）。
 
 ---
 
@@ -74,14 +73,14 @@
 
 ## 5. `BodySurface` 具身协议与桌宠运行时
 
-- **Surface 注册**：桌宠向 Gateway 注册为 `BodySurface`（`desktop:pet`），声明交互能力与 17 个标准动作槽位（支持 clip 缺失回退映射）。
-- **双层驱动**：
-  - 自主基准态（呼吸、眨眼、光标注视、忙碌姿态）在前端 WebGL 层（`PetBodyCanvas.tsx` / `webglMesh.ts`）本地驱动；
-  - 有意信号（`body_cue`）由后端经 SSE 推送，驱动动作片段与头顶气泡。
-- **三层交互路由**：
-  1. 轻触 / 拖拽 / 全局光标注视（Rust `rdev` 全局光标流 + 前端上报 `pet_hit_regions` 动态切换点击穿透）→ 本地即时处理；
-  2. 气泡点击 / 右键菜单（`openPetContextMenu`）→ 触发 Tauri 原生命令或聚焦主窗；
-  3. 快捷输入 / 文件拖入（`pet://file-drop`）→ 封装为标准 `InboundEnvelope` 送入 Gateway。
+- **Surface 注册**：桌宠向 Gateway 注册为 `BodySurface`（`desktop:pet`），声明 5 条正交轨道上的标准动作（详见 [pet/docs/protocol.md](../../pet/docs/protocol.md)）。
+- **单一 3D 引擎驱动**：
+  - 渲染、弹簧惯性、6 分区触摸、打瞌睡与分层动作叠加全部由 `app/src/components/pet/engine/`（Three.js + `@pixiv/three-vrm`）驱动，资源位于 `app/public/pet-vrm/`；
+  - 持续状态（`presence`）、一次性动作（`body_cue`）与 `pet` 通道文本回复（`outbound`）经 Gateway SSE 推送至 `PetSurfaceApp.tsx`，驱动动作与头顶耳语气泡。
+- **窗口与交互路由（`pet_window.rs`）**：
+  1. 像素级点击穿透与 6 分区触控：Rust `CGEventTap`（无权限时轮询回退）下发窗口本地光标 `(lx, ly)`，前端经 WebGL2 PBO 像素 Alpha 检测 + 气泡/输入条 DOM 命中调用 `pet_set_hit` 切换穿透；
+  2. 窗口尺寸与移动：启动及跨屏拖动时按显示器逻辑可用高度的 18% 自动缩放（3:4，176~224pt），拖拽跟随与 `walk_to` 走位统一经 `pet_move_window`；
+  3. 气泡点击 / 右键菜单（`openPetContextMenu`）→ 聚焦主窗或切换勿扰/注视；快捷输入 / 文件拖入（`pet://file-drop`）与摸头/连戳 → 经 `POST /gateway/body/interaction` 上报宿主。
 
 ---
 

@@ -10,7 +10,7 @@
 |---|---|---|
 | `host/` | 宿主插件包 `whale-girl-bot`：装进 dsh `whale-day` profile 的 npm 包，含主助手的全部后端能力与独立 gateway 进程 | `npm pack ./host` → `dist/whale-girl-bot.tgz` |
 | `app/` | Tauri 产品壳：React 前端 + Rust 进程编排，内嵌插件包与 gateway | 「鲸鱼娘.app」（`app/src-tauri/target/release/bundle/macos/`） |
-| `pet/` | 桌宠素材唯一可信源、分层生成档案、桌宠协议与表现规格、退役的 PyObjC 版 | 素材经同步脚本进入 `app/public/pet-assets/` |
+| `pet/` | 桌宠 `BodySurface` 协议（`docs/protocol.md`）、聊天表情包（`stickers/`）与退役的 PyObjC 档案（`archive/`） | 协议由 `app/` 与 `host/` 共同遵循 |
 | `docs/` | 产品、需求、设计、架构、运维五类文档 | — |
 | `tests/` | 单元、真宿主集成、真全栈 E2E、记忆金标四层测试 | — |
 | `evals/` | 主助手回放评测的用例与评分细则 | `evals/results/` 存评测结果 |
@@ -58,14 +58,14 @@
 | 位置 | 职责 |
 |---|---|
 | `src-tauri/src/lib.rs` | 进程编排：找 dsh/node、建隔离 `DSH_HOME`、按版本与 SHA-256 装插件、拉起宿主与 gateway、托盘与窗口 |
-| `src-tauri/tauri.conf.json` | 窗口定义（main 960×700、pet 240×320）与打包资源（仅含 `host/gateway` 与 `host/protocol`） |
-| `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `pet-studio`、`showcase`），顶层 L1 导航、全局快捷键与浮层宿主 |
+| `src-tauri/tauri.conf.json` | 窗口定义（main 960×700、pet 自动按屏计算 3:4 尺寸）与打包资源（仅含 `host/gateway` 与 `host/protocol`） |
+| `src/main.tsx`、`src/App.tsx` | 按 `?surface=` 分流（`main` / `pet` / 开发用 `showcase`），顶层 L1 导航、全局快捷键与浮层宿主 |
 | `src/shared/api/` | 按域拆分的 Gateway HTTP/SSE 客户端（`client` / `chat` / `matters` / `memory` / `library` / `feed` / `system`），无 React 视图依赖 |
 | `src/lib/` | 纯前端工具与运行态辅助（`gateway.ts` 兼容汇总出口、`pet-gateway.ts`、`turn-facts.ts`、`whale-nav.ts`、`open-target.ts`、`locale.ts`、`theme.ts`） |
 | `src/components/ui/` | 纯设计系统原语（Button / ListRow / SectionHeader / ContextMenu / ReadingModal / ContentUnavailable / Toast / LiquidGlass）；**禁止 import API 或业务域** |
 | `src/components/<域>/` | 业务域（按 MVP 组织：Presenter Hook 管理异步与状态，View 组件只负责渲染与交互）：`chat` 对话、`feed` 动态、`matters` 事项、`library` 资料与笔记、`memory` 记忆、`agents` 后台、`settings` 设置、`agent` 右栏、`work` 确认、`skills` 技能、`setup` 引导、`nav` 导航、`pet` 桌宠 |
 | `src/styles/` | 视觉令牌（`tokens.css`）与全局样式 |
-| `public/pet-assets/` | 桌宠运行时素材，**由 `pet/assets/` 同步生成，不手改** |
+| `public/pet-vrm/` | 3D 桌宠运行时资源（`Blueberry.vrm` 与面部表情贴图） |
 | `scripts/check-ui-guardrails.mjs` | UI 静态守卫，`npm run build` 自动执行 |
 | `*.test.mjs` | SSR 渲染与纯逻辑测试 |
 
@@ -73,8 +73,8 @@
 
 ## pet/：桌宠
 
-现役素材在 `pet/assets/`，代码在 `app/src/components/pet/`；`pet/rig/`、`pet/archive/` 冻结，只供查来源。
-目录说明、素材流向与独立开发方式见 [pet/README.md](../pet/README.md)，宿主与桌宠的接口契约见 [pet/docs/protocol.md](../pet/docs/protocol.md)。
+现役 3D VRM 桌宠代码与资源在 `app/src/components/pet/` 与 `app/public/pet-vrm/`；
+宿主与桌宠的唯一接口契约见 [pet/docs/protocol.md](../pet/docs/protocol.md)，目录说明见 [pet/README.md](../pet/README.md)；`pet/archive/` 冻结仅作历史参考。
 
 ## tests/
 
@@ -94,9 +94,8 @@
 | `npm run check` | 仓库级静态架构守卫（版本号锁步、`host/` 白名单、`life.mjs` 水位线、文档断链、前端 UI 守卫） | 只读 |
 | `npm run review:churn` | 进化慢环返工热点扫描（扫描近期 revert 与反复 `fix:` 文件，辅助维护 `LESSONS.md`） | 只读 |
 | `npm test` | 单元 + 集成测试（先跑 `scripts/dev-link.mjs`） | 只写临时目录 |
-| `scripts/build-app.sh` | 素材同步检查 → 全量隔离测试 → 打插件包 → vendor 飞书 SDK → Tauri 打包 → SHA-256 核验；`--version` / `--bump` 同步四处版本号 | 写 `dist/` 与 `app/src-tauri/target/`；带版本参数时改版本文件 |
+| `scripts/build-app.sh` | 静态架构守卫 → 全量隔离测试 → 打插件包 → vendor 飞书 SDK → Tauri 打包 → SHA-256 核验；`--version` / `--bump` 同步四处版本号 | 写 `dist/` 与 `app/src-tauri/target/`；带版本参数时改版本文件 |
 | `scripts/install-app.sh` | 把构建好的 `.app` 原子替换到 `/Applications` | 改系统应用目录；需明确授权 |
-| `scripts/sync-pet-assets.mjs` | `pet/assets/` → `app/public/pet-assets/` 单向同步；`--check` 只校验 | 写 `app/public/pet-assets/` |
 | `scripts/vendor-lark-sdk.mjs` | 把飞书 SDK 及依赖拷进 `host/gateway/vendor/` | 写 vendor 目录 |
 | `scripts/dev-link.mjs` | 把 `node_modules/whale-girl-bot` 链到 `host/` | 幂等 |
 | `scripts/eval*.mjs` | 主助手回放评测与结果导入、导出、重评分 | 起隔离实例、调用真实模型，见[评测手册](4-operations/evals.md) |

@@ -263,7 +263,6 @@ function main() {
 
   const copyRoots = ['src/App.tsx', 'src/components']
   const copyExempt = new Set([
-    'src/components/pet/PetStudioApp.tsx',
     'src/components/dev/UiShowcase.tsx',
   ])
   const copyFiles = copyRoots.flatMap((p) => (p.endsWith('.tsx') ? [join(ROOT, p)] : walk(join(ROOT, p), '.tsx')))
