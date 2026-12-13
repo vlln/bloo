@@ -1060,11 +1060,6 @@ async fn open_path(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn start_dragging(window: tauri::WebviewWindow) -> Result<(), String> {
-    window.start_dragging().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
@@ -1324,16 +1319,6 @@ fn pet_move_window(
     Ok(None)
 }
 
-/// 诊断用：当前光标来源 "tap"（全局事件）或 "poll"（轮询回退）。
-#[tauri::command]
-fn pet_cursor_source() -> &'static str {
-    pet_state()
-        .source
-        .lock()
-        .map(|g| *g)
-        .unwrap_or("poll")
-}
-
 /// 角色区域右键 → 原生上下文菜单（MenuBuilder 复用托盘同款 MenuItem）。
 /// 项点击经全局 `.on_menu_event` 分发：窗口操作就地执行，"toggle_dnd"
 /// 需要走 gateway，emit `pet://menu-action` 交给前端处理。
@@ -1580,7 +1565,6 @@ pub fn run() {
             boot_status,
             retry_boot,
             open_path,
-            start_dragging,
             focus_main_window,
             get_shell_state,
             pick_files,
@@ -1588,7 +1572,6 @@ pub fn run() {
             toggle_pet_window,
             pet_set_hit,
             pet_move_window,
-            pet_cursor_source,
             pet_context_menu,
             set_tray_dnd
         ])

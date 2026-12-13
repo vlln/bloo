@@ -9,7 +9,6 @@ export class Pet {
   press: { x: number; y: number; now: number; region: PetZone } | null
   lane: PetLane | null
   walk: { x: number; y: number; horizontalOnly: boolean; duration: number } | null
-  events: Array<{ event: string; action?: string; id?: number; interrupted?: boolean }>
   gestures: {
     head: unknown
     gaze: unknown

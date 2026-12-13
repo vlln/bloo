@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { createServer } from 'vite'
-import { DESKTOP_PET_BODY_CAPABILITIES } from '../host/gateway/adapters/client-desktop.mjs'
+import { DESKTOP_PET_BODY_CAPABILITIES as HOST_CAPS } from '../host/gateway/adapters/client-desktop.mjs'
+import { DESKTOP_PET_BODY_CAPABILITIES as SHARED_CAPS } from '../host/protocol/body-surface.mjs'
 
-let vite, petText, petEngine
+let vite, petEngine
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom' })
-  petText = await vite.ssrLoadModule('/src/components/pet/pet-text.ts')
   petEngine = await vite.ssrLoadModule('/src/components/pet/engine/pet.js')
 })
 after(async () => { await vite?.close() })
 
-test('registered pet cues stay in lockstep with host default body capabilities', () => {
-  const pet = petText.PET_SUPPORTED_CUES.map(({ name, category, channel }) => `${name}:${category}:${channel}`).sort()
-  const host = DESKTOP_PET_BODY_CAPABILITIES.supportedCues
-    .map(({ name, category, channel }) => `${name}:${category}:${channel}`)
-    .sort()
-  assert.deepEqual(pet, host)
+test('host and app share the exact same single BodySurface capabilities object', () => {
+  assert.strictEqual(HOST_CAPS, SHARED_CAPS)
+  assert.equal(SHARED_CAPS.supportedCues.length, 12)
 })
 
 test('3D Pet engine queues body cues and layers head, gaze, expression and energy orthogonally', () => {

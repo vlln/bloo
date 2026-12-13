@@ -20,19 +20,12 @@ import {
 } from '../../lib/pet-gateway'
 import { createWhale, type PetDrawFn, type PetZone } from './engine/whale.js'
 import { Pet } from './engine/pet.js'
-import { PET_SUPPORTED_CUES, petLocale, petMessages } from './pet-text'
+import { DESKTOP_PET_BODY_CAPABILITIES } from '../../../../host/protocol/body-surface.mjs'
+import { petLocale, petMessages } from './pet-text'
 
 const EXPRESSION_PRESETS = new Set(['smile', 'happy', 'curious', 'shy', 'sad', 'focused'])
 
-const PET_BODY_CAPABILITIES: BodyCapabilities = {
-  coreStates: ['idle', 'working', 'waiting_user', 'dnd'],
-  extendedActivities: ['thinking', 'coding', 'browsing', 'sleeping'],
-  supportedMoods: ['calm', 'smile', 'happy', 'curious', 'shy', 'sad', 'focused'],
-  supportsWhisper: true,
-  supportedCues: PET_SUPPORTED_CUES,
-  supportedInteractions: ['activate', 'bubble_click', 'file_drop', 'utterance', 'tap', 'pet', 'poke'],
-  interactionZones: ['crown', 'leftFin', 'rightFin', 'leftCheek', 'rightCheek', 'body', 'bubble'],
-}
+const PET_BODY_CAPABILITIES: BodyCapabilities = DESKTOP_PET_BODY_CAPABILITIES
 
 function nowSec() {
   return performance.now() / 1000
@@ -54,7 +47,6 @@ export function PetSurfaceApp() {
     running: false,
     dnd: false,
     activeTasks: 0,
-    motionSlot: 'idle',
   })
   const [whisper, setWhisper] = useState<{ text: string; taskId?: string } | null>(null)
   const [gazeEnabled, setGazeEnabled] = useState(() => {
@@ -452,9 +444,6 @@ export function PetSurfaceApp() {
             } else if (pet.walk) {
               syncWindowMove(null, [pet.walk.x, pet.walk.y], pet.walk.horizontalOnly)
             }
-
-            // 清空内部事件队列避免堆积。
-            if (pet.events.length) pet.events.length = 0
           }
         }
         rafId = requestAnimationFrame(tick)

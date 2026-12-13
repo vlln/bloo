@@ -161,7 +161,6 @@ export function createGateway(options = {}) {
     running: false,
     dnd: false,
     activeTasks: 0,
-    motionSlot: 'idle',
     pausedAutonomous: false,
     activity: 'idle',
     doing: null,
@@ -672,14 +671,13 @@ export function createGateway(options = {}) {
         return adapter.performAction(action, resolvedParams)
       }
       if (normId === 'pet' && action === 'cue') {
-        const { cue: name, category, text, whisper, durationMs, priority, ...rest } = resolvedParams
+        const { cue: name, category, text, whisper, durationMs, ...rest } = resolvedParams
         const hasExtraParams = Object.keys(rest).length > 0
         const cue = await gateway.dispatchBodyCue({
           cue: name,
           category: category || 'emotion',
           whisper: whisper || text,
           durationMs,
-          priority,
           ...(hasExtraParams ? { params: rest } : {}),
         })
         return { ok: true, cue }
@@ -1307,7 +1305,6 @@ export function createGateway(options = {}) {
         ...(fallbackCue ? { fallbackCue } : {}),
         ...(rawCue?.whisper ? { whisper: String(rawCue.whisper).slice(0, 120) } : {}),
         ...(rawCue?.taskId ? { taskId: String(rawCue.taskId) } : {}),
-        priority: rawCue?.priority === 'high' || rawCue?.priority === 'low' ? rawCue.priority : 'normal',
         durationMs: typeof rawCue?.durationMs === 'number' && rawCue.durationMs > 0 ? rawCue.durationMs : 2600,
         ...(rawCue?.params && typeof rawCue.params === 'object' ? { params: rawCue.params } : {}),
         at: new Date().toISOString(),

@@ -29,8 +29,7 @@ export class Pet {
   mode = 'idle'
   since = 0
   queue = []
-  events = []
-  gestures = new Gestures(this.events)
+  gestures = new Gestures()
   inertia = new Inertia()
   posture = new Posture()
   gazeX = 0
@@ -65,15 +64,6 @@ export class Pet {
   previousPose = null
   release = null
 
-  finish(interrupted) {
-    this.events.push({
-      event: 'finished',
-      action: this.point ? 'point_at' : this.mode,
-      id: this.id,
-      interrupted,
-    })
-  }
-
   start(mode, now, id, region = 'body') {
     if (this.lastPose && now < this.until && this.mode !== 'idle' && this.mode !== 'drag')
       this.release = { from: this.lastPose, prior: this.previousPose, start: now }
@@ -81,7 +71,6 @@ export class Pet {
     else this.rest.reset(now)
     if (this.mode !== 'idle') {
       const interrupted = this.mode !== 'drag' && now < this.until
-      this.finish(interrupted)
       if (this.mode === 'wave' && !interrupted && !this.blinkReply)
         this.waveEnded = this.until
     }
@@ -117,7 +106,6 @@ export class Pet {
   continueWave(now, previous) {
     const beat = this.since + this.waveDelay + waveBeat + this.extraTime
     if (previous >= beat || now < beat) return
-    this.finish(false)
     this.id = this.queue.shift().id
     this.extraTime += extraSwing
     this.until += extraSwing
@@ -219,11 +207,9 @@ export class Pet {
   stopWalking(now) {
     if (this.walk || this.mode === 'point_at') this.start('idle', now)
     if (this.gestures.gaze?.space === 'screen_px') this.gestures.finish('gaze', now)
-    this.queue = this.queue.filter(({ action, id, space }) => {
-      if (action !== 'walk_to' && action !== 'point_at' && space !== 'screen_px') return true
-      this.events.push({ event: 'finished', action, id, interrupted: true })
-      return false
-    })
+    this.queue = this.queue.filter(({ action, space }) =>
+      action !== 'walk_to' && action !== 'point_at' && space !== 'screen_px',
+    )
   }
 
   request(action, now, id, options = {}) {
@@ -234,7 +220,6 @@ export class Pet {
     else if (this.mode === 'idle' && !this.press && !this.queue.length)
       this.body(request, now)
     else if (this.queue.length < 8) this.queue.push(request)
-    else this.events.push({ event: 'busy', action, id })
   }
 
   down(x, y, now, region = 'body') {

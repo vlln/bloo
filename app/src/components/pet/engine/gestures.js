@@ -48,15 +48,7 @@ export class Gestures {
     return sample(this.energy, now, normalEnergy).value
   }
 
-  constructor(events) {
-    this.events = events
-  }
-
-  finish(channel, now) {
-    const current = this[channel]
-    if (!current) return
-    const { action, id, until } = current
-    this.events.push({ event: 'finished', action, id, interrupted: now < until })
+  finish(channel) {
     this[channel] = null
   }
 

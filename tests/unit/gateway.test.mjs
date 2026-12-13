@@ -371,8 +371,8 @@ test('Gateway handles Path A (HyperAgent replies stay in the conversation) and P
   assert.equal(workerSendCalls[0].text, 'Run npm test')
 
   // Presence sync reaches desktop adapter.
-  await gateway.syncPresence({ running: false, activeTasks: 1, motionSlot: 'working', busy: true })
-  assert.equal(pet.recentMessages().presence.motionSlot, 'working')
+  await gateway.syncPresence({ running: false, activeTasks: 1, busy: true })
+  assert.equal(pet.recentMessages().presence.busy, true)
 
   // Standalone HTTP server end-to-end check.
   const srv = await gateway.startServer({ port: 0, dataDir: workspace, secret: 'gw-secret-1' })
@@ -581,7 +581,7 @@ test('standalone gateway/index.mjs CLI starts with desktop+web channels, serves 
 
     const presence = await fetch(`${info.url}/whale/presence?k=cli-sec-9`).then((r) => r.json())
     assert.equal(presence.ok, true)
-    assert.equal(presence.presence.motionSlot, 'idle')
+    assert.equal(presence.presence.coreState, 'idle')
 
     const sayRes = await fetch(`${info.url}/whale/talk/say?k=cli-sec-9`, {
       method: 'POST',
@@ -690,7 +690,7 @@ test('Gateway /gateway/events, /gateway/tasks/progress, /gateway/stream SSE, /ga
 
       await readUntil((buf) => buf.includes('event: ready') && buf.includes('测试已跑通 50%'))
 
-      await gw.syncPresence({ busy: true, motionSlot: 'thinking' })
+      await gw.syncPresence({ busy: true, activity: 'thinking' })
       await readUntil((buf) => buf.includes('event: presence') && buf.includes('"thinking"'))
 
       const actionRes = await fetch(`${srv.url}/gateway/actions`, {

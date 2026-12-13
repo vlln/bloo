@@ -12,7 +12,7 @@ export const WEB_CLIENT_CAPABILITIES = Object.freeze({
 export function createWebClientAdapter({ id = 'web', onDeliver, onPresence, maxRecords = 1000 } = {}) {
   const delivered = []
   const limit = Math.max(1, Math.trunc(maxRecords) || 1000)
-  let presence = { running: false, activeTasks: 0, motionSlot: 'idle', busy: false }
+  let presence = { running: false, activeTasks: 0, busy: false }
   let inboundHandler = null
 
   return {

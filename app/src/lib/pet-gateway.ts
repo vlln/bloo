@@ -33,18 +33,18 @@ export type CueCategory =
   | 'body'
 
 export interface BodyCapabilities {
-  coreStates: CoreAgentState[]
-  extendedActivities?: string[]
-  supportedMoods?: string[]
+  coreStates: readonly CoreAgentState[]
+  extendedActivities?: readonly string[]
+  supportedMoods?: readonly string[]
   supportsWhisper?: boolean
-  supportedCues?: Array<{
+  supportedCues?: ReadonlyArray<{
     name: string
     category: CueCategory
     channel?: string
     description?: string
   }>
-  supportedInteractions?: string[]
-  interactionZones?: string[]
+  supportedInteractions?: readonly string[]
+  interactionZones?: readonly string[]
 }
 
 export interface BodyCuePayload {
@@ -55,7 +55,6 @@ export interface BodyCuePayload {
   fallbackCue?: string
   whisper?: string
   taskId?: string
-  priority?: 'low' | 'normal' | 'high'
   durationMs?: number
   params?: Record<string, unknown>
   at?: string

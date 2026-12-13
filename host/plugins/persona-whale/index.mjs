@@ -51,7 +51,7 @@ export async function mutedToday(baseDir, dayStr = localDayKey()) {
   return false
 }
 
-/** Derive desktop presence metadata and motionSlot from live agent + worker state. */
+/** Derive desktop presence metadata from live agent + worker state. */
 export function derivePresenceState({
   running = false,
   tasks = [],
@@ -86,12 +86,6 @@ export function derivePresenceState({
     }
   }
 
-  let motionSlot = 'idle'
-  if (running) motionSlot = 'thinking'
-  else if (waitingInputTasks > 0 || deliveredTasks > 0) motionSlot = 'attention'
-  else if (activeTasks > 0) motionSlot = 'working'
-  else if (quiet) motionSlot = 'sleeping'
-
   return {
     personaName,
     preset,
@@ -102,7 +96,6 @@ export function derivePresenceState({
     deliveredTasks,
     mood,
     quiet: Boolean(quiet),
-    motionSlot,
   }
 }
 
@@ -127,13 +120,6 @@ export function createPersonaService(config = {}) {
         preset,
         quiet: input.quiet ?? isQuiet(input.now ?? new Date(), quietFrom, quietTo),
       }),
-    motionSlotFor: (input = {}) =>
-      derivePresenceState({
-        ...input,
-        personaName,
-        preset,
-        quiet: input.quiet ?? isQuiet(input.now ?? new Date(), quietFrom, quietTo),
-      }).motionSlot,
   }
 }
 

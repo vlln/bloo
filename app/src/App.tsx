@@ -132,7 +132,6 @@ export function App() {
     busy: false,
     running: false,
     activeTasks: 0,
-    motionSlot: 'idle',
   })
   const [gatewayStatus, setGatewayStatus] = React.useState<GatewayStatusSnapshot | null>(null)
   // Owner emoji reactions keyed `${target}|${emoji}` — server-owned state hydrated at

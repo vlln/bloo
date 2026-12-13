@@ -49,7 +49,6 @@ export interface PresenceState {
   busy: boolean
   running: boolean
   activeTasks: number
-  motionSlot: string
   pausedAutonomous?: boolean
   workers?: WorkerRunItem[]
 }

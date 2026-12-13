@@ -56,7 +56,6 @@ pet 交互 → POST /gateway/body/interaction
   "running": false,               // 会话有活跃 turn
   "dnd": false,                   // 免打扰；为 true 时 coreState 恒为 dnd
   "activeTasks": 0,
-  "motionSlot": "idle",           // 动作槽位提示
   "pausedAutonomous": false,
   "pendingApprovals": 0           // >0 且非 busy 时 coreState 推导为 waiting_user
 }
@@ -83,7 +82,6 @@ pet 渲染时的语义映射是 pet 内部实现，不在协议内。
   "fallbackCue": "nod",         // 可选，点名 cue 不可演时的候选
   "whisper": "轻声说…",          // 可选，≤120 字符，气泡文本
   "taskId": "…",                // 可选，关联任务（气泡点击带去对应上下文）
-  "priority": "low | normal | high",
   "durationMs": 2600,           // 缺省由各动作自行决定（未指定时默认 2600）
   "params": {},                 // 动作参数（见下表）与可选 mood
   "at": "ISO8601"
@@ -112,7 +110,7 @@ pet 渲染时的语义映射是 pet 内部实现，不在协议内。
 只给 `category` 不给 `cue` 时同样按类目解析。pet 端以 `resolvedCue` 为准，`null` 时只播 whisper 不播动作。
 
 Agent 侧入口是 `channel_action(channel="pet", action="cue", params)`：
-顶层 `cue` / `category` / `text`（或 `whisper`）/ `durationMs` / `priority` 映射到 cue 外壳，
+顶层 `cue` / `category` / `text`（或 `whisper`）/ `durationMs` 映射到 cue 外壳，
 其余字段（如 `mood`、`preset`、`weight`、`value`、`target`、`side`、`x`、`y`、`space`、`stand_at`、`look_back_ms`）透传进 `cue.params`。缺省 `category` 为 `emotion`。
 
 ## 5. Interaction（pet → 宿主，POST /gateway/body/interaction）

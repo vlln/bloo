@@ -66,8 +66,6 @@ pub struct Lane {
 pub struct PetState {
     /// 命中状态记忆，避免每帧重复调 set_ignore_cursor_events。
     pub ignoring: Mutex<bool>,
-    /// "tap"（macOS CGEventTap 全局事件）| "poll"（cursor_position 轮询回退）
-    pub source: Mutex<&'static str>,
     /// CGEventTap 事件源最后一次触发时刻（nanos，0 = 从未收到）；
     /// 仅由事件源写入，严禁在轮询回退路径写入，防止轮询自锁 1.5s。
     pub last_tap_ns: std::sync::atomic::AtomicU64,
@@ -77,7 +75,6 @@ impl PetState {
     pub fn new() -> Self {
         Self {
             ignoring: Mutex::new(true),
-            source: Mutex::new("poll"),
             last_tap_ns: std::sync::atomic::AtomicU64::new(0),
         }
     }
@@ -322,9 +319,6 @@ mod macos_cursor_tap {
             let app_cb = app.clone();
             let _ = TAP_HANDLER.set(Box::new(move |x, y| {
                 state.last_tap_ns.store(super::now_ns(), Ordering::Relaxed);
-                if let Ok(mut src) = state.source.lock() {
-                    *src = "tap";
-                }
                 emit_cursor(&app_cb, LogicalPosition::new(x, y));
             }));
             unsafe {
