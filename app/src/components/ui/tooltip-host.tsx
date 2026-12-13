@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Tooltip } from '@base-ui/react/tooltip'
+import { Popover } from '@base-ui/react/popover'
 
 export interface ParsedTooltip {
   label: string
@@ -153,9 +153,9 @@ export function TooltipHost() {
   if (!tip || !tip.el.isConnected || typeof document === 'undefined') return null
 
   return (
-    <Tooltip.Root open>
-      <Tooltip.Portal>
-        <Tooltip.Positioner
+    <Popover.Root open modal={false}>
+      <Popover.Portal>
+        <Popover.Positioner
           anchor={tip.el}
           positionMethod="fixed"
           side="bottom"
@@ -165,9 +165,9 @@ export function TooltipHost() {
           collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'none' }}
           className="z-[100] pointer-events-none"
         >
-          <Tooltip.Popup
+          <Popover.Popup
             role="tooltip"
-            className="pointer-events-none liquid-glass-menu rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in"
+            className="pointer-events-none liquid-glass-menu rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in outline-none"
           >
             <div className="flex items-center justify-between gap-3">
               <span className="font-semibold leading-snug">{tip.label}</span>
@@ -182,9 +182,9 @@ export function TooltipHost() {
                 {tip.desc}
               </div>
             )}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

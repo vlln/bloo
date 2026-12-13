@@ -519,7 +519,7 @@ export function MessageStream({
             <Quote className="h-3 w-3" />
           </IconAction>
         )}
-        {onReactMessage && copyText && !msg.confirmation && !msg.sendState && (
+        {onReactMessage && (copyText || msg.card) && !msg.confirmation && !msg.sendState && (
           // Safe triangle (spec §8): trigger and picker share one hover container;
           // leaving it starts a 300ms close timer that re-entering cancels, and an
           // invisible bridge fills the geometric gap so no vacuum exists on the way up.
@@ -1086,7 +1086,7 @@ export function MessageStream({
                 className="relative w-fit max-w-full"
                 onMouseEnter={() => setHoveredMsgId(msg.id)}
               >
-                <div className="w-[min(340px,100%)] max-w-[560px]">
+                <div className="w-fit max-w-[min(560px,100%)]">
                   <RichCard
                     card={msg.card}
                     disabled={!connected}
