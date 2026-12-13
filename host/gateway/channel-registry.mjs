@@ -108,11 +108,14 @@ export function createChannelRegistry({
     try { files = readdirSync(effectiveChannelsDir, { withFileTypes: true }) } catch { files = [] }
     for (const ent of files) {
       if (!ent.isFile() || !ent.name.endsWith('.json') || ent.name.startsWith('.')) continue
-      // Legacy feishu-setup.mjs stores its own pairing file `feishu-setup.json`; skip it here.
-      if (ent.name === 'feishu-setup.json') continue
+      // COMPAT: pre-0.13 feishu-setup.mjs stores legacy pairing/credential files
+      // (`feishu-setup.json`, `feishu-credentials.json`, and adapter-less `feishu.json`)
+      // in ~/.whale/channels/. Remove once feishu-setup migrates to standard adapter:'feishu' schema.
+      if (ent.name === 'feishu-setup.json' || ent.name === 'feishu-credentials.json') continue
       const fallbackId = ent.name.slice(0, -5)
       try {
         const raw = JSON.parse(readFileSync(join(effectiveChannelsDir, ent.name), 'utf8'))
+        if (ent.name === 'feishu.json' && raw && typeof raw === 'object' && !raw.adapter) continue
         const spec = normalizeChannelConfig(raw, fallbackId)
         entries.set(spec.id, { spec, source: ent.name, hash: computeConfigHash(spec) })
       } catch (err) {
