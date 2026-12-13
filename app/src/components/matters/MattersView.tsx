@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
 import {
   Bell,
   Check,
@@ -61,6 +71,13 @@ import {
   UnfiledDetailCanvas,
   type ContextTarget,
 } from './MatterCanvases'
+import {
+  DroppableMatterContainer,
+  SortableMatterItem,
+  type ActionDragData,
+  type ContainerDragData,
+  type MatterDragData,
+} from './MatterSortable'
 
 export interface MattersViewProps {
   connected: boolean
@@ -72,20 +89,11 @@ export interface MattersViewProps {
   onToast?: (msg: string) => void
 }
 
-interface DragSession {
+interface ActiveDragState {
   matter: Matter
-  initialX: number
-  initialY: number
-  offsetX: number
-  offsetY: number
-  width: number
-  height: number
-  targetContainerId: string
-  /** undefined = reorder only (keep project_id); null = unfiled; string = target project id */
-  targetProjectId: string | null | undefined
-  targetFolded: boolean
-  targetIndex: number
-  targetAction: 'someday' | 'canceled' | null
+  sourceContainerId: string
+  overContainerId: string | null
+  overAction: 'someday' | 'canceled' | null
 }
 
 export function MattersView({
@@ -120,64 +128,14 @@ export function MattersView({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const selectionAnchorRef = useRef<string | null>(null)
   const [contextMenu, setContextMenu] = useState<{ targets: ContextTarget[]; x: number; y: number } | null>(null)
-  const [dragSession, setDragSession] = useState<DragSession | null>(null)
-  const dragSessionRef = useRef<DragSession | null>(null)
-  dragSessionRef.current = dragSession
-  const ghostRef = useRef<HTMLDivElement>(null)
-  const flipPrevTopsRef = useRef<Map<string, number>>(new Map())
-  const flipPrevPlaceholderRef = useRef<{ left: number; top: number } | null>(null)
-  const suppressClickRef = useRef(false)
+  const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null)
   const dragContainersRef = useRef<Map<string, Matter[]>>(new Map())
 
-  // Smooth Apple-style FLIP glide for BOTH displaced sibling rows AND the magnetic placeholder shadow itself
-  useLayoutEffect(() => {
-    const prevTops = flipPrevTopsRef.current
-    const prevPlaceholder = flipPrevPlaceholderRef.current
-    if (prevTops.size === 0 && !prevPlaceholder) return
-    const animated: HTMLElement[] = []
-
-    if (prevTops.size > 0) {
-      const items = document.querySelectorAll<HTMLElement>('[data-drag-item]')
-      for (const el of items) {
-        const id = el.dataset.dragItem
-        if (!id) continue
-        const prevTop = prevTops.get(id)
-        if (prevTop === undefined) continue
-        const nextTop = el.getBoundingClientRect().top
-        const dy = prevTop - nextTop
-        if (Math.abs(dy) >= 1) {
-          el.style.transition = 'none'
-          el.style.transform = `translate3d(0, ${dy}px, 0)`
-          animated.push(el)
-        }
-      }
-      prevTops.clear()
-    }
-
-    if (prevPlaceholder) {
-      const phEl = document.querySelector<HTMLElement>('[data-drag-placeholder]')
-      if (phEl) {
-        const nextRect = phEl.getBoundingClientRect()
-        const dx = prevPlaceholder.left - nextRect.left
-        const dy = prevPlaceholder.top - nextRect.top
-        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
-          phEl.style.transition = 'none'
-          phEl.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
-          animated.push(phEl)
-        }
-      }
-      flipPrevPlaceholderRef.current = null
-    }
-
-    if (animated.length > 0) {
-      // Force single layout flush before gliding smoothly back to natural slot
-      void animated[0].offsetHeight
-      for (const el of animated) {
-        el.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
-        el.style.transform = 'translate3d(0, 0, 0)'
-      }
-    }
-  }, [dragSession?.targetContainerId, dragSession?.targetIndex, dragSession?.targetAction])
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+  )
 
   const clearSelection = useCallback(() => {
     setSelectedIds((prev) => (prev.size === 0 ? prev : new Set()))
@@ -636,221 +594,102 @@ export function MattersView({
     }
   }, [editingId, onToast, reload, t.toastFailed, t.toastPromoted])
 
-  const commitDragDrop = useCallback(async (session: DragSession) => {
-    // 1. Dropped onto dual archive/someday split action slot
-    if (session.targetAction) {
-      const nextStatus: MatterStatus = session.targetAction
-      if (session.matter.status === nextStatus) return
-      setMatters((prev) => prev.map((m) => (m.id === session.matter.id ? { ...m, status: nextStatus } : m)))
-      await handleSave({ id: session.matter.id, status: nextStatus })
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current as MatterDragData | undefined
+    if (!data || data.type !== 'matter') return
+    setEditingId(null)
+    setActiveDrag({
+      matter: data.matter,
+      sourceContainerId: data.containerId,
+      overContainerId: data.containerId,
+      overAction: null,
+    })
+  }, [])
+
+  const handleDragOver = useCallback((event: DragOverEvent) => {
+    const overData = event.over?.data.current as MatterDragData | ContainerDragData | ActionDragData | undefined
+    if (!overData) {
+      setActiveDrag((prev) => (prev && (prev.overContainerId !== null || prev.overAction !== null)
+        ? { ...prev, overContainerId: null, overAction: null }
+        : prev))
+      return
+    }
+    if (overData.type === 'action') {
+      setActiveDrag((prev) => (prev && (prev.overAction !== overData.action || prev.overContainerId !== null)
+        ? { ...prev, overContainerId: null, overAction: overData.action }
+        : prev))
+      return
+    }
+    const nextContainerId = overData.containerId
+    setActiveDrag((prev) => (prev && (prev.overContainerId !== nextContainerId || prev.overAction !== null)
+      ? { ...prev, overContainerId: nextContainerId, overAction: null }
+      : prev))
+  }, [])
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    setActiveDrag(null)
+    const activeData = event.active.data.current as MatterDragData | undefined
+    const over = event.over
+    if (!activeData || activeData.type !== 'matter' || !over) return
+    const matter = activeData.matter
+    const overData = over.data.current as MatterDragData | ContainerDragData | ActionDragData | undefined
+    if (!overData) return
+
+    // 1. Dropped onto action slot (Someday / Canceled)
+    if (overData.type === 'action') {
+      const nextStatus: MatterStatus = overData.action
+      if (matter.status === nextStatus) return
+      setMatters((prev) => prev.map((m) => (m.id === matter.id ? { ...m, status: nextStatus } : m)))
+      await handleSave({ id: matter.id, status: nextStatus })
       return
     }
 
-    const rawItems = dragContainersRef.current.get(session.targetContainerId) ?? []
-    const siblings = rawItems.filter((x) => x.id !== session.matter.id)
-    const nextOrder = computeInsertedOrder(siblings, session.targetIndex)
-    const nextProjectId = session.targetProjectId === undefined ? session.matter.project_id : session.targetProjectId
-    const restoreToActive = session.matter.status !== 'active' && !session.targetFolded
-    const nextStatus: MatterStatus = restoreToActive ? 'active' : session.matter.status
+    const targetContainerId = overData.containerId
+    const targetProjectId = overData.projectId
+    const targetFolded = Boolean(overData.folded)
+    const rawItems = dragContainersRef.current.get(targetContainerId) ?? []
+    const siblings = rawItems.filter((x) => x.id !== matter.id)
 
-    const projectChanged = nextProjectId !== session.matter.project_id
-    const statusChanged = nextStatus !== session.matter.status
-    const currentIndex = rawItems.findIndex((x) => x.id === session.matter.id)
-    const sameSpot = !projectChanged && !statusChanged && currentIndex !== -1 && currentIndex === session.targetIndex
+    let targetIndex = siblings.length
+    if (overData.type === 'matter') {
+      const overIdx = siblings.findIndex((x) => x.id === overData.matter.id)
+      if (overIdx !== -1) {
+        const oldIdx = rawItems.findIndex((x) => x.id === matter.id)
+        const overFullIdx = rawItems.findIndex((x) => x.id === overData.matter.id)
+        targetIndex = oldIdx !== -1 && oldIdx < overFullIdx ? overIdx + 1 : overIdx
+      }
+    }
+
+    const nextOrder = computeInsertedOrder(siblings, targetIndex)
+    const nextProjectId = targetProjectId === undefined ? matter.project_id : targetProjectId
+    const restoreToActive = matter.status !== 'active' && !targetFolded
+    const nextStatus: MatterStatus = restoreToActive ? 'active' : matter.status
+
+    const projectChanged = nextProjectId !== matter.project_id
+    const statusChanged = nextStatus !== matter.status
+    const currentIndex = rawItems.findIndex((x) => x.id === matter.id)
+    const sameSpot = !projectChanged && !statusChanged && currentIndex !== -1 && currentIndex === targetIndex
     if (sameSpot) return
 
-    // Optimistic local update so drop has zero snap-back flicker
     setMatters((prev) =>
       prev
         .map((m) =>
-          m.id === session.matter.id
+          m.id === matter.id
             ? { ...m, project_id: nextProjectId, status: nextStatus, order: nextOrder }
             : m,
         )
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     )
 
-    const patch: Parameters<typeof updateMatter>[0] = { id: session.matter.id, order: nextOrder }
+    const patch: Parameters<typeof updateMatter>[0] = { id: matter.id, order: nextOrder }
     if (projectChanged) patch.project_id = nextProjectId
     if (statusChanged) patch.status = nextStatus
     await handleSave(patch)
   }, [handleSave])
 
-  const captureFlipPositions = () => {
-    const map = new Map<string, number>()
-    for (const el of document.querySelectorAll<HTMLElement>('[data-drag-item]')) {
-      const id = el.dataset.dragItem
-      if (id) map.set(id, el.getBoundingClientRect().top)
-    }
-    flipPrevTopsRef.current = map
-    const phEl = document.querySelector<HTMLElement>('[data-drag-placeholder]')
-    if (phEl) {
-      const r = phEl.getBoundingClientRect()
-      flipPrevPlaceholderRef.current = { left: r.left, top: r.top }
-    } else {
-      flipPrevPlaceholderRef.current = null
-    }
-  }
-
-  const startMatterPointerDrag = useCallback(
-    (
-      e: ReactPointerEvent<HTMLDivElement>,
-      matter: Matter,
-      initialContainerId: string,
-      initialProjectId: string | null | undefined,
-    ) => {
-      if (e.button !== 0) return
-      const targetEl = e.target as HTMLElement | null
-      if (targetEl?.closest('button, input, textarea, a')) return
-
-      const rowEl = e.currentTarget
-      const rect = rowEl.getBoundingClientRect()
-      const startX = e.clientX
-      const startY = e.clientY
-      const offsetX = startX - rect.left
-      const offsetY = startY - rect.top
-      const width = rect.width
-      const height = rect.height
-      let armed = false
-
-      const computeTarget = (clientX: number, clientY: number): {
-        containerId: string
-        projectId: string | null | undefined
-        folded: boolean
-        index: number
-        action: 'someday' | 'canceled' | null
-      } => {
-        // Check dual action slots first (Someday / Cancel)
-        const actionNodes = Array.from(document.querySelectorAll<HTMLElement>('[data-drag-action]'))
-        for (const node of actionNodes) {
-          const r = node.getBoundingClientRect()
-          if (clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 6 && clientY <= r.bottom + 6) {
-            const act = node.dataset.dragAction === 'canceled' ? 'canceled' : 'someday'
-            return { containerId: '__action__', projectId: undefined, folded: true, index: 0, action: act }
-          }
-        }
-
-        const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-drag-container]'))
-        let chosen: HTMLElement | null = null
-        let bestDist = Infinity
-        for (const node of nodes) {
-          const r = node.getBoundingClientRect()
-          if (clientY >= r.top - 14 && clientY <= r.bottom + 14) {
-            chosen = node
-            break
-          }
-          const dist = clientY < r.top ? r.top - clientY : clientY - r.bottom
-          if (dist < bestDist) {
-            bestDist = dist
-            chosen = node
-          }
-        }
-        if (!chosen) {
-          return { containerId: initialContainerId, projectId: initialProjectId, folded: matter.status !== 'active', index: 0, action: null }
-        }
-        const containerId = chosen.dataset.dragContainer || initialContainerId
-        const hasProjectAttr = 'dragProjectId' in chosen.dataset
-        const projectId = hasProjectAttr ? (chosen.dataset.dragProjectId || null) : undefined
-        const folded = chosen.dataset.dragFolded === 'true'
-        const itemNodes = Array.from(chosen.querySelectorAll<HTMLElement>('[data-drag-item]')).filter(
-          (n) => n.dataset.dragItem !== matter.id,
-        )
-        let index = itemNodes.length
-        for (let i = 0; i < itemNodes.length; i += 1) {
-          const ir = itemNodes[i].getBoundingClientRect()
-          if (clientY < ir.top + ir.height / 2) {
-            index = i
-            break
-          }
-        }
-        return { containerId, projectId, folded, index, action: null }
-      }
-
-      const onMove = (ev: PointerEvent) => {
-        if (!armed) {
-          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
-          armed = true
-          suppressClickRef.current = true
-          window.getSelection()?.removeAllRanges()
-          document.body.style.userSelect = 'none'
-          document.body.style.setProperty('-webkit-user-select', 'none')
-          document.documentElement.style.cursor = 'grabbing'
-          setEditingId(null)
-        }
-        ev.preventDefault()
-
-        // 120fps direct GPU transform on the floating ghost card (zero React lag)
-        const gx = ev.clientX - offsetX
-        const gy = ev.clientY - offsetY
-        if (ghostRef.current) {
-          ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.02)`
-        }
-
-        const hit = computeTarget(ev.clientX, ev.clientY)
-        const prev = dragSessionRef.current
-        if (
-          prev
-          && prev.targetContainerId === hit.containerId
-          && prev.targetIndex === hit.index
-          && prev.targetAction === hit.action
-        ) {
-          return
-        }
-
-        captureFlipPositions()
-        const nextSession: DragSession = {
-          matter,
-          initialX: gx,
-          initialY: gy,
-          offsetX,
-          offsetY,
-          width,
-          height,
-          targetContainerId: hit.containerId,
-          targetProjectId: hit.projectId,
-          targetFolded: hit.folded,
-          targetIndex: hit.index,
-          targetAction: hit.action,
-        }
-        dragSessionRef.current = nextSession
-        setDragSession(nextSession)
-      }
-
-      const cleanup = () => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-        window.removeEventListener('pointercancel', onCancel)
-        document.body.style.userSelect = ''
-        document.body.style.removeProperty('-webkit-user-select')
-        document.documentElement.style.cursor = ''
-      }
-
-      const onUp = () => {
-        cleanup()
-        const finalSession = dragSessionRef.current
-        dragSessionRef.current = null
-        setDragSession(null)
-        if (armed && finalSession) {
-          void commitDragDrop(finalSession)
-          window.setTimeout(() => {
-            suppressClickRef.current = false
-          }, 80)
-        }
-      }
-
-      const onCancel = () => {
-        cleanup()
-        dragSessionRef.current = null
-        setDragSession(null)
-        suppressClickRef.current = false
-      }
-
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
-      window.addEventListener('pointercancel', onCancel)
-    },
-    [commitDragDrop],
-  )
+  const handleDragCancel = useCallback(() => {
+    setActiveDrag(null)
+  }, [])
 
   const handleDelete = useCallback(async (ids: string[], opts?: { permanent?: boolean }) => {
     if (ids.length === 0) return
@@ -982,37 +821,8 @@ export function MattersView({
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
     const canDrag = !isTrashed && Boolean(opts?.dragContainerId)
 
-    return (
-      <div
-        key={m.id}
-        data-matter-selectable-id={m.id}
-        data-drag-item={canDrag ? m.id : undefined}
-        onPointerDown={
-          canDrag && opts?.dragContainerId
-            ? (e) => startMatterPointerDrag(e, m, opts.dragContainerId!, opts.dragProjectId)
-            : undefined
-        }
-        onClick={(e) => {
-          if (suppressClickRef.current) return
-          handleSelectRow(m.id, e)
-        }}
-        onDoubleClick={() => {
-          if (suppressClickRef.current || isTrashed) return
-          clearSelection()
-          setCreatingKind(null)
-          setCreatingProjectId(null)
-          setEditingId(m.id)
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          handleOpenMatterContextMenu(m, e.clientX, e.clientY)
-        }}
-        className={listRowClassName({
-          selected: isSelected,
-          className: 'flex min-h-[36px] items-center gap-3',
-        })}
-      >
+    const rowInner = (
+      <>
         {isTrashed ? (
           <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-muted)] opacity-70">
             <Trash2 className="h-3.5 w-3.5" />
@@ -1153,6 +963,71 @@ export function MattersView({
             </>
           )}
         </div>
+      </>
+    )
+
+    const handleRowClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+      handleSelectRow(m.id, e)
+    }
+    const handleRowDoubleClick = () => {
+      if (isTrashed) return
+      clearSelection()
+      setCreatingKind(null)
+      setCreatingProjectId(null)
+      setEditingId(m.id)
+    }
+    const handleRowContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+      e.preventDefault()
+      e.stopPropagation()
+      handleOpenMatterContextMenu(m, e.clientX, e.clientY)
+    }
+
+    if (canDrag && opts?.dragContainerId) {
+      return (
+        <SortableMatterItem
+          key={m.id}
+          matter={m}
+          containerId={opts.dragContainerId}
+          projectId={opts.dragProjectId}
+          folded={opts.dragContainerId.startsWith('folded:')}
+        >
+          {({ setNodeRef, dragProps, style, isDragging }) => (
+            <div
+              ref={setNodeRef}
+              style={style}
+              {...dragProps}
+              data-matter-selectable-id={m.id}
+              onClick={handleRowClick}
+              onDoubleClick={handleRowDoubleClick}
+              onContextMenu={handleRowContextMenu}
+              className={listRowClassName({
+                selected: isSelected,
+                className: cn(
+                  'flex min-h-[36px] items-center gap-3',
+                  isDragging && 'opacity-30 bg-[var(--bg-surface-hover)]/75 shadow-[inset_0_2px_10px_rgba(0,0,0,0.20)]',
+                ),
+              })}
+            >
+              {rowInner}
+            </div>
+          )}
+        </SortableMatterItem>
+      )
+    }
+
+    return (
+      <div
+        key={m.id}
+        data-matter-selectable-id={m.id}
+        onClick={handleRowClick}
+        onDoubleClick={handleRowDoubleClick}
+        onContextMenu={handleRowContextMenu}
+        className={listRowClassName({
+          selected: isSelected,
+          className: 'flex min-h-[36px] items-center gap-3',
+        })}
+      >
+        {rowInner}
       </div>
     )
   }
@@ -1229,33 +1104,13 @@ export function MattersView({
     opts?: { showProjectBadge?: boolean; dragProjectId?: string | null },
   ) => {
     dragContainersRef.current.set(containerId, items)
-    const isTarget = dragSession?.targetContainerId === containerId && !dragSession.targetAction
-    const visible = dragSession ? items.filter((x) => x.id !== dragSession.matter.id) : items
-    const nodes: ReactNode[] = []
-    const insertAt = isTarget ? Math.max(0, Math.min(dragSession.targetIndex, visible.length)) : -1
-
-    for (let i = 0; i <= visible.length; i += 1) {
-      if (i === insertAt && dragSession) {
-        nodes.push(
-          <div
-            key="__drag-placeholder"
-            data-drag-placeholder="true"
-            style={{ height: dragSession.height }}
-            className="w-[calc(100%+24px)] -mx-3 rounded-[10px] bg-[var(--bg-surface-hover)]/75 shadow-[inset_0_2px_10px_rgba(0,0,0,0.20)] will-change-transform"
-          />,
-        )
-      }
-      if (i < visible.length) {
-        nodes.push(
-          renderMatterRow(visible[i], {
-            showProjectBadge: opts?.showProjectBadge,
-            dragContainerId: containerId,
-            dragProjectId: opts?.dragProjectId,
-          }),
-        )
-      }
-    }
-    return nodes
+    return items.map((m) =>
+      renderMatterRow(m, {
+        showProjectBadge: opts?.showProjectBadge,
+        dragContainerId: containerId,
+        dragProjectId: opts?.dragProjectId,
+      }),
+    )
   }
 
   const activeOpenProject = openProjectId ? projects.find((p) => p.id === openProjectId) ?? null : null
@@ -1263,7 +1118,14 @@ export function MattersView({
   const somedayCount = somedayProjects.length + somedayMatters.length
 
   return (
-    <>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragEnd={(e) => void handleDragEnd(e)}
+      onDragCancel={handleDragCancel}
+    >
       <PageShell
         title={inDetailView ? null : t.title}
         icon={inDetailView ? undefined : <Target className="h-[22px] w-[22px]" />}
@@ -1466,9 +1328,9 @@ export function MattersView({
             creating={creatingKind === 'matter'}
             today={today}
             availableAreas={availableAreas}
-            draggingActiveMatter={Boolean(dragSession && dragSession.matter.status === 'active')}
-            draggingFoldedMatter={Boolean(dragSession && dragSession.matter.status !== 'active')}
-            activeDropAction={dragSession?.targetAction ?? null}
+            draggingActiveMatter={Boolean(activeDrag && activeDrag.matter.status === 'active')}
+            draggingFoldedMatter={Boolean(activeDrag && activeDrag.matter.status !== 'active')}
+            activeDropAction={activeDrag?.overAction ?? null}
             onCancelCreate={() => setCreatingKind(null)}
             onCreateMatter={handleCreateDraft}
             onBack={() => {
@@ -1497,9 +1359,9 @@ export function MattersView({
             creating={creatingKind === 'matter'}
             today={today}
             availableAreas={availableAreas}
-            draggingActiveMatter={Boolean(dragSession && dragSession.matter.status === 'active')}
-            draggingFoldedMatter={Boolean(dragSession && dragSession.matter.status !== 'active')}
-            activeDropAction={dragSession?.targetAction ?? null}
+            draggingActiveMatter={Boolean(activeDrag && activeDrag.matter.status === 'active')}
+            draggingFoldedMatter={Boolean(activeDrag && activeDrag.matter.status !== 'active')}
+            activeDropAction={activeDrag?.overAction ?? null}
             onCancelCreate={() => setCreatingKind(null)}
             onCreateMatter={handleCreateDraft}
             onBack={() => {
@@ -1539,17 +1401,25 @@ export function MattersView({
                       {todayOneShot.length > 0 && (
                         <section>
                           <SectionHeading title={t.todayTodoLabel} />
-                          <div data-drag-container="today" className="space-y-0.5">
+                          <DroppableMatterContainer
+                            containerId="today"
+                            items={todayOneShot.map((m) => m.id)}
+                            className="space-y-0.5"
+                          >
                             {renderDraggableItems('today', todayOneShot, { showProjectBadge: true })}
-                          </div>
+                          </DroppableMatterContainer>
                         </section>
                       )}
                       {todayRoutines.length > 0 && (
                         <section>
                           <SectionHeading title={t.todayRoutinesLabel} />
-                          <div data-drag-container="today-routines" className="space-y-0.5">
+                          <DroppableMatterContainer
+                            containerId="today-routines"
+                            items={todayRoutines.map((m) => m.id)}
+                            className="space-y-0.5"
+                          >
                             {renderDraggableItems('today-routines', todayRoutines, { showProjectBadge: true })}
-                          </div>
+                          </DroppableMatterContainer>
                         </section>
                       )}
                     </div>
@@ -1616,13 +1486,15 @@ export function MattersView({
             {/* Space Dimension: each Project uses shared SectionHeader (only title+arrow clickable, right + adds matter) */}
             {activeProjects.map((p) => {
               const activeItems = matters.filter((m) => m.project_id === p.id && m.status === 'active')
-              const isDropOver = dragSession?.targetContainerId === p.id
+              const isDropOver = activeDrag?.overContainerId === p.id && activeDrag.sourceContainerId !== p.id
 
               return (
-                <section
+                <DroppableMatterContainer
                   key={p.id}
-                  data-drag-container={p.id}
-                  data-drag-project-id={p.id}
+                  as="section"
+                  containerId={p.id}
+                  projectId={p.id}
+                  items={activeItems.map((m) => m.id)}
                   className={cn(
                     'rounded-[12px] transition-colors',
                     isDropOver && '-mx-3 bg-[var(--accent-primary)]/5 px-3 py-2',
@@ -1699,18 +1571,20 @@ export function MattersView({
                       {renderDraggableItems(p.id, activeItems, { dragProjectId: p.id })}
                     </div>
                   )}
-                </section>
+                </DroppableMatterContainer>
               )
             })}
 
             {/* Unfiled standalone matters (uses shared SectionHeader; also magnetic drop zone) */}
-            {(unfiledMatters.length > 0 || somedayCount > 0 || Boolean(dragSession?.matter.project_id)) && (
-              <section
-                data-drag-container="unfiled"
-                data-drag-project-id=""
+            {(unfiledMatters.length > 0 || somedayCount > 0 || Boolean(activeDrag?.matter.project_id)) && (
+              <DroppableMatterContainer
+                as="section"
+                containerId="unfiled"
+                projectId={null}
+                items={unfiledMatters.map((m) => m.id)}
                 className={cn(
                   'rounded-[12px] transition-colors',
-                  dragSession?.targetContainerId === 'unfiled' && '-mx-3 bg-[var(--accent-primary)]/5 px-3 py-2',
+                  activeDrag?.overContainerId === 'unfiled' && activeDrag.sourceContainerId !== 'unfiled' && '-mx-3 bg-[var(--accent-primary)]/5 px-3 py-2',
                 )}
               >
                 <SectionHeader
@@ -1722,16 +1596,16 @@ export function MattersView({
                     setOpenUnfiled(true)
                   }}
                 />
-                {(unfiledMatters.length > 0 || dragSession?.targetContainerId === 'unfiled') ? (
+                {(unfiledMatters.length > 0 || activeDrag?.overContainerId === 'unfiled') ? (
                   <div className="space-y-0.5">
                     {renderDraggableItems('unfiled', unfiledMatters, { dragProjectId: null })}
                   </div>
-                ) : dragSession?.matter.project_id ? (
+                ) : activeDrag?.matter.project_id ? (
                   <div className="rounded-[10px] border border-dashed border-[var(--border-subtle)] px-3 py-3 text-center text-[12px] text-[var(--text-muted)]">
                     {t.dropToUnfile}
                   </div>
                 ) : null}
-              </section>
+              </DroppableMatterContainer>
             )}
 
             {activeProjects.length === 0 && unfiledMatters.length === 0 && somedayCount === 0 && !creatingKind && (
@@ -1813,24 +1687,16 @@ export function MattersView({
         )}
       </PageShell>
 
-      {dragSession && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={ghostRef}
-          style={{
-            left: 0,
-            top: 0,
-            width: dragSession.width,
-            transform: `translate3d(${dragSession.initialX}px, ${dragSession.initialY}px, 0) scale(1.02)`,
-          }}
-          className="fixed z-[95] pointer-events-none flex items-center gap-3 rounded-[10px] bg-[var(--focus-card-bg)] px-3 py-2 shadow-[0_20px_44px_rgba(0,0,0,0.36),0_6px_16px_rgba(0,0,0,0.22)] select-none will-change-transform"
-        >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)]" />
-          <span className="min-w-0 flex-1 truncate text-[14px] leading-snug text-[var(--text-primary)]">
-            {dragSession.matter.title}
-          </span>
-        </div>,
-        document.body,
-      )}
+      <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
+        {activeDrag ? (
+          <div className="flex items-center gap-3 rounded-[10px] bg-[var(--focus-card-bg)] px-3 py-2 shadow-[0_20px_44px_rgba(0,0,0,0.36),0_6px_16px_rgba(0,0,0,0.22)] select-none scale-[1.02]">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)]" />
+            <span className="min-w-0 flex-1 truncate text-[14px] leading-snug text-[var(--text-primary)]">
+              {activeDrag.matter.title}
+            </span>
+          </div>
+        ) : null}
+      </DragOverlay>
 
       {contextMenu && (
         <ItemContextMenu
@@ -1848,7 +1714,7 @@ export function MattersView({
           onBringToChat={onBringToChat}
         />
       )}
-    </>
+    </DndContext>
   )
 }
 

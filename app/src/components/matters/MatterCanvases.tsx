@@ -5,6 +5,7 @@ import { updateMatter, type ChecklistItem, type Matter, type MatterProject, type
 import { cn } from '@/lib/utils'
 import type { mattersMessages } from './matters-text'
 import { ProjectProgressRing } from './MatterPrimitives'
+import { DroppableActionSlot, DroppableMatterContainer } from './MatterSortable'
 import { NewDraftCard } from './NewDraftCard'
 
 export type ContextTarget =
@@ -220,18 +221,19 @@ export function DragArchiveSplitZone({
 }) {
   return (
     <div className="pt-1 animate-fade-up select-none">
-      <div
-        data-drag-action="someday"
+      <DroppableActionSlot
+        action="someday"
         className={cn(
           'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12.5px] font-medium transition-transform duration-150',
           activeAction === 'someday'
             ? 'bg-[var(--accent-primary)]/16 text-[var(--accent-primary)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.01]'
             : 'bg-[var(--bg-surface-hover)]/65 text-[var(--text-secondary)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.16)]',
         )}
+        activeClassName="bg-[var(--accent-primary)]/16 text-[var(--accent-primary)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.01]"
       >
         <Archive className="h-3.5 w-3.5 shrink-0" />
         <span>{t.somedayToggle}</span>
-      </div>
+      </DroppableActionSlot>
     </div>
   )
 }
@@ -395,13 +397,14 @@ export function ProjectDetailCanvas({
 
       {/* Active Project Matters (also accepts folded items dragged up to restore) */}
       {(activeMatters.length > 0 || draggingFoldedMatter) && (
-        <div
-          data-drag-container={project.id}
-          data-drag-project-id={project.id}
+        <DroppableMatterContainer
+          containerId={project.id}
+          projectId={project.id}
+          items={activeMatters.map((m) => m.id)}
           className="min-h-[36px] space-y-0.5"
         >
           {renderActiveList(activeMatters)}
-        </div>
+        </DroppableMatterContainer>
       )}
 
       {/* Dual archive/someday shadow slots appear while dragging an active item */}
@@ -420,13 +423,14 @@ export function ProjectDetailCanvas({
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedMatters.length))}
           </button>
           {showFolded && (
-            <div
-              data-drag-container={`folded:${project.id}`}
-              data-drag-folded="true"
+            <DroppableMatterContainer
+              containerId={`folded:${project.id}`}
+              folded
+              items={foldedMatters.map((m) => m.id)}
               className="space-y-0.5 pt-1"
             >
               {renderFoldedList(foldedMatters)}
-            </div>
+            </DroppableMatterContainer>
           )}
         </div>
       )}
@@ -522,13 +526,14 @@ export function UnfiledDetailCanvas({
       )}
 
       {(activeMatters.length > 0 || draggingFoldedMatter) && (
-        <div
-          data-drag-container="unfiled"
-          data-drag-project-id=""
+        <DroppableMatterContainer
+          containerId="unfiled"
+          projectId={null}
+          items={activeMatters.map((m) => m.id)}
           className="min-h-[36px] space-y-0.5"
         >
           {renderActiveList(activeMatters)}
-        </div>
+        </DroppableMatterContainer>
       )}
 
       {draggingActiveMatter && (
@@ -545,14 +550,15 @@ export function UnfiledDetailCanvas({
             {showFolded ? t.hideFoldedItems : t.showFoldedItems(String(foldedCount))}
           </button>
           {showFolded && (
-            <div
-              data-drag-container="folded:unfiled"
-              data-drag-folded="true"
+            <DroppableMatterContainer
+              containerId="folded:unfiled"
+              folded
+              items={[...somedayMatters, ...loggedMatters].map((m) => m.id)}
               className="space-y-0.5 pt-1"
             >
               {somedayProjects.map(renderProjectRow)}
               {renderFoldedList([...somedayMatters, ...loggedMatters])}
-            </div>
+            </DroppableMatterContainer>
           )}
         </div>
       )}
