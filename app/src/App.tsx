@@ -1246,6 +1246,12 @@ export function App() {
             />
           </div>
         )}
+
+        <ToastStack
+          items={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))}
+          rightOffset={primaryView === 'chat' && inspectorOpen && !narrowWindow ? inspectorWidth : 0}
+        />
       </div>
 
       {modelAuthOpen && (
@@ -1287,7 +1293,6 @@ export function App() {
         />
       )}
 
-      <ToastStack items={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))} />
       <TooltipHost />
     </div>
     </WhaleNavProvider>

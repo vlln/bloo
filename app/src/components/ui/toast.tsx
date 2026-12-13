@@ -10,9 +10,12 @@ export interface ToastItem {
 export function ToastStack({
   items,
   onDismiss,
+  rightOffset = 0,
 }: {
   items: ToastItem[]
   onDismiss: (id: string) => void
+  /** Optional right inset (e.g. open chat inspector width) so toasts stay centered over the active canvas. */
+  rightOffset?: number
 }) {
   const t = uiMessages[uiLocale()]
   if (items.length === 0) return null
@@ -20,7 +23,10 @@ export function ToastStack({
   const visible = items.slice(-2)
 
   return (
-    <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 pointer-events-none">
+    <div
+      style={rightOffset > 0 ? { right: rightOffset } : undefined}
+      className="pointer-events-none absolute inset-x-0 bottom-24 z-40 flex flex-col items-center gap-2"
+    >
       {visible.map((item) => (
         <div
           key={item.id}
