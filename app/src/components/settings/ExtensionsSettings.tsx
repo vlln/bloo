@@ -15,7 +15,7 @@ import {
   type ManagedChannelRecord,
   type McpServerRecord,
 } from '@/shared/api/extensions'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -112,7 +112,7 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
             subtitle={subtitle}
             control={
               <div className="flex items-center gap-2">
-                <Badge tone={badge.tone}>{badge.label}</Badge>
+                <StatusDot tone={badge.tone}>{badge.label}</StatusDot>
                 {!srv.approved && srv.entry && (
                   <Button
                     size="sm"
@@ -271,7 +271,7 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
             subtitle={subtitle}
             control={
               <div className="flex items-center gap-2">
-                <Badge tone={badge.tone}>{badge.label}</Badge>
+                <StatusDot tone={badge.tone}>{badge.label}</StatusDot>
                 {!ch.approved && ch.config && (
                   <Button
                     size="sm"

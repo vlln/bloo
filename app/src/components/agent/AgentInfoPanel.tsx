@@ -10,7 +10,7 @@ import {
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
 import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
@@ -265,7 +265,7 @@ export function AgentInfoPanel({
           className="h-[52px] shrink-0 px-4 flex items-center justify-between gap-2 select-none"
         >
           <div className="flex items-center gap-2 min-w-0">
-            {!connected && <Badge tone="warning">{words.offline}</Badge>}
+            {!connected && <StatusDot tone="warning">{words.offline}</StatusDot>}
           </div>
           <div className="flex items-center gap-1">
             <Button

@@ -1,9 +1,9 @@
 import * as React from 'react'
 import {
-  Ban, ChevronRight, CircleCheck, CircleStop, CircleX, Eraser, KeyRound, LoaderCircle, NotebookPen, Send, ShieldAlert, Timer, Undo2,
+  ChevronRight, CircleStop, Eraser, KeyRound, LoaderCircle, NotebookPen, Send, ShieldAlert, Undo2,
 } from 'lucide-react'
 import type { ConfirmationCard } from '@/lib/gateway'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { isOpenConfirmation, type ConfirmationState } from './confirmation-flow'
@@ -45,13 +45,13 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
   const Icon = KIND_ICON[info.kind]
   const open = isOpenConfirmation(state)
   const submitting = status === 'approving' || status === 'rejecting'
-  const decided = status === 'approved' ? { label: messages['confirmation.approved'], Icon: CircleCheck, tone: 'success' as const }
-    : status === 'rejected' ? { label: messages['confirmation.rejected'], Icon: CircleX, tone: 'neutral' as const }
-      : status === 'gone' ? { label: messages['confirmation.gone'], Icon: Ban, tone: 'neutral' as const } : null
+  const decided = status === 'approved' ? { label: messages['confirmation.approved'], tone: 'success' as const }
+    : status === 'rejected' ? { label: messages['confirmation.rejected'], tone: 'neutral' as const }
+      : status === 'gone' ? { label: messages['confirmation.gone'], tone: 'neutral' as const } : null
   const rows: Array<[string, React.ReactNode, boolean?]> = [
     [messages['confirmation.field.allows'], info.allows],
     [messages['confirmation.field.risk'], <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Badge tone={RISK_TONE[info.risk.level]} className="px-2 py-px">{info.risk.label}</Badge>{info.risk.text}
+      <StatusDot tone={RISK_TONE[info.risk.level]}>{info.risk.label}</StatusDot>{info.risk.text}
     </span>],
     [messages['confirmation.field.scope'], info.scope],
     [messages['confirmation.field.expiry'], info.expiry],
@@ -82,8 +82,8 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
           {at && <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">{at}</p>}
         </div>
         {decided
-          ? <Badge tone={decided.tone}><decided.Icon className="h-3 w-3" />{decided.label}</Badge>
-          : <Badge tone="warning"><Timer className="h-3 w-3" />{messages['confirmation.badge']}</Badge>}
+          ? <StatusDot tone={decided.tone}>{decided.label}</StatusDot>
+          : <StatusDot tone="warning">{messages['confirmation.badge']}</StatusDot>}
       </header>
 
       <div className="px-4 pt-3 pb-3.5 space-y-3">
@@ -130,7 +130,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
           </div>
         ) : decided && (
           <p role="status" className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-            <decided.Icon className={cn('h-3.5 w-3.5 shrink-0', status === 'approved' && 'text-[var(--status-success)]')} />
+            <StatusDot tone={decided.tone} />
             <span>
               {decided.label}
               {state.decidedAt && <span className="tabular-nums"> · {new Date(state.decidedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}

@@ -6,7 +6,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { CollapsibleSectionRow, PanelRow, SectionPanel } from '@/components/ui/section-panel'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import { RichCard } from '@/components/chat/RichCard'
@@ -149,7 +149,7 @@ export function UiShowcase() {
               icon={<Globe className="h-4 w-4 text-[var(--text-muted)]" />}
               title="飞书通道"
               subtitle="长连接收发消息与互动卡片"
-              trailing={<Badge tone="success">已连接</Badge>}
+              trailing={<StatusDot tone="success">已连接</StatusDot>}
             >
               <div className="space-y-2.5">
                 <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="App ID / 密钥" />
@@ -225,7 +225,7 @@ function TicketLayerDemo({ narrow }: { narrow?: boolean }) {
               <PackageCheck className="h-3.5 w-3.5" />
             </span>
             <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">{words.cardDelivery}</h3>
-            <Badge tone="warning" className="shrink-0">{words.cardAwaitReview}</Badge>
+            <StatusDot tone="warning">{words.cardAwaitReview}</StatusDot>
           </header>
           <p className="mt-2.5 text-[13px] leading-[1.6] text-[var(--text-body)]">{words.showcaseTicketDemo}</p>
           <button

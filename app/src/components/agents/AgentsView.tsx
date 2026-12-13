@@ -1,8 +1,9 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
@@ -64,7 +65,6 @@ function dayBucket(iso: string | null | undefined, now = new Date()): 'today' | 
 }
 
 const tokens = (n?: number) => (typeof n === 'number' ? (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)) : '')
-const dotTone = { accent: 'bg-[var(--accent-primary)] animate-pulse', danger: 'bg-[var(--status-danger)]', success: 'bg-[var(--status-success)]', neutral: 'bg-[var(--text-muted)]' } as const
 const tile = 'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)]'
 
 export function AgentsView({ connected, personaName, selectedId, onSelect, refreshKey, onOpenGoals, onOpenMemory, onToast }: AgentsViewProps) {
@@ -143,11 +143,18 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const singleRow = (agent: AgentItem, icon: React.ReactNode, title: string, subtitle: string) => {
     const status = agentStatus(agent, w)
     return (
-      <button
+      <ListRow
         key={agent.id}
-        type="button"
+        role="button"
+        tabIndex={0}
         onClick={() => openAgentSheet(agent.id)}
-        className="group w-[calc(100%+24px)] flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 -mx-3 text-left hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer focus:outline-none"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            openAgentSheet(agent.id)
+          }
+        }}
+        className="group justify-between py-2.5"
       >
         <span className="flex items-center gap-3 min-w-0 flex-1">
           <span className="text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)] transition-colors shrink-0">{icon}</span>
@@ -157,13 +164,10 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
           </span>
         </span>
         <span className="flex items-center gap-2 shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-            <span className={cn('h-1.5 w-1.5 rounded-full', dotTone[status.tone])} />
-            <span>{status.label}</span>
-          </span>
+          <StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>
           <ChevronRight className="h-4 w-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
         </span>
-      </button>
+      </ListRow>
     )
   }
 
@@ -206,7 +210,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
               {/* Homogeneous static Worker presets (execution history lives in Feed -> Activity) */}
               <section className="space-y-1">
                 <div className="section-heading-things mb-2">{w.groupWorkers}</div>
-                <div className="w-[calc(100%+24px)] -mx-3 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5">
+                <ListRow interactive={false} className="justify-between py-2.5">
                   <span className="flex items-center gap-3 min-w-0 flex-1">
                     <Cpu className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
                     <span className="min-w-0 flex-1">
@@ -220,13 +224,8 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
                       </span>
                     </span>
                   </span>
-                  <span className="shrink-0 rounded bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
-                    {w.workerPresetActiveTag}
-                  </span>
-                </div>
-                <p className="pt-2 text-[12px] text-[var(--text-muted)]">
-                  {w.activityMovedHint}
-                </p>
+                  <StatusDot tone="success">{w.workerPresetActiveTag}</StatusDot>
+                </ListRow>
               </section>
             </div>
           )}
@@ -322,7 +321,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
         <span className="min-w-0 flex-1">
           <span className={cn('block text-[13px] truncate', selected && 'font-medium')}>{title}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-            <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', dotTone[status.tone])} />
+            <StatusDot tone={status.tone} pulse={status.tone === 'accent'} />
             <span className="truncate">{[status.label, subtitle].filter(Boolean).join(' · ')}</span>
           </span>
         </span>
@@ -414,10 +413,10 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
   const wakeupRow = (x: AgentWakeup) => {
     if (x.kind === 'messages') {
-      return <PanelRow key={x.id} icon={<span className={tile}><MessageCircle aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} control={<Badge>{w.always}</Badge>} />
+      return <PanelRow key={x.id} icon={<span className={tile}><MessageCircle aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
     }
     if (x.kind === 'worker-reports') {
-      return <PanelRow key={x.id} icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} control={<Badge>{w.always}</Badge>} />
+      return <PanelRow key={x.id} icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
     }
     if (x.kind === 'dispatch') {
       return <PanelRow key={x.id} icon={<span className={tile}><Bot aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeDispatch} />
@@ -445,7 +444,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
         subtitle={subtitle}
         control={
           <span className="inline-flex items-center gap-2">
-            {x.status === 'running' && <Badge tone="accent">{w.statusRunning}</Badge>}
+            {x.status === 'running' && <StatusDot tone="accent" pulse>{w.statusRunning}</StatusDot>}
             <Switch
               checked={enabled}
               aria-label={w.toggleLabel(x.title)}
@@ -487,7 +486,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
             {agent.kind === 'worker' && <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{w.groupWorkers}</p>}
           </div>
           <span className="inline-flex items-center gap-2 shrink-0">
-            <Badge tone={status.tone === 'neutral' ? 'neutral' : status.tone}>{status.label}</Badge>
+            <StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>
             {isWorkerRunning && agent.key && (
               <Button size="sm" variant="secondary" disabled={stopping} onClick={() => void handleStop(agent.key!)}>
                 <Square className="h-3 w-3 fill-current" />
@@ -549,7 +548,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                   control={
                     <span className="inline-flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                       {when(run.finishedAt || run.startedAt)}
-                      <Badge tone={runStatus.tone === 'neutral' ? 'neutral' : runStatus.tone}>{runStatus.label}</Badge>
+                      <StatusDot tone={runStatus.tone} pulse={runStatus.tone === 'accent'}>{runStatus.label}</StatusDot>
                     </span>
                   }
                 />

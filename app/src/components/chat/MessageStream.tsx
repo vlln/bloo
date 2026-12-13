@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, Sparkles, Target, X } from 'lucide-react'
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
 import { OverlayScrollbar } from '@/components/ui/overlay-scrollbar'
 import { ChromePill } from '@/components/ui/view-top-bar'
@@ -926,7 +926,7 @@ export function MessageStream({
             <h3 className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--text-primary)]">
               {msg.workCard === 'delivery' ? words.cardDelivery : words.cardQuestion}
             </h3>
-            {!msg.resolvedLabel && <Badge tone="warning" className="shrink-0">{msg.workCard === 'delivery' ? words.cardAwaitReview : words.cardAwaitAnswer}</Badge>}
+            {!msg.resolvedLabel && <StatusDot tone="warning">{msg.workCard === 'delivery' ? words.cardAwaitReview : words.cardAwaitAnswer}</StatusDot>}
           </header>
         )}
 

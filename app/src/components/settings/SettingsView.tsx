@@ -11,7 +11,7 @@ import {
 } from '@/lib/gateway'
 import { THEME_PALETTES, type ThemePalette } from '@/lib/theme'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
-import { Badge } from '@/components/ui/badge'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -217,7 +217,7 @@ export function SettingsView({
                   <SettingsDisclosureRow
                     icon={<span className={tile}><Monitor aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.pet}
-                    trailing={<Badge tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</Badge>}
+                    trailing={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
                   >
                     <div className="divide-y divide-[var(--border-hairline)]">
                       {isTauri && (
@@ -265,7 +265,7 @@ export function SettingsView({
                     icon={<span className={tile}><Globe aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.feishu}
                     subtitle={t.feishuSubtitle}
-                    trailing={<Badge tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</Badge>}
+                    trailing={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
                     defaultOpen={false}
                   >
                     <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
