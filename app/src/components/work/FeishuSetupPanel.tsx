@@ -127,7 +127,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
       {state.configured && (
         <SectionPanel title={t.section}>
           <PanelRow
-            title={t.connection(live ? t.chatReady : state.connection === 'failed' ? t.connectFailed : t.connecting)}
+            title={t.statusLabel}
             subtitle={
               <StatusDot
                 tone={live ? 'success' : state.connection === 'failed' ? 'danger' : 'warning'}
@@ -196,9 +196,9 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
 
           {!scanActive && (
             <PanelRow
-              title={t.reauth}
+              title={t.authLabel}
               control={
-                <Button size="sm" variant="secondary" disabled={busy} tooltip={t.reauthTip} onClick={() => startScan('existing')}>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => startScan('existing')}>
                   {t.reauth}
                 </Button>
               }
@@ -245,7 +245,6 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                 <Button
                   size="sm"
                   variant="secondary"
-                  tooltip={t.openAuthTip}
                   onClick={() => void openExternalTarget(state.scan.url!)}
                 >
                   {t.openAuth}
@@ -253,7 +252,6 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                 <Button
                   size="sm"
                   variant="ghost"
-                  tooltip={t.copyLinkTip}
                   onClick={() => void act(async () => {
                     await navigator.clipboard.writeText(state.scan.url!)
                     setLinkCopied(true)
@@ -268,13 +266,13 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
           {!scanActive && !state.configured && (
             <>
               <PanelRow
-                title={t.createAuth}
+                title={t.authLabel}
                 control={
                   <div className="flex items-center gap-2">
-                    <Button size="sm" variant="secondary" disabled={busy} tooltip={t.existingAppTip} onClick={() => setExisting(!existing)}>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => setExisting(!existing)}>
                       {t.existingApp}
                     </Button>
-                    <Button size="sm" variant="primary" disabled={busy} tooltip={t.createAuthTip} onClick={() => startScan('create')}>
+                    <Button size="sm" variant="primary" disabled={busy} onClick={() => startScan('create')}>
                       {t.createAuth}
                     </Button>
                   </div>
@@ -300,7 +298,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
                           className="w-44"
                           required
                         />
-                        <Button size="sm" variant="primary" type="submit" disabled={busy} tooltip={t.generateLinkTip}>
+                        <Button size="sm" variant="primary" type="submit" disabled={busy}>
                           {t.generateLink}
                         </Button>
                       </div>
@@ -344,7 +342,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
             />
           </SectionPanel>
           <div className="flex items-center justify-end">
-            <Button size="sm" variant="secondary" type="submit" disabled={busy} tooltip={t.connectTip}>
+            <Button size="sm" variant="secondary" type="submit" disabled={busy}>
               {t.connect}
             </Button>
           </div>
