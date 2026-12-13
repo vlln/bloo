@@ -1,3 +1,10 @@
+import { addDays, format, isValid, nextMonday, parseISO } from 'date-fns'
+import * as rrulePkg from 'rrule'
+import type { Options as RRuleOptions, RRule as RRuleType } from 'rrule'
+
+const rruleMod = rrulePkg as unknown as Record<string, unknown>
+const RRule = (rruleMod['RRule'] ?? (rruleMod['default'] as Record<string, unknown> | undefined)?.['RRule']) as typeof RRuleType
+
 /**
  * Pure helpers for Matters:
  * 1) Inline keyboard triggers (`#` Area, `@` smart bidirectional Date/Time/Repeat, `- ` Checklist).
@@ -40,24 +47,19 @@ function pad2(n: number): string {
 function isValidYmd(y: number, m: number, d: number): boolean {
   if (y < 1900 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) return false
   const dt = new Date(y, m - 1, d)
-  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
+  return isValid(dt) && dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
 }
 
 function toIso(y: number, m: number, d: number): string {
-  return `${y}-${pad2(m)}-${pad2(d)}`
+  return format(new Date(y, m - 1, d), 'yyyy-MM-dd')
 }
 
 export function addDaysIso(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T12:00:00`)
-  d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+  return format(addDays(parseISO(isoDate), days), 'yyyy-MM-dd')
 }
 
 export function nextMondayIso(isoDate: string): string {
-  const d = new Date(`${isoDate}T12:00:00`)
-  const day = d.getDay() // 0=Sun..6=Sat
-  const delta = day === 0 ? 1 : 8 - day
-  return addDaysIso(isoDate, delta)
+  return format(nextMonday(parseISO(isoDate)), 'yyyy-MM-dd')
 }
 
 function nextOccurrenceOfMonthDay(month: number, day: number, today: string): string | null {
@@ -524,24 +526,42 @@ export interface ParsedRepeatConfig {
   until: string | null // 'YYYY-MM-DD'
 }
 
-/** Parse a standard RRULE string into `{ unit, interval, until }`, or null for unsupported rules. */
+const WEEKDAY_TOKENS = [RRule.MO, RRule.TU, RRule.WE, RRule.TH, RRule.FR]
+
+function stripRrulePrefix(raw: string): string {
+  return raw.replace(/^RRULE:/i, '').trim()
+}
+
+function isWeekdaySet(byweekday: unknown): boolean {
+  if (!Array.isArray(byweekday) || byweekday.length !== 5) return false
+  const nums = byweekday
+    .map((w) => (typeof w === 'number' ? w : typeof w === 'object' && w && 'weekday' in w ? Number((w as { weekday: number }).weekday) : -1))
+    .sort((a, b) => a - b)
+  return nums.length === 5 && nums[0] === 0 && nums[1] === 1 && nums[2] === 2 && nums[3] === 3 && nums[4] === 4
+}
+
+/** Parse a standard RFC 5545 RRULE string into `{ unit, interval, until }`, or null for unsupported rules. */
 export function parseRepeatConfig(rrule: string | null | undefined): ParsedRepeatConfig | null {
   if (!rrule) return null
-  const upper = rrule.toUpperCase()
-  const intervalMatch = upper.match(/(?:^|;)INTERVAL=(\d+)/)
-  const rawInterval = intervalMatch ? Number(intervalMatch[1]) : 1
-  const interval = Math.max(1, Math.min(99, Number.isFinite(rawInterval) && rawInterval > 0 ? Math.floor(rawInterval) : 1))
+  try {
+    const parsed = RRule.parseString(stripRrulePrefix(rrule))
+    if (parsed.freq === undefined) return null
+    const rawInterval = typeof parsed.interval === 'number' ? parsed.interval : 1
+    const interval = Math.max(1, Math.min(99, Number.isFinite(rawInterval) && rawInterval > 0 ? Math.floor(rawInterval) : 1))
+    const until = parsed.until instanceof Date && isValid(parsed.until)
+      ? `${parsed.until.getUTCFullYear()}-${pad2(parsed.until.getUTCMonth() + 1)}-${pad2(parsed.until.getUTCDate())}`
+      : null
 
-  const untilMatch = upper.match(/(?:^|;)UNTIL=(\d{4})(\d{2})(\d{2})/)
-  const until = untilMatch ? `${untilMatch[1]}-${untilMatch[2]}-${untilMatch[3]}` : null
-
-  if (upper.includes('BYDAY=MO,TU,WE,TH,FR')) {
-    return { unit: 'weekdays', interval: 1, until }
+    if (parsed.freq === RRule.WEEKLY && isWeekdaySet(parsed.byweekday)) {
+      return { unit: 'weekdays', interval: 1, until }
+    }
+    if (parsed.freq === RRule.DAILY) return { unit: 'daily', interval, until }
+    if (parsed.freq === RRule.WEEKLY) return { unit: 'weekly', interval, until }
+    if (parsed.freq === RRule.MONTHLY) return { unit: 'monthly', interval, until }
+    return null
+  } catch {
+    return null
   }
-  if (upper.includes('FREQ=DAILY')) return { unit: 'daily', interval, until }
-  if (upper.includes('FREQ=WEEKLY')) return { unit: 'weekly', interval, until }
-  if (upper.includes('FREQ=MONTHLY')) return { unit: 'monthly', interval, until }
-  return null
 }
 
 /** Build an RFC 5545 RRULE string from `{ unit, interval, until }` using the clock time from `whenStr` (default 09:00). */
@@ -554,18 +574,25 @@ export function buildRepeatRrule(config: ParsedRepeatConfig, whenStr: string | n
     ? 1
     : Math.max(1, Math.min(99, Math.floor(config.interval) || 1))
 
-  const parts: string[] = []
+  const freq = config.unit === 'daily'
+    ? RRule.DAILY
+    : config.unit === 'monthly'
+      ? RRule.MONTHLY
+      : RRule.WEEKLY
+
+  const options: Partial<RRuleOptions> = { freq }
   if (config.unit === 'weekdays') {
-    parts.push('FREQ=WEEKLY', 'BYDAY=MO,TU,WE,TH,FR')
-  } else {
-    parts.push(`FREQ=${config.unit.toUpperCase()}`)
-    if (n > 1) parts.push(`INTERVAL=${n}`)
+    options.byweekday = WEEKDAY_TOKENS
+  } else if (n > 1) {
+    options.interval = n
   }
-  parts.push(`BYHOUR=${h}`, `BYMINUTE=${m}`)
+  options.byhour = [h]
+  options.byminute = [m]
   if (config.until && /^\d{4}-\d{2}-\d{2}$/.test(config.until)) {
-    parts.push(`UNTIL=${config.until.replace(/-/g, '')}T235959Z`)
+    const [uy, um, ud] = config.until.split('-').map(Number)
+    options.until = new Date(Date.UTC(uy, um - 1, ud, 23, 59, 59))
   }
-  return parts.join(';')
+  return stripRrulePrefix(RRule.optionsToString(options))
 }
 
 /**
@@ -582,23 +609,12 @@ export function syncRruleTimeWithWhen(
   const [hStr, mStr] = time.split(':')
   const h = Math.max(0, Math.min(23, Number(hStr) || 0))
   const m = Math.max(0, Math.min(59, Number(mStr) || 0))
-  const parts = rrule.split(';').filter(Boolean)
-  let hasHour = false
-  let hasMinute = false
-  const updated = parts.map((p) => {
-    if (/^BYHOUR=/i.test(p)) {
-      hasHour = true
-      return `BYHOUR=${h}`
-    }
-    if (/^BYMINUTE=/i.test(p)) {
-      hasMinute = true
-      return `BYMINUTE=${m}`
-    }
-    return p
-  })
-  if (!hasHour) updated.push(`BYHOUR=${h}`)
-  if (!hasMinute) updated.push(`BYMINUTE=${m}`)
-  return updated.join(';')
+  try {
+    const parsed = RRule.parseString(stripRrulePrefix(rrule))
+    return stripRrulePrefix(RRule.optionsToString({ ...parsed, byhour: [h], byminute: [m] }))
+  } catch {
+    return rrule
+  }
 }
 
 /** Nearest upcoming whole hour in `HH:MM` (e.g. 01:14 -> `02:00`, 23:30 -> `00:00`). */

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { addDays, format, parseISO } from 'date-fns'
 import {
   Calendar,
   Check,
@@ -87,9 +88,7 @@ function parseIsoUtc(iso: string): Date {
 }
 
 function addDaysIso(baseIso: string, delta: number): string {
-  const d = parseIsoUtc(baseIso)
-  d.setUTCDate(d.getUTCDate() + delta)
-  return d.toISOString().slice(0, 10)
+  return format(addDays(parseISO(baseIso.slice(0, 10)), delta), 'yyyy-MM-dd')
 }
 
 function dateOnly(value: string): string {
