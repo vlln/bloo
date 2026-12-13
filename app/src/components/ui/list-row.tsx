@@ -37,7 +37,11 @@ export const ListRow = React.forwardRef<HTMLDivElement, ListRowProps>(
   ({ selected = false, interactive = true, className, ...props }, ref) => (
     <div
       ref={ref}
-      className={listRowClassName({ selected, interactive, className })}
+      className={listRowClassName({
+        selected,
+        interactive,
+        className: cn('flex items-center gap-3', className),
+      })}
       {...props}
     />
   ),
