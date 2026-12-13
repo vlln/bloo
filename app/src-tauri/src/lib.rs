@@ -2,7 +2,7 @@ mod macos_dialog;
 mod pet_window;
 mod plugin_sync;
 
-use pet_window::{move_window, set_hit, start_global_cursor, Lane, PetState};
+use pet_window::{apply_auto_size, move_window, set_hit, start_global_cursor, Lane, PetState};
 use plugin_sync::ensure_plugin;
 use std::env;
 use std::fs;
@@ -1436,9 +1436,10 @@ pub fn run() {
                     }
                 }
             }
-            // 桌宠常驻点击穿透 + 恢复上次显隐与坐标（无保存记录或越界时落在主屏右下角安全留边距位置）。
+            // 桌宠常驻点击穿透 + 自动按屏幕尺寸缩放 + 恢复上次显隐与坐标（无保存记录或越界时落在主屏右下角安全留边距位置）。
             if let Some(win) = app.get_webview_window("pet") {
                 let _ = win.set_ignore_cursor_events(true);
+                apply_auto_size(&win);
                 let win_size = win.outer_size().ok().map(|s| {
                     let sf = win.scale_factor().unwrap_or(1.0);
                     let l = s.to_logical::<f64>(sf);
@@ -1553,6 +1554,9 @@ pub fn run() {
                         }
                     }
                     WindowEvent::Moved(_) => {
+                        if let Some(win) = window.app_handle().get_webview_window("pet") {
+                            apply_auto_size(&win);
+                        }
                         if let Ok(pos) = window.outer_position() {
                             let sf = window.scale_factor().unwrap_or(1.0);
                             let lp = pos.to_logical::<f64>(sf);

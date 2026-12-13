@@ -7,10 +7,43 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
-use tauri::{Emitter, LogicalPosition, Manager, PhysicalPosition, WebviewWindow};
+use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 
-// Resting soles in the 252 x 336 reference viewport.
+// Resting soles in the 3:4 reference viewport (252 x 336).
 const SOLE_HEIGHT: f64 = 317.0 / 336.0;
+const PET_HEIGHT_RATIO: f64 = 0.18;
+const PET_MIN_HEIGHT: f64 = 176.0;
+const PET_MAX_HEIGHT: f64 = 224.0;
+
+/// 按当前显示器逻辑工作区高度计算 3:4 桌宠尺寸（约占可用高度 18%，限制在 176~224pt）。
+pub fn compute_auto_size(win: &WebviewWindow) -> Option<(f64, f64)> {
+    let monitor = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| win.primary_monitor().ok().flatten())?;
+    let sf = monitor.scale_factor();
+    let work_h = monitor.work_area().size.height as f64 / sf;
+    let h = (work_h * PET_HEIGHT_RATIO).clamp(PET_MIN_HEIGHT, PET_MAX_HEIGHT).round();
+    let w = (h * 0.75).round();
+    Some((w, h))
+}
+
+/// 将桌宠窗口调整为当前显示器对应的自动尺寸（误差 ≤1pt 时跳过，避免抖动）。
+pub fn apply_auto_size(win: &WebviewWindow) {
+    let Some((target_w, target_h)) = compute_auto_size(win) else {
+        return;
+    };
+    let sf = win.scale_factor().unwrap_or(1.0);
+    if let Ok(cur) = win.outer_size() {
+        let cur_w = cur.width as f64 / sf;
+        let cur_h = cur.height as f64 / sf;
+        if (cur_w - target_w).abs() <= 1.0 && (cur_h - target_h).abs() <= 1.0 {
+            return;
+        }
+    }
+    let _ = win.set_size(LogicalSize::new(target_w, target_h));
+}
 
 /// Window movement lane in logical points from the current display's top-left.
 #[derive(Clone, Copy, Serialize)]

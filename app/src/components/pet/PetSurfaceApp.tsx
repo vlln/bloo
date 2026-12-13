@@ -641,7 +641,7 @@ export function PetSurfaceApp() {
           ref={bubbleRef}
           type="button"
           onClick={handleBubbleClick}
-          className="absolute top-2 left-1/2 z-20 w-[212px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
+          className="absolute top-1.5 left-1/2 z-20 w-[calc(100%-10px)] max-w-[200px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-2.5 py-1 text-left text-[11px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
           data-tooltip={t.bubbleHint}
         >
           <p className="line-clamp-2">{whisper.text}</p>
@@ -652,7 +652,7 @@ export function PetSurfaceApp() {
       <form
         ref={pillRef}
         onSubmit={handleQuickUtterance}
-        className={`absolute bottom-2 left-1/2 z-20 flex w-[188px] -translate-x-1/2 items-center gap-1 rounded-full border border-white/75 bg-white/82 px-2.5 py-1 shadow-[0_6px_16px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
+        className={`absolute bottom-1.5 left-1/2 z-20 flex w-[calc(100%-12px)] max-w-[180px] -translate-x-1/2 items-center gap-1 rounded-full border border-white/75 bg-white/82 px-2 py-0.5 shadow-[0_6px_16px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
           cursorHit || quickText ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
