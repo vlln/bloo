@@ -29,9 +29,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             : [
                 'transition-[background-color,color,border-color,transform,opacity] duration-[var(--duration-press)] ease-out',
                 'active:scale-[0.98]',
-                size === 'sm' && 'h-7 px-3 text-[12px] rounded-[7px]',
-                size === 'md' && 'h-8 px-3.5 text-[13px] rounded-[7px]',
-                size === 'icon' && 'h-7 w-7 rounded-[7px]',
+                size === 'sm' && 'h-7 px-3 text-[12px] rounded-full',
+                size === 'md' && 'h-8 px-4 text-[13px] rounded-full',
+                size === 'icon' && 'h-7 w-7 rounded-full',
                 variant === 'solid' &&
                   'btn-solid-surface font-medium',
                 variant === 'primary' &&
