@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { attachPopoverWheelGuard } from './popover-menu'
 import { uiLocale, uiMessages } from './ui-text'
@@ -17,6 +17,8 @@ export interface SelectProps<T extends string = string> {
   onValueChange: (value: T) => void
   placeholder?: string
   disabled?: boolean
+  /** `inline`: macOS Settings borderless picker (`Value ⇕`). */
+  variant?: 'default' | 'inline'
   'aria-label'?: string
   className?: string
 }
@@ -28,6 +30,7 @@ export function Select<T extends string = string>({
   onValueChange,
   placeholder = uiMessages[uiLocale()].selectPlaceholder,
   disabled = false,
+  variant = 'default',
   'aria-label': ariaLabel,
   className,
 }: SelectProps<T>) {
@@ -60,7 +63,7 @@ export function Select<T extends string = string>({
   }, [open])
 
   return (
-    <div ref={rootRef} className={cn('relative inline-flex h-8 min-w-[104px]', className)}>
+    <div ref={rootRef} className={cn('relative inline-flex', variant === 'inline' ? 'h-7' : 'h-8 min-w-[104px]', className)}>
       <button
         type="button"
         role="combobox"
@@ -70,15 +73,23 @@ export function Select<T extends string = string>({
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          'btn-glass-surface inline-flex h-full w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-[12px] font-medium text-[var(--text-primary)]',
+          variant === 'inline'
+            ? 'inline-flex h-full items-center justify-end gap-2 bg-transparent px-0 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-80'
+            : 'btn-glass-surface inline-flex h-full w-full items-center justify-between gap-2 rounded-[7px] px-2.5 text-[12.5px] font-medium text-[var(--text-primary)]',
           'cursor-pointer outline-none transition-colors disabled:opacity-45 disabled:pointer-events-none',
         )}
       >
         <span className="truncate">{current?.label ?? placeholder}</span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn('h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150', open && 'rotate-180')}
-        />
+        {variant === 'inline' ? (
+          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)]">
+            <ChevronsUpDown aria-hidden="true" className="h-3 w-3" />
+          </span>
+        ) : (
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150', open && 'rotate-180')}
+          />
+        )}
       </button>
 
       {open && (
