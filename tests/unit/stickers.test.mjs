@@ -50,3 +50,33 @@ test('missing manifest yields an empty registry, never a throw', () => {
   assert.equal(resolveSticker('anything', dir), null)
   resetStickerCache()
 })
+
+test('userDir overlays built-in stickers, overrides same id, blocks traversal, and hot-reloads on manifest change', () => {
+  resetStickerCache()
+  const builtin = fixture([
+    { id: 'laugh', file: 'happy.png', label: '内置开心', keywords: ['哈哈'] },
+  ])
+  const userDir = mkdtempSync(join(tmpdir(), 'whale-stickers-user-'))
+  writeFileSync(join(userDir, 'custom.png'), PNG)
+  writeFileSync(join(userDir, 'override.png'), PNG)
+  writeFileSync(join(userDir, 'manifest.json'), JSON.stringify([
+    { id: 'laugh', file: 'override.png', label: '自定义大笑', keywords: ['爆笑'] },
+    { id: 'sleepy', file: 'custom.png', label: '困困', keywords: ['睡觉'] },
+    { id: 'escape', file: '../secret.png', label: '越界', keywords: [] },
+  ]))
+
+  assert.equal(resolveSticker('laugh', builtin, { userDir })?.path, join(userDir, 'override.png'))
+  assert.equal(resolveSticker('laugh', builtin, { userDir })?.label, '自定义大笑')
+  assert.equal(resolveSticker('sleepy', builtin, { userDir })?.path, join(userDir, 'custom.png'))
+  assert.equal(resolveSticker('escape', builtin, { userDir }), null)
+
+  // Hot-reload without calling resetStickerCache(): add a new entry to user manifest.
+  writeFileSync(join(userDir, 'wink.png'), PNG)
+  writeFileSync(join(userDir, 'manifest.json'), JSON.stringify([
+    { id: 'laugh', file: 'override.png', label: '自定义大笑', keywords: ['爆笑'] },
+    { id: 'wink', file: 'wink.png', label: '眨眼', keywords: ['wink'] },
+  ]))
+  assert.equal(resolveSticker('wink', builtin, { userDir })?.path, join(userDir, 'wink.png'))
+  assert.equal(resolveSticker('sleepy', builtin, { userDir }), null)
+  resetStickerCache()
+})
