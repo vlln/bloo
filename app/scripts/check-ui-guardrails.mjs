@@ -163,6 +163,7 @@ export function lintHardcodedCopy(rel, content) {
 
 const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add|Tag)$|Kind[A-Z]/
 const EMPTY_COPY_KEY_RE = /(?:^empty[A-Z]|Empty(?:Hint|Title)?$)/
+const HINT_COPY_KEY_RE = /(?:Hint|Desc|Description|Notice|Note)$/
 const LONG_COPY_KEY_RE = /(?:Placeholder|Hint|Desc|Description|Empty|Notice|Error|Message|Tooltip|Prefix|Summary)$/
 const EXAMPLE_PAREN_RE = /（(?:如|例如)[:：]|\(e\.g\./i
 const PREACHY_PLACEHOLDER_RE = /(?:回车(?:确认|继续|创建|提交|发送)|press\s+enter)/i
@@ -194,6 +195,13 @@ export function lintTextDictionary(relPath, content) {
       const cjkCount = (rawVal.match(/[\u4e00-\u9fff]/g) || []).length
       if (cjkCount > 10) {
         errors.push(`[B-Text] ${relPath}:${idx + 1} 空态文案 "${key}" 过长 ("${rawVal}")，请控制在 10 字以内，不要写说教解释`)
+      }
+      continue
+    }
+    if (HINT_COPY_KEY_RE.test(key)) {
+      const cjkCount = (rawVal.match(/[\u4e00-\u9fff]/g) || []).length
+      if (cjkCount > 16) {
+        errors.push(`[B-Text] ${relPath}:${idx + 1} 提示/说明文案 "${key}" 过长 ("${rawVal}")，请控制在 16 字以内，不要写迁移或解释性散文`)
       }
       continue
     }

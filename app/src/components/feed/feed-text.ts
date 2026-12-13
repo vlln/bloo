@@ -24,7 +24,7 @@ export const feedMessages = {
     workerDetailProcess: '过程',
     workerDetailError: '失败原因',
     prefsTitle: '动态版块说明',
-    prefsHint: '你的动态版块由以下指示提供支持。你对此提示做出的任何编辑都将应用于今后的动态版块帖子。',
+    prefsHint: '控制今后动态帖子的内容偏好',
     prefsPlaceholder: '例如：多发我关注的 AI 工程、开源工具和跨笔记联想。保持内容简洁直接，像日常分享一样自然，避免汇报腔。',
     prefsButton: '动态偏好设置',
     cancel: '取消',
