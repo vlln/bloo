@@ -113,7 +113,7 @@ export function PanelRow({
         aria-label={ariaLabel}
         onClick={onClick}
         className={cn(
-          'group/listrow flex w-full items-center justify-between gap-3 px-3.5 text-left cursor-pointer',
+          'group/listrow appearance-none flex w-full items-center justify-between gap-3 px-3.5 text-left text-xs cursor-pointer',
           'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
           compact ? 'min-h-9 py-2' : subtitle ? 'min-h-[52px] py-2' : 'min-h-[44px] py-2',
           highlighted && 'bg-[var(--accent-soft)]/35',
@@ -169,7 +169,7 @@ export function CollapsibleSectionRow({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2 text-left text-xs select-none',
+          'appearance-none flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2 text-left text-xs select-none',
           subtitle ? 'min-h-[52px]' : 'min-h-[44px]',
           'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
         )}

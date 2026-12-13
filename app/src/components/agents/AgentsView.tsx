@@ -2,7 +2,6 @@ import * as React from 'react'
 import { Activity, Bot, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
@@ -153,9 +152,11 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
 
   if (drillOpen) {
     const activeDetail = detail && detail.agent.id === selectedId ? detail : null
+    const summaryAgent = activeDetail?.agent ?? agents.find((a) => a.id === selectedId) ?? null
     const detailTitle = selectedId === HEAD_AGENT_ID
       ? personaName
-      : (activeDetail?.agent.title || agents.find((a) => a.id === selectedId)?.title || w.title)
+      : (summaryAgent?.title || w.title)
+    const detailStatus = summaryAgent ? agentStatus(summaryAgent, w) : null
     return (
       <PageShell
         title={detailTitle}
@@ -163,6 +164,10 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
           ? <Bot className="h-[22px] w-[22px]" strokeWidth={2.1} />
           : <Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
         iconColor="var(--accent-primary)"
+        contentClassName="space-y-6"
+        titleAside={detailStatus ? (
+          <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
+        ) : undefined}
         leading={
           <Button
             variant="chrome"
@@ -375,7 +380,7 @@ interface AgentDetailPaneProps {
 }
 
 /** L3: one Agent's status, what wakes it, and (system) its runs or (Worker) its task and process. */
-export function AgentDetailPane({ connected, selectedId, detail: shown, error: detailError, onRetry, headContext, personaName, onToggleRoutine, onStopWorker, onOpenGoals, onOpenMemory }: AgentDetailPaneProps) {
+export function AgentDetailPane({ connected, selectedId, detail: shown, error: detailError, onRetry, headContext, onToggleRoutine, onStopWorker, onOpenGoals, onOpenMemory }: AgentDetailPaneProps) {
   const locale = agentsLocale()
   const w = agentsMessages[locale]
   const [stopping, setStopping] = React.useState(false)
@@ -450,26 +455,9 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
     if (!shown) return <p role="status" className="pt-10 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
     const { agent } = shown
     const status = agentStatus(agent, w)
-    const name = agent.kind === 'head' ? personaName : agent.title
     const isWorkerRunning = agent.kind === 'worker' && agent.status === 'running'
     return (
-      <div className="mx-auto max-w-[640px] space-y-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className={cn('text-[16px] font-semibold text-[var(--text-primary)]', agent.kind === 'worker' && 'line-clamp-2')}>{name}</h2>
-            {agent.kind === 'worker' && <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{w.groupWorkers}</p>}
-          </div>
-          <span className="inline-flex items-center gap-2 shrink-0">
-            <StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>
-            {isWorkerRunning && agent.key && (
-              <Button size="sm" variant="secondary" disabled={stopping} onClick={() => void handleStop(agent.key!)}>
-                <Square className="h-3 w-3 fill-current" />
-                {stopping ? w.stopping : w.stop}
-              </Button>
-            )}
-          </span>
-        </div>
-
+      <div className="space-y-6">
         {toggles.error && <p role="alert" className="px-1 text-[12px] text-[var(--status-danger)]">{w.toggleFailed(toggles.error)}</p>}
 
         {agent.kind === 'head' && headContext && (
@@ -501,6 +489,17 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
 
         {agent.kind === 'worker' && (
           <SectionPanel title={w.sectionStatus}>
+            {isWorkerRunning && agent.key && (
+              <PanelRow
+                title={<StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>}
+                control={
+                  <Button size="sm" variant="secondary" disabled={stopping} onClick={() => void handleStop(agent.key!)}>
+                    <Square className="h-3 w-3 fill-current" />
+                    {stopping ? w.stopping : w.stop}
+                  </Button>
+                }
+              />
+            )}
             {(agent.typeName || agent.type) && <PanelRow title={w.rowType} control={<span className="text-[12px] text-[var(--text-secondary)]">{agent.typeName || agent.type}</span>} />}
             {agent.createdAt && <PanelRow title={w.rowStarted} control={<span className="text-[12px] text-[var(--text-secondary)]">{when(agent.createdAt)}</span>} />}
             {agent.createdAt && <PanelRow title={w.rowElapsed} control={<span className="text-[12px] tabular-nums text-[var(--text-secondary)]">{formatElapsed(agent.createdAt, isWorkerRunning ? null : shown.worker?.completedAt ?? agent.lastActiveAt)}</span>} />}
@@ -564,12 +563,5 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
     )
   }
 
-  return (
-      <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
-        <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center select-none">
-          <span className="text-[12px] text-[var(--text-secondary)]">{w.title}</span>
-        </header>
-        <ScrollArea viewportClassName="px-8 pb-10 pt-3">{renderDetail()}</ScrollArea>
-      </div>
-  )
+  return renderDetail()
 }

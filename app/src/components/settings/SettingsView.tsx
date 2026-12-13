@@ -353,7 +353,6 @@ export function SettingsView({
                     <SettingsRow
                       icon={<span className={tile}><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                       title={t.dshConsole}
-                      subtitle={t.dshConsoleSubtitle}
                       control={
                         <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
                           {t.open}
