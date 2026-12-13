@@ -431,11 +431,11 @@ export function DeepSeekAuthModal({
                 title={t.authDefaultModel}
                 control={
                   <Select
+                    variant="inline"
                     aria-label={t.authDefaultModel}
                     value={accountModel}
                     onValueChange={(v) => void handleSelectAccountModel(v)}
                     options={accountModels.map((opt) => ({ value: opt.id, label: opt.label || opt.id }))}
-                    className="w-[220px]"
                   />
                 }
               />
@@ -449,11 +449,11 @@ export function DeepSeekAuthModal({
               title={t.authProtocol}
               control={
                 <Select
+                  variant="inline"
                   aria-label={t.authProtocol}
                   value={protocol}
                   onValueChange={(v) => handleProtocolChange(v as ModelApiProtocol)}
                   options={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))}
-                  className="w-[220px]"
                 />
               }
             />
@@ -461,6 +461,7 @@ export function DeepSeekAuthModal({
               title={t.authBaseUrl}
               control={
                 <Input
+                  variant="inline"
                   type="url"
                   value={baseUrlInput}
                   onChange={(e) => setBaseUrlInput(e.target.value)}
@@ -475,12 +476,13 @@ export function DeepSeekAuthModal({
               control={
                 <div className="relative w-[260px]">
                   <Input
+                    variant="inline"
                     type="password"
                     value={apiKeyInput}
                     onChange={(e) => setApiKeyInput(e.target.value)}
                     placeholder="sk-..."
                     autoComplete="off"
-                    className={hasApiKey ? 'pr-8' : undefined}
+                    className={hasApiKey ? 'pr-6' : undefined}
                   />
                   {hasApiKey && (
                     <button
@@ -489,7 +491,7 @@ export function DeepSeekAuthModal({
                       onClick={() => void handleClearApiKey()}
                       title={t.authClear}
                       aria-label={t.authClear}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-5 w-5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-40"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-5 w-5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-40"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -500,8 +502,9 @@ export function DeepSeekAuthModal({
             <PanelRow
               title={t.authDefaultModel}
               control={
-                <div className="flex items-center gap-1.5 w-[260px]">
+                <div className="flex items-center gap-1.5 w-[280px]">
                   <Input
+                    variant="inline"
                     type="text"
                     value={apiModel}
                     onChange={(e) => setApiModel(e.target.value)}
@@ -583,6 +586,7 @@ export function DeepSeekAuthModal({
                 title={t.authContextWindow}
                 control={
                   <Input
+                    variant="inline"
                     type="text"
                     inputMode="numeric"
                     value={apiContextWindow}
@@ -597,6 +601,7 @@ export function DeepSeekAuthModal({
                 title={t.authMaxTokens}
                 control={
                   <Input
+                    variant="inline"
                     type="text"
                     inputMode="numeric"
                     value={apiMaxTokens}

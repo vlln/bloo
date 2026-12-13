@@ -93,12 +93,13 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
                 }}
               >
                 <Input
+                  variant="inline"
                   aria-label={t.vaultWritable}
                   placeholder={t.vaultWritablePlaceholder}
                   value={writableDraft}
                   onChange={(e) => setWritableDraft(e.target.value)}
                   disabled={busy || !connected}
-                  className="w-44 h-7 text-[12px]"
+                  className="w-44"
                 />
                 <Button type="submit" size="sm" variant="secondary" disabled={busy || !connected || writableDraft.trim() === (vault.writable ?? '')}>
                   {t.save}

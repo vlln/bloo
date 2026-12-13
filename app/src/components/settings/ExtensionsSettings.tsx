@@ -101,18 +101,15 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
 
       {servers.map((srv) => {
         const badge = statusBadge(srv.status, t)
-        const subtitle = srv.lastError || (srv.entry?.transport === 'stdio'
-          ? [srv.entry.command, ...(srv.entry.args ?? [])].join(' ')
-          : srv.entry?.url || srv.source)
+        const statusText = srv.lastError ? `${badge.label} · ${srv.lastError}` : badge.label
         return (
           <SettingsRow
             key={srv.name}
             icon={<span className={tile}><Plug aria-hidden="true" className="h-3.5 w-3.5" /></span>}
             title={srv.name}
-            subtitle={subtitle}
+            subtitle={<StatusDot tone={badge.tone}>{statusText}</StatusDot>}
             control={
               <div className="flex items-center gap-2">
-                <StatusDot tone={badge.tone}>{badge.label}</StatusDot>
                 {!srv.approved && srv.entry && (
                   <Button
                     size="sm"
@@ -262,16 +259,15 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
     <>
       {channels.map((ch) => {
         const badge = statusBadge(ch.status, t)
-        const subtitle = ch.lastError || (typeof ch.config?.url === 'string' ? ch.config.url : ch.adapter)
+        const statusText = ch.lastError ? `${badge.label} · ${ch.lastError}` : badge.label
         return (
           <SettingsRow
             key={ch.id}
             icon={<span className={tile}><Webhook aria-hidden="true" className="h-3.5 w-3.5" /></span>}
             title={ch.name}
-            subtitle={subtitle}
+            subtitle={<StatusDot tone={badge.tone}>{statusText}</StatusDot>}
             control={
               <div className="flex items-center gap-2">
-                <StatusDot tone={badge.tone}>{badge.label}</StatusDot>
                 {!ch.approved && ch.config && (
                   <Button
                     size="sm"

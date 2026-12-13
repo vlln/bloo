@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ExternalLink, Globe, KeyRound, Monitor, Palette, Settings, Shield } from 'lucide-react'
+import { ChevronLeft, ExternalLink, Globe, KeyRound, Monitor, Palette, Settings, Shield } from 'lucide-react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -17,7 +17,7 @@ import { PageShell } from '@/components/ui/page-shell'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
-import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
+import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
 import { DeepSeekAuthModal } from './DeepSeekAuthModal'
@@ -82,7 +82,7 @@ export function SettingsView({
   })
   const [keyConfigured, setKeyConfigured] = React.useState(() => Boolean(workKey()))
   const [keyDraft, setKeyDraft] = React.useState('')
-  const [subView, setSubView] = React.useState<'root' | 'model-auth'>('root')
+  const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
 
   React.useEffect(() => {
     setSubView('root')
@@ -112,6 +112,76 @@ export function SettingsView({
         onClose={() => setSubView('root')}
         onToast={onToast}
       />
+    )
+  }
+
+  if (subView === 'pet') {
+    return (
+      <PageShell
+        title={t.pet}
+        icon={<Monitor className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        iconColor="var(--accent-primary)"
+        leading={
+          <Button variant="chrome" onClick={() => setSubView('root')} aria-label={t.back} tooltip={t.back}>
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+        }
+        contentClassName="space-y-6"
+      >
+        <SettingsGroup title={t.pet}>
+          {isTauri && (
+            <SettingsRow
+              title={t.petWindow}
+              control={
+                <Switch
+                  checked={petToggle.values.pet}
+                  aria-label={t.petWindow}
+                  onCheckedChange={(checked) => void petToggle.commit('pet', checked, async (v) => ({ pet: await togglePetWindow(v) }))}
+                />
+              }
+            />
+          )}
+          {onToggleDnd && (
+            <SettingsRow
+              title={t.dnd}
+              control={
+                <Switch checked={dnd} aria-label={t.dnd} onCheckedChange={onToggleDnd} />
+              }
+            />
+          )}
+          <SettingsRow
+            title={t.gaze}
+            control={
+              <Switch
+                checked={gazeEnabled}
+                aria-label={t.gaze}
+                onCheckedChange={(checked) => {
+                  setGazeEnabled(checked)
+                  try { window.localStorage.setItem('whale.pet.gaze', checked ? 'on' : 'off') } catch {}
+                }}
+              />
+            }
+          />
+        </SettingsGroup>
+      </PageShell>
+    )
+  }
+
+  if (subView === 'feishu') {
+    return (
+      <PageShell
+        title={t.feishu}
+        icon={<Globe className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        iconColor="var(--accent-primary)"
+        leading={
+          <Button variant="chrome" onClick={() => setSubView('root')} aria-label={t.back} tooltip={t.back}>
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+        }
+        contentClassName="space-y-6"
+      >
+        <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
+      </PageShell>
     )
   }
 
@@ -239,62 +309,21 @@ export function SettingsView({
             {category === 'channels' && (
               <>
                 <SettingsGroup title={t.desktopChannels}>
-                  <SettingsDisclosureRow
+                  <SettingsRow
                     icon={<span className={tile}><Monitor aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.pet}
-                    trailing={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
-                  >
-                    <div className="divide-y divide-[var(--border-hairline)]">
-                      {isTauri && (
-                        <SettingsRow
-                          compact
-                          title={t.petWindow}
-                          subtitle={t.petWindowSubtitle}
-                          control={
-                            <Switch
-                              checked={petToggle.values.pet}
-                              aria-label={t.petWindow}
-                              onCheckedChange={(checked) => void petToggle.commit('pet', checked, async (v) => ({ pet: await togglePetWindow(v) }))}
-                            />
-                          }
-                        />
-                      )}
-                      {onToggleDnd && (
-                        <SettingsRow
-                          title={t.dnd}
-                          subtitle={t.dndSubtitle}
-                          control={
-                            <Switch checked={dnd} aria-label={t.dnd} onCheckedChange={onToggleDnd} />
-                          }
-                        />
-                      )}
-                      <SettingsRow
-                        title={t.gaze}
-                        control={
-                          <Switch
-                            checked={gazeEnabled}
-                            aria-label={t.gaze}
-                            onCheckedChange={(checked) => {
-                              setGazeEnabled(checked)
-                              try { window.localStorage.setItem('whale.pet.gaze', checked ? 'on' : 'off') } catch {}
-                            }}
-                          />
-                        }
-                      />
-                    </div>
-                  </SettingsDisclosureRow>
+                    subtitle={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
+                    onClick={() => setSubView('pet')}
+                  />
                 </SettingsGroup>
 
                 <SettingsGroup title={t.externalChannels}>
-                  <SettingsDisclosureRow
+                  <SettingsRow
                     icon={<span className={tile}><Globe aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.feishu}
-                    subtitle={t.feishuSubtitle}
-                    trailing={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
-                    defaultOpen={false}
-                  >
-                    <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
-                  </SettingsDisclosureRow>
+                    subtitle={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
+                    onClick={() => setSubView('feishu')}
+                  />
                   <ManagedChannelsGroup connected={connected} />
                 </SettingsGroup>
               </>
@@ -310,15 +339,12 @@ export function SettingsView({
                     icon={<span className={tile}><KeyRound aria-hidden="true" className="h-3.5 w-3.5" /></span>}
                     title={t.deepseekModel}
                     subtitle={
-                      modelAuth?.ready
-                        ? `${modelAuth.account.status === 'credential-stored' ? t.deepseekAccount : t.apiKey} · ${modelAuth.selection.model}`
-                        : modelAuth?.errors?.length
-                          ? t.modelUnreadable(modelAuth.errors[0])
-                          : t.modelMissing
-                    }
-                    trailingText={
                       <StatusDot tone={modelAuth?.ready ? 'success' : 'warning'}>
-                        {modelAuth?.ready ? t.online : t.offline}
+                        {modelAuth?.ready
+                          ? modelAuth.selection.model
+                          : modelAuth?.errors?.length
+                            ? t.modelUnreadable(modelAuth.errors[0])
+                            : t.modelMissing}
                       </StatusDot>
                     }
                     onClick={() => setSubView('model-auth')}

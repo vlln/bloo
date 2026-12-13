@@ -139,13 +139,13 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
 
   const singleRow = (agent: AgentItem, icon: React.ReactNode, title: string, subtitle: string) => {
     const status = agentStatus(agent, w)
+    const label = subtitle ? `${status.label} · ${subtitle}` : status.label
     return (
       <PanelRow
         key={agent.id}
         icon={<span className={tile}>{icon}</span>}
         title={title}
-        subtitle={subtitle || undefined}
-        trailingText={<StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>}
+        subtitle={<StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{label}</StatusDot>}
         onClick={() => openAgentDetail(agent.id)}
       />
     )
@@ -231,10 +231,13 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
             <PanelRow
               icon={<span className={tile}><Cpu className="h-3.5 w-3.5" /></span>}
               title={w.workerPresetBuiltinTitle}
-              subtitle={workerPresets.length > 0
-                ? workerPresets.map((p) => p.label).join(' · ')
-                : w.workerPresetBuiltinDesc}
-              trailingText={<StatusDot tone="success">{w.workerPresetActiveTag}</StatusDot>}
+              subtitle={
+                <StatusDot tone="success">
+                  {workerPresets.length > 0
+                    ? `${w.workerPresetActiveTag} · ${workerPresets.map((p) => p.label).join(' · ')}`
+                    : w.workerPresetActiveTag}
+                </StatusDot>
+              }
             />
           </SectionPanel>
         </div>
