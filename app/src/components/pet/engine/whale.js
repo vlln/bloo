@@ -89,6 +89,7 @@ export async function createWhale(canvas) {
   camera.position.set(0, 0.855, 4)
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h) return
     renderer.setPixelRatio(2)
     renderer.setSize(w, h, false)
     camera.top = Math.max(0.956, (0.655 * h) / w)
@@ -99,6 +100,8 @@ export async function createWhale(canvas) {
   }
   resize()
   window.addEventListener('resize', resize)
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null
+  ro?.observe(canvas)
   const gltf = await new GLTFLoader()
     .register((parser) => new VRMLoaderPlugin(parser))
     .loadAsync('/pet-vrm/Blueberry.vrm')
@@ -327,6 +330,7 @@ export async function createWhale(canvas) {
   }
   draw.region = createRegionTest(canvas, camera, head)
   draw.dispose = () => {
+    ro?.disconnect()
     window.removeEventListener('resize', resize)
     renderer.dispose()
   }

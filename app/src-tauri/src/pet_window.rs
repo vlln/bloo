@@ -137,8 +137,18 @@ pub fn move_window(
 }
 
 fn emit_cursor(app: &tauri::AppHandle, logical: LogicalPosition<f64>) {
-    if app.get_webview_window("pet").is_some() {
-        let _ = app.emit("pet://cursor", json!({ "x": logical.x, "y": logical.y }));
+    if let Some(win) = app.get_webview_window("pet") {
+        let sf = win.scale_factor().unwrap_or(1.0);
+        let origin = win
+            .inner_position()
+            .map(|p| p.to_logical::<f64>(sf))
+            .unwrap_or_default();
+        let lx = logical.x - origin.x;
+        let ly = logical.y - origin.y;
+        let _ = app.emit(
+            "pet://cursor",
+            json!({ "x": logical.x, "y": logical.y, "lx": lx, "ly": ly }),
+        );
     }
 }
 

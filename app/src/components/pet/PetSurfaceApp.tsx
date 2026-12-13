@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import { PaperPlaneRight as Send } from '@phosphor-icons/react'
 import {
   checkGatewayHealth,
@@ -83,7 +82,6 @@ export function PetSurfaceApp() {
 
   const cursorRef = useRef({ x: -1000, y: -1000 })
   const hasGlobalCursorRef = useRef(false)
-  const winPosRef = useRef({ x: 0, y: 0 })
   const whisperTimerRef = useRef<number | null>(null)
   const regTimerRef = useRef<number | null>(null)
   const tapTimesRef = useRef<number[]>([])
@@ -189,43 +187,15 @@ export function PetSurfaceApp() {
     }
   }, [])
 
-  // 窗口屏幕位置缓存：innerPosition / scaleFactor → 逻辑坐标，与 pet://cursor 对齐。
-  useEffect(() => {
-    if (!isTauriRuntime()) return
-    let disposed = false
-    let unlistenMoved: (() => void) | undefined
-    const win = getCurrentWindow()
-    const refresh = async () => {
-      try {
-        const [pos, sf] = await Promise.all([win.innerPosition(), win.scaleFactor()])
-        if (!disposed) winPosRef.current = { x: pos.x / sf, y: pos.y / sf }
-      } catch {
-        // 窗口尚未就绪，下一轮重试。
-      }
-    }
-    void refresh()
-    void win.onMoved(() => void refresh()).then((fn) => {
-      if (disposed) fn()
-      else unlistenMoved = fn
-    })
-    const poll = window.setInterval(refresh, 500)
-    return () => {
-      disposed = true
-      unlistenMoved?.()
-      window.clearInterval(poll)
-    }
-  }, [])
-
-  // 全局光标流（macOS CGEventTap / 轮询回退）：唯一外部光标来源。
+  // 全局光标流（macOS CGEventTap / 轮询回退）：Rust 直接换算为窗口本地逻辑坐标 (lx, ly)。
   useEffect(() => {
     if (!isTauriRuntime()) return
     let disposed = false
     let unlisten: (() => void) | undefined
-    void listen<{ x: number; y: number }>('pet://cursor', (event) => {
+    void listen<{ x: number; y: number; lx?: number; ly?: number }>('pet://cursor', (event) => {
       hasGlobalCursorRef.current = true
-      cursorRef.current = {
-        x: event.payload.x - winPosRef.current.x,
-        y: event.payload.y - winPosRef.current.y,
+      if (typeof event.payload.lx === 'number' && typeof event.payload.ly === 'number') {
+        cursorRef.current = { x: event.payload.lx, y: event.payload.ly }
       }
     }).then((fn) => {
       if (disposed) fn()
@@ -357,10 +327,7 @@ export function PetSurfaceApp() {
       void movePetWindow({ anchor, destination, horizontalOnly })
         .then((lane) => {
           if (disposed) return
-          if (lane) {
-            pet.lane = lane
-            winPosRef.current = { x: lane.x, y: lane.y }
-          }
+          if (lane) pet.lane = lane
         })
         .finally(() => {
           moving = false
@@ -505,6 +472,10 @@ export function PetSurfaceApp() {
     cursorRef.current = pt
     if (pet?.press) {
       const time = nowSec()
+      if ((e.buttons & 1) === 0) {
+        pet.up(time, false)
+        return
+      }
       pet.trackDrag(e.screenX, e.screenY, time)
       pet.pointer(pt.x, pt.y, true, time, canvas.clientWidth, canvas.clientHeight)
     }

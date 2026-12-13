@@ -106,8 +106,10 @@ test('mcp-registry preserves pure standard MCP JSON, enforces approval & tamper 
     assert.equal(rRemove.status, 200)
     assert.equal(reg.list().some((s) => s.name === 'docs'), false)
 
-    // mcp_propose: stays pending when rejected, activates live when approved
+    // mcp_propose: declares dsh SDK output { schema, render }, stays pending when rejected, activates live when approved
     const [proposeRejected] = mcpToolSpecs(reg, { approval: { request: async () => 'rejected' } })
+    assert.equal(typeof proposeRejected.output?.schema, 'object')
+    assert.equal(typeof proposeRejected.output?.render, 'function')
     const resRej = await proposeRejected.execute({
       name: 'linear',
       transport: 'streamable-http',
