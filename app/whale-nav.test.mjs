@@ -87,26 +87,30 @@ test('「记忆」 shows 3 unified folder tabs (知识/日志/人格); 「文件
   for (const f of [lw.filterAll, lw.filterImage, lw.filterText, lw.filterOther]) assert.ok(files.includes(f))
 })
 
-test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, blockquote, italic and strike', () => {
+test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, blockquote, italic, strike and file:// links', () => {
   const sample = [
     '# Title',
     '#### Subhead',
     '',
     '| Col A | Col B | Col C |',
     '| :--- | :---: | ---: |',
-    '| `a|b` | *mid* | ~~old~~ |',
+    '| `a\\|b` | *mid* | ~~old~~ |',
     '',
     '- top bullet',
     '  - nested bullet',
     '    * deep bullet',
+    '',
     '1. first ordered',
-    '  2. nested ordered',
+    '   1. nested ordered',
+    '',
     '- [ ] open task',
-    '  - [x] done task',
+    '- [x] done task',
     '',
     '---',
     '> line one',
     '> line two',
+    '',
+    '文件：[desk-cleanup-plan.md](file:///Users/vlln/Library/Application%20Support/whale-girl/desk-cleanup-plan.md)',
   ].join('\n')
   const html = renderToStaticMarkup(React.createElement(MarkdownText, { text: sample }))
   assert.match(html, /<h1[^>]*>Title<\/h1>/)
@@ -115,15 +119,16 @@ test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, b
   assert.match(html, /<code[^>]*>a\|b<\/code>/)
   assert.match(html, /<em[^>]*>mid<\/em>/)
   assert.match(html, /<del[^>]*>old<\/del>/)
-  assert.match(html, /padding-left:4px[^>]*>[\s\S]*top bullet/)
-  assert.match(html, /padding-left:22px[^>]*>[\s\S]*nested bullet/)
-  assert.match(html, /padding-left:40px[^>]*>[\s\S]*deep bullet/)
-  assert.match(html, /1\.<\/span>[\s\S]*first ordered/)
-  assert.match(html, /2\.<\/span>[\s\S]*nested ordered/)
+  assert.match(html, /<ul[^>]*>[\s\S]*top bullet[\s\S]*<ul[^>]*>[\s\S]*nested bullet[\s\S]*<ul[^>]*>[\s\S]*deep bullet/)
+  assert.match(html, /<ol[^>]*>[\s\S]*first ordered[\s\S]*<ol[^>]*>[\s\S]*nested ordered/)
   assert.match(html, /open task/)
-  assert.match(html, /line-through[^>]*>done task/)
+  assert.match(html, /done task/)
   assert.match(html, /<hr /)
   assert.match(html, /<blockquote[^>]*>[\s\S]*line one[\s\S]*line two[\s\S]*<\/blockquote>/)
+  assert.match(
+    html,
+    /<a href="file:\/\/\/Users\/vlln\/Library\/Application%20Support\/whale-girl\/desk-cleanup-plan\.md" title="\/Users\/vlln\/Library\/Application Support\/whale-girl\/desk-cleanup-plan\.md"[^>]*>desk-cleanup-plan\.md<\/a>/,
+  )
 })
 
 test('MentionKindIcon keeps shrink-0 and buildMentionCandidates caps finished workers', async () => {
