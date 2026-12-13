@@ -103,18 +103,6 @@ export async function postFeedComment(entryId: string, body: string): Promise<{ 
   })
 }
 
-export async function fetchFeedPreferences(signal?: AbortSignal): Promise<{ ok: boolean; content: string }> {
-  return fetchWork('/gateway/host/feed/preferences', { signal })
-}
-
-export async function saveFeedPreferences(content: string): Promise<{ ok: boolean; content: string }> {
-  return fetchWork('/gateway/host/feed/preferences', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content }),
-  })
-}
-
 export async function fetchLearningDraft(draftId: string, signal?: AbortSignal): Promise<LearningDraft> {
   const res = await fetchWork<{ ok: boolean; draft: LearningDraft }>(
     `/gateway/host/learning/draft?${new URLSearchParams({ id: draftId })}`,

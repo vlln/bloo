@@ -132,7 +132,7 @@ test('whale://feed URI parses view and entry addresses', () => {
   })
 })
 
-test('feed like, image, and preferences.md persist across reload and HTTP routes', async () => {
+test('feed like and image persist across reload and HTTP routes', async () => {
   const dir = makeTmpDir()
   try {
     const feed = createFeedService({ rootDir: dir })
@@ -155,20 +155,9 @@ test('feed like, image, and preferences.md persist across reload and HTTP routes
     assert.equal(rLike.status, 200)
     assert.equal(rLike.json().entry.liked, true)
 
-    // Save preferences via HTTP
-    const rPrefs = makeRes()
-    await handleFeedHttp(
-      { method: 'POST' },
-      rPrefs,
-      new URL('http://127.0.0.1/whale/feed/preferences'),
-      { feed, learning: null, readBody: async () => ({ content: 'Keep posts concise and skip fluff.' }) },
-    )
-    assert.equal(rPrefs.status, 200)
-
-    // Reload from disk and verify both persisted
+    // Reload from disk and verify persisted
     const reloaded = createFeedService({ rootDir: dir })
     assert.equal(reloaded.get(entry.id).liked, true)
-    assert.equal(reloaded.getPreferences().content.trim(), 'Keep posts concise and skip fluff.')
 
     // Owner comment via HTTP persists and emits unified surfaceEvent
     const emitted = []

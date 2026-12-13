@@ -87,7 +87,6 @@ export function createFeedService(options = {}) {
   const rootDir = defaultFeedRoot(options)
   const entriesPath = join(rootDir, 'entries.jsonl')
   const statePath = join(rootDir, 'state.json')
-  const prefsPath = join(rootDir, 'preferences.md')
   const now = () => Number(options.now?.() ?? Date.now())
   const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {}
 
@@ -257,17 +256,6 @@ export function createFeedService(options = {}) {
       .map((e) => ({ id: e.id, excerpt: String(e.body || '').slice(0, 140) }))
   }
 
-  function getPreferences() {
-    const content = existsSync(prefsPath) ? readFileSync(prefsPath, 'utf8') : ''
-    return { content, path: prefsPath }
-  }
-
-  function setPreferences(content) {
-    const text = String(content ?? '').trim()
-    atomicWrite(prefsPath, text ? `${text}\n` : '')
-    return { content: text, path: prefsPath }
-  }
-
   return {
     rootDir,
     post,
@@ -277,8 +265,6 @@ export function createFeedService(options = {}) {
     toggleLike,
     addComment,
     recentLiked,
-    getPreferences,
-    setPreferences,
     unreadCount: computeUnreadCount,
   }
 }
@@ -337,19 +323,6 @@ export async function handleFeedHttp(req, res, url, { feed, readBody }) {
       sendJson(res, 200, { ok: true, ...result })
     } catch (err) {
       sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) })
-    }
-    return true
-  }
-  if (req.method === 'GET' && url.pathname === '/whale/feed/preferences') {
-    sendJson(res, 200, { ok: true, ...feed.getPreferences() })
-    return true
-  }
-  if (req.method === 'POST' && url.pathname === '/whale/feed/preferences') {
-    try {
-      const body = (await readBody(req)) || {}
-      sendJson(res, 200, { ok: true, ...feed.setPreferences(body.content) })
-    } catch (err) {
-      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
     }
     return true
   }

@@ -3,13 +3,11 @@ import {
   Heart,
   MessageCircle,
   Quote,
-  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
-import { PopoverMenu } from '@/components/ui/popover-menu'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
@@ -20,10 +18,8 @@ import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
 import {
   fetchFeed,
-  fetchFeedPreferences,
   markFeedRead,
   postFeedComment,
-  saveFeedPreferences,
   toggleFeedLike,
   type FeedEntry,
   type FeedMedia,
@@ -146,29 +142,6 @@ export function FeedView({
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({})
   const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null)
 
-  // Feed preferences anchored popover state
-  const [prefsOpen, setPrefsOpen] = React.useState(false)
-  const [prefsDraft, setPrefsDraft] = React.useState('')
-  const [prefsSaving, setPrefsSaving] = React.useState(false)
-
-  React.useEffect(() => {
-    if (!prefsOpen) return
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null
-      if (target?.closest('[data-feed-prefs-popover], [data-feed-prefs-trigger]')) return
-      setPrefsOpen(false)
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPrefsOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [prefsOpen])
-
   const loadFeed = React.useCallback(async (append = false, cursor?: string | null) => {
     if (!connected) return
     setLoading(true)
@@ -199,33 +172,6 @@ export function FeedView({
     const el = document.querySelector(`[data-feed-id="${CSS.escape(focusEntryId)}"]`)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [focusEntryId, entries])
-
-  const handleOpenPrefs = async () => {
-    if (prefsOpen) {
-      setPrefsOpen(false)
-      return
-    }
-    setPrefsOpen(true)
-    try {
-      const res = await fetchFeedPreferences()
-      setPrefsDraft(res.content || '')
-    } catch {
-      // Keep existing draft on transient error
-    }
-  }
-
-  const handleSavePrefs = async () => {
-    setPrefsSaving(true)
-    try {
-      await saveFeedPreferences(prefsDraft)
-      setPrefsOpen(false)
-      onToast?.(t.prefsSaved)
-    } catch (err) {
-      onToast?.(err instanceof Error ? err.message : t.toastFailed)
-    } finally {
-      setPrefsSaving(false)
-    }
-  }
 
   const handleToggleLike = async (entry: FeedEntry) => {
     const nextLiked = !entry.liked
@@ -270,55 +216,6 @@ export function FeedView({
             { value: 'activity', label: t.tabActivity },
           ]}
         />
-      }
-      trailing={
-        tab === 'posts' ? (
-        <div className="relative flex items-center">
-          <Button
-            variant="chrome"
-            size="icon"
-            data-feed-prefs-trigger
-            aria-expanded={prefsOpen}
-            onClick={() => void handleOpenPrefs()}
-            title={t.prefsButton}
-            aria-label={t.prefsButton}
-            className={cn(prefsOpen && 'text-[var(--text-primary)]')}
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-          </Button>
-
-          {prefsOpen && (
-            <PopoverMenu
-              role="region"
-              aria-label={t.prefsTitle}
-              data-feed-prefs-popover
-              className="absolute right-0 top-[44px] z-40 w-[340px] max-w-[calc(100vw-32px)] p-0 overflow-hidden"
-            >
-              <div className="px-4 pt-3.5 pb-1">
-                <div className="text-[13px] font-semibold text-[var(--text-primary)]">{t.prefsTitle}</div>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">{t.prefsHint}</p>
-              </div>
-              <div className="px-4 py-2.5">
-                <textarea
-                  value={prefsDraft}
-                  onChange={(e) => setPrefsDraft(e.target.value)}
-                  placeholder={t.prefsPlaceholder}
-                  rows={5}
-                  className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-3 py-2 text-[12.5px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 px-4 pb-3.5 pt-0.5">
-                <Button variant="ghost" size="sm" onClick={() => setPrefsOpen(false)} disabled={prefsSaving}>
-                  {t.cancel}
-                </Button>
-                <Button variant="primary" size="sm" onClick={() => void handleSavePrefs()} disabled={prefsSaving}>
-                  {prefsSaving ? t.saving : t.save}
-                </Button>
-              </div>
-            </PopoverMenu>
-          )}
-        </div>
-        ) : undefined
       }
     >
       {tab === 'activity' ? (
