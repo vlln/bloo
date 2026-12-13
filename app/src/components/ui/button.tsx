@@ -20,7 +20,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         type={type}
-        title={tooltip ?? title}
+        title={props.disabled ? undefined : (tooltip ?? title)}
         className={cn(
           'inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 font-medium select-none',
           'disabled:pointer-events-none disabled:opacity-45 cursor-pointer',
@@ -77,7 +77,7 @@ export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
         ref={ref}
         type={type}
         aria-label={label}
-        title={label}
+        title={props.disabled ? undefined : label}
         className={cn(
           'inline-flex shrink-0 items-center justify-center gap-1 rounded-full select-none cursor-pointer',
           'transition-[background-color,color,box-shadow,opacity] duration-[var(--duration-press)] ease-out',

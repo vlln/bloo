@@ -8,7 +8,7 @@ import {
   type ModelApiProtocol,
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
 import { PanelRow, SectionPanel } from '@/components/ui/section-panel'
@@ -376,7 +376,7 @@ export function DeepSeekAuthModal({
 
       {tab === 'account' ? (
         <div className="space-y-6">
-          <SectionPanel title={t.authAccount}>
+          <SectionPanel>
             {signedIn ? (
               <PanelRow
                 title={t.deepseekAccount}
@@ -444,7 +444,7 @@ export function DeepSeekAuthModal({
         </div>
       ) : (
         <form onSubmit={(e) => void handleSaveApiKey(e)} className="space-y-6">
-          <SectionPanel title={t.authApiKey}>
+          <SectionPanel>
             <PanelRow
               title={t.authProtocol}
               control={
@@ -512,47 +512,37 @@ export function DeepSeekAuthModal({
                     autoComplete="off"
                     className="flex-1 min-w-0"
                   />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
+                  <IconAction
+                    size="md"
                     disabled={fetchingModels || !canFetchApiModels}
                     onClick={() => void handleFetchRemoteModels()}
-                    title={fetchingModels ? t.authFetching : t.authFetch}
-                    aria-label={t.authFetch}
-                    className="px-2 shrink-0"
+                    label={fetchingModels ? t.authFetching : t.authFetch}
                   >
                     <RefreshCw className={cn('h-3.5 w-3.5', fetchingModels && 'animate-spin')} />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={apiListOpen ? 'primary' : 'secondary'}
+                  </IconAction>
+                  <IconAction
+                    size="md"
+                    active={apiListOpen}
                     disabled={apiFetchedModels.length === 0}
                     onClick={() => {
                       setApiListOpen((v) => !v)
                       setApiAdvancedOpen(false)
                     }}
-                    title={t.authModelList}
-                    aria-label={t.authModelList}
-                    className="px-2 shrink-0"
+                    label={t.authModelList}
                   >
                     <List className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={apiAdvancedOpen ? 'primary' : 'secondary'}
+                  </IconAction>
+                  <IconAction
+                    size="md"
+                    active={apiAdvancedOpen}
                     onClick={() => {
                       setApiAdvancedOpen((v) => !v)
                       setApiListOpen(false)
                     }}
-                    title={t.authModelAdvanced}
-                    aria-label={t.authModelAdvanced}
-                    className="px-2 shrink-0"
+                    label={t.authModelAdvanced}
                   >
                     <Settings2 className="h-3.5 w-3.5" />
-                  </Button>
+                  </IconAction>
                 </div>
               }
             />
