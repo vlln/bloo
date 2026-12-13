@@ -1,9 +1,7 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
-import { Activity, Bot, CalendarClock, ChevronDown, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
+import { Activity, Bot, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
-import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
@@ -75,22 +73,21 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const [detailError, setDetailError] = React.useState<DetailError | null>(null)
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
   const [detailTick, setDetailTick] = React.useState(0)
-  const [sheetOpen, setSheetOpen] = React.useState(false)
-  const sheetBackdropDownRef = React.useRef(false)
+  const [drillOpen, setDrillOpen] = React.useState(false)
 
-  const openAgentSheet = React.useCallback((id: string) => {
+  const openAgentDetail = React.useCallback((id: string) => {
     onSelect(id)
-    setSheetOpen(true)
+    setDrillOpen(true)
   }, [onSelect])
 
   React.useEffect(() => {
-    if (!sheetOpen) return
+    if (!drillOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSheetOpen(false)
+      if (e.key === 'Escape') setDrillOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheetOpen])
+  }, [drillOpen])
 
   React.useEffect(() => {
     if (!connected || !selectedId) return
@@ -143,132 +140,106 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const singleRow = (agent: AgentItem, icon: React.ReactNode, title: string, subtitle: string) => {
     const status = agentStatus(agent, w)
     return (
-      <ListRow
+      <PanelRow
         key={agent.id}
-        role="button"
-        tabIndex={0}
-        onClick={() => openAgentSheet(agent.id)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            openAgentSheet(agent.id)
-          }
-        }}
-        className="group justify-between py-2.5"
+        icon={<span className={tile}>{icon}</span>}
+        title={title}
+        subtitle={subtitle || undefined}
+        trailingText={<StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>}
+        onClick={() => openAgentDetail(agent.id)}
+      />
+    )
+  }
+
+  if (drillOpen) {
+    const activeDetail = detail && detail.agent.id === selectedId ? detail : null
+    const detailTitle = selectedId === HEAD_AGENT_ID
+      ? personaName
+      : (activeDetail?.agent.title || agents.find((a) => a.id === selectedId)?.title || w.title)
+    return (
+      <PageShell
+        title={detailTitle}
+        icon={selectedId === HEAD_AGENT_ID
+          ? <Bot className="h-[22px] w-[22px]" strokeWidth={2.1} />
+          : <Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        iconColor="var(--accent-primary)"
+        leading={
+          <Button
+            variant="chrome"
+            onClick={() => setDrillOpen(false)}
+            aria-label={w.back}
+            tooltip={w.back}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+        }
       >
-        <span className="flex items-center gap-3 min-w-0 flex-1">
-          <span className="text-[var(--text-secondary)] group-hover:text-[var(--accent-primary)] transition-colors shrink-0">{icon}</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-medium text-[var(--text-primary)] truncate">{title}</span>
-            {subtitle && <span className="block text-[12px] text-[var(--text-muted)] truncate">{subtitle}</span>}
-          </span>
-        </span>
-        <span className="flex items-center gap-2 shrink-0">
-          <StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot>
-          <ChevronRight className="h-4 w-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
-        </span>
-      </ListRow>
+        <AgentDetailPane
+          connected={connected}
+          selectedId={selectedId}
+          detail={activeDetail}
+          error={detailError?.id === selectedId ? detailError : null}
+          onRetry={() => setDetailTick((t) => t + 1)}
+          headContext={selectedId === HEAD_AGENT_ID ? headContext : null}
+          personaName={personaName}
+          onToggleRoutine={toggleRoutine}
+          onStopWorker={handleStop}
+          onOpenGoals={() => {
+            setDrillOpen(false)
+            onOpenGoals()
+          }}
+          onOpenMemory={() => {
+            setDrillOpen(false)
+            onOpenMemory()
+          }}
+        />
+      </PageShell>
     )
   }
 
   return (
-    <>
-      <PageShell
-        title={w.title}
-        icon={<Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
-        iconColor="var(--accent-primary)"
-        contentClassName="space-y-8"
-        titleAside={
-          running.length > 0 ? (
-            <span className="text-[12px] font-mono tabular-nums text-[var(--accent-primary)]">
-              {running.length} {w.statusRunning}
-            </span>
-          ) : undefined
-        }
-      >
-
-          {listError ? (
-            <ContentUnavailable title={humanizeError(listError, locale)} action={<Button size="sm" variant="secondary" onClick={reload}>{w.retry}</Button>} />
-          ) : !loaded ? (
-            <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
-          ) : (
-            <div className="space-y-8">
-              {head && (
-                <section className="space-y-1">
-                  <div className="section-heading-things mb-2">{w.groupHead}</div>
-                  {singleRow(head, <Bot className="h-4 w-4" />, personaName, '')}
-                </section>
-              )}
-
-              {systems.length > 0 && (
-                <section className="space-y-1">
-                  <div className="section-heading-things mb-2">{w.groupSystem}</div>
-                  {systems.map((a) => singleRow(a, <Activity className="h-4 w-4" />, a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
-                </section>
-              )}
-
-              {/* Homogeneous static Worker presets (execution history lives in Feed -> Activity) */}
-              <section className="space-y-1">
-                <div className="section-heading-things mb-2">{w.groupWorkers}</div>
-                <ListRow interactive={false} className="justify-between py-2.5">
-                  <span className="flex items-center gap-3 min-w-0 flex-1">
-                    <Cpu className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-medium text-[var(--text-primary)] truncate">
-                        {w.workerPresetBuiltinTitle}
-                      </span>
-                      <span className="block text-[12px] text-[var(--text-muted)] truncate">
-                        {workerPresets.length > 0
-                          ? workerPresets.map((p) => p.label).join(' · ')
-                          : w.workerPresetBuiltinDesc}
-                      </span>
-                    </span>
-                  </span>
-                  <StatusDot tone="success">{w.workerPresetActiveTag}</StatusDot>
-                </ListRow>
-              </section>
-            </div>
+    <PageShell
+      title={w.title}
+      icon={<Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      iconColor="var(--accent-primary)"
+      contentClassName="space-y-6"
+      titleAside={
+        running.length > 0 ? (
+          <StatusDot tone="accent" pulse>{`${running.length} ${w.statusRunning}`}</StatusDot>
+        ) : undefined
+      }
+    >
+      {listError ? (
+        <ContentUnavailable title={humanizeError(listError, locale)} action={<Button size="sm" variant="secondary" onClick={reload}>{w.retry}</Button>} />
+      ) : !loaded ? (
+        <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
+      ) : (
+        <div className="space-y-6">
+          {head && (
+            <SectionPanel title={w.groupHead}>
+              {singleRow(head, <Bot className="h-3.5 w-3.5" />, personaName, '')}
+            </SectionPanel>
           )}
-      </PageShell>
 
-      {/* Centered OS 26 Agent Detail Sheet */}
-      {sheetOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={detail?.agent.title || w.title}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[3px] p-6 animate-backdrop-in"
-          onMouseDown={(e) => { sheetBackdropDownRef.current = e.target === e.currentTarget }}
-          onMouseUp={(e) => {
-            if (sheetBackdropDownRef.current && e.target === e.currentTarget) setSheetOpen(false)
-            sheetBackdropDownRef.current = false
-          }}
-        >
-          <div className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden relative animate-sheet-in">
-            <AgentDetailPane
-              connected={connected}
-              selectedId={selectedId}
-              detail={detail && detail.agent.id === selectedId ? detail : null}
-              error={detailError?.id === selectedId ? detailError : null}
-              onRetry={() => setDetailTick((t) => t + 1)}
-              headContext={selectedId === HEAD_AGENT_ID ? headContext : null}
-              personaName={personaName}
-              onToggleRoutine={toggleRoutine}
-              onStopWorker={handleStop}
-              onOpenGoals={() => {
-                setSheetOpen(false)
-                onOpenGoals()
-              }}
-              onOpenMemory={() => {
-                setSheetOpen(false)
-                onOpenMemory()
-              }}
+          {systems.length > 0 && (
+            <SectionPanel title={w.groupSystem}>
+              {systems.map((a) => singleRow(a, <Activity className="h-3.5 w-3.5" />, a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
+            </SectionPanel>
+          )}
+
+          <SectionPanel title={w.groupWorkers}>
+            <PanelRow
+              icon={<span className={tile}><Cpu className="h-3.5 w-3.5" /></span>}
+              title={w.workerPresetBuiltinTitle}
+              subtitle={workerPresets.length > 0
+                ? workerPresets.map((p) => p.label).join(' · ')
+                : w.workerPresetBuiltinDesc}
+              trailingText={<StatusDot tone="success">{w.workerPresetActiveTag}</StatusDot>}
             />
-          </div>
-        </div>,
-        document.body,
+          </SectionPanel>
+        </div>
       )}
-    </>
+    </PageShell>
   )
 }
 
