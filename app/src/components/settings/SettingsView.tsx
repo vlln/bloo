@@ -20,6 +20,7 @@ import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
+import { DeepSeekAuthModal } from './DeepSeekAuthModal'
 import { cn } from '@/lib/utils'
 import { useOptimisticMap } from '@/lib/use-optimistic'
 import { settingsLocale, settingsMessages } from './settings-text'
@@ -34,7 +35,9 @@ interface SettingsViewProps {
   connected: boolean
   gatewayStatus: GatewayStatusSnapshot | null
   modelAuth?: ModelAuthSnapshot | null
-  onOpenModelAuth?: () => void
+  focusSubView?: { view: 'model-auth'; nonce: number } | null
+  onModelAuthUpdated?: (next: ModelAuthSnapshot) => void
+  onToast?: (label: string) => void
   colorMode: ColorMode
   onChangeColorMode: (mode: ColorMode) => void
   palette: ThemePalette
@@ -60,7 +63,9 @@ export function SettingsView({
   connected,
   gatewayStatus,
   modelAuth,
-  onOpenModelAuth,
+  focusSubView,
+  onModelAuthUpdated,
+  onToast,
   colorMode,
   onChangeColorMode,
   palette,
@@ -77,6 +82,15 @@ export function SettingsView({
   })
   const [keyConfigured, setKeyConfigured] = React.useState(() => Boolean(workKey()))
   const [keyDraft, setKeyDraft] = React.useState('')
+  const [subView, setSubView] = React.useState<'root' | 'model-auth'>('root')
+
+  React.useEffect(() => {
+    setSubView('root')
+  }, [category])
+
+  React.useEffect(() => {
+    if (focusSubView?.view) setSubView(focusSubView.view)
+  }, [focusSubView])
 
   const petChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
   const petOnline = petChannel?.status === 'online'
@@ -89,6 +103,17 @@ export function SettingsView({
   }, [])
   const petToggle = useOptimisticMap<'pet', boolean>(petShown)
   const hostUrl = gatewayStatus?.hostUrl
+
+  if (subView === 'model-auth') {
+    return (
+      <DeepSeekAuthModal
+        snapshot={modelAuth ?? null}
+        onUpdated={(next) => onModelAuthUpdated?.(next)}
+        onClose={() => setSubView('root')}
+        onToast={onToast}
+      />
+    )
+  }
 
   return (
     <PageShell
@@ -291,11 +316,12 @@ export function SettingsView({
                           ? t.modelUnreadable(modelAuth.errors[0])
                           : t.modelMissing
                     }
-                    control={
-                      <Button size="sm" variant={modelAuth?.ready ? 'secondary' : 'primary'} onClick={() => onOpenModelAuth?.()}>
-                        {modelAuth?.ready ? t.replace : t.signIn}
-                      </Button>
+                    trailingText={
+                      <StatusDot tone={modelAuth?.ready ? 'success' : 'warning'}>
+                        {modelAuth?.ready ? t.online : t.offline}
+                      </StatusDot>
                     }
+                    onClick={() => setSubView('model-auth')}
                   />
                   {hostUrl && (
                     <SettingsRow

@@ -18,7 +18,6 @@ import { AgentInfoPanel } from '@/components/agent/AgentInfoPanel'
 import { MattersView } from '@/components/matters/MattersView'
 import { mattersLocale, mattersMessages } from '@/components/matters/matters-text'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
-import { DeepSeekAuthModal } from '@/components/settings/DeepSeekAuthModal'
 import { SetupScreen } from '@/components/setup/SetupScreen'
 import { ToastStack, type ToastItem } from '@/components/ui/toast'
 import { TooltipHost } from '@/components/ui/tooltip-host'
@@ -191,7 +190,12 @@ export function App() {
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
   const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string; source?: 'artifact' | 'matter' } | null>(null)
   const [modelAuth, setModelAuth] = React.useState<ModelAuthSnapshot | null>(null)
-  const [modelAuthOpen, setModelAuthOpen] = React.useState(false)
+  const [settingsFocusSubView, setSettingsFocusSubView] = React.useState<{ view: 'model-auth'; nonce: number } | null>(null)
+  const openModelAuthView = React.useCallback(() => {
+    setSettingsCategory('capabilities')
+    setSettingsFocusSubView({ view: 'model-auth', nonce: Date.now() })
+    setPrimaryView('settings')
+  }, [])
   const autoPromptedAuthRef = React.useRef(false)
 
   const seenIdsRef = React.useRef<Set<string>>(new Set())
@@ -437,7 +441,7 @@ export function App() {
         setModelAuth(snap)
         if (!snap.ready && !autoPromptedAuthRef.current) {
           autoPromptedAuthRef.current = true
-          setModelAuthOpen(true)
+          openModelAuthView()
         }
       } catch {
         if (!controller.signal.aborted && attempt < 2) {
@@ -741,7 +745,7 @@ export function App() {
     }
     if (kind === 'settings') {
       if (id === 'model') {
-        setModelAuthOpen(true)
+        openModelAuthView()
         return true
       }
       if (id === 'appearance' || id === 'channels' || id === 'capabilities') setSettingsCategory(id)
@@ -1234,7 +1238,12 @@ export function App() {
               connected={connected}
               gatewayStatus={gatewayStatus}
               modelAuth={modelAuth}
-              onOpenModelAuth={() => setModelAuthOpen(true)}
+              focusSubView={settingsFocusSubView}
+              onModelAuthUpdated={(next) => {
+                setModelAuth(next)
+                setStatusRefreshTick((t) => t + 1)
+              }}
+              onToast={pushToast}
               colorMode={colorMode}
               onChangeColorMode={setColorMode}
               palette={palette}
@@ -1253,18 +1262,6 @@ export function App() {
           rightOffset={primaryView === 'chat' && inspectorOpen && !narrowWindow ? inspectorWidth : 0}
         />
       </div>
-
-      {modelAuthOpen && (
-        <DeepSeekAuthModal
-          snapshot={modelAuth}
-          onUpdated={(next) => {
-            setModelAuth(next)
-            setStatusRefreshTick((t) => t + 1)
-          }}
-          onClose={() => setModelAuthOpen(false)}
-          onToast={pushToast}
-        />
-      )}
 
       {recentFilePreview && (
         <LibraryFilePreviewModal
