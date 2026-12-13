@@ -72,15 +72,19 @@ export function PanelRow({
         <div className="min-w-0 flex-1">
           <div
             className={cn(
-              'font-medium leading-snug text-[var(--text-primary)] truncate',
+              'font-medium leading-[18px] text-[var(--text-primary)] truncate',
               compact ? 'text-[13px]' : 'text-[13.5px]',
             )}
           >
             {title}
           </div>
           {subtitle && (
-            <div className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)] truncate">
-              {subtitle}
+            <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-secondary)]">
+              {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
+                <span className="truncate">{subtitle}</span>
+              ) : (
+                subtitle
+              )}
             </div>
           )}
         </div>
@@ -111,7 +115,7 @@ export function PanelRow({
         className={cn(
           'group/listrow flex w-full items-center justify-between gap-3 px-3.5 text-left cursor-pointer',
           'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
-          compact ? 'min-h-9 py-2' : 'min-h-[44px] py-2.5',
+          compact ? 'min-h-9 py-2' : subtitle ? 'min-h-[52px] py-2' : 'min-h-[44px] py-2',
           highlighted && 'bg-[var(--accent-soft)]/35',
           className,
         )}
@@ -125,7 +129,7 @@ export function PanelRow({
     <div
       className={cn(
         'flex items-center justify-between gap-3 px-3.5 text-xs',
-        compact ? 'min-h-9 py-2' : 'min-h-[44px] py-2.5',
+        compact ? 'min-h-9 py-2' : subtitle ? 'min-h-[52px] py-2' : 'min-h-[44px] py-2',
         highlighted && 'bg-[var(--accent-soft)]/35',
         className,
       )}
@@ -165,16 +169,23 @@ export function CollapsibleSectionRow({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs select-none',
+          'flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2 text-left text-xs select-none',
+          subtitle ? 'min-h-[52px]' : 'min-h-[44px]',
           'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {icon}
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">{title}</div>
+            <div className="text-[13.5px] font-medium leading-[18px] text-[var(--text-primary)]">{title}</div>
             {subtitle && (
-              <div className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">{subtitle}</div>
+              <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-secondary)]">
+                {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
+                  <span className="truncate">{subtitle}</span>
+                ) : (
+                  subtitle
+                )}
+              </div>
             )}
           </div>
         </div>
