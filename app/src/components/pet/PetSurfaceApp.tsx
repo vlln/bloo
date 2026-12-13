@@ -266,6 +266,15 @@ export function PetSurfaceApp() {
         onBodyCue: (cue) => {
           if (!disposed) applyCue(cue)
         },
+        onOutbound: (record) => {
+          if (disposed) return
+          const target = record.targetChannel || record.channelId
+          if (target && target !== 'desktop:pet' && target !== 'pet') return
+          if (presenceRef.current.dnd) return
+          if (record.text) {
+            showWhisper(record.text, record.taskId, 4800)
+          }
+        },
         onSurfaceFocus: (ev) => {
           if (!disposed && ev.target === 'main') void focusMainWindow()
         },
@@ -283,13 +292,32 @@ export function PetSurfaceApp() {
 
     void start()
 
+    let unlistenDrop: (() => void) | undefined
+    if (isTauriRuntime()) {
+      void listen<string[]>('pet://file-drop', (event) => {
+        const files = event.payload || []
+        if (files.length === 0) return
+        petRef.current?.request('nod', nowSec(), reqIdRef.current++)
+        void sendBodyInteraction({
+          kind: 'file_drop',
+          tier: 'agent',
+          surfaceId: 'desktop:pet',
+          payload: { files },
+        }).catch(() => {})
+      }).then((fn) => {
+        if (disposed) fn()
+        else unlistenDrop = fn
+      })
+    }
+
     return () => {
       disposed = true
       disconnect?.()
+      unlistenDrop?.()
       if (regTimerRef.current) window.clearInterval(regTimerRef.current)
       if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current)
     }
-  }, [applyCue, applyPresence])
+  }, [applyCue, applyPresence, showWhisper])
 
   // 唯一 3D 渲染、物理、像素级命中穿透、6 分区手势与窗口走位/拖拽循环。
   useEffect(() => {
