@@ -7,7 +7,6 @@
 | 路径 | 说明 |
 |---|---|
 | [docs/protocol.md](docs/protocol.md) | 宿主 ↔ 桌宠唯一接口契约（能力注册、Presence、5 轨道 Cue、Interaction） |
-| `stickers/` | 聊天与飞书通道复用的鲸鱼娘表情包素材 |
 | `archive/` | 退役的 PyObjC 版与旧 2.5D 档案（冻结，只读） |
 | `README-pyobjc-legacy.md` | 退役 PyObjC 版历史说明（只读） |
 

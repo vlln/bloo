@@ -10,7 +10,7 @@
 |---|---|---|
 | `host/` | 宿主插件包 `whale-girl-bot`：装进 dsh `whale-day` profile 的 npm 包，含主助手的全部后端能力与独立 gateway 进程 | `npm pack ./host` → `dist/whale-girl-bot.tgz` |
 | `app/` | Tauri 产品壳：React 前端 + Rust 进程编排，内嵌插件包与 gateway | 「鲸鱼娘.app」（`app/src-tauri/target/release/bundle/macos/`） |
-| `pet/` | 桌宠 `BodySurface` 协议（`docs/protocol.md`）、聊天表情包（`stickers/`）与退役的 PyObjC 档案（`archive/`） | 协议由 `app/` 与 `host/` 共同遵循 |
+| `pet/` | 桌宠 `BodySurface` 协议（`docs/protocol.md`）与退役的 PyObjC 档案（`archive/`） | 协议由 `app/` 与 `host/` 共同遵循 |
 | `docs/` | 产品、需求、设计、架构、运维五类文档 | — |
 | `tests/` | 单元、真宿主集成、真全栈 E2E、记忆金标四层测试 | — |
 | `evals/` | 主助手回放评测的用例与评分细则 | `evals/results/` 存评测结果 |
