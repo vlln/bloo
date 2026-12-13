@@ -30,7 +30,7 @@ export function ToastStack({
       {visible.map((item) => (
         <div
           key={item.id}
-          className="liquid-glass-menu pointer-events-auto animate-fade-up flex items-center gap-3 px-3.5 py-1.5 rounded-full text-[12px] text-[var(--text-primary)]"
+          className="liquid-glass pointer-events-auto animate-fade-up flex h-8 items-center gap-2.5 px-3.5 rounded-full bg-[var(--sheet-bg)] text-[12px] font-medium text-[var(--text-primary)] select-none"
         >
           <span>{item.label}</span>
           {item.onUndo && (
