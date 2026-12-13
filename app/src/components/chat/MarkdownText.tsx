@@ -49,6 +49,29 @@ function WhaleAnchor({ href, children }: { href: string; children: React.ReactNo
   )
 }
 
+function FileAnchor({ href, children }: { href: string; children: React.ReactNode }) {
+  const openWhale = useWhaleNav()
+  const localPath = fileUrlToLocalPath(href)
+  return (
+    <a
+      href={href}
+      title={localPath}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (openWhale) {
+          openWhale(localPath)
+        } else {
+          void openExternalTarget(localPath)
+        }
+      }}
+      className="text-[var(--accent-primary)] underline decoration-[var(--accent-soft)] underline-offset-2 hover:decoration-[var(--accent-primary)] cursor-pointer break-all"
+    >
+      {children}
+    </a>
+  )
+}
+
 function CodeBlock({ language, code }: { language?: string; code: string }) {
   const cw = chatMessages[chatLocale()]
   const [copied, setCopied] = React.useState(false)
@@ -132,21 +155,7 @@ function buildComponents(quiet: boolean): Components {
         return <WhaleAnchor href={href}>{children}</WhaleAnchor>
       }
       if (/^file:/i.test(href)) {
-        const localPath = fileUrlToLocalPath(href)
-        return (
-          <a
-            href={href}
-            title={localPath}
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              void openExternalTarget(localPath)
-            }}
-            className="text-[var(--accent-primary)] underline decoration-[var(--accent-soft)] underline-offset-2 hover:decoration-[var(--accent-primary)] cursor-pointer break-all"
-          >
-            {children}
-          </a>
-        )
+        return <FileAnchor href={href}>{children}</FileAnchor>
       }
       return (
         <a
