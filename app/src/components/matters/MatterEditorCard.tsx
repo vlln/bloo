@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Calendar, Check, FileText, Flag, Hash, ListTodo, RotateCw, Trash2, X } from 'lucide-react'
+import { CalendarBlank as Calendar, Check, FileText, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2, X } from '@phosphor-icons/react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { MiniCalendarPopover, RepeatPopover, type RepeatPopoverValue } from '@/components/ui/mini-calendar'
 import { AnchoredPopover } from '@/components/ui/popover-menu'

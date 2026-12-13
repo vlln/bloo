@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { IconContext } from '@phosphor-icons/react'
 import './styles/index.css'
 import { App } from './App'
 import { isTauriRuntime, openExternalTarget } from './lib/gateway'
@@ -30,14 +31,16 @@ if (surface === 'pet') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {surface === 'pet' ? (
-      <PetSurfaceApp />
-    ) : import.meta.env.DEV && surface === 'pet-studio' ? (
-      <PetStudioApp />
-    ) : import.meta.env.DEV && surface === 'showcase' ? (
-      <UiShowcase />
-    ) : (
-      <App />
-    )}
+    <IconContext.Provider value={{ weight: 'regular' }}>
+      {surface === 'pet' ? (
+        <PetSurfaceApp />
+      ) : import.meta.env.DEV && surface === 'pet-studio' ? (
+        <PetStudioApp />
+      ) : import.meta.env.DEV && surface === 'showcase' ? (
+        <UiShowcase />
+      ) : (
+        <App />
+      )}
+    </IconContext.Provider>
   </StrictMode>,
 )

@@ -13,19 +13,19 @@ import {
 import {
   Bell,
   Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
+  CaretDown as ChevronDown,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
   FileText,
   Flag,
-  FolderKanban,
-  ListTodo,
-  MoreHorizontal,
+  Kanban as FolderKanban,
+  ListChecks as ListTodo,
+  DotsThree as MoreHorizontal,
   Plus,
-  RotateCw,
+  ArrowClockwise as RotateCw,
   Target,
-  Trash2,
-} from 'lucide-react'
+  Trash as Trash2,
+} from '@phosphor-icons/react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { Button } from '@/components/ui/button'
 import { listRowClassName } from '@/components/ui/list-row'

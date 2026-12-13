@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, MessageCircle, Quote, Target } from 'lucide-react'
+import { Check, CaretLeft as ChevronLeft, CaretRight as ChevronRight, Copy, ArrowSquareOut as ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, ChatCircle as MessageCircle, Quotes as Quote, Target } from '@phosphor-icons/react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -394,7 +394,7 @@ export function FilesView({
   return (
     <PageShell
       title={activeBucketGroup ? activeBucketGroup.label : words.filesTitle}
-      icon={!activeBucketGroup ? <Files className="h-[22px] w-[22px]" strokeWidth={2.1} /> : undefined}
+      icon={!activeBucketGroup ? <Files className="h-[22px] w-[22px]" weight="duotone" /> : undefined}
       iconColor="var(--nav-files)"
       size="reading"
       filterBar={filterPills}

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ExternalLink, FileText, Folder, FolderOpen } from 'lucide-react'
+import { ArrowSquareOut as ExternalLink, FileText, Folder, FolderOpen } from '@phosphor-icons/react'
 import { fetchLibraryList, readLibraryFile, type LibraryEntry, type LibraryFile, type LibrarySource } from '@/lib/gateway'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { humanizeError } from '@/lib/humanize-error'

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown, MessageCircle, Send, Smile, Sparkles } from 'lucide-react'
+import { CaretDown as ChevronDown, ChatCircle as MessageCircle, PaperPlaneRight as Send, Smiley as Smile, Sparkle as Sparkles } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'

@@ -1,4 +1,4 @@
-import { BookOpen, Brain, Files, MessageCircle, PanelLeft, Settings, Sparkles, Target } from 'lucide-react'
+import { BookOpen, Brain, Files, ChatCircle as MessageCircle, SidebarSimple as PanelLeft, GearSix as Settings, Sparkle as Sparkles, Target } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { navLocale, navMessages } from './nav-text'
@@ -143,7 +143,7 @@ export function PrimaryNav({
                 'chat',
                 t.chat,
                 '⌘1',
-                <MessageCircle className="h-[17px] w-[17px]" strokeWidth={2.1} />,
+                <MessageCircle className="h-[17px] w-[17px]" weight={active === 'chat' ? 'fill' : 'duotone'} />,
                 'var(--nav-chat)',
                 { badgeTone: hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined },
               )}
@@ -151,19 +151,19 @@ export function PrimaryNav({
                 'feed',
                 t.feed,
                 '⌘2',
-                <Sparkles className="h-[17px] w-[17px]" strokeWidth={2.1} />,
+                <Sparkles className="h-[17px] w-[17px]" weight={active === 'feed' ? 'fill' : 'duotone'} />,
                 'var(--nav-feed)',
                 { badgeCount: feedUnreadCount, badgeTone: hasUnreadFeed ? 'accent' : undefined },
               )}
-              {navRow('goals', t.goals, '⌘3', <Target className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-goals)')}
+              {navRow('goals', t.goals, '⌘3', <Target className="h-[17px] w-[17px]" weight={active === 'goals' ? 'fill' : 'duotone'} />, 'var(--nav-goals)')}
             </div>
 
             <div className="my-4 mx-2 border-t border-[var(--border-hairline)]" />
 
             <div className="flex flex-col gap-0.5">
-              {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-files)')}
-              {hasNotes && navRow('notes', t.notes, '⌘5', <BookOpen className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-notes)')}
-              {navRow('memory', t.memory, hasNotes ? '⌘6' : '⌘5', <Brain className="h-[17px] w-[17px]" strokeWidth={2.1} />, 'var(--nav-memory)')}
+              {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" weight={active === 'files' ? 'fill' : 'duotone'} />, 'var(--nav-files)')}
+              {hasNotes && navRow('notes', t.notes, '⌘5', <BookOpen className="h-[17px] w-[17px]" weight={active === 'notes' ? 'fill' : 'duotone'} />, 'var(--nav-notes)')}
+              {navRow('memory', t.memory, hasNotes ? '⌘6' : '⌘5', <Brain className="h-[17px] w-[17px]" weight={active === 'memory' ? 'fill' : 'duotone'} />, 'var(--nav-memory)')}
             </div>
           </div>
         </div>
@@ -210,7 +210,7 @@ export function PrimaryNav({
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
             )}
           >
-            <Settings className="h-4 w-4" strokeWidth={1.9} />
+            <Settings className="h-4 w-4" weight={active === 'settings' ? 'fill' : 'regular'} />
           </button>
         </div>
       </nav>

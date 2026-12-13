@@ -1,10 +1,10 @@
 import * as React from 'react'
 import {
   Heart,
-  MessageCircle,
-  Quote,
-  Sparkles,
-} from 'lucide-react'
+  ChatCircle as MessageCircle,
+  Quotes as Quote,
+  Sparkle as Sparkles,
+} from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
@@ -204,7 +204,7 @@ export function FeedView({
   return (
     <PageShell
       title={t.title}
-      icon={<Sparkles className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      icon={<Sparkles className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--nav-feed)"
       center={
         <TopSegmentedTabs

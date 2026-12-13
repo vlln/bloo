@@ -1,6 +1,7 @@
 import * as React from 'react'
-import { Activity, Bot, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Cpu, MessageCircle, Square } from 'lucide-react'
+import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretDown as ChevronDown, CaretLeft as ChevronLeft, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
 import { StatusDot } from '@/components/ui/status-dot'
+import { IconTile, type IconTileTone } from '@/components/ui/icon-tile'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
@@ -62,7 +63,6 @@ function dayBucket(iso: string | null | undefined, now = new Date()): 'today' | 
 }
 
 const tokens = (n?: number) => (typeof n === 'number' ? (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)) : '')
-const tile = 'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)]'
 
 export function AgentsView({ connected, personaName, selectedId, onSelect, refreshKey, onOpenGoals, onOpenMemory, onToast }: AgentsViewProps) {
   const locale = agentsLocale()
@@ -136,13 +136,13 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   }, [workers])
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
-  const singleRow = (agent: AgentItem, icon: React.ReactNode, title: string, subtitle: string) => {
+  const singleRow = (agent: AgentItem, icon: React.ReactNode, tone: IconTileTone, title: string, subtitle: string) => {
     const status = agentStatus(agent, w)
     const label = subtitle ? `${status.label} · ${subtitle}` : status.label
     return (
       <PanelRow
         key={agent.id}
-        icon={<span className={tile}>{icon}</span>}
+        icon={<IconTile tone={tone}>{icon}</IconTile>}
         title={title}
         subtitle={<StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{label}</StatusDot>}
         onClick={() => openAgentDetail(agent.id)}
@@ -161,9 +161,9 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
       <PageShell
         title={detailTitle}
         icon={selectedId === HEAD_AGENT_ID
-          ? <Bot className="h-[22px] w-[22px]" strokeWidth={2.1} />
-          : <Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
-        iconColor="var(--accent-primary)"
+          ? <Bot className="h-[22px] w-[22px]" weight="duotone" />
+          : <Activity className="h-[22px] w-[22px]" weight="duotone" />}
+        iconColor="var(--nav-agents)"
         contentClassName="space-y-6"
         titleAside={detailStatus ? (
           <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
@@ -205,8 +205,8 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   return (
     <PageShell
       title={w.title}
-      icon={<Activity className="h-[22px] w-[22px]" strokeWidth={2.1} />}
-      iconColor="var(--accent-primary)"
+      icon={<Activity className="h-[22px] w-[22px]" weight="duotone" />}
+      iconColor="var(--nav-agents)"
       contentClassName="space-y-6"
       titleAside={
         running.length > 0 ? (
@@ -222,19 +222,19 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
         <div className="space-y-6">
           {head && (
             <SectionPanel title={w.groupHead}>
-              {singleRow(head, <Bot className="h-3.5 w-3.5" />, personaName, '')}
+              {singleRow(head, <Bot />, 'blue', personaName, '')}
             </SectionPanel>
           )}
 
           {systems.length > 0 && (
             <SectionPanel title={w.groupSystem}>
-              {systems.map((a) => singleRow(a, <Activity className="h-3.5 w-3.5" />, a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
+              {systems.map((a) => singleRow(a, <Activity />, 'teal', a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
             </SectionPanel>
           )}
 
           <SectionPanel title={w.groupWorkers}>
             <PanelRow
-              icon={<span className={tile}><Cpu className="h-3.5 w-3.5" /></span>}
+              icon={<IconTile tone="purple"><Cpu /></IconTile>}
               title={w.workerPresetBuiltinTitle}
               subtitle={
                 <StatusDot tone="success">
@@ -392,19 +392,19 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
   const wakeupRow = (x: AgentWakeup) => {
     if (x.kind === 'messages') {
-      return <PanelRow key={x.id} icon={<span className={tile}><MessageCircle aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
+      return <PanelRow key={x.id} icon={<IconTile tone="green"><MessageCircle /></IconTile>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
     }
     if (x.kind === 'worker-reports') {
-      return <PanelRow key={x.id} icon={<span className={tile}><Cpu aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
+      return <PanelRow key={x.id} icon={<IconTile tone="purple"><Cpu /></IconTile>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
     }
     if (x.kind === 'dispatch') {
-      return <PanelRow key={x.id} icon={<span className={tile}><Bot aria-hidden="true" className="h-3.5 w-3.5" /></span>} title={w.wakeDispatch} />
+      return <PanelRow key={x.id} icon={<IconTile tone="blue"><Bot /></IconTile>} title={w.wakeDispatch} />
     }
     if (x.kind === 'schedules') {
       return (
         <PanelRow
           key={x.id}
-          icon={<span className={tile}><CalendarClock aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+          icon={<IconTile tone="orange"><CalendarClock /></IconTile>}
           title={w.wakeSchedules}
           subtitle={w.wakeSchedulesHint(x.count, when(x.nextRunAt))}
           onClick={onOpenGoals}
@@ -418,7 +418,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
     return (
       <PanelRow
         key={x.id}
-        icon={<span className={tile}><Activity aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+        icon={<IconTile tone="pink"><Activity /></IconTile>}
         title={x.title}
         subtitle={subtitle}
         control={

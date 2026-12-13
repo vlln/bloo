@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronLeft, ExternalLink, KeyRound, List, LogIn, LogOut, RefreshCw, Settings2, X } from 'lucide-react'
+import { CaretLeft as ChevronLeft, ArrowSquareOut as ExternalLink, Key as KeyRound, List, SignIn as LogIn, SignOut as LogOut, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -340,7 +340,7 @@ export function DeepSeekAuthModal({
   return (
     <PageShell
       title={t.modelAccess}
-      icon={<KeyRound className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      icon={<KeyRound className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--accent-primary)"
       leading={
         <Button

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowDown, Check, ChevronRight, CircleHelp, Copy, FileText, PackageCheck, Plus, Quote, RefreshCw, SmilePlus, Sparkles, Target, X } from 'lucide-react'
+import { WarningCircle as AlertCircle, ArrowDown, Check, CaretRight as ChevronRight, Question as CircleHelp, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, ArrowsClockwise as RefreshCw, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { StatusDot } from '@/components/ui/status-dot'

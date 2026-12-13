@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, Layers, RotateCcw, Sparkles } from 'lucide-react'
+import { Eye, Stack as Layers, ArrowCounterClockwise as RotateCcw, Sparkle as Sparkles } from '@phosphor-icons/react'
 import {
   checkGatewayHealth,
   connectGatewayStream,

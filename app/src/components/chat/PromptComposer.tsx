@@ -3,13 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import {
   Cpu,
   FileText,
-  FolderKanban,
+  Kanban as FolderKanban,
   Plus,
-  Quote,
-  Sparkles,
+  Quotes as Quote,
+  Sparkle as Sparkles,
   Terminal,
   X,
-} from 'lucide-react'
+} from '@phosphor-icons/react'
 import { Button, IconAction } from '@/components/ui/button'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { stripMarkdownForExcerpt } from '@/components/chat/message-model'
@@ -128,16 +128,16 @@ export function MentionKindIcon({
   className?: string
 }) {
   if (kind === 'goal') {
-    return <FolderKanban className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
+    return <FolderKanban data-mention-kind="goal" className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
   }
   if (kind === 'worker') {
-    return <Cpu className={cn('h-3 w-3 shrink-0 text-[var(--status-warning)]', className)} />
+    return <Cpu data-mention-kind="worker" className={cn('h-3 w-3 shrink-0 text-[var(--status-warning)]', className)} />
   }
   if (kind === 'file') {
-    return <FileText className={cn('h-3 w-3 shrink-0 text-[var(--text-secondary)]', className)} />
+    return <FileText data-mention-kind="file" className={cn('h-3 w-3 shrink-0 text-[var(--text-secondary)]', className)} />
   }
   if (kind === 'skill') {
-    return <Sparkles className={cn('h-3 w-3 shrink-0 text-[var(--status-info)]', className)} />
+    return <Sparkles data-mention-kind="skill" className={cn('h-3 w-3 shrink-0 text-[var(--status-info)]', className)} />
   }
   return <Terminal className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
 }

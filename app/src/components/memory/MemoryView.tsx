@@ -3,15 +3,15 @@ import {
   BookOpen,
   Brain,
   Check,
-  ChevronLeft,
+  CaretLeft as ChevronLeft,
   Copy,
   FileText,
-  Pencil,
-  Quote,
-  Save,
+  PencilSimple as Pencil,
+  Quotes as Quote,
+  FloppyDisk as Save,
   Shield,
-  Sparkles,
-} from 'lucide-react'
+  Sparkle as Sparkles,
+} from '@phosphor-icons/react'
 import {
   fetchMemoryCqrs,
   fetchMemoryCqrsFile,
@@ -473,7 +473,7 @@ export function MemoryView({
   return (
     <PageShell
       title={pageTitle}
-      icon={<Brain className="h-6 w-6" strokeWidth={2.1} />}
+      icon={<Brain className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--nav-memory)"
       size="reading"
       leading={

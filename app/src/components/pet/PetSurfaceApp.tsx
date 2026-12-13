@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Send } from 'lucide-react'
+import { PaperPlaneRight as Send } from '@phosphor-icons/react'
 import {
   checkGatewayHealth,
   connectGatewayStream,

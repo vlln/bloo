@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Activity, BookOpen, Cpu, FileText, Image as ImageIcon, Pencil, Quote, Save, Target, X } from 'lucide-react'
+import { Pulse as Activity, BookOpen, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
 import {
   fetchPersonaFiles,
   savePersonaFile,

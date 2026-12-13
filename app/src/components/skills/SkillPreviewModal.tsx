@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { FolderOpen, Sparkles } from 'lucide-react'
+import { FolderOpen, Sparkle as Sparkles } from '@phosphor-icons/react'
 import { readSkill, type SkillContentResponse } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
 import { Button } from '@/components/ui/button'

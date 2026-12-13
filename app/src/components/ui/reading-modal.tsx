@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ExternalLink, FileText, X } from 'lucide-react'
+import { ArrowSquareOut as ExternalLink, FileText, X } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'

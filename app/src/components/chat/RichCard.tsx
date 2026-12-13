@@ -1,22 +1,22 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Activity,
-  AlertCircle,
-  CalendarClock,
+  Pulse as Activity,
+  WarningCircle as AlertCircle,
+  CalendarCheck as CalendarClock,
   Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
+  CheckCircle as CheckCircle2,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
   Circle,
-  ExternalLink,
+  ArrowSquareOut as ExternalLink,
   FileText,
   List,
-  Loader2,
-  Sparkles,
+  SpinnerGap as Loader2,
+  Sparkle as Sparkles,
   Target,
   XCircle,
-} from 'lucide-react'
+} from '@phosphor-icons/react'
 import type { RichCardAction, RichCardInput, RichCardRecord } from '@/lib/gateway'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy } from '@phosphor-icons/react'
 import { isTauriRuntime, openExternalTarget } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 import { useWhaleNav } from '@/lib/whale-nav'

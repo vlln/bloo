@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Calendar, Check, Hash, Plus, X } from 'lucide-react'
+import { CalendarBlank as Calendar, Check, Hash, Plus, X } from '@phosphor-icons/react'
 import { AnchoredPopover, PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import type { MatterStatus } from '@/lib/matters-api'
 import { cn } from '@/lib/utils'

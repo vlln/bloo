@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertCircle } from 'lucide-react'
+import { WarningCircle as AlertCircle } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 
 /**
@@ -32,7 +32,7 @@ export function ContentUnavailable({
       )}
     >
       <div className="text-[var(--text-muted)]/60">
-        {icon ?? <AlertCircle className={compact ? 'h-5 w-5' : 'h-8 w-8'} strokeWidth={1.6} />}
+        {icon ?? <AlertCircle className={compact ? 'h-5 w-5' : 'h-8 w-8'} />}
       </div>
       <div className={cn('font-semibold text-[var(--text-primary)]', compact ? 'text-[12.5px]' : 'text-[14.5px]')}>
         {title}

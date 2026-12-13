@@ -1,13 +1,12 @@
 import * as React from 'react'
-import { BookOpen, FolderPen } from 'lucide-react'
+import { BookOpen, FolderSimplePlus as FolderPen } from '@phosphor-icons/react'
 import { fetchVault, pickFolder, updateVault, type VaultMount } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
 import { Button } from '@/components/ui/button'
+import { IconTile } from '@/components/ui/icon-tile'
 import { Input } from '@/components/ui/input'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
-
-const tile = 'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)]'
 
 /**
  * 「能力与安全 → 外部笔记库」: the owner mounts one local folder, optionally naming a subfolder
@@ -71,7 +70,7 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
       {vault ? (
         <>
           <SettingsRow
-            icon={<span className={tile}><BookOpen aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+            icon={<IconTile tone="blue"><BookOpen /></IconTile>}
             title={vault.name}
             subtitle={vault.error ? <span className="text-[var(--status-danger)]">{vault.error}</span> : vault.root || vault.path}
             control={
@@ -82,7 +81,7 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
             }
           />
           <SettingsRow
-            icon={<span className={tile}><FolderPen aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+            icon={<IconTile tone="orange"><FolderPen /></IconTile>}
             title={t.vaultWritable}
             control={
               <form
@@ -110,14 +109,14 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
         </>
       ) : isTauri ? (
         <SettingsRow
-          icon={<span className={tile}><BookOpen aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+          icon={<IconTile tone="blue"><BookOpen /></IconTile>}
           title={t.vaultNone}
           subtitle={t.vaultNoneHint}
           control={<Button size="sm" variant="secondary" disabled={busy || !connected} onClick={() => void choose()}>{t.vaultChoose}</Button>}
         />
       ) : (
         <SettingsRow
-          icon={<span className={tile}><BookOpen aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+          icon={<IconTile tone="blue"><BookOpen /></IconTile>}
           title={t.vaultNone}
           control={
             <form

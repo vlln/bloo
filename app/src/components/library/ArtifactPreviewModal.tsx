@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, Copy, ExternalLink } from 'lucide-react'
+import { Check, Copy, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react'
 import { readArtifactContent, type ArtifactContentResponse } from '@/lib/gateway'
 import { readMatterRefContent } from '@/lib/matters-api'
 import { Button } from '@/components/ui/button'

@@ -1,7 +1,15 @@
 import * as React from 'react'
 import {
-  ChevronRight, CircleStop, Eraser, KeyRound, LoaderCircle, NotebookPen, Send, ShieldAlert, Undo2,
-} from 'lucide-react'
+  CaretRight as ChevronRight,
+  StopCircle as CircleStop,
+  Eraser,
+  Key as KeyRound,
+  SpinnerGap as LoaderCircle,
+  Notebook as NotebookPen,
+  PaperPlaneRight as Send,
+  ShieldWarning as ShieldAlert,
+  ArrowUUpLeft as Undo2,
+} from '@phosphor-icons/react'
 import type { ConfirmationCard } from '@/lib/gateway'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'

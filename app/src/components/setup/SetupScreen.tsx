@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, CircleAlert, Copy, ExternalLink, LoaderCircle, RefreshCw, Terminal } from 'lucide-react'
+import { Check, WarningCircle as CircleAlert, Copy, ArrowSquareOut as ExternalLink, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import {
   bootStatus,

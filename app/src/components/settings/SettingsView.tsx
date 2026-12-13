@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronLeft, ExternalLink, Globe, KeyRound, Monitor, Palette, Settings, Shield } from 'lucide-react'
+import { CaretLeft as ChevronLeft, ArrowSquareOut as ExternalLink, Globe, Key as KeyRound, Monitor, Palette, GearSix as Settings, Shield } from '@phosphor-icons/react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -12,6 +12,7 @@ import {
 import { THEME_PALETTES, type ThemePalette } from '@/lib/theme'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { StatusDot } from '@/components/ui/status-dot'
+import { IconTile } from '@/components/ui/icon-tile'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -55,7 +56,6 @@ const CATEGORIES: Array<{ id: SettingsCategory; label: 'catAppearance' | 'catCha
   { id: 'capabilities', label: 'catCapabilities', icon: Shield },
 ]
 
-const tile = 'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)]'
 
 export function SettingsView({
   category,
@@ -119,7 +119,7 @@ export function SettingsView({
     return (
       <PageShell
         title={t.pet}
-        icon={<Monitor className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        icon={<Monitor className="h-[22px] w-[22px]" weight="duotone" />}
         iconColor="var(--accent-primary)"
         leading={
           <Button variant="chrome" onClick={() => setSubView('root')} aria-label={t.back} tooltip={t.back}>
@@ -171,7 +171,7 @@ export function SettingsView({
     return (
       <PageShell
         title={t.feishu}
-        icon={<Globe className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+        icon={<Globe className="h-[22px] w-[22px]" weight="duotone" />}
         iconColor="var(--accent-primary)"
         leading={
           <Button variant="chrome" onClick={() => setSubView('root')} aria-label={t.back} tooltip={t.back}>
@@ -188,7 +188,7 @@ export function SettingsView({
   return (
     <PageShell
       title={t.title}
-      icon={<Settings className="h-[22px] w-[22px]" strokeWidth={2.1} />}
+      icon={<Settings className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--text-secondary)"
       contentClassName="space-y-7"
       center={
@@ -310,7 +310,7 @@ export function SettingsView({
               <>
                 <SettingsGroup title={t.desktopChannels}>
                   <SettingsRow
-                    icon={<span className={tile}><Monitor aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                    icon={<IconTile tone="blue"><Monitor /></IconTile>}
                     title={t.pet}
                     subtitle={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
                     onClick={() => setSubView('pet')}
@@ -319,7 +319,7 @@ export function SettingsView({
 
                 <SettingsGroup title={t.externalChannels}>
                   <SettingsRow
-                    icon={<span className={tile}><Globe aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                    icon={<IconTile tone="teal"><Globe /></IconTile>}
                     title={t.feishu}
                     subtitle={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
                     onClick={() => setSubView('feishu')}
@@ -336,7 +336,7 @@ export function SettingsView({
 
                 <SettingsGroup title={t.modelAccess}>
                   <SettingsRow
-                    icon={<span className={tile}><KeyRound aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                    icon={<IconTile tone="orange"><KeyRound /></IconTile>}
                     title={t.deepseekModel}
                     subtitle={
                       <StatusDot tone={modelAuth?.ready ? 'success' : 'warning'}>
@@ -351,7 +351,7 @@ export function SettingsView({
                   />
                   {hostUrl && (
                     <SettingsRow
-                      icon={<span className={tile}><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+                      icon={<IconTile tone="neutral"><ExternalLink /></IconTile>}
                       title={t.dshConsole}
                       control={
                         <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Bell, Cpu, FileText, Globe, PackageCheck, Sparkles } from 'lucide-react'
+import { Bell, Cpu, FileText, Globe, Package as PackageCheck, Sparkle as Sparkles } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronLeft } from 'lucide-react'
+import { CaretLeft as ChevronLeft } from '@phosphor-icons/react'
 import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'

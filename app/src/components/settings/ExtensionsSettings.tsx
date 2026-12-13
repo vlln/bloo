@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Plug, Plus, Trash2, Webhook } from 'lucide-react'
+import { Plug, Plus, Trash as Trash2, WebhooksLogo as Webhook } from '@phosphor-icons/react'
 import {
   approveManagedChannel,
   approveMcp,
@@ -16,14 +16,13 @@ import {
   type McpServerRecord,
 } from '@/shared/api/extensions'
 import { StatusDot } from '@/components/ui/status-dot'
+import { IconTile } from '@/components/ui/icon-tile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
-
-const tile = 'h-7 w-7 shrink-0 rounded-[9px] flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--border-hairline)]'
 
 function statusBadge(status: string, t: typeof settingsMessages.zh): { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string } {
   if (status === 'connected' || status === 'registered') return { tone: 'success', label: t.extConnected }
@@ -88,7 +87,7 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
     <SettingsGroup title={t.mcpGroup}>
       {servers.length === 0 && !adding && (
         <SettingsRow
-          icon={<span className={tile}><Plug aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+          icon={<IconTile tone="purple"><Plug /></IconTile>}
           title={t.mcpEmpty}
           control={
             <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
@@ -105,7 +104,7 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
         return (
           <SettingsRow
             key={srv.name}
-            icon={<span className={tile}><Plug aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+            icon={<IconTile tone="purple"><Plug /></IconTile>}
             title={srv.name}
             subtitle={<StatusDot tone={badge.tone}>{statusText}</StatusDot>}
             control={
@@ -263,7 +262,7 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
         return (
           <SettingsRow
             key={ch.id}
-            icon={<span className={tile}><Webhook aria-hidden="true" className="h-3.5 w-3.5" /></span>}
+            icon={<IconTile tone="purple"><Webhook /></IconTile>}
             title={ch.name}
             subtitle={<StatusDot tone={badge.tone}>{statusText}</StatusDot>}
             control={

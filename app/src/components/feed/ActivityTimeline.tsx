@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { Activity, CheckCircle2, Cpu, Square, Target, XCircle } from 'lucide-react'
+import { Pulse as Activity, CheckCircle as CheckCircle2, Cpu, Square, Target, XCircle } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { listRowClassName } from '@/components/ui/list-row'

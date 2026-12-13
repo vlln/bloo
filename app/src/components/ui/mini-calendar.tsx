@@ -1,18 +1,18 @@
 import * as React from 'react'
 import { addDays, format, parseISO } from 'date-fns'
 import {
-  Calendar,
+  CalendarBlank as Calendar,
   Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
+  CaretDown as ChevronDown,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
+  CaretUp as ChevronUp,
   Pause,
   Play,
   Star,
   Timer,
   X,
-} from 'lucide-react'
+} from '@phosphor-icons/react'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { cn } from '@/lib/utils'
 

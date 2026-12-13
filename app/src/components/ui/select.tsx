@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, ChevronDown, ChevronsUpDown } from 'lucide-react'
+import { Check, CaretDown as ChevronDown, CaretUpDown as ChevronsUpDown } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 import { attachPopoverWheelGuard } from './popover-menu'
 import { uiLocale, uiMessages } from './ui-text'

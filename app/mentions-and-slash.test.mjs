@@ -37,7 +37,7 @@ test('sent mentions render as chips, not raw link syntax', () => {
     text: '@[核心记忆](</Users/x/Library/Application Support/MEMORY.md>) 和 @[im](/Users/x/.dsh/skills/im/SKILL.md)',
   }))
   assert.match(spaced, /title="\/Users\/x\/Library\/Application Support\/MEMORY.md"/)
-  assert.match(spaced, /lucide-sparkles[\s\S]*im<\/button>/, 'SKILL.md paths render with the skill icon')
+  assert.match(spaced, /data-mention-kind="skill"[\s\S]*im<\/button>/, 'SKILL.md paths render with the skill icon')
   assert.doesNotMatch(spaced, /@\[/)
 })
 
