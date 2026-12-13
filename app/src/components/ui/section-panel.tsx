@@ -3,8 +3,8 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * L0 分组容器（4px 网格）：
- * 钴蓝分节标题 + 1px 底线，永不折叠；内部按 PanelRow / CollapsibleSectionRow 排布。
+ * macOS System Settings 分组卡片容器：
+ * 紧凑分组标题 + 圆角分组底板 + 内部 1px 细分隔线；用于「设置」「后台」等系统配置页。
  */
 export function SectionPanel({
   title,
@@ -19,13 +19,19 @@ export function SectionPanel({
 }) {
   return (
     <section aria-label={title} className={cn('space-y-2', className)}>
-      {title && <h2 className="section-heading-things">{title}</h2>}
+      {title && (
+        <h2 className="px-1 text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+          {title}
+        </h2>
+      )}
       {description && (
-        <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+        <p className="px-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
           {description}
         </p>
       )}
-      <div className="divide-y divide-[var(--border-hairline)]">{children}</div>
+      <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]/70 divide-y divide-[var(--border-hairline)] overflow-hidden">
+        {children}
+      </div>
     </section>
   )
 }
@@ -103,7 +109,7 @@ export function PanelRow({
         aria-label={ariaLabel}
         onClick={onClick}
         className={cn(
-          'group/listrow flex w-[calc(100%+20px)] items-center justify-between gap-3 text-left rounded-[10px] -mx-2.5 px-2.5 cursor-pointer',
+          'group/listrow flex w-full items-center justify-between gap-3 px-3.5 text-left cursor-pointer',
           'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
           compact ? 'min-h-9 py-2' : 'min-h-[44px] py-2.5',
           highlighted && 'bg-[var(--accent-soft)]/35',
@@ -118,9 +124,9 @@ export function PanelRow({
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-3 text-xs',
+        'flex items-center justify-between gap-3 px-3.5 text-xs',
         compact ? 'min-h-9 py-2' : 'min-h-[44px] py-2.5',
-        highlighted && 'bg-[var(--accent-soft)]/35 rounded-[10px] px-2.5 -mx-2.5',
+        highlighted && 'bg-[var(--accent-soft)]/35',
         className,
       )}
     >
@@ -159,8 +165,8 @@ export function CollapsibleSectionRow({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex min-h-[44px] w-[calc(100%+20px)] cursor-pointer items-center justify-between gap-3 py-2.5 text-left text-xs select-none',
-          'rounded-[10px] -mx-2.5 px-2.5 transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
+          'flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs select-none',
+          'transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] focus:outline-none',
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -185,7 +191,7 @@ export function CollapsibleSectionRow({
       </button>
       <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
         <div className="disclosure-inner">
-          <div className={cn('pt-1.5 pb-3 space-y-2 text-xs', icon ? 'pl-[38px]' : 'pl-2')}>
+          <div className={cn('px-3.5 pt-1.5 pb-3 space-y-2 text-xs', icon && 'pl-[52px]')}>
             {children}
           </div>
         </div>
