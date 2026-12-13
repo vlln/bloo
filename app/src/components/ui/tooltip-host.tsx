@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
+import { Tooltip } from '@base-ui/react/tooltip'
 
 export interface ParsedTooltip {
   label: string
@@ -44,8 +44,6 @@ const OFFSET_Y = 8
  */
 export function TooltipHost() {
   const [tip, setTip] = React.useState<ActiveTip | null>(null)
-  const [pos, setPos] = React.useState<{ left: number; top: number } | null>(null)
-  const tipRef = React.useRef<HTMLDivElement>(null)
   const currentElRef = React.useRef<HTMLElement | null>(null)
   const timerRef = React.useRef<number | null>(null)
   const lastHiddenAtRef = React.useRef(0)
@@ -76,7 +74,6 @@ export function TooltipHost() {
       if (prev) lastHiddenAtRef.current = Date.now()
       return null
     })
-    setPos(null)
   }, [clearTimer, restoreNativeTitle])
 
   React.useEffect(() => {
@@ -153,51 +150,41 @@ export function TooltipHost() {
     }
   }, [clearTimer, hideNow, restoreNativeTitle])
 
-  React.useLayoutEffect(() => {
-    if (!tip || !tipRef.current || !tip.el.isConnected) return
-    const targetRect = tip.el.getBoundingClientRect()
-    const tipRect = tipRef.current.getBoundingClientRect()
+  if (!tip || !tip.el.isConnected || typeof document === 'undefined') return null
 
-    // Prefer below target; flip above if bottom overflows viewport
-    let top = targetRect.bottom + OFFSET_Y
-    if (top + tipRect.height + VIEWPORT_MARGIN > window.innerHeight) {
-      const above = targetRect.top - tipRect.height - OFFSET_Y
-      if (above >= VIEWPORT_MARGIN) top = above
-    }
-
-    let left = targetRect.left + targetRect.width / 2 - tipRect.width / 2
-    left = Math.max(VIEWPORT_MARGIN, Math.min(left, window.innerWidth - tipRect.width - VIEWPORT_MARGIN))
-
-    setPos({ left: Math.round(left), top: Math.round(top) })
-  }, [tip])
-
-  if (!tip || typeof document === 'undefined') return null
-
-  return createPortal(
-    <div
-      ref={tipRef}
-      role="tooltip"
-      style={
-        pos
-          ? { left: `${pos.left}px`, top: `${pos.top}px` }
-          : { left: '-9999px', top: '-9999px' }
-      }
-      className="fixed z-[100] pointer-events-none liquid-glass-menu rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <span className="font-semibold leading-snug">{tip.label}</span>
-        {tip.shortcut && (
-          <span className="shrink-0 font-mono text-[11px] font-medium text-[var(--text-muted)]">
-            {tip.shortcut}
-          </span>
-        )}
-      </div>
-      {tip.desc && (
-        <div className="mt-0.5 max-w-[220px] text-[11.5px] leading-snug text-[var(--text-secondary)]">
-          {tip.desc}
-        </div>
-      )}
-    </div>,
-    document.body,
+  return (
+    <Tooltip.Root open>
+      <Tooltip.Portal>
+        <Tooltip.Positioner
+          anchor={tip.el}
+          positionMethod="fixed"
+          side="bottom"
+          align="center"
+          sideOffset={OFFSET_Y}
+          collisionPadding={VIEWPORT_MARGIN}
+          collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'none' }}
+          className="z-[100] pointer-events-none"
+        >
+          <Tooltip.Popup
+            role="tooltip"
+            className="pointer-events-none liquid-glass-menu rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-semibold leading-snug">{tip.label}</span>
+              {tip.shortcut && (
+                <span className="shrink-0 font-mono text-[11px] font-medium text-[var(--text-muted)]">
+                  {tip.shortcut}
+                </span>
+              )}
+            </div>
+            {tip.desc && (
+              <div className="mt-0.5 max-w-[220px] text-[11.5px] leading-snug text-[var(--text-secondary)]">
+                {tip.desc}
+              </div>
+            )}
+          </Tooltip.Popup>
+        </Tooltip.Positioner>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   )
 }

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
+import { Popover } from '@base-ui/react/popover'
 import { cn } from '@/lib/utils'
 
 /**
@@ -146,11 +146,11 @@ export interface AnchoredPopoverProps {
 }
 
 /**
- * Collision-aware Portal wrapper for floating popovers:
+ * Collision-aware Portal wrapper for floating popovers backed by `@base-ui/react/popover` (Floating UI):
  * - Renders into `document.body` (`position: fixed`) so no ancestor `overflow` ever clips it
  * - Automatically flips above the trigger when bottom viewport space is insufficient
- * - Clamps horizontally & vertically inside the viewport (8px margin)
- * - Re-measures via `ResizeObserver` so height transitions (e.g. 3-week strip -> waterfall calendar) flip cleanly
+ * - Shifts horizontally & vertically inside the viewport (8px margin)
+ * - Tracks trigger/content size changes automatically via Floating UI's `autoUpdate`
  */
 export function AnchoredPopover({
   align = 'right',
@@ -158,74 +158,35 @@ export function AnchoredPopover({
   children,
 }: AnchoredPopoverProps) {
   const markerRef = React.useRef<HTMLSpanElement | null>(null)
-  const contentRef = React.useRef<HTMLDivElement | null>(null)
-  const [pos, setPos] = React.useState<{ top: number; left: number; ready: boolean }>({
-    top: -9999,
-    left: -9999,
-    ready: false,
-  })
-
-  const reposition = React.useCallback(() => {
-    const anchor = markerRef.current?.parentElement
-    const pop = contentRef.current
-    if (!anchor || !pop) return
-    const ar = anchor.getBoundingClientRect()
-    const pr = pop.getBoundingClientRect()
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    const pad = 8
-
-    let top = ar.bottom + sideOffset
-    const spaceBelow = vh - ar.bottom - sideOffset - pad
-    const spaceAbove = ar.top - sideOffset - pad
-    if (pr.height > spaceBelow && spaceAbove > spaceBelow) {
-      top = Math.max(pad, ar.top - sideOffset - pr.height)
-    } else if (top + pr.height > vh - pad) {
-      top = Math.max(pad, vh - pad - pr.height)
-    }
-
-    let left = align === 'left' ? ar.left : ar.right - pr.width
-    left = Math.max(pad, Math.min(left, vw - pad - pr.width))
-
-    setPos((prev) =>
-      prev.ready && Math.abs(prev.top - top) < 0.5 && Math.abs(prev.left - left) < 0.5
-        ? prev
-        : { top, left, ready: true },
-    )
-  }, [align, sideOffset])
+  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null)
 
   React.useLayoutEffect(() => {
-    reposition()
-    const pop = contentRef.current
-    const ro = typeof ResizeObserver !== 'undefined' && pop ? new ResizeObserver(reposition) : null
-    if (ro && pop) ro.observe(pop)
-    window.addEventListener('resize', reposition)
-    return () => {
-      ro?.disconnect()
-      window.removeEventListener('resize', reposition)
-    }
-  }, [reposition])
+    setAnchor(markerRef.current?.parentElement ?? null)
+  }, [])
 
   return (
     <>
       <span ref={markerRef} className="pointer-events-none hidden" aria-hidden="true" />
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            ref={contentRef}
-            data-card-popover="true"
-            style={{
-              position: 'fixed',
-              top: pos.top,
-              left: pos.left,
-              zIndex: 60,
-              visibility: pos.ready ? 'visible' : 'hidden',
-            }}
-          >
-            {children}
-          </div>,
-          document.body,
-        )}
+      {anchor && (
+        <Popover.Root open modal={false}>
+          <Popover.Portal>
+            <Popover.Positioner
+              anchor={anchor}
+              positionMethod="fixed"
+              side="bottom"
+              align={align === 'left' ? 'start' : 'end'}
+              sideOffset={sideOffset}
+              collisionPadding={8}
+              collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'none' }}
+              className="z-[60]"
+            >
+              <Popover.Popup data-card-popover="true" className="outline-none">
+                {children}
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
     </>
   )
 }
@@ -249,9 +210,8 @@ export interface ContextMenuProps {
 }
 
 /**
- * Unified right-click ContextMenu primitive (same `.liquid-glass-menu` surface & padding as `#`/`@` popovers).
- * Uses capture-phase pointerdown, Escape, scroll, window blur, and view-switch broadcast so portaled menus
- * never linger across L1 view switches or background polls.
+ * Unified right-click ContextMenu primitive backed by `@base-ui/react/popover` (Floating UI).
+ * Handles collision flipping, outside-press, Escape, scroll, window blur, and view-switch broadcast.
  */
 export function ContextMenu({
   x,
@@ -261,70 +221,70 @@ export function ContextMenu({
   dataAttr,
   children,
 }: ContextMenuProps) {
-  const menuRef = React.useRef<HTMLDivElement>(null)
   const onCloseRef = React.useRef(onClose)
   onCloseRef.current = onClose
-  const [pos, setPos] = React.useState({ left: x, top: y })
 
-  React.useLayoutEffect(() => {
-    const el = menuRef.current
-    if (!el) return
-    const reposition = () => {
-      const rect = el.getBoundingClientRect()
-      const margin = 8
-      setPos({
-        left: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
-        top: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)),
-      })
-    }
-    reposition()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(reposition) : null
-    ro?.observe(el)
-    return () => ro?.disconnect()
-  }, [x, y])
+  const virtualAnchor = React.useMemo(
+    () => ({
+      getBoundingClientRect: () => ({
+        x,
+        y,
+        top: y,
+        left: x,
+        right: x,
+        bottom: y,
+        width: 0,
+        height: 0,
+        toJSON: () => ({}),
+      }),
+    }),
+    [x, y],
+  )
 
   React.useEffect(() => {
     const close = () => onCloseRef.current()
-    const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current?.contains(e.target as Node)) return
-      close()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        close()
-      }
-    }
-    const onScroll = () => close()
-    const onBlur = () => close()
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('blur', onBlur)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('blur', close)
     window.addEventListener(CLOSE_POPOVERS_EVENT, close)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('blur', close)
       window.removeEventListener(CLOSE_POPOVERS_EVENT, close)
     }
   }, [])
 
   if (typeof document === 'undefined') return null
 
-  return createPortal(
-    <div
-      ref={menuRef}
-      {...dataAttr}
-      style={{ left: pos.left, top: pos.top }}
-      className="fixed z-[90]"
-      onContextMenu={(e) => e.preventDefault()}
+  return (
+    <Popover.Root
+      open
+      modal={false}
+      onOpenChange={(next) => {
+        if (!next) onCloseRef.current()
+      }}
     >
-      <PopoverMenu className={cn('min-w-[180px] space-y-0.5', className)} onClick={(e) => e.stopPropagation()}>
-        {children}
-      </PopoverMenu>
-    </div>,
-    document.body,
+      <Popover.Portal>
+        <Popover.Positioner
+          anchor={virtualAnchor}
+          positionMethod="fixed"
+          side="bottom"
+          align="start"
+          sideOffset={2}
+          collisionPadding={8}
+          collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'none' }}
+          className="z-[90]"
+        >
+          <Popover.Popup
+            {...dataAttr}
+            className="outline-none"
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <PopoverMenu className={cn('min-w-[180px] space-y-0.5', className)} onClick={(e) => e.stopPropagation()}>
+              {children}
+            </PopoverMenu>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
