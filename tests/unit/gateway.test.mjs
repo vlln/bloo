@@ -1099,7 +1099,7 @@ test('channel_action on pet maps agent params onto the body cue contract', async
   const byMood = await gw.performChannelAction({ channelId: 'pet', action: 'cue', params: { mood: 'happy', text: '做完啦' } })
   assert.equal(byMood.ok, true)
   assert.equal(byMood.cue.category, 'emotion')
-  assert.equal(byMood.cue.resolvedCue, 'happy_bounce')
+  assert.equal(byMood.cue.resolvedCue, 'expression')
   assert.equal(byMood.cue.whisper, '做完啦')
   assert.equal(byMood.cue.params.mood, 'happy')
 
@@ -1108,7 +1108,17 @@ test('channel_action on pet maps agent params onto the body cue contract', async
   assert.equal(named.cue.whisper, '早安')
 
   const unknown = await gw.performChannelAction({ channelId: 'pet', action: 'cue', params: { cue: 'hug', category: 'celebrate' } })
-  assert.equal(unknown.cue.resolvedCue, 'celebrate')
+  assert.equal(unknown.cue.resolvedCue, 'hop')
+
+  const point = await gw.performChannelAction({
+    channelId: 'pet',
+    action: 'cue',
+    params: { cue: 'point_at', x: 1840, y: 920, stand_at: { x: 1620, y: 1080 }, look_back_ms: 500 },
+  })
+  assert.equal(point.cue.resolvedCue, 'point_at')
+  assert.equal(point.cue.params.x, 1840)
+  assert.equal(point.cue.params.stand_at.x, 1620)
+  assert.equal(point.cue.params.look_back_ms, 500)
 })
 
 test('POST /gateway/observe records a backend-typed user message without waking the agent', async () => {

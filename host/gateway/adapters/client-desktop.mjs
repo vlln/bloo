@@ -4,14 +4,21 @@ import { createInboundEnvelope, extractPlainText } from '../../protocol/envelope
 export const DESKTOP_PET_BODY_CAPABILITIES = Object.freeze({
   coreStates: Object.freeze(['idle', 'working', 'waiting_user', 'dnd']),
   extendedActivities: Object.freeze(['thinking', 'coding', 'browsing', 'sleeping']),
-  supportedMoods: Object.freeze(['calm', 'happy', 'concerned', 'tired']),
+  supportedMoods: Object.freeze(['calm', 'smile', 'happy', 'curious', 'shy', 'sad', 'focused']),
   supportsWhisper: true,
   supportedCues: Object.freeze([
-    { name: 'wave', category: 'greet', channel: 'body', description: '轻挥手打招呼' },
-    { name: 'ack', category: 'ack', channel: 'body', description: '捧起鲸鱼马克杯点头回应' },
-    { name: 'alert', category: 'alert', channel: 'body', description: '举起大喇叭轻声提醒' },
-    { name: 'celebrate', category: 'celebrate', channel: 'body', description: '挥动指挥棒庆祝交付' },
-    { name: 'happy_bounce', category: 'emotion', channel: 'face', description: '开心轻晃与微笑' },
+    { name: 'wave', category: 'greet', channel: 'body', description: '挥手打招呼' },
+    { name: 'hop', category: 'celebrate', channel: 'body', description: '原地小跳庆祝' },
+    { name: 'surprise', category: 'alert', channel: 'body', description: '惊讶提醒' },
+    { name: 'face_toward', category: 'body', channel: 'body', description: '原地侧身（side: left|right）' },
+    { name: 'walk_to', category: 'move', channel: 'body', description: '走到或游到桌面位置（x, y?, space?）' },
+    { name: 'point_at', category: 'point', channel: 'body', description: '指向屏幕像素坐标（x, y, stand_at?, look_back_ms?）' },
+    { name: 'nod', category: 'ack', channel: 'head', description: '轻点头回应' },
+    { name: 'shake_head', category: 'reject', channel: 'head', description: '轻轻摇头' },
+    { name: 'expression', category: 'emotion', channel: 'face', description: '独立表情叠加（preset, weight?）' },
+    { name: 'tilt_head', category: 'emotion', channel: 'head', description: '歪头倾听（side: left|right）' },
+    { name: 'look_at', category: 'gaze', channel: 'gaze', description: '看向指定方向或屏幕坐标（target 或 x, y）' },
+    { name: 'set_energy', category: 'emotion', channel: 'energy', description: '调整动作精力与幅度（value: 0..1）' },
   ]),
   supportedInteractions: Object.freeze([
     'activate',
@@ -22,7 +29,15 @@ export const DESKTOP_PET_BODY_CAPABILITIES = Object.freeze({
     'pet',
     'poke',
   ]),
-  interactionZones: Object.freeze(['head', 'body', 'bubble']),
+  interactionZones: Object.freeze([
+    'crown',
+    'leftFin',
+    'rightFin',
+    'leftCheek',
+    'rightCheek',
+    'body',
+    'bubble',
+  ]),
 })
 
 export const DESKTOP_PET_CAPABILITIES = Object.freeze({

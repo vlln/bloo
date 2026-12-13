@@ -672,14 +672,15 @@ export function createGateway(options = {}) {
         return adapter.performAction(action, resolvedParams)
       }
       if (normId === 'pet' && action === 'cue') {
-        const { cue: name, category, mood, text, whisper, durationMs, priority } = resolvedParams
+        const { cue: name, category, text, whisper, durationMs, priority, ...rest } = resolvedParams
+        const hasExtraParams = Object.keys(rest).length > 0
         const cue = await gateway.dispatchBodyCue({
           cue: name,
           category: category || 'emotion',
           whisper: whisper || text,
           durationMs,
           priority,
-          ...(mood ? { params: { mood } } : {}),
+          ...(hasExtraParams ? { params: rest } : {}),
         })
         return { ok: true, cue }
       }

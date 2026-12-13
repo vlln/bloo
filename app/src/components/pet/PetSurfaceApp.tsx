@@ -9,29 +9,41 @@ import {
   focusMainWindow,
   initGatewayDiscovery,
   isTauriRuntime,
+  movePetWindow,
   openPetContextMenu,
   registerBodySurface,
   sendBodyInteraction,
-  startWindowDragging,
+  setPetHit,
   updateGatewayPresence,
-  updatePetHitRegions,
   type BodyCapabilities,
   type BodyCuePayload,
-  type PetHitRect,
   type PresenceState,
 } from '../../lib/pet-gateway'
-import { PetBodyCanvas } from './PetBodyCanvas'
-import { MOOD_EXPRESSIONS, PET_SUPPORTED_CUES } from './performance'
-import { petLocale, petMessages } from './pet-text'
+import { createWhale, type PetDrawFn, type PetZone } from './engine/whale.js'
+import { Pet } from './engine/pet.js'
+import { PET_SUPPORTED_CUES, petLocale, petMessages } from './pet-text'
+
+const EXPRESSION_PRESETS = new Set(['smile', 'happy', 'curious', 'shy', 'sad', 'focused'])
 
 const PET_BODY_CAPABILITIES: BodyCapabilities = {
   coreStates: ['idle', 'working', 'waiting_user', 'dnd'],
   extendedActivities: ['thinking', 'coding', 'browsing', 'sleeping'],
-  supportedMoods: Object.keys(MOOD_EXPRESSIONS),
+  supportedMoods: ['calm', 'smile', 'happy', 'curious', 'shy', 'sad', 'focused'],
   supportsWhisper: true,
   supportedCues: PET_SUPPORTED_CUES,
   supportedInteractions: ['activate', 'bubble_click', 'file_drop', 'utterance', 'tap', 'pet', 'poke'],
-  interactionZones: ['head', 'body', 'bubble'],
+  interactionZones: ['crown', 'leftFin', 'rightFin', 'leftCheek', 'rightCheek', 'body', 'bubble'],
+}
+
+function nowSec() {
+  return performance.now() / 1000
+}
+
+function hitElement(el: HTMLElement | null, cursor: { x: number; y: number }): boolean {
+  if (!el) return false
+  const r = el.getBoundingClientRect()
+  if (r.width <= 0 || r.height <= 0) return false
+  return cursor.x >= r.left && cursor.x <= r.right && cursor.y >= r.top && cursor.y <= r.bottom
 }
 
 export function PetSurfaceApp() {
@@ -45,122 +57,139 @@ export function PetSurfaceApp() {
     activeTasks: 0,
     motionSlot: 'idle',
   })
-  const [activeCue, setActiveCue] = useState<BodyCuePayload | null>(null)
   const [whisper, setWhisper] = useState<{ text: string; taskId?: string } | null>(null)
-  const [pointerOffset, setPointerOffset] = useState({ x: 0, y: 0 })
-  // 注视跟踪开关：右键菜单可关（状态持久化到 localStorage）；关闭时眼球/头部回正。
   const [gazeEnabled, setGazeEnabled] = useState(() => {
     try { return window.localStorage.getItem('whale.pet.gaze') !== 'off' } catch { return true }
   })
-  const gazeRef = useRef(gazeEnabled)
-  gazeRef.current = gazeEnabled
-  useEffect(() => {
-    const onStorage = (ev: StorageEvent) => {
-      if (ev.key === 'whale.pet.gaze') {
-        const next = ev.newValue !== 'off'
-        setGazeEnabled(next)
-        if (!next) setPointerOffset({ x: 0, y: 0 })
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
-  const [reflexPulse, setReflexPulse] = useState(0)
   const [cursorHit, setCursorHit] = useState(false)
   const [quickText, setQuickText] = useState('')
   const [dragOver, setDragOver] = useState(false)
 
-  const cueTimerRef = useRef<number | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const bubbleRef = useRef<HTMLButtonElement | null>(null)
+  const pillRef = useRef<HTMLFormElement | null>(null)
+  const petRef = useRef<Pet | null>(null)
+  const drawRef = useRef<PetDrawFn | null>(null)
+  const reqIdRef = useRef(1)
+
+  const gazeRef = useRef(gazeEnabled)
+  gazeRef.current = gazeEnabled
+  const presenceRef = useRef(presence)
+  presenceRef.current = presence
+  const quickTextRef = useRef(quickText)
+  quickTextRef.current = quickText
+  const whisperRef = useRef(whisper)
+  whisperRef.current = whisper
+
+  const cursorRef = useRef({ x: -1000, y: -1000 })
+  const hasGlobalCursorRef = useRef(false)
+  const winPosRef = useRef({ x: 0, y: 0 })
   const whisperTimerRef = useRef<number | null>(null)
   const regTimerRef = useRef<number | null>(null)
   const tapTimesRef = useRef<number[]>([])
-  const dragOriginRef = useRef<{ x: number; y: number; started: boolean } | null>(null)
-  const petStrokeRef = useRef<{ startAt: number; distance: number; lastCooldownAt: number }>({
-    startAt: 0,
-    distance: 0,
-    lastCooldownAt: 0,
-  })
-  const charRef = useRef<HTMLDivElement | null>(null)
-  const bubbleRef = useRef<HTMLButtonElement | null>(null)
-  const pillRef = useRef<HTMLFormElement | null>(null)
-  /** 窗口在屏幕上的逻辑坐标（innerPosition / sf），onMoved + 慢速轮询刷新。 */
-  const winPosRef = useRef({ x: 0, y: 0 })
-  /** 最近一次全局光标 → hit 计算用的区域快照（与 Rust 侧同一套矩形）。 */
-  const hitRegionsRef = useRef<PetHitRect[]>([])
+  const lastPetReportRef = useRef(0)
   const composingRef = useRef(false)
   const compositionEndAtRef = useRef(0)
-  const presenceRef = useRef(presence)
-  presenceRef.current = presence
+
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === 'whale.pet.gaze') setGazeEnabled(ev.newValue !== 'off')
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const showWhisper = useCallback((text: string, taskId?: string, durationMs = 5200) => {
     const trimmed = text.trim()
     if (!trimmed) return
     setWhisper({ text: trimmed.slice(0, 48), taskId })
     if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current)
-    whisperTimerRef.current = window.setTimeout(() => {
-      setWhisper(null)
-    }, durationMs)
+    whisperTimerRef.current = window.setTimeout(() => setWhisper(null), durationMs)
   }, [])
 
-  const triggerCue = useCallback(
-    (cue: BodyCuePayload) => {
-      setActiveCue(cue)
-      if (cue.whisper) {
-        showWhisper(cue.whisper, cue.taskId, (cue.durationMs ?? 2600) + 2600)
-      }
-      if (cueTimerRef.current) window.clearTimeout(cueTimerRef.current)
-      cueTimerRef.current = window.setTimeout(() => {
-        setActiveCue(null)
-      }, cue.durationMs ?? 2600)
-    },
-    [showWhisper],
-  )
+  const applyCue = useCallback((cue: BodyCuePayload) => {
+    if (cue.whisper) {
+      showWhisper(cue.whisper, cue.taskId, (cue.durationMs ?? 2600) + 2600)
+    }
+    const pet = petRef.current
+    if (!pet) return
+    const action = cue.resolvedCue
+    if (!action) return
+    const params = (cue.params && typeof cue.params === 'object' ? cue.params : {}) as Record<string, unknown>
+    const time = nowSec()
+    const durationMs = typeof cue.durationMs === 'number' && cue.durationMs > 0 ? cue.durationMs : undefined
 
-  /**
-   * 角色本体命中区域 = canvas 包围盒按比例内缩（可调参数）。
-   * canvas 是角色贴图的外接矩形，四周透明边大概各 13% 宽 / 6% 高；
-   * 内缩量刻意偏小：宁可多一点可点空白，也不要点她头发却穿透过去。
-   */
-  const CHARACTER_INSET_X = 0.13
-  const CHARACTER_INSET_TOP = 0.05
-  const CHARACTER_INSET_BOTTOM = 0.02
+    if (action === 'expression') {
+      const preset = typeof params.preset === 'string' && EXPRESSION_PRESETS.has(params.preset)
+        ? params.preset
+        : typeof params.mood === 'string' && EXPRESSION_PRESETS.has(params.mood)
+          ? params.mood
+          : 'smile'
+      const weight = typeof params.weight === 'number' ? params.weight : 1
+      pet.request('expression', time, reqIdRef.current++, {
+        preset,
+        weight,
+        duration_ms: durationMs ?? 5000,
+      })
+      return
+    }
 
-  const computeRegions = useCallback((): PetHitRect[] => {
-    const regions: PetHitRect[] = []
-    const char = charRef.current?.getBoundingClientRect()
-    if (char) {
-      regions.push({
-        x: char.x + char.width * CHARACTER_INSET_X,
-        y: char.y + char.height * CHARACTER_INSET_TOP,
-        w: char.width * (1 - CHARACTER_INSET_X * 2),
-        h: char.height * (1 - CHARACTER_INSET_TOP - CHARACTER_INSET_BOTTOM),
+    if (action === 'set_energy') {
+      const value = typeof params.value === 'number' ? params.value : 0.5
+      pet.request('set_energy', time, reqIdRef.current++, {
+        value,
+        duration_ms: durationMs ?? 5000,
+      })
+      return
+    }
+
+    pet.request(action, time, reqIdRef.current++, {
+      ...params,
+      ...(durationMs !== undefined ? { duration_ms: durationMs } : {}),
+    })
+
+    if (typeof params.mood === 'string' && EXPRESSION_PRESETS.has(params.mood)) {
+      pet.request('expression', time, reqIdRef.current++, {
+        preset: params.mood,
+        weight: 0.75,
+        duration_ms: durationMs ?? 3500,
       })
     }
-    // 气泡出现时整块可点（点开回主窗口）；输入条常亮在底部，常驻可点。
-    const bubble = whisper ? bubbleRef.current?.getBoundingClientRect() : null
-    if (bubble) regions.push({ x: bubble.x, y: bubble.y, w: bubble.width, h: bubble.height })
-    const pill = pillRef.current?.getBoundingClientRect()
-    if (pill) regions.push({ x: pill.x, y: pill.y, w: pill.width, h: pill.height })
-    return regions
-  }, [whisper])
+  }, [showWhisper])
 
-  // 可交互区域变化 → 同步给 Rust 做全局 hit-test（也保留本地快照供 hover 判断）。
-  useEffect(() => {
-    const regions = computeRegions()
-    hitRegionsRef.current = regions
-    void updatePetHitRegions(regions)
-    // 首帧 DOM 尺寸可能还没就位，下一帧再校正一次。
-    const raf = requestAnimationFrame(() => {
-      const again = computeRegions()
-      hitRegionsRef.current = again
-      void updatePetHitRegions(again)
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [computeRegions])
+  const applyPresence = useCallback((next: PresenceState) => {
+    setPresence(next)
+    const pet = petRef.current
+    if (!pet) return
+    const time = nowSec()
+    const core = next.coreState || (next.dnd ? 'dnd' : next.busy ? 'working' : 'idle')
 
-  // 窗口屏幕位置缓存：innerPosition 是物理像素，除以 scaleFactor 得逻辑坐标，
-  // 与 Rust 下发的 pet://cursor 逻辑坐标对齐。onMoved 刷新 + 慢速轮询兜底
-  // （部分移动路径不触发 onMoved，如 macOS 空格切换吸附）。
+    if (core === 'dnd' || next.dnd || next.activity === 'sleeping') {
+      pet.rest.lastActive = time - 120
+      pet.request('set_energy', time, reqIdRef.current++, { value: 0.25, duration_ms: 15000 })
+      return
+    }
+
+    if (core === 'working') {
+      pet.rest.wakeUp(time)
+      pet.request('expression', time, reqIdRef.current++, { preset: 'focused', weight: 0.7, duration_ms: 15000 })
+      pet.request('set_energy', time, reqIdRef.current++, { value: 0.55, duration_ms: 15000 })
+      return
+    }
+
+    if (core === 'waiting_user') {
+      pet.rest.wakeUp(time)
+      pet.request('expression', time, reqIdRef.current++, { preset: 'curious', weight: 0.7, duration_ms: 8000 })
+      pet.request('tilt_head', time, reqIdRef.current++, { side: 'left', duration_ms: 2400 })
+      return
+    }
+
+    if (next.mood && EXPRESSION_PRESETS.has(next.mood)) {
+      pet.request('expression', time, reqIdRef.current++, { preset: next.mood, weight: 0.65, duration_ms: 6000 })
+    }
+  }, [])
+
+  // 窗口屏幕位置缓存：innerPosition / scaleFactor → 逻辑坐标，与 pet://cursor 对齐。
   useEffect(() => {
     if (!isTauriRuntime()) return
     let disposed = false
@@ -171,7 +200,7 @@ export function PetSurfaceApp() {
         const [pos, sf] = await Promise.all([win.innerPosition(), win.scaleFactor()])
         if (!disposed) winPosRef.current = { x: pos.x / sf, y: pos.y / sf }
       } catch {
-        // 窗口还没建好，下一轮再试。
+        // 窗口尚未就绪，下一轮重试。
       }
     }
     void refresh()
@@ -187,33 +216,17 @@ export function PetSurfaceApp() {
     }
   }, [])
 
-  // 全局光标 → 眼球/头部跟踪 + 可交互 hover。Rust 侧 rdev 事件驱动
-  // （macOS 无「输入监控」权限时自动退到 ~40ms 轮询，接口一致）。
-  // onPointerMove 的本地路径仍保留作低延迟补充；指针出窗靠这条全局流复位。
+  // 全局光标流（macOS CGEventTap / 轮询回退）：唯一外部光标来源。
   useEffect(() => {
     if (!isTauriRuntime()) return
     let disposed = false
     let unlisten: (() => void) | undefined
     void listen<{ x: number; y: number }>('pet://cursor', (event) => {
-      if (!gazeRef.current) {
-        // 注视关闭：不做眼球跟踪，但仍要更新 hover 命中（穿透开关依赖它）。
-        const dx0 = event.payload.x - winPosRef.current.x
-        const dy0 = event.payload.y - winPosRef.current.y
-        setCursorHit(hitRegionsRef.current.some(
-          (r) => dx0 >= r.x && dx0 <= r.x + r.w && dy0 >= r.y && dy0 <= r.y + r.h,
-        ))
-        return
+      hasGlobalCursorRef.current = true
+      cursorRef.current = {
+        x: event.payload.x - winPosRef.current.x,
+        y: event.payload.y - winPosRef.current.y,
       }
-      const dx = event.payload.x - winPosRef.current.x
-      const dy = event.payload.y - winPosRef.current.y
-      // 跟踪以窗口中心为原点归一化到 [-1,1]；光标远离时自动饱和回中。
-      const nx = Math.max(-1, Math.min(1, (dx / Math.max(1, window.innerWidth) - 0.5) * 2))
-      const ny = Math.max(-1, Math.min(1, (dy / Math.max(1, window.innerHeight) - 0.5) * 2))
-      setPointerOffset((prev) => (Math.abs(prev.x - nx) > 0.004 || Math.abs(prev.y - ny) > 0.004 ? { x: nx, y: ny } : prev))
-      const hit = hitRegionsRef.current.some(
-        (r) => dx >= r.x && dx <= r.x + r.w && dy >= r.y && dy <= r.y + r.h,
-      )
-      setCursorHit(hit)
     }).then((fn) => {
       if (disposed) fn()
       else unlisten = fn
@@ -224,7 +237,7 @@ export function PetSurfaceApp() {
     }
   }, [])
 
-  // 右键原生菜单的 "toggle_dnd" 项经 Rust emit 回来（窗口类操作 Rust 侧已直接处理）。
+  // 原生右键菜单动作（勿扰 / 注视开关）。
   useEffect(() => {
     if (!isTauriRuntime()) return
     let disposed = false
@@ -238,7 +251,6 @@ export function PetSurfaceApp() {
           try { window.localStorage.setItem('whale.pet.gaze', next ? 'on' : 'off') } catch {}
           return next
         })
-        setPointerOffset({ x: 0, y: 0 })
       }
     }).then((fn) => {
       if (disposed) fn()
@@ -250,196 +262,304 @@ export function PetSurfaceApp() {
     }
   }, [])
 
+  // Gateway 注册 + SSE 连接。
   useEffect(() => {
-    let stopStream: (() => void) | undefined
     let disposed = false
+    let disconnect: (() => void) | null = null
+    let lastRegistered = false
 
-    const init = async () => {
+    const ensureRegistered = async () => {
+      if (disposed) return
+      try {
+        await registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES)
+        lastRegistered = true
+      } catch {
+        lastRegistered = false
+      }
+    }
+
+    const start = async () => {
       await initGatewayDiscovery()
       if (disposed) return
-
-      try {
-        const health = await checkGatewayHealth()
-        if (!disposed && health.presence) {
-          setPresence(health.presence)
-        }
-      } catch {
-        // Offline tolerance: Gateway SSE will reconnect when available.
-      }
-
-      // body surface 注册：失败不能静默吞——注册只上报身体能力，不上报则
-      // 服务端只有隐式注册的空壳能力记录。指数退避重试，成功后停止。
-      let regAttempt = 0
-      const scheduleRegister = (delayMs: number) => {
-        if (disposed) return
-        if (regTimerRef.current) window.clearTimeout(regTimerRef.current)
-        regTimerRef.current = window.setTimeout(runRegister, delayMs)
-      }
-      const runRegister = async () => {
-        if (disposed) return
-        try {
-          await registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES)
-          regAttempt = 0
-        } catch (err) {
-          regAttempt += 1
-          console.warn('[pet] body surface register failed, retrying', { attempt: regAttempt, error: err })
-          scheduleRegister(Math.min(30_000, 1000 * 2 ** Math.min(regAttempt, 5)))
-        }
-      }
-      void runRegister()
-      if (disposed) return
-
-      stopStream = connectGatewayStream({
-        // desktop:pet 身份计数在线状态；缺省 'web' 会让桌宠显示离线。
+      await ensureRegistered()
+      disconnect = connectGatewayStream({
         channelId: 'desktop:pet',
-        onError: () => {
-          // 事件流断开后重连成功时服务端 bodySurfaces 可能已被重启清空；
-          // 借 onReady 重新上报能力。这里 onError 触发时先排一次注册尝试，
-          // 失败会自行退避重试。
-          console.warn('[pet] gateway stream error, re-registering body surface')
-          void runRegister()
-        },
-        onReady: (data) => {
-          // 每次（重）连成功后补一次能力上报：隐式注册只有空壳能力，
-          // 不覆盖则 supportedCues 等恒为空，cue 解析退化为无动作。
-          void runRegister()
-          if (data.presence) setPresence(data.presence)
-        },
-        onPresence: (next) => {
-          setPresence(next)
-        },
-        onBodyCue: (cue) => {
-          triggerCue(cue)
-        },
-        onOutbound: (record) => {
-          const target = record.targetChannel || record.channelId
-          if (target && target !== 'desktop:pet' && target !== 'pet') return
-          if (presenceRef.current.dnd) return
-          if (record.text) {
-            showWhisper(record.text, record.taskId, 4800)
+        onReady: (p) => {
+          if (!disposed) {
+            if (p.presence) applyPresence(p.presence)
+            void ensureRegistered()
           }
         },
+        onPresence: (p) => {
+          if (!disposed) applyPresence(p)
+        },
+        onBodyCue: (cue) => {
+          if (!disposed) applyCue(cue)
+        },
+        onSurfaceFocus: (ev) => {
+          if (!disposed && ev.target === 'main') void focusMainWindow()
+        },
+        onError: () => {
+          lastRegistered = false
+        },
       })
+
+      regTimerRef.current = window.setInterval(async () => {
+        if (disposed || lastRegistered) return
+        const h = await checkGatewayHealth()
+        if (h.ok) await ensureRegistered()
+      }, 6000)
     }
 
-    void init()
-    let unlistenDrop: (() => void) | undefined
-    if ('__TAURI_INTERNALS__' in window) {
-      void listen<string[]>('pet://file-drop', (event) => {
-        const files = event.payload || []
-        if (files.length === 0) return
-        setReflexPulse((n) => n + 1)
-        void sendBodyInteraction({
-          kind: 'file_drop',
-          tier: 'agent',
-          surfaceId: 'desktop:pet',
-          payload: { files },
-        }).catch(() => {})
-      }).then((fn) => {
-        if (disposed) fn()
-        else unlistenDrop = fn
-      })
-    }
+    void start()
+
     return () => {
       disposed = true
-      stopStream?.()
-      unlistenDrop?.()
-      if (cueTimerRef.current) window.clearTimeout(cueTimerRef.current)
+      disconnect?.()
+      if (regTimerRef.current) window.clearInterval(regTimerRef.current)
       if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current)
-      if (regTimerRef.current) window.clearTimeout(regTimerRef.current)
     }
-  }, [showWhisper, triggerCue])
+  }, [applyCue, applyPresence])
 
-  const handlePointerMoveRoot = (e: React.PointerEvent<HTMLDivElement>) => {
-    // 窗口内的低延迟跟踪路径；窗口外的跟踪由 pet://cursor 全局流驱动。
-    if (!gazeRef.current) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2
-    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2
-    setPointerOffset({ x: nx, y: ny })
-  }
+  // 唯一 3D 渲染、物理、像素级命中穿透、6 分区手势与窗口走位/拖拽循环。
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    let disposed = false
+    let rafId = 0
+    const pet = new Pet()
+    petRef.current = pet
 
-  const handleZoneDown = (_zone: 'head' | 'body', e: React.PointerEvent) => {
-    if (e.button !== 0) return
-    // 隐式 setPointerCapture：保证 pointerup/pointercancel 一定回到 canvas，
-    // dragOrigin 不会因松键发生在窗外而残留。
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    dragOriginRef.current = { x: e.clientX, y: e.clientY, started: false }
-  }
+    let draw: PetDrawFn | null = null
+    let clickable = false
+    let lastHoverHit = false
+    let lastCursor = { x: -1000, y: -1000 }
+    let lastMotion = nowSec()
+    let nextDraw = 0
+    let previousInterval = 0
+    let prevMode = pet.mode
+    let moving = false
+    const native = isTauriRuntime()
 
-  const handleZoneCancel = () => {
-    dragOriginRef.current = null
-  }
-
-  const handleZoneUp = (zone: 'head' | 'body', e: React.PointerEvent) => {
-    const origin = dragOriginRef.current
-    dragOriginRef.current = null
-    if (origin?.started || e.button !== 0) return
-
-    // Layer 1: immediate local reflex
-    setReflexPulse((n) => n + 1)
-
-    // Layer 3 aggregation: 3+ rapid taps -> poke
-    const now = Date.now()
-    const recent = tapTimesRef.current.filter((t) => now - t < 2500)
-    recent.push(now)
-    tapTimesRef.current = recent
-    if (recent.length >= 3) {
-      tapTimesRef.current = []
+    const reportInteraction = (kind: string, tier: 'reflex' | 'surface' | 'agent', zone: PetZone, count?: number) => {
       void sendBodyInteraction({
-        kind: 'poke',
-        tier: 'agent',
+        kind,
+        tier,
         surfaceId: 'desktop:pet',
         zone,
-        count: 3,
+        ...(count ? { count } : {}),
       }).catch(() => {})
     }
-  }
 
-  const handleZoneMove = (zone: 'head' | 'body', e: React.PointerEvent) => {
-    const origin = dragOriginRef.current
-    // 不再要求 e.buttons===1：合成事件流（CGEvent 等自动化注入）常带
-    // buttons:0 的 pointermove；origin 只可能由主键 pointerdown 建立，
-    // 且 pointerup/cancel 经 capture 保证到达，足以区分「悬停移动」。
-    if (origin && !origin.started) {
-      const dist = Math.hypot(e.clientX - origin.x, e.clientY - origin.y)
-      if (dist > 4) {
-        origin.started = true
-        dragOriginRef.current = null
-        void startWindowDragging()
+    const syncWindowMove = (anchor: [number, number] | null, destination: [number, number] | null, horizontalOnly: boolean) => {
+      if (!native || moving) return
+      moving = true
+      void movePetWindow({ anchor, destination, horizontalOnly })
+        .then((lane) => {
+          if (disposed) return
+          if (lane) {
+            pet.lane = lane
+            winPosRef.current = { x: lane.x, y: lane.y }
+          }
+        })
+        .finally(() => {
+          moving = false
+        })
+    }
+
+    const onBlur = () => pet.up(nowSec(), true)
+    window.addEventListener('blur', onBlur)
+
+    const boot = async () => {
+      try {
+        const created = await createWhale(canvas)
+        if (disposed) {
+          created.dispose()
+          return
+        }
+        draw = created
+        drawRef.current = created
+        const neutral = pet.tick(nowSec(), 0, 0)
+        created(neutral, { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, false)
+        if (native) {
+          void invoke('pet_surface_ready').catch(() => {})
+          syncWindowMove(null, null, false)
+        }
+      } catch (err) {
+        console.error('[pet] failed to initialize 3D whale', err)
         return
       }
+
+      const tick = (timestamp: number) => {
+        if (disposed || !draw) return
+        const time = timestamp / 1000
+        const width = canvas.clientWidth
+        const height = canvas.clientHeight
+        if (width > 0 && height > 0) {
+          const cursor = cursorRef.current
+          if (Math.hypot(cursor.x - lastCursor.x, cursor.y - lastCursor.y) > 0.5) {
+            lastMotion = time
+            lastCursor = { ...cursor }
+          }
+          const near = Math.hypot(cursor.x / width - 0.5, cursor.y / height - 0.5) < 3.2
+          const blink = time >= pet.nextBlink - 0.08 && time <= pet.nextBlink + 0.32
+          const active =
+            pet.mode !== 'idle' ||
+            Boolean(pet.gestures.head) ||
+            Boolean(pet.rest.wake) ||
+            Boolean(pet.press) ||
+            (near && time - lastMotion < 0.8) ||
+            blink
+          const interval = 1 / (active ? 60 : 30)
+          const due = interval !== previousInterval || time + 0.002 >= nextDraw
+          if (due) {
+            if (interval !== previousInterval || time - nextDraw > interval) nextDraw = time
+            nextDraw += interval
+            previousInterval = interval
+
+            const gazeX = gazeRef.current ? (cursor.x / width - 0.5) * 2 : 0
+            const gazeY = gazeRef.current ? (0.47 - cursor.y / height) * 2 : 0
+            const pose = pet.tick(Math.max(time, pet.since), gazeX, gazeY)
+            const pixelHit = draw(pose, cursor, false)
+            const point = pixelHit && !pet.press ? draw.hitCursor : cursor
+            const region = pixelHit && !pet.press ? draw.region(point) : null
+            pet.pointer(point.x, point.y, pixelHit, time, width, height, region)
+
+            const domHit =
+              (Boolean(whisperRef.current) && hitElement(bubbleRef.current, cursor)) ||
+              ((lastHoverHit || Boolean(quickTextRef.current)) && hitElement(pillRef.current, cursor))
+            const hoverHit = pixelHit || domHit || Boolean(pet.press)
+            if (hoverHit !== lastHoverHit) {
+              lastHoverHit = hoverHit
+              setCursorHit(hoverHit)
+            }
+
+            const canClick = hoverHit || !hasGlobalCursorRef.current
+            if (native && canClick !== clickable) {
+              clickable = canClick
+              void setPetHit(canClick)
+            }
+            canvas.style.cursor = pet.mode === 'drag' ? 'grabbing' : pixelHit ? 'grab' : 'default'
+
+            // 将 Blueberry 原生识别出的抚摸（pat）直接桥接为 Body Surface 交互事件。
+            if (pet.mode === 'pat' && prevMode !== 'pat') {
+              const nowMs = Date.now()
+              if (nowMs - lastPetReportRef.current > 6000) {
+                lastPetReportRef.current = nowMs
+                reportInteraction('pet', 'agent', pet.region)
+              }
+            }
+            prevMode = pet.mode
+
+            // 单一窗口移动通道：拖拽跟随或走位。
+            if (pet.mode === 'drag' && pet.press) {
+              syncWindowMove([pet.press.x, pet.press.y], null, false)
+            } else if (pet.walk) {
+              syncWindowMove(null, [pet.walk.x, pet.walk.y], pet.walk.horizontalOnly)
+            }
+
+            // 清空内部事件队列避免堆积。
+            if (pet.events.length) pet.events.length = 0
+          }
+        }
+        rafId = requestAnimationFrame(tick)
+      }
+      rafId = requestAnimationFrame(tick)
     }
 
-    if (zone !== 'head' || e.buttons !== 0) return
-    const now = Date.now()
-    const st = petStrokeRef.current
-    if (now - st.lastCooldownAt < 6000) return
-    if (!st.startAt || now - st.startAt > 2400) {
-      st.startAt = now
-      st.distance = 0
+    void boot()
+
+    return () => {
+      disposed = true
+      window.removeEventListener('blur', onBlur)
+      cancelAnimationFrame(rafId)
+      draw?.dispose()
+      drawRef.current = null
+      petRef.current = null
     }
-    st.distance += Math.hypot(e.movementX, e.movementY)
-    if (st.distance >= 180 && now - st.startAt >= 900) {
-      st.lastCooldownAt = now
-      st.startAt = 0
-      st.distance = 0
-      setReflexPulse((n) => n + 1)
-      void sendBodyInteraction({
-        kind: 'pet',
-        tier: 'agent',
-        surfaceId: 'desktop:pet',
-        zone: 'head',
-        durationMs: 1400,
-      }).catch(() => {})
+  }, [])
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!e.isPrimary || e.button !== 0) return
+    const pet = petRef.current
+    const draw = drawRef.current
+    const canvas = canvasRef.current
+    if (!pet || !draw || !canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    cursorRef.current = pt
+    const time = nowSec()
+    if (!draw(pet.tick(time, 0, 0), pt, true)) return
+    const region = draw.region(pt)
+    pet.down(pt.x, pt.y, time, region)
+    pet.trackDrag(e.screenX, e.screenY, time)
+    canvas.setPointerCapture(e.pointerId)
+  }
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pet = petRef.current
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    cursorRef.current = pt
+    if (pet?.press) {
+      const time = nowSec()
+      pet.trackDrag(e.screenX, e.screenY, time)
+      pet.pointer(pt.x, pt.y, true, time, canvas.clientWidth, canvas.clientHeight)
     }
   }
 
-  const handleZoneDoubleClick = () => {
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return
+    const pet = petRef.current
+    if (!pet?.press) return
+    const wasDrag = pet.mode === 'drag'
+    const region = pet.press.region
+    const short = nowSec() - pet.press.now < 0.6
+    pet.up(nowSec(), false)
+    if (!wasDrag && short) {
+      const nowMs = Date.now()
+      tapTimesRef.current = [...tapTimesRef.current.filter((ts) => nowMs - ts < 900), nowMs]
+      if (tapTimesRef.current.length >= 3) {
+        tapTimesRef.current = []
+        void sendBodyInteraction({
+          kind: 'poke',
+          tier: 'agent',
+          surfaceId: 'desktop:pet',
+          zone: region,
+          count: 3,
+        }).catch(() => {})
+      } else {
+        void sendBodyInteraction({
+          kind: 'tap',
+          tier: 'reflex',
+          surfaceId: 'desktop:pet',
+          zone: region,
+          count: 1,
+        }).catch(() => {})
+      }
+    }
+  }
+
+  const handleCanvasCancel = () => {
+    petRef.current?.up(nowSec(), true)
+  }
+
+  const handleCanvasDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const pet = petRef.current
+    const draw = drawRef.current
+    const canvas = canvasRef.current
+    if (!pet || !draw || !canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    if (!draw(pet.tick(nowSec(), 0, 0), pt, true)) return
+    const region = draw.region(pt)
     void sendBodyInteraction({
       kind: 'activate',
       tier: 'surface',
       surfaceId: 'desktop:pet',
+      zone: region,
     }).catch(() => {})
     void focusMainWindow()
   }
@@ -462,7 +582,7 @@ export function PetSurfaceApp() {
     setDragOver(false)
     const files = Array.from(e.dataTransfer.files || []).map((f) => f.name).filter(Boolean)
     if (files.length === 0) return
-    setReflexPulse((n) => n + 1)
+    petRef.current?.request('nod', nowSec(), reqIdRef.current++)
     void sendBodyInteraction({
       kind: 'file_drop',
       tier: 'agent',
@@ -473,12 +593,11 @@ export function PetSurfaceApp() {
 
   const handleQuickUtterance = async (e: React.FormEvent) => {
     e.preventDefault()
-    // IME 组词中（或 compositionend 后 80ms 内）的 Enter 是确认候选词，不是发送。
     if (composingRef.current || Date.now() - compositionEndAtRef.current < 80) return
     const text = quickText.trim()
     if (!text) return
     setQuickText('')
-    setReflexPulse((n) => n + 1)
+    petRef.current?.request('nod', nowSec(), reqIdRef.current++)
     await sendBodyInteraction({
       kind: 'utterance',
       tier: 'agent',
@@ -489,66 +608,52 @@ export function PetSurfaceApp() {
 
   return (
     <div
-      onPointerMove={handlePointerMoveRoot}
       onDragOver={(e) => {
         e.preventDefault()
         setDragOver(true)
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDropFiles}
-      className="relative flex h-screen w-screen flex-col items-center justify-end overflow-hidden bg-transparent pb-2 select-none"
+      onContextMenu={(e) => {
+        e.preventDefault()
+        void openPetContextMenu(Boolean(presence.dnd), gazeEnabled)
+      }}
+      className="relative h-screen w-screen overflow-hidden bg-transparent select-none"
     >
-      {/* Drag-drop indicator halo */}
       {dragOver && (
-        <div className="pointer-events-none absolute inset-4 rounded-3xl border-2 border-dashed border-[#4e8fd9]/70 bg-[#e8f2fc]/35 backdrop-blur-xs" />
+        <div className="pointer-events-none absolute inset-4 z-30 rounded-3xl border-2 border-dashed border-[#4e8fd9]/70 bg-[#e8f2fc]/35 backdrop-blur-xs" />
       )}
 
-      {/* Body Renderer：拖拽改成 JS 手动（zone down 超 4px 位移后 startDragging），
-          右键弹原生菜单；点击穿透由全局 hit-test 驱动，窗口整体不设 drag-region。 */}
-      <div
-        ref={charRef}
-        className="relative"
-        onContextMenu={(e) => {
-          e.preventDefault()
-          void openPetContextMenu(Boolean(presence.dnd), gazeEnabled)
-        }}
-      >
-        {/* Porcelain Glass Whisper Bubble：紧贴角色头顶，不再悬空在窗口顶部。 */}
-        {whisper && (
-          <button
-            ref={bubbleRef}
-            type="button"
-            onClick={handleBubbleClick}
-            className="absolute bottom-[90%] left-1/2 z-20 w-[204px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
-            title={t.bubbleHint}
-          >
-            <p className="line-clamp-2">{whisper.text}</p>
-          </button>
-        )}
-        <PetBodyCanvas
-          presence={presence}
-          activeCue={activeCue}
-          pointerOffset={pointerOffset}
-          reflexPulse={reflexPulse}
-          onZoneDown={handleZoneDown}
-          onZoneUp={handleZoneUp}
-          onZoneMove={handleZoneMove}
-          onZoneCancel={handleZoneCancel}
-          onZoneDoubleClick={handleZoneDoubleClick}
-          onFirstFrame={() => {
-            // Reveal happens only when real pixels exist — the white-rectangle flash was
-            // the window showing before the first composited rig frame.
-            void invoke('pet_surface_ready').catch(() => {})
-          }}
-        />
-      </div>
+      {/* 3D VRM 身体画布：占满 252×336 参考视口，像素级穿透 */}
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasCancel}
+        onLostPointerCapture={handleCanvasCancel}
+        onDoubleClick={handleCanvasDoubleClick}
+        className="block h-full w-full"
+      />
 
-      {/* Subtle hover quick-say pill：光标进入任一可交互区域时浮现
-          （穿透模式下 enter/leave 不可靠，hover 由全局光标流计算）。 */}
+      {/* Porcelain Glass Whisper Bubble */}
+      {whisper && (
+        <button
+          ref={bubbleRef}
+          type="button"
+          onClick={handleBubbleClick}
+          className="absolute top-2 left-1/2 z-20 w-[212px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-3 py-1.5 text-left text-[12px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
+          data-tooltip={t.bubbleHint}
+        >
+          <p className="line-clamp-2">{whisper.text}</p>
+        </button>
+      )}
+
+      {/* Hover quick-say pill */}
       <form
         ref={pillRef}
         onSubmit={handleQuickUtterance}
-        className={`mt-0.5 flex w-[184px] items-center gap-1 rounded-full border border-white/75 bg-white/82 px-2.5 py-1 shadow-[0_6px_16px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
+        className={`absolute bottom-2 left-1/2 z-20 flex w-[188px] -translate-x-1/2 items-center gap-1 rounded-full border border-white/75 bg-white/82 px-2.5 py-1 shadow-[0_6px_16px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
           cursorHit || quickText ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -564,7 +669,6 @@ export function PetSurfaceApp() {
             compositionEndAtRef.current = Date.now()
           }}
           onKeyDown={(e) => {
-            // 中文输入法确认候选词的 Enter 不能触发 form submit。
             if (
               e.key === 'Enter' &&
               (e.nativeEvent.isComposing || e.keyCode === 229 || composingRef.current || Date.now() - compositionEndAtRef.current < 80)

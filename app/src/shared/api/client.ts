@@ -251,13 +251,3 @@ export async function togglePetWindow(visible?: boolean): Promise<boolean> {
     return false
   }
 }
-
-export async function openPetStudio(): Promise<void> {
-  try {
-    await tauriInvoke('open_pet_studio')
-    return
-  } catch {
-    // Fall back to browser window below.
-  }
-  window.open('?surface=pet-studio', '_blank', 'noopener,noreferrer')
-}

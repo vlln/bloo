@@ -5,23 +5,32 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
+use serde::Serialize;
 use serde_json::json;
 use tauri::{Emitter, LogicalPosition, Manager, PhysicalPosition, WebviewWindow};
 
-/// 桌宠窗口可交互区域（CSS 逻辑像素，原点在窗口内容区左上角），
-/// 由前端经 `pet_hit_regions` 上报；光标落在任一矩形内时窗口恢复接收事件。
-#[derive(Clone, Copy, serde::Deserialize)]
-pub struct HitRect {
+// Resting soles in the 252 x 336 reference viewport.
+const SOLE_HEIGHT: f64 = 317.0 / 336.0;
+
+/// Window movement lane in logical points from the current display's top-left.
+#[derive(Clone, Copy, Serialize)]
+pub struct Lane {
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
     pub x: f64,
     pub y: f64,
-    pub w: f64,
-    pub h: f64,
+    pub scale: f64,
+    pub width: f64,
+    pub height: f64,
+    pub foot_x: f64,
+    pub foot_y: f64,
 }
 
-/// 桌宠交互运行时：前端上报的命中区域 + 当前 ignore-cursor-events 状态 +
+/// 桌宠交互运行时：当前 ignore-cursor-events 状态 +
 /// 光标上报线程最后一次 emit 的时间（供轮询线程判断是否仍有事件源在工作）。
 pub struct PetState {
-    pub regions: Mutex<Vec<HitRect>>,
     /// 命中状态记忆，避免每帧重复调 set_ignore_cursor_events。
     pub ignoring: Mutex<bool>,
     /// "tap"（macOS CGEventTap 全局事件）| "poll"（cursor_position 轮询回退）
@@ -34,7 +43,6 @@ pub struct PetState {
 impl PetState {
     pub fn new() -> Self {
         Self {
-            regions: Mutex::new(Vec::new()),
             ignoring: Mutex::new(true),
             source: Mutex::new("poll"),
             last_tap_ns: std::sync::atomic::AtomicU64::new(0),
@@ -49,31 +57,9 @@ fn now_ns() -> u64 {
         .unwrap_or(0)
 }
 
-/// 命中区域全部以窗口逻辑（CSS）坐标存储，`pos` 为全屏逻辑坐标。
-pub fn pet_hit_test(win: &WebviewWindow, state: &PetState, pos: LogicalPosition<f64>) -> bool {
-    let regions = match state.regions.lock() {
-        Ok(r) => r.clone(),
-        Err(_) => return false,
-    };
-    if regions.is_empty() {
-        return false;
-    }
-    let sf = win.scale_factor().unwrap_or(1.0);
-    let origin = win
-        .inner_position()
-        .map(|p| p.to_logical::<f64>(sf))
-        .unwrap_or_default();
-    let rx = pos.x - origin.x;
-    let ry = pos.y - origin.y;
-    regions
-        .iter()
-        .any(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h)
-}
-
-/// 命中 → ignore=false（窗口可交互）；未命中 → ignore=true（点击穿透给下方窗口）。
+/// 前端像素级 Alpha 检测 + 气泡/输入条 DOM 命中结果直接驱动窗口点击穿透。
 /// 只有状态翻转时才调用，避免事件风暴里反复打原生调用。
-pub fn apply_passthrough(win: &WebviewWindow, state: &PetState, pos: LogicalPosition<f64>) {
-    let hit = pet_hit_test(win, state, pos);
+pub fn set_hit(win: &WebviewWindow, state: &PetState, hit: bool) {
     let mut ignoring = match state.ignoring.lock() {
         Ok(g) => g,
         Err(_) => return,
@@ -85,16 +71,80 @@ pub fn apply_passthrough(win: &WebviewWindow, state: &PetState, pos: LogicalPosi
     }
 }
 
-fn emit_cursor(app: &tauri::AppHandle, state: &PetState, logical: LogicalPosition<f64>) {
-    if let Some(win) = app.get_webview_window("pet") {
-        apply_passthrough(&win, state, logical);
+/// 统一处理拖拽跟随（anchor）、桌面走位（destination）与当前显示器可移动范围（Lane）查询。
+pub fn move_window(
+    win: &WebviewWindow,
+    anchor: Option<[f64; 2]>,
+    destination: Option<[f64; 2]>,
+    horizontal_only: bool,
+) -> Option<Lane> {
+    let monitor = win.current_monitor().ok()??;
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let origin = monitor.position();
+    let display = monitor.size();
+    let size = win.outer_size().ok()?;
+    let left = (area.position.x - origin.x) as f64 / scale;
+    let top = (area.position.y - origin.y) as f64 / scale;
+    let right = left + (area.size.width as f64 - size.width as f64) / scale;
+    let bottom = top + (area.size.height as f64 - size.height as f64) / scale;
+    if right <= left || bottom <= top {
+        return None;
+    }
+
+    let mut position = win.outer_position().ok()?;
+    if let Some([ax, ay]) = anchor {
+        if let Ok(cursor) = win.cursor_position() {
+            let next = PhysicalPosition::new(
+                (cursor.x - ax * scale).round() as i32,
+                (cursor.y - ay * scale).round() as i32,
+            );
+            if next.x != position.x || next.y != position.y {
+                let _ = win.set_position(next);
+                position = win.outer_position().unwrap_or(next);
+            }
+        }
+    } else if let Some([dx, dy]) = destination {
+        let next = PhysicalPosition::new(
+            origin.x + (dx.clamp(left, right) * scale).round() as i32,
+            if horizontal_only {
+                position.y
+            } else {
+                origin.y + (dy.clamp(top, bottom) * scale).round() as i32
+            },
+        );
+        if next.x != position.x || next.y != position.y {
+            let _ = win.set_position(next);
+            position = win.outer_position().unwrap_or(next);
+        }
+    }
+
+    let win_w = size.width as f64 / scale;
+    let win_h = size.height as f64 / scale;
+    Some(Lane {
+        left,
+        right,
+        top,
+        bottom,
+        x: (position.x - origin.x) as f64 / scale,
+        y: (position.y - origin.y) as f64 / scale,
+        scale,
+        width: display.width as f64 / scale,
+        height: display.height as f64 / scale,
+        foot_x: win_w / 2.0,
+        foot_y: win_h * SOLE_HEIGHT,
+    })
+}
+
+fn emit_cursor(app: &tauri::AppHandle, logical: LogicalPosition<f64>) {
+    if app.get_webview_window("pet").is_some() {
         let _ = app.emit("pet://cursor", json!({ "x": logical.x, "y": logical.y }));
     }
 }
 
 /// 物理坐标 → 逻辑坐标：scale factor 取光标所在显示器（多屏缩放任一不同时
 /// 用窗口的 sf 会算错）；读不到显示器时退回窗口自身的 sf。
-fn emit_cursor_physical(app: &tauri::AppHandle, state: &PetState, phys: PhysicalPosition<f64>) {
+fn emit_cursor_physical(app: &tauri::AppHandle, phys: PhysicalPosition<f64>) {
     let sf = app
         .monitor_from_point(phys.x, phys.y)
         .ok()
@@ -105,7 +155,7 @@ fn emit_cursor_physical(app: &tauri::AppHandle, state: &PetState, phys: Physical
                 .and_then(|w| w.scale_factor().ok())
         })
         .unwrap_or(1.0);
-    emit_cursor(app, state, phys.to_logical::<f64>(sf));
+    emit_cursor(app, phys.to_logical::<f64>(sf));
 }
 
 /// 轮询回退路径（~40ms）：事件源从未成功、或 1.5s 内没再产出事件时生效。
@@ -130,7 +180,7 @@ fn spawn_cursor_poll(app: tauri::AppHandle, state: &'static PetState) {
                     let key = (phys.x.round() as i64, phys.y.round() as i64);
                     if last_phys != Some(key) {
                         last_phys = Some(key);
-                        emit_cursor_physical(&app, state, phys);
+                        emit_cursor_physical(&app, phys);
                     }
                 }
             }
@@ -232,7 +282,7 @@ mod macos_cursor_tap {
                 if let Ok(mut src) = state.source.lock() {
                     *src = "tap";
                 }
-                emit_cursor(&app_cb, state, LogicalPosition::new(x, y));
+                emit_cursor(&app_cb, LogicalPosition::new(x, y));
             }));
             unsafe {
                 let tap = CGEventTapCreate(

@@ -20,7 +20,17 @@ export type { PresenceState } from './gateway'
 
 // —— body surface 协议类型 ——
 
-export type CueCategory = 'greet' | 'ack' | 'alert' | 'celebrate' | 'emotion'
+export type CueCategory =
+  | 'greet'
+  | 'ack'
+  | 'alert'
+  | 'celebrate'
+  | 'emotion'
+  | 'move'
+  | 'point'
+  | 'gaze'
+  | 'reject'
+  | 'body'
 
 export interface BodyCapabilities {
   coreStates: CoreAgentState[]
@@ -109,29 +119,44 @@ export async function sendBodyInteraction(event: BodyInteractionEvent): Promise<
 
 // —— pet 窗口的 Tauri 侧控制 ——
 
-export async function startWindowDragging(): Promise<boolean> {
+/** 当前显示器可移动范围与脚底参考点（逻辑坐标，原点在显示器左上角）。 */
+export interface PetLane {
+  left: number
+  right: number
+  top: number
+  bottom: number
+  x: number
+  y: number
+  scale: number
+  width: number
+  height: number
+  foot_x: number
+  foot_y: number
+}
+
+/** 由前端像素级 Alpha 检测 + DOM 气泡/输入条命中驱动窗口点击穿透。 */
+export async function setPetHit(hit: boolean): Promise<void> {
   try {
-    await tauriInvoke('start_dragging')
-    return true
+    await tauriInvoke('pet_set_hit', { hit })
   } catch {
-    return false
+    // 非 Tauri 环境静默跳过。
   }
 }
 
-/** CSS 逻辑像素矩形，原点在窗口内容区左上角；与 Rust HitRect 对应。 */
-export interface PetHitRect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-/** 上报当前可交互区域；空列表 = 整窗点击穿透。 */
-export async function updatePetHitRegions(regions: PetHitRect[]): Promise<void> {
+/** 统一窗口移动与范围查询：拖拽跟随（anchor）、桌面走位（destination）或仅查 Lane。 */
+export async function movePetWindow(args: {
+  anchor?: [number, number] | null
+  destination?: [number, number] | null
+  horizontalOnly?: boolean
+} = {}): Promise<PetLane | null> {
   try {
-    await tauriInvoke('pet_hit_regions', { regions })
+    return (await tauriInvoke('pet_move_window', {
+      anchor: args.anchor ?? null,
+      destination: args.destination ?? null,
+      horizontalOnly: args.horizontalOnly ?? false,
+    })) as PetLane | null
   } catch {
-    // 非 Tauri 环境（pet-studio 的浏览器调试页）静默跳过。
+    return null
   }
 }
 

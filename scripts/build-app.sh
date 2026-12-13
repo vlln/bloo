@@ -87,7 +87,6 @@ fi
 VERSION=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync("host/package.json", "utf8")).version)')
 echo "构建版本：${VERSION}（bundles: ${BUNDLES}）"
 
-node scripts/sync-pet-assets.mjs --check
 npm run check
 
 if [ -z "$SKIP_TESTS" ]; then

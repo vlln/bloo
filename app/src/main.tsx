@@ -1,13 +1,15 @@
 /// <reference types="vite/client" />
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { IconContext } from '@phosphor-icons/react'
 import './styles/index.css'
 import { App } from './App'
 import { isTauriRuntime, openExternalTarget } from './lib/gateway'
-import { PetSurfaceApp } from './components/pet/PetSurfaceApp'
-import { PetStudioApp } from './components/pet/PetStudioApp'
 import { UiShowcase } from './components/dev/UiShowcase'
+
+const PetSurfaceApp = lazy(() =>
+  import('./components/pet/PetSurfaceApp').then((m) => ({ default: m.PetSurfaceApp })),
+)
 
 // Tauri WKWebView ignores `<a target="_blank">`; intercept all external http(s) links
 // globally and delegate them to the OS default browser via `open_path`.
@@ -33,9 +35,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: 'regular' }}>
       {surface === 'pet' ? (
-        <PetSurfaceApp />
-      ) : import.meta.env.DEV && surface === 'pet-studio' ? (
-        <PetStudioApp />
+        <Suspense fallback={null}>
+          <PetSurfaceApp />
+        </Suspense>
       ) : import.meta.env.DEV && surface === 'showcase' ? (
         <UiShowcase />
       ) : (

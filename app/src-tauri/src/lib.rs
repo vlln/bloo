@@ -2,7 +2,7 @@ mod macos_dialog;
 mod pet_window;
 mod plugin_sync;
 
-use pet_window::{apply_passthrough, start_global_cursor, HitRect, PetState};
+use pet_window::{move_window, set_hit, start_global_cursor, Lane, PetState};
 use plugin_sync::ensure_plugin;
 use std::env;
 use std::fs;
@@ -1296,26 +1296,32 @@ fn toggle_pet_window(app: tauri::AppHandle, visible: Option<bool>) -> Result<boo
     Ok(false)
 }
 
-/// 前端上报当前可交互矩形集合（CSS 逻辑像素，原点在窗口内容区左上角）。
-/// 角色本体/气泡/输入条出现或布局变化时前端重发；空列表 = 整窗穿透。
+/// 前端像素级 Alpha 检测 + 气泡/输入条 DOM 命中结果直接驱动窗口点击穿透。
 #[tauri::command]
-fn pet_hit_regions(
-    app: tauri::AppHandle,
-    regions: Vec<HitRect>,
-) -> Result<(), String> {
-    let state = pet_state();
-    {
-        let mut guard = state.regions.lock().map_err(|e| e.to_string())?;
-        *guard = regions;
-    }
-    // 用最新区域立即对当前光标重判一次，避免状态翻转后窗口卡在不可点。
+fn pet_set_hit(app: tauri::AppHandle, hit: bool) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("pet") {
-        if let Ok(phys) = win.cursor_position() {
-            let sf = win.scale_factor().unwrap_or(1.0);
-            apply_passthrough(&win, state, phys.to_logical::<f64>(sf));
-        }
+        set_hit(&win, pet_state(), hit);
     }
     Ok(())
+}
+
+/// 桌宠拖拽跟随、桌面走位与显示器可移动范围查询（单一窗口移动通道）。
+#[tauri::command]
+fn pet_move_window(
+    app: tauri::AppHandle,
+    anchor: Option<[f64; 2]>,
+    destination: Option<[f64; 2]>,
+    horizontal_only: Option<bool>,
+) -> Result<Option<Lane>, String> {
+    if let Some(win) = app.get_webview_window("pet") {
+        return Ok(move_window(
+            &win,
+            anchor,
+            destination,
+            horizontal_only.unwrap_or(false),
+        ));
+    }
+    Ok(None)
 }
 
 /// 诊断用：当前光标来源 "tap"（全局事件）或 "poll"（轮询回退）。
@@ -1576,7 +1582,8 @@ pub fn run() {
             pick_files,
             pick_folder,
             toggle_pet_window,
-            pet_hit_regions,
+            pet_set_hit,
+            pet_move_window,
             pet_cursor_source,
             pet_context_menu,
             set_tray_dnd
