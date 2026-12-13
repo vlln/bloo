@@ -12,6 +12,7 @@ import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu } from '@/components/ui/popover-menu'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
+import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
 import { ActivityTimeline } from '@/components/feed/ActivityTimeline'
@@ -486,46 +487,34 @@ export function FeedView({
                         </form>
 
                         {comments.length > 0 && (
-                          <div className="mt-3 border-t border-[var(--border-hairline)] pt-3">
-                            {comments.map((c, idx) => {
-                              const hasNext = idx < comments.length - 1
-                              return (
-                                <div key={c.id} className="flex items-stretch gap-2">
-                                  <div className="flex flex-col items-center shrink-0">
-                                    {c.author === 'whale' ? (
-                                      <img
-                                        src={whaleAvatarUrl}
-                                        alt=""
-                                        className="mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
-                                      />
-                                    ) : (
-                                      <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
-                                        {t.commentOwner}
-                                      </span>
-                                    )}
-                                    {hasNext && (
-                                      <span aria-hidden className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--border-subtle)]" />
-                                    )}
-                                  </div>
-                                  <div className={cn('min-w-0 flex-1', hasNext && 'pb-3')}>
-                                    <div className="flex items-baseline justify-between gap-2">
-                                      <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                                        {c.author === 'whale' ? t.commentWhale : t.commentOwner}
-                                      </span>
-                                      {c.ts && (
-                                        <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
-                                          {formatFeedAgo(c.ts, locale, t)}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
-                                      {c.body}
-                                    </p>
-                                  </div>
-                                </div>
-                              )
-                            })}
-                          </div>
+                          <Timeline className="mt-3 border-t border-[var(--border-hairline)] pt-3">
+                            {comments.map((c, idx) => (
+                              <TimelineItem
+                                key={c.id}
+                                hasNext={idx < comments.length - 1}
+                                timeAlign="end"
+                                title={c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                                time={c.ts ? formatFeedAgo(c.ts, locale, t) : undefined}
+                                node={
+                                  c.author === 'whale' ? (
+                                    <img
+                                      src={whaleAvatarUrl}
+                                      alt=""
+                                      className="mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                                    />
+                                  ) : (
+                                    <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                                      {t.commentOwner}
+                                    </span>
+                                  )
+                                }
+                              >
+                                <p className="mt-0.5 text-[13px] leading-[1.55] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                                  {c.body}
+                                </p>
+                              </TimelineItem>
+                            ))}
+                          </Timeline>
                         )}
                       </div>
                     )}

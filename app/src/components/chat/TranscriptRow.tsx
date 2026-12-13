@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { ChevronDown, MessageCircle, Send, Smile, Sparkles } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import type { ChatMessage } from '@/components/chat/message-model'
 
@@ -50,17 +51,19 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
       </button>
       <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
         <div className="overflow-hidden">
-          <div className="scroll-none mx-3 mt-1.5 max-h-[360px] overflow-y-auto border-l-2 border-[var(--border-hairline)] pl-3.5 pr-2 py-1 space-y-2.5">
+          <Timeline className="scroll-none mx-3 mt-1.5 max-h-[360px] overflow-y-auto px-1.5 py-1">
             {t.lines.map((line, i) => (
-              <div key={i} className="text-[12.5px] leading-relaxed">
-                <div className={`flex items-baseline gap-1.5 text-[11.5px] font-medium mb-0.5 ${line.who === 'her' ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'}`}>
-                  <span>{line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}</span>
-                  <span className="text-[11px] font-normal tabular-nums text-[var(--text-muted)]">{transcriptTime(line.at)}</span>
-                </div>
+              <TimelineItem
+                key={i}
+                hasNext={i < t.lines.length - 1}
+                title={line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
+                titleTone={line.who === 'her' ? 'accent' : 'default'}
+                time={transcriptTime(line.at)}
+              >
                 <MarkdownText text={line.text} quiet className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]" />
-              </div>
+              </TimelineItem>
             ))}
-          </div>
+          </Timeline>
         </div>
       </div>
     </div>
