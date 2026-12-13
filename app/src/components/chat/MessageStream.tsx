@@ -7,6 +7,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
 import { OverlayScrollbar } from '@/components/ui/overlay-scrollbar'
 import { ChromePill } from '@/components/ui/view-top-bar'
+import { ImageLightbox } from '@/components/ui/reading-modal'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
@@ -1241,26 +1242,11 @@ export function MessageStream({
       )}
 
       {lightboxSrc && (
-        <div
-          onClick={() => setLightboxSrc(null)}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-backdrop-in"
-        >
-          <Button
-            variant="chrome"
-            aria-label={words.closePreview}
-            tooltip={words.closePreview}
-            onClick={() => setLightboxSrc(null)}
-            className="absolute top-4 right-4"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-          <img
-            src={lightboxSrc}
-            alt=""
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[86vh] max-w-[90vw] rounded-[var(--radius-card)] shadow-2xl object-contain"
-          />
-        </div>
+        <ImageLightbox
+          src={lightboxSrc}
+          closeLabel={words.closePreview}
+          onClose={() => setLightboxSrc(null)}
+        />
       )}
 
       {previewFile && (

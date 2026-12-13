@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
-import { ReadingModal } from '@/components/ui/reading-modal'
+import { ImageLightbox, ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -657,6 +657,7 @@ export function LibraryFilePreviewModal({
   const error = state?.key === key ? state.error : null
   const title = file?.title || file?.name || selection.id.split('/').pop() || ''
   const copyText = file?.kind === 'text' ? file.content : ''
+  const isImageHint = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i.test(selection.id)
 
   const handleCopy = () => {
     if (!copyText) return
@@ -664,6 +665,19 @@ export function LibraryFilePreviewModal({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1400)
     })
+  }
+
+  if (file?.kind === 'image' || (!file && !error && isImageHint)) {
+    return (
+      <ImageLightbox
+        src={file?.kind === 'image' ? file.dataUrl : null}
+        alt={title}
+        closeLabel={words.close}
+        openLabel={words.openExternal}
+        onOpenExternal={file ? () => onOpenExternal(file.absPath) : undefined}
+        onClose={onClose}
+      />
+    )
   }
 
   return (

@@ -568,7 +568,7 @@ export function RichCard({
           type="button"
           onClick={() => setExpandedHtml(true)}
           aria-label={cw.cardExpand}
-          title={cw.cardExpand}
+          data-tooltip={cw.cardExpand}
           className="group/card w-full flex items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
         >
           <CardKindTile card={card} />

@@ -1,6 +1,7 @@
 import * as React from 'react'
-import { FileText } from 'lucide-react'
+import { ExternalLink, FileText, X } from 'lucide-react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
+import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 
 /** The single read-only document overlay (680px): deliverables, skills. Callers own loading and actions. */
@@ -101,6 +102,73 @@ export function ReadingModal({
           )}
         </ScrollArea>
       </div>
+    </div>
+  )
+}
+
+/** Shared frameless image lightbox used across Chat and Files previews. */
+export function ImageLightbox({
+  src,
+  alt = '',
+  closeLabel,
+  openLabel,
+  onOpenExternal,
+  onClose,
+}: {
+  src?: string | null
+  alt?: string
+  closeLabel: string
+  openLabel?: string
+  onOpenExternal?: () => void
+  onClose: () => void
+}) {
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt || closeLabel}
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-backdrop-in"
+    >
+      <div
+        className="absolute top-4 right-4 flex items-center gap-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {src && onOpenExternal && openLabel && (
+          <Button
+            variant="chrome"
+            aria-label={openLabel}
+            tooltip={openLabel}
+            onClick={onOpenExternal}
+          >
+            <ExternalLink className="h-4 w-4" />
+          </Button>
+        )}
+        <Button
+          variant="chrome"
+          aria-label={closeLabel}
+          tooltip={closeLabel}
+          onClick={onClose}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+      {src && (
+        <img
+          src={src}
+          alt={alt}
+          onClick={(e) => e.stopPropagation()}
+          className="max-h-[86vh] max-w-[90vw] rounded-[var(--radius-card)] shadow-2xl object-contain animate-sheet-in"
+        />
+      )}
     </div>
   )
 }
