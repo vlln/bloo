@@ -20,7 +20,7 @@ export const manifestDescriptor = defineDescriptor({
   order: 50,
   uri: 'whale://matter',
   summary: '长期事项、项目与归属定时任务（Matters + Schedule）',
-  doc: '跨轮跟进的目标、项目、清点与定时提醒统一归入「事项」（whale://matter），通过 matter_* 工具读写。定时任务归属在对应事项下，事项完结时自动暂停、重开时自动恢复。',
+  doc: '跨轮跟进的目标、项目、清点与定时提醒统一归入 [事项](whale://matter)，通过 matter_* 工具读写。定时任务归属在对应事项下，事项完结时自动暂停、重开时自动恢复。',
 })
 export const MATTER_STATUSES = Object.freeze(['active', 'someday', 'done', 'canceled'])
 

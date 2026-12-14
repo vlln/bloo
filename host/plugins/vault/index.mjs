@@ -19,7 +19,7 @@ export const manifestDescriptor = defineDescriptor({
   order: 30,
   uri: 'whale://settings/capabilities/vault',
   summary: '外部本地笔记库（如 Obsidian Vault）挂载与可写目录',
-  doc: '用户可在「设置 → 能力与安全 → 外部笔记库」（whale://settings/capabilities/vault）挂载一个本地笔记目录并可选指定允许写入的子文件夹（留空为只读）。挂载后一级导航会出现「笔记」（whale://notes）。',
+  doc: '用户可在 [设置 → 能力与安全 → 外部笔记库](whale://settings/capabilities/vault) 挂载一个本地笔记目录并可选指定允许写入的子文件夹（留空为只读）。挂载后一级导航会出现 [笔记](whale://notes)。',
 })
 
 export const Config = z.object({

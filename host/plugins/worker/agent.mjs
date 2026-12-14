@@ -11,7 +11,7 @@ export const manifestDescriptor = defineDescriptor({
   order: 55,
   uri: 'whale://agent/head',
   summary: '异步后台执行器（Worker）的派发、状态与停止',
-  doc: '改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在「后台」（whale://agent/head）查看过程或手动停止。',
+  doc: '改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在 [后台](whale://agent/head) 查看过程或手动停止。',
 })
 
 function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {

@@ -17,7 +17,7 @@ export const manifestDescriptor = defineDescriptor({
   order: 30,
   uri: 'whale://memory',
   summary: '长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀',
-  doc: '长期记忆由后台 memory:capture 与 memory:semantic 静默整理到 MEMORY.md（热缓存）、notes/（每日笔记）与 topics/（专题），只记录无推测事实。用户可在「记忆」（whale://memory）直接浏览与编辑。',
+  doc: '长期记忆由后台 memory:capture 与 memory:semantic 静默整理到 MEMORY.md（热缓存）、notes/（每日笔记）与 topics/（专题），只记录无推测事实。用户可在 [记忆](whale://memory) 直接浏览与编辑。',
 })
 export const HOT_CACHE_LINE_LIMIT = 300
 

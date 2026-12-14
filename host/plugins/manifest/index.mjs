@@ -17,8 +17,8 @@ export const BUILTIN_DESCRIPTORS = Object.freeze([
     summary: '应用一级导航、快捷键与合法 whale:// 深链规范',
     doc: [
       '桌面主窗口采用左中右三栏：左侧 L1 导航（窄窗 <680px 自动收起为左侧抽屉），中间主内容区，对话页右侧为助手信息栏（<960px 自动退化为右侧抽屉）。',
-      '在回复中指向应用内页面或对象时使用 [标题](whale://...) 链接，用户点击即可一步直达；指向具体文件时使用本地文件路径。',
-      '可用一级视图：' + APP_VIEWS.map((v) => `${v.label}(${v.uri}, ${v.shortcut})`).join('、') + '。',
+      '在回复中指向应用内页面或对象时必须写成 Markdown 链接 [中文名](whale://...)（禁止裸写 whale://...），桌面端点击可一步直达，外部渠道自动降级保留中文名；指向具体文件时使用本地文件路径。',
+      '可用一级视图：' + APP_VIEWS.map((v) => `[${v.label}](${v.uri})（${v.shortcut}）`).join('、') + '。',
     ].join('\n'),
   }),
   defineDescriptor({
@@ -28,9 +28,9 @@ export const BUILTIN_DESCRIPTORS = Object.freeze([
     uri: 'whale://settings',
     summary: '设置页全部分区、子页深链与配置引导',
     doc: [
-      '设置页分为「外观」「通道」「能力与安全」三大分类，支持通过 whale://settings/... 深链直达并高亮对应项：',
-      ...SETTINGS_MAP.map((s) => `- ${s.label}（${s.uri}）：${s.doc}`),
-      '遇到飞书连接、模型接入、外部笔记库或 MCP 配置问题时，直接给出对应 whale://settings/... 链接引导用户打开，不要编造不存在的菜单名称。',
+      '设置页分为「外观」「通道」「能力与安全」三大分类，支持通过 Markdown 深链一步直达并高亮对应项：',
+      ...SETTINGS_MAP.map((s) => `- [${s.label}](${s.uri})：${s.doc}`),
+      '遇到飞书连接、模型接入、外部笔记库或 MCP 配置问题时，直接给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开，不要裸输出地址，也不要编造不存在的菜单名称。',
     ].join('\n'),
   }),
   defineDescriptor({

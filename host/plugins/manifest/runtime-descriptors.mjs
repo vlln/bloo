@@ -21,9 +21,9 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
       '全部外部与桌面通道统一由 Gateway 路由到同一个 HEAD：',
       '- desktop：主对话窗口（你直接输出的文字默认落在这里）。',
       '- pet：3D 蓝莓鲸桌宠（用 channel_send(channel="pet") 冒气泡，用 channel_action(channel="pet", action="cue") 做动作）。',
-      '- feishu：飞书私聊（在「设置 → 通道 → 飞书」whale://settings/channels/feishu 扫码授权或填写凭证，授权完成即可直接双向私聊）。',
-      '- webhook：自定义外部 Webhook 通道（在「设置 → 通道」whale://settings/channels 配置与审批）。',
-      '若某个通道离线，引导用户点击对应 whale://settings/channels/... 链接查看或重连，不要编造不存在的菜单名。',
+      '- feishu：飞书私聊（在 [设置 → 通道 → 飞书](whale://settings/channels/feishu) 扫码授权或填写凭证，授权完成即可直接双向私聊）。',
+      '- webhook：自定义外部 Webhook 通道（在 [设置 → 通道](whale://settings/channels) 配置与审批）。',
+      '若某个通道离线，引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连，不要裸输出地址或编造不存在的菜单名。',
     ].join('\n'),
   }),
   pet: defineDescriptor({
@@ -36,7 +36,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
       '桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：',
       `- 支持的动作 cue（channel_action(channel="pet", action="cue")）：${DESKTOP_PET_BODY_CAPABILITIES.supportedCues.map((c) => c.name).join('、')}。`,
       `- 支持的情绪 mood：${DESKTOP_PET_BODY_CAPABILITIES.supportedMoods.join('、')}。`,
-      '- 桌宠显隐与视线跟随开关在「设置 → 通道 → 桌宠」（whale://settings/channels/pet）。',
+      '- 桌宠显隐与视线跟随开关在 [设置 → 通道 → 桌宠](whale://settings/channels/pet)。',
     ].join('\n'),
   }),
   stickers: defineDescriptor({
@@ -57,7 +57,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
     uri: 'whale://agent/head',
     summary: '后台 Agent（主助手、系统 Agent、执行器）与唤醒开关',
     doc: [
-      '一级导航「后台」（whale://agent/head）按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步执行器。',
+      '一级导航 [后台](whale://agent/head) 按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步执行器。',
       '用户可在对应 Agent 详情页开关心跳、记忆整理、做梦反思等例行唤醒，或停止正在运行的执行器。',
     ].join('\n'),
   }),
@@ -69,7 +69,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
     summary: '已加载的可复用办事技能（SKILL.md）清单',
     doc: [
       '技能位于工作区或内置 skills/ 目录，以 SKILL.md 的 name 与 description 描述适用场景与流程。',
-      '用户可在「记忆 → 知识」（whale://memory）浏览已加载技能；新增或修改技能须经持续学习草稿审批卡确认。',
+      '用户可在 [记忆 → 知识](whale://memory) 浏览已加载技能；新增或修改技能须经持续学习草稿审批卡确认。',
     ].join('\n'),
   }),
 })
