@@ -58,9 +58,10 @@ export function TopBar({
 }: TopBarProps) {
   const cw = chatMessages[chatLocale()]
   const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
+  const showingInfoTooltip = connected && !doing?.text && !status?.label
   const tooltip = !connected
     ? cw.statusOfflineRetry
-    : (doing?.text || status?.label || cw.assistantInfoHint)
+    : (doing?.text || status?.label || cw.assistantInfo)
   const runningWorkers = React.useMemo(
     () => workers.filter((w) => w.running || w.status === 'running'),
     [workers],
@@ -84,7 +85,8 @@ export function TopBar({
         <ChromePill
           onClick={handleIdentityClick}
           aria-expanded={inspectorOpen}
-          title={tooltip}
+          data-tooltip={tooltip}
+          data-tooltip-shortcut={showingInfoTooltip ? '⌘.' : undefined}
           className="group pl-1.5 pr-3.5"
         >
           <span

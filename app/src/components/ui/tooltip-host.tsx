@@ -104,6 +104,8 @@ export function TooltipHost() {
       }
 
       const parsed = parseTooltipText(rawTitle)
+      const explicitShortcut = host.getAttribute('data-tooltip-shortcut')?.trim() || undefined
+      const shortcut = explicitShortcut ?? parsed.shortcut
       const desc = host.getAttribute('data-tooltip-desc')?.trim() || undefined
       if (!parsed.label && !desc) {
         currentElRef.current = null
@@ -116,7 +118,7 @@ export function TooltipHost() {
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null
         if (currentElRef.current !== host || !host.isConnected) return
-        setTip({ el: host, label: parsed.label, shortcut: parsed.shortcut, desc })
+        setTip({ el: host, label: parsed.label, shortcut, desc })
       }, warm ? WARM_DELAY_MS : SHOW_DELAY_MS)
     }
 

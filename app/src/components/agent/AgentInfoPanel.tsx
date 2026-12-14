@@ -273,6 +273,7 @@ export function AgentInfoPanel({
               onClick={onClose}
               aria-label={words.collapse}
               tooltip={words.collapseHint}
+              shortcut="⌘."
             >
               <X className="h-4 w-4" />
             </Button>

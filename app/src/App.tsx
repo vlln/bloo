@@ -970,7 +970,8 @@ export function App() {
               variant="chrome"
               onClick={handleReturnView}
               aria-label={navWords.back}
-              tooltip={navWords.backHint}
+              tooltip={navWords.back}
+              shortcut="⌘["
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>

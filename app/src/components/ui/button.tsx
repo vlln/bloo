@@ -9,18 +9,21 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
    */
   variant?: 'chrome' | 'solid' | 'primary' | 'secondary' | 'ghost' | 'destructive'
   size?: 'sm' | 'md' | 'icon'
-  /** 悬停说明文案（遵循按钮 1~2 词 + Tooltip 规范；格式 `动作` 或 `动作 (⌘X)`） */
+  /** 悬停说明文案（1~2 词纯动作，禁止内嵌快捷键） */
   tooltip?: string
+  /** 结构化快捷键（如 `⌘[`、`⌘.`），由 TooltipHost 自动渲染为右对齐键帽 */
+  shortcut?: string
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'secondary', size = 'md', type = 'button', tooltip, title, ...props }, ref) => {
+  ({ className, variant = 'secondary', size = 'md', type = 'button', tooltip, shortcut, title, ...props }, ref) => {
     const isChrome = variant === 'chrome'
     return (
       <button
         ref={ref}
         type={type}
         data-tooltip={props.disabled ? undefined : (tooltip ?? title)}
+        data-tooltip-shortcut={props.disabled ? undefined : shortcut}
         className={cn(
           'inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-1.5 font-medium select-none',
           'disabled:pointer-events-none disabled:opacity-45 cursor-pointer',
@@ -53,8 +56,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = 'Button'
 
 export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
-  /** 必填：同时作为无障碍名称与原生 Tooltip，格式 `动作` 或 `动作 (Esc)` */
+  /** 必填：同时作为无障碍名称与 Tooltip 文案（纯动作，禁止内嵌快捷键） */
   label: string
+  /** 结构化快捷键（如 `⌘.`），由 TooltipHost 自动渲染 */
+  shortcut?: string
   /** 行内工具行用 sm (24×24)；Sheet 关闭等独立操作用 md (28×28) */
   size?: 'sm' | 'md'
   /** 激活高亮态（如已点赞、评论框已展开） */
@@ -70,7 +75,7 @@ export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
  * 静止态透明无投影；hover 浮现正圆底色 + 轻投影；active 投影归零且零缩放。
  */
 export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
-  ({ className, label, size = 'sm', active = false, tone = 'neutral', badge, type = 'button', children, ...props }, ref) => {
+  ({ className, label, shortcut, size = 'sm', active = false, tone = 'neutral', badge, type = 'button', children, ...props }, ref) => {
     const hasBadge = badge !== undefined && badge !== null && badge !== false
     return (
       <button
@@ -78,6 +83,7 @@ export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
         type={type}
         aria-label={label}
         data-tooltip={props.disabled ? undefined : label}
+        data-tooltip-shortcut={props.disabled ? undefined : shortcut}
         className={cn(
           'inline-flex shrink-0 items-center justify-center gap-1 rounded-full select-none cursor-pointer',
           'transition-[background-color,color,box-shadow,opacity] duration-[var(--duration-press)] ease-out',

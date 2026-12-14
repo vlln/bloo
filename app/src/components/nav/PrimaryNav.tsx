@@ -65,7 +65,8 @@ export function PrimaryNav({
         type="button"
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
-        title={`${label} (${shortcut})`}
+        data-tooltip={label}
+        data-tooltip-shortcut={shortcut}
         onClick={() => handleSelect(view)}
         className={cn(
           'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[13.5px] transition-colors duration-150 focus:outline-none cursor-pointer',
@@ -173,7 +174,8 @@ export function PrimaryNav({
         <button
           type="button"
           aria-label={t.agents}
-          title={`${t.agents} (⌘6)`}
+          data-tooltip={t.agents}
+          data-tooltip-shortcut="⌘6"
           aria-current={active === 'agents' ? 'page' : undefined}
           onClick={() => handleSelect('agents')}
           className={cn(
@@ -200,7 +202,8 @@ export function PrimaryNav({
         <button
           type="button"
           aria-label={t.settings}
-          title={`${t.settings} (⌘,)`}
+          data-tooltip={t.settings}
+          data-tooltip-shortcut="⌘,"
           aria-current={active === 'settings' ? 'page' : undefined}
           onClick={() => handleSelect('settings')}
           className={cn(

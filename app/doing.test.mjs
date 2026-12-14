@@ -91,7 +91,7 @@ test('Chinese and English say the same things', () => {
 
 test('centered macOS header shows subtle status subtitle under her name when active, and hides it when idle', () => {
   const plain = bar(line({ ...idle, state: 'tool', tool: 'web_search', subject: '东京天气' }), { coreState: 'working', activity: 'browsing' })
-  assert.match(plain, /title="在搜索网页：东京天气"/)
+  assert.match(plain, /data-tooltip="在搜索网页：东京天气"/)
   assert.match(plain, new RegExp(`鲸鱼娘<\\/span><span role="status" data-doing="busy"[^>]*>${cw.statusWorking}<\/span>`))
   const waiting = bar(line({ state: 'waiting', task: { title: '订会议室' }, activeTasks: 0, waitingTasks: 1 }), { coreState: 'waiting_user' })
   assert.match(waiting, new RegExp(`<span role="status" data-doing="waiting"[^>]*>${cw.statusWaiting}<\/span>`))

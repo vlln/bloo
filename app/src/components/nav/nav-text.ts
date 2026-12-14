@@ -16,7 +16,6 @@ export const navMessages = {
     collapseSidebar: '侧边栏',
     expandSidebar: '侧边栏',
     back: '返回',
-    backHint: '返回 (⌘[)',
   },
   en: {
     primary: 'Main navigation',
@@ -31,6 +30,5 @@ export const navMessages = {
     collapseSidebar: 'Sidebar',
     expandSidebar: 'Sidebar',
     back: 'Back',
-    backHint: 'Back (⌘[)',
   },
 } as const

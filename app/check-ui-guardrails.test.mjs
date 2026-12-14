@@ -132,14 +132,14 @@ test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guard
   const middleDot = lintShortcutFormat('src/components/sample/sample-text.ts', "infoHint: '助手信息 · ⌘.'")
   assert.ok(middleDot.some((e) => e.includes('[B-Tooltip]')))
 
-  const unparsed = lintShortcutFormat('src/components/sample/sample-text.ts', "backHint: '返回 ⌘['")
-  assert.ok(unparsed.some((e) => e.includes('[B-Tooltip]')))
+  const embeddedParen = lintShortcutFormat('src/components/sample/sample-text.ts', "backHint: 'Back (⌘[)'")
+  assert.ok(embeddedParen.some((e) => e.includes('[B-Tooltip]')), 'embedding shortcut inside copy string must FAIL')
 
-  const validDot = lintShortcutFormat('src/components/sample/sample-text.ts', "collapseHint: '收起 (⌘.)'")
-  assert.deepEqual(validDot, [])
+  const templateConcat = lintShortcutFormat('src/components/nav/PrimaryNav.tsx', 'title={`${t.agents} (⌘6)`}')
+  assert.ok(templateConcat.some((e) => e.includes('[B-Tooltip]')), 'concatenating shortcut into template literal must FAIL')
 
-  const validBracket = lintShortcutFormat('src/components/sample/sample-text.ts', "backHint: '返回 (⌘[)'")
-  assert.deepEqual(validBracket, [])
+  const bareShortcutProp = lintShortcutFormat('src/components/nav/PrimaryNav.tsx', '<Button tooltip={t.back} shortcut="⌘[" />')
+  assert.deepEqual(bareShortcutProp, [], 'bare structured shortcut prop must PASS')
 
   const badCopy = lintHardcodedCopy('src/components/sample/Sample.tsx', '<span>写死文案</span>')
   assert.ok(badCopy.some((e) => e.includes('[B-Copy]')))
