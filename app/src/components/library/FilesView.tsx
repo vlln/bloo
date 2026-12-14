@@ -18,7 +18,7 @@ import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ImageLightbox, ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
-import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
 import { SourcePreview } from './SourcePreview'
@@ -455,19 +455,17 @@ export function FilesView({
         </>
       )}
     >
-      {error && filtered.length === 0 ? (
-        <ContentUnavailable
-          title={error}
-          action={<Button size="sm" variant="secondary" onClick={retry}>{words.retry}</Button>}
-        />
-      ) : !loaded ? (
-        <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</p>
-      ) : filtered.length === 0 ? (
-        <ContentUnavailable
-          icon={<Files className="h-8 w-8" />}
-          title={words.filesEmpty}
-        />
-      ) : activeBucketGroup ? (
+      <ViewStateGate
+        connected={connected}
+        loading={!loaded}
+        error={error}
+        empty={filtered.length === 0}
+        onRetry={retry}
+        loadingLabel={words.loading}
+        emptyIcon={<Files className="h-8 w-8" />}
+        emptyTitle={words.filesEmpty}
+      >
+        {activeBucketGroup ? (
         <div className="space-y-4">
           {typeFilter === 'image' ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -524,6 +522,7 @@ export function FilesView({
           })}
         </div>
       )}
+      </ViewStateGate>
     </PageShell>
   )
 }

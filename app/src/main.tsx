@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { IconContext } from '@phosphor-icons/react'
 import './styles/index.css'
 import { App } from './App'
+import { AppErrorBoundary } from './components/ui/view-state'
 import { isTauriRuntime, openExternalTarget } from './lib/gateway'
 import { UiShowcase } from './components/dev/UiShowcase'
 
@@ -34,15 +35,17 @@ if (surface === 'pet') {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: 'regular' }}>
-      {surface === 'pet' ? (
-        <Suspense fallback={null}>
-          <PetSurfaceApp />
-        </Suspense>
-      ) : import.meta.env.DEV && surface === 'showcase' ? (
-        <UiShowcase />
-      ) : (
-        <App />
-      )}
+      <AppErrorBoundary>
+        {surface === 'pet' ? (
+          <Suspense fallback={null}>
+            <PetSurfaceApp />
+          </Suspense>
+        ) : import.meta.env.DEV && surface === 'showcase' ? (
+          <UiShowcase />
+        ) : (
+          <App />
+        )}
+      </AppErrorBoundary>
     </IconContext.Provider>
   </StrictMode>,
 )

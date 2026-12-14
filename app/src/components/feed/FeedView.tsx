@@ -8,7 +8,7 @@ import {
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
-import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -226,18 +226,14 @@ export function FeedView({
           onToast={onToast}
         />
       ) : (
-        <>
-          {error && entries.length === 0 && (
-            <ContentUnavailable title={error} />
-          )}
-
-          {!loading && entries.length === 0 && !error && (
-            <ContentUnavailable
-              icon={<Sparkles className="h-8 w-8" />}
-              title={t.emptyTitle}
-            />
-          )}
-
+        <ViewStateGate
+          connected={connected}
+          loading={loading}
+          error={error}
+          empty={entries.length === 0}
+          emptyIcon={<Sparkles className="h-8 w-8" />}
+          emptyTitle={t.emptyTitle}
+        >
           <div className="divide-y divide-[var(--border-hairline)]">
             {entries.map((entry) => {
               const comments = entry.comments ?? []
@@ -428,7 +424,7 @@ export function FeedView({
               </Button>
             </div>
           )}
-        </>
+        </ViewStateGate>
       )}
     </PageShell>
   )

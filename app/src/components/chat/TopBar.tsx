@@ -21,6 +21,7 @@ interface TopBarProps {
   inspectorOpen: boolean
   onJumpToPending: () => void
   onToggleInspector: () => void
+  onRetryConnect?: () => void
 }
 
 function resolveStatusSubtitle(
@@ -53,16 +54,23 @@ export function TopBar({
   inspectorOpen,
   onJumpToPending,
   onToggleInspector,
+  onRetryConnect,
 }: TopBarProps) {
   const cw = chatMessages[chatLocale()]
   const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
-  const tooltip = doing?.text || status?.label || cw.assistantInfoHint
+  const tooltip = !connected
+    ? cw.statusOfflineRetry
+    : (doing?.text || status?.label || cw.assistantInfoHint)
   const runningWorkers = React.useMemo(
     () => workers.filter((w) => w.running || w.status === 'running'),
     [workers],
   )
 
   const handleIdentityClick = () => {
+    if (!connected && onRetryConnect) {
+      onRetryConnect()
+      return
+    }
     if (coreState === 'waiting_user' && pendingCount > 0) {
       onJumpToPending()
       return

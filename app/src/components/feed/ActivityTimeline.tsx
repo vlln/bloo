@@ -5,7 +5,7 @@ import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { listRowClassName } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
-import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { ViewStateGate } from '@/components/ui/view-state'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
 import {
@@ -121,19 +121,17 @@ export function ActivityTimeline({
 
   return (
     <>
-      {error && items.length === 0 ? (
-        <ContentUnavailable title={error} />
-      ) : loading ? (
-        <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
-          {t.activityLoading}
-        </div>
-      ) : items.length === 0 ? (
-        <ContentUnavailable
-          icon={<Activity className="h-8 w-8" />}
-          title={t.activityEmpty}
-          description={t.activityEmptyHint}
-        />
-      ) : (
+      <ViewStateGate
+        connected={connected}
+        loading={loading}
+        error={error}
+        empty={items.length === 0}
+        onRetry={() => void load()}
+        loadingLabel={t.activityLoading}
+        emptyIcon={<Activity className="h-8 w-8" />}
+        emptyTitle={t.activityEmpty}
+        emptyDescription={t.activityEmptyHint}
+      >
         <div className="space-y-0.5">
           {items.map((item) => {
             const clickable = Boolean(item.agentId || (item.matterId && onOpenMatter))
@@ -210,7 +208,7 @@ export function ActivityTimeline({
             )
           })}
         </div>
-      )}
+      </ViewStateGate>
 
       {/* Centered OS 26 Sheet rendered via Portal so backdrop covers full viewport */}
       {selectedAgentId && typeof document !== 'undefined' && createPortal(

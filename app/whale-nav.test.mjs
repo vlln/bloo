@@ -82,9 +82,43 @@ test('「记忆」 shows 3 unified folder tabs (知识/日志/人格); 「文件
   assert.doesNotMatch(html, /vault/i)
   const lib = await vite.ssrLoadModule('/src/components/library/library-text.ts')
   const lw = lib.libraryMessages[lib.libraryLocale()]
-  const files = renderToStaticMarkup(React.createElement(FilesView, { connected: false, sources: [], selection: null, onSelect: () => {}, onOpenExternal: () => {}, onOpenGoal: () => {}, onOpenMessage: () => {} }))
-  assert.ok(files.includes(esc(lw.filesEmpty)))
-  for (const f of [lw.filterAll, lw.filterImage, lw.filterText, lw.filterOther]) assert.ok(files.includes(f))
+  const st = await vite.ssrLoadModule('/src/lib/state-text.ts')
+  const sw = st.stateMessages[st.stateLocale()]
+  const filesOffline = renderToStaticMarkup(React.createElement(FilesView, { connected: false, sources: [], selection: null, onSelect: () => {}, onOpenExternal: () => {}, onOpenGoal: () => {}, onOpenMessage: () => {} }))
+  assert.ok(filesOffline.includes(esc(sw.offlineTitle)))
+  for (const f of [lw.filterAll, lw.filterImage, lw.filterText, lw.filterOther]) assert.ok(filesOffline.includes(f))
+})
+
+test('ViewStateGate enforces mutually exclusive offline > error > loading > empty > ready states', async () => {
+  const { ViewStateGate } = await vite.ssrLoadModule('/src/components/ui/view-state.tsx')
+  const st = await vite.ssrLoadModule('/src/lib/state-text.ts')
+  const sw = st.stateMessages[st.stateLocale()]
+
+  const offlineHtml = renderToStaticMarkup(
+    React.createElement(ViewStateGate, { connected: false, loading: true, empty: true, emptyTitle: 'Empty' }, 'CONTENT'),
+  )
+  assert.match(offlineHtml, new RegExp(sw.offlineTitle))
+  assert.doesNotMatch(offlineHtml, /CONTENT|Empty/)
+
+  const errorHtml = renderToStaticMarkup(
+    React.createElement(ViewStateGate, { connected: true, loading: false, error: 'Boom', empty: true, emptyTitle: 'Empty' }, 'CONTENT'),
+  )
+  assert.match(errorHtml, /Boom/)
+
+  const loadingHtml = renderToStaticMarkup(
+    React.createElement(ViewStateGate, { connected: true, loading: true, empty: true, loadingLabel: 'WAIT', emptyTitle: 'Empty' }, 'CONTENT'),
+  )
+  assert.match(loadingHtml, /WAIT/)
+
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(ViewStateGate, { connected: true, loading: false, empty: true, emptyTitle: 'Nothing here' }, 'CONTENT'),
+  )
+  assert.match(emptyHtml, /Nothing here/)
+
+  const readyHtml = renderToStaticMarkup(
+    React.createElement(ViewStateGate, { connected: false, loading: false, empty: false, emptyTitle: 'Empty' }, 'CACHED_CONTENT'),
+  )
+  assert.match(readyHtml, /CACHED_CONTENT/)
 })
 
 test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, blockquote, italic, strike and file:// links', () => {

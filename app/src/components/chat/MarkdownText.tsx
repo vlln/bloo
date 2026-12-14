@@ -1,7 +1,7 @@
 import * as React from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Check, Copy } from '@phosphor-icons/react'
+import { Check, Copy, ImageBroken } from '@phosphor-icons/react'
 import { isTauriRuntime, openExternalTarget } from '@/lib/gateway'
 import { cn } from '@/lib/utils'
 import { useWhaleNav } from '@/lib/whale-nav'
@@ -69,6 +69,27 @@ function FileAnchor({ href, children }: { href: string; children: React.ReactNod
     >
       {children}
     </a>
+  )
+}
+
+function MarkdownImage({ src, alt }: { src: string; alt: string }) {
+  const cw = chatMessages[chatLocale()]
+  const [failed, setFailed] = React.useState(false)
+  if (!src || failed) {
+    return (
+      <span className="my-1.5 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-2.5 py-1.5 text-[12px] text-[var(--text-muted)]">
+        <ImageBroken className="h-4 w-4 shrink-0" />
+        <span>{alt || cw.imageLoadFailed}</span>
+      </span>
+    )
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="my-1.5 max-h-[240px] max-w-full rounded-[10px] object-contain"
+    />
   )
 }
 
@@ -174,13 +195,7 @@ function buildComponents(quiet: boolean): Components {
         </a>
       )
     },
-    img: ({ src = '', alt = '' }) => (
-      <img
-        src={src}
-        alt={alt}
-        className="my-1.5 max-h-[240px] max-w-full rounded-[10px] object-contain"
-      />
-    ),
+    img: ({ src = '', alt = '' }) => <MarkdownImage src={src} alt={alt} />,
     pre: ({ children }) => {
       const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: React.ReactNode }>
       const match = /language-([\w-]+)/.exec(child?.props?.className || '')

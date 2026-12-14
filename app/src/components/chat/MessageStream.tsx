@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { WarningCircle as AlertCircle, ArrowDown, Check, CaretRight as ChevronRight, Question as CircleHelp, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, ArrowsClockwise as RefreshCw, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
+import { WarningCircle as AlertCircle, ArrowDown, Check, CaretRight as ChevronRight, Question as CircleHelp, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { StatusDot } from '@/components/ui/status-dot'
@@ -109,7 +109,6 @@ interface MessageStreamProps {
   /** Fired when the user actually views the unread region (at bottom, divider visible). */
   onUnreadSeen?: () => void
   onRetrySend?: (msg: ChatMessage) => void
-  onRetryConnect: () => void
   onCardAction: (msg: ChatMessage, actionId: string, label: string, comment?: string) => void
   onConfirmationDecide?: (cardId: string, approve: boolean) => void
   onMentionClick?: (mention: MentionRef) => void
@@ -150,7 +149,6 @@ export function MessageStream({
   onClearUnread,
   onUnreadSeen,
   onRetrySend,
-  onRetryConnect,
   onCardAction,
   onConfirmationDecide,
   onMentionClick,
@@ -1142,15 +1140,6 @@ export function MessageStream({
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
-      {!connected && (
-        <div className="mx-auto mt-3 px-3.5 py-1.5 rounded-full glass-surface flex items-center gap-2.5 text-[12px] text-[var(--status-danger)] animate-fade-up">
-          <span>{words.disconnected}</span>
-          <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" onClick={onRetryConnect}>
-            <RefreshCw className="h-3 w-3" />
-            {words.retry}
-          </Button>
-        </div>
-      )}
 
       <div
         ref={scrollRef}

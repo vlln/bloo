@@ -989,6 +989,7 @@ export function App() {
               inspectorOpen={inspectorOpen}
               onJumpToPending={handleJumpToPending}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onRetryConnect={() => setReconnectTick((t) => t + 1)}
             />
 
             <MessageStream
@@ -1008,7 +1009,6 @@ export function App() {
               onClearUnread={clearUnread}
               onUnreadSeen={markUnreadSeen}
               onRetrySend={handleRetrySend}
-              onRetryConnect={() => setReconnectTick((t) => t + 1)}
               onCardAction={handleCardAction}
               onConfirmationDecide={handleConfirmation}
               onOpenFile={handleOpenPath}

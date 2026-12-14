@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { ViewStateGate } from '@/components/ui/view-state'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import {
@@ -214,11 +215,14 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
             ) : undefined
           }
         >
-          {listError ? (
-            <ContentUnavailable title={humanizeError(listError, locale)} action={<Button size="sm" variant="secondary" onClick={reload}>{w.retry}</Button>} />
-          ) : !loaded ? (
-            <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
-          ) : (
+          <ViewStateGate
+            connected={connected}
+            loading={!loaded}
+            error={listError ? humanizeError(listError, locale) : null}
+            empty={!head && systems.length === 0 && workers.length === 0}
+            onRetry={reload}
+            loadingLabel={w.loading}
+          >
             <div className="space-y-6">
               {head && (
                 <SectionPanel title={w.groupHead}>
@@ -246,7 +250,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
                 />
               </SectionPanel>
             </div>
-          )}
+          </ViewStateGate>
         </PageShell>
       </div>
     </>

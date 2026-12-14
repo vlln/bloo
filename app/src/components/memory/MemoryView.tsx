@@ -38,6 +38,7 @@ import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { memoryLocale, memoryMessages } from './memory-text'
 import { humanizeError, isRetryableError } from '@/lib/humanize-error'
@@ -700,19 +701,14 @@ export function MemoryView({
       {/* Tab 1: 知识 (folders -> headings, files -> rows) */}
       {tab === 'knowledge' && (
         <div className="space-y-8">
-          {topics.length === 0 && skills.length === 0 ? (
-            loaded ? (
-              <ContentUnavailable
-                icon={<Brain className="h-8 w-8" />}
-                title={words.emptyKnowledge}
-              />
-            ) : (
-              <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">
-                {words.loading}
-              </p>
-            )
-          ) : (
-            <>
+          <ViewStateGate
+            connected={connected}
+            loading={!loaded}
+            empty={topics.length === 0 && skills.length === 0}
+            loadingLabel={words.loading}
+            emptyIcon={<Brain className="h-8 w-8" />}
+            emptyTitle={words.emptyKnowledge}
+          >
               {topics.length > 0 && (
                 <section>
                   <SectionHeader title={words.topics} />
@@ -771,26 +767,22 @@ export function MemoryView({
                   </div>
                 </section>
               )}
-            </>
-          )}
+          </ViewStateGate>
         </div>
       )}
 
       {/* Tab 2: 日志 (folders -> headings, files -> rows) */}
       {tab === 'logs' && (
         <div className="space-y-8">
-          {dailyNotes.length === 0 && dreamNotes.length === 0 ? (
-            loaded ? (
-              <ContentUnavailable
-                icon={<FileText className="h-8 w-8" />}
-                title={words.emptyLogs}
-              />
-            ) : (
-              <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">
-                {words.loading}
-              </p>
-            )
-          ) : openLogFolder === 'notes' ? (
+          <ViewStateGate
+            connected={connected}
+            loading={!loaded}
+            empty={dailyNotes.length === 0 && dreamNotes.length === 0}
+            loadingLabel={words.loading}
+            emptyIcon={<FileText className="h-8 w-8" />}
+            emptyTitle={words.emptyLogs}
+          >
+            {openLogFolder === 'notes' ? (
             <div className="space-y-0.5">
               {dailyNotes.map((n) =>
                 renderDocRow({
@@ -871,6 +863,7 @@ export function MemoryView({
               )}
             </>
           )}
+          </ViewStateGate>
         </div>
       )}
 
