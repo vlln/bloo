@@ -441,7 +441,7 @@ export function mcpToolSpecs(mcpRegistry, { approval } = {}) {
       },
       output: {
         schema: { type: 'object', additionalProperties: true },
-        render: (out) => JSON.stringify(out, null, 2),
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
       },
       async execute(args) {
         const entry = {

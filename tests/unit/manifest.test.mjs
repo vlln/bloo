@@ -86,7 +86,9 @@ test('self_inspect tool declares dsh 0.3 parameters and output { schema, render 
   const res = await tool.execute({ topic: 'settings' })
   assert.equal(res.ok, true)
   assert.equal(res.id, 'settings')
-  assert.match(tool.output.render(res), /whale:\/\/settings\/channels\/feishu/)
+  const rendered = tool.output.render({ topic: 'settings' }, res)
+  assert.ok(Array.isArray(rendered) && rendered.length === 1 && rendered[0].type === 'text')
+  assert.match(rendered[0].text, /whale:\/\/settings\/channels\/feishu/)
 })
 
 test('app-map.mjs resolves all SETTINGS_MAP deep links and aliases cleanly', () => {

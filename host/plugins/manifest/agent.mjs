@@ -20,9 +20,7 @@ export function manifestToolSpec(manifest) {
     },
     output: {
       schema: { type: 'object', additionalProperties: true },
-      render(data) {
-        return JSON.stringify(data, null, 2)
-      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
     },
     async execute(input = {}) {
       return manifest.inspect(input?.topic)
