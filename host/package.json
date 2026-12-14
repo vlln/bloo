@@ -30,6 +30,7 @@
     "./plugins/head/silence": "./plugins/head/silence.mjs",
     "./plugins/learning/agent": "./plugins/learning/agent.mjs",
     "./plugins/learning/review-agent": "./plugins/learning/review-agent.mjs",
+    "./plugins/manifest/agent": "./plugins/manifest/agent.mjs",
     "./plugins/matter/agent": "./plugins/matter/agent.mjs",
     "./plugins/mcp-registry/agent": "./plugins/mcp-registry/agent.mjs",
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",

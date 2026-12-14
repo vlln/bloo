@@ -11,7 +11,17 @@ import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
 
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+
 export const name = 'whale-dream'
+export const manifestDescriptor = defineDescriptor({
+  id: 'dream',
+  category: 'runtime',
+  order: 40,
+  uri: 'whale://memory',
+  summary: '2 阶异步反思（Dreaming）与物理隔离的自身记忆',
+  doc: 'dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离；有值得分享的洞察时最多发 1 条动态。用户可在「记忆 → 日志/人格」（whale://memory）查看。',
+})
 export const DREAM_PERSPECTIVES = Object.freeze([
   'hidden-intent',
   'cross-link',
@@ -405,6 +415,16 @@ export function apply(ctx, config = {}) {
         },
       })
     })
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => {
+        const idx = service.index()
+        return {
+          hasSelf: Boolean(idx?.selfContent),
+          dreamCount: idx?.dreams?.length ?? 0,
+        }
+      },
+    }))
   }
   return service
 }

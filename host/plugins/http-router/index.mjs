@@ -3,6 +3,7 @@
 // so `host/life.mjs` does not need to inject or wire every plugin's HTTP endpoints.
 
 export const name = 'whale-http-router'
+export const manifestMeta = { internal: true }
 
 export function createWhaleHttpRouter() {
   const handlers = new Set()

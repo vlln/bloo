@@ -241,6 +241,21 @@ function runUiGuardrails() {
   }
 }
 
+// 7. System Manifest 契约与投影文档新鲜度守卫
+function runManifestGuardrails() {
+  const script = join(ROOT, 'scripts/gen-self-docs.mjs')
+  const res = spawnSync(process.execPath, [script, '--check'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  if (res.status !== 0) {
+    const out = [res.stdout, res.stderr].filter(Boolean).join('\n').trim()
+    fail('manifest', out || `exit code ${res.status}`)
+  } else {
+    notes.push((res.stdout || 'manifest=ok').trim())
+  }
+}
+
 checkVersionLockstep()
 checkHostPackageManifest()
 checkLifeWaterline()
@@ -248,6 +263,7 @@ checkDocLinks()
 checkLayerBoundaries()
 countCompatMarkers()
 runUiGuardrails()
+runManifestGuardrails()
 
 if (errors.length > 0) {
   console.error(`\n✖ Arch guardrails failed (${errors.length} error(s)):\n`)

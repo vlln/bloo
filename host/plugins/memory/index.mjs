@@ -8,7 +8,17 @@ import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+
 export const name = 'whale-memory'
+export const manifestDescriptor = defineDescriptor({
+  id: 'memory',
+  category: 'runtime',
+  order: 30,
+  uri: 'whale://memory',
+  summary: '长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀',
+  doc: '长期记忆由后台 memory:capture 与 memory:semantic 静默整理到 MEMORY.md（热缓存）、notes/（每日笔记）与 topics/（专题），只记录无推测事实。用户可在「记忆」（whale://memory）直接浏览与编辑。',
+})
 export const HOT_CACHE_LINE_LIMIT = 300
 
 function defaultMemoryRoot(config = {}) {
@@ -526,6 +536,17 @@ export function apply(ctx, config = {}) {
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleMemoryHttp(req, res, url, { memoryCqrs: service, readBody }),
     ))
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => {
+        const snap = service.snapshot()
+        return {
+          hotLines: snap.hot?.lines ?? 0,
+          noteCount: snap.notes?.length ?? 0,
+          topicCount: snap.topics?.length ?? 0,
+        }
+      },
+    }))
   } else {
     if (ctx.routines) bindRoutines(ctx.routines)
     if (ctx.whaleHttp?.register) {

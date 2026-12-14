@@ -22,6 +22,7 @@ import { cleanupDraftSessions, createInboxStore } from './lib/life-storage.mjs'
 import { readSessionLog } from './lib/session-read.mjs'
 import { createDebugEventBus } from './lib/debug-bus.mjs'
 import { createWhaleDebugHandler } from './lib/debug-http.mjs'
+import { bindLifeManifest } from './plugins/manifest/runtime-descriptors.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
 import { WAKE_MARK, isWakeMark, messageText, talkContent, talkImageParts } from './lib/session-text.mjs'
@@ -1770,6 +1771,9 @@ export function startLife(ctx, config) {
       })
       return dispose
     })
+    ctx.inject(['manifest'], (scoped) => bindLifeManifest(scoped.manifest, {
+      dir, workspace, getRoutines: () => injectedRoutines, getLocalWorkers: () => localWorkers,
+    }))
   }
   return life
 }

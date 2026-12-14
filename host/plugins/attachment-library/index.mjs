@@ -8,6 +8,7 @@ import { messageAttachments } from '../../lib/session-text.mjs'
 import { fileEntry, imageMime, readPreview } from '../../lib/file-preview.mjs'
 
 export const name = 'whale-attachment-library'
+export const manifestMeta = { internal: true }
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 const iso = (time) => (Number(time) > 0 ? new Date(Number(time)).toISOString() : null)

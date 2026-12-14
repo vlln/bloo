@@ -12,6 +12,7 @@ import { whaleRefToId } from '../../protocol/whale-uri.mjs'
 const NO_REPLY_TOOL_NAME = 'no_reply'
 
 export const name = 'whale-history-read'
+export const manifestMeta = { internal: true }
 export const inject = ['tools']
 
 const WAKE_PREFIX_RE = /^[\u200b\u200c\u200d\ufeff]*\[wg\]/

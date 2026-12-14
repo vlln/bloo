@@ -1,9 +1,18 @@
 // Agent-scope plugin for `plugins/worker`:
 // Registers the converged 4-action `worker_*` orchestration tools on HyperAgent's `ctx.tools`.
 import { convergedWorkerToolSpecs } from './v2-tools.mjs'
+import { defineDescriptor } from '../../protocol/manifest.mjs'
 
 export const name = 'whale-worker-agent'
 export const inject = ['tools']
+export const manifestDescriptor = defineDescriptor({
+  id: 'workers',
+  category: 'runtime',
+  order: 55,
+  uri: 'whale://agent/head',
+  summary: '异步后台执行器（Worker）的派发、状态与停止',
+  doc: '改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在「后台」（whale://agent/head）查看过程或手动停止。',
+})
 
 function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
   const requireLocal = () => {

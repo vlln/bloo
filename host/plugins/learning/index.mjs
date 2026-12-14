@@ -9,7 +9,17 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
 import { normalizeCardRecord } from '../../protocol/cards.mjs'
 
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+
 export const name = 'whale-learning'
+export const manifestDescriptor = defineDescriptor({
+  id: 'learning',
+  category: 'runtime',
+  order: 70,
+  uri: 'whale://memory',
+  summary: '草稿审批制的持续学习与技能沉淀闭环',
+  doc: '通过 learning_propose 或后台 learning:review 产出 SKILL.md 技能草稿，并在主对话发出交互审批卡；仅在用户显式采纳后原子落盘生效，绝不静默改正式技能目录。',
+})
 export const LEARNING_KINDS = Object.freeze(['skill'])
 const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/
 
@@ -396,6 +406,12 @@ export function apply(ctx, config = {}) {
         },
       })
     })
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => ({
+        pendingDrafts: service.listDrafts?.()?.filter((d) => d.status === 'pending').length ?? 0,
+      }),
+    }))
   }
   return service
 }

@@ -43,6 +43,7 @@
 | 文档 | 覆盖范围 |
 |---|---|
 | [面向 Agent 开发准则（AX）](3-architecture/agent-experience.md) | Prompt 正向表达、KV Cache 静态/动态分层、工具零冗余参数名、前缀匹配与纯事实返回规范 |
+| [系统自述底座（System Manifest）](3-architecture/system-manifest.md) | 代码就近 `__doc__` + `app-map.mjs` 单源真相，三端投影（Agent `self_inspect` / 投影文档 / 前端深链）与契约守卫 |
 | [工具底座与能力边界总览](3-architecture/tools-spec.md) | 纯全局索引：三层能力边界、`HyperAgent` 全部工具速查总表、旧工具废弃清单与顶层原则 |
 | [Agent 身份与人设规格](3-architecture/persona.md) | 独立 `plugins/persona-whale`（`IDENTITY / WORLD / VALUES / SOUL` 四文件正交分层）、覆盖策略与 KV Cache 静态前缀注入 |
 | [HyperAgent 内部运行时架构](3-architecture/hyperagent-runtime.md) | 单大脑 `HEAD` 懒换窗、后台活动四参数统一模型与实现对照、心跳、纯粹 `user` 上下文注入与 `no_reply` |

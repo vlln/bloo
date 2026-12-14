@@ -4,6 +4,7 @@
 // renders them generically without per-feature UI hardcoding.
 
 export const name = 'whale-debug-registry'
+export const manifestMeta = { internal: true }
 
 export function createDebugRegistry() {
   const panels = new Map() // id -> spec

@@ -56,6 +56,7 @@ import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/Ag
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
 import { formatWhaleUri, isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
+import { resolveSettingsTarget, type SettingsSubViewId } from '../../host/protocol/app-map.mjs'
 import { useChatCommands } from '@/components/chat/useChatCommands'
 import { useGatewayStream } from '@/components/chat/useGatewayStream'
 import type { LocalPanel } from '@/components/chat/slash-commands'
@@ -213,12 +214,16 @@ export function App() {
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
   const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string; source?: 'artifact' | 'matter' } | null>(null)
   const [modelAuth, setModelAuth] = React.useState<ModelAuthSnapshot | null>(null)
-  const [settingsFocusSubView, setSettingsFocusSubView] = React.useState<{ view: 'model-auth'; nonce: number } | null>(null)
+  const [settingsFocusSubView, setSettingsFocusSubView] = React.useState<{
+    view: SettingsSubViewId
+    highlightItem?: 'vault' | 'mcp' | null
+    nonce: number
+  } | null>(null)
   const openModelAuthView = React.useCallback(() => {
     setSettingsCategory('capabilities')
     setSettingsFocusSubView({ view: 'model-auth', nonce: Date.now() })
-    setPrimaryView('settings')
-  }, [])
+    jumpToView('settings')
+  }, [jumpToView])
   const autoPromptedAuthRef = React.useRef(false)
 
   const seenIdsRef = React.useRef<Set<string>>(new Set())
@@ -777,12 +782,14 @@ export function App() {
       return true
     }
     if (kind === 'settings') {
-      if (id === 'model') {
-        openModelAuthView()
-        return true
-      }
-      if (id === 'appearance' || id === 'channels' || id === 'capabilities') setSettingsCategory(id)
-      setPrimaryView('settings')
+      const target = resolveSettingsTarget(address)
+      setSettingsCategory(target.category)
+      setSettingsFocusSubView({
+        view: target.subView,
+        highlightItem: target.highlightItem,
+        nonce: Date.now(),
+      })
+      jumpToView('settings')
       return true
     }
     return false

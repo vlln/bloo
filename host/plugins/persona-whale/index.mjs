@@ -170,6 +170,7 @@ export async function handlePersonaHttp(req, res, url, { personaDir, readBody } 
 }
 
 export const name = 'whale-persona-whale'
+export const manifestMeta = { internal: true }
 
 export function apply(ctx, config = {}) {
   const existing = typeof ctx?.get === 'function' ? ctx.get('persona') : null

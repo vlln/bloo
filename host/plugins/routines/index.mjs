@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 export const name = 'whale-routines'
+export const manifestMeta = { internal: true }
 const DEFAULT_MAX_CONCURRENCY = 1
 const DEFAULT_TIMEOUT_MS = 120_000
 const MAX_LEDGER = 100

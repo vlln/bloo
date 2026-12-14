@@ -10,7 +10,17 @@ import z from '@deepseek-ai/schemastery'
 import { createDirectorySource } from '../../lib/directory-source.mjs'
 import { handleLibraryHttp } from '../../lib/library-http.mjs'
 
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+
 export const name = 'whale-vault'
+export const manifestDescriptor = defineDescriptor({
+  id: 'vault',
+  category: 'extensions',
+  order: 30,
+  uri: 'whale://settings/capabilities/vault',
+  summary: '外部本地笔记库（如 Obsidian Vault）挂载与可写目录',
+  doc: '用户可在「设置 → 能力与安全 → 外部笔记库」（whale://settings/capabilities/vault）挂载一个本地笔记目录并可选指定允许写入的子文件夹（留空为只读）。挂载后一级导航会出现「笔记」（whale://notes）。',
+})
 
 export const Config = z.object({
   vaults: z.array(z.object({
@@ -80,6 +90,15 @@ export function apply(ctx, config = {}) {
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleLibraryHttp(req, res, url, { vault: service, configEditor, readBody }),
     ))
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => {
+        const v = service.primary?.()
+        return v
+          ? { mounted: true, name: v.name, root: v.root, writableDir: v.writable || null }
+          : { mounted: false }
+      },
+    }))
   }
   return service
 }

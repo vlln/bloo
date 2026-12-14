@@ -6,7 +6,17 @@ import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+
 export const name = 'whale-feed'
+export const manifestDescriptor = defineDescriptor({
+  id: 'feed',
+  category: 'runtime',
+  order: 60,
+  uri: 'whale://feed',
+  summary: '朋友圈式异步动态流、留言回复与后台活动时间线',
+  doc: '一级导航「动态」（whale://feed）承载你的异步分享与按时间排列的后台活动记录。回复用户动态留言使用 channel_send(channel="feed", reply_to=...)。',
+})
 export const FEED_MEDIA_KINDS = Object.freeze(['image', 'video'])
 
 function normalizeMedia(rawMedia, legacyImage) {
@@ -425,6 +435,13 @@ export function apply(ctx, config = {}) {
           run: () => service.markRead(),
         },
       ],
+    }))
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => ({
+        totalEntries: service.list({ limit: 200 }).entries?.length ?? 0,
+        unreadCount: service.unreadCount?.() ?? 0,
+      }),
     }))
   }
   return service

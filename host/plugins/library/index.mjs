@@ -6,6 +6,7 @@
 import { handleLibraryHttp } from '../../lib/library-http.mjs'
 
 export const name = 'whale-library'
+export const manifestMeta = { internal: true }
 
 const SOURCE_ID = /^(?:vault:[\w-]+|attachments|artifacts)$/
 const SECTIONS = ['files', 'notes']

@@ -36,7 +36,11 @@ interface SettingsViewProps {
   connected: boolean
   gatewayStatus: GatewayStatusSnapshot | null
   modelAuth?: ModelAuthSnapshot | null
-  focusSubView?: { view: 'model-auth'; nonce: number } | null
+  focusSubView?: {
+    view: 'root' | 'model-auth' | 'pet' | 'feishu'
+    highlightItem?: 'vault' | 'mcp' | null
+    nonce: number
+  } | null
   onModelAuthUpdated?: (next: ModelAuthSnapshot) => void
   onToast?: (label: string) => void
   colorMode: ColorMode
@@ -83,13 +87,21 @@ export function SettingsView({
   const [keyConfigured, setKeyConfigured] = React.useState(() => Boolean(workKey()))
   const [keyDraft, setKeyDraft] = React.useState('')
   const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
+  const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | null>(null)
 
   React.useEffect(() => {
     setSubView('root')
   }, [category])
 
   React.useEffect(() => {
-    if (focusSubView?.view) setSubView(focusSubView.view)
+    if (!focusSubView) return
+    setSubView(focusSubView.view)
+    if (focusSubView.highlightItem) {
+      setHighlightedItem(focusSubView.highlightItem)
+      const timer = window.setTimeout(() => setHighlightedItem(null), 1600)
+      return () => window.clearTimeout(timer)
+    }
+    setHighlightedItem(null)
   }, [focusSubView])
 
   const petChannel = (gatewayStatus?.channels ?? []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
@@ -331,8 +343,12 @@ export function SettingsView({
 
             {category === 'capabilities' && (
               <>
-                <VaultSettingsGroup connected={connected} isTauri={isTauri} />
-                <McpSettingsGroup connected={connected} />
+                <div className={cn('rounded-[14px]', highlightedItem === 'vault' && 'animate-card-pulse')}>
+                  <VaultSettingsGroup connected={connected} isTauri={isTauri} />
+                </div>
+                <div className={cn('rounded-[14px]', highlightedItem === 'mcp' && 'animate-card-pulse')}>
+                  <McpSettingsGroup connected={connected} />
+                </div>
 
                 <SettingsGroup title={t.modelAccess}>
                   <SettingsRow

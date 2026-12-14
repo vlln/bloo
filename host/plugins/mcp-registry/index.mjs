@@ -8,7 +8,17 @@ import { join, resolve } from 'node:path'
 import { computeConfigHash, createExtensionsStateStore } from '../../protocol/extensions-state.mjs'
 import { resolveWhaleHome, resolveWhaleRuntime } from '../../protocol/whale-home.mjs'
 
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+
 export const name = 'whale-mcp-registry'
+export const manifestDescriptor = defineDescriptor({
+  id: 'mcps',
+  category: 'extensions',
+  order: 20,
+  uri: 'whale://settings/capabilities/mcp',
+  summary: '外部 MCP 工具服务器的登记、审批、启停与探活',
+  doc: '用户可在「设置 → 能力与安全 → MCP 服务器」（whale://settings/capabilities/mcp）管理外部 MCP。你可用 mcp_propose 提议接入新 MCP（必须经用户审批生效），配置存放在标准 mcp.json，审批状态独立记录且带防篡改校验。',
+})
 
 const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/
 const STANDARD_FIELDS = [
@@ -482,6 +492,21 @@ export function apply(ctx, config = {}) {
     ctx.inject(['whaleHttp'], (scoped) => scoped.whaleHttp.register(
       (req, res, url, { readBody }) => handleMcpHttp(req, res, url, { mcpRegistry: service, readBody }),
     ))
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => {
+        const list = service.list?.() ?? []
+        return {
+          total: list.length,
+          servers: list.map((s) => ({
+            id: s.id,
+            enabled: Boolean(s.enabled),
+            approved: Boolean(s.approved),
+            status: s.status || 'unknown',
+          })),
+        }
+      },
+    }))
   } else {
     if (ctx.mcpManager) service.attachMcpManager(ctx.mcpManager)
     if (ctx.whaleHttp?.register) {

@@ -32,6 +32,7 @@
   config:
     exclude:
       - no_reply
+      - self_inspect
       - matter_list
       - worker_list
       - channel_list
@@ -42,6 +43,8 @@
       name: whale-girl-bot/plugins/http-router
     - id: whale-debug-registry
       name: whale-girl-bot/plugins/debug-registry
+    - id: whale-manifest
+      name: whale-girl-bot/plugins/manifest
     - id: whale-head
       name: whale-girl-bot/plugins/head
     - id: whale-routines
@@ -112,6 +115,9 @@
 
           - id: mcp-registry-agent
             name: whale-girl-bot/plugins/mcp-registry/agent
+
+          - id: manifest-agent
+            name: whale-girl-bot/plugins/manifest/agent
 
           - id: feed-agent
             name: whale-girl-bot/plugins/feed/agent

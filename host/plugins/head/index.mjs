@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { buildHandoffTail } from '../history-read/index.mjs'
 
 export const name = 'whale-head'
+export const manifestMeta = { internal: true }
 export const DEFAULT_IDLE_ROTATE_MS = 6 * 60 * 60 * 1000 // 6 hours
 const MAX_CHAIN = 100
 
