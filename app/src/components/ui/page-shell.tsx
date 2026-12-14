@@ -49,7 +49,7 @@ export function PageShell({
   return (
     <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden relative">
       <ViewTopBar leading={leading} center={center} trailing={trailing} />
-      <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scroll-none px-8 pb-14 pt-[64px]">
+      <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scroll-none px-4 sm:px-8 pb-14 pt-[64px]">
         <div
           className={cn(
             'mx-auto w-full',

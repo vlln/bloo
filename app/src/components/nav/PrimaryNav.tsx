@@ -10,6 +10,10 @@ interface PrimaryNavProps {
   onSelect: (view: PrimaryView) => void
   collapsed?: boolean
   onToggleCollapse?: () => void
+  /** Compact viewport (<680px): hide docked sidebar and present it as an overlay drawer when opened. */
+  compact?: boolean
+  overlayOpen?: boolean
+  onCloseOverlay?: () => void
   hasUnreadChat?: boolean
   hasUnreadFeed?: boolean
   feedUnreadCount?: number
@@ -28,6 +32,9 @@ export function PrimaryNav({
   onSelect,
   collapsed = false,
   onToggleCollapse,
+  compact = false,
+  overlayOpen = false,
+  onCloseOverlay,
   hasUnreadChat = false,
   hasUnreadFeed = false,
   feedUnreadCount = 0,
@@ -38,6 +45,11 @@ export function PrimaryNav({
   isTauri = false,
 }: PrimaryNavProps) {
   const t = navMessages[navLocale()]
+
+  const handleSelect = (view: PrimaryView) => {
+    onSelect(view)
+    if (compact) onCloseOverlay?.()
+  }
 
   const navRow = (
     view: PrimaryView,
@@ -54,7 +66,7 @@ export function PrimaryNav({
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
         title={`${label} (${shortcut})`}
-        onClick={() => onSelect(view)}
+        onClick={() => handleSelect(view)}
         className={cn(
           'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[13.5px] transition-colors duration-150 focus:outline-none cursor-pointer',
           selected
@@ -87,9 +99,126 @@ export function PrimaryNav({
     )
   }
 
+  const showExpandButton = compact ? !overlayOpen : collapsed
+
+  const navContent = (inOverlay: boolean) => (
+    <nav
+      aria-label={t.primary}
+      onClick={inOverlay ? (e) => e.stopPropagation() : undefined}
+      className={cn(
+        'shrink-0 h-full flex flex-col justify-between bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] select-none z-20 overflow-hidden',
+        inOverlay
+          ? 'w-[208px] max-w-[78vw] shadow-[var(--shadow-window)] animate-drawer-in-left'
+          : cn(
+              'transition-[width,opacity] duration-200 ease-[var(--ease-panel)]',
+              collapsed ? 'w-0 border-r-0 opacity-0 pointer-events-none' : 'w-[192px] opacity-100',
+            ),
+      )}
+    >
+      <div className="flex flex-col min-h-0 flex-1">
+        {/* Top macOS traffic-light safe area + Liquid Glass sidebar toggle */}
+        <div
+          data-tauri-drag-region="deep"
+          className={cn(
+            'h-[52px] shrink-0 flex items-center justify-end px-3',
+            isTauri ? 'pl-[76px]' : 'pl-3',
+          )}
+        >
+          {onToggleCollapse && (
+            <Button
+              variant="chrome"
+              aria-label={t.collapseSidebar}
+              tooltip={t.collapseSidebar}
+              onClick={inOverlay ? () => onCloseOverlay?.() : onToggleCollapse}
+            >
+              <PanelLeft className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+
+        {/* Grouped navigation items: Core 3 (Chat / Feed / Goals) clearly separated from library items */}
+        <div className="flex-1 overflow-y-auto scroll-none px-2.5 pt-1 pb-3 flex flex-col">
+          <div className="flex flex-col gap-0.5">
+            {navRow(
+              'chat',
+              t.chat,
+              '⌘1',
+              <MessageCircle className="h-[17px] w-[17px]" weight={active === 'chat' ? 'fill' : 'duotone'} />,
+              'var(--nav-chat)',
+              { badgeTone: hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined },
+            )}
+            {navRow(
+              'feed',
+              t.feed,
+              '⌘2',
+              <Sparkles className="h-[17px] w-[17px]" weight={active === 'feed' ? 'fill' : 'duotone'} />,
+              'var(--nav-feed)',
+              { badgeCount: feedUnreadCount, badgeTone: hasUnreadFeed ? 'accent' : undefined },
+            )}
+            {navRow('goals', t.goals, '⌘3', <Target className="h-[17px] w-[17px]" weight={active === 'goals' ? 'fill' : 'duotone'} />, 'var(--nav-goals)')}
+          </div>
+
+          <div className="my-4 mx-2 border-t border-[var(--border-hairline)]" />
+
+          <div className="flex flex-col gap-0.5">
+            {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" weight={active === 'files' ? 'fill' : 'duotone'} />, 'var(--nav-files)')}
+            {hasNotes && navRow('notes', t.notes, '⌘5', <BookOpen className="h-[17px] w-[17px]" weight={active === 'notes' ? 'fill' : 'duotone'} />, 'var(--nav-notes)')}
+            {navRow('memory', t.memory, hasNotes ? '⌘6' : '⌘5', <Brain className="h-[17px] w-[17px]" weight={active === 'memory' ? 'fill' : 'duotone'} />, 'var(--nav-memory)')}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer pinned: Background status + Settings (Things 3 / Apple sidebar bottom) */}
+      <div className="h-11 shrink-0 px-2.5 flex items-center justify-between gap-1">
+        <button
+          type="button"
+          aria-label={t.agents}
+          title={`${t.agents} (⌘6)`}
+          aria-current={active === 'agents' ? 'page' : undefined}
+          onClick={() => handleSelect('agents')}
+          className={cn(
+            'flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] text-[12.5px] transition-colors cursor-pointer',
+            active === 'agents'
+              ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'h-2 w-2 rounded-full',
+              !connected
+                ? 'bg-[var(--status-danger)]'
+                : hasRunningAgents
+                  ? 'bg-[var(--accent-primary)] animate-pulse'
+                  : 'bg-[var(--status-success)]',
+            )}
+          />
+          <span>{t.agents}</span>
+        </button>
+
+        <button
+          type="button"
+          aria-label={t.settings}
+          title={`${t.settings} (⌘,)`}
+          aria-current={active === 'settings' ? 'page' : undefined}
+          onClick={() => handleSelect('settings')}
+          className={cn(
+            'flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors cursor-pointer',
+            active === 'settings'
+              ? 'bg-[var(--bg-pill)] text-[var(--text-primary)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+          )}
+        >
+          <Settings className="h-4 w-4" weight={active === 'settings' ? 'fill' : 'regular'} />
+        </button>
+      </div>
+    </nav>
+  )
+
   return (
     <>
-      {collapsed && onToggleCollapse && (
+      {showExpandButton && onToggleCollapse && (
         <div
           data-tauri-drag-region="deep"
           className={cn(
@@ -108,112 +237,16 @@ export function PrimaryNav({
         </div>
       )}
 
-      <nav
-        aria-label={t.primary}
-        className={cn(
-          'shrink-0 h-full flex flex-col justify-between bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] select-none z-20 transition-[width,opacity] duration-200 ease-[var(--ease-panel)] overflow-hidden',
-          collapsed ? 'w-0 border-r-0 opacity-0 pointer-events-none' : 'w-[192px] opacity-100',
-        )}
-      >
-        <div className="flex flex-col min-h-0 flex-1">
-          {/* Top macOS traffic-light safe area + Liquid Glass sidebar toggle */}
-          <div
-            data-tauri-drag-region="deep"
-            className={cn(
-              'h-[52px] shrink-0 flex items-center justify-end px-3',
-              isTauri ? 'pl-[76px]' : 'pl-3',
-            )}
-          >
-            {onToggleCollapse && (
-              <Button
-                variant="chrome"
-                aria-label={t.collapseSidebar}
-                tooltip={t.collapseSidebar}
-                onClick={onToggleCollapse}
-              >
-                <PanelLeft className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
+      {!compact && navContent(false)}
 
-          {/* Grouped navigation items: Core 3 (Chat / Feed / Goals) clearly separated from library items */}
-          <div className="flex-1 overflow-y-auto scroll-none px-2.5 pt-1 pb-3 flex flex-col">
-            <div className="flex flex-col gap-0.5">
-              {navRow(
-                'chat',
-                t.chat,
-                '⌘1',
-                <MessageCircle className="h-[17px] w-[17px]" weight={active === 'chat' ? 'fill' : 'duotone'} />,
-                'var(--nav-chat)',
-                { badgeTone: hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined },
-              )}
-              {navRow(
-                'feed',
-                t.feed,
-                '⌘2',
-                <Sparkles className="h-[17px] w-[17px]" weight={active === 'feed' ? 'fill' : 'duotone'} />,
-                'var(--nav-feed)',
-                { badgeCount: feedUnreadCount, badgeTone: hasUnreadFeed ? 'accent' : undefined },
-              )}
-              {navRow('goals', t.goals, '⌘3', <Target className="h-[17px] w-[17px]" weight={active === 'goals' ? 'fill' : 'duotone'} />, 'var(--nav-goals)')}
-            </div>
-
-            <div className="my-4 mx-2 border-t border-[var(--border-hairline)]" />
-
-            <div className="flex flex-col gap-0.5">
-              {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" weight={active === 'files' ? 'fill' : 'duotone'} />, 'var(--nav-files)')}
-              {hasNotes && navRow('notes', t.notes, '⌘5', <BookOpen className="h-[17px] w-[17px]" weight={active === 'notes' ? 'fill' : 'duotone'} />, 'var(--nav-notes)')}
-              {navRow('memory', t.memory, hasNotes ? '⌘6' : '⌘5', <Brain className="h-[17px] w-[17px]" weight={active === 'memory' ? 'fill' : 'duotone'} />, 'var(--nav-memory)')}
-            </div>
-          </div>
+      {compact && overlayOpen && (
+        <div
+          onClick={() => onCloseOverlay?.()}
+          className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px] flex justify-start animate-backdrop-in"
+        >
+          {navContent(true)}
         </div>
-
-        {/* Footer pinned: Background status + Settings (Things 3 / Apple sidebar bottom) */}
-        <div className="h-11 shrink-0 px-2.5 flex items-center justify-between gap-1">
-          <button
-            type="button"
-            aria-label={t.agents}
-            title={`${t.agents} (⌘6)`}
-            aria-current={active === 'agents' ? 'page' : undefined}
-            onClick={() => onSelect('agents')}
-            className={cn(
-              'flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] text-[12.5px] transition-colors cursor-pointer',
-              active === 'agents'
-                ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                'h-2 w-2 rounded-full',
-                !connected
-                  ? 'bg-[var(--status-danger)]'
-                  : hasRunningAgents
-                    ? 'bg-[var(--accent-primary)] animate-pulse'
-                    : 'bg-[var(--status-success)]',
-              )}
-            />
-            <span>{t.agents}</span>
-          </button>
-
-          <button
-            type="button"
-            aria-label={t.settings}
-            title={`${t.settings} (⌘,)`}
-            aria-current={active === 'settings' ? 'page' : undefined}
-            onClick={() => onSelect('settings')}
-            className={cn(
-              'flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors cursor-pointer',
-              active === 'settings'
-                ? 'bg-[var(--bg-pill)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-            )}
-          >
-            <Settings className="h-4 w-4" weight={active === 'settings' ? 'fill' : 'regular'} />
-          </button>
-        </div>
-      </nav>
+      )}
     </>
   )
 }

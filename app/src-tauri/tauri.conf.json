@@ -17,7 +17,7 @@
         "title": "鲸鱼娘",
         "width": 960,
         "height": 700,
-        "minWidth": 420,
+        "minWidth": 480,
         "minHeight": 540,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true

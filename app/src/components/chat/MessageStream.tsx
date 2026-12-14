@@ -723,7 +723,7 @@ export function MessageStream({
         <div className="relative flex w-full flex-col items-end">
         <div
           className={cn(
-            'relative max-w-[76%] px-3.5 py-2 transition-shadow duration-200',
+            'relative max-w-[84%] sm:max-w-[76%] px-3.5 py-2 transition-shadow duration-200',
             isFirst && isLast ? 'rounded-[16px]'
               : isFirst ? 'rounded-[16px] rounded-br-[4px]'
               : isLast ? 'rounded-[16px] rounded-tr-[4px]'

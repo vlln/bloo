@@ -62,6 +62,9 @@ import type { LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 
+const COMPACT_WINDOW_BP = 680
+const INSPECTOR_OVERLAY_BP = 960
+
 export function App() {
   const isTauri = isTauriRuntime()
   const initialPrefs = React.useMemo(() => readUiPrefs(), [])
@@ -117,11 +120,15 @@ export function App() {
   const notesMountedRef = React.useRef(false)
   const [settingsCategory, setSettingsCategory] = React.useState<SettingsCategory>('appearance')
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
+  const [compactNavOpen, setCompactNavOpen] = React.useState(false)
   const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
   const [inspectorWidth, setInspectorWidth] = React.useState(initialPrefs.inspectorWidth)
   const [resizingInspector, setResizingInspector] = React.useState(false)
+  const [compactWindow, setCompactWindow] = React.useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < COMPACT_WINDOW_BP : false,
+  )
   const [narrowWindow, setNarrowWindow] = React.useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 860 : false,
+    typeof window !== 'undefined' ? window.innerWidth < INSPECTOR_OVERLAY_BP : false,
   )
 
   // Live Runtime State
@@ -237,7 +244,13 @@ export function App() {
   }, [inspectorOpen, inspectorWidth])
 
   React.useEffect(() => {
-    const onResize = () => setNarrowWindow(window.innerWidth < 860)
+    const onResize = () => {
+      const w = window.innerWidth
+      const nextCompact = w < COMPACT_WINDOW_BP
+      setCompactWindow(nextCompact)
+      setNarrowWindow(w < INSPECTOR_OVERLAY_BP)
+      if (!nextCompact) setCompactNavOpen(false)
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -414,6 +427,10 @@ export function App() {
           setQuotedRef(null)
           return
         }
+        if (compactWindow && compactNavOpen) {
+          setCompactNavOpen(false)
+          return
+        }
         if (narrowWindow && inspectorOpen) {
           setInspectorOpen(false)
         }
@@ -421,7 +438,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [quoteTarget, quotedRef, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
+  }, [quoteTarget, quotedRef, compactWindow, compactNavOpen, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
 
   const pendingCards = React.useMemo(
     () => messages.filter((m) => (m.confirmation ? isOpenConfirmation(m.confirmation) : m.pendingCard && !m.resolvedLabel)),
@@ -882,19 +899,27 @@ export function App() {
   const workerStateKey = (presence.workers ?? []).map((w) => `${w.worker_id}:${w.status}`).join(',')
   const runningWorkerKey = (presence.workers ?? []).filter((w) => w.running || w.status === 'running').map((w) => w.worker_id).join(',')
 
+  const effectiveSidebarCollapsed = compactWindow || sidebarCollapsed
+
   return (
     <WhaleNavProvider value={(target) => handleRichCardOpen(target)}>
     <div
-      data-sidebar-collapsed={sidebarCollapsed ? 'true' : undefined}
+      data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : undefined}
       data-tauri={isTauri ? 'true' : undefined}
       className="h-screen w-screen overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
-      {/* L1 左侧固定主导航（永不自动隐藏，保持空间恒常性；仅响应用户主动收起） */}
+      {/* L1 左侧主导航：宽/中窗（>=680px）常驻可折叠，窄窗（<680px）自动收起并以覆盖抽屉展开 */}
       <PrimaryNav
         active={primaryView}
         onSelect={selectPrimaryView}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        onToggleCollapse={() => {
+          if (compactWindow) setCompactNavOpen((v) => !v)
+          else setSidebarCollapsed((v) => !v)
+        }}
+        compact={compactWindow}
+        overlayOpen={compactNavOpen}
+        onCloseOverlay={() => setCompactNavOpen(false)}
         hasUnreadChat={unreadCount > 0}
         hasUnreadFeed={feedUnreadCount > 0}
         feedUnreadCount={feedUnreadCount}
@@ -911,7 +936,7 @@ export function App() {
           <div
             className={cn(
               'fixed top-2 z-30 flex items-center animate-popover-in',
-              sidebarCollapsed
+              effectiveSidebarCollapsed
                 ? isTauri ? 'left-[122px]' : 'left-[56px]'
                 : 'left-[208px]',
             )}
@@ -1021,7 +1046,7 @@ export function App() {
             />
           </main>
 
-          {/* L3 当前助手信息栏（宽窗平滑滑出/收回，窄窗 <860px 自动退化为覆盖浮层） */}
+          {/* L3 当前助手信息栏（宽窗 >=960px 平滑滑出/收回，中/窄窗 <960px 自动退化为覆盖浮层） */}
           {!narrowWindow && (
             <div
               aria-hidden={!inspectorOpen}

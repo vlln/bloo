@@ -86,7 +86,7 @@ export function TopBar({
             <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
           </span>
           <span className="flex flex-col items-start leading-tight min-w-0">
-            <span className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[180px]">
+            <span className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[140px] sm:max-w-[180px]">
               {personaName}
             </span>
             {status && (
@@ -94,7 +94,7 @@ export function TopBar({
                 role="status"
                 data-doing={doing?.tone}
                 className={cn(
-                  'text-[10.5px] font-normal leading-tight truncate max-w-[180px]',
+                  'text-[10.5px] font-normal leading-tight truncate max-w-[140px] sm:max-w-[180px]',
                   status.tone === 'danger' && 'text-[var(--status-danger)]',
                   status.tone === 'warning' && 'text-[var(--status-warning)]',
                   status.tone === 'accent' && 'text-[var(--text-secondary)]',

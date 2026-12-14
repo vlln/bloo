@@ -318,6 +318,17 @@
   }
 }
 
+@keyframes drawer-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes backdrop-in {
   from {
     opacity: 0;
@@ -358,6 +369,10 @@
 
 .animate-drawer-in-right {
   animation: drawer-in-right var(--duration-panel) var(--ease-panel) both;
+}
+
+.animate-drawer-in-left {
+  animation: drawer-in-left var(--duration-panel) var(--ease-panel) both;
 }
 
 .animate-backdrop-in {
