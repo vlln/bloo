@@ -2,6 +2,8 @@
 // Mounted directly on ctx.webserver (same origin as DSH Web UI, loopback-only).
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readEndpoint } from '../protocol/runtime-endpoints.mjs'
+import { resolveWhaleRuntime } from '../protocol/whale-home.mjs'
 import { isDebugMutationAllowed, isLoopbackAddress } from './debug-bus.mjs'
 
 function sendJson(res, status, payload, extraHeaders = {}) {
@@ -64,10 +66,11 @@ async function readJsonBody(req, maxBytes = 128 * 1024) {
 
 function readGatewayDiscovery(dir) {
   try {
-    const file = join(dir, 'gateway.json')
-    if (!existsSync(file)) return null
-    const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    if (parsed?.origin && parsed?.secret) return parsed
+    const runtimeDir = resolveWhaleRuntime()
+    const ep = readEndpoint(runtimeDir, 'gateway')
+    if (ep?.origin && ep?.secret) return ep
+    const fallback = readEndpoint(dir, 'gateway')
+    if (fallback?.origin && fallback?.secret) return fallback
   } catch {
     // Ignore malformed gateway discovery file.
   }

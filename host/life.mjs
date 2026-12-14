@@ -1664,7 +1664,7 @@ export function startLife(ctx, config) {
   // The pet needs an addressed page to open; the connection service can sign
   // one for this exact process, so nothing has to be pasted or stored by hand.
   ctx.inject(['webServer', 'connection'], (scoped) => {
-    scoped.effect(() => scoped.webServer.register({ kind: 'prefix', path: '/whale', handler: uiServer }), 'whale-girl: memory page')
+    scoped.effect(() => scoped.webServer.register({ kind: 'prefix', path: '/whale', auth: 'anonymous', handler: uiServer }), 'whale-girl: memory page')
     const publish = () => {
       let base = ''
       try {
@@ -1765,6 +1765,7 @@ export function startLife(ctx, config) {
       const dispose = scoped.webServer.register({
         kind: 'prefix',
         path: '/whale-debug',
+        auth: 'anonymous',
         handler: debugHandler,
       })
       return dispose

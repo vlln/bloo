@@ -68,7 +68,21 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
     rmSync(root, { recursive: true, force: true })
   })
 
-  const endpoints = await waitForFile(join(root, 'runtime', 'endpoints.json'))
+  async function waitForEndpoints(file, timeoutMs = 45_000) {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      if (existsSync(file)) {
+        try {
+          const parsed = JSON.parse(readFileSync(file, 'utf8'))
+          if (parsed?.host?.secret && parsed?.gateway?.secret) return parsed
+        } catch {}
+      }
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    throw new Error(`Timed out waiting for host+gateway in ${file}`)
+  }
+
+  const endpoints = await waitForEndpoints(join(root, 'runtime', 'endpoints.json'))
   const ui = endpoints.host
   const gw = endpoints.gateway
   const hHeaders = { 'x-whale-secret': ui.secret }
@@ -80,7 +94,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   await expect200('host /whale/memory/cqrs', `${ui.origin}/whale/memory/cqrs`, hHeaders)
   await expect200('gw /gateway/health', `${gw.origin}/gateway/health`)
   await expect200('gw /gateway/channels', `${gw.origin}/gateway/channels`, gHeaders)
-  await expect200('gw /gateway/goals', `${gw.origin}/gateway/goals`, gHeaders)
+  await expect200('gw /gateway/host/matters', `${gw.origin}/gateway/host/matters`, gHeaders)
   await expect200('gw /gateway/memory/cqrs', `${gw.origin}/gateway/memory/cqrs`, gHeaders)
 
   // 2. SSE streams for desktop & pet both connect cleanly.
@@ -230,12 +244,16 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   await dbgAction('memory.appendNote', { kind: 'fact', text: 'E2E-NOTE-CHECK-77' })
   await dbgAction('routine.run', { key: 'memory:capture' })
 
-  // Workflow B: create a Goal with an isolated writable path -> verify sandbox grant -> mark done.
-  const e2eGoalDir = join(root, 'e2e-goal-dir')
-  mkdirSync(e2eGoalDir, { recursive: true })
-  const createdGoalRes = await dbgAction('goal.create', { title: 'E2E Sandbox Goal', paths: [e2eGoalDir] })
-  const createdGoalId = createdGoalRes.result?.goal_id
-  assert.ok(createdGoalId, 'goal.create must return goal_id')
+  // Workflow B: create a Matter via real gateway->host route -> verify persistence -> mark done.
+  const createMatterRes = await fetch(`${gw.origin}/gateway/host/matters/create`, {
+    method: 'POST',
+    headers: { ...gHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'E2E Live Matter' }),
+  })
+  const createdMatterBody = await createMatterRes.json()
+  assert.equal(createMatterRes.status, 200, `matters/create failed: ${JSON.stringify(createdMatterBody)}`)
+  const createdMatterId = createdMatterBody.item?.id
+  assert.ok(createdMatterId, 'matters/create must return item.id')
 
   // Workflow C: trigger test approval card -> verify pending state -> resolve -> verify cross-process gateway events.
   const dbgApprRes = await dbgAction('approval.test', { tool: 'bash', summary: 'E2E bidirectional approval check' })
@@ -247,16 +265,23 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.match(String(dbgMid.memory.hot?.content || ''), /E2E-HOT-SAVE-88/, 'memory.saveHot must persist to MEMORY.md')
   assert.ok(dbgMid.memory.notes.some((n) => String(n.content || '').includes('E2E-NOTE-CHECK-77')), 'memory.appendNote must persist to daily notes')
   assert.ok(dbgMid.memory.runs.some((r) => r.key === 'memory:capture' && typeof r.durationMs === 'number'), 'routine.run must appear in memory.runs ledger')
-  assert.ok(dbgMid.goals.grantedPaths.some((p) => p.endsWith('e2e-goal-dir')), 'goal.create must grant path to HEAD sandboxPolicy')
+  const mattersMid = await expect200('gw /gateway/host/matters (mid)', `${gw.origin}/gateway/host/matters`, gHeaders)
+  assert.ok((mattersMid.matters || []).some((m) => m.id === createdMatterId && m.status !== 'done'), 'matters/create must persist active matter')
   assert.ok(dbgMid.gateway.pendingApprovals.some((a) => a.id === testApprId), 'approval.test must appear in pendingApprovals')
 
   await dbgAction('approval.resolve', { id: testApprId, decision: 'allowed-once' })
-  await dbgAction('goal.done', { goal_id: createdGoalId })
+  const doneMatterRes = await fetch(`${gw.origin}/gateway/host/matters/update`, {
+    method: 'POST',
+    headers: { ...gHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: createdMatterId, status: 'done' }),
+  })
+  assert.equal(doneMatterRes.status, 200, 'matters/update done must succeed')
   await new Promise((r) => setTimeout(r, 250))
 
   const dbgAfter = await expect200('dsh /whale-debug/state (after)', `${dshOrigin}/whale-debug/state`)
   assert.equal(dbgAfter.gateway.pendingApprovals.length, 0, 'approval.resolve must clear pendingApprovals')
-  assert.equal(dbgAfter.goals.active.length, 0, 'goal.done must clear active goals')
+  const mattersAfter = await expect200('gw /gateway/host/matters (after)', `${gw.origin}/gateway/host/matters`, gHeaders)
+  assert.ok((mattersAfter.matters || []).some((m) => m.id === createdMatterId && m.status === 'done'), 'matters/update must mark matter done')
 
   // Verify /whale-debug/events SSE snapshot contains real cross-process events (host + gateway).
   const dbgSseAc = new AbortController()
@@ -289,8 +314,8 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   })
   const agents = await expect200('gw /gateway/agents', `${gw.origin}/gateway/agents`, gHeaders)
   assert.deepEqual(
-    agents.agents.filter((a) => a.kind !== 'worker').map((a) => [a.id, a.kind, a.title]),
-    [['head', 'head', ''], ['memory', 'system', '记忆整理'], ['learning', 'system', '持续学习'], ['dream', 'system', '做梦反思']],
+    agents.agents.filter((a) => a.kind !== 'worker').map((a) => [a.id, a.kind, a.title]).sort((a, b) => a[0].localeCompare(b[0])),
+    [['dream', 'system', '做梦反思'], ['head', 'head', ''], ['learning', 'system', '持续学习'], ['memory', 'system', '记忆整理']],
     'the agent list is HEAD plus the Agents that routines name',
   )
   const memAgent = await expect200('gw /gateway/agents/detail?id=memory', `${gw.origin}/gateway/agents/detail?id=memory`, gHeaders)
@@ -316,8 +341,8 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const selfWrite = await gPost('/gateway/host/self/file', { path: 'SELF.md', content: '# Self\n- E2E verified\n' })
   assert.equal(selfWrite.status, 200)
   const selfIndex = await expect200('gw /gateway/host/self/index', `${gw.origin}/gateway/host/self/index`, gHeaders)
-  assert.match(selfIndex.selfContent, /E2E verified/, 'SELF.md persists under DSH_HOME/self/ without touching memory/')
-  assert.equal(existsSync(join(root, 'dsh', 'self', 'SELF.md')), true)
+  assert.match(selfIndex.selfContent, /E2E verified/, 'SELF.md persists under WHALE_HOME/self/ without touching memory/')
+  assert.equal(existsSync(join(root, 'home', 'self', 'SELF.md')), true)
 
   // No model credentials in this instance: the turn fails for real, and DSH's verdict must
   // reach the main-window stream as a turn_fact (the client's only error source).

@@ -118,7 +118,7 @@ fn is_url_reachable(raw_url: &str) -> bool {
 /// and return (status, content-type). Reads at most the response headers —
 /// bodies are irrelevant for readiness probing. Any transport/parse failure
 /// yields None, which callers must treat as "not ready yet", never as fatal.
-fn probe_http_status(origin: &str, path: &str) -> Option<(u16, String)> {
+fn probe_http_status(origin: &str, path: &str, whale_secret: Option<&str>) -> Option<(u16, String)> {
     let base = origin.trim().trim_end_matches('/');
     let stripped = base.strip_prefix("http://")?;
     let host_port = stripped.split('/').next()?;
@@ -130,8 +130,12 @@ fn probe_http_status(origin: &str, path: &str) -> Option<(u16, String)> {
     let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
     let target = if path.is_empty() { "/" } else { path };
+    let secret_header = whale_secret
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| format!("x-whale-secret: {}\r\n", s.trim()))
+        .unwrap_or_default();
     let req = format!(
-        "GET {target} HTTP/1.1\r\nHost: {host_port}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+        "GET {target} HTTP/1.1\r\nHost: {host_port}\r\nAccept: application/json\r\n{secret_header}Connection: close\r\n\r\n"
     );
     stream.write_all(req.as_bytes()).ok()?;
     let mut buf = Vec::with_capacity(4096);
@@ -660,14 +664,12 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
             }
         }
         if let Some(origin) = origin_seen.as_ref() {
-            // ui.json only proves the web server socket is up; the whale
-            // plugin routes mount later. dsh's webServer SPA-fallback never
-            // answers 403, so a bare 403 from /whale/presence means the auth
-            // gate of the mounted plugin rejected our credential-less probe —
-            // i.e. the plugin is up. A 200 with a JSON body is accepted too
-            // (the route answered without gating); a 200 HTML document is the
-            // SPA fallback and means the plugin is NOT mounted yet.
-            if let Some((status, content_type)) = probe_http_status(origin, "/whale/presence") {
+            // Probe /whale/presence with x-whale-secret from endpoints.json so dsh 0.3+
+            // auth middleware lets the mounted plugin route answer 200 JSON (whereas an
+            // unmounted route answers 401/404 or SPA HTML). Keep 403 as fallback for
+            // credential-less probes on older dsh builds.
+            let secret = read_endpoint_str(root, "host", "secret");
+            if let Some((status, content_type)) = probe_http_status(origin, "/whale/presence", secret.as_deref()) {
                 if status == 403 || (status == 200 && content_type.contains("json")) {
                     if let Ok(mut guard) = managed.host.lock() {
                         HOST_PID.store(child.id(), Ordering::Relaxed);
