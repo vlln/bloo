@@ -63,11 +63,12 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
     }
   }
 
-  if (!loaded && connected) return null
   return (
     <SettingsGroup title={t.vaultGroup}>
-      {error && <p role="alert" className="py-2 text-[12px] text-[var(--status-danger)]">{error}</p>}
-      {vault ? (
+      {error && <p role="alert" className="px-3.5 py-2 text-[12px] text-[var(--status-danger)]">{error}</p>}
+      {!loaded && connected ? (
+        <SettingsRow icon={<IconTile tone="blue"><BookOpen /></IconTile>} title={t.vaultNone} />
+      ) : vault ? (
         <>
           <SettingsRow
             icon={<IconTile tone="blue"><BookOpen /></IconTile>}

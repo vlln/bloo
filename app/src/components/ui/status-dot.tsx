@@ -30,7 +30,7 @@ export function StatusDot({
   return (
     <span
       className={cn(
-        'inline-flex min-w-0 max-w-full items-center gap-1.5 text-[12px] leading-[16px] text-[var(--text-secondary)]',
+        'inline-flex min-w-0 max-w-full items-center gap-1.5 text-[12px] leading-[16px] text-[var(--text-muted)]',
         className,
       )}
       {...props}

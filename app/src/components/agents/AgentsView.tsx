@@ -70,7 +70,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
   const locale = agentsLocale()
   const w = agentsMessages[locale]
   const { agents, error: listError, loaded, reload } = useAgents(connected, refreshKey)
-  const [detail, setDetail] = React.useState<AgentDetail | null>(null)
+  const [detailsById, setDetailsById] = React.useState<Record<string, AgentDetail>>({})
   const [detailError, setDetailError] = React.useState<DetailError | null>(null)
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
   const [detailTick, setDetailTick] = React.useState(0)
@@ -101,13 +101,12 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
     void fetchAgentDetail(selectedId, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
-        setDetail(res)
+        setDetailsById((prev) => ({ ...prev, [selectedId]: res }))
         setDetailError(null)
       })
       .catch((err) => {
         if (controller.signal.aborted) return
         const status = (err as { status?: number })?.status
-        setDetail(null)
         setDetailError({ id: selectedId, message: humanizeError(err, locale), missing: status === 404 })
       })
     if (selectedId === HEAD_AGENT_ID) {
@@ -157,98 +156,100 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
     )
   }
 
-  if (drillOpen) {
-    const activeDetail = detail && detail.agent.id === selectedId ? detail : null
-    const summaryAgent = activeDetail?.agent ?? agents.find((a) => a.id === selectedId) ?? null
-    const detailTitle = selectedId === HEAD_AGENT_ID
-      ? personaName
-      : (summaryAgent?.title || w.title)
-    const detailStatus = summaryAgent ? agentStatus(summaryAgent, w) : null
-    return (
-      <PageShell
-        title={detailTitle}
-        icon={selectedId === HEAD_AGENT_ID
-          ? <Bot className="h-[22px] w-[22px]" weight="duotone" />
-          : <Activity className="h-[22px] w-[22px]" weight="duotone" />}
-        iconColor="var(--nav-agents)"
-        contentClassName="space-y-6"
-        titleAside={detailStatus ? (
-          <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
-        ) : undefined}
-        leading={
-          <Button
-            variant="chrome"
-            onClick={() => setDrillOpen(false)}
-            aria-label={w.back}
-            tooltip={w.back}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-        }
-      >
-        <AgentDetailPane
-          connected={connected}
-          selectedId={selectedId}
-          detail={activeDetail}
-          error={detailError?.id === selectedId ? detailError : null}
-          onRetry={() => setDetailTick((t) => t + 1)}
-          headContext={selectedId === HEAD_AGENT_ID ? headContext : null}
-          personaName={personaName}
-          onToggleRoutine={toggleRoutine}
-          onStopWorker={handleStop}
-          onOpenGoals={onOpenGoals}
-          onOpenMemory={onOpenMemory}
-        />
-      </PageShell>
-    )
-  }
+  const activeDetail = detailsById[selectedId] ?? null
+  const summaryAgent = activeDetail?.agent ?? agents.find((a) => a.id === selectedId) ?? null
+  const detailTitle = selectedId === HEAD_AGENT_ID
+    ? personaName
+    : (summaryAgent?.title || w.title)
+  const detailStatus = summaryAgent ? agentStatus(summaryAgent, w) : null
 
   return (
-    <PageShell
-      title={w.title}
-      icon={<Activity className="h-[22px] w-[22px]" weight="duotone" />}
-      iconColor="var(--nav-agents)"
-      contentClassName="space-y-6"
-      titleAside={
-        running.length > 0 ? (
-          <StatusDot tone="accent" pulse>{`${running.length} ${w.statusRunning}`}</StatusDot>
-        ) : undefined
-      }
-    >
-      {listError ? (
-        <ContentUnavailable title={humanizeError(listError, locale)} action={<Button size="sm" variant="secondary" onClick={reload}>{w.retry}</Button>} />
-      ) : !loaded ? (
-        <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
-      ) : (
-        <div className="space-y-6">
-          {head && (
-            <SectionPanel title={w.groupHead}>
-              {singleRow(head, <Bot />, 'blue', personaName, '')}
-            </SectionPanel>
-          )}
-
-          {systems.length > 0 && (
-            <SectionPanel title={w.groupSystem}>
-              {systems.map((a) => singleRow(a, <Activity />, 'teal', a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
-            </SectionPanel>
-          )}
-
-          <SectionPanel title={w.groupWorkers}>
-            <PanelRow
-              icon={<IconTile tone="purple"><Cpu /></IconTile>}
-              title={w.workerPresetBuiltinTitle}
-              subtitle={
-                <StatusDot tone="success">
-                  {workerPresets.length > 0
-                    ? `${w.workerPresetActiveTag} · ${workerPresets.map((p) => p.label).join(' · ')}`
-                    : w.workerPresetActiveTag}
-                </StatusDot>
-              }
-            />
-          </SectionPanel>
-        </div>
+    <>
+      {drillOpen && (
+        <PageShell
+          title={detailTitle}
+          icon={selectedId === HEAD_AGENT_ID
+            ? <Bot className="h-[22px] w-[22px]" weight="duotone" />
+            : <Activity className="h-[22px] w-[22px]" weight="duotone" />}
+          iconColor="var(--nav-agents)"
+          contentClassName="space-y-6"
+          titleAside={detailStatus ? (
+            <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
+          ) : undefined}
+          leading={
+            <Button
+              variant="chrome"
+              onClick={() => setDrillOpen(false)}
+              aria-label={w.back}
+              tooltip={w.back}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+          }
+        >
+          <AgentDetailPane
+            connected={connected}
+            selectedId={selectedId}
+            detail={activeDetail}
+            error={detailError?.id === selectedId ? detailError : null}
+            onRetry={() => setDetailTick((t) => t + 1)}
+            headContext={selectedId === HEAD_AGENT_ID ? headContext : null}
+            personaName={personaName}
+            onToggleRoutine={toggleRoutine}
+            onStopWorker={handleStop}
+            onOpenGoals={onOpenGoals}
+            onOpenMemory={onOpenMemory}
+          />
+        </PageShell>
       )}
-    </PageShell>
+      <div className={drillOpen ? 'hidden' : 'flex-1 min-w-0 h-full flex'}>
+        <PageShell
+          title={w.title}
+          icon={<Activity className="h-[22px] w-[22px]" weight="duotone" />}
+          iconColor="var(--nav-agents)"
+          contentClassName="space-y-6"
+          titleAside={
+            running.length > 0 ? (
+              <StatusDot tone="accent" pulse>{`${running.length} ${w.statusRunning}`}</StatusDot>
+            ) : undefined
+          }
+        >
+          {listError ? (
+            <ContentUnavailable title={humanizeError(listError, locale)} action={<Button size="sm" variant="secondary" onClick={reload}>{w.retry}</Button>} />
+          ) : !loaded ? (
+            <p role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">{w.loading}</p>
+          ) : (
+            <div className="space-y-6">
+              {head && (
+                <SectionPanel title={w.groupHead}>
+                  {singleRow(head, <Bot />, 'blue', personaName, '')}
+                </SectionPanel>
+              )}
+
+              {systems.length > 0 && (
+                <SectionPanel title={w.groupSystem}>
+                  {systems.map((a) => singleRow(a, <Activity />, 'teal', a.title, a.lastActiveAt ? when(a.lastActiveAt) : ''))}
+                </SectionPanel>
+              )}
+
+              <SectionPanel title={w.groupWorkers}>
+                <PanelRow
+                  icon={<IconTile tone="purple"><Cpu /></IconTile>}
+                  title={w.workerPresetBuiltinTitle}
+                  subtitle={
+                    <StatusDot tone="success">
+                      {workerPresets.length > 0
+                        ? `${w.workerPresetActiveTag} · ${workerPresets.map((p) => p.label).join(' · ')}`
+                        : w.workerPresetActiveTag}
+                    </StatusDot>
+                  }
+                />
+              </SectionPanel>
+            </div>
+          )}
+        </PageShell>
+      </div>
+    </>
   )
 }
 
@@ -463,19 +464,15 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
 
         {agent.kind === 'head' && headContext && (
           <SectionPanel title={w.sectionStatus}>
-            {headContext.rotatedAt && <PanelRow title={w.rowWindow} control={<span className="text-[12px] text-[var(--text-secondary)]">{w.windowSince(when(headContext.rotatedAt), headContext.windows)}</span>} />}
+            {headContext.rotatedAt && <PanelRow title={w.rowWindow} trailingText={w.windowSince(when(headContext.rotatedAt), headContext.windows)} />}
             {headContext.contextPressure?.contextWindow ? (
               <PanelRow
                 title={w.rowContext}
-                control={
-                  <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">
-                    {w.contextUsage(
-                      tokens(headContext.contextPressure.pressureTokens ?? 0),
-                      tokens(headContext.contextPressure.contextWindow),
-                      Math.round(((headContext.contextPressure.pressureTokens ?? 0) / headContext.contextPressure.contextWindow) * 100),
-                    )}
-                  </span>
-                }
+                trailingText={w.contextUsage(
+                  tokens(headContext.contextPressure.pressureTokens ?? 0),
+                  tokens(headContext.contextPressure.contextWindow),
+                  Math.round(((headContext.contextPressure.pressureTokens ?? 0) / headContext.contextPressure.contextWindow) * 100),
+                )}
               />
             ) : null}
           </SectionPanel>
@@ -483,7 +480,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
 
         {agent.kind === 'system' && (
           <SectionPanel title={w.sectionStatus}>
-            <PanelRow title={w.rowLastRun} control={<span className="text-[12px] text-[var(--text-secondary)]">{agent.lastActiveAt ? when(agent.lastActiveAt) : w.never}</span>} />
+            <PanelRow title={w.rowLastRun} trailingText={agent.lastActiveAt ? when(agent.lastActiveAt) : w.never} />
             {agent.id === 'memory' && <PanelRow title={w.openMemory} onClick={onOpenMemory} />}
           </SectionPanel>
         )}
@@ -501,9 +498,9 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                 }
               />
             )}
-            {(agent.typeName || agent.type) && <PanelRow title={w.rowType} control={<span className="text-[12px] text-[var(--text-secondary)]">{agent.typeName || agent.type}</span>} />}
-            {agent.createdAt && <PanelRow title={w.rowStarted} control={<span className="text-[12px] text-[var(--text-secondary)]">{when(agent.createdAt)}</span>} />}
-            {agent.createdAt && <PanelRow title={w.rowElapsed} control={<span className="text-[12px] tabular-nums text-[var(--text-secondary)]">{formatElapsed(agent.createdAt, isWorkerRunning ? null : shown.worker?.completedAt ?? agent.lastActiveAt)}</span>} />}
+            {(agent.typeName || agent.type) && <PanelRow title={w.rowType} trailingText={agent.typeName || agent.type} />}
+            {agent.createdAt && <PanelRow title={w.rowStarted} trailingText={when(agent.createdAt)} />}
+            {agent.createdAt && <PanelRow title={w.rowElapsed} trailingText={formatElapsed(agent.createdAt, isWorkerRunning ? null : shown.worker?.completedAt ?? agent.lastActiveAt)} />}
           </SectionPanel>
         )}
 

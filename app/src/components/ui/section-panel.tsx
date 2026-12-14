@@ -20,7 +20,7 @@ export function SectionPanel({
   return (
     <section aria-label={title} className={cn('space-y-2', className)}>
       {title && (
-        <h2 className="px-1 text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+        <h2 className="px-1 text-[12.5px] font-semibold leading-snug text-[var(--text-secondary)]">
           {title}
         </h2>
       )}
@@ -72,14 +72,14 @@ export function PanelRow({
         <div className="min-w-0 flex-1">
           <div
             className={cn(
-              'font-medium leading-[18px] text-[var(--text-primary)] truncate',
+              'font-normal leading-[18px] text-[var(--text-primary)] truncate',
               compact ? 'text-[13px]' : 'text-[13.5px]',
             )}
           >
             {title}
           </div>
           {subtitle && (
-            <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-secondary)]">
+            <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-muted)]">
               {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
                 <span className="truncate">{subtitle}</span>
               ) : (
@@ -177,9 +177,9 @@ export function CollapsibleSectionRow({
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {icon}
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-medium leading-[18px] text-[var(--text-primary)]">{title}</div>
+            <div className="text-[13.5px] font-normal leading-[18px] text-[var(--text-primary)]">{title}</div>
             {subtitle && (
-              <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-secondary)]">
+              <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-muted)]">
                 {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
                   <span className="truncate">{subtitle}</span>
                 ) : (
