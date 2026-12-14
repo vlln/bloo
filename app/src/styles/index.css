@@ -17,8 +17,6 @@
     background-color: var(--bg-canvas);
     background-image: var(--bg-canvas-ambient);
     background-attachment: fixed;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
 
   [data-surface='pet'],
