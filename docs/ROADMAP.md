@@ -29,7 +29,7 @@
 ### 已完成 ✅
 1. **3D VRM 桌宠与单一 Body Surface 协议**：以 `Blueberry.vrm` 3D 引擎取代 2.5D rig，5 路正交 cue 通道、12 个动作、按屏幕工作区自动算尺寸（18% 高度、3:4）及 6 区 3D 触摸反馈；支持 `$WHALE_HOME/stickers/` 贴纸按 mtime 热加载覆盖。
 2. **Bloo（蓝莓鲸）品牌与全端体验收口**：应用更名为 `Bloo.app`（底层 `~/.whale` / `whale://` / `whale-girl-bot` 不变），分离扁平品牌符号与 3D 定妆照头像；落地 macOS 三档响应式断点、深层导航返回栈、8 套独立 Light/Dark 经典主题、CoreText 原生字体平滑、L2 切页零闪烁（`<KeepAliveSwitch>`）与 5 态互斥错误/离线/空态流转（`<ViewStateGate>` + `<AppErrorBoundary>` + TopBar 一键重连）。
-3. **系统自述底座（[System Manifest](3-architecture/system-manifest.md)）**：代码就近 `__doc__` + `app-map.mjs` 单源真相，三端投影到 Agent `self_inspect`、自动生成参考文档与对话内 `whale://settings/...` 深链直达。
+3. **系统自述底座（[System Manifest](3-architecture/system-manifest.md)）**：代码就近 `__doc__` + `app-map.mjs` 单源真相，三端投影到 Agent `self_inspect`、自动生成参考文档与 `/whale-manifest` 运行态直读，完成工具双向契约、设置深链滚动脉冲高亮与 `skills` 实时状态兜底。
 4. **自扩展底座（[Channel & MCP](3-architecture/extensions.md)）**：统一 `extensions-state` 审批与防篡改哈希、`secrets.json` 本机凭据注入、Channel 热注册（`feishu` / `webhook`）与 `mcp_propose` 接入流程。
 5. **工程防腐与可机检守卫**：落地 Dumb Renderer 边界守卫（`[C-Boundary]`）、`COMPAT(remove-by: X.Y.Z)` 到期阻断、`cordis.patch.yml` 导出校验、`dsh 0.3` 工具契约单测、`AGENTS.md` / `LESSONS.md` 行数预算与统一沙盒工作流（[dev-workflow.md](4-operations/dev-workflow.md) / `scripts/dev-sandbox.sh`）。
 
@@ -46,8 +46,8 @@
 > 以下方向已在架构上预留干净的插件/扩展槽位，但在 M6 封版并稳定自用前**不提前开工、不预埋重型代码**。
 
 ### 近期待立项（按真实使用痛点触发）
-- **Worker 自定义模板自扩展**：沿用 `extensions-state` 统一审批协议，开放自定义 `worker-*` 模板沉淀与管理。
-- **Agent 自助修改设置与深链脉冲**：在 `System Manifest` 之上延伸——(a) 开放安全白名单设置项工具，允许她应用户要求直接修改设置；(b) 点击 `whale://settings/...` 深链后目标设置项短暂高亮脉冲。
+- **内容级自扩展闭环（槽位说明书 + 统一审批）**：为 Skill / MCP / Webhook 及自定义 `worker-*` 模板补齐按需可读的配置 schema 与内置指导，让主助手能自主起草配置并经统一审批卡生效。
+- **Agent 受控修改设置**：在 `System Manifest` 之上开放白名单设置写工具，允许她应用户要求直接调整安全范围内的设置项（无需只靠指引点击）。
 - **权限模型收敛**：评估从当前 `danger-full-access` 迁往更细粒度写入控制（如全局 `workspace-write` + 越界走审批卡，或仅主助手受限），使笔记库可写子目录与事项工作目录由软约定升级为真约束。
 - **事项过程文件与执行轨迹**：为每个 `Matter` 提供默认工作目录与 `matter:<id>` 数据源，并在「后台」补齐执行器的实时执行轨迹与中间产物视图。
 - **通道表达能力完备**：让各外部通道具备完整的表情回应、引用回复、卡片渐进降级能力（是否使用由她自主判断）。
@@ -56,6 +56,7 @@
 - **「今天」视图与云端 Connector**：薄复用 MCP / 标准插件接入 Google Calendar / Gmail / GitHub 等，配合聚合「今天」L1 视图；支持可定制的一级导航（顺序与显隐）。
 - **后台活动与外部执行器演进**：出现真实需求时，再补齐外部编码工具驱动登记接口、`HEAD` 之外的有名固定会话指针、例行活动间接力与声明式加载。
 - **元思维与元学习**：在 `ctx.routines` 挂载元认知作业，消费运行台账、`Worker` 成败记录与 `Matter` 卡点，提出 Prompt / Skill / 策略改进提案（经草稿审批闭环生效）。
+- **受控代码级自演化（显式授权）**：不把源码架构塞进常驻 Manifest、严禁主助手直接修改生产代码；仅在用户显式指向仓库并授权时，委派 `worker-code` 在隔离分支读取 `AGENTS.md` / `docs/3-architecture/` 与真实源码完成修改，跑通 `npm run check` 与测试后交由用户审查合入。
 - **独立设备与手机端**：`<DSH_HOME>` 主大脑运行在专属常驻设备，桌面 `desktop` / `pet` 与手机端 `mobile`（作为标准 `ChannelAdapter`）经解耦的 `AgentBridge` / `Gateway` 共享同一个 `HEAD`。
 
 ---
