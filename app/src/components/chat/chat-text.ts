@@ -5,7 +5,7 @@ export const chatLocale = detectLocale
 
 export const chatMessages = {
   zh: {
-    defaultPersonaName: '鲸鱼娘', approvalDetail: '该操作需要你的确认', image: '图片',
+    defaultPersonaName: '蓝莓鲸', approvalDetail: '该操作需要你的确认', image: '图片',
     notSynced: '操作未同步', dndFailed: '勿扰切换失败', pathCopied: '已复制路径', anchorMissing: '消息找不到了',
     targetMissing: '找不到了', cardSettled: '这张卡片已经处理过了', resizeSidebar: '调整右侧栏宽度',
     statusOffline: '已离线', statusWaiting: '等你确认', statusThinking: '思考中', statusWorking: '努力工作中', statusDnd: '勿扰中',
@@ -98,7 +98,7 @@ export const chatMessages = {
     showcaseGrantDemo: '授予能力',
   },
   en: {
-    defaultPersonaName: 'Whale Girl', approvalDetail: 'This action needs your confirmation', image: 'Image',
+    defaultPersonaName: 'Bloo', approvalDetail: 'This action needs your confirmation', image: 'Image',
     notSynced: 'Not synced', dndFailed: 'Could not toggle do not disturb', pathCopied: 'Path copied', anchorMissing: 'Message not found',
     targetMissing: 'Not found', cardSettled: 'This card was already handled', resizeSidebar: 'Resize the side panel',
     statusOffline: 'Offline', statusWaiting: 'Waiting for you', statusThinking: 'Thinking', statusWorking: 'Working on it', statusDnd: 'Do not disturb',

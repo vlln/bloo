@@ -125,7 +125,7 @@ export function createFeishuSetup({ dataDir, registerChannel, createTransport = 
     try {
       const result = await registerApp({
         domain: 'accounts.feishu.cn', source: 'whale-girl-bot', signal: controller.signal,
-        ...(appId ? { appId } : { createOnly: true, appPreset: { name: '{user} 的鲸鱼娘', desc: '你的常驻个人助手，私聊就能对话。' } }),
+        ...(appId ? { appId } : { createOnly: true, appPreset: { name: '{user} 的蓝莓鲸', desc: '你的常驻个人助手 Bloo，私聊就能对话。' } }),
         addons: {
           preset: false,
           // im:resource — sticker/image upload; im:message.reactions:read — inbound reaction events.

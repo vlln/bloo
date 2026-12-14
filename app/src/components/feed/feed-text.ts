@@ -33,7 +33,7 @@ export const feedMessages = {
     commentPlaceholder: '留一句想法…',
     send: '发送',
     commentOwner: '你',
-    commentWhale: '鲸鱼娘',
+    commentWhale: '蓝莓鲸',
     showMore: '展开全文',
     showLess: '收起',
     discuss: '引用',

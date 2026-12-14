@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Check, WarningCircle as CircleAlert, Copy, ArrowSquareOut as ExternalLink, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
+import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { Button } from '@/components/ui/button'
 import {
   bootStatus,
@@ -145,10 +146,20 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
       <div className="flex-1 overflow-y-auto scroll-none">
         <div className="min-h-full flex items-center justify-center px-6 py-10">
           <div className="w-full max-w-[380px] animate-fade-up">
-            <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-              {t.subtitle}
-            </p>
+            <div className="flex items-center gap-3">
+              <img
+                src={whaleLogoMarkUrl}
+                alt=""
+                aria-hidden="true"
+                className="h-10 w-10 rounded-[11px] border border-[var(--border-hairline)] bg-white p-0.5 shadow-xs shrink-0"
+              />
+              <div className="min-w-0">
+                <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h1>
+                <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                  {t.subtitle}
+                </p>
+              </div>
+            </div>
 
             <div className="mt-5 rounded-2xl glass-surface px-4 py-3">
               {STAGES.map((stage) => {

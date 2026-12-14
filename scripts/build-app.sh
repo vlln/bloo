@@ -115,7 +115,7 @@ node scripts/vendor-lark-sdk.mjs
 echo "== 4/5 构建 Tauri 安装包 ($BUNDLES)"
 (cd app && npx tauri build --bundles "$BUNDLES")
 
-APP="app/src-tauri/target/release/bundle/macos/Whale Girl.app"
+APP="app/src-tauri/target/release/bundle/macos/Bloo.app"
 [ -d "$APP" ] || APP=$(ls -d app/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1 || true)
 [ -d "$APP" ] || { echo "未找到构建出的 .app" >&2; exit 1; }
 

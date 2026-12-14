@@ -155,7 +155,7 @@ export function createGateway(options = {}) {
   let lastBodyCue = null
   const localCardStore = createCardStore(options.cardStorePath || (options.workspace ? join(options.workspace, 'cards', 'cards.jsonl') : ''))
   let currentPresence = {
-    personaName: '鲸鱼娘',
+    personaName: '蓝莓鲸',
     coreState: 'idle',
     busy: false,
     running: false,
@@ -1375,7 +1375,7 @@ export function createGateway(options = {}) {
       }
 
       if ((kind === 'pet' || kind === 'poke') && hyperAgent && typeof hyperAgent.submitInput === 'function') {
-        const personaName = currentPresence.personaName || '鲸鱼娘'
+        const personaName = currentPresence.personaName || '蓝莓鲸'
         const noticeText = kind === 'pet' ? `你摸了摸${personaName}` : `你戳了戳${personaName}`
         emitEvent('inbound', {
           record: {

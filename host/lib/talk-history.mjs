@@ -134,7 +134,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         || String(raw || '').match(/<system-reminder\b[^>]*\bkind="channel:event"[^>]*\bevent="(pet|poke)"/)
         || String(raw || '').match(/\[Event:body_interaction\b[^\]]*kind=(pet|poke)[^\]]*\]/)
       if (bodyMatch) {
-        const name = personaName || '鲸鱼娘'
+        const name = personaName || '蓝莓鲸'
         pushMessage({
           id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
           role: 'system',

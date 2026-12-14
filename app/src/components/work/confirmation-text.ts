@@ -217,7 +217,7 @@ function formatExpiry(value: unknown, locale: Locale) {
 
 /** Turns a host confirmation card into the plain-language fields the chat card shows. Never throws on odd input. */
 export function describeConfirmation(card: ConfirmationInput, locale: Locale, assistant?: string): ConfirmationDescription {
-  const who = assistant?.trim() || (locale === 'zh' ? '鲸鱼娘' : 'The assistant')
+  const who = assistant?.trim() || (locale === 'zh' ? '蓝莓鲸' : 'Bloo')
   const described = describeFields(card, locale)
   return { ...described, request: described.request.replace('{who}', () => who) }
 }

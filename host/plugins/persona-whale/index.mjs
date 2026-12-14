@@ -16,7 +16,7 @@ const TASK_STATUS = Object.freeze({
   DELIVERED: 'delivered',
 })
 
-export const HER_NAME = '鲸鱼娘'
+export const HER_NAME = '蓝莓鲸'
 export const ROOM_PRESET = 'whale'
 
 function localDayKey(date = new Date()) {

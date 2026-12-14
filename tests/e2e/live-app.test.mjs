@@ -11,13 +11,13 @@ import { zstdDecompressSync } from 'node:zlib'
 import { offersTool, pendingUserText, startScriptedModel } from './scripted-model.mjs'
 
 const REPO = resolve(new URL('../..', import.meta.url).pathname)
-const BUILT_APP = join(REPO, 'app/src-tauri/target/release/bundle/macos/Whale Girl.app')
+const BUILT_APP = join(REPO, 'app/src-tauri/target/release/bundle/macos/Bloo.app')
 // The app under test is a copy outside the repository: launched from `target/`, Node would
 // resolve missing runtime packages from the repo's dev links and hide a broken bundle.
 // The copy lives under the tmp dir's real path: Tauri refuses to resolve its resource dir
 // for an executable reached through a symlink (macOS /var → /private/var).
 const OUTSIDE = mkdtempSync(join(realpathSync(tmpdir()), 'whale-e2e-app-'))
-const APP_COPY = join(OUTSIDE, 'Whale Girl.app')
+const APP_COPY = join(OUTSIDE, 'Bloo.app')
 const APP_BIN = join(APP_COPY, 'Contents/MacOS/whale-girl-client')
 const APP_TGZ = join(APP_COPY, 'Contents/Resources/plugins/whale-girl-bot.tgz')
 // Short idle window so the heartbeat routine fires within the test (production default: 30 min).

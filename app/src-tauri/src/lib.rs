@@ -1451,7 +1451,7 @@ pub fn run() {
             }
             let sep = PredefinedMenuItem::separator(app)?;
             let open_host = MenuItem::with_id(app, "open_host", "打开宿主后台", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出鲸鱼娘", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "退出蓝莓鲸", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
                 &[&show_main, &toggle_pet, &toggle_dnd, &sep, &open_host, &quit],
@@ -1461,7 +1461,7 @@ pub fn run() {
                 .icon(include_image!("icons/trayTemplate.png"))
                 .icon_as_template(true)
                 .menu(&menu)
-                .tooltip("鲸鱼娘")
+                .tooltip("蓝莓鲸")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show_main" => {
                         if let Some(win) = app.get_webview_window("main") {

@@ -77,7 +77,7 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: whale
-        name: 鲸鱼娘
+        name: 蓝莓鲸
         description: 住在桌面上的个人助手；有自己的名字、记性和语气。
         order: 10
         plugins:

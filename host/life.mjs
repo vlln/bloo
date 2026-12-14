@@ -137,7 +137,7 @@ export function newHeadSessionId({ uniqueSuffix = false } = {}) {
 /** Her own DSH workspace: created on first use, reused afterwards. */
 async function ownWorkspaceId(ctx, path) {
   try {
-    const entity = await ctx.workspaceRegistry.create(path, '鲸鱼娘')
+    const entity = await ctx.workspaceRegistry.create(path, '蓝莓鲸')
     return entity?.id ?? ''
   } catch {
     return ''
