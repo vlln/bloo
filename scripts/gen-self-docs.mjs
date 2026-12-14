@@ -132,6 +132,23 @@ for (const cat of MANIFEST_CATEGORIES) {
   lines.push('')
 }
 
+lines.push('## 各域详细自述正文（`doc` 展开）')
+lines.push('')
+lines.push('> 以下为 Agent 调用 `self_inspect({ topic })` 时实际读到的静态 `doc` 正文原文；实时 `state()` 可通过运行中 Host 的 `GET /whale-manifest?topic=all`（或 `?topic=<id>&format=md`）查看。')
+lines.push('')
+
+for (const d of ordered) {
+  lines.push('<details>')
+  lines.push(`<summary><code>${d.id}</code> — ${d.summary}</summary>`)
+  lines.push('')
+  lines.push(`- 分类：\`${d.category}\` · 深链：${d.uri ? `\`${d.uri}\`` : '—'} · 声明源：\`${d.source}\``)
+  lines.push('')
+  lines.push(d.doc)
+  lines.push('')
+  lines.push('</details>')
+  lines.push('')
+}
+
 const rendered = `${lines.join('\n')}`
 
 if (errors.length > 0) {

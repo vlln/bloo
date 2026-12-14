@@ -62,3 +62,178 @@
 | `skills` | 已加载的可复用办事技能（SKILL.md）清单 | `whale://memory` | `host/plugins/manifest/runtime-descriptors.mjs` |
 | `mcps` | 外部 MCP 工具服务器的登记、审批、启停与探活 | `whale://settings/capabilities/mcp` | `host/plugins/mcp-registry/index.mjs` |
 | `vault` | 外部本地笔记库（如 Obsidian Vault）挂载与可写目录 | `whale://settings/capabilities/vault` | `host/plugins/vault/index.mjs` |
+
+## 各域详细自述正文（`doc` 展开）
+
+> 以下为 Agent 调用 `self_inspect({ topic })` 时实际读到的静态 `doc` 正文原文；实时 `state()` 可通过运行中 Host 的 `GET /whale-manifest?topic=all`（或 `?topic=<id>&format=md`）查看。
+
+<details>
+<summary><code>ui</code> — 应用一级导航、快捷键与合法 whale:// 深链规范</summary>
+
+- 分类：`surface` · 深链：`whale://chat` · 声明源：`host/plugins/manifest/index.mjs`
+
+桌面主窗口采用左中右三栏：左侧 L1 导航（窄窗 <680px 自动收起为左侧抽屉），中间主内容区，对话页右侧为助手信息栏（<960px 自动退化为右侧抽屉）。
+在回复中指向应用内页面或对象时必须写成 Markdown 链接 [中文名](whale://...)（禁止裸写 whale://...），桌面端点击可一步直达，外部渠道自动降级保留中文名；指向具体文件时使用本地文件路径。
+可用一级视图：[对话](whale://chat)（⌘1）、[动态](whale://feed)（⌘2）、[事项](whale://matter)（⌘3）、[资料](whale://files)（⌘4）、[笔记](whale://notes)（⌘5）、[记忆](whale://memory)（⌘6）、[后台](whale://agent/head)（⌘7）、[设置](whale://settings)（⌘,）。
+
+</details>
+
+<details>
+<summary><code>settings</code> — 设置页全部分区、子页深链与配置引导</summary>
+
+- 分类：`surface` · 深链：`whale://settings` · 声明源：`host/plugins/manifest/index.mjs`
+
+设置页分为「通用」「通道」「能力」三大分类，支持通过 Markdown 深链一步直达并高亮对应项：
+- [外观](whale://settings/appearance)：切换浅色/深色/跟随系统、主题色板与勿扰模式。
+- [通道](whale://settings/channels)：管理桌面桌宠与外部消息渠道（飞书、自定义 Webhook）的连接状态。
+- [桌宠](whale://settings/channels/pet)：控制 3D 蓝莓鲸桌面桌宠的显示隐藏与视线跟随开关。
+- [飞书](whale://settings/channels/feishu)：扫码一键创建/授权飞书机器人，或手动填写 App ID 与 App Secret 连接飞书私聊。
+- [能力](whale://settings/capabilities)：管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。
+- [外部笔记库](whale://settings/capabilities/vault)：选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。
+- [MCP 服务器](whale://settings/capabilities/mcp)：查看、审批、启停、探活或添加外部 MCP 工具服务器。
+- [模型接入](whale://settings/model)：登录 DeepSeek 账号或配置自定义 API Base URL、API Key 与默认模型。
+遇到飞书连接、模型接入、外部笔记库或 MCP 配置问题时，直接给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开，不要裸输出地址，也不要编造不存在的菜单名称。
+
+</details>
+
+<details>
+<summary><code>channels</code> — 桌面、桌宠、飞书与自定义 Webhook 通道状态及排障</summary>
+
+- 分类：`surface` · 深链：`whale://settings/channels` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+
+全部外部与桌面通道统一由 Gateway 路由到同一个 HEAD：
+- desktop：主对话窗口（你直接输出的文字默认落在这里）。
+- pet：3D 蓝莓鲸桌宠（用 channel_send(channel="pet") 冒气泡，用 channel_action(channel="pet", action="cue") 做动作）。
+- feishu：飞书私聊（在 [设置 → 通道 → 飞书](whale://settings/channels/feishu) 扫码授权或填写凭证，授权完成即可直接双向私聊）。
+- webhook：自定义外部 Webhook 通道（在 [设置 → 通道](whale://settings/channels) 配置与审批）。
+若某个通道离线，引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连，不要裸输出地址或编造不存在的菜单名。
+
+</details>
+
+<details>
+<summary><code>pet</code> — 3D 蓝莓鲸桌宠动作、表情、走位与气泡能力</summary>
+
+- 分类：`surface` · 深链：`whale://settings/channels/pet` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+
+桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：
+- 支持的动作 cue（channel_action(channel="pet", action="cue")）：wave、hop、surprise、face_toward、walk_to、point_at、nod、shake_head、expression、tilt_head、look_at、set_energy。
+- 支持的情绪 mood：calm、smile、happy、curious、shy、sad、focused。
+- 桌宠显隐与视线跟随开关在 [设置 → 通道 → 桌宠](whale://settings/channels/pet)。
+
+</details>
+
+<details>
+<summary><code>stickers</code> — 实时可用表情贴纸目录与唯一合法插入语法</summary>
+
+- 分类：`surface` · 深链：— · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+
+在回复中使用 ![简短描述](whale://sticker/<id>) 插入贴纸，桌面、飞书与网页都会渲染为真实图片。
+严禁自造其他协议（如 sticker:happy）或编造未在 state.stickers 中列出的 id。
+用户可在 ~/.whale/stickers/ 放入自定义图片热覆盖或扩展贴纸，实时生效。
+
+</details>
+
+<details>
+<summary><code>architecture</code> — HyperAgent 全局运行架构与各模块职责关系</summary>
+
+- 分类：`runtime` · 深链：`whale://agent/head` · 声明源：`host/plugins/manifest/index.mjs`
+
+蓝莓鲸（Bloo）采用「唯一主助手 HEAD + 正交后台域」架构：
+- 前台出口：桌面主窗口、3D 蓝莓鲸桌宠、飞书私聊与动态（feed）全部连通到同一个 HEAD，共享同一份记忆与工作认知。
+- 事实与反思物理隔离：memory（MEMORY.md + notes/ + topics/）只记录无推测事实；dream（self/SELF.md + self/dreams/）负责 2 阶异步反思推断，绝不污染事实层。
+- 工作推进：跨轮长期事务归入 matters（事项 + 归属定时）；耗时/编码/深度调研派给异步 workers（执行器），完成后自动唤醒 HEAD 汇报。
+- 自扩展边界：技能（SKILL.md）与 MCP/Webhook 扩展需经用户审批生效；凭据与代码边界由用户掌控。
+
+</details>
+
+<details>
+<summary><code>agents</code> — 后台 Agent（主助手、系统 Agent、执行器）与唤醒开关</summary>
+
+- 分类：`runtime` · 深链：`whale://agent/head` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+
+一级导航 [后台](whale://agent/head) 按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步执行器。
+用户可在对应 Agent 详情页开关心跳、记忆整理、做梦反思等例行唤醒，或停止正在运行的执行器。
+
+</details>
+
+<details>
+<summary><code>memory</code> — 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀</summary>
+
+- 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/memory/index.mjs`
+
+长期记忆由后台 memory:capture 与 memory:semantic 静默整理到 MEMORY.md（热缓存）、notes/（每日笔记）与 topics/（专题），只记录无推测事实。用户可在 [记忆](whale://memory) 直接浏览与编辑。
+
+</details>
+
+<details>
+<summary><code>dream</code> — 2 阶异步反思（Dreaming）与物理隔离的自身记忆</summary>
+
+- 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/dream/index.mjs`
+
+dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离；有值得分享的洞察时最多发 1 条动态。用户可在 [记忆 → 日志/人格](whale://memory) 查看。
+
+</details>
+
+<details>
+<summary><code>matters</code> — 长期事项、项目与归属定时任务（Matters + Schedule）</summary>
+
+- 分类：`runtime` · 深链：`whale://matter` · 声明源：`host/plugins/matter/index.mjs`
+
+跨轮跟进的目标、项目、清点与定时提醒统一归入 [事项](whale://matter)，通过 matter_* 工具读写。定时任务归属在对应事项下，事项完结时自动暂停、重开时自动恢复。
+
+</details>
+
+<details>
+<summary><code>workers</code> — 异步后台执行器（Worker）的派发、状态与停止</summary>
+
+- 分类：`runtime` · 深链：`whale://agent/head` · 声明源：`host/plugins/worker/agent.mjs`
+
+改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在 [后台](whale://agent/head) 查看过程或手动停止。
+
+</details>
+
+<details>
+<summary><code>feed</code> — 朋友圈式异步动态流、留言回复与后台活动时间线</summary>
+
+- 分类：`runtime` · 深链：`whale://feed` · 声明源：`host/plugins/feed/index.mjs`
+
+一级导航 [动态](whale://feed) 承载你的异步分享与按时间排列的后台活动记录。回复用户动态留言使用 channel_send(channel="feed", reply_to=...)。
+
+</details>
+
+<details>
+<summary><code>learning</code> — 草稿审批制的持续学习与技能沉淀闭环</summary>
+
+- 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/learning/index.mjs`
+
+通过 learning_propose 或后台 learning:review 产出 SKILL.md 技能草稿，并在主对话发出交互审批卡；仅在用户显式采纳后原子落盘生效，绝不静默改正式技能目录。
+
+</details>
+
+<details>
+<summary><code>skills</code> — 已加载的可复用办事技能（SKILL.md）清单</summary>
+
+- 分类：`extensions` · 深链：`whale://memory` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+
+技能位于工作区或内置 skills/ 目录，以 SKILL.md 的 name 与 description 描述适用场景与流程。
+用户可在 [记忆 → 知识](whale://memory) 浏览已加载技能；新增或修改技能须经持续学习草稿审批卡确认。
+
+</details>
+
+<details>
+<summary><code>mcps</code> — 外部 MCP 工具服务器的登记、审批、启停与探活</summary>
+
+- 分类：`extensions` · 深链：`whale://settings/capabilities/mcp` · 声明源：`host/plugins/mcp-registry/index.mjs`
+
+用户可在 [设置 → 能力 → MCP 服务器](whale://settings/capabilities/mcp) 管理外部 MCP。你可用 mcp_propose 提议接入新 MCP（必须经用户审批生效），配置存放在标准 mcp.json，审批状态独立记录且带防篡改校验。
+
+</details>
+
+<details>
+<summary><code>vault</code> — 外部本地笔记库（如 Obsidian Vault）挂载与可写目录</summary>
+
+- 分类：`extensions` · 深链：`whale://settings/capabilities/vault` · 声明源：`host/plugins/vault/index.mjs`
+
+用户可在 [设置 → 能力 → 外部笔记库](whale://settings/capabilities/vault) 挂载一个本地笔记目录并可选指定允许写入的子文件夹（留空为只读）。挂载后一级导航会出现 [笔记](whale://notes)。
+
+</details>

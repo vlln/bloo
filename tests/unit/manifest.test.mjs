@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { APP_VIEWS, SETTINGS_MAP, resolveSettingsTarget } from 'whale-girl-bot/protocol/app-map'
 import { assertSafeState, defineDescriptor, findSensitiveStateKeys, validateDescriptor } from 'whale-girl-bot/protocol/manifest'
 import { parseWhaleUri } from 'whale-girl-bot/protocol/whale-uri'
-import { createManifestRegistry } from 'whale-girl-bot/plugins/manifest'
+import { createManifestHttpHandler, createManifestRegistry } from 'whale-girl-bot/plugins/manifest'
 import { manifestToolSpec } from 'whale-girl-bot/plugins/manifest/agent'
 
 test('defineDescriptor enforces schema, summary length, and URI whitelist', () => {
@@ -109,4 +109,63 @@ test('app-map.mjs resolves all SETTINGS_MAP deep links and aliases cleanly', () 
     subView: 'pet',
     highlightItem: null,
   })
+})
+
+test('createManifestHttpHandler serves loopback-only JSON & Markdown views for index, single topic, and all', async () => {
+  const reg = createManifestRegistry()
+  reg.register({
+    id: 'demo-live',
+    category: 'runtime',
+    summary: '测试动态状态',
+    doc: '用于验证 HTTP 端点同时输出静态 doc 与动态 state。',
+    state: () => ({ healthy: true, count: 2 }),
+  })
+  const handler = createManifestHttpHandler(reg)
+
+  const call = async (url, { method = 'GET', remoteAddress = '127.0.0.1' } = {}) => {
+    let status = 0
+    let headers = {}
+    let body = ''
+    await handler(
+      { method, url, socket: { remoteAddress } },
+      {
+        writeHead(code, hdrs) { status = code; headers = hdrs },
+        end(chunk = '') { body += String(chunk) },
+      },
+    )
+    return { status, headers, body }
+  }
+
+  // Non-loopback rejected
+  const denied = await call('/whale-manifest', { remoteAddress: '192.168.1.9' })
+  assert.equal(denied.status, 403)
+
+  // Non-GET rejected
+  const badMethod = await call('/whale-manifest', { method: 'POST' })
+  assert.equal(badMethod.status, 405)
+
+  // Index JSON
+  const idx = await call('/whale-manifest')
+  assert.equal(idx.status, 200)
+  const idxJson = JSON.parse(idx.body)
+  assert.equal(idxJson.mode, 'index')
+  assert.ok(idxJson.topics.some((t) => t.id === 'demo-live'))
+
+  // Single topic with live state
+  const detail = await call('/whale-manifest?topic=demo-live')
+  assert.equal(detail.status, 200)
+  const detailJson = JSON.parse(detail.body)
+  assert.equal(detailJson.mode, 'detail')
+  assert.deepEqual(detailJson.state, { healthy: true, count: 2 })
+
+  // All topics as Markdown
+  const allMd = await call('/whale-manifest?topic=all&format=md')
+  assert.equal(allMd.status, 200)
+  assert.match(allMd.headers['content-type'], /text\/markdown/)
+  assert.match(allMd.body, /## `demo-live` — 测试动态状态/)
+  assert.match(allMd.body, /"healthy": true/)
+
+  // Unknown topic returns 404
+  const notFound = await call('/whale-manifest?topic=does-not-exist')
+  assert.equal(notFound.status, 404)
 })

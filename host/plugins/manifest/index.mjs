@@ -2,6 +2,7 @@
 // Domain plugins register co-located static `__doc__` + optional live `state()` here.
 // Consumers (Agent `self_inspect`, `scripts/gen-self-docs.mjs`, diagnostics) read through
 // `list()`, `get(id)`, and `inspect(topic)` with zero coupling between providers and consumers.
+import { isLoopbackAddress } from '../../lib/debug-bus.mjs'
 import { APP_VIEWS, SETTINGS_MAP } from '../../protocol/app-map.mjs'
 import { assertSafeState, defineDescriptor, MANIFEST_CATEGORIES } from '../../protocol/manifest.mjs'
 
@@ -138,6 +139,17 @@ export function createManifestRegistry({ stateTimeoutMs = STATE_TIMEOUT_MS } = {
     }
   }
 
+  async function inspectAll() {
+    const ordered = list()
+    const items = await Promise.all(ordered.map((t) => inspect(t.id)))
+    return {
+      ok: true,
+      mode: 'all',
+      count: items.length,
+      topics: items,
+    }
+  }
+
   for (const desc of BUILTIN_DESCRIPTORS) {
     entries.set(desc.id, desc)
   }
@@ -147,8 +159,57 @@ export function createManifestRegistry({ stateTimeoutMs = STATE_TIMEOUT_MS } = {
     list,
     get,
     inspect,
+    inspectAll,
     listIds: () => [...entries.keys()],
     snapshotStatic: () => [...entries.values()].map(({ state: _s, ...rest }) => rest),
+  }
+}
+
+function formatManifestMarkdown(payload) {
+  if (!payload?.ok) {
+    return `# Error: ${payload?.error || 'unknown'}\n\nAvailable: ${(payload?.available || []).join(', ')}\n`
+  }
+  if (payload.mode === 'index') {
+    const rows = payload.topics.map((t) => `- \`${t.id}\` (${t.category}): ${t.summary}${t.uri ? ` · ${t.uri}` : ''}`)
+    return `# System Manifest Index (${payload.topics.length} topics)\n\n${rows.join('\n')}\n`
+  }
+  const items = payload.mode === 'all' ? payload.topics : [payload]
+  return items.map((item) => [
+    `## \`${item.id}\` — ${item.summary}`,
+    '',
+    `- category: \`${item.category}\`${item.uri ? ` · uri: \`${item.uri}\`` : ''}`,
+    '',
+    item.doc,
+    ...(item.state !== undefined ? ['', '```json', JSON.stringify(item.state, null, 2), '```'] : []),
+  ].join('\n')).join('\n\n---\n\n') + '\n'
+}
+
+export function createManifestHttpHandler(registry) {
+  return async (req, res) => {
+    if (!isLoopbackAddress(req.socket?.remoteAddress)) {
+      res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ ok: false, error: 'loopback_only' }))
+      return
+    }
+    if (req.method !== 'GET') {
+      res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', allow: 'GET' })
+      res.end(JSON.stringify({ ok: false, error: 'method_not_allowed' }))
+      return
+    }
+    const url = new URL(req.url || '/whale-manifest', 'http://127.0.0.1')
+    const topic = url.searchParams.get('topic')?.trim() || ''
+    const format = url.searchParams.get('format')?.trim().toLowerCase() || 'json'
+    const payload = topic === 'all'
+      ? await registry.inspectAll()
+      : await registry.inspect(topic || undefined)
+    const status = payload.ok ? 200 : 404
+    if (format === 'md' || format === 'markdown') {
+      res.writeHead(status, { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(formatManifestMarkdown(payload))
+      return
+    }
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(payload, null, 2))
   }
 }
 
@@ -156,5 +217,16 @@ export function apply(ctx) {
   const registry = createManifestRegistry()
   if (typeof ctx.provide === 'function') ctx.provide('manifest', registry)
   else ctx.manifest = registry
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], (scoped) => {
+      if (typeof scoped.webServer?.register !== 'function') return
+      return scoped.webServer.register({
+        kind: 'exact',
+        path: '/whale-manifest',
+        auth: 'anonymous',
+        handler: createManifestHttpHandler(registry),
+      })
+    })
+  }
   return registry
 }
