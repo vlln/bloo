@@ -100,6 +100,18 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       good: '<ContentUnavailable title="后台未连接" />',
       tag: '[B-Error]',
     },
+    {
+      name: '[B-Empty] hand-rolled centered empty state paragraph',
+      bad: '<p className="py-16 text-center text-[13.5px] text-[var(--text-muted)]">{t.empty}</p>',
+      good: '<ContentUnavailable title={t.empty} />',
+      tag: '[B-Empty]',
+    },
+    {
+      name: '[B-Panel] plain text span stuffed into PanelRow control instead of trailingText',
+      bad: '<PanelRow title={w.rowType} control={<span className="text-[12px] text-[var(--text-secondary)]">{val}</span>} />',
+      good: '<PanelRow title={w.rowType} trailingText={val} />',
+      tag: '[B-Panel]',
+    },
   ]
 
   for (const c of cases) {

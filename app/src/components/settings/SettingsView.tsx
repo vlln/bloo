@@ -15,6 +15,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
 import { Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
+import { KeepAliveSwitch } from '@/components/ui/keep-alive'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -88,16 +89,9 @@ export function SettingsView({
   const [keyDraft, setKeyDraft] = React.useState('')
   const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
   const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | null>(null)
-  const [visitedCategories, setVisitedCategories] = React.useState<Set<SettingsCategory>>(() => new Set([category]))
 
   React.useEffect(() => {
     setSubView('root')
-    setVisitedCategories((prev) => {
-      if (prev.has(category)) return prev
-      const next = new Set(prev)
-      next.add(category)
-      return next
-    })
   }, [category])
 
   React.useEffect(() => {
@@ -122,8 +116,6 @@ export function SettingsView({
   }, [])
   const petToggle = useOptimisticMap<'pet', boolean>(petShown)
   const hostUrl = gatewayStatus?.hostUrl
-
-  const isCategoryMounted = (id: SettingsCategory) => category === id || visitedCategories.has(id)
 
   const subViewNode = subView === 'model-auth' ? (
     <DeepSeekAuthModal
@@ -217,168 +209,181 @@ export function SettingsView({
             />
           }
         >
-          {isCategoryMounted('appearance') && (
-            <div className={category === 'appearance' ? 'space-y-7' : 'hidden'}>
-              <SettingsGroup title={t.appearance}>
-                <SettingsRow
-                  title={t.colorMode}
-                  control={
-                    <SegmentedControl
-                      aria-label={t.colorMode}
-                      value={colorMode}
-                      options={[
-                        { value: 'light', label: t.light },
-                        { value: 'dark', label: t.dark },
-                        { value: 'system', label: t.system },
-                      ]}
-                      onValueChange={(next) => onChangeColorMode(next as ColorMode)}
-                    />
-                  }
-                />
-                <SettingsRow
-                  title={t.palette}
-                  control={
-                    <div className="flex items-center gap-2" role="radiogroup" aria-label={t.palette}>
-                      {THEME_PALETTES.map((item) => {
-                        const selected = palette === item.id
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            aria-label={item.label[locale]}
-                            title={item.label[locale]}
-                            onClick={() => onSelectPalette(item.id)}
-                            className={cn(
-                              'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
-                              selected
-                                ? 'ring-2 ring-[var(--accent-primary)] scale-105'
-                                : 'opacity-80 hover:opacity-100 hover:scale-105',
-                            )}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="block h-full w-full rounded-full border border-black/15"
-                              style={{ backgroundColor: item.swatch }}
-                            />
-                          </button>
-                        )
-                      })}
-                    </div>
-                  }
-                />
-              </SettingsGroup>
+          <KeepAliveSwitch
+            active={category}
+            panelClassName="space-y-7"
+            panels={[
+              {
+                id: 'appearance',
+                render: () => (
+                  <>
+                    <SettingsGroup title={t.appearance}>
+                      <SettingsRow
+                        title={t.colorMode}
+                        control={
+                          <SegmentedControl
+                            aria-label={t.colorMode}
+                            value={colorMode}
+                            options={[
+                              { value: 'light', label: t.light },
+                              { value: 'dark', label: t.dark },
+                              { value: 'system', label: t.system },
+                            ]}
+                            onValueChange={(next) => onChangeColorMode(next as ColorMode)}
+                          />
+                        }
+                      />
+                      <SettingsRow
+                        title={t.palette}
+                        control={
+                          <div className="flex items-center gap-2" role="radiogroup" aria-label={t.palette}>
+                            {THEME_PALETTES.map((item) => {
+                              const selected = palette === item.id
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={selected}
+                                  aria-label={item.label[locale]}
+                                  title={item.label[locale]}
+                                  onClick={() => onSelectPalette(item.id)}
+                                  className={cn(
+                                    'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
+                                    selected
+                                      ? 'ring-2 ring-[var(--accent-primary)] scale-105'
+                                      : 'opacity-80 hover:opacity-100 hover:scale-105',
+                                  )}
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="block h-full w-full rounded-full border border-black/15"
+                                    style={{ backgroundColor: item.swatch }}
+                                  />
+                                </button>
+                              )
+                            })}
+                          </div>
+                        }
+                      />
+                    </SettingsGroup>
 
-              {!isTauri && (
-                <SettingsGroup title={t.accessKey}>
-                  <SettingsRow
-                    title={t.gatewayKey}
-                    subtitle={keyConfigured ? t.keySaved : t.keyMissing}
-                    control={keyConfigured && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          onSetWorkKey('')
-                          setKeyConfigured(false)
-                          setKeyDraft('')
-                        }}
-                      >
-                        {t.remove}
-                      </Button>
+                    {!isTauri && (
+                      <SettingsGroup title={t.accessKey}>
+                        <SettingsRow
+                          title={t.gatewayKey}
+                          subtitle={keyConfigured ? t.keySaved : t.keyMissing}
+                          control={keyConfigured && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                onSetWorkKey('')
+                                setKeyConfigured(false)
+                                setKeyDraft('')
+                              }}
+                            >
+                              {t.remove}
+                            </Button>
+                          )}
+                        />
+                        <form
+                          className="px-4 py-3 flex items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            if (!keyDraft.trim()) return
+                            onSetWorkKey(keyDraft.trim())
+                            setKeyConfigured(true)
+                            setKeyDraft('')
+                          }}
+                        >
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            required
+                            aria-label={t.gatewayKey}
+                            placeholder={t.keyPlaceholder}
+                            value={keyDraft}
+                            onChange={(e) => setKeyDraft(e.target.value)}
+                            className="min-w-0 flex-1 h-8 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 text-[12px] outline-none focus:border-[var(--accent-primary)]"
+                          />
+                          <Button type="submit" size="sm" variant="primary">
+                            {keyConfigured ? t.replace : t.save}
+                          </Button>
+                        </form>
+                      </SettingsGroup>
                     )}
-                  />
-                  <form
-                    className="px-4 py-3 flex items-center gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (!keyDraft.trim()) return
-                      onSetWorkKey(keyDraft.trim())
-                      setKeyConfigured(true)
-                      setKeyDraft('')
-                    }}
-                  >
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      required
-                      aria-label={t.gatewayKey}
-                      placeholder={t.keyPlaceholder}
-                      value={keyDraft}
-                      onChange={(e) => setKeyDraft(e.target.value)}
-                      className="min-w-0 flex-1 h-8 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 text-[12px] outline-none focus:border-[var(--accent-primary)]"
-                    />
-                    <Button type="submit" size="sm" variant="primary">
-                      {keyConfigured ? t.replace : t.save}
-                    </Button>
-                  </form>
-                </SettingsGroup>
-              )}
-            </div>
-          )}
+                  </>
+                ),
+              },
+              {
+                id: 'channels',
+                render: () => (
+                  <>
+                    <SettingsGroup title={t.desktopChannels}>
+                      <SettingsRow
+                        icon={<IconTile tone="blue"><Monitor /></IconTile>}
+                        title={t.pet}
+                        subtitle={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
+                        onClick={() => setSubView('pet')}
+                      />
+                    </SettingsGroup>
 
-          {isCategoryMounted('channels') && (
-            <div className={category === 'channels' ? 'space-y-7' : 'hidden'}>
-              <SettingsGroup title={t.desktopChannels}>
-                <SettingsRow
-                  icon={<IconTile tone="blue"><Monitor /></IconTile>}
-                  title={t.pet}
-                  subtitle={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
-                  onClick={() => setSubView('pet')}
-                />
-              </SettingsGroup>
+                    <SettingsGroup title={t.externalChannels}>
+                      <SettingsRow
+                        icon={<IconTile tone="teal"><Globe /></IconTile>}
+                        title={t.feishu}
+                        subtitle={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
+                        onClick={() => setSubView('feishu')}
+                      />
+                      <ManagedChannelsGroup connected={connected} />
+                    </SettingsGroup>
+                  </>
+                ),
+              },
+              {
+                id: 'capabilities',
+                render: () => (
+                  <>
+                    <div className={cn('rounded-[14px]', highlightedItem === 'vault' && 'animate-card-pulse')}>
+                      <VaultSettingsGroup connected={connected} isTauri={isTauri} />
+                    </div>
+                    <div className={cn('rounded-[14px]', highlightedItem === 'mcp' && 'animate-card-pulse')}>
+                      <McpSettingsGroup connected={connected} />
+                    </div>
 
-              <SettingsGroup title={t.externalChannels}>
-                <SettingsRow
-                  icon={<IconTile tone="teal"><Globe /></IconTile>}
-                  title={t.feishu}
-                  subtitle={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
-                  onClick={() => setSubView('feishu')}
-                />
-                <ManagedChannelsGroup connected={connected} />
-              </SettingsGroup>
-            </div>
-          )}
-
-          {isCategoryMounted('capabilities') && (
-            <div className={category === 'capabilities' ? 'space-y-7' : 'hidden'}>
-              <div className={cn('rounded-[14px]', highlightedItem === 'vault' && 'animate-card-pulse')}>
-                <VaultSettingsGroup connected={connected} isTauri={isTauri} />
-              </div>
-              <div className={cn('rounded-[14px]', highlightedItem === 'mcp' && 'animate-card-pulse')}>
-                <McpSettingsGroup connected={connected} />
-              </div>
-
-              <SettingsGroup title={t.modelAccess}>
-                <SettingsRow
-                  icon={<IconTile tone="orange"><KeyRound /></IconTile>}
-                  title={t.deepseekModel}
-                  subtitle={
-                    <StatusDot tone={modelAuth?.ready ? 'success' : 'warning'}>
-                      {modelAuth?.ready
-                        ? modelAuth.selection.model
-                        : modelAuth?.errors?.length
-                          ? t.modelUnreadable(modelAuth.errors[0])
-                          : t.modelMissing}
-                    </StatusDot>
-                  }
-                  onClick={() => setSubView('model-auth')}
-                />
-                {hostUrl && (
-                  <SettingsRow
-                    icon={<IconTile tone="neutral"><ExternalLink /></IconTile>}
-                    title={t.dshConsole}
-                    control={
-                      <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
-                        {t.open}
-                      </Button>
-                    }
-                  />
-                )}
-              </SettingsGroup>
-            </div>
-          )}
+                    <SettingsGroup title={t.modelAccess}>
+                      <SettingsRow
+                        icon={<IconTile tone="orange"><KeyRound /></IconTile>}
+                        title={t.deepseekModel}
+                        subtitle={
+                          <StatusDot tone={modelAuth?.ready ? 'success' : 'warning'}>
+                            {modelAuth?.ready
+                              ? modelAuth.selection.model
+                              : modelAuth?.errors?.length
+                                ? t.modelUnreadable(modelAuth.errors[0])
+                                : t.modelMissing}
+                          </StatusDot>
+                        }
+                        onClick={() => setSubView('model-auth')}
+                      />
+                      {hostUrl && (
+                        <SettingsRow
+                          icon={<IconTile tone="neutral"><ExternalLink /></IconTile>}
+                          title={t.dshConsole}
+                          control={
+                            <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
+                              {t.open}
+                            </Button>
+                          }
+                        />
+                      )}
+                    </SettingsGroup>
+                  </>
+                ),
+              },
+            ]}
+          />
         </PageShell>
       </div>
     </>

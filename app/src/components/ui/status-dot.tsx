@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { UI_ROW_META } from '@/components/ui/typography'
 
 export type StatusTone = 'neutral' | 'accent' | 'warning' | 'success' | 'danger'
 
@@ -30,7 +31,8 @@ export function StatusDot({
   return (
     <span
       className={cn(
-        'inline-flex min-w-0 max-w-full items-center gap-1.5 text-[12px] leading-[16px] text-[var(--text-muted)]',
+        'inline-flex min-w-0 max-w-full items-center gap-1.5',
+        UI_ROW_META,
         className,
       )}
       {...props}

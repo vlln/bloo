@@ -49,7 +49,6 @@ export function ViewTopBar({
 export interface TopSegmentOption<T extends string> {
   value: T
   label: string
-  icon?: React.ReactNode
 }
 
 /**
@@ -114,7 +113,6 @@ export function TopSegmentedTabs<T extends string>({
                 : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
             )}
           >
-            {opt.icon}
             <span>{opt.label}</span>
           </button>
         )

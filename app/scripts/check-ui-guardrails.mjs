@@ -102,6 +102,12 @@ export function lintBusinessFile(rel, content) {
     if (/<StatusBanner\b|from ['"]@\/components\/ui\/status-banner['"]/.test(line)) {
       errors.push(`[B-Error] ${rel}:${lineNo} 已废弃正文顶部内联 StatusBanner，请改用居中 <ContentUnavailable>、全局连接态指示或 Toast`)
     }
+    if (/<p\b(?![^>]*role=["']status["'])[^>]*\bpy-(?:12|16)\b[^>]*\btext-center\b/.test(line)) {
+      errors.push(`[B-Empty] ${rel}:${lineNo} 业务页禁止手写居中空态 <p>，请统一使用 <ContentUnavailable>`)
+    }
+    if (/<(?:PanelRow|SettingsRow)\b[^>]*\bcontrol=\{\s*<span\b[^>]*>[^<]*\{/.test(line)) {
+      errors.push(`[B-Panel] ${rel}:${lineNo} PanelRow/SettingsRow 纯文本状态值禁止塞进 control={<span>...</span>}，请改用 trailingText`)
+    }
   })
 
   // ── [B-Card] 卡片嵌套层级与弹层规范 ────────────────────────────────────────

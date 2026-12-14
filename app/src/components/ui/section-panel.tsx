@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { CaretRight as ChevronRight } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
+import { UI_ROW_META, UI_ROW_TITLE, UI_ROW_TITLE_COMPACT, UI_SECTION_TITLE } from '@/components/ui/typography'
 
 /**
  * macOS System Settings 分组卡片容器：
@@ -20,7 +21,7 @@ export function SectionPanel({
   return (
     <section aria-label={title} className={cn('space-y-2', className)}>
       {title && (
-        <h2 className="px-1 text-[12.5px] font-semibold leading-snug text-[var(--text-secondary)]">
+        <h2 className={cn('px-1', UI_SECTION_TITLE)}>
           {title}
         </h2>
       )}
@@ -72,14 +73,14 @@ export function PanelRow({
         <div className="min-w-0 flex-1">
           <div
             className={cn(
-              'font-normal leading-[18px] text-[var(--text-primary)] truncate',
-              compact ? 'text-[13px]' : 'text-[13.5px]',
+              'truncate',
+              compact ? UI_ROW_TITLE_COMPACT : UI_ROW_TITLE,
             )}
           >
             {title}
           </div>
           {subtitle && (
-            <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-muted)]">
+            <div className={cn('mt-0.5 flex min-w-0 items-center', UI_ROW_META)}>
               {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
                 <span className="truncate">{subtitle}</span>
               ) : (
@@ -92,7 +93,7 @@ export function PanelRow({
       {(trailingText || control || onClick) && (
         <div className="flex shrink-0 items-center gap-2">
           {trailingText && (
-            <span className="text-[12px] text-[var(--text-muted)] tabular-nums">{trailingText}</span>
+            <span className={cn(UI_ROW_META, 'tabular-nums')}>{trailingText}</span>
           )}
           {control}
           {onClick && !control && (
@@ -177,9 +178,9 @@ export function CollapsibleSectionRow({
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {icon}
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-normal leading-[18px] text-[var(--text-primary)]">{title}</div>
+            <div className={UI_ROW_TITLE}>{title}</div>
             {subtitle && (
-              <div className="mt-0.5 flex min-w-0 items-center text-[12px] leading-[16px] text-[var(--text-muted)]">
+              <div className={cn('mt-0.5 flex min-w-0 items-center', UI_ROW_META)}>
                 {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
                   <span className="truncate">{subtitle}</span>
                 ) : (
