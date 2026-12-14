@@ -6,6 +6,7 @@ import { parseWhaleUri } from './whale-uri.mjs'
 export const MANIFEST_CATEGORIES = Object.freeze(['surface', 'runtime', 'extensions'])
 export const SUMMARY_MAX_LEN = 48
 const ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
+const TOOL_NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
 
 const SENSITIVE_KEY_PATTERN = /(?:^|_|-)(?:secret|token|apikey|api_key|appsecret|app_secret|password|passwd|privatekey|private_key|authorization|cookie|credential)$/i
 
@@ -18,6 +19,9 @@ export function defineDescriptor(spec = {}) {
   if (errors.length > 0) {
     throw new Error(`Invalid manifest descriptor (${spec?.id || 'unnamed'}): ${errors.join('; ')}`)
   }
+  const tools = Array.isArray(spec.tools) && spec.tools.length > 0
+    ? Object.freeze([...new Set(spec.tools.map((t) => String(t).trim()))])
+    : null
   const normalized = {
     id: String(spec.id).trim(),
     category: spec.category,
@@ -25,6 +29,7 @@ export function defineDescriptor(spec = {}) {
     doc: String(spec.doc).trim(),
     order: Number.isFinite(spec.order) ? Number(spec.order) : 100,
     ...(spec.uri ? { uri: String(spec.uri).trim() } : {}),
+    ...(tools ? { tools } : {}),
     ...(typeof spec.state === 'function' ? { state: spec.state } : {}),
   }
   return Object.freeze(normalized)
@@ -57,6 +62,18 @@ export function validateDescriptor(spec = {}) {
       errors.push(`uri "${uri}" is not a valid whale:// URI`)
     } else if (!VALID_APP_URIS.has(uri)) {
       errors.push(`uri "${uri}" is not in VALID_APP_URIS (register it in host/protocol/app-map.mjs first)`)
+    }
+  }
+  if (spec.tools !== undefined) {
+    if (!Array.isArray(spec.tools)) {
+      errors.push('tools must be an array of tool names when provided')
+    } else {
+      for (const t of spec.tools) {
+        const name = typeof t === 'string' ? t.trim() : ''
+        if (!TOOL_NAME_PATTERN.test(name)) {
+          errors.push(`tool name "${t}" must match ${TOOL_NAME_PATTERN}`)
+        }
+      }
     }
   }
   if (spec.state !== undefined && typeof spec.state !== 'function') {

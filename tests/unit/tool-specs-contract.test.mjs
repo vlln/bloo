@@ -1,14 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createManifestRegistry } from 'whale-girl-bot/plugins/manifest'
+import { BUILTIN_DESCRIPTORS, createManifestRegistry } from 'whale-girl-bot/plugins/manifest'
+import { RUNTIME_DESCRIPTORS } from 'whale-girl-bot/plugins/manifest/runtime-descriptors'
 import { manifestToolSpec } from 'whale-girl-bot/plugins/manifest/agent'
+import { manifestDescriptor as matterDescriptor } from 'whale-girl-bot/plugins/matter'
 import { matterToolSpecs } from 'whale-girl-bot/plugins/matter/agent'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
+import { manifestDescriptor as workerDescriptor } from 'whale-girl-bot/plugins/worker/agent'
 import { convergedWorkerToolSpecs } from 'whale-girl-bot/plugins/worker/v2-tools'
 import { noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
 import { historyReadToolSpec } from 'whale-girl-bot/plugins/history-read'
-import { mcpToolSpecs } from 'whale-girl-bot/plugins/mcp-registry'
-import { learningToolSpecs } from 'whale-girl-bot/plugins/learning'
+import { manifestDescriptor as mcpDescriptor, mcpToolSpecs } from 'whale-girl-bot/plugins/mcp-registry'
+import { manifestDescriptor as learningDescriptor, learningToolSpecs } from 'whale-girl-bot/plugins/learning'
+import { manifestDescriptor as feedDescriptor } from 'whale-girl-bot/plugins/feed'
+import { manifestDescriptor as dreamDescriptor } from 'whale-girl-bot/plugins/dream'
 
 test('every registered dsh 0.3 tool spec uses lossless JSON parameters and returns ContentBlock[] from output.render', () => {
   const fakeGateway = {
@@ -79,5 +84,33 @@ test('every registered dsh 0.3 tool spec uses lossless JSON parameters and retur
       assert.equal(typeof block?.text, 'string', `${spec.name}: ContentBlock.text must be string`)
     }
     assert.match(blocks[0].text, /sample_1/, `${spec.name}: output.render must serialize value (2nd arg), not args (1st arg)`)
+  }
+
+  // Cross-check: every HEAD tool must be declared in at least one System Manifest descriptor,
+  // and no manifest descriptor may declare a phantom tool name.
+  const headToolNames = new Set(allSpecs.map((s) => s.name))
+  const systemOnlyTools = new Set(['dream_publish'])
+  const descriptors = [
+    ...BUILTIN_DESCRIPTORS,
+    ...Object.values(RUNTIME_DESCRIPTORS),
+    matterDescriptor,
+    workerDescriptor,
+    mcpDescriptor,
+    learningDescriptor,
+    feedDescriptor,
+    dreamDescriptor,
+  ]
+  const declaredTools = new Set()
+  for (const d of descriptors) {
+    for (const t of d.tools ?? []) {
+      declaredTools.add(t)
+      assert.ok(
+        headToolNames.has(t) || systemOnlyTools.has(t),
+        `Manifest descriptor "${d.id}" declares unknown tool "${t}"`,
+      )
+    }
+  }
+  for (const toolName of headToolNames) {
+    assert.ok(declaredTools.has(toolName), `HEAD tool "${toolName}" is missing from System Manifest descriptors`)
   }
 })

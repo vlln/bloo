@@ -40,6 +40,7 @@ export const BUILTIN_DESCRIPTORS = Object.freeze([
     order: 10,
     uri: 'whale://agent/head',
     summary: 'HyperAgent 全局运行架构与各模块职责关系',
+    tools: ['self_inspect', 'history_read', 'no_reply'],
     doc: [
       '蓝莓鲸（Bloo）采用「唯一主助手 HEAD + 正交后台域」架构：',
       '- 前台出口：桌面主窗口、3D 蓝莓鲸桌宠、飞书私聊与动态（feed）全部连通到同一个 HEAD，共享同一份记忆与工作认知。',
@@ -134,6 +135,7 @@ export function createManifestRegistry({ stateTimeoutMs = STATE_TIMEOUT_MS } = {
       category: desc.category,
       summary: desc.summary,
       ...(desc.uri ? { uri: desc.uri } : {}),
+      ...(desc.tools ? { tools: desc.tools } : {}),
       doc: desc.doc,
       ...(state !== undefined ? { state } : {}),
     }
@@ -177,7 +179,7 @@ function formatManifestMarkdown(payload) {
   return items.map((item) => [
     `## \`${item.id}\` — ${item.summary}`,
     '',
-    `- category: \`${item.category}\`${item.uri ? ` · uri: \`${item.uri}\`` : ''}`,
+    `- category: \`${item.category}\`${item.uri ? ` · uri: \`${item.uri}\`` : ''}${item.tools?.length ? ` · tools: ${item.tools.map((t) => `\`${t}\``).join(', ')}` : ''}`,
     '',
     item.doc,
     ...(item.state !== undefined ? ['', '```json', JSON.stringify(item.state, null, 2), '```'] : []),

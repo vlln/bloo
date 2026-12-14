@@ -34,34 +34,34 @@
 
 ### 1. 前台与出口（`surface`）
 
-| `topic` | 摘要 | 深链 URI | 声明源 |
-|---|---|---|---|
-| `ui` | 应用一级导航、快捷键与合法 whale:// 深链规范 | `whale://chat` | `host/plugins/manifest/index.mjs` |
-| `settings` | 设置页全部分区、子页深链与配置引导 | `whale://settings` | `host/plugins/manifest/index.mjs` |
-| `channels` | 桌面、桌宠、飞书与自定义 Webhook 通道状态及排障 | `whale://settings/channels` | `host/plugins/manifest/runtime-descriptors.mjs` |
-| `pet` | 3D 蓝莓鲸桌宠动作、表情、走位与气泡能力 | `whale://settings/channels/pet` | `host/plugins/manifest/runtime-descriptors.mjs` |
-| `stickers` | 实时可用表情贴纸目录与唯一合法插入语法 | — | `host/plugins/manifest/runtime-descriptors.mjs` |
+| `topic` | 摘要 | 关联工具 | 深链 URI | 声明源 |
+|---|---|---|---|---|
+| `ui` | 应用一级导航、快捷键与合法 whale:// 深链规范 | — | `whale://chat` | `host/plugins/manifest/index.mjs` |
+| `settings` | 设置页全部分区、子页深链与配置引导 | — | `whale://settings` | `host/plugins/manifest/index.mjs` |
+| `channels` | 桌面、桌宠、飞书与自定义 Webhook 通道状态及排障 | `channel_list` `channel_send` `channel_action` `card_send` `card_update` | `whale://settings/channels` | `host/plugins/manifest/runtime-descriptors.mjs` |
+| `pet` | 3D 蓝莓鲸桌宠动作、表情、走位与气泡能力 | `channel_send` `channel_action` | `whale://settings/channels/pet` | `host/plugins/manifest/runtime-descriptors.mjs` |
+| `stickers` | 实时可用表情贴纸目录与唯一合法插入语法 | — | — | `host/plugins/manifest/runtime-descriptors.mjs` |
 
 ### 2. 大脑与后台机制（`runtime`）
 
-| `topic` | 摘要 | 深链 URI | 声明源 |
-|---|---|---|---|
-| `architecture` | HyperAgent 全局运行架构与各模块职责关系 | `whale://agent/head` | `host/plugins/manifest/index.mjs` |
-| `agents` | 后台 Agent（主助手、系统 Agent、执行器）与唤醒开关 | `whale://agent/head` | `host/plugins/manifest/runtime-descriptors.mjs` |
-| `memory` | 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀 | `whale://memory` | `host/plugins/memory/index.mjs` |
-| `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | `whale://memory` | `host/plugins/dream/index.mjs` |
-| `matters` | 长期事项、项目与归属定时任务（Matters + Schedule） | `whale://matter` | `host/plugins/matter/index.mjs` |
-| `workers` | 异步后台执行器（Worker）的派发、状态与停止 | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
-| `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `whale://feed` | `host/plugins/feed/index.mjs` |
-| `learning` | 草稿审批制的持续学习与技能沉淀闭环 | `whale://memory` | `host/plugins/learning/index.mjs` |
+| `topic` | 摘要 | 关联工具 | 深链 URI | 声明源 |
+|---|---|---|---|---|
+| `architecture` | HyperAgent 全局运行架构与各模块职责关系 | `self_inspect` `history_read` `no_reply` | `whale://agent/head` | `host/plugins/manifest/index.mjs` |
+| `agents` | 后台 Agent（主助手、系统 Agent、执行器）与唤醒开关 | — | `whale://agent/head` | `host/plugins/manifest/runtime-descriptors.mjs` |
+| `memory` | 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀 | — | `whale://memory` | `host/plugins/memory/index.mjs` |
+| `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | `dream_publish` | `whale://memory` | `host/plugins/dream/index.mjs` |
+| `matters` | 长期事项、项目与归属定时任务（Matters + Schedule） | `matter_create` `matter_update` `matter_list` `matter_get` | `whale://matter` | `host/plugins/matter/index.mjs` |
+| `workers` | 异步后台执行器（Worker）的派发、状态与停止 | `worker_spawn` `worker_send` `worker_list` `worker_stop` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
+| `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `channel_send` | `whale://feed` | `host/plugins/feed/index.mjs` |
+| `learning` | 草稿审批制的持续学习与技能沉淀闭环 | `learning_propose` | `whale://memory` | `host/plugins/learning/index.mjs` |
 
 ### 3. 可扩展能力（`extensions`）
 
-| `topic` | 摘要 | 深链 URI | 声明源 |
-|---|---|---|---|
-| `skills` | 已加载的可复用办事技能（SKILL.md）清单 | `whale://memory` | `host/plugins/manifest/runtime-descriptors.mjs` |
-| `mcps` | 外部 MCP 工具服务器的登记、审批、启停与探活 | `whale://settings/capabilities/mcp` | `host/plugins/mcp-registry/index.mjs` |
-| `vault` | 外部本地笔记库（如 Obsidian Vault）挂载与可写目录 | `whale://settings/capabilities/vault` | `host/plugins/vault/index.mjs` |
+| `topic` | 摘要 | 关联工具 | 深链 URI | 声明源 |
+|---|---|---|---|---|
+| `skills` | 已加载的可复用办事技能（SKILL.md）清单 | — | `whale://memory` | `host/plugins/manifest/runtime-descriptors.mjs` |
+| `mcps` | 外部 MCP 工具服务器的登记、审批、启停与探活 | `mcp_propose` | `whale://settings/capabilities/mcp` | `host/plugins/mcp-registry/index.mjs` |
+| `vault` | 外部本地笔记库（如 Obsidian Vault）挂载与可写目录 | — | `whale://settings/capabilities/vault` | `host/plugins/vault/index.mjs` |
 
 ## 各域详细自述正文（`doc` 展开）
 
@@ -99,7 +99,7 @@
 <details>
 <summary><code>channels</code> — 桌面、桌宠、飞书与自定义 Webhook 通道状态及排障</summary>
 
-- 分类：`surface` · 深链：`whale://settings/channels` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+- 分类：`surface` · 深链：`whale://settings/channels` · 工具：`channel_list` `channel_send` `channel_action` `card_send` `card_update` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
 
 全部外部与桌面通道统一由 Gateway 路由到同一个 HEAD：
 - desktop：主对话窗口（你直接输出的文字默认落在这里）。
@@ -113,7 +113,7 @@
 <details>
 <summary><code>pet</code> — 3D 蓝莓鲸桌宠动作、表情、走位与气泡能力</summary>
 
-- 分类：`surface` · 深链：`whale://settings/channels/pet` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
+- 分类：`surface` · 深链：`whale://settings/channels/pet` · 工具：`channel_send` `channel_action` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
 
 桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：
 - 支持的动作 cue（channel_action(channel="pet", action="cue")）：wave、hop、surprise、face_toward、walk_to、point_at、nod、shake_head、expression、tilt_head、look_at、set_energy。
@@ -136,7 +136,7 @@
 <details>
 <summary><code>architecture</code> — HyperAgent 全局运行架构与各模块职责关系</summary>
 
-- 分类：`runtime` · 深链：`whale://agent/head` · 声明源：`host/plugins/manifest/index.mjs`
+- 分类：`runtime` · 深链：`whale://agent/head` · 工具：`self_inspect` `history_read` `no_reply` · 声明源：`host/plugins/manifest/index.mjs`
 
 蓝莓鲸（Bloo）采用「唯一主助手 HEAD + 正交后台域」架构：
 - 前台出口：桌面主窗口、3D 蓝莓鲸桌宠、飞书私聊与动态（feed）全部连通到同一个 HEAD，共享同一份记忆与工作认知。
@@ -168,7 +168,7 @@
 <details>
 <summary><code>dream</code> — 2 阶异步反思（Dreaming）与物理隔离的自身记忆</summary>
 
-- 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/dream/index.mjs`
+- 分类：`runtime` · 深链：`whale://memory` · 工具：`dream_publish` · 声明源：`host/plugins/dream/index.mjs`
 
 dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离；有值得分享的洞察时最多发 1 条动态。用户可在 [记忆 → 日志/人格](whale://memory) 查看。
 
@@ -177,7 +177,7 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 <details>
 <summary><code>matters</code> — 长期事项、项目与归属定时任务（Matters + Schedule）</summary>
 
-- 分类：`runtime` · 深链：`whale://matter` · 声明源：`host/plugins/matter/index.mjs`
+- 分类：`runtime` · 深链：`whale://matter` · 工具：`matter_create` `matter_update` `matter_list` `matter_get` · 声明源：`host/plugins/matter/index.mjs`
 
 跨轮跟进的目标、项目、清点与定时提醒统一归入 [事项](whale://matter)，通过 matter_* 工具读写。定时任务归属在对应事项下，事项完结时自动暂停、重开时自动恢复。
 
@@ -186,7 +186,7 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 <details>
 <summary><code>workers</code> — 异步后台执行器（Worker）的派发、状态与停止</summary>
 
-- 分类：`runtime` · 深链：`whale://agent/head` · 声明源：`host/plugins/worker/agent.mjs`
+- 分类：`runtime` · 深链：`whale://agent/head` · 工具：`worker_spawn` `worker_send` `worker_list` `worker_stop` · 声明源：`host/plugins/worker/agent.mjs`
 
 改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在 [后台](whale://agent/head) 查看过程或手动停止。
 
@@ -195,7 +195,7 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 <details>
 <summary><code>feed</code> — 朋友圈式异步动态流、留言回复与后台活动时间线</summary>
 
-- 分类：`runtime` · 深链：`whale://feed` · 声明源：`host/plugins/feed/index.mjs`
+- 分类：`runtime` · 深链：`whale://feed` · 工具：`channel_send` · 声明源：`host/plugins/feed/index.mjs`
 
 一级导航 [动态](whale://feed) 承载你的异步分享与按时间排列的后台活动记录。回复用户动态留言使用 channel_send(channel="feed", reply_to=...)。
 
@@ -204,7 +204,7 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 <details>
 <summary><code>learning</code> — 草稿审批制的持续学习与技能沉淀闭环</summary>
 
-- 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/learning/index.mjs`
+- 分类：`runtime` · 深链：`whale://memory` · 工具：`learning_propose` · 声明源：`host/plugins/learning/index.mjs`
 
 通过 learning_propose 或后台 learning:review 产出 SKILL.md 技能草稿，并在主对话发出交互审批卡；仅在用户显式采纳后原子落盘生效，绝不静默改正式技能目录。
 
@@ -223,7 +223,7 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 <details>
 <summary><code>mcps</code> — 外部 MCP 工具服务器的登记、审批、启停与探活</summary>
 
-- 分类：`extensions` · 深链：`whale://settings/capabilities/mcp` · 声明源：`host/plugins/mcp-registry/index.mjs`
+- 分类：`extensions` · 深链：`whale://settings/capabilities/mcp` · 工具：`mcp_propose` · 声明源：`host/plugins/mcp-registry/index.mjs`
 
 用户可在 [设置 → 能力 → MCP 服务器](whale://settings/capabilities/mcp) 管理外部 MCP。你可用 mcp_propose 提议接入新 MCP（必须经用户审批生效），配置存放在标准 mcp.json，审批状态独立记录且带防篡改校验。
 

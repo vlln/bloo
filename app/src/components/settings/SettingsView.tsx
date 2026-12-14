@@ -102,9 +102,18 @@ export function SettingsView({
     if (!focusSubView) return
     setSubView(focusSubView.view)
     if (focusSubView.highlightItem) {
-      setHighlightedItem(focusSubView.highlightItem)
+      const target = focusSubView.highlightItem
+      setHighlightedItem(target)
+      const raf = window.requestAnimationFrame(() => {
+        document
+          .querySelector(`[data-settings-highlight="${target}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
       const timer = window.setTimeout(() => setHighlightedItem(null), 1600)
-      return () => window.clearTimeout(timer)
+      return () => {
+        window.cancelAnimationFrame(raf)
+        window.clearTimeout(timer)
+      }
     }
     setHighlightedItem(null)
   }, [focusSubView])
@@ -386,10 +395,16 @@ export function SettingsView({
                 id: 'capabilities',
                 render: () => (
                   <>
-                    <div className={cn('rounded-[14px]', highlightedItem === 'vault' && 'animate-card-pulse')}>
+                    <div
+                      data-settings-highlight="vault"
+                      className={cn('rounded-[14px]', highlightedItem === 'vault' && 'animate-card-pulse')}
+                    >
                       <VaultSettingsGroup connected={connected} isTauri={isTauri} />
                     </div>
-                    <div className={cn('rounded-[14px]', highlightedItem === 'mcp' && 'animate-card-pulse')}>
+                    <div
+                      data-settings-highlight="mcp"
+                      className={cn('rounded-[14px]', highlightedItem === 'mcp' && 'animate-card-pulse')}
+                    >
                       <McpSettingsGroup connected={connected} />
                     </div>
 

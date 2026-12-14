@@ -6,7 +6,7 @@ import { agentDetail, collectAgents } from './agents.mjs'
 
 const BUILTIN_SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url))
 
-function listInstalledSkills(extraDir) {
+export function listInstalledSkills(extraDir) {
   const seen = new Map()
   for (const base of [BUILTIN_SKILLS_DIR, extraDir].filter(Boolean)) {
     if (!existsSync(base)) continue

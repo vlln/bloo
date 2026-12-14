@@ -4,10 +4,11 @@
 // can project docs and verify contracts without booting a live host.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { listInstalledSkills } from '../../lib/work-http.mjs'
 import { DESKTOP_PET_BODY_CAPABILITIES } from '../../protocol/body-surface.mjs'
 import { defineDescriptor } from '../../protocol/manifest.mjs'
 import { readEndpoint } from '../../protocol/runtime-endpoints.mjs'
-import { resolveWhaleRuntime } from '../../protocol/whale-home.mjs'
+import { resolveWhaleHome, resolveWhaleRuntime } from '../../protocol/whale-home.mjs'
 import { manifestDescriptor as workersDescriptor } from '../worker/agent.mjs'
 
 export const RUNTIME_DESCRIPTORS = Object.freeze({
@@ -17,6 +18,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
     order: 30,
     uri: 'whale://settings/channels',
     summary: '桌面、桌宠、飞书与自定义 Webhook 通道状态及排障',
+    tools: ['channel_list', 'channel_send', 'channel_action', 'card_send', 'card_update'],
     doc: [
       '全部外部与桌面通道统一由 Gateway 路由到同一个 HEAD：',
       '- desktop：主对话窗口（你直接输出的文字默认落在这里）。',
@@ -32,6 +34,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
     order: 40,
     uri: 'whale://settings/channels/pet',
     summary: '3D 蓝莓鲸桌宠动作、表情、走位与气泡能力',
+    tools: ['channel_send', 'channel_action'],
     doc: [
       '桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：',
       `- 支持的动作 cue（channel_action(channel="pet", action="cue")）：${DESKTOP_PET_BODY_CAPABILITIES.supportedCues.map((c) => c.name).join('、')}。`,
@@ -161,7 +164,10 @@ export function bindLifeManifest(manifest, { dir, workspace, getRoutines, getLoc
       }
     },
     skillsState: () => {
-      const skills = getSkills?.() ?? []
+      const live = getSkills?.()
+      const skills = Array.isArray(live) && live.length > 0
+        ? live
+        : listInstalledSkills(join(resolveWhaleHome(), 'skills'))
       return {
         count: skills.length,
         skills: skills.map((s) => ({

@@ -4,6 +4,7 @@ import { APP_VIEWS, SETTINGS_MAP, resolveSettingsTarget } from 'whale-girl-bot/p
 import { assertSafeState, defineDescriptor, findSensitiveStateKeys, validateDescriptor } from 'whale-girl-bot/protocol/manifest'
 import { parseWhaleUri } from 'whale-girl-bot/protocol/whale-uri'
 import { createManifestHttpHandler, createManifestRegistry } from 'whale-girl-bot/plugins/manifest'
+import { bindLifeManifest } from 'whale-girl-bot/plugins/manifest/runtime-descriptors'
 import { manifestToolSpec } from 'whale-girl-bot/plugins/manifest/agent'
 
 test('defineDescriptor enforces schema, summary length, and URI whitelist', () => {
@@ -16,6 +17,16 @@ test('defineDescriptor enforces schema, summary length, and URI whitelist', () =
   })
   assert.equal(valid.id, 'sample-domain')
   assert.equal(valid.uri, 'whale://settings/channels/feishu')
+
+  const withTools = defineDescriptor({
+    id: 'with-tools',
+    category: 'runtime',
+    summary: '带工具声明的域',
+    tools: ['demo_tool', 'demo_tool'],
+    doc: '验证 tools 去重与格式校验',
+  })
+  assert.deepEqual(withTools.tools, ['demo_tool'])
+  assert.throws(() => defineDescriptor({ id: 'bad-tools', category: 'runtime', summary: 'x', doc: 'y', tools: ['Bad-Tool'] }), /tool name/)
 
   assert.throws(() => defineDescriptor({ id: 'Bad_Id', category: 'runtime', summary: 'x', doc: 'y' }), /must match/)
   assert.throws(() => defineDescriptor({ id: 'ok', category: 'unknown', summary: 'x', doc: 'y' }), /category/)
@@ -168,4 +179,17 @@ test('createManifestHttpHandler serves loopback-only JSON & Markdown views for i
   // Unknown topic returns 404
   const notFound = await call('/whale-manifest?topic=does-not-exist')
   assert.equal(notFound.status, 404)
+})
+
+test('bindLifeManifest falls back to installed skills scan when getSkills is omitted', async () => {
+  const reg = createManifestRegistry()
+  const dispose = bindLifeManifest(reg, { dir: '/tmp/nonexistent-whale-test-dir' })
+  try {
+    const res = await reg.inspect('skills')
+    assert.equal(res.ok, true)
+    assert.ok(res.state.count >= 1, `expected bundled skills to be discovered, got ${res.state.count}`)
+    assert.ok(res.state.skills.some((s) => s.id === 'im' || s.name === 'im'))
+  } finally {
+    dispose()
+  }
 })

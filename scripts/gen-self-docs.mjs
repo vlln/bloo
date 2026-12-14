@@ -124,10 +124,11 @@ for (const cat of MANIFEST_CATEGORIES) {
   if (group.length === 0) continue
   lines.push(`### ${catLabels[cat]}`)
   lines.push('')
-  lines.push('| `topic` | 摘要 | 深链 URI | 声明源 |')
-  lines.push('|---|---|---|---|')
+  lines.push('| `topic` | 摘要 | 关联工具 | 深链 URI | 声明源 |')
+  lines.push('|---|---|---|---|---|')
   for (const d of group) {
-    lines.push(`| \`${d.id}\` | ${d.summary} | ${d.uri ? `\`${d.uri}\`` : '—'} | \`${d.source}\` |`)
+    const toolsCell = d.tools?.length ? d.tools.map((t) => `\`${t}\``).join(' ') : '—'
+    lines.push(`| \`${d.id}\` | ${d.summary} | ${toolsCell} | ${d.uri ? `\`${d.uri}\`` : '—'} | \`${d.source}\` |`)
   }
   lines.push('')
 }
@@ -141,7 +142,8 @@ for (const d of ordered) {
   lines.push('<details>')
   lines.push(`<summary><code>${d.id}</code> — ${d.summary}</summary>`)
   lines.push('')
-  lines.push(`- 分类：\`${d.category}\` · 深链：${d.uri ? `\`${d.uri}\`` : '—'} · 声明源：\`${d.source}\``)
+  const toolsPart = d.tools?.length ? ` · 工具：${d.tools.map((t) => `\`${t}\``).join(' ')}` : ''
+  lines.push(`- 分类：\`${d.category}\` · 深链：${d.uri ? `\`${d.uri}\`` : '—'}${toolsPart} · 声明源：\`${d.source}\``)
   lines.push('')
   lines.push(d.doc)
   lines.push('')

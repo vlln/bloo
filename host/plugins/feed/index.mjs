@@ -15,6 +15,7 @@ export const manifestDescriptor = defineDescriptor({
   order: 60,
   uri: 'whale://feed',
   summary: '朋友圈式异步动态流、留言回复与后台活动时间线',
+  tools: ['channel_send'],
   doc: '一级导航 [动态](whale://feed) 承载你的异步分享与按时间排列的后台活动记录。回复用户动态留言使用 channel_send(channel="feed", reply_to=...)。',
 })
 export const FEED_MEDIA_KINDS = Object.freeze(['image', 'video'])
