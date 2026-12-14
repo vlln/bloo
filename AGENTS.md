@@ -42,4 +42,4 @@
   - `docs/`：`npm run check`（相对链接零断链）
   - 网关 / 启动编排：`npm run test:e2e` + 隔离 `.app` 首启验证
 - **隔离运行与发版**：日常沙盒统一用 `./scripts/dev-sandbox.sh`（详规见[开发工作流](docs/4-operations/dev-workflow.md)）；真实实例仅从 `/Applications/Bloo.app` 运行，禁止从 `target/` 直启，禁止全局 `pkill`。日常修复不升版本号；发布经所有者确认走 `./scripts/build-app.sh --bump` + `CHANGELOG.md`。
-- **测试隔离**：`tests/` 用例一律使用临时 `WHALE_HOME` / fixture，不读真实内容家、不依赖本机路径或时区；自包导入写 `whale-girl-bot/...`。
+- **测试纪律**：`tests/` 用例一律使用临时 `WHALE_HOME` / fixture，自包导入写 `whale-girl-bot/...`；修 Bug 必先红后绿（Red → Green），严禁堆砌与实现同构的 mock 假绿单测，测试预算优先投向契约不变量、故障注入与并发长尾。

@@ -33,6 +33,14 @@ function readHeadFile(filePath) {
       : null
     return { currentSessionId, lastActiveAt, chain, handoff }
   } catch {
+    try {
+      const raw = readFileSync(filePath, 'utf8')
+      if (raw.trim()) {
+        const backup = `${filePath}.corrupt-${Date.now()}-${randomUUID().slice(0, 6)}`
+        renameSync(filePath, backup)
+        console.warn(`[whale-head] quarantined corrupt head.json -> ${backup}`)
+      }
+    } catch { /* ignore quarantine error */ }
     return null
   }
 }

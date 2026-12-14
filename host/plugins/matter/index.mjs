@@ -638,6 +638,14 @@ function readStore(filePath, nowIso) {
     }
     return { version: 3, projects: [], matters: [], migrated: false }
   } catch {
+    try {
+      const raw = readFileSync(filePath, 'utf8')
+      if (raw.trim()) {
+        const backup = `${filePath}.corrupt-${Date.now()}-${randomBytes(3).toString('hex')}`
+        renameSync(filePath, backup)
+        console.warn(`[whale-matter] quarantined corrupt matters.json -> ${backup}`)
+      }
+    } catch { /* ignore quarantine error */ }
     return { version: 3, projects: [], matters: [], migrated: false }
   }
 }

@@ -2,6 +2,7 @@
 // Hosts silent headless background sessions (memory:capture, memory:semantic, future learning/dream/meta)
 // with per-key single-flight dedupe, low-priority concurrency cap, timeout guard, and run ledger.
 
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -206,6 +207,14 @@ function readDisabled(path) {
     const raw = JSON.parse(readFileSync(path, 'utf8'))
     return Array.isArray(raw?.disabled) ? raw.disabled.filter((k) => typeof k === 'string') : []
   } catch {
+    try {
+      const text = readFileSync(path, 'utf8')
+      if (text.trim()) {
+        const backup = `${path}.corrupt-${Date.now()}-${randomUUID().slice(0, 6)}`
+        renameSync(path, backup)
+        console.warn(`[whale-routines] quarantined corrupt routines.json -> ${backup}`)
+      }
+    } catch { /* ignore quarantine error */ }
     return []
   }
 }
@@ -213,7 +222,7 @@ function readDisabled(path) {
 function writeDisabled(path, disabled) {
   if (!path) return
   mkdirSync(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.tmp`
+  const tmp = `${path}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
   writeFileSync(tmp, `${JSON.stringify({ disabled: [...disabled].sort() }, null, 2)}\n`, 'utf8')
   renameSync(tmp, path)
 }
