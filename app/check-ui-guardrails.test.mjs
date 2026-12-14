@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintBusinessFile, lintHardcodedCopy, lintShortcutFormat, lintTextDictionary } from './scripts/check-ui-guardrails.mjs'
+import { lintBusinessFile, lintDumbRendererBoundary, lintHardcodedCopy, lintShortcutFormat, lintTextDictionary } from './scripts/check-ui-guardrails.mjs'
 
 test('anti-false-green: every layered UI guardrail rejects bad samples and accepts compliant samples', () => {
   const cases = [
@@ -149,4 +149,18 @@ test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guard
 
   const goodAnyModal = lintBusinessFile('src/components/feed/ActivityTimeline.tsx', 'createPortal(<div role="dialog" className="fixed inset-0" />, document.body)')
   assert.deepEqual(goodAnyModal.errors, [], 'portal-mounted dialog must PASS')
+})
+
+test('anti-false-green: [C-Boundary] Dumb Renderer guardrail blocks UI content patching', () => {
+  const stripMediaLine = lintDumbRendererBoundary('src/lib/timeline.ts', 'text.split("\\n").filter((l) => !/^\\[(图片|文件|贴纸)\\]/.test(l))')
+  assert.ok(stripMediaLine.some((e) => e.includes('[C-Boundary]')))
+
+  const sliceQuote = lintDumbRendererBoundary('src/components/chat/MessageStream.tsx', 'const m = /^>\\s+([^\\n]+)\\n\\n([\\s\\S]+)$/.exec(msg.text)')
+  assert.ok(sliceQuote.some((e) => e.includes('[C-Boundary]')))
+
+  const patchSticker = lintDumbRendererBoundary('src/components/chat/MarkdownText.tsx', 'if (src.startsWith("sticker:")) return null')
+  assert.ok(patchSticker.some((e) => e.includes('[C-Boundary]')))
+
+  const clean = lintDumbRendererBoundary('src/components/chat/MessageStream.tsx', 'const parsed = msg.replyTo?.envelopeId ? parseWhaleUri(msg.replyTo.envelopeId) : null')
+  assert.deepEqual(clean, [])
 })

@@ -216,6 +216,32 @@ export function lintTextDictionary(relPath, content) {
   return errors
 }
 
+/**
+ * [C-Boundary] Dumb Renderer 契约守卫：
+ * UI 层只做结构化 Envelope -> View 的机械渲染，禁止用正则从正文抽取引用、
+ * 剥离正文行、或静默修补/吞掉业务协议错误（如 sticker:）。
+ */
+export function lintDumbRendererBoundary(rel, content) {
+  const errors = []
+  const lines = content.split('\n')
+  lines.forEach((line, idx) => {
+    const lineNo = idx + 1
+    if (line.includes('ui-guardrail: ignore')) return
+    const trimmed = line.trim()
+    if (trimmed.startsWith('//') || trimmed.startsWith('*')) return
+    if (line.includes('(图片|文件|贴纸)') || /\/\^\\\[\(图片\|文件\|贴纸\)/.test(line)) {
+      errors.push(`[C-Boundary] ${rel}:${lineNo} 禁止 UI 剥离正文中的 [图片]/[文件]/[贴纸] 行（正文必须无损透传）`)
+    }
+    if (/\/\^>\\s[\+\*]/.test(line)) {
+      errors.push(`[C-Boundary] ${rel}:${lineNo} 禁止 UI 用正则从正文反向抽取 Markdown 引用块（结构化引用必须走 replyTo 字段）`)
+    }
+    if (/\bsticker:/.test(line)) {
+      errors.push(`[C-Boundary] ${rel}:${lineNo} 禁止 UI 层特殊处理/兜底非标准 sticker: 协议（由 Producer 与 Gateway 保证）`)
+    }
+  })
+  return errors
+}
+
 function walk(dir, ext = '.tsx') {
   const out = []
   let entries = []
@@ -270,6 +296,18 @@ function main() {
     const rel = relative(ROOT, file)
     if (copyExempt.has(rel)) continue
     errors.push(...lintHardcodedCopy(rel, readFileSync(file, 'utf8')))
+  }
+
+  const boundaryFiles = [
+    join(ROOT, 'src/App.tsx'),
+    join(ROOT, 'src/lib/timeline.ts'),
+    ...walk(componentsRoot, '.ts'),
+    ...walk(componentsRoot, '.tsx'),
+  ]
+  for (const file of boundaryFiles) {
+    const rel = relative(ROOT, file)
+    if (rel.startsWith('src/components/dev/')) continue
+    errors.push(...lintDumbRendererBoundary(rel, readFileSync(file, 'utf8')))
   }
 
   if (warnings.length > 0) {

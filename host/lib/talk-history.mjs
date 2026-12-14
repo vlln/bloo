@@ -152,7 +152,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       inboundReplyTo = null
       // A quoted message reached her as `> excerpt` + blank line + his words; the marker
       // says which message it quoted, so the replay shows it as the live view did.
-      const quotePrefix = replyTo ? formatMarkdownQuote(replyTo.excerpt, '') : ''
+      const quotePrefix = replyTo ? formatMarkdownQuote(replyTo.excerpt, '', replyTo.envelopeId) : ''
       const full = cleanTalkText(raw)
       const said = !quotePrefix ? full
         : full === quotePrefix ? ''

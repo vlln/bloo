@@ -16,18 +16,10 @@ export const isConversationOutbound = (record: OutboundRecord) => isConversation
 export function outboundToChatMessage(record: OutboundRecord): ChatMessage {
   const blocks = record.envelope?.blocks?.filter((block) => block.type !== 'action_group')
   const card = record.card ?? record.envelope?.card
-  // The plain-text mirror historically inlined `[图片] <abs path>` for every image
-  // block (pre-2026-12-05 records still carry it). When the same message renders the
-  // blocks natively, those lines are duplicates — strip pure placeholder lines, keep
-  // everything the author actually wrote.
-  const hasNativeMedia = Boolean(blocks?.some((b) => b.type === 'image' || b.type === 'file'))
-  const text = hasNativeMedia
-    ? (record.text || '').split('\n').filter((line) => !/^\[(图片|文件|贴纸)\]/.test(line.trim())).join('\n').trim()
-    : record.text || ''
   return {
     id: record.id || `out-${record.seq}`,
     role: 'assistant',
-    text,
+    text: record.text || '',
     blocks,
     card,
     taskId: record.taskId ?? record.envelope?.taskId,

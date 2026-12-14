@@ -55,17 +55,23 @@ export function findQuotedMessage(items, quote, { role } = {}) {
 /**
  * Format a user quote reply as standard Markdown blockquote (`> excerpt\n\ntext`),
  * so both the model and persistent session history read it naturally without machine tags.
+ * When `uri` is a `whale://` resource address, preserve it as `[excerpt](uri)` for the model.
  *
  * @param {string | undefined} excerpt
  * @param {string} text
+ * @param {string} [uri]
  * @returns {string}
  */
-export function formatMarkdownQuote(excerpt, text) {
+export function formatMarkdownQuote(excerpt, text, uri = '') {
   const cleanText = String(text ?? '').trim()
   const cleanExcerpt = normalizeQuoteText(excerpt).slice(0, 200)
   if (!cleanExcerpt) return cleanText
-  if (!cleanText) return `> ${cleanExcerpt}`
+  const cleanUri = typeof uri === 'string' && /^(?:whale|app):\/\//i.test(uri.trim()) ? uri.trim() : ''
+  const quoteLine = cleanUri
+    ? `[${cleanExcerpt.replace(/[\[\]]/g, ' ').trim()}](${cleanUri})`
+    : cleanExcerpt
+  if (!cleanText) return `> ${quoteLine}`
   if (/^>\s/.test(cleanText)) return cleanText
-  return `> ${cleanExcerpt}\n\n${cleanText}`
+  return `> ${quoteLine}\n\n${cleanText}`
 }
 

@@ -174,18 +174,13 @@ function buildComponents(quiet: boolean): Components {
         </a>
       )
     },
-    img: ({ src = '', alt = '' }) => {
-      // Only render loadable image URLs; drop unresolved custom schemes (e.g. hallucinated `sticker:happy`)
-      // so the conversation stream never shows broken browser `[?]` glyphs.
-      if (!/^(?:https?:|data:image\/|blob:|\/)/i.test(src)) return null
-      return (
-        <img
-          src={src}
-          alt={alt}
-          className="my-1.5 max-h-[240px] max-w-full rounded-[10px] object-contain"
-        />
-      )
-    },
+    img: ({ src = '', alt = '' }) => (
+      <img
+        src={src}
+        alt={alt}
+        className="my-1.5 max-h-[240px] max-w-full rounded-[10px] object-contain"
+      />
+    ),
     pre: ({ children }) => {
       const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: React.ReactNode }>
       const match = /language-([\w-]+)/.exec(child?.props?.className || '')

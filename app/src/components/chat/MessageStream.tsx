@@ -15,7 +15,7 @@ import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptCompos
 import { MentionText } from '@/components/chat/MentionText'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import { useImeGuard } from '@/lib/ime'
-import { useWhaleNav } from '@/lib/whale-nav'
+import { parseWhaleUri, useWhaleNav } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
 import { EmojiPickerPanel } from './EmojiPicker'
 import { FullPickerOverlay } from './FullPickerOverlay'
@@ -235,33 +235,17 @@ export function MessageStream({
   const byId = React.useMemo(() => new Map(messages.map((msg) => [msg.id, msg])), [messages])
   const groups = React.useMemo(() => groupMessages(messages), [messages])
 
-  const findMessageByExcerpt = (excerpt: string, beforeId: string): ChatMessage | null => {
-    const needle = excerpt.replace(/\s+/g, ' ').trim().toLowerCase()
-    if (!needle) return null
-    const endIdx = messages.findIndex((m) => m.id === beforeId)
-    const start = endIdx > 0 ? endIdx - 1 : messages.length - 1
-    for (let i = start; i >= 0; i -= 1) {
-      const candidate = messages[i]
-      if (!candidate || candidate.role === 'system') continue
-      const haystack = (candidate.card?.title || candidate.text || '').replace(/\s+/g, ' ').trim().toLowerCase()
-      if (!haystack) continue
-      if (haystack.includes(needle) || needle.includes(haystack.slice(0, 60))) return candidate
-    }
-    return null
-  }
-
-  const quotedFor = (msg: ChatMessage, fallbackExcerptRaw?: string) => {
-    const rawExcerpt = (msg.replyTo?.excerpt || fallbackExcerptRaw || '').replace(/\s+/g, ' ').trim()
-    if (!msg.replyTo && !rawExcerpt) return null
-    const target = (msg.replyTo?.envelopeId ? byId.get(msg.replyTo.envelopeId) : undefined)
-      ?? (rawExcerpt ? findMessageByExcerpt(rawExcerpt, msg.id) : null)
+  const quotedFor = (msg: ChatMessage) => {
+    if (!msg.replyTo) return null
+    const rawExcerpt = (msg.replyTo.excerpt || '').replace(/\s+/g, ' ').trim()
+    const target = msg.replyTo.envelopeId ? byId.get(msg.replyTo.envelopeId) : undefined
     const sender = target
       ? (target.role === 'user' ? words.you : personaName || words.replyPlaceholder)
-      : (msg.replyTo ? (personaName || words.replyPlaceholder) : '')
+      : (personaName || words.replyPlaceholder)
     return {
       sender,
       text: stripMarkdownForExcerpt(target?.card?.title || target?.text || rawExcerpt) || words.quoteEmpty,
-      targetId: target?.id || (msg.replyTo?.envelopeId && byId.has(msg.replyTo.envelopeId) ? msg.replyTo.envelopeId : ''),
+      targetId: target?.id || '',
     }
   }
 
@@ -721,14 +705,14 @@ export function MessageStream({
     const pos = group.messages.indexOf(msg)
     const isFirst = pos === 0
     const isLast = pos === group.messages.length - 1
-    const mdQuoteMatch = /^>\s+([^\n]+)\n\n([\s\S]+)$/.exec(msg.text || '')
-    const whaleQuoteMatch = mdQuoteMatch
-      ? /^\[([^\]\n]+)\]\((whale:\/\/(matter|feed|files)\/[^)\n]+)\)$/.exec(mdQuoteMatch[1].trim())
+    const parsedQuoteUri = msg.replyTo?.envelopeId ? parseWhaleUri(msg.replyTo.envelopeId) : null
+    const whaleRefQuote = parsedQuoteUri && (
+      parsedQuoteUri.kind === 'matter' || parsedQuoteUri.kind === 'feed' || parsedQuoteUri.kind === 'files'
+    )
+      ? { uri: parsedQuoteUri.uri, kind: parsedQuoteUri.kind, title: msg.replyTo?.excerpt || parsedQuoteUri.uri }
       : null
-    const displayQuote = whaleQuoteMatch
-      ? null
-      : quotedFor(msg, mdQuoteMatch ? mdQuoteMatch[1] : undefined)
-    const displayUserText = mdQuoteMatch ? mdQuoteMatch[2] : msg.text
+    const displayQuote = whaleRefQuote ? null : quotedFor(msg)
+    const displayUserText = msg.text
     return (
       <div
         key={msg.id}
@@ -787,14 +771,13 @@ export function MessageStream({
           {reactionChips(msg, 'left')}
         </div>
         {displayUserText && userAttachments(msg)}
-        {whaleQuoteMatch && (() => {
-          const kind = whaleQuoteMatch[3]
-          const isFeed = kind === 'feed'
-          const isFile = kind === 'files'
+        {whaleRefQuote && (() => {
+          const isFeed = whaleRefQuote.kind === 'feed'
+          const isFile = whaleRefQuote.kind === 'files'
           return (
             <button
               type="button"
-              onClick={() => openWhaleNav?.(whaleQuoteMatch[2])}
+              onClick={() => openWhaleNav?.(whaleRefQuote.uri)}
               className="group/card mt-1.5 w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
             >
               <span
@@ -815,7 +798,7 @@ export function MessageStream({
               </span>
               <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                 <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
-                  {whaleQuoteMatch[1]}
+                  {whaleRefQuote.title}
                 </span>
                 <span className="truncate text-[12px] leading-snug text-[var(--text-secondary)]">
                   {isFeed ? words.quoteFeedLabel : isFile ? words.quoteFileLabel : words.quoteMatterLabel}

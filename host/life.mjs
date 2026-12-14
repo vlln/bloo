@@ -1523,7 +1523,7 @@ export function startLife(ctx, config) {
         const steering = roomRunning.value === true
         const turnChannel = normalizeChannelId(body?.channelId || '')
         const promptText = body?.replyTo?.excerpt
-          ? formatMarkdownQuote(body.replyTo.excerpt, text)
+          ? formatMarkdownQuote(body.replyTo.excerpt, text, body.replyTo.envelopeId)
           : text
         // The fact cursor before this prompt: the client treats its message as pending
         // until a HEAD turn fact newer than this arrives (or the epoch changes).

@@ -159,3 +159,45 @@ test('MentionKindIcon keeps shrink-0 and buildMentionCandidates caps finished wo
   const workerIds = candidates.filter((c) => c.kind === 'worker').map((c) => c.id)
   assert.deepEqual(workerIds, ['wrk_run1', 'wrk_busy2', 'wrk_done1', 'wrk_done2'])
 })
+
+test('Dumb Renderer invariant: outboundToChatMessage and MessageStream preserve message text losslessly', async () => {
+  const { outboundToChatMessage } = await vite.ssrLoadModule('/src/lib/timeline.ts')
+  const { MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx')
+
+  // 1. User/assistant text starting with `[图片]` is never stripped even when native media blocks exist.
+  const msg = outboundToChatMessage({
+    id: 'out_1',
+    seq: 1,
+    at: '2026-12-14T00:00:00Z',
+    text: '[图片] 这是正文里的正常说明\n第二行',
+    envelope: { blocks: [{ type: 'image', url: '/media/1.png' }] },
+  })
+  assert.equal(msg.text, '[图片] 这是正文里的正常说明\n第二行')
+
+  // 2. User text starting with `> ...` stays verbatim; structured `replyTo` renders the whale:// ref card.
+  const html = renderToStaticMarkup(
+    React.createElement(MessageStream, {
+      messages: [
+        {
+          id: 'u_quote_plain',
+          role: 'user',
+          text: '> 这是普通手写引用\n\n这是我的正文',
+          at: '2026-12-14T00:00:01Z',
+        },
+        {
+          id: 'u_quote_matter',
+          role: 'user',
+          text: '帮我拆一下',
+          replyTo: { envelopeId: 'whale://matter/mat_1', excerpt: '写周报' },
+          at: '2026-12-14T00:00:02Z',
+        },
+      ],
+      busy: false,
+      personaName: '蓝莓鲸',
+    }),
+  )
+  assert.match(html, /&gt; 这是普通手写引用/)
+  assert.match(html, /这是我的正文/)
+  assert.match(html, /帮我拆一下/)
+  assert.match(html, /写周报/)
+})

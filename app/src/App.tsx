@@ -583,14 +583,7 @@ export function App() {
     replyTo?: ReplyRef,
   ) => {
     const localId = `user-${Date.now()}`
-    const isRefQuote = Boolean(
-      replyTo?.envelopeId?.startsWith('whale://matter/') || replyTo?.envelopeId?.startsWith('whale://feed/'),
-    )
-    const safeTitle = (replyTo?.excerpt || '').replace(/[\[\]\n]/g, ' ').trim()
-    const effectiveText = isRefQuote
-      ? `> [${safeTitle}](${replyTo!.envelopeId})\n\n${text.trim()}`
-      : text.trim()
-    const effectiveReplyTo = isRefQuote ? undefined : replyTo
+    const effectiveText = text.trim()
     // Attachments ride with the message into DSH's attachment store; the echo shows them
     // as the replay will (file rows, pasted images inline).
     const outgoing: OutgoingAttachment[] = files.map(({ id: _id, preview: _preview, ...a }) => a)
@@ -601,14 +594,14 @@ export function App() {
         role: 'user',
         text: effectiveText,
         at: new Date().toISOString(),
-        replyTo: effectiveReplyTo,
+        replyTo,
         sendState: 'sending',
         ...(outgoing.length ? { blocks: attachmentEchoBlocks(files), outgoing } : {}),
       },
     ])
     setQuoteTarget(null)
     setQuotedRef(null)
-    await dispatchMessage(localId, effectiveText, effectiveReplyTo, outgoing)
+    await dispatchMessage(localId, effectiveText, replyTo, outgoing)
   }
 
   const handleRetrySend = (msg: ChatMessage) => {

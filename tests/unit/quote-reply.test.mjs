@@ -42,6 +42,14 @@ test('formatMarkdownQuote uses standard Markdown quote with zero message IDs', (
   )
   assert.equal(formatMarkdownQuote('', '普通消息'), '普通消息')
   assert.equal(formatMarkdownQuote('原文', '> 已经手写了引用\n\n问题'), '> 已经手写了引用\n\n问题')
+  assert.equal(
+    formatMarkdownQuote('写周报', '帮我拆一下', 'whale://matter/mat_1'),
+    '> [写周报](whale://matter/mat_1)\n\n帮我拆一下',
+  )
+  assert.equal(
+    formatMarkdownQuote('写周报', '', 'whale://matter/mat_1'),
+    '> [写周报](whale://matter/mat_1)',
+  )
 })
 
 test('channel_send & channel_action resolve quote by content and fail cleanly on miss', async () => {
