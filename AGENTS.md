@@ -1,7 +1,7 @@
 # whale-girl-bot · 工程规则
 
 > 上级：`../AGENTS.md`、`../AGENTS.local.md`；本机覆盖见 `AGENTS.local.md`。
-> 产品使用见 `README.md`；工程职责地图见 `docs/project-layout.md`；近期跨会话错题本见 [LESSONS.md](LESSONS.md)。
+> 产品使用见 `README.md`；工程职责地图见 `docs/project-layout.md`；日常开发与沙盒热更流程见 [开发工作流](docs/4-operations/dev-workflow.md)；近期跨会话错题本见 [LESSONS.md](LESSONS.md)。
 
 ## 产品理解与文档权威
 

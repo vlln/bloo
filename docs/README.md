@@ -64,6 +64,7 @@
 
 | 文档 | 覆盖范围 |
 |---|---|
+| [开发与 Agent 协作工作流](4-operations/dev-workflow.md) | 三套运行边界、端口与代理剥离、`dev-sandbox.sh` 热更新、测试快线、Commit 与发版纪律 |
 | [测试体系规范](4-operations/testing.md) | 单元测试、真宿主集成测试、真全栈 E2E 与 LLM 评测四层边界与反模式清单 |
 | [版本协定与发布流程](4-operations/release.md) | Lockstep SemVer 版本规则、Changelog/Tag 约定与 `build-app.sh` / `install-app.sh` 强核验发布链路 |
 | [运行时地图](4-operations/runtime-map.md) | `.app` 数据根、boot 顺序、进程形态、凭据生命周期与排障索引 |
