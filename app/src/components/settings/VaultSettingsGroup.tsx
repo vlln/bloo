@@ -9,7 +9,7 @@ import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
 
 /**
- * 「能力与安全 → 外部笔记库」: the owner mounts one local folder, optionally naming a subfolder
+ * 「能力 → 外部笔记库」: the owner mounts one local folder, optionally naming a subfolder
  * she may write in. The host checks the folder before saving; errors stay inline in the group.
  */
 export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean; isTauri: boolean }) {

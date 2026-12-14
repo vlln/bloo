@@ -102,7 +102,7 @@ export const SETTINGS_MAP = Object.freeze([
     uri: 'whale://settings/capabilities',
     category: 'capabilities',
     subView: 'root',
-    label: '能力与安全',
+    label: '能力',
     doc: '管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。',
   }),
   Object.freeze({

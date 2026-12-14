@@ -25,7 +25,7 @@
 | 通道 | `whale://settings/channels` | `channels` / `root` | 管理桌面桌宠与外部消息渠道（飞书、自定义 Webhook）的连接状态。 |
 | 桌宠 | `whale://settings/channels/pet` | `channels` / `pet` | 控制 3D 蓝莓鲸桌面桌宠的显示隐藏与视线跟随开关。 |
 | 飞书 | `whale://settings/channels/feishu` | `channels` / `feishu` | 扫码一键创建/授权飞书机器人，或手动填写 App ID 与 App Secret 连接飞书私聊。 |
-| 能力与安全 | `whale://settings/capabilities` | `capabilities` / `root` | 管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。 |
+| 能力 | `whale://settings/capabilities` | `capabilities` / `root` | 管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。 |
 | 外部笔记库 | `whale://settings/capabilities/vault` | `capabilities` / `root` (高亮 `vault`) | 选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。 |
 | MCP 服务器 | `whale://settings/capabilities/mcp` | `capabilities` / `root` (高亮 `mcp`) | 查看、审批、启停、探活或添加外部 MCP 工具服务器。 |
 | 模型接入 | `whale://settings/model` | `capabilities` / `model-auth` | 登录 DeepSeek 账号或配置自定义 API Base URL、API Key 与默认模型。 |

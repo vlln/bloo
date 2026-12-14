@@ -28,7 +28,7 @@ export const BUILTIN_DESCRIPTORS = Object.freeze([
     uri: 'whale://settings',
     summary: '设置页全部分区、子页深链与配置引导',
     doc: [
-      '设置页分为「外观」「通道」「能力与安全」三大分类，支持通过 Markdown 深链一步直达并高亮对应项：',
+      '设置页分为「通用」「通道」「能力」三大分类，支持通过 Markdown 深链一步直达并高亮对应项：',
       ...SETTINGS_MAP.map((s) => `- [${s.label}](${s.uri})：${s.doc}`),
       '遇到飞书连接、模型接入、外部笔记库或 MCP 配置问题时，直接给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开，不要裸输出地址，也不要编造不存在的菜单名称。',
     ].join('\n'),
