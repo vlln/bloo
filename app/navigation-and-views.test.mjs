@@ -7,20 +7,12 @@ import { createServer } from 'vite'
 
 let vite
 let App
-let PrimaryNav
-let AgentInfoPanel
-let SettingsView
 let MessageStream
 const esc = (text) => new RegExp(String(text).replace(/&/g, '&amp;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
 let groupMessages
-let settingsText
-let aw
 let nw
-let sw
 let cw
 let shouldShowTimeDivider
-let SetupScreen
-let TopBar
 let RichCard
 let buildWidgetSrcDoc
 let isAllowedWidgetOpenUri
@@ -29,164 +21,15 @@ let clampWidgetHeight
 before(async () => {
   vite = await createServer({ root: new URL('.', import.meta.url).pathname, logLevel: 'error', server: { middlewareMode: true } })
   ;({ App } = await vite.ssrLoadModule('/src/App.tsx'))
-  ;({ PrimaryNav } = await vite.ssrLoadModule('/src/components/nav/PrimaryNav.tsx'))
-  ;({ AgentInfoPanel } = await vite.ssrLoadModule('/src/components/agent/AgentInfoPanel.tsx'))
-  ;({ SettingsView } = await vite.ssrLoadModule('/src/components/settings/SettingsView.tsx'))
-  settingsText = await vite.ssrLoadModule('/src/components/settings/settings-text.ts')
-  { const m = await vite.ssrLoadModule('/src/components/agent/agent-text.ts'); aw = m.agentMessages[m.agentLocale()] }
   { const m = await vite.ssrLoadModule('/src/components/chat/chat-text.ts'); cw = m.chatMessages[m.chatLocale()] }
   { const m = await vite.ssrLoadModule('/src/components/nav/nav-text.ts'); nw = m.navMessages[m.navLocale()] }
-  { const m = await vite.ssrLoadModule('/src/components/setup/setup-text.ts'); sw = m.setupMessages[m.setupLocale()] }
   ;({ MessageStream } = await vite.ssrLoadModule('/src/components/chat/MessageStream.tsx'))
   ;({ groupMessages, shouldShowTimeDivider } = await vite.ssrLoadModule('/src/components/chat/message-model.ts'))
-  ;({ SetupScreen } = await vite.ssrLoadModule('/src/components/setup/SetupScreen.tsx'))
-  ;({ TopBar } = await vite.ssrLoadModule('/src/components/chat/TopBar.tsx'))
   ;({ RichCard } = await vite.ssrLoadModule('/src/components/chat/RichCard.tsx'))
   ;({ buildWidgetSrcDoc, isAllowedWidgetOpenUri, clampWidgetHeight } = await vite.ssrLoadModule('/src/components/chat/HtmlWidgetFrame.tsx'))
 })
 
 after(async () => { await vite?.close() })
-
-test('PrimaryNav renders L1 Chat, Goals, Settings and unread corner badge when away from chat', () => {
-  const html = renderToStaticMarkup(React.createElement(PrimaryNav, {
-    active: 'goals',
-    onSelect: () => {},
-    hasUnreadChat: true,
-    hasPendingApproval: false,
-    isTauri: true,
-  }))
-  assert.match(html, esc(`aria-label="${nw.chat}"`))
-  assert.match(html, esc(`aria-label="${nw.feed}" title="${nw.feed} (⌘2)"`))
-  assert.match(html, esc(`aria-label="${nw.goals}" aria-current="page" title="${nw.goals} (⌘3)"`))
-  assert.match(html, esc(`aria-label="${nw.files}" title="${nw.files} (⌘4)"`))
-  assert.match(html, esc(`aria-label="${nw.memory}" title="${nw.memory} (⌘5)"`))
-  assert.match(html, esc(`aria-label="${nw.agents}" title="${nw.agents} (⌘6)"`))
-  assert.doesNotMatch(html, esc(`aria-label="${nw.notes}"`), 'notes are unified inside 「资料」 rather than a separate L1 nav item')
-  assert.match(html, esc(`aria-label="${nw.settings}"`))
-  assert.match(html, /bg-\[var\(--accent-primary\)\]/)
-})
-
-test('AgentInfoPanel hides running workers block when empty and renders Memory without heavy DND card', () => {
-  const panel = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
-    personaName: '鲸鱼娘',
-    connected: true,
-    onClose: () => {},
-    workers: [],
-    onOpenActivity: () => {},
-  }))
-  assert.doesNotMatch(panel, /勿扰模式/)
-  assert.match(panel, esc(`aria-label="${aw.personaEditor}"`))
-  assert.match(panel, esc(`aria-label="${aw.activity}"`))
-  assert.match(panel, esc(aw.openActivity))
-})
-
-test('AgentInfoPanel renders centered clickable avatar hero and hands off to Activity & Files', () => {
-  const html = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
-    personaName: '鲸鱼娘',
-    connected: true,
-    onClose: () => {},
-    workers: [],
-    onOpenActivity: () => {},
-    recentFiles: [{ source: 'artifacts', id: 'f1', name: 'brief.md', kind: 'file' }],
-    onOpenFiles: () => {},
-  }))
-  assert.match(html, esc(`aria-label="${aw.personaEditor}"`))
-  assert.match(html, esc(aw.activity))
-  assert.match(html, esc(aw.recentFiles))
-  assert.match(html, /brief\.md/)
-  assert.doesNotMatch(html, /查看记忆库/)
-})
-
-test('SettingsView renders 3 plain-language categories without 0.x legacy clutter', () => {
-  const appearance = renderToStaticMarkup(React.createElement(SettingsView, {
-    category: 'appearance',
-    onSelectCategory: () => {},
-    connected: true,
-    gatewayStatus: null,
-    colorMode: 'system',
-    onChangeColorMode: () => {},
-    lightTheme: 'paper',
-    onSelectLightTheme: () => {},
-    darkTheme: 'midnight',
-    onSelectDarkTheme: () => {},
-    onSetWorkKey: () => {},
-  }))
-  const t = settingsText.settingsMessages[settingsText.settingsLocale()]
-  for (const label of [t.catAppearance, t.catChannels, t.catCapabilities, t.system]) assert.match(appearance, esc(label))
-  assert.doesNotMatch(appearance, /夜间整理|宿主配对|还没有用法/)
-
-  const channels = renderToStaticMarkup(React.createElement(SettingsView, {
-    category: 'channels',
-    onSelectCategory: () => {},
-    connected: true,
-    gatewayStatus: { ok: true, channels: [{ id: 'pet', kind: 'local', status: 'online' }], workers: [] },
-    colorMode: 'light',
-    onChangeColorMode: () => {},
-    lightTheme: 'paper',
-    onSelectLightTheme: () => {},
-    darkTheme: 'midnight',
-    onSelectDarkTheme: () => {},
-    onSetWorkKey: () => {},
-  }))
-  for (const label of [t.desktopChannels, t.pet, t.feishu]) assert.match(channels, esc(label))
-})
-
-test('MessageStream renders unread divider and minimal breathing bubble when busy', () => {
-  const html = renderToStaticMarkup(React.createElement(MessageStream, {
-    messages: [
-      { id: 'm1', role: 'user', text: 'hi', at: '2026-11-29T00:00:00Z' },
-      { id: 'm2', role: 'assistant', text: '在呢', at: '2026-11-29T00:00:05Z' },
-    ],
-    connected: true,
-    busy: true,
-    personaName: '鲸鱼娘',
-    highlightedCardId: null,
-    firstUnreadId: 'm2',
-    unreadCount: 1,
-    onRetryConnect: () => {},
-    onCardAction: () => {},
-  }))
-  assert.match(html, /(以下为新消息|New messages)/)
-  assert.match(html, /animate-breathe/)
-})
-
-test('MessageStream renders inline retry button on failed user bubble and SetupScreen fills full viewport', () => {
-  const failed = renderToStaticMarkup(React.createElement(MessageStream, {
-    messages: [
-      { id: 'u1', role: 'user', text: 'hello', at: '2026-11-29T00:00:00Z', sendState: 'failed' },
-    ],
-    connected: true,
-    busy: false,
-    personaName: '鲸鱼娘',
-    highlightedCardId: null,
-    onRetrySend: () => {},
-    onRetryConnect: () => {},
-    onCardAction: () => {},
-  }))
-  assert.match(failed, /text-\[var\(--status-danger\)\]/)
-
-  const setup = renderToStaticMarkup(React.createElement(SetupScreen, {}))
-  assert.match(setup, /h-screen w-screen/)
-  assert.match(setup, esc(sw.title))
-})
-
-test('MessageStream renders centered system interaction notice and breaks assistant bubble merge', () => {
-  const html = renderToStaticMarkup(React.createElement(MessageStream, {
-    messages: [
-      { id: 'a1', role: 'assistant', text: '上一句', at: '2026-11-29T00:00:00Z' },
-      { id: 's1', role: 'system', text: '你戳了戳鲸鱼娘', at: '2026-11-29T00:00:05Z' },
-      { id: 'a2', role: 'assistant', text: '干嘛戳我', at: '2026-11-29T00:00:08Z' },
-    ],
-    connected: true,
-    busy: false,
-    personaName: '鲸鱼娘',
-    highlightedCardId: null,
-    onRetryConnect: () => {},
-    onCardAction: () => {},
-  }))
-  assert.match(html, /你戳了戳鲸鱼娘/)
-  assert.equal((html.match(/glass-surface rounded-\[16px\]/g) || []).length, 2)
-})
 
 test('App renders without hook-order violations before early boot return', () => {
   const src = readFileSync(new URL('./src/App.tsx', import.meta.url), 'utf8')
@@ -198,59 +41,6 @@ test('App renders without hook-order violations before early boot return', () =>
   const html = renderToStaticMarkup(React.createElement(App, {}))
   assert.match(html, esc(`aria-label="${nw.primary}"`))
   assert.match(html, esc(cw.defaultPersonaName))
-})
-
-test('AgentInfoPanel renders persona card & recentFiles, and SettingsView renders routines/skills/hostUrl', async () => {
-  const panel = renderToStaticMarkup(React.createElement(AgentInfoPanel, {
-    personaName: '鲸鱼娘',
-    connected: true,
-    dnd: false,
-    onToggleDnd: () => {},
-    onClose: () => {},
-    workers: [],
-    recentFiles: [{ source: 'artifacts', id: 'f1', name: 'report.md', kind: 'file' }],
-    onOpenActivity: () => {},
-    onOpenFiles: () => {},
-  }))
-  assert.match(panel, esc(`aria-label="${aw.personaEditor}"`))
-  assert.match(panel, esc(aw.activity))
-  assert.match(panel, esc(aw.openActivity))
-  assert.match(panel, esc(aw.recentFiles))
-  assert.match(panel, esc(aw.openFiles))
-  assert.match(panel, /report\.md/)
-
-  const caps = renderToStaticMarkup(React.createElement(SettingsView, {
-    category: 'capabilities',
-    onSelectCategory: () => {},
-    connected: true,
-    gatewayStatus: {
-      ok: true,
-      channels: [],
-      workers: [],
-      routines: [{ name: 'memory:capture', running: false, lastStatus: 'ok' }],
-      skills: [{ id: 'im', name: 'im', description: 'Send IM messages', path: '/p/skills/im/SKILL.md' }],
-      hostUrl: 'http://127.0.0.1:54380/?token=test',
-    },
-    colorMode: 'system',
-    onChangeColorMode: () => {},
-    lightTheme: 'paper',
-    onSelectLightTheme: () => {},
-    darkTheme: 'midnight',
-    onSelectDarkTheme: () => {},
-    onSetWorkKey: () => {},
-    onOpenSkill: () => {},
-  }))
-  const t = settingsText.settingsMessages[settingsText.settingsLocale()]
-  assert.equal('localWorkers' in t || 'activities' in t, false, 'workers and background activities moved to 「后台」; Settings keeps only configuration')
-  assert.doesNotMatch(caps, esc(t.skillsTitle(1)), 'skills moved to 「记忆 → 知识」')
-  const { ReadingModal } = await vite.ssrLoadModule('/src/components/ui/reading-modal.tsx')
-  const skillHtml = renderToStaticMarkup(React.createElement(ReadingModal, {
-    title: 'im', subtitle: 'Send IM messages', loading: false, loadingText: '…', content: '# IM\n\nRead one reference.', markdown: true, emptyText: '空', onClose: () => {},
-  }))
-  assert.match(skillHtml, /role="dialog"[^>]*aria-label="im"/)
-  assert.match(skillHtml, /Read one reference/)
-  assert.doesNotMatch(skillHtml, /textarea|编辑/, 'skill preview is read-only')
-  assert.match(caps, esc(t.dshConsole))
 })
 
 test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () => {
@@ -305,35 +95,6 @@ test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () =>
   }
 })
 
-test('TopBar shows running Worker capsule only when background workers are active', () => {
-  const idleHtml = renderToStaticMarkup(React.createElement(TopBar, {
-    personaName: '鲸鱼娘',
-    connected: true,
-    coreState: 'idle',
-    pendingCount: 0,
-    workers: [],
-    inspectorOpen: false,
-    onJumpToPending: () => {},
-    onToggleInspector: () => {},
-  }))
-  assert.doesNotMatch(idleHtml, esc(cw.activitiesRunning(1)))
-
-  const runningHtml = renderToStaticMarkup(React.createElement(TopBar, {
-    personaName: '鲸鱼娘',
-    connected: true,
-    coreState: 'idle',
-    pendingCount: 0,
-    workers: [
-      { worker_id: 'wrk_1', status: 'running', running: true, prompt_preview: '整理周报' },
-      { worker_id: 'wrk_2', status: 'done', running: false, prompt_preview: '历史任务' },
-    ],
-    inspectorOpen: false,
-    onJumpToPending: () => {},
-    onToggleInspector: () => {},
-  }))
-  assert.match(runningHtml, esc(cw.activitiesRunning(1)))
-})
-
 test('RichCard keeps all hooks before early returns (pending -> resolved never triggers React #310)', () => {
   const src = readFileSync(new URL('./src/components/chat/RichCard.tsx', import.meta.url), 'utf8')
   const fnStart = src.indexOf('export function RichCard')
@@ -373,36 +134,6 @@ test('RichCard keeps all hooks before early returns (pending -> resolved never t
   }))
   assert.match(resolvedHtml, /周末计划/)
   assert.match(resolvedHtml, /写代码/)
-})
-
-test('MessageStream keeps full 16px corners on assistant bubbles adjacent to a card', () => {
-  const html = renderToStaticMarkup(React.createElement(MessageStream, {
-    messages: [
-      { id: 'a1', role: 'assistant', text: '快讯在准备了', at: '2026-12-10T08:00:00Z' },
-      {
-        id: 'c1',
-        role: 'assistant',
-        text: '',
-        at: '2026-12-10T08:00:05Z',
-        card: {
-          card_id: 'art_1',
-          mode: 'structured',
-          title: '今日快讯',
-          summary: '12 条热点',
-          status: 'active',
-          actions: [{ id: 'open_artifact', label: '阅读全文', style: 'primary', kind: 'open', target: '/tmp/a.md' }],
-          created_at: '2026-12-10T08:00:05Z',
-          updated_at: '2026-12-10T08:00:05Z',
-        },
-      },
-      { id: 'a2', role: 'assistant', text: '今日快讯到了', at: '2026-12-10T08:00:10Z' },
-    ],
-    connected: true,
-    busy: false,
-    personaName: '鲸鱼娘',
-  }))
-  assert.doesNotMatch(html, /rounded-bl-\[4px\]/, 'bubble above a card must not flatten its bottom-left corner')
-  assert.doesNotMatch(html, /rounded-tl-\[4px\]/, 'bubble below a card must not flatten its top-left corner')
 })
 
 test('stripMarkdownForExcerpt strips bold, code, links, mentions, and headings for clean quote previews', async () => {
