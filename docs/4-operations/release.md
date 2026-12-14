@@ -53,5 +53,5 @@ Pipeline 执行步骤：
 ./scripts/install-app.sh
 ```
 
-- 仅在人工明确授权时执行；检查 `.app` 存在且未在运行后，原子替换 `/Applications/Whale Girl.app`。
+- 仅在人工明确授权时执行；检查 `.app` 存在且未在运行后，原子替换 `/Applications/Bloo.app`。
 - 首次启动新版本时，Tauri 壳自动检测版本号变化并原地升级本机 `whale-day` profile。

@@ -1,14 +1,14 @@
-<h1 align="center">鲸鱼娘</h1>
+<h1 align="center">Bloo · 蓝莓鲸</h1>
 
 <p align="center">建立在 DeepSeek Harness（dsh）上、带稳定人格与桌面身体的常驻个人助手。</p>
 
 你始终面对同一个她：她接收你的请求，记住关于你的事，推进你交给她的目标，把耗时的活交给后台执行器，在需要你或值得汇报时出现。人格是表达层，桌宠是前台；产品主体是持续工作的个人助手，而不是加了工具的宠物。产品方向以[产品基准](docs/product-baseline.md)为准。
 
-当前版本 **v0.9.0**（Milestone 3）。每个版本的变化见 [CHANGELOG](CHANGELOG.md)，阶段目标见[路线图](docs/ROADMAP.md)。
+当前版本 **v0.12.0**（Milestone 6 进行中）。每个版本的变化见 [CHANGELOG](CHANGELOG.md)，阶段目标见[路线图](docs/ROADMAP.md)。
 
 ## 安装
 
-产品形态是 macOS 桌面应用「鲸鱼娘.app」。前提：已装 Node.js 和 dsh CLI（`npm install -g @deepseek-ai/dsh`）；没装时首次启动界面会给出指引。
+产品形态是 macOS 桌面应用 `Bloo.app`。前提：已装 Node.js 和 dsh CLI（`npm install -g @deepseek-ai/dsh`）；没装时首次启动界面会给出指引。
 
 首次打开时，应用会：
 - 在 `~/Library/Application Support/whale-girl` 建一个独立的 `DSH_HOME`，不动你日常用的 `~/.dsh`；
@@ -21,7 +21,7 @@
 
 ```sh
 ./scripts/build-app.sh      # 隔离测试 + 打包 + 核验，产物在 app/src-tauri/target/release/bundle/macos/
-./scripts/install-app.sh    # 替换 /Applications/Whale Girl.app
+./scripts/install-app.sh    # 替换 /Applications/Bloo.app
 ```
 
 版本规则和完整发布流程见[版本协定与发布流程](docs/4-operations/release.md)。应用未签名，分发给别人时需要「右键 → 打开」或先做公证。

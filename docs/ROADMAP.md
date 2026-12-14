@@ -1,4 +1,4 @@
-# 鲸鱼娘 · 项目路线图（Roadmap）
+# Bloo（蓝莓鲸）· 项目路线图（Roadmap）
 
 > 本文件只定义阶段目标、核心验收场景与明确边界（防发散护栏），不记录逐日进度。
 > 术语口径见 [术语表](GLOSSARY.md)；产品定位见 [产品基准](product-baseline.md)。
@@ -102,7 +102,25 @@
 
 ---
 
-## Milestone 6+ / 远期演进方向（架构已预留槽位，M5 完成前不立项）
+## Milestone 6：3D 桌宠、Bloo 品牌化与自扩展底座（进行中）
+
+**目标**：完成从 2.5D 到 3D VRM 桌宠的单一协议统一、产品品牌升级为 **Bloo（蓝莓鲸）**、全界面 macOS 响应式与设计语言收口，并打通 Channel / MCP 自扩展底座。
+
+- **已完成** ✅
+  1. **3D VRM 桌宠与统一 Body Surface 协议**：以 `Blueberry.vrm` 3D 引擎取代 2.5D rig，单一协议支持 5 路正交 cue 通道、12 个动作、自动按屏幕工作区计算尺寸（18% 高度、3:4 比例）及 6 区 3D 触摸反馈。
+  2. **自扩展底座（Channel & MCP）**：统一 `extensions-state` 审批与防篡改哈希、本机 `secrets.json` 凭据注入、Channel 热注册（`webhook` / `feishu`）与 `mcp_propose` 接入流程。
+  3. **Bloo（蓝莓鲸）品牌升级与全端视觉收口**：应用更名为 `Bloo.app`（底层 `~/.whale` / `whale://` / `whale-girl-bot` 保持不变），分离品牌扁平符号层与 3D 棚拍定妆照头像层，统一 macOS 响应式三档窗口断点（`480×540` 最小尺寸 + 窄窗左侧抽屉 + 贴底滚动锚定）与深层导航返回栈。
+  4. **贴纸热加载底座**：支持 `$WHALE_HOME/stickers/` 覆盖内置贴纸并按 mtime 热更新。
+
+- **近期收尾待办**
+  - **蓝莓鲸贴纸包替换（10 张）**：将 `host/gateway/assets/stickers/` 内旧版画风贴纸替换为同源 3D 蓝莓鲸贴纸。
+  - **公网静态资源托管与飞书机器人预设头像**：选定免费对象存储 / 公开仓库（如 Cloudflare R2 或 GitHub Pages/jsDelivr）托管品牌静态资产，并将 3D 蓝莓鲸头像公网 URL 填入 `feishu-setup` 的 `appPreset.avatar`。
+  - **桌宠 `point_at` 精确屏幕坐标能力**：向主助手提供只读屏幕工作区尺寸与桌宠脚底坐标，使 `point_at` 支持精准指屏幕位置。
+  - **Worker 可扩展自改造**：在 Channel 与 MCP 稳定后，按统一扩展与审批协议开放自定义 Worker 模板扩展。
+
+---
+
+## Milestone 7+ / 远期演进方向（架构已预留槽位，按需立项）
 
 以下方向具有明确长期价值，当前架构已预留干净的插件/接口槽位，但在前一阶段稳定自用前**不提前开工、不预埋重型代码**：
 
