@@ -57,7 +57,7 @@ function normalizeDelivery(raw, fallbackAt = null) {
       if (s && !list.includes(s)) list.push(s)
     }
   }
-  // COMPAT: accept single `ref` alongside `refs[]` during v0.12 transition; remove on major version bump.
+  // COMPAT(remove-by: 0.13.0): accept single `ref` alongside `refs[]` during v0.12 transition.
   if (typeof raw.ref === 'string' && raw.ref.trim() && !list.includes(raw.ref.trim())) {
     list.push(raw.ref.trim())
   }
@@ -574,7 +574,7 @@ function readStore(filePath, nowIso) {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
     if (Number(parsed?.version) === 3 && Array.isArray(parsed?.projects) && Array.isArray(parsed?.matters)) {
       let migrated = false
-      // COMPAT: migrate legacy `schedule.prompt` (pre-0.13) into `notes`, lift latest `交付：` entry into `delivery`,
+      // COMPAT(remove-by: 0.13.0): migrate legacy `schedule.prompt` (pre-0.13) into `notes`, lift latest `交付：` entry into `delivery`,
       // lift user check-in date into `schedule.last_done_date`, and strip retired `entries[]`; remove on major version bump.
       const projects = parsed.projects.map((p) => {
         if (p && Object.prototype.hasOwnProperty.call(p, 'entries')) {
@@ -625,12 +625,12 @@ function readStore(filePath, nowIso) {
       })
       return { version: 3, projects, matters, migrated }
     }
-    // COMPAT: one-time v2 (parent_id) -> v3 (Project + Matter) upgrade.
+    // COMPAT(remove-by: 1.0.0): one-time v2 (parent_id) -> v3 (Project + Matter) upgrade.
     // Remove after v0.13 when no v2 matters.json exists on disk.
     if (Number(parsed?.version) === 2 && Array.isArray(parsed?.matters)) {
       return { ...migrateFromV2(parsed, nowIso), migrated: true }
     }
-    // COMPAT: one-time v1 (areas/projects/todos) -> v3 upgrade.
+    // COMPAT(remove-by: 1.0.0): one-time v1 (areas/projects/todos) -> v3 upgrade.
     // Remove after v0.13 when no v1 matters.json exists on disk.
     if (Array.isArray(parsed?.projects) || Array.isArray(parsed?.todos) || Array.isArray(parsed?.areas)) {
       return { ...migrateFromV1(parsed, nowIso), migrated: true }
@@ -968,7 +968,7 @@ export function createMatterService(options = {}) {
         ? input.schedule
         : (input.rrule ? { rrule: input.rrule, active: input.active ?? true } : null)
       const schedule = normalizeSchedule(rawSchedule, null)
-      // COMPAT: migrate legacy `prompt` input (pre-0.13) into `notes` when notes is empty; remove on major version bump.
+      // COMPAT(remove-by: 0.13.0): migrate legacy `prompt` input (pre-0.13) into `notes` when notes is empty.
       const legacyPrompt = input.prompt ?? input.schedule?.prompt
       const notes = String(input.notes || legacyPrompt || '').trim()
 

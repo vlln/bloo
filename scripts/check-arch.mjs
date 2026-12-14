@@ -204,9 +204,26 @@ function checkLayerBoundaries() {
   notes.push('layers=ok')
 }
 
-// 6. COMPAT: 标记统计（只读审计提示）
-function countCompatMarkers() {
-  const dirs = ['host', 'app/src', 'scripts'].map((d) => join(ROOT, d))
+function parseSemver(v) {
+  const m = String(v || '').trim().match(/^(\d+)\.(\d+)\.(\d+)/)
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+}
+
+function compareSemver(a, b) {
+  const pa = parseSemver(a)
+  const pb = parseSemver(b)
+  if (!pa || !pb) return 0
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i]
+  }
+  return 0
+}
+
+// 6. COMPAT(remove-by: X.Y.Z): 可过期兼容契约检查（格式门禁 + 发版到期阻断）
+function checkCompatMarkers() {
+  const hostPkg = readJson('host/package.json')
+  const currentVersion = hostPkg.version
+  const dirs = ['host', 'app/src'].map((d) => join(ROOT, d))
   let count = 0
   function scan(dir) {
     if (!existsSync(dir)) return
@@ -216,14 +233,63 @@ function countCompatMarkers() {
       const st = statSync(full)
       if (st.isDirectory()) scan(full)
       else if (/\.(m?js|cjs|ts|tsx|rs)$/.test(name)) {
-        const text = readFileSync(full, 'utf8')
-        const matches = text.match(/COMPAT:/g)
-        if (matches) count += matches.length
+        const rel = relative(ROOT, full)
+        const lines = readFileSync(full, 'utf8').split('\n')
+        lines.forEach((line, idx) => {
+          if (!/\bCOMPAT\b\s*[:(]/.test(line)) return
+          count += 1
+          const m = line.match(/\bCOMPAT\(remove-by:\s*(\d+\.\d+\.\d+)\):/)
+          if (!m) {
+            fail('compat-format', `${rel}:${idx + 1} 必须使用可过期格式 "COMPAT(remove-by: X.Y.Z): <原因>"`)
+            return
+          }
+          if (compareSemver(currentVersion, m[1]) >= 0) {
+            fail('compat-expired', `${rel}:${idx + 1} 已到期 (remove-by=${m[1]} <= 当前版本 ${currentVersion})，请先清理该兼容分支再发布`)
+          }
+        })
       }
     }
   }
   for (const d of dirs) scan(d)
-  notes.push(`COMPAT=${count}`)
+  notes.push(`COMPAT=${count}(ok)`)
+}
+
+// 6b. cordis.patch.yml 中所有 whale-girl-bot/* specifier 必须在 host/package.json exports 中可解析且文件存在
+function checkCordisPatchExports() {
+  const patchPath = join(ROOT, 'host/cordis.patch.yml')
+  const pkg = readJson('host/package.json')
+  const exportsMap = pkg.exports || {}
+  const resolveExport = (subpath) => {
+    const direct = exportsMap[subpath]
+    if (direct) return typeof direct === 'string' ? direct : direct?.default ?? null
+    for (const [pattern, target] of Object.entries(exportsMap)) {
+      if (!pattern.includes('*')) continue
+      const [prefix, suffix] = pattern.split('*')
+      if (subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
+        const star = subpath.slice(prefix.length, subpath.length - suffix.length)
+        const raw = typeof target === 'string' ? target : target?.default
+        if (raw) return raw.replace('*', star)
+      }
+    }
+    return null
+  }
+  const text = readFileSync(patchPath, 'utf8')
+  const seen = new Set()
+  for (const m of text.matchAll(/name:\s*['"]?(whale-girl-bot(?:\/[^\s'"]+)?)['"]?/g)) {
+    const spec = m[1]
+    if (seen.has(spec)) continue
+    seen.add(spec)
+    const subpath = spec === 'whale-girl-bot' ? '.' : `./${spec.slice('whale-girl-bot/'.length)}`
+    const resolved = resolveExport(subpath)
+    if (!resolved) {
+      fail('cordis-export', `host/cordis.patch.yml 引用了 "${spec}"，但 host/package.json exports 缺少 "${subpath}"`)
+      continue
+    }
+    if (!existsSync(join(ROOT, 'host', resolved))) {
+      fail('cordis-export', `host/cordis.patch.yml "${spec}" -> "${resolved}" 目标文件不存在`)
+    }
+  }
+  notes.push(`cordis-specs=${seen.size}`)
 }
 
 // 6. 串联前端 UI 静态守卫
@@ -256,12 +322,13 @@ function runManifestGuardrails() {
   }
 }
 
-// 8. 常驻规则文档（AGENTS.md）行数预算守卫：防止过程日记与重复废话污染每轮上下文
+// 8. 常驻规则与错题本行数预算守卫：防止过程日记与重复废话污染每轮上下文
 function checkAgentsBudget() {
   const budgets = [
     ['AGENTS.md', 100],
     ['app/AGENTS.md', 60],
     ['host/AGENTS.md', 60],
+    ['LESSONS.md', 80],
   ]
   const summary = []
   for (const [rel, maxLines] of budgets) {
@@ -281,7 +348,8 @@ checkHostPackageManifest()
 checkLifeWaterline()
 checkDocLinks()
 checkLayerBoundaries()
-countCompatMarkers()
+checkCompatMarkers()
+checkCordisPatchExports()
 runUiGuardrails()
 runManifestGuardrails()
 checkAgentsBudget()

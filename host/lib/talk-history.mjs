@@ -25,7 +25,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
   // the URI anchor in surrogate form uref-<sessionId>-<seq>. Live SSE and history
   // projection must produce the SAME id for the same utterance — that equality is
   // what makes reactions and quotes survive restarts.
-  // COMPAT: events without a session anchor fall back to positional seq- ids
+  // COMPAT(remove-by: 1.0.0): events without a session anchor fall back to positional seq- ids
   // (unstable across replays); death condition: all session chains resolve
   // through sessionOf so no event is ever anchorless.
   const canonicalId = (event, fallback) => {
@@ -127,7 +127,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       // Body-only reminders (2026-12-05): match the body's bracketed channel:event
       // statement, not xml attrs. Legacy attr form kept while old logs age out.
       const bodyMatch = String(raw || '').match(/<system-reminder\b[^>]*>\s*\[channel:event [\w:-]+ (pet|poke)\]/)
-        // COMPAT: pre-2026-12-05 reminders carried facts in xml attrs; keep parsing
+        // COMPAT(remove-by: 1.0.0): pre-2026-12-05 reminders carried facts in xml attrs; keep parsing
         // them while session logs from that era can still be resumed. Death condition:
         // when no whale-girl session archive older than this version is ever resumed
         // (or next major version), drop this alternative.
@@ -173,7 +173,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       // a message he sent from feishu or the pet is not desktop speech — it joins
       // the transcript of that channel's parallel conversation instead of posing
       // as a bubble in the here-and-now. The `whale:inbound` marker names the
-      // channel. COMPAT: logs from before the marker only carry it in feishu rpcIds
+      // COMPAT(remove-by: 1.0.0): logs from before the marker only carry it in feishu rpcIds
       // ('gw-feishu:'); death condition: no session older than the marker is resumed.
       const rpcId = String(event?.data?.source?.rpcId ?? '')
       const origin = marked || rpcId.match(/^gw-([a-z]+):/)?.[1] || 'desktop'

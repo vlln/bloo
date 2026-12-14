@@ -340,7 +340,7 @@ export function createGateway(options = {}) {
         // over every other id because it is the only one the history projection can
         // reproduce — live SSE and replayed history must mint the SAME id or reactions
         // and quotes orphan across restarts.
-        // COMPAT: entries without a ref (cards, non-log utterances) keep their
+        // COMPAT(remove-by: 1.0.0): entries without a ref (cards, non-log utterances) keep their
         // source-minted id; death condition: every outbox append passes its anchor.
         const canonical = entry.ref && typeof entry.ref.sessionId === 'string' && Number.isSafeInteger(entry.ref.seq)
           ? `uref-${entry.ref.sessionId}-${entry.ref.seq}`
@@ -853,7 +853,7 @@ export function createGateway(options = {}) {
       const isCardActionReply = Boolean(envelope.replyTo?.actionId || envelope.replyTo?.taskId)
       let forwardEnvelope = envelope
       if (envelope.replyTo?.envelopeId && !envelope.replyTo.excerpt) {
-        // COMPAT: pre-2026-12-05 outbound envelopes were re-namespaced as `host:<id>` at
+        // COMPAT(remove-by: 1.0.0): pre-2026-12-05 outbound envelopes were re-namespaced as `host:<id>` at
         // delivery, so replyTo references written in that era may carry either form.
         // Death condition: when no outbox/timeline data older than v0.9.11 is in use
         // (or next major version), drop the prefixed alternative.
@@ -870,7 +870,7 @@ export function createGateway(options = {}) {
       // session-log anchor (uref-<sessionId>-<seq>) the history projection reproduces,
       // so live and replayed copies of this utterance share one identity and reactions
       // survive restarts. When the host cannot confirm, fall back to the transport id —
-      // COMPAT: unconfirmed messages keep per-boot identity; death condition: the host
+      // COMPAT(remove-by: 1.0.0): unconfirmed messages keep per-boot identity; death condition: the host
       // always returns messageId for accepted prompts.
       if (inboundText && envelope.triggerType === 'message' && !isCardActionReply) {
         const confirmedId = reply && typeof reply === 'object' && typeof reply.messageId === 'string' ? reply.messageId.trim() : ''

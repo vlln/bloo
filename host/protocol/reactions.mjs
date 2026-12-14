@@ -15,7 +15,7 @@
  * without any host runtime.
  */
 
-// COMPAT: kind="channel:reaction" was the pre-orthogonality form (same day, hours earlier);
+// COMPAT(remove-by: 0.13.0): kind="channel:reaction" was the pre-orthogonality form (same day, hours earlier);
 // those events live in real session streams and must keep replaying. Death condition:
 // no session chain in the whale-day home predates 2026-12-05T08:00 local — until then both
 // kinds parse to the same shape.
@@ -39,12 +39,12 @@ export function parseReactionEventText(text) {
   }
   if (!attrs.target || !attrs.emoji) return null
   const action = attrs.action === 'removed' ? 'removed' : 'added'
-  // COMPAT: reactions injected before the actor dimension (2026-12-05) carry no actor;
+  // COMPAT(remove-by: 0.13.0): reactions injected before the actor dimension (2026-12-05) carry no actor;
   // they were all the owner's — reactions from her did not exist yet. Death condition:
   // any session chain containing pre-actor events is itself pre-actor, so this default
   // can never misattribute her reactions; revisit when those chains age out.
   const actor = attrs.actor === 'agent' ? 'agent' : 'user'
-  // COMPAT: pre-channel-attr reactions were all desktop-surface events (feishu reactions
+  // COMPAT(remove-by: 0.13.0): pre-channel-attr reactions were all desktop-surface events (feishu reactions
   // never entered the stream before the unification). Death condition: same as the
   // pre-actor default above — they share the same birth window.
   const channel = typeof attrs.channel === 'string' && attrs.channel.trim() ? attrs.channel.trim() : 'desktop'

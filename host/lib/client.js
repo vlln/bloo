@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
 			});
 			if (tagged) return tagged;
 			// HEAD sessions are whale-<yyyymmdd>-<hhmmss>.
-			// COMPAT: legacy installs used whale-head-<stamp>. 死亡条件同 host/life.mjs 的
+			// COMPAT(remove-by: 1.0.0): legacy installs used whale-head-<stamp>. 死亡条件同 host/life.mjs 的
 			// HEAD_SESSION_ID_RE 注释——两处必须同时移除。
 			// The timestamp shape keeps whale-memory-* / wrk_* sessions from matching.
 			const headPrefixed = ids.find((id) => /^whale-(?:head-)?\d{8}-\d{6}/.test(id));

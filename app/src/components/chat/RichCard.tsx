@@ -283,7 +283,7 @@ export function RichCard({
     )
   }
 
-  // COMPAT: hide redundant legacy `view_in_files` action on historical artifact cards persisted
+  // COMPAT(remove-by: 0.13.0): hide redundant legacy `view_in_files` action on historical artifact cards persisted
   // before v0.12.0 removed duplicate actions in `buildArtifactCard`. Remove at v1.0.0.
   const hasOpenArtifact = Boolean(card.actions?.some((a) => a.id === 'open_artifact'))
   const visibleActions = (card.actions ?? []).filter((a) => !(hasOpenArtifact && a.id === 'view_in_files'))

@@ -119,7 +119,7 @@ function formatSessionStamp(date = new Date()) {
 
 // HEAD windows rotate and recreate one session after another; they are all the same her.
 // Naming starts with plain `whale-` (no `head` inside) so the session list reads as one entity.
-// COMPAT: legacy `whale-head-<stamp>-*` ids (pre-0.9.x installs, before the 2026-12-04
+// COMPAT(remove-by: 1.0.0): legacy `whale-head-<stamp>-*` ids (pre-0.9.x installs, before the 2026-12-04
 // rename to whale-<date>-<time>) stay recognized as head sessions.
 // 死亡条件：当 0.9 之前的会话存档不再可能被 resume（用户数据完成一轮全量轮换，或 1.0 主版本升级时重审本行）——届时删除 `(?:head-)?` 分支与本注释。
 const HEAD_SESSION_ID_RE = /^whale-(?:head-)?\d{8}-\d{6}/

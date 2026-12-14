@@ -31,7 +31,7 @@ function normalizeMedia(rawMedia, legacyImage) {
       list.push({ kind, url, ...(alt ? { alt } : {}) })
     }
   }
-  // COMPAT: pre-0.13 FeedEntry stored a single `image` string instead of `media[]`;
+  // COMPAT(remove-by: 0.13.0): pre-0.13 FeedEntry stored a single `image` string instead of `media[]`;
   // remove when v1.0 drops legacy entries.jsonl records.
   if (list.length === 0 && typeof legacyImage === 'string' && legacyImage.trim()) {
     list.push({ kind: 'image', url: legacyImage.trim() })
@@ -104,7 +104,7 @@ export function createFeedService(options = {}) {
   let state = readState(statePath)
 
   function visibleEntries() {
-    // COMPAT: pre-0.13 learning proposals were stored in entries.jsonl with kind='proposal';
+    // COMPAT(remove-by: 0.13.0): pre-0.13 learning proposals were stored in entries.jsonl with kind='proposal';
     // filter them out of the Moments feed. Remove when v1.0 drops legacy entries.jsonl records.
     return entries.filter((e) => e.kind !== 'proposal')
   }
