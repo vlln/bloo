@@ -14,5 +14,5 @@ after(async () => { await vite?.close() })
 test('@ hits from the note library become file mentions she can read directly', () => {
   const hits = [{ source: 'vault:notes', name: 'Home.md', path: 'Home.md', kind: 'file', mtime: '', absPath: '/n/Home.md' }]
   const [ref] = mentions.libraryHitCandidates(hits, [{ id: 'vault:notes', title: 'Notes' }])
-  assert.deepEqual(ref, { id: 'vault:notes:Home.md', kind: 'file', label: 'Home', detail: 'Notes · Home.md', target: '/n/Home.md' })
+  assert.deepEqual(ref, { id: 'vault:notes:Home.md', kind: 'file', label: 'Home', detail: 'Notes / Home.md', target: '/n/Home.md' })
 })

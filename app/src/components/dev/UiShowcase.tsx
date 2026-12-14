@@ -40,7 +40,7 @@ export function UiShowcase() {
           <div>
             <h1 className="text-[16px] font-semibold">Whale UI Showcase (Dev)</h1>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              6 类标准原语 · 4px 网格 · 4 套主题 × 浅/深色 · 窄宽防遮挡自检
+              6 类标准原语 / 4px 网格 / 8 套独立主题 / 窄宽防遮挡自检
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

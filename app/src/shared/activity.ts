@@ -98,7 +98,7 @@ export async function loadActivityRecords(
         records.push({
           id: `mt:${m.id}:step:${step.id}:${step.delivery.at}`,
           kind: 'matter',
-          title: `${m.title} · ${step.title}`,
+          title: `${m.title} / ${step.title}`,
           summary: step.delivery.summary,
           status: 'done',
           at: step.delivery.at,

@@ -46,10 +46,10 @@ test('a scheduled usage is named while it runs', () => {
   assert.equal(line(run, 'en').text, 'Running routine “nightly-cleanup”')
   // The host adds the name he sees in the usage list when it knows it.
   assert.equal(line({ ...run, usageName: '夜间清理' }).text, '在跑用法「夜间清理」')
-  assert.equal(line({ ...run, usageName: '夜间清理', state: 'tool', tool: 'housekeeping' }, 'en').text, 'Tidying up · routine “夜间清理”')
+  assert.equal(line({ ...run, usageName: '夜间清理', state: 'tool', tool: 'housekeeping' }, 'en').text, 'Tidying up（routine “夜间清理”）')
   assert.equal(line({ ...run, usage: undefined }).text, '在跑用法「nightly」')
-  assert.equal(line({ ...run, state: 'tool', tool: 'housekeeping' }).text, '在整理 · 用法「nightly-cleanup」')
-  assert.equal(line({ ...run, state: 'tool', tool: 'note', subject: 'ideas.md' }, 'en').text, 'In her notes: ideas.md · routine “nightly-cleanup”')
+  assert.equal(line({ ...run, state: 'tool', tool: 'housekeeping' }).text, '在整理（用法「nightly-cleanup」）')
+  assert.equal(line({ ...run, state: 'tool', tool: 'note', subject: 'ideas.md' }, 'en').text, 'In her notes: ideas.md（routine “nightly-cleanup”）')
 })
 
 test('between her turns it names the background work, then what waits on him, and points at the task panel', () => {

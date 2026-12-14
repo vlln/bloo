@@ -100,7 +100,7 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
 
       {servers.map((srv) => {
         const badge = statusBadge(srv.status, t)
-        const statusText = srv.lastError ? `${badge.label} · ${srv.lastError}` : badge.label
+        const statusText = srv.lastError ? `${badge.label}：${srv.lastError}` : badge.label
         return (
           <SettingsRow
             key={srv.name}
@@ -258,7 +258,7 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
     <>
       {channels.map((ch) => {
         const badge = statusBadge(ch.status, t)
-        const statusText = ch.lastError ? `${badge.label} · ${ch.lastError}` : badge.label
+        const statusText = ch.lastError ? `${badge.label}：${ch.lastError}` : badge.label
         return (
           <SettingsRow
             key={ch.id}

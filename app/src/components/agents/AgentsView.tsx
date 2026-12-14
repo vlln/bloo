@@ -145,7 +145,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
 
   const singleRow = (agent: AgentItem, icon: React.ReactNode, tone: IconTileTone, title: string, subtitle: string) => {
     const status = agentStatus(agent, w)
-    const label = subtitle ? `${status.label} · ${subtitle}` : status.label
+    const label = subtitle ? `${status.label}（${subtitle}）` : status.label
     return (
       <PanelRow
         key={agent.id}
@@ -243,7 +243,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
                   subtitle={
                     <StatusDot tone="success">
                       {workerPresets.length > 0
-                        ? `${w.workerPresetActiveTag} · ${workerPresets.map((p) => p.label).join(' · ')}`
+                        ? `${w.workerPresetActiveTag}（${workerPresets.map((p) => p.label).join('、')}）`
                         : w.workerPresetActiveTag}
                     </StatusDot>
                   }
@@ -307,14 +307,17 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
           <span className={cn('block text-[13px] truncate', selected && 'font-medium')}>{title}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
             <StatusDot tone={status.tone} pulse={status.tone === 'accent'} />
-            <span className="truncate">{[status.label, subtitle].filter(Boolean).join(' · ')}</span>
+            <span className="inline-flex items-center gap-2 min-w-0 truncate">
+              <span className="shrink-0">{status.label}</span>
+              {subtitle && <span className="truncate text-[var(--text-muted)]">{subtitle}</span>}
+            </span>
           </span>
         </span>
       </button>
     )
   }
   const workerRow = (agent: AgentItem) =>
-    listRow(agent, <Cpu className="h-4 w-4" />, agent.title, [agent.typeName, formatElapsed(agent.createdAt, agent.status === 'running' ? null : agent.lastActiveAt)].filter(Boolean).join(' · '))
+    listRow(agent, <Cpu className="h-4 w-4" />, agent.title, [agent.typeName, formatElapsed(agent.createdAt, agent.status === 'running' ? null : agent.lastActiveAt)].filter(Boolean).join(' '))
   const groupLabel = (label: string) => <div className="px-2 text-[11px] font-medium text-[var(--text-muted)]">{label}</div>
 
 
@@ -519,7 +522,16 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                 <PanelRow
                   key={`${run.key}-${run.startedAt}`}
                   title={routine?.kind === 'routine' ? routine.title : run.key}
-                  subtitle={run.error ? <span className="text-[var(--status-danger)]">{run.error}</span> : [w.triggerLabel(run.trigger), formatElapsed(run.startedAt, run.finishedAt)].filter(Boolean).join(' · ')}
+                  subtitle={run.error
+                    ? <span className="text-[var(--status-danger)]">{run.error}</span>
+                    : (
+                      <span className="inline-flex items-center gap-2">
+                        <span>{w.triggerLabel(run.trigger)}</span>
+                        {formatElapsed(run.startedAt, run.finishedAt) && (
+                          <span className="tabular-nums text-[var(--text-muted)]">{formatElapsed(run.startedAt, run.finishedAt)}</span>
+                        )}
+                      </span>
+                    )}
                   control={
                     <span className="inline-flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                       {when(run.finishedAt || run.startedAt)}

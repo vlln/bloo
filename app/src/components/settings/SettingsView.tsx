@@ -250,7 +250,7 @@ export function SettingsView({
                         <SettingsRow
                           title={t.lightTheme}
                           control={
-                            <div className="flex items-center gap-2" role="radiogroup" aria-label={t.lightTheme}>
+                            <div className="inline-flex flex-wrap items-center gap-1 rounded-[9px] segmented-track p-0.5" role="radiogroup" aria-label={t.lightTheme}>
                               {LIGHT_THEMES.map((item: ThemeOption<LightTheme>) => {
                                 const selected = lightTheme === item.id
                                 return (
@@ -259,21 +259,22 @@ export function SettingsView({
                                     type="button"
                                     role="radio"
                                     aria-checked={selected}
-                                    aria-label={item.label[locale]}
-                                    title={item.label[locale]}
                                     onClick={() => onSelectLightTheme(item.id)}
                                     className={cn(
-                                      'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
+                                      'inline-flex h-6 items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer border',
                                       selected
-                                        ? 'ring-2 ring-[var(--accent-primary)] scale-105'
-                                        : 'opacity-85 hover:opacity-100 hover:scale-105',
+                                        ? 'segmented-thumb'
+                                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
                                     )}
                                   >
                                     <span
                                       aria-hidden="true"
-                                      className="block h-full w-full rounded-full border border-black/15"
-                                      style={{ background: `linear-gradient(135deg, ${item.bg} 50%, ${item.accent} 50%)` }}
-                                    />
+                                      className="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full border border-black/15"
+                                      style={{ backgroundColor: item.bg }}
+                                    >
+                                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.accent }} />
+                                    </span>
+                                    <span>{item.label[locale]}</span>
                                   </button>
                                 )
                               })}
@@ -285,7 +286,7 @@ export function SettingsView({
                         <SettingsRow
                           title={t.darkTheme}
                           control={
-                            <div className="flex items-center gap-2" role="radiogroup" aria-label={t.darkTheme}>
+                            <div className="inline-flex flex-wrap items-center gap-1 rounded-[9px] segmented-track p-0.5" role="radiogroup" aria-label={t.darkTheme}>
                               {DARK_THEMES.map((item: ThemeOption<DarkTheme>) => {
                                 const selected = darkTheme === item.id
                                 return (
@@ -294,21 +295,22 @@ export function SettingsView({
                                     type="button"
                                     role="radio"
                                     aria-checked={selected}
-                                    aria-label={item.label[locale]}
-                                    title={item.label[locale]}
                                     onClick={() => onSelectDarkTheme(item.id)}
                                     className={cn(
-                                      'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
+                                      'inline-flex h-6 items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer border',
                                       selected
-                                        ? 'ring-2 ring-[var(--accent-primary)] scale-105'
-                                        : 'opacity-85 hover:opacity-100 hover:scale-105',
+                                        ? 'segmented-thumb'
+                                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
                                     )}
                                   >
                                     <span
                                       aria-hidden="true"
-                                      className="block h-full w-full rounded-full border border-white/15"
-                                      style={{ background: `linear-gradient(135deg, ${item.bg} 50%, ${item.accent} 50%)` }}
-                                    />
+                                      className="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full border border-white/15"
+                                      style={{ backgroundColor: item.bg }}
+                                    >
+                                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.accent }} />
+                                    </span>
+                                    <span>{item.label[locale]}</span>
                                   </button>
                                 )
                               })}

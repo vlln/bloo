@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintBusinessFile, lintDumbRendererBoundary, lintHardcodedCopy, lintShortcutFormat, lintTextDictionary } from './scripts/check-ui-guardrails.mjs'
+import { lintBusinessFile, lintDumbRendererBoundary, lintHardcodedCopy, lintNoMiddotSeparator, lintShortcutFormat, lintTextDictionary } from './scripts/check-ui-guardrails.mjs'
 
 test('anti-false-green: every layered UI guardrail rejects bad samples and accepts compliant samples', () => {
   const cases = [
@@ -175,4 +175,18 @@ test('anti-false-green: [C-Boundary] Dumb Renderer guardrail blocks UI content p
 
   const clean = lintDumbRendererBoundary('src/components/chat/MessageStream.tsx', 'const parsed = msg.replyTo?.envelopeId ? parseWhaleUri(msg.replyTo.envelopeId) : null')
   assert.deepEqual(clean, [])
+})
+
+test('anti-false-green: [A-Middot] guardrail blocks hardcoded middot separators in code and copy', () => {
+  const inJsx = lintNoMiddotSeparator('src/components/sample/Sample.tsx', '<span>{a} · {b}</span>')
+  assert.ok(inJsx.some((e) => e.includes('[A-Middot]')))
+
+  const inJoin = lintNoMiddotSeparator('src/components/sample/sample.ts', "const s = [a, b].join(' · ')")
+  assert.ok(inJoin.some((e) => e.includes('[A-Middot]')))
+
+  const inEscape = lintNoMiddotSeparator('src/components/sample/sample.ts', "const s = a + '\\u00b7' + b")
+  assert.ok(inEscape.some((e) => e.includes('[A-Middot]')))
+
+  const commentAllowed = lintNoMiddotSeparator('src/components/sample/Sample.tsx', '// 注释里的 · 不拦截\n<div className="flex items-center gap-2"><span>{a}</span><span>{b}</span></div>')
+  assert.deepEqual(commentAllowed, [])
 })

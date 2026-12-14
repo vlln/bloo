@@ -41,7 +41,10 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
           <ChannelIcon channel={t.channel} />
         </span>
         <span className="text-[12px] font-medium text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">
-          {channelLabel} · {words.transcriptLines(t.lines.length)}
+        <span className="inline-flex items-center gap-2">
+          <span>{channelLabel}</span>
+          <span className="text-[var(--text-muted)]">{words.transcriptLines(t.lines.length)}</span>
+        </span>
         </span>
         <span className="h-px flex-1 bg-[var(--border-hairline)]" />
         <ChevronDown

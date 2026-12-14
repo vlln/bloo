@@ -91,7 +91,7 @@ function extractSettledDetails(
     }
     if (entries.length > 0) {
       return {
-        summary: entries.map((e) => e.value).join(' · '),
+        summary: entries.map((e) => e.value).join('，'),
         entries,
       }
     }
@@ -436,7 +436,7 @@ export function RichCard({
   // Pattern 2: Only extra-long forms (4+ fields) offload to a Liquid Glass Sheet; 1-3 fields complete in-place like WWDC25 Interactive Snippets.
   const isSheetFormCard = Boolean(!isHtmlWidget && (card.inputs?.length ?? 0) >= 4)
   if (isSheetFormCard) {
-    const fieldSummary = card.summary || (card.inputs ?? []).map((inp) => inp.label).join(' · ')
+    const fieldSummary = card.summary || (card.inputs ?? []).map((inp) => inp.label).join('、')
     return (
       <>
         <button

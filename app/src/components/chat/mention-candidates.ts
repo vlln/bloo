@@ -64,7 +64,7 @@ export function libraryHitCandidates(hits: LibrarySearchHit[], sources: LibraryS
     id: `${h.source}:${h.path}`,
     kind: 'file' as const,
     label: h.name.replace(/\.md$/i, ''),
-    detail: [sources.find((s) => s.id === h.source)?.title, h.path].filter(Boolean).join(' · '),
+    detail: [sources.find((s) => s.id === h.source)?.title, h.path].filter(Boolean).join(' / '),
     target: h.absPath,
   }))
 }

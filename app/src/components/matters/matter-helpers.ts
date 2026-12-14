@@ -141,7 +141,7 @@ export function formatRruleLabel(rrule: string | null | undefined, t: typeof mat
     if (cfg.until) {
       const parts = cfg.until.split('-')
       const shortUntil = parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : cfg.until
-      return `${base} · ${t.repeatUntilShort(shortUntil)}`
+      return `${base}（${t.repeatUntilShort(shortUntil)}）`
     }
     return base
   }

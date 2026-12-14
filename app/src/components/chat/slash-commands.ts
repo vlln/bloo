@@ -18,7 +18,7 @@ export function activityPanel(words: Words, agents: AgentItem[], personaName: st
     .filter((a) => a.kind !== 'worker' || a.status === 'running')
     .map((a) => {
       if (a.kind === 'head') return { label: personaName, value: a.status === 'running' ? words.slashReplying : words.slashIdle }
-      if (a.kind === 'worker') return { label: `${words.slashWorker} · ${a.title}`, value: words.slashRunning }
+      if (a.kind === 'worker') return { label: `${words.slashWorker}：${a.title}`, value: words.slashRunning }
       return {
         label: a.title,
         value: a.enabled === false ? words.slashOff : a.status === 'running' ? words.slashRunning : when(a.lastActiveAt),
@@ -30,7 +30,7 @@ export function activityPanel(words: Words, agents: AgentItem[], personaName: st
 export function memoryPanel(words: Words, status: GatewayStatusSnapshot | null, memory: MemoryCqrsSnapshot | null): LocalPanel {
   const rows: LocalPanel['rows'] = []
   for (const r of (status?.routines ?? []).filter((x) => x.name.startsWith('memory:'))) {
-    rows.push({ label: r.name, value: r.running ? words.slashRunning : [r.lastStatus, when(r.lastRunAt)].filter(Boolean).join(' · ') || words.slashNever })
+    rows.push({ label: r.name, value: r.running ? words.slashRunning : [r.lastStatus, when(r.lastRunAt)].filter(Boolean).join(' ') || words.slashNever })
   }
   if (memory) {
     rows.push({ label: words.slashHotLines, value: `${memory.hot.lines}${memory.hot.overLimit ? ` (${words.slashOverLimit})` : ''}` })

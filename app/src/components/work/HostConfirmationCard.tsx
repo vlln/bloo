@@ -68,7 +68,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
 
   return (
     <article
-      aria-label={`${info.title}${decided ? ` · ${decided.label}` : ''}`}
+      aria-label={`${info.title}${decided ? `（${decided.label}）` : ''}`}
       data-confirmation-status={status}
       className={cn(
         'w-full overflow-hidden',
@@ -141,8 +141,8 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
             <StatusDot tone={decided.tone} />
             <span>
               {decided.label}
-              {state.decidedAt && <span className="tabular-nums"> · {new Date(state.decidedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
-              {status === 'gone' && ` · ${messages['confirmation.goneHint']}`}
+              {state.decidedAt && <span className="ml-2 tabular-nums">{new Date(state.decidedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+              {status === 'gone' && <span className="ml-2">{messages['confirmation.goneHint']}</span>}
             </span>
           </p>
         )}

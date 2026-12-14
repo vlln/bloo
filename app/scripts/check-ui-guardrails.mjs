@@ -223,6 +223,25 @@ export function lintTextDictionary(relPath, content) {
 }
 
 /**
+ * [A-Middot] 禁止一切硬编码中点分隔符（`·` / `\u00b7`）：
+ * UI 信息分组必须使用结构化布局间距（flex gap / 独立容器）或自然语言标点，禁止用中点字符偷懒拼接 UI。
+ */
+export function lintNoMiddotSeparator(rel, content) {
+  const errors = []
+  const lines = content
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .split('\n')
+  lines.forEach((raw, idx) => {
+    if (raw.includes('ui-guardrail: ignore')) return
+    const line = raw.replace(/(^|[^:])\/\/.*$/, '$1')
+    if (/\u00b7|\\u00b7/i.test(line)) {
+      errors.push(`[A-Middot] ${rel}:${idx + 1} 禁止硬编码 \`·\` 分隔符，请改用结构化布局间距（flex gap）或自然语义`)
+    }
+  })
+  return errors
+}
+
+/**
  * [C-Boundary] Dumb Renderer 契约守卫：
  * UI 层只做结构化 Envelope -> View 的机械渲染，禁止用正则从正文抽取引用、
  * 剥离正文行、或静默修补/吞掉业务协议错误（如 sticker:）。
@@ -314,6 +333,12 @@ function main() {
     const rel = relative(ROOT, file)
     if (rel.startsWith('src/components/dev/')) continue
     errors.push(...lintDumbRendererBoundary(rel, readFileSync(file, 'utf8')))
+  }
+
+  const srcRoot = join(ROOT, 'src')
+  for (const file of [...walk(srcRoot, '.ts'), ...walk(srcRoot, '.tsx')]) {
+    const rel = relative(ROOT, file)
+    errors.push(...lintNoMiddotSeparator(rel, readFileSync(file, 'utf8')))
   }
 
   if (warnings.length > 0) {

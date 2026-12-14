@@ -70,7 +70,7 @@ export function ReadingModal({
             {/* 截断纪律同 mention 候选行：标题 shrink-0 完整优先，副标题 min-w-0
                 承担全部收缩。比例收缩（哪怕 1:100）在窄容器里照样压碎两字标题。 */}
             <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate shrink-0">{title}</span>
-            {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">· {subtitle}</span>}
+            {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">{subtitle}</span>}
           </div>
           {actions && (
             <div className="flex items-center gap-1.5 shrink-0">

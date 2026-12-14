@@ -106,7 +106,7 @@ export function describeDoing(
     const kind = toolKind(now.tool ?? '')
     const label = kind ? text.tools[kind] : text.busy
     const head = now.subject ? text.about(label, now.subject) : label
-    return line(kind === 'ask' ? 'waiting' : 'busy', now.cause === 'trigger' && now.usage ? `${head} · ${text.usage(now.usageName ?? now.usage)}` : head)
+    return line(kind === 'ask' ? 'waiting' : 'busy', now.cause === 'trigger' && now.usage ? `${head}（${text.usage(now.usageName ?? now.usage)}）` : head)
   }
   if (now && state === 'thinking') {
     if (now.cause === 'trigger') return line('busy', text.trigger(now.usageName ?? now.usage ?? now.trigger ?? ''))

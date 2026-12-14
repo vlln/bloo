@@ -32,7 +32,7 @@ export function SegmentedControl<T extends string = string>({
       role={role}
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex max-w-full items-center rounded-[9px] bg-[var(--bg-track)] p-0.5 border border-[var(--border-hairline)]',
+        'inline-flex max-w-full items-center rounded-[9px] segmented-track p-0.5',
         disabled && 'opacity-50 pointer-events-none',
         className,
       )}
@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string = string>({
               // 暗色模式下尤其刺眼。边框只换色、不换宽度，过渡才干净。
               'h-6 px-2.5 rounded-[7px] text-[12px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer border',
               selected
-                ? 'control-white-surface text-[var(--text-primary)]'
+                ? 'segmented-thumb'
                 : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
             )}
           >
