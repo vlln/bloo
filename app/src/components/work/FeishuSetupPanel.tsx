@@ -36,7 +36,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
       return
     }
     let cancelled = false
-    void QRCode.toDataURL(scanUrl, { width: 168, margin: 1 })
+    void QRCode.toDataURL(scanUrl, { width: 384, margin: 1 })
       .then((url) => { if (!cancelled) setQrDataUrl(url) })
       .catch(() => { if (!cancelled) setQrDataUrl('') })
     return () => { cancelled = true }
@@ -72,6 +72,13 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
 
   const live = state?.connection === 'connected'
   const scanActive = state && ['starting', 'waiting', 'saving'].includes(state.scan.phase)
+  const showAuthSection = Boolean(
+    state && (
+      !state.configured
+      || scanActive
+      || (state.scan.phase !== 'idle' && !(live && state.scan.phase === 'authorized'))
+    ),
+  )
   const startScan = (mode: 'create' | 'existing', appId?: string) =>
     void act(async () => setState(await updateFeishuSetup<FeishuSetupStatus>({ op: 'scan', mode, appId })))
 
@@ -207,7 +214,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
         </SectionPanel>
       )}
 
-      {(!state.configured || scanActive || state.scan.phase !== 'idle') && (
+      {showAuthSection && (
         <SectionPanel title={t.createAuth}>
           {state.scan.phase !== 'idle' && (
             <PanelRow
@@ -233,15 +240,15 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
           )}
 
           {state.scan.url && (
-            <div className="px-3.5 py-3 flex items-center gap-4">
+            <div className="px-5 py-5 flex flex-col items-center gap-3.5">
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
                   alt={t.qrAlt}
-                  className="h-32 w-32 rounded-[8px] border border-[var(--border-hairline)] bg-white p-1.5 shrink-0"
+                  className="h-48 w-48 rounded-[12px] border border-[var(--border-hairline)] bg-white p-2.5 shrink-0"
                 />
               )}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
                   size="sm"
                   variant="secondary"

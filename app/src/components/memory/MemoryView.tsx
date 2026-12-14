@@ -458,7 +458,7 @@ export function MemoryView({
         }}
       >
         {icon}
-        <span className={cn('min-w-0 flex-1 truncate text-[13.5px] leading-[18px] text-[var(--text-primary)]', tabular && 'tabular-nums')}>
+        <span className={cn('min-w-0 flex-1 truncate text-[14px] leading-snug text-[var(--text-primary)]', tabular && 'tabular-nums')}>
           {title}
         </span>
         {meta && (
@@ -733,7 +733,6 @@ export function MemoryView({
                       return (
                         <ListRow
                           key={rowKey}
-                          lines={sk.description ? 2 : 1}
                           selected={selectedRowKey === rowKey}
                           onClick={() => setSelectedRowKey(rowKey)}
                           onDoubleClick={() => {
@@ -754,9 +753,9 @@ export function MemoryView({
                         >
                           <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13.5px] leading-[18px] text-[var(--text-primary)]">{sk.name}</div>
+                            <div className="truncate text-[14px] leading-snug text-[var(--text-primary)]">{sk.name}</div>
                             {sk.description && (
-                              <div className="mt-0.5 truncate text-[12px] leading-[16px] text-[var(--text-muted)]">{sk.description}</div>
+                              <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">{sk.description}</div>
                             )}
                           </div>
                         </ListRow>
