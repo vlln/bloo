@@ -5,5 +5,10 @@
   <!-- Keep the always-on-top desktop pet WebGL eye-tracking smooth when main window is unfocused. -->
   <key>NSAppSleepDisabled</key>
   <true/>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>zh-Hans</string>
+  </array>
 </dict>
 </plist>

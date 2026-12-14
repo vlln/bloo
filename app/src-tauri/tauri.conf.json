@@ -54,10 +54,28 @@
       "icons/icon.icns",
       "icons/icon.png"
     ],
+    "macOS": {
+      "dmg": {
+        "windowSize": {
+          "width": 600,
+          "height": 360
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 170
+        },
+        "applicationFolderPosition": {
+          "x": 420,
+          "y": 170
+        }
+      }
+    },
     "resources": {
       "../../host/gateway": "gateway",
       "../../host/protocol": "protocol",
-      "../../dist/whale-girl-bot.tgz": "plugins/whale-girl-bot.tgz"
+      "../../dist/whale-girl-bot.tgz": "plugins/whale-girl-bot.tgz",
+      "resources/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
+      "resources/zh-Hans.lproj/InfoPlist.strings": "zh-Hans.lproj/InfoPlist.strings"
     }
   }
 }

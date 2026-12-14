@@ -115,6 +115,50 @@ node scripts/vendor-lark-sdk.mjs
 echo "== 4/5 构建 Tauri 安装包 ($BUNDLES)"
 (cd app && npx tauri build --bundles "$BUNDLES")
 
+if [ "$BUNDLES" = "app,dmg" ]; then
+    DMG=$(ls -t app/src-tauri/target/release/bundle/dmg/*.dmg 2>/dev/null | head -1 || true)
+    if [ -n "$DMG" ]; then
+        echo "== 4.5/5 清理 DMG 窗口隐藏图标位置（防止开启 ⌘⇧. 时重叠）"
+        RW_DMG="${TMPDIR:-/tmp}/bloo-rw-$$.dmg"
+        MNT_DIR="${TMPDIR:-/tmp}/bloo-mnt-$$"
+        rm -f "$RW_DMG"
+        mkdir -p "$MNT_DIR"
+        hdiutil convert "$DMG" -format UDRW -o "$RW_DMG" >/dev/null
+        DEV=$(hdiutil attach -readwrite -noverify -noautoopen -mountpoint "$MNT_DIR" "$RW_DMG" | awk '/^\/dev\// {print $1; exit}')
+        VOL_NAME=$(basename "$(ls -d /Volumes/* 2>/dev/null | head -1 || echo Bloo)")
+        osascript - "$MNT_DIR" <<'APPLESCRIPT' >/dev/null 2>&1 || true
+on run argv
+  set mountPath to item 1 of argv
+  tell application "Finder"
+    set dmgFolder to POSIX file mountPath as alias
+    open dmgFolder
+    delay 0.5
+    tell container window of dmgFolder
+      try
+        set position of item ".VolumeIcon.icns" to {2000, 2000}
+      end try
+      try
+        set position of item ".fseventsd" to {2000, 2000}
+      end try
+      try
+        set position of item ".DS_Store" to {2000, 2000}
+      end try
+    end tell
+    update dmgFolder without registering applications
+    delay 0.5
+    close container window of dmgFolder
+  end tell
+end run
+APPLESCRIPT
+        sync
+        hdiutil detach "$DEV" -quiet || hdiutil detach "$DEV" -force -quiet || true
+        rm -f "$DMG"
+        hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
+        rm -f "$RW_DMG"
+        rmdir "$MNT_DIR" 2>/dev/null || true
+    fi
+fi
+
 APP="app/src-tauri/target/release/bundle/macos/Bloo.app"
 [ -d "$APP" ] || APP=$(ls -d app/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1 || true)
 [ -d "$APP" ] || { echo "未找到构建出的 .app" >&2; exit 1; }
