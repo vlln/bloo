@@ -71,7 +71,7 @@
 | 后台活动 | 实现位置 | 计时 / 触发 | 写入 `HEAD` 的方式 |
 |---|---|---|---|
 | 执行器 | `plugins/worker`（`worker_*`，按类型选 preset，见 [§2.2.1](#221-执行器类型)） | 主助手调用 `worker_spawn` | `worker/completed` → 编排层 `injectInternalEvent` |
-| 定时任务 | `plugins/goal` 包装 `dsh-schedule`（见 [目标与归属定时规格](goal-and-schedule.md)） | `dsh-schedule` 原生持久化定时；`head/rotated` 时重绑到新 `HEAD` | `dsh-schedule` 原生投递 |
+| 定时任务 | `plugins/matter` 包装 `dsh-schedule`（见 [事项系统架构规格](matters.md)） | `dsh-schedule` 原生持久化定时；`head/rotated` 时重绑到新 `HEAD` | `dsh-schedule` 原生投递 |
 | 例行活动 | `ctx.routines`（`plugins/routines`）：按 `key` 登记、单飞合并重复触发、运行台账、持久化开关 | 由登记方自行维护（事件订阅或进程内计时器） | 执行体为 `head` 时经 `injectInternalEvent` |
 
 ### 2.1 写入 `HEAD` 的统一约束
@@ -93,7 +93,7 @@
 #### 2.2.1 执行器类型
 
 - **类型即 preset**：id 以 `worker-` 开头、且装载成功的 agent preset 就是一种执行器类型；其他插件声明一行这样的 preset 即新增一种类型，不改 worker 插件。类型清单读自 `ctx.agentPresets.list()`，按 preset 的 `order` 排列，名称与说明取自 preset 自己的 `name` / `description`。
-- **随包类型**：`worker-general`「通用」（默认）与 `worker-code`「写代码」，均由 `dsh` 的 `standard` 裁剪而来，沿用其原生人设与 `AGENTS.md` 读取；去掉需要有人在场或越出任务的能力——向用户提问、计划模式、`present`、`dsh` 自带定时与目标（绕开 [目标归属定时](goal-and-schedule.md)）、子 Agent、插件管理。两者区别：通用含网页搜索，写代码不搜索但开 `apply_patch`。
+- **随包类型**：`worker-general`「通用」（默认）与 `worker-code`「写代码」，均由 `dsh` 的 `standard` 裁剪而来，沿用其原生人设与 `AGENTS.md` 读取；去掉需要有人在场或越出任务的能力——向用户提问、计划模式、`present`、`dsh` 自带定时与目标（绕开 [事项系统](matters.md)）、子 Agent、插件管理。两者区别：通用含网页搜索，写代码不搜索但开 `apply_patch`。
 - **选择**：`worker_spawn` 的 `type` 参数接受完整 id、去掉 `worker-` 前缀的名字或唯一前缀；省略即 `worker-general`；未知或不唯一时报错并列出可用类型，不开会话。工具说明中的类型列表在投影工具定义时读取宿主缓存（宿主启动后读一次、每次派发时刷新），只在安装或卸载类型时变化；不在 preset 装载过程中等待清单，以免等到自身。
 - **记录**：类型即会话的 `agentPreset`，宿主重建执行器记录时从会话头读回（见上「执行器记录以会话为准」）；此前以 `standard` 运行的执行器照原样显示。
 

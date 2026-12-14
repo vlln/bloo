@@ -256,6 +256,26 @@ function runManifestGuardrails() {
   }
 }
 
+// 8. 常驻规则文档（AGENTS.md）行数预算守卫：防止过程日记与重复废话污染每轮上下文
+function checkAgentsBudget() {
+  const budgets = [
+    ['AGENTS.md', 100],
+    ['app/AGENTS.md', 60],
+    ['host/AGENTS.md', 60],
+  ]
+  const summary = []
+  for (const [rel, maxLines] of budgets) {
+    const full = join(ROOT, rel)
+    if (!existsSync(full)) continue
+    const lines = readFileSync(full, 'utf8').split('\n').length
+    summary.push(`${rel}=${lines}/${maxLines}L`)
+    if (lines > maxLines) {
+      fail('agents-budget', `${rel} 当前 ${lines} 行，超过预算上限 ${maxLines} 行（请淘汰过时或重复内容，不要只增不减）`)
+    }
+  }
+  if (summary.length) notes.push(`agents=${summary.join(',')}`)
+}
+
 checkVersionLockstep()
 checkHostPackageManifest()
 checkLifeWaterline()
@@ -264,6 +284,7 @@ checkLayerBoundaries()
 countCompatMarkers()
 runUiGuardrails()
 runManifestGuardrails()
+checkAgentsBudget()
 
 if (errors.length > 0) {
   console.error(`\n✖ Arch guardrails failed (${errors.length} error(s)):\n`)

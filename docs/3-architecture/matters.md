@@ -1,7 +1,7 @@
 # 事项系统架构规格（`plugins/matter`）
 
 > 本文件定义 L1「事项」与独立 Cordis 插件 `plugins/matter/` 的三层信息定位、控制面模型（`Project` 容器 + `Matter` 原子含 `Checklist`）、前台人机共识白板、底层 `dsh-schedule` 托管同步及 `matter_*`（4 动作）工具契约。
-> 术语见 [术语表](../GLOSSARY.md)；应用内地址见 [`whale://` 协议](whale-uri.md)；旧版目标与定时规格见 [goal-and-schedule.md](goal-and-schedule.md)（已由本规格接替）。
+> 术语见 [术语表](../GLOSSARY.md)；应用内地址见 [`whale://` 协议](whale-uri.md)。
 
 ---
 

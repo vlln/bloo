@@ -48,6 +48,4 @@
 
 ## 验收口径
 
-改动后按根 `AGENTS.md`「分域验收口径」：`node --test tests/*.test.mjs` 过
-（两个已知本机环境失败除外）+ `npm pack ./host --dry-run` 核对面单；
-动挂载契约（patch 行、inject 列表、exports）另走「宿主与预设契约」的隔离核对。
+改动后运行 `npm run check && npm run test:unit && npm pack ./host --dry-run`；动挂载契约（patch 行、inject 列表、exports）另走隔离宿主验证。
