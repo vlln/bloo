@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { APP_VIEWS, SETTINGS_MAP, resolveSettingsTarget } from 'whale-girl-bot/protocol/app-map'
 import { assertSafeState, defineDescriptor, findSensitiveStateKeys, validateDescriptor } from 'whale-girl-bot/protocol/manifest'
 import { parseWhaleUri } from 'whale-girl-bot/protocol/whale-uri'
+import { createGateway } from 'whale-girl-bot/gateway'
 import { createManifestHttpHandler, createManifestRegistry } from 'whale-girl-bot/plugins/manifest'
 import { bindLifeManifest } from 'whale-girl-bot/plugins/manifest/runtime-descriptors'
 import { manifestToolSpec } from 'whale-girl-bot/plugins/manifest/agent'
@@ -192,4 +193,24 @@ test('bindLifeManifest falls back to installed skills scan when getSkills is omi
   } finally {
     dispose()
   }
+})
+
+test('gateway registerBodySurface stores normalized screen geometry for point_at and preserves it across updates', () => {
+  const gw = createGateway({ dir: '/tmp/nonexistent-gw-geo-test' })
+  const validGeo = {
+    displayPx: { width: 3024, height: 1964 },
+    workAreaPx: { left: 0, top: 74, width: 3024, height: 1890 },
+    scale: 2,
+    petFootPx: { x: 2680, y: 1840 },
+  }
+  const first = gw.registerBodySurface({ surfaceId: 'desktop:pet', capabilities: {}, geometry: validGeo })
+  assert.deepEqual(first.geometry, validGeo)
+
+  // Re-registering without geometry preserves previous snapshot
+  const second = gw.registerBodySurface({ surfaceId: 'desktop:pet', capabilities: { supportsWhisper: true } })
+  assert.deepEqual(second.geometry, validGeo)
+
+  // Invalid geometry is ignored without clobbering valid snapshot
+  const third = gw.registerBodySurface({ surfaceId: 'desktop:pet', capabilities: {}, geometry: { scale: -1 } })
+  assert.deepEqual(third.geometry, validGeo)
 })

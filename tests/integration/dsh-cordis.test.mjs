@@ -1,5 +1,5 @@
 // L2 Real DSH Integration Tests (real @deepseek-ai/cordis + real dsh-scope + real dsh-system-prompt
-// + real dsh-tools + real dsh-tool-executor-native + real @deepseek-ai/dsh-llm BlockAssembler).
+// + real dsh-tools + real @deepseek-ai/dsh-llm BlockAssembler).
 // Closes all 3 deep blind spots:
 // 1. Real Cordis strict inject + 16-tool surface + live persona/memory prompt assembly.
 // 2. Real head/rotated -> ctx.routines -> memory:capture & memory:semantic (real prepareCall/stream/BlockAssembler).
@@ -14,7 +14,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import * as dshSystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as dshTools from '@deepseek-ai/dsh-tools'
-import * as dshToolExecutorNative from '@deepseek-ai/dsh-tool-executor-native'
+import * as dshToolRegistryNative from '@deepseek-ai/dsh-tool-registry-native'
 import * as dshUserApproval from '@deepseek-ai/dsh-user-approval'
 import * as dshRepeatToolReminder from '@deepseek-ai/dsh-repeat-tool-reminder'
 import { noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
@@ -47,10 +47,13 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   const root = new Context()
   t.after(() => root.scope?.dispose?.())
 
-  // Real dsh services: dsh-system-prompt, dsh-tools & native tool executor.
+  // Real dsh 0.3 services: sessionProjections -> dsh-system-prompt -> dsh-tools -> native registry.
+  root.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({}) }),
+  })
   root.plugin(dshSystemPrompt.default ?? dshSystemPrompt, { persona: 'default-host-persona' })
   root.plugin(dshTools.default ?? dshTools)
-  root.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
+  root.plugin(dshToolRegistryNative.default ?? dshToolRegistryNative)
 
   // Session-backed memory routines: verify workspaceRegistry.create(memoryRoot, '记忆整理'),
   // sessionController.create({ agentPreset: 'whale-memory', workspaceId }), prompt, and turn/end.
@@ -234,7 +237,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
       resolve()
     })
   })
-  const toolNames = scopedTools.definitions(scopeKey).map((spec) => spec.name).sort()
+  const toolNames = scopedTools.getAll(scopeKey).map((spec) => spec.name).sort()
   assert.deepEqual(toolNames, [
     'card_send',
     'card_update',
@@ -369,7 +372,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   assert.equal(workerSessions.length, 1)
   assert.equal(workerSessions[0].agentPreset, 'worker-general')
   await localWorkers.types()
-  const spawnSchema = scopedTools.schemas(scopeKey).find((schema) => schema.name === 'worker_spawn')
+  const spawnSchema = dshTools.projectToolSchema(scopedTools.get('worker_spawn', scopeKey))
   assert.match(spawnSchema.parameters.properties.type.description, /worker-code — 写代码/, 'the projected tool text lists the installed Worker types')
 
   // worker_send normal followup (mode: 'queue') + interrupt: true (mode: 'steer').
@@ -546,9 +549,12 @@ test('real dsh-repeat-tool-reminder: cordis.patch.yml excludes no_reply so conse
   const root = new Context()
   t.after(() => root.scope?.dispose?.())
 
+  root.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({}) }),
+  })
   root.plugin(dshSystemPrompt.default ?? dshSystemPrompt, { persona: 'default-host-persona' })
   root.plugin(dshTools.default ?? dshTools)
-  root.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
+  root.plugin(dshToolRegistryNative.default ?? dshToolRegistryNative)
   root.plugin(dshRepeatToolReminder.default ?? dshRepeatToolReminder, { exclude })
 
   const tools = await new Promise((resolveTools) => {

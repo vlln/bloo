@@ -74,6 +74,29 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload))
 }
 
+function normalizeBodyGeometry(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
+  const scale = typeof raw.scale === 'number' && Number.isFinite(raw.scale) && raw.scale > 0 ? raw.scale : null
+  const dw = num(raw.displayPx?.width)
+  const dh = num(raw.displayPx?.height)
+  const wl = num(raw.workAreaPx?.left)
+  const wt = num(raw.workAreaPx?.top)
+  const ww = num(raw.workAreaPx?.width)
+  const wh = num(raw.workAreaPx?.height)
+  const fx = num(raw.petFootPx?.x)
+  const fy = num(raw.petFootPx?.y)
+  if (scale === null || dw === null || dh === null || dw <= 0 || dh <= 0) return null
+  if (wl === null || wt === null || ww === null || wh === null || ww <= 0 || wh <= 0) return null
+  if (fx === null || fy === null) return null
+  return {
+    displayPx: { width: dw, height: dh },
+    workAreaPx: { left: wl, top: wt, width: ww, height: wh },
+    scale,
+    petFootPx: { x: fx, y: fy },
+  }
+}
+
 export function createGateway(options = {}) {
   const workBridge = options.workBridge
   const runtimeDir = options.runtimeDir || (options.workspace ? resolveWhaleRuntime({ dataDir: options.workspace }) : '')
@@ -1206,8 +1229,9 @@ export function createGateway(options = {}) {
       return { ...currentPresence }
     },
 
-    registerBodySurface({ surfaceId = 'desktop:pet', capabilities = {} } = {}) {
+    registerBodySurface({ surfaceId = 'desktop:pet', capabilities = {}, geometry } = {}) {
       const id = String(surfaceId || 'desktop:pet').trim() || 'desktop:pet'
+      const existing = bodySurfaces.get(id)
       const normalized = {
         coreStates: Array.isArray(capabilities?.coreStates) && capabilities.coreStates.length
           ? capabilities.coreStates
@@ -1219,9 +1243,11 @@ export function createGateway(options = {}) {
         supportedInteractions: Array.isArray(capabilities?.supportedInteractions) ? capabilities.supportedInteractions : [],
         interactionZones: Array.isArray(capabilities?.interactionZones) ? capabilities.interactionZones : [],
       }
+      const nextGeometry = normalizeBodyGeometry(geometry) ?? existing?.geometry ?? null
       const entry = {
         surfaceId: id,
         capabilities: normalized,
+        ...(nextGeometry ? { geometry: nextGeometry } : {}),
         implicit: false,
         updatedAt: new Date().toISOString(),
       }
@@ -1552,12 +1578,14 @@ export function createGateway(options = {}) {
                 // Best-effort system summary.
               }
             }
+            const petGeometry = bodySurfaces.get('desktop:pet')?.geometry ?? null
             sendJson(res, 200, {
               ok: true,
               channels: gateway.listChannelStates(),
               workers,
               routines,
               skills,
+              ...(petGeometry ? { petGeometry } : {}),
               ...(hostUrl ? { hostUrl } : {}),
             })
             return

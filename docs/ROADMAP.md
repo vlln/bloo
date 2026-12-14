@@ -27,17 +27,15 @@
 **目标**：完成 3D VRM 桌宠单一协议统一、品牌升级为 **Bloo（蓝莓鲸）**、建立系统自述底座，并将全端视觉/错误态体验与工程防腐体系收口到可长期自用的稳定基线。
 
 ### 已完成 ✅
-1. **3D VRM 桌宠与单一 Body Surface 协议**：以 `Blueberry.vrm` 3D 引擎取代 2.5D rig，5 路正交 cue 通道、12 个动作、按屏幕工作区自动算尺寸（18% 高度、3:4）及 6 区 3D 触摸反馈；支持 `$WHALE_HOME/stickers/` 贴纸按 mtime 热加载覆盖。
+1. **3D VRM 桌宠与单一 Body Surface 协议**：以 `Blueberry.vrm` 3D 引擎取代 2.5D rig，5 路正交 cue 通道、12 个动作、按屏幕工作区自动算尺寸（18% 高度、3:4）、6 区 3D 触摸反馈，以及经 `self_inspect("pet")` 透出的精确屏幕/脚底物理坐标（`point_at`）；支持 `$WHALE_HOME/stickers/` 贴纸按 mtime 热加载覆盖。
 2. **Bloo（蓝莓鲸）品牌与全端体验收口**：应用更名为 `Bloo.app`（底层 `~/.whale` / `whale://` / `whale-girl-bot` 不变），分离扁平品牌符号与 3D 定妆照头像；落地 macOS 三档响应式断点、深层导航返回栈、8 套独立 Light/Dark 经典主题、CoreText 原生字体平滑、L2 切页零闪烁（`<KeepAliveSwitch>`）与 5 态互斥错误/离线/空态流转（`<ViewStateGate>` + `<AppErrorBoundary>` + TopBar 一键重连）。
 3. **系统自述底座（[System Manifest](3-architecture/system-manifest.md)）**：代码就近 `__doc__` + `app-map.mjs` 单源真相，三端投影到 Agent `self_inspect`、自动生成参考文档与 `/whale-manifest` 运行态直读，完成工具双向契约、设置深链滚动脉冲高亮与 `skills` 实时状态兜底。
 4. **自扩展底座（[Channel & MCP](3-architecture/extensions.md)）**：统一 `extensions-state` 审批与防篡改哈希、`secrets.json` 本机凭据注入、Channel 热注册（`feishu` / `webhook`）与 `mcp_propose` 接入流程。
-5. **工程防腐与可机检守卫**：落地 Dumb Renderer 边界守卫（`[C-Boundary]`）、`COMPAT(remove-by: X.Y.Z)` 到期阻断、`cordis.patch.yml` 导出校验、`dsh 0.3` 工具契约单测、`AGENTS.md` / `LESSONS.md` 行数预算与统一沙盒工作流（[dev-workflow.md](4-operations/dev-workflow.md) / `scripts/dev-sandbox.sh`）。
+5. **工程防腐与可机检守卫**：落地 Dumb Renderer 边界守卫（`[C-Boundary]`）、`COMPAT(remove-by: X.Y.Z)` 到期阻断、`cordis.patch.yml` 导出校验、`dsh 0.3` 工具契约单测、全套 `dsh 0.3` 集成/E2E 自动化测试、`AGENTS.md` / `LESSONS.md` 行数预算与统一沙盒工作流（[dev-workflow.md](4-operations/dev-workflow.md) / `scripts/dev-sandbox.sh`）。
 
 ### 收尾待办（封版 M6 前完成）
 - **蓝莓鲸 3D 贴纸包（10 张）**：将 `host/gateway/assets/stickers/` 旧画风贴纸替换为同源 3D 蓝莓鲸贴纸。
 - **公网静态资源托管与飞书预设头像**：选定免费静态托管（如 Cloudflare R2 或 GitHub Pages/jsDelivr）托管品牌静态资产，并将 3D 头像公网 URL 填入 `feishu-setup` 的 `appPreset.avatar`。
-- **桌宠 `point_at` 精确屏幕坐标**：向主助手提供只读屏幕工作区尺寸与桌宠脚底坐标，使 `point_at` 支持精准指屏幕位置。
-- **补齐 `dsh 0.3` 测试债**：将历史遗留的 `tests/integration/*.test.mjs` 与 `tests/e2e/live-app.test.mjs` 迁移至 `dsh 0.3` 宿主接口与 `matters` 工具契约（移除已废弃的 `artifact_deliver` 断言）。
 
 ---
 

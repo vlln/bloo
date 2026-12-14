@@ -83,14 +83,48 @@ export interface SurfaceFocusEvent {
 
 // —— body surface API ——
 
+export interface PetGeometry {
+  displayPx: { width: number; height: number }
+  workAreaPx: { left: number; top: number; width: number; height: number }
+  scale: number
+  petFootPx: { x: number; y: number }
+}
+
+// Matches SOLE_HEIGHT in app/src-tauri/src/pet_window.rs (317 / 336).
+const SOLE_HEIGHT_RATIO = 317 / 336
+
+export function laneToPetGeometry(lane: PetLane): PetGeometry {
+  const scale = lane.scale > 0 ? lane.scale : 1
+  const winW = lane.foot_x * 2
+  const winH = lane.foot_y / SOLE_HEIGHT_RATIO
+  return {
+    displayPx: {
+      width: Math.round(lane.width * scale),
+      height: Math.round(lane.height * scale),
+    },
+    workAreaPx: {
+      left: Math.round(lane.left * scale),
+      top: Math.round(lane.top * scale),
+      width: Math.round((lane.right - lane.left + winW) * scale),
+      height: Math.round((lane.bottom - lane.top + winH) * scale),
+    },
+    scale,
+    petFootPx: {
+      x: Math.round((lane.x + lane.foot_x) * scale),
+      y: Math.round((lane.y + lane.foot_y) * scale),
+    },
+  }
+}
+
 export async function registerBodySurface(
   surfaceId: string,
   capabilities: BodyCapabilities,
+  geometry?: PetGeometry | null,
 ): Promise<{ ok: boolean }> {
   const res = await fetch(apiUrl('/gateway/body/register'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ surfaceId, capabilities }),
+    body: JSON.stringify({ surfaceId, capabilities, ...(geometry ? { geometry } : {}) }),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()

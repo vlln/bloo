@@ -39,6 +39,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
       '桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：',
       `- 支持的动作 cue（channel_action(channel="pet", action="cue")）：${DESKTOP_PET_BODY_CAPABILITIES.supportedCues.map((c) => c.name).join('、')}。`,
       `- 支持的情绪 mood：${DESKTOP_PET_BODY_CAPABILITIES.supportedMoods.join('、')}。`,
+      '- 调用 point_at(x, y) 指向屏幕位置时，先通过 self_inspect("pet") 读取 state.geometry（displayPx / workAreaPx / petFootPx，单位为物理像素）再计算坐标。',
       '- 桌宠显隐与视线跟随开关在 [设置 → 通道 → 桌宠](whale://settings/channels/pet)。',
     ].join('\n'),
   }),
@@ -130,6 +131,7 @@ export function bindLifeManifest(manifest, { dir, workspace, getRoutines, getLoc
       const petCh = (status?.channels || []).find((c) => c.id === 'pet' || c.rawId === 'desktop:pet')
       return {
         online: petCh?.status === 'online',
+        ...(status?.petGeometry ? { geometry: status.petGeometry } : {}),
         supportedCues: DESKTOP_PET_BODY_CAPABILITIES.supportedCues.map((c) => c.name),
         supportedMoods: DESKTOP_PET_BODY_CAPABILITIES.supportedMoods,
       }

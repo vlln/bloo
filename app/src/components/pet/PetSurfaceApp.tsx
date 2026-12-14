@@ -8,6 +8,7 @@ import {
   focusMainWindow,
   initGatewayDiscovery,
   isTauriRuntime,
+  laneToPetGeometry,
   movePetWindow,
   openPetContextMenu,
   registerBodySurface,
@@ -16,6 +17,7 @@ import {
   updateGatewayPresence,
   type BodyCapabilities,
   type BodyCuePayload,
+  type PetLane,
   type PresenceState,
 } from '../../lib/pet-gateway'
 import { createWhale, type PetDrawFn, type PetZone } from './engine/whale.js'
@@ -233,7 +235,12 @@ export function PetSurfaceApp() {
     const ensureRegistered = async () => {
       if (disposed) return
       try {
-        await registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES)
+        const lane = petRef.current?.lane as PetLane | null | undefined
+        await registerBodySurface(
+          'desktop:pet',
+          PET_BODY_CAPABILITIES,
+          lane ? laneToPetGeometry(lane) : undefined,
+        )
         lastRegistered = true
       } catch {
         lastRegistered = false
@@ -341,13 +348,39 @@ export function PetSurfaceApp() {
       }).catch(() => {})
     }
 
+    let lastGeometryKey = ''
+    let geometryTimer: number | null = null
+    const reportLaneGeometry = (lane: PetLane, immediate = false) => {
+      const geo = laneToPetGeometry(lane)
+      const key = `${geo.displayPx.width}x${geo.displayPx.height}:${geo.workAreaPx.left},${geo.workAreaPx.top},${geo.workAreaPx.width}x${geo.workAreaPx.height}:${geo.scale}:${geo.petFootPx.x},${geo.petFootPx.y}`
+      if (key === lastGeometryKey) return
+      const flush = () => {
+        if (disposed) return
+        lastGeometryKey = key
+        void registerBodySurface('desktop:pet', PET_BODY_CAPABILITIES, geo).catch(() => {
+          lastGeometryKey = ''
+        })
+      }
+      if (geometryTimer) window.clearTimeout(geometryTimer)
+      if (immediate) {
+        geometryTimer = null
+        flush()
+      } else {
+        geometryTimer = window.setTimeout(flush, 280)
+      }
+    }
+
     const syncWindowMove = (anchor: [number, number] | null, destination: [number, number] | null, horizontalOnly: boolean) => {
       if (!native || moving) return
       moving = true
       void movePetWindow({ anchor, destination, horizontalOnly })
         .then((lane) => {
           if (disposed) return
-          if (lane) pet.lane = lane
+          if (lane) {
+            pet.lane = lane
+            // Report immediately on first lane query, debounced after drags/walks settle.
+            reportLaneGeometry(lane, destination === null && anchor === null && !lastGeometryKey)
+          }
         })
         .finally(() => {
           moving = false
@@ -455,6 +488,7 @@ export function PetSurfaceApp() {
 
     return () => {
       disposed = true
+      if (geometryTimer) window.clearTimeout(geometryTimer)
       window.removeEventListener('blur', onBlur)
       cancelAnimationFrame(rafId)
       draw?.dispose()

@@ -475,11 +475,17 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const insideNote = join(vaultRoot, 'whale', 'from-her.md')
   const model = await startScriptedModel((body) => {
     const messages = body.messages ?? []
-    // 5.12 below: after the owner's marker, deliver a file once.
+    // 5.12 below: after the owner's marker, inspect pet manifest and deliver a file via channel_send.
     const deliverAt = messages.findLastIndex((m) => m.role === 'user' && JSON.stringify(m.content ?? '').includes(DELIVER_MARK))
-    if (deliverAt >= 0 && offersTool(body, 'artifact_deliver')) {
-      if (messages.slice(deliverAt).some((m) => m.role === 'tool')) return { text: 'delivered' }
-      return { toolCall: { name: 'artifact_deliver', arguments: { path: deliverFile, title: 'E2E 成果' } } }
+    if (deliverAt >= 0 && offersTool(body, 'channel_send')) {
+      const doneTools = messages.slice(deliverAt).filter((m) => m.role === 'tool').length
+      if (doneTools === 0 && offersTool(body, 'self_inspect')) {
+        return { toolCall: { name: 'self_inspect', arguments: { topic: 'pet' } } }
+      }
+      if (doneTools <= 1 && (!offersTool(body, 'self_inspect') || doneTools === 1)) {
+        return { toolCall: { name: 'channel_send', arguments: { channel: 'desktop', text: 'E2E 成果已交付', attachments: [deliverFile] } } }
+      }
+      return { text: 'delivered' }
     }
     // 5.11 below: after the owner's marker, write in the allowed folder.
     const markAt = messages.findLastIndex((m) => m.role === 'user' && JSON.stringify(m.content ?? '').includes(VAULT_MARK))
@@ -555,30 +561,39 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.match(JSON.stringify(vaultRequest.messages), /You may write only in/, 'and where she may write')
   assert.equal(readFileSync(insideNote, 'utf8'), 'inside', 'a write in the allowed folder lands')
 
-  // 5.12 A deliverable leads back to where it came from: the message she delivered it with.
+  // 5.12 System Manifest live self_inspect + desktop delivery via channel_send.
   writeFileSync(deliverFile, '# E2E deliverable')
   assert.equal((await gPost('/gateway/inbound', { channelId: 'web', senderId: 'owner', target: { kind: 'hyperagent' }, text: `${DELIVER_MARK} 交付一下` })).status, 200)
-  let deliverable = null
-  for (let i = 0; i < 60 && !deliverable; i += 1) {
-    const listed = await expect200('gw /gateway/library/list (artifacts)', `${gw.origin}/gateway/library/list?source=artifacts&dir=`, gHeaders)
-    deliverable = listed.entries.find((e) => e.title === 'E2E 成果')
-    if (!deliverable) await new Promise((r) => setTimeout(r, 1000))
+  let deliveredItem = null
+  let lastHistItems = []
+  for (let i = 0; i < 30 && !deliveredItem; i += 1) {
+    const histDeliver = await expect200('gw /gateway/history (delivery)', `${gw.origin}/gateway/history`, gHeaders)
+    lastHistItems = histDeliver.items || []
+    deliveredItem = lastHistItems.find((it) =>
+      it.kind === 'outbound' && String(it.text || '').includes('E2E 成果已交付'),
+    )
+    if (!deliveredItem) await new Promise((r) => setTimeout(r, 1000))
   }
-  assert.ok(deliverable, 'the delivered file is listed in 「文件」')
-  assert.deepEqual([deliverable.origin, deliverable.type], ['delivered', 'text'])
-  let deliveredRef = null
-  for (let i = 0; i < 20 && !deliveredRef; i += 1) {
-    const detail = await expect200('gw /gateway/library/read (artifact)', `${gw.origin}/gateway/library/read?source=artifacts&path=${encodeURIComponent(deliverable.path)}`, gHeaders)
-    deliveredRef = detail.origins[0].ref ?? null
-    if (!deliveredRef) await new Promise((r) => setTimeout(r, 500))
-  }
+  assert.ok(
+    deliveredItem,
+    `channel_send desktop delivery appears in conversation history; lastItems=${JSON.stringify(lastHistItems.slice(-6))}`,
+  )
   const headNowDeliver = JSON.parse(readFileSync(join(root, 'dsh', 'head.json'), 'utf8')).currentSessionId
-  assert.equal(deliveredRef?.sessionId, headNowDeliver, 'the delivery message is found in her session log')
-  const histDeliver = await expect200('gw /gateway/history (delivery)', `${gw.origin}/gateway/history`, gHeaders)
-  const card = (histDeliver.items || []).find((it) => it.id === `art_${String(deliverable.path).replace(/^art_/, '')}`)
-  assert.ok(card, 'the conversation shows the delivery')
-  assert.deepEqual(card.ref, deliveredRef, 'and the file points at exactly that message')
-  assert.ok((card.card?.actions ?? []).some((a) => a.target === `whale://files/artifacts/${deliverable.path}`), 'the card leads to the file in 「文件」')
+  assert.equal(deliveredItem.ref?.sessionId, headNowDeliver, 'the delivery message ref points to the current HEAD session')
+  assert.ok(
+    model.requests.some((b) => JSON.stringify(b.messages ?? []).includes('point_at') && JSON.stringify(b.messages ?? []).includes('petFootPx')),
+    'self_inspect(pet) returned pet capabilities and live screen geometry for point_at to the model',
+  )
+
+  // Live /whale-manifest endpoint reflects all 16 topics + bundled skills + pet geometry without error.
+  const manifestAll = await expect200('host /whale-manifest?topic=all', `${ui.origin}/whale-manifest?topic=all`)
+  assert.equal(manifestAll.ok, true)
+  assert.ok(manifestAll.count >= 16, `expected >=16 manifest topics, got ${manifestAll.count}`)
+  const skillsTopic = manifestAll.topics.find((x) => x.id === 'skills')
+  assert.ok(skillsTopic?.state?.count >= 1, 'live /whale-manifest skills topic must discover installed skills')
+  const petTopic = manifestAll.topics.find((x) => x.id === 'pet')
+  assert.ok(Array.isArray(petTopic?.tools) && petTopic.tools.includes('channel_action'), 'pet topic must expose channel_action tool')
+  assert.ok(petTopic?.state?.geometry?.displayPx?.width > 0 && petTopic?.state?.geometry?.petFootPx?.x > 0, 'pet topic must expose live screen geometry for point_at')
 
   // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
   const profileDir = join(root, 'dsh', 'profiles', 'whale-day')

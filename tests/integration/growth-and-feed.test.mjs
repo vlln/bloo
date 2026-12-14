@@ -7,7 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import * as dshSystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as dshTools from '@deepseek-ai/dsh-tools'
-import * as dshToolExecutorNative from '@deepseek-ai/dsh-tool-executor-native'
+import * as dshToolRegistryNative from '@deepseek-ai/dsh-tool-registry-native'
 import * as httpRouterPlugin from 'whale-girl-bot/plugins/http-router'
 import * as debugRegistryPlugin from 'whale-girl-bot/plugins/debug-registry'
 import * as routinesPlugin from 'whale-girl-bot/plugins/routines'
@@ -56,10 +56,13 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
       },
     })
 
-    // Use real @deepseek-ai/dsh-tools + native executor so tool schema/output contracts are strictly validated.
+    // Real dsh 0.3 systemPrompt injects sessionProjections, and dsh-tools injects systemPrompt.
+    ctx.provide('sessionProjections', {
+      register: async () => ({ stateOf: () => ({}) }),
+    })
     ctx.plugin(dshSystemPrompt.default ?? dshSystemPrompt, { persona: 'default-host-persona' })
     ctx.plugin(dshTools.default ?? dshTools)
-    ctx.plugin(dshToolExecutorNative.default ?? dshToolExecutorNative)
+    ctx.plugin(dshToolRegistryNative.default ?? dshToolRegistryNative)
     ctx.plugin(httpRouterPlugin)
     ctx.plugin(debugRegistryPlugin)
     ctx.plugin(routinesPlugin, { statePath: join(dir, 'routines.json') })
@@ -88,11 +91,12 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.ok(ctx.feed)
     assert.ok(ctx.learning)
     assert.ok(ctx.dream)
-    const proposeTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'learning_propose')
-    const dreamPublishTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'dream_publish')
-    const channelListTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'channel_list')
-    const channelSendTool = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'channel_send')
-    const legacyFeedReply = scopedTools.definitions(scopeKey).find((spec) => spec.name === 'feed_reply')
+    const allTools = scopedTools.getAll(scopeKey)
+    const proposeTool = allTools.find((spec) => spec.name === 'learning_propose')
+    const dreamPublishTool = allTools.find((spec) => spec.name === 'dream_publish')
+    const channelListTool = allTools.find((spec) => spec.name === 'channel_list')
+    const channelSendTool = allTools.find((spec) => spec.name === 'channel_send')
+    const legacyFeedReply = allTools.find((spec) => spec.name === 'feed_reply')
     assert.ok(proposeTool, 'learning_propose must register cleanly in real @deepseek-ai/dsh-tools')
     assert.ok(dreamPublishTool, 'dream_publish must register cleanly in real @deepseek-ai/dsh-tools')
     assert.ok(channelListTool && channelSendTool, 'unified channel_* tools must register cleanly')

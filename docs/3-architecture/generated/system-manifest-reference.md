@@ -118,6 +118,7 @@
 桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：
 - 支持的动作 cue（channel_action(channel="pet", action="cue")）：wave、hop、surprise、face_toward、walk_to、point_at、nod、shake_head、expression、tilt_head、look_at、set_energy。
 - 支持的情绪 mood：calm、smile、happy、curious、shy、sad、focused。
+- 调用 point_at(x, y) 指向屏幕位置时，先通过 self_inspect("pet") 读取 state.geometry（displayPx / workAreaPx / petFootPx，单位为物理像素）再计算坐标。
 - 桌宠显隐与视线跟随开关在 [设置 → 通道 → 桌宠](whale://settings/channels/pet)。
 
 </details>
