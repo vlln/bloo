@@ -128,11 +128,11 @@ export function ActivityTimeline({
           {t.activityLoading}
         </div>
       ) : items.length === 0 ? (
-        <div className="py-16 text-center">
-          <Activity className="h-5 w-5 mx-auto mb-2.5 text-[var(--text-muted)]" />
-          <p className="text-[14px] font-medium text-[var(--text-primary)]">{t.activityEmpty}</p>
-          <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">{t.activityEmptyHint}</p>
-        </div>
+        <ContentUnavailable
+          icon={<Activity className="h-8 w-8" />}
+          title={t.activityEmpty}
+          description={t.activityEmptyHint}
+        />
       ) : (
         <div className="space-y-0.5">
           {items.map((item) => {

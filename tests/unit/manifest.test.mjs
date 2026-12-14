@@ -75,10 +75,12 @@ test('createManifestRegistry supports 2-stage progressive disclosure, prefix mat
   assert.match(slowRes.state.error, /timed out/)
 })
 
-test('self_inspect tool declares dsh 0.3 output { schema, render } and executes cleanly', async () => {
+test('self_inspect tool declares dsh 0.3 parameters and output { schema, render } and executes cleanly', async () => {
   const reg = createManifestRegistry()
   const tool = manifestToolSpec(reg)
   assert.equal(tool.name, 'self_inspect')
+  assert.equal(tool.parameters?.type, 'object')
+  assert.equal('inputSchema' in tool, false)
   assert.ok(tool.output && typeof tool.output.schema === 'object' && typeof tool.output.render === 'function')
 
   const res = await tool.execute({ topic: 'settings' })

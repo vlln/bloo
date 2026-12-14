@@ -28,6 +28,7 @@ import {
 } from '@phosphor-icons/react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { Button } from '@/components/ui/button'
+import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { listRowClassName } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -1424,7 +1425,10 @@ export function MattersView({
                       )}
                     </div>
                   ) : !creatingKind && (
-                    <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyToday}</p>
+                    <ContentUnavailable
+                      icon={<Target className="h-8 w-8" />}
+                      title={t.emptyToday}
+                    />
                   )}
                 </div>
               )
@@ -1466,7 +1470,10 @@ export function MattersView({
                 )}
 
                 {todayMatters.length === 0 && upcomingGroups.length === 0 && !creatingKind && (
-                  <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptySchedule}</p>
+                  <ContentUnavailable
+                    icon={<Target className="h-8 w-8" />}
+                    title={t.emptySchedule}
+                  />
                 )}
               </div>
             ) : tab === 'projects' ? (
@@ -1609,7 +1616,10 @@ export function MattersView({
             )}
 
             {activeProjects.length === 0 && unfiledMatters.length === 0 && somedayCount === 0 && !creatingKind && (
-              <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyProjects}</p>
+              <ContentUnavailable
+                icon={<Target className="h-8 w-8" />}
+                title={t.emptyProjects}
+              />
             )}
           </div>
         ) : (() => {
@@ -1630,7 +1640,10 @@ export function MattersView({
           return (
             <div className="space-y-6">
               {totalCount === 0 ? (
-                <p className="py-12 text-center text-[13.5px] text-[var(--text-muted)]">{t.emptyCompleted}</p>
+                <ContentUnavailable
+                  icon={<Target className="h-8 w-8" />}
+                  title={t.emptyCompleted}
+                />
               ) : (
                 <>
                   {(recentProjects.length > 0 || recentMatters.length > 0) && (

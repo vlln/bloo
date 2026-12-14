@@ -1689,9 +1689,11 @@ export function startLife(ctx, config) {
       try { writeEndpoint(runtimeDir, 'host', { url, origin: base, secret: uiSecret }) } catch { /* best effort */ }
     }
     publish()
+    const bootPublish = setTimeout(publish, 1_500)
+    bootPublish.unref?.()
     const publishTimer = setInterval(publish, 30_000)
     publishTimer.unref?.()
-    scoped.effect(() => () => clearInterval(publishTimer))
+    scoped.effect(() => () => { clearTimeout(bootPublish); clearInterval(publishTimer) })
   })
 
   // Mount /whale-debug/* on the DSH Web UI server (same origin, loopback-only).

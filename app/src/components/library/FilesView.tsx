@@ -463,7 +463,10 @@ export function FilesView({
       ) : !loaded ? (
         <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">{words.loading}</p>
       ) : filtered.length === 0 ? (
-        <p className="py-16 text-center text-[13.5px] text-[var(--text-muted)]">{words.filesEmpty}</p>
+        <ContentUnavailable
+          icon={<Files className="h-8 w-8" />}
+          title={words.filesEmpty}
+        />
       ) : activeBucketGroup ? (
         <div className="space-y-4">
           {typeFilter === 'image' ? (

@@ -701,9 +701,16 @@ export function MemoryView({
       {tab === 'knowledge' && (
         <div className="space-y-8">
           {topics.length === 0 && skills.length === 0 ? (
-            <p className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-              {loaded ? words.emptyKnowledge : words.loading}
-            </p>
+            loaded ? (
+              <ContentUnavailable
+                icon={<Brain className="h-8 w-8" />}
+                title={words.emptyKnowledge}
+              />
+            ) : (
+              <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">
+                {words.loading}
+              </p>
+            )
           ) : (
             <>
               {topics.length > 0 && (
@@ -773,9 +780,16 @@ export function MemoryView({
       {tab === 'logs' && (
         <div className="space-y-8">
           {dailyNotes.length === 0 && dreamNotes.length === 0 ? (
-            <p className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-              {loaded ? words.emptyLogs : words.loading}
-            </p>
+            loaded ? (
+              <ContentUnavailable
+                icon={<FileText className="h-8 w-8" />}
+                title={words.emptyLogs}
+              />
+            ) : (
+              <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">
+                {words.loading}
+              </p>
+            )
           ) : openLogFolder === 'notes' ? (
             <div className="space-y-0.5">
               {dailyNotes.map((n) =>

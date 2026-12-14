@@ -232,10 +232,10 @@ export function FeedView({
           )}
 
           {!loading && entries.length === 0 && !error && (
-            <div className="py-16 text-center">
-              <Sparkles className="h-5 w-5 mx-auto mb-2.5 text-[var(--text-muted)]" />
-              <p className="text-[14px] font-medium text-[var(--text-primary)]">{t.emptyTitle}</p>
-            </div>
+            <ContentUnavailable
+              icon={<Sparkles className="h-8 w-8" />}
+              title={t.emptyTitle}
+            />
           )}
 
           <div className="divide-y divide-[var(--border-hairline)]">
