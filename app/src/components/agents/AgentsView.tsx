@@ -35,6 +35,8 @@ interface AgentsViewProps {
   personaName: string
   selectedId: string
   onSelect: (id: string) => void
+  drillOpen?: boolean
+  onDrillOpenChange?: (open: boolean) => void
   /** Changes whenever the host may have new state (data sync, Worker presence). */
   refreshKey: string | number
   onOpenGoals: () => void
@@ -64,7 +66,7 @@ function dayBucket(iso: string | null | undefined, now = new Date()): 'today' | 
 
 const tokens = (n?: number) => (typeof n === 'number' ? (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)) : '')
 
-export function AgentsView({ connected, personaName, selectedId, onSelect, refreshKey, onOpenGoals, onOpenMemory, onToast }: AgentsViewProps) {
+export function AgentsView({ connected, personaName, selectedId, onSelect, drillOpen: controlledDrillOpen, onDrillOpenChange, refreshKey, onOpenGoals, onOpenMemory, onToast }: AgentsViewProps) {
   const locale = agentsLocale()
   const w = agentsMessages[locale]
   const { agents, error: listError, loaded, reload } = useAgents(connected, refreshKey)
@@ -72,12 +74,17 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
   const [detailError, setDetailError] = React.useState<DetailError | null>(null)
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
   const [detailTick, setDetailTick] = React.useState(0)
-  const [drillOpen, setDrillOpen] = React.useState(false)
+  const [uncontrolledDrillOpen, setUncontrolledDrillOpen] = React.useState(false)
+  const drillOpen = controlledDrillOpen ?? uncontrolledDrillOpen
+  const setDrillOpen = React.useCallback((next: boolean) => {
+    setUncontrolledDrillOpen(next)
+    onDrillOpenChange?.(next)
+  }, [onDrillOpenChange])
 
   const openAgentDetail = React.useCallback((id: string) => {
     onSelect(id)
     setDrillOpen(true)
-  }, [onSelect])
+  }, [onSelect, setDrillOpen])
 
   React.useEffect(() => {
     if (!drillOpen) return
@@ -189,14 +196,8 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, refre
           personaName={personaName}
           onToggleRoutine={toggleRoutine}
           onStopWorker={handleStop}
-          onOpenGoals={() => {
-            setDrillOpen(false)
-            onOpenGoals()
-          }}
-          onOpenMemory={() => {
-            setDrillOpen(false)
-            onOpenMemory()
-          }}
+          onOpenGoals={onOpenGoals}
+          onOpenMemory={onOpenMemory}
         />
       </PageShell>
     )

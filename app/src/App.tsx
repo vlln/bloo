@@ -73,26 +73,44 @@ export function App() {
   const [palette, setPalette] = React.useState<ThemePalette>(() => readThemePalette())
 
   // L1 / L2 / L3 Navigation & Continuity
+  interface NavSnapshot {
+    view: PrimaryView
+    agentId?: string
+    agentDrillOpen?: boolean
+  }
   const [primaryView, setPrimaryView] = React.useState<PrimaryView>('chat')
-  const [returnView, setReturnView] = React.useState<PrimaryView | null>(null)
+  const [selectedAgentId, setSelectedAgentId] = React.useState<string>(HEAD_AGENT_ID)
+  const [agentDrillOpen, setAgentDrillOpen] = React.useState(false)
+  const [navStack, setNavStack] = React.useState<NavSnapshot[]>([])
+  const navStackRef = React.useRef<NavSnapshot[]>([])
+  navStackRef.current = navStack
+  const navStateRef = React.useRef<NavSnapshot>({ view: 'chat', agentId: HEAD_AGENT_ID, agentDrillOpen: false })
+  navStateRef.current = { view: primaryView, agentId: selectedAgentId, agentDrillOpen }
+  const returnView = navStack.length > 0 ? navStack[navStack.length - 1].view : null
   const navWords = navMessages[navLocale()]
   const selectPrimaryView = React.useCallback((view: PrimaryView) => {
     dispatchClosePopovers()
-    setReturnView(null)
+    setNavStack([])
     setPrimaryView(view)
   }, [])
   const jumpToView = React.useCallback((target: PrimaryView) => {
     dispatchClosePopovers()
-    setPrimaryView((cur) => {
-      if (target !== cur) setReturnView(cur)
-      return target
-    })
+    const current = navStateRef.current
+    if (target !== current.view) {
+      setNavStack((prev) => [...prev.slice(-19), current])
+    }
+    setPrimaryView(target)
   }, [])
   const handleReturnView = React.useCallback(() => {
-    setReturnView((origin) => {
-      if (origin) setPrimaryView(origin)
-      return null
-    })
+    const prev = navStackRef.current
+    if (prev.length === 0) return
+    const target = prev[prev.length - 1]
+    setNavStack(prev.slice(0, -1))
+    setPrimaryView(target.view)
+    if (target.view === 'agents') {
+      if (target.agentId) setSelectedAgentId(target.agentId)
+      setAgentDrillOpen(Boolean(target.agentDrillOpen))
+    }
   }, [])
   const [feedUnreadCount, setFeedUnreadCount] = React.useState(0)
   const [focusFeedId, setFocusFeedId] = React.useState<string | null>(null)
@@ -104,7 +122,6 @@ export function App() {
     setVisitedViews((prev) => (prev.has(primaryView) ? prev : new Set(prev).add(primaryView)))
   }, [primaryView])
   const isViewMounted = (view: PrimaryView) => primaryView === view || visitedViews.has(view)
-  const [selectedAgentId, setSelectedAgentId] = React.useState<string>(HEAD_AGENT_ID)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [skillPreview, setSkillPreview] = React.useState<string | null>(null)
   // One-shot navigation requests: once the user leaves that view, a later remount must not replay them.
@@ -935,7 +952,7 @@ export function App() {
         {returnView && returnView !== primaryView && (
           <div
             className={cn(
-              'fixed top-2 z-30 flex items-center animate-popover-in',
+              'fixed top-2 z-30 flex items-center animate-popover-in transition-[left] duration-200 ease-[var(--ease-panel)]',
               effectiveSidebarCollapsed
                 ? isTauri ? 'left-[122px]' : 'left-[56px]'
                 : 'left-[208px]',
@@ -1246,6 +1263,8 @@ export function App() {
               personaName={personaName}
               selectedId={selectedAgentId}
               onSelect={setSelectedAgentId}
+              drillOpen={agentDrillOpen}
+              onDrillOpenChange={setAgentDrillOpen}
               refreshKey={`${dataSyncTick}:${workerStateKey}`}
               onOpenGoals={() => jumpToView('goals')}
               onOpenMemory={openMemoryHome}

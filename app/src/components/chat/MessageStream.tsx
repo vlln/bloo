@@ -164,6 +164,8 @@ export function MessageStream({
 }: MessageStreamProps) {
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   const [atBottom, setAtBottom] = React.useState(true)
+  const atBottomRef = React.useRef(true)
+  atBottomRef.current = atBottom
   const [hasNewBelow, setHasNewBelow] = React.useState(false)
   const [lightboxSrc, setLightboxSrc] = React.useState<string | null>(null)
   const [previewFile, setPreviewFile] = React.useState<{ name: string; pathOrUrl: string } | null>(null)
@@ -313,6 +315,20 @@ export function MessageStream({
   React.useEffect(() => {
     if (busy && atBottom) scrollToBottom(true)
   }, [busy, atBottom, scrollToBottom])
+
+  // Keep pinned to the bottom when window resizing re-wraps bubbles while already at bottom.
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      if (atBottomRef.current && surfaceVisible) {
+        el.scrollTop = el.scrollHeight
+      }
+    })
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [surfaceVisible])
 
   // Sending his own message always lands him at the newest line again.
   React.useEffect(() => {
@@ -1156,7 +1172,7 @@ export function MessageStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="scroll-none flex-1 overflow-y-auto px-3 sm:px-5 pt-[68px] pb-24"
+        className="scroll-none flex-1 overflow-y-auto px-[clamp(12px,3vw,20px)] pt-[68px] pb-24"
         // overflow-anchor:none is load-bearing (owner acceptance 2026-12-05): the
         // browser's native scroll anchoring re-anchors to the most salient element
         // when the surface is re-shown — the unread divider, which sits right after
