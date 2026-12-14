@@ -1678,7 +1678,7 @@ export function startLife(ctx, config) {
       if (base) {
         try {
           const entries = []
-          ctx.emit?.('webserver/entry-url', base, entries)
+          scoped.emit?.(scoped.webServer, 'webserver/entry-url', base, entries)
           const signed = entries.find((e) => typeof e?.url === 'string' && e.url.includes('token='))?.url
             ?? entries.find((e) => typeof e?.url === 'string' && e.url)?.url
           url = signed || scoped.connection?.authenticatedUrl?.(base) || base
