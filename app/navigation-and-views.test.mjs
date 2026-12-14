@@ -105,8 +105,10 @@ test('SettingsView renders 3 plain-language categories without 0.x legacy clutte
     gatewayStatus: null,
     colorMode: 'system',
     onChangeColorMode: () => {},
-    palette: 'arctic',
-    onSelectPalette: () => {},
+    lightTheme: 'paper',
+    onSelectLightTheme: () => {},
+    darkTheme: 'midnight',
+    onSelectDarkTheme: () => {},
     onSetWorkKey: () => {},
   }))
   const t = settingsText.settingsMessages[settingsText.settingsLocale()]
@@ -120,8 +122,10 @@ test('SettingsView renders 3 plain-language categories without 0.x legacy clutte
     gatewayStatus: { ok: true, channels: [{ id: 'pet', kind: 'local', status: 'online' }], workers: [] },
     colorMode: 'light',
     onChangeColorMode: () => {},
-    palette: 'arctic',
-    onSelectPalette: () => {},
+    lightTheme: 'paper',
+    onSelectLightTheme: () => {},
+    darkTheme: 'midnight',
+    onSelectDarkTheme: () => {},
     onSetWorkKey: () => {},
   }))
   for (const label of [t.desktopChannels, t.pet, t.feishu]) assert.match(channels, esc(label))
@@ -229,8 +233,10 @@ test('AgentInfoPanel renders persona card & recentFiles, and SettingsView render
     },
     colorMode: 'system',
     onChangeColorMode: () => {},
-    palette: 'arctic',
-    onSelectPalette: () => {},
+    lightTheme: 'paper',
+    onSelectLightTheme: () => {},
+    darkTheme: 'midnight',
+    onSelectDarkTheme: () => {},
     onSetWorkKey: () => {},
     onOpenSkill: () => {},
   }))

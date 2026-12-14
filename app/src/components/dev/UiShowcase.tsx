@@ -11,7 +11,7 @@ import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import { RichCard } from '@/components/chat/RichCard'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
-import { applyThemePalette, THEME_PALETTES, type ThemePalette } from '@/lib/theme'
+import { applyThemeSelection, DARK_THEMES, LIGHT_THEMES, type DarkTheme, type LightTheme } from '@/lib/theme'
 
 /**
  * 仅开发态可见的内置 UI Showcase（访问 ?surface=showcase）。
@@ -19,7 +19,8 @@ import { applyThemePalette, THEME_PALETTES, type ThemePalette } from '@/lib/them
  */
 export function UiShowcase() {
   const [dark, setDark] = React.useState(false)
-  const [palette, setPalette] = React.useState<ThemePalette>('arctic')
+  const [lightTheme, setLightTheme] = React.useState<LightTheme>('paper')
+  const [darkTheme, setDarkTheme] = React.useState<DarkTheme>('midnight')
   const [narrow, setNarrow] = React.useState(false)
   const [toggleA, setToggleA] = React.useState(true)
   const [toggleB, setToggleB] = React.useState(false)
@@ -29,11 +30,8 @@ export function UiShowcase() {
 
   React.useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
-  }, [dark])
-
-  React.useEffect(() => {
-    applyThemePalette(palette)
-  }, [palette])
+    applyThemeSelection(dark, lightTheme, darkTheme)
+  }, [dark, lightTheme, darkTheme])
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-5">
@@ -65,27 +63,30 @@ export function UiShowcase() {
               onValueChange={(v) => setDark(v === 'dark')}
             />
             <div className="flex items-center gap-1.5 pl-1" role="radiogroup" aria-label="主题色板">
-              {THEME_PALETTES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={palette === item.id}
-                  title={item.label.zh}
-                  onClick={() => setPalette(item.id)}
-                  className={
-                    palette === item.id
-                      ? 'h-6 w-6 rounded-full p-0.5 ring-2 ring-[var(--accent-primary)] cursor-pointer'
-                      : 'h-6 w-6 rounded-full p-0.5 opacity-80 hover:opacity-100 cursor-pointer'
-                  }
-                >
-                  <span
-                    aria-hidden="true"
-                    className="block h-full w-full rounded-full border border-black/15"
-                    style={{ backgroundColor: item.swatch }}
-                  />
-                </button>
-              ))}
+              {(dark ? DARK_THEMES : LIGHT_THEMES).map((item) => {
+                const selected = dark ? darkTheme === item.id : lightTheme === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    title={item.label.zh}
+                    onClick={() => (dark ? setDarkTheme(item.id as DarkTheme) : setLightTheme(item.id as LightTheme))}
+                    className={
+                      selected
+                        ? 'h-6 w-6 rounded-full p-0.5 ring-2 ring-[var(--accent-primary)] cursor-pointer'
+                        : 'h-6 w-6 rounded-full p-0.5 opacity-80 hover:opacity-100 cursor-pointer'
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block h-full w-full rounded-full border border-black/15"
+                      style={{ background: `linear-gradient(135deg, ${item.bg} 50%, ${item.accent} 50%)` }}
+                    />
+                  </button>
+                )
+              })}
             </div>
           </div>
         </header>

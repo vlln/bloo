@@ -9,7 +9,7 @@ import {
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
-import { THEME_PALETTES, type ThemePalette } from '@/lib/theme'
+import { DARK_THEMES, LIGHT_THEMES, type DarkTheme, type LightTheme, type ThemeOption } from '@/lib/theme'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
@@ -46,8 +46,10 @@ interface SettingsViewProps {
   onToast?: (label: string) => void
   colorMode: ColorMode
   onChangeColorMode: (mode: ColorMode) => void
-  palette: ThemePalette
-  onSelectPalette: (palette: ThemePalette) => void
+  lightTheme: LightTheme
+  onSelectLightTheme: (theme: LightTheme) => void
+  darkTheme: DarkTheme
+  onSelectDarkTheme: (theme: DarkTheme) => void
   onSetWorkKey: (key: string) => void
   dnd?: boolean
   onToggleDnd?: () => void
@@ -73,8 +75,10 @@ export function SettingsView({
   onToast,
   colorMode,
   onChangeColorMode,
-  palette,
-  onSelectPalette,
+  lightTheme,
+  onSelectLightTheme,
+  darkTheme,
+  onSelectDarkTheme,
   onSetWorkKey,
   dnd = false,
   onToggleDnd,
@@ -233,39 +237,76 @@ export function SettingsView({
                           />
                         }
                       />
-                      <SettingsRow
-                        title={t.palette}
-                        control={
-                          <div className="flex items-center gap-2" role="radiogroup" aria-label={t.palette}>
-                            {THEME_PALETTES.map((item) => {
-                              const selected = palette === item.id
-                              return (
-                                <button
-                                  key={item.id}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={selected}
-                                  aria-label={item.label[locale]}
-                                  title={item.label[locale]}
-                                  onClick={() => onSelectPalette(item.id)}
-                                  className={cn(
-                                    'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
-                                    selected
-                                      ? 'ring-2 ring-[var(--accent-primary)] scale-105'
-                                      : 'opacity-80 hover:opacity-100 hover:scale-105',
-                                  )}
-                                >
-                                  <span
-                                    aria-hidden="true"
-                                    className="block h-full w-full rounded-full border border-black/15"
-                                    style={{ backgroundColor: item.swatch }}
-                                  />
-                                </button>
-                              )
-                            })}
-                          </div>
-                        }
-                      />
+                      {(colorMode === 'light' || colorMode === 'system') && (
+                        <SettingsRow
+                          title={t.lightTheme}
+                          control={
+                            <div className="flex items-center gap-2" role="radiogroup" aria-label={t.lightTheme}>
+                              {LIGHT_THEMES.map((item: ThemeOption<LightTheme>) => {
+                                const selected = lightTheme === item.id
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    aria-label={item.label[locale]}
+                                    title={item.label[locale]}
+                                    onClick={() => onSelectLightTheme(item.id)}
+                                    className={cn(
+                                      'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
+                                      selected
+                                        ? 'ring-2 ring-[var(--accent-primary)] scale-105'
+                                        : 'opacity-85 hover:opacity-100 hover:scale-105',
+                                    )}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className="block h-full w-full rounded-full border border-black/15"
+                                      style={{ background: `linear-gradient(135deg, ${item.bg} 50%, ${item.accent} 50%)` }}
+                                    />
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          }
+                        />
+                      )}
+                      {(colorMode === 'dark' || colorMode === 'system') && (
+                        <SettingsRow
+                          title={t.darkTheme}
+                          control={
+                            <div className="flex items-center gap-2" role="radiogroup" aria-label={t.darkTheme}>
+                              {DARK_THEMES.map((item: ThemeOption<DarkTheme>) => {
+                                const selected = darkTheme === item.id
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    aria-label={item.label[locale]}
+                                    title={item.label[locale]}
+                                    onClick={() => onSelectDarkTheme(item.id)}
+                                    className={cn(
+                                      'h-6 w-6 rounded-full p-0.5 transition-transform cursor-pointer',
+                                      selected
+                                        ? 'ring-2 ring-[var(--accent-primary)] scale-105'
+                                        : 'opacity-85 hover:opacity-100 hover:scale-105',
+                                    )}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className="block h-full w-full rounded-full border border-white/15"
+                                      style={{ background: `linear-gradient(135deg, ${item.bg} 50%, ${item.accent} 50%)` }}
+                                    />
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          }
+                        />
+                      )}
                     </SettingsGroup>
 
                     {!isTauri && (

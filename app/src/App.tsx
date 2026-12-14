@@ -49,7 +49,15 @@ import {
 } from '@/lib/gateway'
 import { attachmentEchoBlocks, historyItemToMessage, prependTimelinePage } from '@/lib/timeline'
 import { dismissTurnProblem, type PendingMark, type TurnProblems } from '@/lib/turn-facts'
-import { applyThemePalette, readThemePalette, type ThemePalette } from '@/lib/theme'
+import {
+  applyThemeSelection,
+  readDarkTheme,
+  readLightTheme,
+  writeDarkTheme,
+  writeLightTheme,
+  type DarkTheme,
+  type LightTheme,
+} from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
 import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
@@ -71,7 +79,8 @@ export function App() {
   const initialPrefs = React.useMemo(() => readUiPrefs(), [])
   const [booted, setBooted] = React.useState(!isTauri)
   const [colorMode, setColorMode] = React.useState<ColorMode>(initialPrefs.colorMode)
-  const [palette, setPalette] = React.useState<ThemePalette>(() => readThemePalette())
+  const [lightTheme, setLightTheme] = React.useState<LightTheme>(() => readLightTheme())
+  const [darkTheme, setDarkTheme] = React.useState<DarkTheme>(() => readDarkTheme())
 
   // L1 / L2 / L3 Navigation & Continuity
   interface NavSnapshot {
@@ -242,24 +251,23 @@ export function App() {
     void syncTrayDnd(dnd)
   }, [dnd])
 
-  // Color Mode (light / dark / system)
+  // Color Mode (light / dark / system) + independent Light/Dark themes
   React.useEffect(() => {
     const apply = () => {
       const dark = colorMode === 'dark' || (colorMode === 'system' && (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false))
       document.documentElement.classList.toggle('dark', dark)
+      applyThemeSelection(dark, lightTheme, darkTheme)
     }
     apply()
     writeUiPrefs({ colorMode })
+    writeLightTheme(lightTheme)
+    writeDarkTheme(darkTheme)
     if (colorMode !== 'system') return
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
     if (!mq) return
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [colorMode])
-
-  React.useEffect(() => {
-    applyThemePalette(palette)
-  }, [palette])
+  }, [colorMode, lightTheme, darkTheme])
 
   React.useEffect(() => {
     writeUiPrefs({ inspectorOpen, inspectorWidth })
@@ -1289,8 +1297,10 @@ export function App() {
               onToast={pushToast}
               colorMode={colorMode}
               onChangeColorMode={setColorMode}
-              palette={palette}
-              onSelectPalette={setPalette}
+              lightTheme={lightTheme}
+              onSelectLightTheme={setLightTheme}
+              darkTheme={darkTheme}
+              onSelectDarkTheme={setDarkTheme}
               onSetWorkKey={handleSetWorkKey}
               onOpenSkill={setSkillPreview}
               dnd={dnd}
