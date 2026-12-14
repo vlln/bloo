@@ -213,6 +213,8 @@ export function createFeishuChannelAdapter({
     await flush()
   }
 
+  const targetOpenId = () => db.current.owner?.openId ?? (identifier(authorizedOpenId, 'ou_') ? authorizedOpenId : null)
+
   return {
     id: FEISHU_CHANNEL_ID,
     platform: 'feishu',
@@ -235,15 +237,15 @@ export function createFeishuChannelAdapter({
       return code
     },
     getState() {
-      return { status: transport.connectionState?.() === 'connected' && db.current.owner ? 'online' : 'offline' }
+      return { status: transport.connectionState?.() === 'connected' && Boolean(targetOpenId()) ? 'online' : 'offline' }
     },
     /** Send what the agent addressed to Feishu to the owner's private chat. */
     async deliver(envelope) {
-      const owner = db.current.owner
+      const openId = targetOpenId()
       const text = stripWhaleLinks(extractPlainText(envelope)).trim()
       const imageBlocks = (envelope.blocks ?? []).filter((b) => b.type === 'image' && typeof b.pathOrUrl === 'string')
       const fileBlocks = (envelope.blocks ?? []).filter((b) => b.type === 'file' && typeof b.pathOrUrl === 'string')
-      if (!owner || (!text && imageBlocks.length === 0 && fileBlocks.length === 0)) return { delivered: false }
+      if (!openId || (!text && imageBlocks.length === 0 && fileBlocks.length === 0)) return { delivered: false }
       const id = hash(`${appId}:out:${envelope.id}`).slice(0, 48)
       const card = envelope.card?.card_id && envelope.card.mode !== 'html' ? envelope.card : null
       const quoted = feishuMessageId(envelope.replyTo?.envelopeId)
@@ -253,7 +255,7 @@ export function createFeishuChannelAdapter({
         const content = card ? { card: feishuCardFromRecord(card) } : { text }
         const sent = quoted
           ? await transport.reply({ rootId: quoted, group: false, id, ...content })
-          : await transport.send({ openId: owner.openId, id, ...content })
+          : await transport.send({ openId, id, ...content })
         if (card) rememberCard(card, sent.externalId)
         lastExternalId = sent.externalId
       }
@@ -269,7 +271,7 @@ export function createFeishuChannelAdapter({
         }
         const imageKey = await transport.uploadImage(bytes, block.pathOrUrl.split('/').pop() || 'image.png')
         const sent = await transport.sendImage({
-          openId: owner.openId,
+          openId,
           rootId: quoted && index === 0 && !text ? quoted : undefined,
           id: hash(`${appId}:out:${envelope.id}:img${index}`).slice(0, 48),
           imageKey,
@@ -292,7 +294,7 @@ export function createFeishuChannelAdapter({
         const fileType = { opus: 'opus', mp4: 'mp4', pdf: 'pdf', doc: 'doc', docx: 'doc', xls: 'xls', xlsx: 'xls', ppt: 'ppt', pptx: 'ppt' }[ext] || 'stream'
         const fileKey = await transport.uploadFile(bytes, fileName, fileType)
         const sent = await transport.sendFile({
-          openId: owner.openId,
+          openId,
           rootId: quoted && index === 0 && !text && imageBlocks.length === 0 ? quoted : undefined,
           id: hash(`${appId}:out:${envelope.id}:file${index}`).slice(0, 48),
           fileKey,

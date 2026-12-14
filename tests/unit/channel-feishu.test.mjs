@@ -400,6 +400,7 @@ test('feishu adapter react action: emoji mapping and target requirement', async 
   t.after(() => rm(dataDir, { recursive: true, force: true }))
   const wire = feishuMock()
   const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, authorizedOpenId: owner.openId, retryMs: 0, warn() {} })
+  await adapter.start({ onInbound: async () => {} })
   t.after(() => adapter.stop())
   // common emoji map to feishu emoji_type; emoji_type names pass through
   assert.equal((await adapter.performAction('react', { message_id: 'feishu:om_x', emoji: '👍' })).ok, true)
@@ -482,4 +483,20 @@ test('channel_send attachments reach Feishu as native file messages; stickers as
   const fileMsg = wire.messages.find((m) => m.file)
   assert.ok(fileMsg, 'attachment must arrive as a native file message')
   assert.ok(String(fileMsg.file).startsWith('file_key_'))
+})
+
+test('Feishu adapter is online and delivers proactively right after OAuth authorization before the first inbound message', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'wg-feishu-proactive-'))
+  t.after(() => rm(dataDir, { recursive: true, force: true }))
+  const wire = feishuMock()
+  const adapter = createFeishuChannelAdapter({ appId, dataDir, transport: wire, authorizedOpenId: owner.openId, retryMs: 0, warn() {} })
+  await adapter.start({ onInbound: async () => {} })
+  t.after(() => adapter.stop())
+
+  assert.equal(adapter.getState().status, 'online', 'authorizedOpenId + connected transport must report online immediately')
+  const res = await adapter.deliver({ id: 'out_first', blocks: [{ type: 'text', text: '第一次主动问候' }] })
+  assert.equal(res.delivered, true)
+  assert.equal(wire.messages.length, 1)
+  assert.equal(wire.messages[0].to, owner.openId)
+  assert.equal(wire.messages[0].text, '第一次主动问候')
 })
