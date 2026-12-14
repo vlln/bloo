@@ -1662,9 +1662,10 @@ export function startLife(ctx, config) {
     reaper.unref?.()
   }
 
-  // The pet needs an addressed page to open; the connection service can sign
-  // one for this exact process, so nothing has to be pasted or stored by hand.
-  ctx.inject(['webServer', 'connection'], (scoped) => {
+  // The client/pet needs an addressed page to open; dsh 0.3 signs it via the
+  // `webserver/entry-url` event (dsh-host-authentication-token), falling back to
+  // `connection.authenticatedUrl` when available.
+  ctx.inject(['webServer'], (scoped) => {
     scoped.effect(() => scoped.webServer.register({ kind: 'prefix', path: '/whale', auth: 'anonymous', handler: uiServer }), 'whale-girl: memory page')
     const publish = () => {
       let base = ''
@@ -1674,10 +1675,16 @@ export function startLife(ctx, config) {
         base = ''
       }
       let url = base
-      try {
-        url = scoped.connection.authenticatedUrl(base)
-      } catch {
-        url = base
+      if (base) {
+        try {
+          const entries = []
+          ctx.emit?.('webserver/entry-url', base, entries)
+          const signed = entries.find((e) => typeof e?.url === 'string' && e.url.includes('token='))?.url
+            ?? entries.find((e) => typeof e?.url === 'string' && e.url)?.url
+          url = signed || scoped.connection?.authenticatedUrl?.(base) || base
+        } catch {
+          url = base
+        }
       }
       try { writeEndpoint(runtimeDir, 'host', { url, origin: base, secret: uiSecret }) } catch { /* best effort */ }
     }
