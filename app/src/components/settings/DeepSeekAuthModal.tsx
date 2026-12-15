@@ -411,15 +411,14 @@ export function DeepSeekAuthModal({
                 title={t.deepseekAccount}
                 subtitle={<StatusDot tone="neutral">{snapshot?.account.available === false ? t.authUnavailable : t.offline}</StatusDot>}
                 control={
-                  <Button
-                    size="sm"
-                    variant="primary"
+                  <IconAction
+                    size="md"
+                    label={t.authSignInBrowser}
                     disabled={busy || snapshot?.account.available === false}
                     onClick={() => void handleStartSignIn()}
                   >
-                    <LogIn className="h-3.5 w-3.5" />
-                    {t.authSignInBrowser}
-                  </Button>
+                    <LogIn className="h-4 w-4" />
+                  </IconAction>
                 }
               />
             )}
