@@ -478,9 +478,8 @@ export function PromptComposer({
               if (!isTauriRuntime()) void addFileList(e.dataTransfer.files)
             }}
             className={cn(
-              'pointer-events-auto flex-1 min-w-0 liquid-glass liquid-glass-composer rounded-[22px] px-4 py-1.5',
-              'transition-transform duration-[var(--duration-press)] ease-[var(--ease-spring)]',
-              dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
+              'pointer-events-auto flex-1 min-w-0 liquid-glass rounded-[22px] px-4 py-1.5',
+              dragging && 'ring-2 ring-[var(--accent-primary)]',
             )}
           >
             {files.length > 0 && (

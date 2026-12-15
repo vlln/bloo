@@ -62,7 +62,7 @@ export function ChromePill({
     <button
       type="button"
       className={cn(
-        'liquid-glass liquid-glass-pill h-9 rounded-full inline-flex items-center gap-2 cursor-pointer text-[var(--text-primary)]',
+        'liquid-glass-pill h-9 rounded-full inline-flex items-center gap-2 cursor-pointer text-[var(--text-primary)]',
         className,
       )}
       {...props}
@@ -93,7 +93,7 @@ export function TopSegmentedTabs<T extends string>({
     <div
       role={role}
       aria-label={ariaLabel}
-      className={cn('liquid-glass liquid-glass-pill h-9 rounded-full p-1 inline-flex items-center gap-0.5', className)}
+      className={cn('liquid-glass-pill h-9 rounded-full p-1 inline-flex items-center gap-0.5', className)}
     >
       {options.map((opt) => {
         const active = value === opt.value
@@ -110,7 +110,7 @@ export function TopSegmentedTabs<T extends string>({
               'transition-[background-color,color,box-shadow] duration-[var(--duration-press)] ease-[var(--ease-spring)]',
               active
                 ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                : 'text-[var(--text-secondary)] font-medium',
+                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
             )}
           >
             <span>{opt.label}</span>

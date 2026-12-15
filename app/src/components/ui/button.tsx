@@ -40,7 +40,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                 variant === 'secondary' &&
                   'btn-glass-surface',
                 variant === 'ghost' &&
-                  'text-[var(--text-secondary)]',
+                  'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
                 variant === 'destructive' &&
                   'btn-destructive-surface',
               ],

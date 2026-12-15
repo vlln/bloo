@@ -191,39 +191,79 @@
     box-shadow: var(--glass-shadow);
   }
 
+  /* Liquid glass icon button: glass surface lives on ::before so press scale never blurs foreground icon */
   .liquid-glass-btn {
     position: relative;
+    color: var(--text-primary);
+  }
+
+  .liquid-glass-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
     background-color: var(--glass-bg);
     background-image: var(--glass-specular);
     border: 1px solid var(--glass-border);
     backdrop-filter: blur(22px) saturate(195%);
     -webkit-backdrop-filter: blur(22px) saturate(195%);
     box-shadow: var(--glass-shadow);
-    color: var(--text-primary);
-    transition: background-color var(--duration-press) var(--ease-spring), transform var(--duration-press) var(--ease-spring), box-shadow var(--duration-press) var(--ease-spring);
+    transition: transform var(--duration-press) var(--ease-spring), filter var(--duration-press) var(--ease-spring);
   }
 
-  .liquid-glass-btn:active:not(:disabled) {
+  .liquid-glass-btn > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .liquid-glass-btn:hover:not(:disabled)::before {
+    filter: brightness(1.03);
+  }
+
+  .liquid-glass-btn:active:not(:disabled)::before {
     transform: scale(var(--press-scale-icon));
   }
 
-  /* Unified top-bar liquid glass pill press (ChromePill + TopSegmentedTabs outer capsule) */
+  /* Unified top-bar liquid glass pill (ChromePill + TopSegmentedTabs): only ::before glass shell scales, text stays 1:1 sharp */
   .liquid-glass-pill {
-    transition: transform var(--duration-press) var(--ease-spring);
+    position: relative;
   }
 
-  .liquid-glass-pill:active:not(:disabled),
-  .liquid-glass-pill:has(> button:active:not(:disabled)) {
+  .liquid-glass-pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-color: var(--glass-bg);
+    background-image: var(--glass-specular);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(22px) saturate(195%);
+    -webkit-backdrop-filter: blur(22px) saturate(195%);
+    box-shadow: var(--glass-shadow);
+    transition: transform var(--duration-press) var(--ease-spring), filter var(--duration-press) var(--ease-spring);
+  }
+
+  .liquid-glass-pill > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .liquid-glass-pill:active:not(:disabled)::before,
+  .liquid-glass-pill:has(> button:active:not(:disabled))::before {
     transform: scale(var(--press-scale-pill));
   }
 
-  /* Unified Tier 1 pill press (avoids Tailwind v4 `scale` vs `transform` transition mismatch) */
+  /* Unified Tier 1 text button press: crisp opacity feedback without stretching glyphs */
   .press-pill {
-    transition: transform var(--duration-press) var(--ease-spring), opacity var(--duration-press) var(--ease-spring);
+    transition: background-color var(--duration-press) var(--ease-spring), color var(--duration-press) var(--ease-spring), filter var(--duration-press) var(--ease-spring), opacity var(--duration-press) var(--ease-spring);
   }
 
   .press-pill:active:not(:disabled) {
-    transform: scale(var(--press-scale-pill));
+    opacity: 0.82;
   }
 
   /* Unified compact icon/dot press */
@@ -233,11 +273,6 @@
 
   .press-icon:active:not(:disabled) {
     transform: scale(var(--press-scale-icon));
-  }
-
-  /* Pixel-calibrated ~0.6px outward glass press for wide composer capsule */
-  .liquid-glass-composer:active {
-    transform: scaleX(var(--press-scale-wide-x)) scaleY(var(--press-scale-wide-y));
   }
 
   /* Calibrated macOS 26 NSMenu / Popover / Tooltip glass: deep frosted blur, uniform 1px hairline, zero corner glare */
@@ -304,6 +339,10 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
 }
 
+.btn-primary-surface:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
 .btn-glass-surface {
   background: var(--bg-btn-glass);
   color: var(--text-primary);
@@ -311,11 +350,19 @@
   box-shadow: var(--highlight-rim), var(--shadow-control);
 }
 
+.btn-glass-surface:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+}
+
 .btn-destructive-surface {
   background: var(--bg-btn-glass);
   color: var(--status-danger);
   border: 1px solid var(--border-strong);
   box-shadow: var(--highlight-rim), var(--shadow-control);
+}
+
+.btn-destructive-surface:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
 }
 
 .control-white-surface {
