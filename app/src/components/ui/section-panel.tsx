@@ -99,7 +99,7 @@ export function PanelRow({
           {onClick && !control && (
             <ChevronRight
               aria-hidden="true"
-              className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150 group-hover/listrow:translate-x-0.5"
+              className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover/listrow:translate-x-0.5 group-hover/listrow:text-[var(--text-primary)]"
             />
           )}
         </div>

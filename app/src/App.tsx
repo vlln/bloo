@@ -1139,11 +1139,11 @@ export function App() {
           {inspectorOpen && narrowWindow && (
             <div
               onClick={() => setInspectorOpen(false)}
-              className="absolute inset-0 z-40 bg-black/20 backdrop-blur-[1px] flex justify-end p-2.5 animate-backdrop-in"
+              className="absolute inset-0 z-40 bg-black/20 backdrop-blur-[1px] flex justify-end animate-backdrop-in"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="h-full w-[320px] max-w-[90vw] flex animate-drawer-in-right"
+                className="h-full w-[320px] max-w-[90vw] flex shadow-2xl animate-drawer-in-right"
               >
                 <AgentInfoPanel
                   personaName={personaName}

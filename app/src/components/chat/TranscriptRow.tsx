@@ -32,10 +32,10 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
   return (
     <div className="py-1 animate-fade-up">
       <div
-        className={`rounded-[12px] transition-colors duration-150 ${
+        className={`rounded-[12px] border transition-colors duration-150 ${
           open
-            ? 'bg-[var(--bg-panel)]/55 border border-[var(--border-hairline)]'
-            : 'bg-transparent'
+            ? 'bg-[var(--bg-panel)]/55 border-[var(--border-hairline)]'
+            : 'bg-transparent border-transparent'
         }`}
       >
         <button

@@ -308,7 +308,7 @@ export function AgentInfoPanel({
 
   return (
     <>
-      <aside className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-panel)] border-l border-[var(--border-subtle)]">
+      <aside className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-panel)]">
         <div
           data-tauri-drag-region="deep"
           className="h-[52px] shrink-0 px-4 flex items-center justify-between gap-2 select-none"

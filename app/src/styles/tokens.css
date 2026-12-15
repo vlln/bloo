@@ -10,7 +10,7 @@
   /* Layer 1: In-content surfaces & ordinary flat controls */
   --bg-surface: #ffffff;
   --bg-surface-solid: #ffffff;
-  --bg-surface-hover: rgba(29, 32, 36, 0.045);
+  --bg-surface-hover: rgba(29, 32, 36, 0.022);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
   --bg-btn-glass: rgba(29, 32, 36, 0.045);
@@ -280,7 +280,7 @@
   --bg-panel-main: #f7f4ee;
   --bg-surface: #fffefb;
   --bg-surface-solid: #fffefb;
-  --bg-surface-hover: rgba(44, 40, 37, 0.045);
+  --bg-surface-hover: rgba(44, 40, 37, 0.022);
   --bg-elevated: #fffefb;
   --bg-control-white: #fffefb;
   --bg-btn-glass: rgba(44, 40, 37, 0.045);
@@ -321,7 +321,7 @@
   --bg-panel-main: #f5f4fa;
   --bg-surface: #ffffff;
   --bg-surface-solid: #ffffff;
-  --bg-surface-hover: rgba(47, 43, 71, 0.045);
+  --bg-surface-hover: rgba(47, 43, 71, 0.022);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
   --bg-btn-glass: rgba(47, 43, 71, 0.045);
@@ -362,7 +362,7 @@
   --bg-panel-main: #f1f5f2;
   --bg-surface: #fafdfb;
   --bg-surface-solid: #fafdfb;
-  --bg-surface-hover: rgba(35, 51, 44, 0.045);
+  --bg-surface-hover: rgba(35, 51, 44, 0.022);
   --bg-elevated: #fafdfb;
   --bg-control-white: #fafdfb;
   --bg-btn-glass: rgba(35, 51, 44, 0.045);
