@@ -755,12 +755,7 @@ export function MemoryView({
                           }}
                         >
                           <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[14px] leading-snug text-[var(--text-primary)]">{sk.name}</div>
-                            {sk.description && (
-                              <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">{sk.description}</div>
-                            )}
-                          </div>
+                          <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-primary)]">{sk.name}</span>
                         </ListRow>
                       )
                     })}

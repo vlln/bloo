@@ -1,4 +1,5 @@
 import * as React from 'react'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretDown as ChevronDown, CaretLeft as ChevronLeft, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile, type IconTileTone } from '@/components/ui/icon-tile'
@@ -137,21 +138,30 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
     const seen = new Map<string, string>()
     for (const item of workers) {
       const key = item.type || item.typeName || ''
-      if (key && !seen.has(key)) seen.set(key, item.typeName || key)
+      if (!key || key === 'standard') continue
+      if (!seen.has(key)) seen.set(key, item.typeName || key)
     }
     return [...seen.entries()].map(([id, label]) => ({ id, label }))
   }, [workers])
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
-  const singleRow = (agent: AgentItem, icon: React.ReactNode, tone: IconTileTone, title: string, subtitle: string) => {
+  const singleRow = (
+    agent: AgentItem,
+    icon: React.ReactNode,
+    tone: IconTileTone,
+    title: string,
+    lastTime: string,
+    customIcon?: React.ReactNode,
+  ) => {
     const status = agentStatus(agent, w)
-    const label = subtitle ? `${status.label}（${subtitle}）` : status.label
+    const active = status.tone !== 'neutral'
     return (
       <PanelRow
         key={agent.id}
-        icon={<IconTile tone={tone}>{icon}</IconTile>}
+        icon={customIcon ?? <IconTile tone={tone}>{icon}</IconTile>}
         title={title}
-        subtitle={<StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{label}</StatusDot>}
+        subtitle={active ? <StatusDot tone={status.tone} pulse={status.tone === 'accent'}>{status.label}</StatusDot> : undefined}
+        trailingText={!active && lastTime ? lastTime : undefined}
         onClick={() => openAgentDetail(agent.id)}
       />
     )
@@ -226,7 +236,18 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
             <div className="space-y-6">
               {head && (
                 <SectionPanel title={w.groupHead}>
-                  {singleRow(head, <Bot />, 'blue', personaName, '')}
+                  {singleRow(
+                    head,
+                    <Bot />,
+                    'blue',
+                    personaName,
+                    '',
+                    <img
+                      src={whaleAvatarUrl}
+                      alt={personaName}
+                      className="avatar-soft h-7 w-7 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
+                    />,
+                  )}
                 </SectionPanel>
               )}
 
