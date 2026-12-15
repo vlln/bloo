@@ -59,6 +59,7 @@ import {
   type LightTheme,
 } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
+import { shouldClearUnread } from '@/lib/unread'
 import { cn } from '@/lib/utils'
 import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
 import { resolveLocalOpen } from '@/lib/open-target'
@@ -308,11 +309,19 @@ export function App() {
   React.useEffect(() => {
     if (!firstUnreadId) return
     const clearIfSeenAndAway = () => {
-      if (!unreadSeenRef.current) return
-      if (primaryViewRef.current !== 'chat' || document.hidden || !document.hasFocus()) {
+      if (
+        shouldClearUnread({
+          hasUnread: true,
+          unreadSeen: unreadSeenRef.current,
+          inChatView: primaryViewRef.current === 'chat',
+          documentHidden: document.hidden,
+          windowFocused: document.hasFocus(),
+        })
+      ) {
         clearUnread()
       }
     }
+    clearIfSeenAndAway()
     const onVis = () => clearIfSeenAndAway()
     const onBlur = () => clearIfSeenAndAway()
     document.addEventListener('visibilitychange', onVis)
@@ -323,7 +332,7 @@ export function App() {
       window.removeEventListener('blur', onBlur)
       window.clearInterval(timer)
     }
-  }, [firstUnreadId, clearUnread])
+  }, [firstUnreadId, primaryView, clearUnread])
 
   // Gateway History + SSE Stream
   useGatewayStream({

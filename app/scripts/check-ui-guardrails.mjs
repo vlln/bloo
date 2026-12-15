@@ -49,7 +49,7 @@ export function lintBusinessFile(rel, content) {
     }
 
     // ── [B-Chrome] 顶栏与顶层玻璃按钮规范 ────────────────────────────────────
-    if (line.includes('data-tauri-drag-region') && /\bh-(?:10|11|13|14|16)\b/.test(line)) {
+    if (line.includes('data-tauri-drag-region') && /\bh-(?:10|11|12|13|14|16)\b/.test(line)) {
       errors.push(`[B-Chrome] ${rel}:${lineNo} 顶栏高度必须统一为 h-[52px] (52px) 或使用 <ViewTopBar>`)
     }
     if (/\bliquid-glass-btn\b/.test(line)) {

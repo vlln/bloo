@@ -35,8 +35,8 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Popover]',
     },
     {
-      name: '[B-Chrome] non-52px drag header',
-      bad: '<header data-tauri-drag-region="deep" className="h-14 px-6" />',
+      name: '[B-Chrome] non-52px drag header (h-12 / h-14)',
+      bad: '<header data-tauri-drag-region="deep" className="h-12 px-4" />',
       good: '<header data-tauri-drag-region="deep" className="h-[52px] px-4" />',
       tag: '[B-Chrome]',
     },

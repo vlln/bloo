@@ -323,7 +323,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
 
   return (
       <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
-        <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none">
+        <header data-tauri-drag-region="deep" className="h-[52px] shrink-0 px-4 flex items-center justify-between gap-2 select-none">
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{w.title}</h1>
           {running.length > 0 && <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">{running.length}</span>}
         </header>

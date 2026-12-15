@@ -157,7 +157,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
   return (
     <div className="flex-1 min-w-0 h-full flex">
       <aside className="elevated-panel-side shrink-0 h-full flex flex-col overflow-hidden">
-        <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-4 flex items-center justify-between gap-2 select-none">
+        <header data-tauri-drag-region="deep" className="h-[52px] shrink-0 px-4 flex items-center justify-between gap-2 select-none">
           <h1 className="text-[15px] font-semibold text-[var(--text-primary)]">{words.notesTitle}</h1>
         </header>
         <nav aria-label={words.notesTitle} className="flex-1 overflow-y-auto scroll-none px-3 pb-4 space-y-4">
@@ -171,7 +171,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
       </aside>
 
       <div className="elevated-panel flex-1 min-w-0 h-full flex flex-col overflow-hidden">
-        <header data-tauri-drag-region="deep" className="h-12 shrink-0 px-5 flex items-center justify-between gap-3 select-none">
+        <header data-tauri-drag-region="deep" className="h-[52px] shrink-0 px-5 flex items-center justify-between gap-3 select-none">
           <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{title}</span>
           {open && (
             <div className="flex items-center gap-2 shrink-0">

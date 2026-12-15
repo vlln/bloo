@@ -15,6 +15,7 @@ import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptCompos
 import { MentionText } from '@/components/chat/MentionText'
 import { HostConfirmationCard } from '@/components/work/HostConfirmationCard'
 import { useImeGuard } from '@/lib/ime'
+import { canMarkUnreadSeen } from '@/lib/unread'
 import { parseWhaleUri, useWhaleNav } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
 import { EmojiPickerPanel } from './EmojiPicker'
@@ -471,12 +472,31 @@ export function MessageStream({
   }, [surfaceVisible])
 
   // The divider does not fade on a timer: report once the user has actually
-  // viewed the unread region (scrolled to bottom with the divider rendered);
+  // viewed the unread region (visible chat surface, window focused, at bottom);
   // the parent clears it only after the user leaves the surface again.
   React.useEffect(() => {
-    if (!firstUnreadId || !atBottom || !onUnreadSeen) return
-    onUnreadSeen()
-  }, [firstUnreadId, atBottom, onUnreadSeen])
+    if (!firstUnreadId || !surfaceVisible || !atBottom || !onUnreadSeen) return
+    const check = () => {
+      if (
+        canMarkUnreadSeen({
+          hasUnread: true,
+          surfaceVisible,
+          atBottom,
+          documentHidden: document.hidden,
+          windowFocused: document.hasFocus(),
+        })
+      ) {
+        onUnreadSeen()
+      }
+    }
+    check()
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [firstUnreadId, surfaceVisible, atBottom, onUnreadSeen])
 
   const metaRow = (msg: ChatMessage, copyText?: string, showTime = true) => {
     // An open picker pins its host row visible: the browse panel must stay on screen

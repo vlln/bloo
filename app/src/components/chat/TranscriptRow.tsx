@@ -35,20 +35,18 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="group/transcript flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+        className="group/transcript flex w-full items-center gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
       >
-        <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">
+        <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
           <ChannelIcon channel={t.channel} />
         </span>
-        <span className="text-[12px] font-medium text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">
-        <span className="inline-flex items-center gap-2">
+        <span className="inline-flex items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
           <span>{channelLabel}</span>
-          <span className="text-[var(--text-muted)]">{words.transcriptLines(t.lines.length)}</span>
+          <span className="text-[var(--text-muted)] tabular-nums">{words.transcriptLines(t.lines.length)}</span>
         </span>
-        </span>
-        <span className="h-px flex-1 bg-[var(--border-hairline)]" />
+        <span className="flex-1" />
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
