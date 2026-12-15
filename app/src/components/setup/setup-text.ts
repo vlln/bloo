@@ -4,17 +4,17 @@ export const setupLocale = detectLocale
 
 export const setupMessages = {
   zh: {
-    stageDsh: '检查 DeepSeek Harness', stagePlugin: '准备插件', stageHost: '启动后台服务', stageGateway: '启动网关',
-    title: '正在准备蓝莓鲸', subtitle: '正在准备，第一次会慢一点。', ready: '已就绪，正在进入…', failed: '启动失败',
-    needDsh: '需要先安装 DeepSeek Harness CLI', installHint: '在终端中运行以下命令完成安装：', copyCommand: '复制命令',
-    retryInstalled: '我已安装，重试', retry: '重试', statusUnknown: '暂时读不到启动状态，仍在等待后端就绪。',
-    openConsole: '打开后台配置模型 Key',
+    stageDsh: '检查环境', stagePlugin: '准备组件', stageHost: '启动服务', stageGateway: '建立连接',
+    starting: '正在启动', ready: '已就绪', failed: '启动失败',
+    needDsh: '需要安装 DeepSeek Harness CLI', installHint: '在终端中运行以下命令：', copyCommand: '复制命令',
+    retryInstalled: '我已安装，重试', retry: '重试', statusUnknown: '等待本地服务响应…',
+    openConsole: '打开后台控制台',
   },
   en: {
-    stageDsh: 'Checking DeepSeek Harness', stagePlugin: 'Preparing the plugin', stageHost: 'Starting the host', stageGateway: 'Starting the gateway',
-    title: 'Getting Bloo ready', subtitle: 'Setting things up; the first launch takes a bit longer.', ready: 'Ready, opening…', failed: 'Startup failed',
-    needDsh: 'Install the DeepSeek Harness CLI first', installHint: 'Run this command in a terminal:', copyCommand: 'Copy command',
-    retryInstalled: 'Installed, retry', retry: 'Retry', statusUnknown: 'Cannot read startup status yet; still waiting for the backend.',
-    openConsole: 'Open the console to set a model key',
+    stageDsh: 'Checking environment', stagePlugin: 'Preparing components', stageHost: 'Starting service', stageGateway: 'Connecting',
+    starting: 'Starting', ready: 'Ready', failed: 'Startup failed',
+    needDsh: 'Install DeepSeek Harness CLI first', installHint: 'Run this command in a terminal:', copyCommand: 'Copy command',
+    retryInstalled: 'Installed, retry', retry: 'Retry', statusUnknown: 'Waiting for local service…',
+    openConsole: 'Open console',
   },
 } satisfies Record<UiLocale, Record<string, string>>
