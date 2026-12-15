@@ -619,7 +619,7 @@ export function DeepSeekAuthModal({
             <Button type="button" size="sm" variant="ghost" onClick={onClose}>
               {t.cancel}
             </Button>
-            <Button type="submit" size="sm" variant="primary" disabled={busy || !canSaveApiKey}>
+            <Button type="submit" size="sm" variant="solid" disabled={busy || !canSaveApiKey}>
               {busy ? t.authSaving : t.authSaveEnable}
             </Button>
           </div>

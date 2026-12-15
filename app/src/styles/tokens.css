@@ -67,8 +67,8 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.95);
   --glass-drag-bar-bg: rgba(255, 255, 255, 0.42);
   --glass-drag-bar-border: rgba(0, 0, 0, 0.04);
-  --glass-menu-bg: rgba(255, 255, 255, 0.78);
-  --glass-menu-border: rgba(0, 0, 0, 0.09);
+  --glass-menu-bg: rgba(255, 255, 255, 0.84);
+  --glass-menu-border: rgba(0, 0, 0, 0.06);
   --glass-menu-shadow:
     0 14px 36px rgba(15, 28, 48, 0.16),
     0 2px 8px rgba(15, 28, 48, 0.08),
@@ -211,8 +211,8 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.14);
   --glass-drag-bar-bg: rgba(24, 24, 26, 0.44);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
-  --glass-menu-bg: rgba(28, 28, 30, 0.72);
-  --glass-menu-border: rgba(255, 255, 255, 0.14);
+  --glass-menu-bg: rgba(48, 53, 66, 0.86);
+  --glass-menu-border: rgba(255, 255, 255, 0.10);
   --glass-menu-shadow:
     0 18px 44px rgba(0, 0, 0, 0.52),
     0 4px 12px rgba(0, 0, 0, 0.30),
@@ -429,7 +429,7 @@
   --glass-bg: rgba(24, 24, 37, 0.52);
   --glass-bg-hover: rgba(38, 38, 55, 0.68);
   --glass-pill-active: rgba(205, 214, 244, 0.14);
-  --glass-menu-bg: rgba(24, 24, 37, 0.80);
+  --glass-menu-bg: rgba(52, 52, 76, 0.88);
   --sheet-bg: rgba(36, 36, 52, 0.90);
 
   --accent-primary: #b4befe;
@@ -468,7 +468,7 @@
   --glass-bg: rgba(22, 22, 30, 0.54);
   --glass-bg-hover: rgba(36, 40, 59, 0.70);
   --glass-pill-active: rgba(192, 202, 245, 0.14);
-  --glass-menu-bg: rgba(22, 22, 30, 0.80);
+  --glass-menu-bg: rgba(46, 52, 78, 0.88);
   --sheet-bg: rgba(32, 35, 52, 0.90);
 
   --accent-primary: #7aa2f7;
@@ -507,7 +507,7 @@
   --glass-bg: rgba(39, 44, 54, 0.54);
   --glass-bg-hover: rgba(59, 66, 82, 0.70);
   --glass-pill-active: rgba(236, 239, 244, 0.15);
-  --glass-menu-bg: rgba(39, 44, 54, 0.80);
+  --glass-menu-bg: rgba(66, 76, 94, 0.88);
   --sheet-bg: rgba(53, 60, 74, 0.90);
 
   --accent-primary: #88c0d0;

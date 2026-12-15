@@ -329,7 +329,7 @@ export function FeedView({
                     {commentOpen && (
                       <div
                         data-feed-comment-box={entry.id}
-                        className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/55 px-3.5 py-2.5 animate-fade-up"
+                        className="mt-3 rounded-[12px] bg-[var(--bg-surface)] px-3.5 py-2.5 animate-fade-up"
                       >
                         <form
                           className="flex items-center gap-2"

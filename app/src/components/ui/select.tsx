@@ -1,8 +1,7 @@
 import * as React from 'react'
 import { Check, CaretDown as ChevronDown, CaretUpDown as ChevronsUpDown } from '@phosphor-icons/react'
+import { AnchoredPopover, PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { cn } from '@/lib/utils'
-import { attachPopoverWheelGuard } from './popover-menu'
-import { uiLocale, uiMessages } from './ui-text'
 
 export interface SelectOption<T extends string = string> {
   value: T
@@ -13,52 +12,56 @@ export interface SelectOption<T extends string = string> {
 
 export interface SelectProps<T extends string = string> {
   value: T
-  options: ReadonlyArray<SelectOption<T>>
+  options: SelectOption<T>[]
   onValueChange: (value: T) => void
   placeholder?: string
   disabled?: boolean
-  /** `inline`: macOS Settings borderless picker (`Value ⇕`). */
-  variant?: 'default' | 'inline'
   'aria-label'?: string
   className?: string
+  /**
+   * 'boxed'  — standalone bordered dropdown button (dialogs, standalone filters).
+   * 'inline' — Apple macOS System Settings row control: frameless right-aligned label +
+   *            soft rounded chevron badge, zero nested box inside PanelRow.
+   */
+  variant?: 'boxed' | 'inline'
 }
 
-/** macOS 风格弹出列表选择器，替代浏览器原生下拉框。 */
+/**
+ * Custom Liquid Glass dropdown built on the unified AnchoredPopover + PopoverMenu primitives
+ * (portal-mounted to document.body so PanelRow/SectionPanel overflow-hidden never clips it).
+ */
 export function Select<T extends string = string>({
   value,
   options,
   onValueChange,
-  placeholder = uiMessages[uiLocale()].selectPlaceholder,
+  placeholder = '',
   disabled = false,
-  variant = 'default',
   'aria-label': ariaLabel,
   className,
+  variant = 'boxed',
 }: SelectProps<T>) {
   const [open, setOpen] = React.useState(false)
   const rootRef = React.useRef<HTMLDivElement | null>(null)
-  const listRef = React.useRef<HTMLUListElement | null>(null)
+  const menuRef = React.useRef<HTMLDivElement | null>(null)
+
   const current = options.find((opt) => opt.value === value)
 
   React.useEffect(() => {
     if (!open) return
-    return attachPopoverWheelGuard(listRef.current)
-  }, [open])
-
-  React.useEffect(() => {
-    if (!open) return
-    const handleClickOutside = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
+    const onMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
     }
-    const handleEscape = (event: KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleEscape)
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleEscape)
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
 
@@ -93,29 +96,26 @@ export function Select<T extends string = string>({
       </button>
 
       {open && (
-        <ul
-          ref={listRef}
-          role="listbox"
-          className="liquid-glass-menu overscroll-contain absolute right-0 top-full z-40 mt-1.5 min-w-full w-max max-w-[240px] space-y-0.5 rounded-[10px] p-1.5 text-[12.5px] select-none animate-popover-in"
-        >
-          {options.map((opt) => {
-            const selected = opt.value === value
-            return (
-              <li key={opt.value} role="option" aria-selected={selected}>
-                <button
-                  type="button"
+        <AnchoredPopover align="right">
+          <PopoverMenu
+            ref={menuRef}
+            role="listbox"
+            className="min-w-[160px] max-w-[240px] space-y-0.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {options.map((opt) => {
+              const selected = opt.value === value
+              return (
+                <PopoverMenuItem
+                  key={opt.value}
+                  role="option"
+                  aria-selected={selected}
                   disabled={opt.disabled}
+                  active={selected}
                   onClick={() => {
                     onValueChange(opt.value)
                     setOpen(false)
                   }}
-                  className={cn(
-                    'flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12.5px] font-medium cursor-pointer transition-colors',
-                    selected
-                      ? 'bg-[var(--accent-primary)] text-white'
-                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
-                    'disabled:opacity-45 disabled:pointer-events-none',
-                  )}
                 >
                   <Check
                     aria-hidden="true"
@@ -124,21 +124,16 @@ export function Select<T extends string = string>({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{opt.label}</span>
                     {opt.description && (
-                      <span
-                        className={cn(
-                          'block text-[11px] font-normal',
-                          selected ? 'text-white/80' : 'text-[var(--text-secondary)]',
-                        )}
-                      >
+                      <span className="block text-[11px] font-normal text-[var(--text-secondary)]">
                         {opt.description}
                       </span>
                     )}
                   </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+                </PopoverMenuItem>
+              )
+            })}
+          </PopoverMenu>
+        </AnchoredPopover>
       )}
     </div>
   )
