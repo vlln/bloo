@@ -62,7 +62,8 @@ export function ChromePill({
     <button
       type="button"
       className={cn(
-        'liquid-glass-btn h-9 rounded-full inline-flex items-center gap-2 cursor-pointer',
+        'liquid-glass h-9 rounded-full inline-flex items-center gap-2 cursor-pointer text-[var(--text-primary)]',
+        'transition-transform duration-[var(--duration-press)] ease-[var(--ease-spring)] active:scale-[var(--press-scale-pill)]',
         className,
       )}
       {...props}
