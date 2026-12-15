@@ -202,7 +202,12 @@ export function ActivityTimeline({
                 </div>
 
                 {item.summary && (
-                  <p className={cn('mt-0.5 pl-9 line-clamp-2', UI_ROW_SUBTITLE)}>
+                  <p
+                    className={cn(
+                      'mt-0.5 pl-9 line-clamp-2',
+                      item.kind === 'worker' ? cn(UI_ROW_META, 'tabular-nums') : UI_ROW_SUBTITLE,
+                    )}
+                  >
                     {item.summary}
                   </p>
                 )}

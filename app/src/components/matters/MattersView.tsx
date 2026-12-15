@@ -22,6 +22,7 @@ import {
   Trash as Trash2,
 } from '@phosphor-icons/react'
 import { BackButton, Button } from '@/components/ui/button'
+import { UI_ROW_SUBTITLE } from '@/components/ui/typography'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { listRowClassName } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
@@ -858,7 +859,7 @@ export function MattersView({
             )}
           </div>
           {ownerProject && (
-            <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">
+            <div className={cn('mt-0.5 truncate', UI_ROW_SUBTITLE)}>
               {ownerProject.title}
             </div>
           )}

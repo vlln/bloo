@@ -479,7 +479,7 @@ export function PromptComposer({
             }}
             className={cn(
               'pointer-events-auto flex-1 min-w-0 liquid-glass rounded-[22px] px-4 py-1.5',
-              'transition-transform duration-150 ease-[var(--ease-spring)] active:scale-[1.005]',
+              'transition-transform duration-[var(--duration-press)] ease-[var(--ease-spring)] active:scale-[1.015]',
               dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
             )}
           >
