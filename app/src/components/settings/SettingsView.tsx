@@ -202,10 +202,17 @@ export function SettingsView({
     </PageShell>
   ) : null
 
+  const settingsRootRef = React.useRef<HTMLDivElement | null>(null)
+  React.useEffect(() => {
+    if (subView !== 'root') return
+    const scroller = settingsRootRef.current?.querySelector<HTMLElement>('.scroll-none')
+    if (scroller) scroller.scrollTop = 0
+  }, [category, subView])
+
   return (
     <>
       {subViewNode}
-      <div className={subView === 'root' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+      <div ref={settingsRootRef} className={subView === 'root' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
         <PageShell
           title={t.title}
           icon={<Settings className="h-[22px] w-[22px]" weight="duotone" />}

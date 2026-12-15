@@ -559,12 +559,13 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                         )}
                       </span>
                     )}
-                  control={
+                  trailingText={runStatus.tone === 'success' ? when(run.finishedAt || run.startedAt) : undefined}
+                  control={runStatus.tone !== 'success' ? (
                     <span className="inline-flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                       {when(run.finishedAt || run.startedAt)}
                       <StatusDot tone={runStatus.tone} pulse={runStatus.tone === 'accent'}>{runStatus.label}</StatusDot>
                     </span>
-                  }
+                  ) : undefined}
                 />
               )
             })}

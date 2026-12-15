@@ -52,7 +52,7 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
       </button>
       <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
         <div className="overflow-hidden">
-          <Timeline className="scroll-none mx-3 mt-1.5 max-h-[360px] overflow-y-auto px-1.5 py-1">
+          <Timeline className="scroll-none scroll-edge-fade mx-3 mt-1.5 max-h-[360px] overflow-y-auto px-1.5 py-2.5">
             {t.lines.map((line, i) => (
               <TimelineItem
                 key={i}

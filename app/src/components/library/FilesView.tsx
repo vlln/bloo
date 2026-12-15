@@ -66,7 +66,13 @@ function useFileEntries(connected: boolean, sources: LibrarySource[], refreshTic
   const [reload, setReload] = React.useState(0)
   const ids = sources.map((s) => s.id).join(',')
   React.useEffect(() => {
-    if (!connected || !ids) return
+    if (!connected) return
+    if (!ids) {
+      // Sources are fetched asynchronously right after connect; avoid flashing empty state
+      // before built-in sources arrive, while still settling if a host truly has none.
+      const timer = window.setTimeout(() => setLoaded(true), 800)
+      return () => window.clearTimeout(timer)
+    }
     const controller = new AbortController()
     void Promise.all(
       ids
@@ -86,7 +92,7 @@ function useFileEntries(connected: boolean, sources: LibrarySource[], refreshTic
       })
     return () => controller.abort()
   }, [connected, ids, refreshTick, reload])
-  return { entries, loaded: loaded || !ids, error, retry: () => setReload((n) => n + 1) }
+  return { entries, loaded, error, retry: () => setReload((n) => n + 1) }
 }
 
 const thumbUrlCache = new Map<string, string>()

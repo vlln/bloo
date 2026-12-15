@@ -1089,7 +1089,7 @@ export function MattersView({
             </Button>
           ) : undefined
         }
-        center={
+        center={inDetailView ? undefined : (
           <TopSegmentedTabs
             value={tab}
             onChange={(next) => {
@@ -1107,7 +1107,7 @@ export function MattersView({
               { value: 'completed', label: t.tabCompleted },
             ]}
           />
-        }
+        )}
         trailing={
           inDetailView ? (
             <Button
