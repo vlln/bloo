@@ -25,7 +25,7 @@ import { createWhaleDebugHandler } from './lib/debug-http.mjs'
 import { bindLifeManifest } from './plugins/manifest/runtime-descriptors.mjs'
 import { handleWorkHttp } from './lib/work-http.mjs'
 import { createDoingNow } from './lib/doing-now.mjs'
-import { WAKE_MARK, isWakeMark, messageText, talkContent, talkImageParts } from './lib/session-text.mjs'
+import { WAKE_MARK, cleanTalkText, isWakeMark, messageText, talkContent, talkImageParts } from './lib/session-text.mjs'
 import { createTurnFactLog } from './lib/turn-facts.mjs'
 import { inboundFileParts, stageInboundAttachments } from './lib/inbound-attachments.mjs'
 import { projectTalkHistory } from './lib/talk-history.mjs'
@@ -975,7 +975,7 @@ export function startLife(ctx, config) {
           // not an arrival at all.
           if ((event.seq ?? 0) <= cursor.seq) continue
           cursor.seq = Math.max(cursor.seq, event.seq ?? 0)
-          const said = messageText(event).replace(/\s+/g, ' ').trim()
+          const said = cleanTalkText(messageText(event))
           if (said && !isWakeMark(said) && !/^(Current runtime context|Time sampled|<system-reminder)/.test(said)) {
             void appendInbox('user', said, { consume: true })
           }
@@ -1007,7 +1007,7 @@ export function startLife(ctx, config) {
           continue
         }
         // A line said on the way through a run is walked past like an empty one: not journaled, not sent.
-        pending.push({ event, id, text: run.dropped.has(event.seq) ? '' : messageText(event).replace(/\s+/g, ' ').trim() })
+        pending.push({ event, id, text: run.dropped.has(event.seq) ? '' : cleanTalkText(messageText(event)) })
       }
       for (const item of pending) {
         if (item.text) {
