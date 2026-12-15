@@ -263,7 +263,7 @@ export function SettingsView({
                                     data-tooltip={item.label[locale]}
                                     onClick={() => onSelectLightTheme(item.id)}
                                     className={cn(
-                                      'h-[18px] w-[18px] rounded-full transition-transform duration-[var(--duration-press)] cursor-pointer active:scale-[var(--press-scale-icon)]',
+                                      'h-[18px] w-[18px] rounded-full cursor-pointer press-icon',
                                       selected
                                         ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)]'
                                         : 'ring-1 ring-black/10',
@@ -296,7 +296,7 @@ export function SettingsView({
                                     data-tooltip={item.label[locale]}
                                     onClick={() => onSelectDarkTheme(item.id)}
                                     className={cn(
-                                      'h-[18px] w-[18px] rounded-full transition-transform duration-[var(--duration-press)] cursor-pointer active:scale-[var(--press-scale-icon)]',
+                                      'h-[18px] w-[18px] rounded-full cursor-pointer press-icon',
                                       selected
                                         ? 'ring-2 ring-offset-2 ring-offset-[var(--bg-surface)]'
                                         : 'ring-1 ring-white/15',

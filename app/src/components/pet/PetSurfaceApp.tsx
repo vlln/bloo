@@ -681,7 +681,6 @@ export function PetSurfaceApp() {
           type="button"
           onClick={handleBubbleClick}
           className="liquid-glass-menu absolute top-1.5 left-1/2 z-20 w-[calc(100%-10px)] max-w-[200px] -translate-x-1/2 cursor-pointer rounded-[14px] px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-[var(--text-primary)] transition hover:brightness-[1.03]"
-          data-tooltip={t.bubbleHint}
         >
           <p className="line-clamp-2">{whisper.text}</p>
         </button>

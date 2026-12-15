@@ -3,6 +3,6 @@ import { detectLocale, type UiLocale } from '@/lib/locale'
 export const petLocale = detectLocale
 
 export const petMessages = {
-  zh: { defaultPersonaName: '蓝莓鲸', bubbleHint: '点击回到主窗口', inputPlaceholder: '说点什么…', send: '发送' },
-  en: { defaultPersonaName: 'Bloo', bubbleHint: 'Click to open the main window', inputPlaceholder: 'Say something…', send: 'Send' },
+  zh: { defaultPersonaName: '蓝莓鲸', inputPlaceholder: '说点什么…', send: '发送' },
+  en: { defaultPersonaName: 'Bloo', inputPlaceholder: 'Say something…', send: 'Send' },
 } satisfies Record<UiLocale, Record<string, string>>

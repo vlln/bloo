@@ -680,7 +680,7 @@ export function MessageStream({
                 e.stopPropagation()
                 onReactMessage(msg, r.emoji)
               }}
-              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[13px] leading-none shadow-[var(--shadow-panel)] ring-2 ring-[var(--bg-canvas)] cursor-pointer transition-transform active:scale-[var(--press-scale-icon)]"
+              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[13px] leading-none shadow-[var(--shadow-panel)] ring-2 ring-[var(--bg-canvas)] cursor-pointer press-icon"
             >
               {r.emoji}
             </button>
@@ -1198,7 +1198,6 @@ export function MessageStream({
                     <button
                       type="button"
                       onClick={() => setShowWeekday((v) => !v)}
-                      data-tooltip={words.timeTooltip}
                       className="text-[11px] font-medium tabular-nums text-[var(--text-muted)] cursor-pointer select-none"
                     >
                       {divider}

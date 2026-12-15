@@ -200,10 +200,38 @@
     -webkit-backdrop-filter: blur(22px) saturate(195%);
     box-shadow: var(--glass-shadow);
     color: var(--text-primary);
-    transition: background-color var(--duration-press) ease-out, transform var(--duration-press) ease-out, box-shadow var(--duration-press) ease-out;
+    transition: background-color var(--duration-press) var(--ease-spring), transform var(--duration-press) var(--ease-spring), box-shadow var(--duration-press) var(--ease-spring);
   }
 
   .liquid-glass-btn:active:not(:disabled) {
+    transform: scale(var(--press-scale-icon));
+  }
+
+  /* Unified top-bar liquid glass pill press (ChromePill + TopSegmentedTabs outer capsule) */
+  .liquid-glass-pill {
+    transition: transform var(--duration-press) var(--ease-spring);
+  }
+
+  .liquid-glass-pill:active:not(:disabled),
+  .liquid-glass-pill:has(> button:active:not(:disabled)) {
+    transform: scale(var(--press-scale-pill));
+  }
+
+  /* Unified Tier 1 pill press (avoids Tailwind v4 `scale` vs `transform` transition mismatch) */
+  .press-pill {
+    transition: transform var(--duration-press) var(--ease-spring), opacity var(--duration-press) var(--ease-spring);
+  }
+
+  .press-pill:active:not(:disabled) {
+    transform: scale(var(--press-scale-pill));
+  }
+
+  /* Unified compact icon/dot press */
+  .press-icon {
+    transition: background-color var(--duration-press) var(--ease-spring), color var(--duration-press) var(--ease-spring), transform var(--duration-press) var(--ease-spring), opacity var(--duration-press) var(--ease-spring);
+  }
+
+  .press-icon:active:not(:disabled) {
     transform: scale(var(--press-scale-icon));
   }
 

@@ -62,8 +62,7 @@ export function ChromePill({
     <button
       type="button"
       className={cn(
-        'liquid-glass h-9 rounded-full inline-flex items-center gap-2 cursor-pointer text-[var(--text-primary)]',
-        'transition-transform duration-[var(--duration-press)] ease-[var(--ease-spring)] active:scale-[var(--press-scale-pill)]',
+        'liquid-glass liquid-glass-pill h-9 rounded-full inline-flex items-center gap-2 cursor-pointer text-[var(--text-primary)]',
         className,
       )}
       {...props}
@@ -94,7 +93,7 @@ export function TopSegmentedTabs<T extends string>({
     <div
       role={role}
       aria-label={ariaLabel}
-      className={cn('liquid-glass h-9 rounded-full p-1 inline-flex items-center gap-0.5', className)}
+      className={cn('liquid-glass liquid-glass-pill h-9 rounded-full p-1 inline-flex items-center gap-0.5', className)}
     >
       {options.map((opt) => {
         const active = value === opt.value
@@ -108,10 +107,10 @@ export function TopSegmentedTabs<T extends string>({
             onClick={() => onChange(opt.value)}
             className={cn(
               'h-7 px-3.5 rounded-full text-[13px] inline-flex items-center gap-1.5 cursor-pointer',
-              'transition-[background-color,color,box-shadow,transform] duration-[var(--duration-press)] ease-[var(--ease-spring)] active:scale-[var(--press-scale-pill)]',
+              'transition-[background-color,color,box-shadow] duration-[var(--duration-press)] ease-[var(--ease-spring)]',
               active
                 ? 'bg-[var(--glass-pill-active)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]',
+                : 'text-[var(--text-secondary)] font-medium',
             )}
           >
             <span>{opt.label}</span>

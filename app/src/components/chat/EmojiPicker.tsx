@@ -141,7 +141,7 @@ export function EmojiPickerPanel({
                   title={e.label}
                   aria-label={e.label}
                   onClick={() => onPick(e.unicode)}
-                  className="flex h-8 w-8 items-center justify-center rounded-[7px] text-[18px] leading-none cursor-pointer transition-[background-color,transform] hover:bg-[var(--bg-pill)] active:scale-[var(--press-scale-icon)]"
+                  className="flex h-8 w-8 items-center justify-center rounded-[7px] text-[18px] leading-none cursor-pointer press-icon hover:bg-[var(--bg-pill)]"
                 >
                   {e.unicode}
                 </button>
