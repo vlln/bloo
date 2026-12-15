@@ -32,7 +32,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             ? 'liquid-glass-btn h-9 w-9 rounded-full'
             : [
                 'transition-[transform,opacity] duration-[var(--duration-press)] ease-[var(--ease-spring)]',
-                'active:scale-[1.02]',
+                'active:scale-[var(--press-scale-pill)]',
                 size === 'sm' && 'h-7 px-3 text-[12px] rounded-full',
                 size === 'md' && 'h-8 px-4 text-[13px] rounded-full',
                 size === 'icon' && 'h-7 w-7 rounded-full',
@@ -113,7 +113,7 @@ export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
         className={cn(
           'inline-flex shrink-0 items-center justify-center gap-1 rounded-full select-none cursor-pointer',
           'transition-[background-color,color,transform,opacity] duration-[var(--duration-press)] ease-[var(--ease-spring)]',
-          'hover:bg-[var(--bg-pill)] active:scale-[1.045]',
+          'hover:bg-[var(--bg-pill)] active:scale-[var(--press-scale-icon)]',
           'disabled:pointer-events-none disabled:opacity-45',
           size === 'sm' && (hasBadge ? 'h-6 px-1.5' : 'h-6 w-6'),
           size === 'md' && (hasBadge ? 'h-7 px-2' : 'h-7 w-7'),

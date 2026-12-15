@@ -145,6 +145,10 @@
   --duration-enter: 150ms;
   --duration-panel: 200ms;
   --duration-sheet: 220ms;
+  --press-scale-icon: 1.02;
+  --press-scale-pill: 1.01;
+  --press-scale-wide-x: 1.0015;
+  --press-scale-wide-y: 1.016;
   --l2-sidebar-width: 224px;
 }
 
