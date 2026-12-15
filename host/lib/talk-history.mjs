@@ -61,7 +61,13 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       timeline.push(episode)
     }
     episode.lines.push({ who: line.who, text: line.text, at: line.at })
-    episode.endAt = line.at
+    episode.lines.sort((a, b) => {
+      const ta = Date.parse(a.at)
+      const tb = Date.parse(b.at)
+      return Number.isFinite(ta) && Number.isFinite(tb) ? ta - tb : 0
+    })
+    episode.startAt = episode.lines[0]?.at ?? episode.startAt
+    episode.endAt = episode.lines[episode.lines.length - 1]?.at ?? episode.endAt
   }
   // Proactive means: this turn carried no words the user typed. A turn
   // can start from a background-job notice, a settled subagent, or her own

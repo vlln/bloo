@@ -439,8 +439,8 @@ export function MemoryView({
       <ListRow
         key={rowKey}
         selected={selectedRowKey === rowKey}
-        onClick={() => setSelectedRowKey(rowKey)}
-        onDoubleClick={() => {
+        onClick={() => {
+          setSelectedRowKey(rowKey)
           onSelectPath(path)
           void openDoc({ path, title, subtitle: subtitle ?? meta })
         }}
@@ -489,7 +489,7 @@ export function MemoryView({
           </Button>
         ) : undefined
       }
-      center={
+      center={inLogDrillIn ? undefined : (
         <TopSegmentedTabs
           value={tab}
           onChange={(next) => {
@@ -499,7 +499,7 @@ export function MemoryView({
           }}
           options={tabOptions}
         />
-      }
+      )}
       overlay={
         <>
           {ctxMenu && (
@@ -737,8 +737,8 @@ export function MemoryView({
                         <ListRow
                           key={rowKey}
                           selected={selectedRowKey === rowKey}
-                          onClick={() => setSelectedRowKey(rowKey)}
-                          onDoubleClick={() => {
+                          onClick={() => {
+                            setSelectedRowKey(rowKey)
                             if (sk.path && onOpenSkill) onOpenSkill(sk.name)
                           }}
                           onContextMenu={(e) => {

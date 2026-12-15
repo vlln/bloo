@@ -203,7 +203,7 @@ export function FeedView({
 
   return (
     <PageShell
-      title={t.title}
+      title={tab === 'activity' ? t.tabActivity : t.tabPosts}
       icon={<Sparkles className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--nav-feed)"
       center={

@@ -267,13 +267,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
                 <PanelRow
                   icon={<IconTile tone="purple"><Cpu /></IconTile>}
                   title={w.workerPresetBuiltinTitle}
-                  subtitle={
-                    <StatusDot tone="success">
-                      {workerPresets.length > 0
-                        ? `${w.workerPresetActiveTag}（${workerPresets.map((p) => p.label).join('、')}）`
-                        : w.workerPresetActiveTag}
-                    </StatusDot>
-                  }
+                  trailingText={workerPresets.length > 0 ? workerPresets.map((p) => p.label).join('、') : undefined}
                 />
               </SectionPanel>
             </div>

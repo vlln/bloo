@@ -75,8 +75,13 @@ function SourceTree({ source, selection, onSelect, refreshTick, words }: {
     const list = entries[dir]
     if (!list || list === 'loading') return <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]" style={{ paddingLeft: 8 + depth * 12 }}>{words.loading}</div>
     if (!Array.isArray(list)) return <div role="alert" className="px-2 py-1 text-[11px] text-[var(--status-danger)]" style={{ paddingLeft: 8 + depth * 12 }}>{list.error}</div>
-    if (list.length === 0 && depth === 0) return <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">{words.sourceEmpty}</div>
-    return list.map((entry) => {
+    const visible = list.filter((entry) => {
+      if (entry.name.startsWith('.')) return false
+      if (entry.kind === 'dir') return true
+      return !/\.(?:json|ya?ml|toml|lock|ini|cfg|log|DS_Store)$/i.test(entry.name)
+    })
+    if (visible.length === 0 && depth === 0) return <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">{words.sourceEmpty}</div>
+    return visible.map((entry) => {
       if (entry.kind === 'dir') {
         const isOpen = Boolean(open[entry.path])
         return (

@@ -45,6 +45,7 @@ const OFFSET_Y = 8
 export function TooltipHost() {
   const [tip, setTip] = React.useState<ActiveTip | null>(null)
   const currentElRef = React.useRef<HTMLElement | null>(null)
+  const suppressedElRef = React.useRef<HTMLElement | null>(null)
   const timerRef = React.useRef<number | null>(null)
   const lastHiddenAtRef = React.useRef(0)
 
@@ -82,9 +83,12 @@ export function TooltipHost() {
       const target = e.target as HTMLElement | null
       const host = target?.closest?.('[data-tooltip], [title], [data-whale-native-title]') as HTMLElement | null
       if (!host) {
+        suppressedElRef.current = null
         if (currentElRef.current) hideNow()
         return
       }
+      if (host === suppressedElRef.current) return
+      suppressedElRef.current = null
       if (host === currentElRef.current) return
 
       // Restore previous element before switching
@@ -123,11 +127,21 @@ export function TooltipHost() {
     }
 
     const onPointerOut = (e: PointerEvent) => {
+      const related = e.relatedTarget as Node | null
+      if (suppressedElRef.current && (!related || !suppressedElRef.current.contains(related))) {
+        suppressedElRef.current = null
+      }
       const cur = currentElRef.current
       if (!cur) return
-      const related = e.relatedTarget as Node | null
       if (related && cur.contains(related)) return
       hideNow()
+    }
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null
+      const host = target?.closest?.('[data-tooltip], [title], [data-whale-native-title]') as HTMLElement | null
+      if (host) suppressedElRef.current = host
+      if (currentElRef.current) hideNow()
     }
 
     const onDismiss = () => {
@@ -136,7 +150,7 @@ export function TooltipHost() {
 
     document.addEventListener('pointerover', onPointerOver, true)
     document.addEventListener('pointerout', onPointerOut, true)
-    document.addEventListener('pointerdown', onDismiss, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onDismiss, true)
     window.addEventListener('scroll', onDismiss, true)
     window.addEventListener('blur', onDismiss)
@@ -144,7 +158,7 @@ export function TooltipHost() {
     return () => {
       document.removeEventListener('pointerover', onPointerOver, true)
       document.removeEventListener('pointerout', onPointerOut, true)
-      document.removeEventListener('pointerdown', onDismiss, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onDismiss, true)
       window.removeEventListener('scroll', onDismiss, true)
       window.removeEventListener('blur', onDismiss)

@@ -79,9 +79,11 @@ export function TopBar({
     onToggleInspector()
   }
 
+  const hideDuplicateCenter = Boolean(inspectorOpen && connected && !status)
+
   return (
     <ViewTopBar
-      center={
+      center={hideDuplicateCenter ? undefined : (
         <ChromePill
           onClick={handleIdentityClick}
           aria-expanded={inspectorOpen}
@@ -116,7 +118,7 @@ export function TopBar({
             )}
           </span>
         </ChromePill>
-      }
+      )}
       trailing={
         <>
           {runningWorkers.length > 0 && (
