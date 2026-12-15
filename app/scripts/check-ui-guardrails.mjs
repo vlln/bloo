@@ -277,6 +277,47 @@ function walk(dir, ext = '.tsx') {
   return out
 }
 
+/**
+ * 收集 tokens.css / index.css 中定义的全部 CSS 自定义属性名（--xxx），用于拦截静默失效的未定义变量。
+ */
+export function loadDefinedCssVars() {
+  const vars = new Set()
+  for (const name of ['tokens.css', 'index.css']) {
+    const file = join(ROOT, 'src/styles', name)
+    try {
+      const css = readFileSync(file, 'utf8')
+      for (const m of css.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
+        vars.add(m[1])
+      }
+    } catch {
+      // ignore missing style file in synthetic test
+    }
+  }
+  return vars
+}
+
+export function lintDefinedCssVars(rel, content, definedVars) {
+  const errors = []
+  const localVars = new Set()
+  for (const m of content.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
+    localVars.add(m[1])
+  }
+  const lines = content.split('\n')
+  lines.forEach((line, idx) => {
+    if (line.includes('ui-guardrail: ignore')) return
+    for (const m of line.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,|\))/g)) {
+      const token = m[1]
+      // Allow CSS variables with explicit fallback `var(--foo, ...)`
+      const hasFallback = m[0].endsWith(',')
+      if (hasFallback) continue
+      if (!definedVars.has(token) && !localVars.has(token)) {
+        errors.push(`[A-Var] ${rel}:${idx + 1} 引用了未在 tokens.css/index.css 定义的 CSS 变量 "${token}"`)
+      }
+    }
+  })
+  return errors
+}
+
 function main() {
   const componentsRoot = join(ROOT, 'src/components')
   const businessDirs = readdirSync(componentsRoot)
@@ -329,9 +370,12 @@ function main() {
   }
 
   const srcRoot = join(ROOT, 'src')
+  const definedCssVars = loadDefinedCssVars()
   for (const file of [...walk(srcRoot, '.ts'), ...walk(srcRoot, '.tsx')]) {
     const rel = relative(ROOT, file)
-    errors.push(...lintNoMiddotSeparator(rel, readFileSync(file, 'utf8')))
+    const text = readFileSync(file, 'utf8')
+    errors.push(...lintNoMiddotSeparator(rel, text))
+    errors.push(...lintDefinedCssVars(rel, text, definedCssVars))
   }
 
   if (warnings.length > 0) {

@@ -370,7 +370,6 @@ export function SettingsView({
                     <SettingsGroup title={t.feedbackGroup}>
                       <SettingsRow
                         title={t.feedbackTitle}
-                        subtitle={t.feedbackSubtitle}
                         control={
                           <Button
                             size="sm"

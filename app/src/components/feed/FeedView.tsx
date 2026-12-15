@@ -247,23 +247,14 @@ export function FeedView({
                   key={entry.id}
                   data-feed-id={entry.id}
                   className={cn(
-                    'py-5 flex items-start gap-3 transition-colors',
+                    'py-5 transition-colors',
                     focusEntryId === entry.id && 'animate-card-pulse',
                   )}
                 >
-                  <img
-                    src={whaleAvatarUrl}
-                    alt=""
-                    className="avatar-soft h-10 w-10 rounded-full object-cover shrink-0 border border-[var(--border-subtle)]"
-                  />
-
                   <div className="min-w-0 flex-1">
-                    {/* Author name (left) + Ivory-style timestamp (right) */}
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[13px] font-bold text-[var(--text-primary)] truncate">
-                        {t.commentWhale}
-                      </span>
-                      <span className="text-[12px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                    {/* Single-author personal stream: quiet timestamp header without repeating author name/avatar */}
+                    <div className="flex items-center justify-end">
+                      <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
                         {formatFeedAgo(entry.ts, locale, t)}
                       </span>
                     </div>

@@ -137,7 +137,7 @@ export function MentionKindIcon({
     return <FileText data-mention-kind="file" className={cn('h-3 w-3 shrink-0 text-[var(--text-secondary)]', className)} />
   }
   if (kind === 'skill') {
-    return <Sparkles data-mention-kind="skill" className={cn('h-3 w-3 shrink-0 text-[var(--status-info)]', className)} />
+    return <Sparkles data-mention-kind="skill" className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
   }
   return <Terminal className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
 }

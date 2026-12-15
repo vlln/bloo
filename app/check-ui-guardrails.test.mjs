@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintBusinessFile, lintDumbRendererBoundary, lintHardcodedCopy, lintNoMiddotSeparator, lintShortcutFormat, lintTextDictionary } from './scripts/check-ui-guardrails.mjs'
+import { lintBusinessFile, lintDefinedCssVars, lintDumbRendererBoundary, lintHardcodedCopy, lintNoMiddotSeparator, lintShortcutFormat, lintTextDictionary, loadDefinedCssVars } from './scripts/check-ui-guardrails.mjs'
 
 test('anti-false-green: every layered UI guardrail rejects bad samples and accepts compliant samples', () => {
   const cases = [
@@ -175,6 +175,14 @@ test('anti-false-green: [C-Boundary] Dumb Renderer guardrail blocks UI content p
 
   const clean = lintDumbRendererBoundary('src/components/chat/MessageStream.tsx', 'const parsed = msg.replyTo?.envelopeId ? parseWhaleUri(msg.replyTo.envelopeId) : null')
   assert.deepEqual(clean, [])
+})
+
+test('anti-false-green: [A-Var] guardrail blocks undefined CSS variables while allowing defined tokens and fallbacks', () => {
+  const vars = loadDefinedCssVars()
+  const bad = '<span className="bg-[var(--bg-active)]" />'
+  const good = '<span className="bg-[var(--bg-pill)] w-[var(--custom-w,12px)]" />'
+  assert.ok(lintDefinedCssVars('src/components/sample/Sample.tsx', bad, vars).some((e) => e.includes('[A-Var]')))
+  assert.deepEqual(lintDefinedCssVars('src/components/sample/Sample.tsx', good, vars), [])
 })
 
 test('anti-false-green: [A-Middot] guardrail blocks hardcoded middot separators in code and copy', () => {

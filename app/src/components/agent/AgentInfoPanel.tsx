@@ -4,6 +4,7 @@ import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Pulse as Activity, BookOpen, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
 import {
   fetchPersonaFiles,
+  libraryThumb,
   savePersonaFile,
   type GatewayStatusSnapshot,
   type PersonaFileName,
@@ -27,6 +28,55 @@ export interface RecentArtifactItem {
   id: string
   name: string
   kind: 'file' | 'image'
+}
+
+const inspectorThumbCache = new Map<string, string>()
+
+function RecentImageThumb({
+  item,
+  onClick,
+  onContextMenu,
+}: {
+  item: RecentArtifactItem
+  onClick: () => void
+  onContextMenu: (e: React.MouseEvent) => void
+}) {
+  const key = `${item.source}:${item.id}`
+  const [url, setUrl] = React.useState<string | null>(() => inspectorThumbCache.get(key) ?? null)
+  React.useEffect(() => {
+    if (inspectorThumbCache.has(key)) {
+      setUrl(inspectorThumbCache.get(key) ?? null)
+      return
+    }
+    let cancelled = false
+    void libraryThumb(item.source, item.id)
+      .then((u) => {
+        if (!u) return
+        inspectorThumbCache.set(key, u)
+        if (!cancelled) setUrl(u)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [key, item.source, item.id])
+
+  return (
+    <button
+      type="button"
+      aria-label={item.name}
+      data-tooltip={item.name}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      className="group relative aspect-square w-full overflow-hidden rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] cursor-pointer transition-opacity hover:opacity-90 focus:outline-none"
+    >
+      {url ? (
+        <img src={url} alt={item.name} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+          <ImageIcon className="h-4 w-4" />
+        </span>
+      )}
+    </button>
+  )
 }
 
 interface AgentInfoPanelProps {
@@ -317,7 +367,7 @@ export function AgentInfoPanel({
                 {activities.map((item) => {
                   const ts = Date.parse(item.at)
                   const timeLabel = item.status === 'running'
-                    ? words.activityRunning
+                    ? ''
                     : Number.isFinite(ts)
                       ? formatRelativeTime(ts)
                       : ''
@@ -382,43 +432,62 @@ export function AgentInfoPanel({
             ) : null}
           </section>
 
-          {/* 近期文件（复用统一 SectionHeader 原语） */}
-          {recentFiles.length > 0 && (
-            <section aria-label={words.recentFiles}>
-              <SectionHeader
-                title={words.recentFiles}
-                ariaLabel={words.openFiles}
-                onClick={onOpenFiles}
-              />
-              <div className="space-y-0.5">
-                {recentFiles.slice(0, 5).map((item) => (
-                  <ListRow
-                    key={`${item.source}:${item.id}`}
-                    density="compact"
-                    role="button"
-                    tabIndex={0}
-                    title={item.name}
-                    onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        onOpenFile?.({ source: item.source, id: item.id })
-                      }
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault()
-                      setFileCtxMenu({ x: e.clientX, y: e.clientY, item })
-                    }}
-                  >
-                    {item.kind === 'image'
-                      ? <ImageIcon className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
-                      : <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />}
-                    <span className="min-w-0 flex-1 text-[13px] text-[var(--text-body)] truncate">{item.name}</span>
-                  </ListRow>
-                ))}
-              </div>
-            </section>
-          )}
+          {/* 近期文件：图片直接展示缩略图网格，文档保留极简列表行 */}
+          {recentFiles.length > 0 && (() => {
+            const recentImages = recentFiles.filter((f) => f.kind === 'image').slice(0, 6)
+            const recentDocs = recentFiles.filter((f) => f.kind !== 'image').slice(0, 5)
+            return (
+              <section aria-label={words.recentFiles}>
+                <SectionHeader
+                  title={words.recentFiles}
+                  ariaLabel={words.openFiles}
+                  onClick={onOpenFiles}
+                />
+                {recentImages.length > 0 && (
+                  <div className="mb-2 grid grid-cols-3 gap-1.5 px-1">
+                    {recentImages.map((item) => (
+                      <RecentImageThumb
+                        key={`${item.source}:${item.id}`}
+                        item={item}
+                        onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          setFileCtxMenu({ x: e.clientX, y: e.clientY, item })
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+                {recentDocs.length > 0 && (
+                  <div className="space-y-0.5">
+                    {recentDocs.map((item) => (
+                      <ListRow
+                        key={`${item.source}:${item.id}`}
+                        density="compact"
+                        role="button"
+                        tabIndex={0}
+                        title={item.name}
+                        onClick={() => onOpenFile?.({ source: item.source, id: item.id })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            onOpenFile?.({ source: item.source, id: item.id })
+                          }
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          setFileCtxMenu({ x: e.clientX, y: e.clientY, item })
+                        }}
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                        <span className="min-w-0 flex-1 text-[13px] text-[var(--text-body)] truncate">{item.name}</span>
+                      </ListRow>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )
+          })()}
         </div>
       </aside>
 

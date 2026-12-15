@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowSquareOut, Check, Copy, DownloadSimple, X } from '@phosphor-icons/react'
+import { ArrowSquareOut, CaretRight, Check, Copy, DownloadSimple, X } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
@@ -34,6 +34,7 @@ export function FeedbackModal({
   const [loading, setLoading] = React.useState(false)
   const [result, setResult] = React.useState<FeedbackBundleResponse | null>(null)
   const [draftMarkdown, setDraftMarkdown] = React.useState('')
+  const [previewOpen, setPreviewOpen] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
 
   React.useEffect(() => {
@@ -126,7 +127,7 @@ export function FeedbackModal({
         aria-modal="true"
         aria-label={t.title}
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-sheet flex w-full max-w-[600px] max-h-[84vh] flex-col overflow-hidden rounded-[18px] animate-sheet-in"
+        className="liquid-glass-sheet flex w-full max-w-[520px] max-h-[82vh] flex-col overflow-hidden rounded-[20px] animate-sheet-in"
       >
         <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-5">
           <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h2>
@@ -177,22 +178,30 @@ export function FeedbackModal({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="feedback-preview" className="text-[12.5px] font-medium text-[var(--text-secondary)]">
-                {t.previewLabel}
-              </label>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen((v) => !v)}
+              aria-expanded={previewOpen}
+              className="flex w-full items-center justify-between rounded-[10px] px-1 py-1 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <CaretRight className={`h-3.5 w-3.5 transition-transform duration-150 ${previewOpen ? 'rotate-90' : ''}`} />
+                <span>{t.previewLabel}</span>
+              </span>
               {loading && (
                 <span role="status" className="text-[11.5px] text-[var(--text-muted)]">{t.loading}</span>
               )}
-            </div>
-            <textarea
-              id="feedback-preview"
-              rows={10}
-              value={draftMarkdown}
-              onChange={(e) => setDraftMarkdown(e.target.value)}
-              spellCheck={false}
-              className="w-full scroll-hover rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-body)] outline-none focus:border-[var(--accent-primary)]"
-            />
+            </button>
+            {previewOpen && (
+              <textarea
+                id="feedback-preview"
+                rows={9}
+                value={draftMarkdown}
+                onChange={(e) => setDraftMarkdown(e.target.value)}
+                spellCheck={false}
+                className="w-full scroll-hover rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-body)] outline-none focus:border-[var(--accent-primary)] animate-fade-up"
+              />
+            )}
           </div>
         </div>
 

@@ -640,7 +640,7 @@ export function MemoryView({
                 modalDoc.editing ? (
                   <div className="flex flex-col gap-3 min-h-[60vh]">
                     {discardTarget === 'close' && (
-                      <div className="flex items-center justify-between gap-3 rounded-[10px] bg-[var(--bg-inset)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
+                      <div className="flex items-center justify-between gap-3 rounded-[10px] bg-[var(--bg-pill)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
                         <span>{words.discardPrompt}</span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <Button variant="ghost" size="sm" onClick={() => setDiscardTarget(null)}>

@@ -871,7 +871,7 @@ export function MattersView({
                     onOpenRef?.(pendingDelivery.refs[0])
                   }}
                   title={pendingDelivery.summary}
-                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
+                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
                 >
                   <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
                   <span className="max-w-[120px] truncate">{formatRefBasename(pendingDelivery.refs[0])}</span>
@@ -890,7 +890,7 @@ export function MattersView({
                     setEditingId(m.id)
                   }}
                   title={pendingDelivery.summary}
-                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
+                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
                 >
                   <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
                   <span>{t.deliveredTag}</span>

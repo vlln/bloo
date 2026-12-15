@@ -344,7 +344,7 @@ export function InlineTriggerTitleInput({
               'rounded-[4px] px-0.5 -mx-0.5',
               trigger.kind === 'area'
                 ? 'bg-[var(--status-success-soft)] ring-1 ring-[var(--status-success)]/35'
-                : 'bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary)]/35',
+                : 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent-primary)]/35',
             )}
           >
             {value.slice(trigger.start, trigger.end)}

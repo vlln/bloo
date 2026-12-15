@@ -77,8 +77,11 @@ export function PrimaryNav({
       >
         <span
           aria-hidden="true"
-          className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"
-          style={{ color: iconColorVar }}
+          className={cn(
+            'flex h-[18px] w-[18px] shrink-0 items-center justify-center transition-colors',
+            !selected && 'text-[var(--text-secondary)]',
+          )}
+          style={selected ? { color: iconColorVar } : undefined}
         >
           {icon}
         </span>
@@ -109,7 +112,7 @@ export function PrimaryNav({
       className={cn(
         'shrink-0 h-full flex flex-col justify-between bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] select-none z-20 overflow-hidden',
         inOverlay
-          ? 'w-[208px] max-w-[78vw] shadow-[var(--shadow-window)] animate-drawer-in-left'
+          ? 'w-[208px] max-w-[78vw] shadow-[var(--shadow-elevated)] animate-drawer-in-left'
           : cn(
               'transition-[width,opacity] duration-200 ease-[var(--ease-panel)]',
               collapsed ? 'w-0 border-r-0 opacity-0 pointer-events-none' : 'w-[192px] opacity-100',

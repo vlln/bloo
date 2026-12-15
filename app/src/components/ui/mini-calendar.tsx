@@ -754,7 +754,7 @@ export function RepeatPopover({
                 className={cn(
                   'rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer',
                   selected
-                    ? 'bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
+                    ? 'bg-[var(--bg-pill)] text-[var(--text-primary)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
                 )}
               >

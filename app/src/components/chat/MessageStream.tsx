@@ -6,7 +6,6 @@ import { apiUrl } from '@/lib/gateway'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
 import { OverlayScrollbar } from '@/components/ui/overlay-scrollbar'
-import { ChromePill } from '@/components/ui/view-top-bar'
 import { ImageLightbox } from '@/components/ui/reading-modal'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
@@ -1232,22 +1231,33 @@ export function MessageStream({
         </div>
       </div>
 
-      {/* One pill, one job: carry you to the bottom. The label is the reason
-          (unread count > fresh reply below > plain return) but the control never
-          multiplies — 2026-12-05 acceptance: state flip-flop while scrolled up
-          read as two interfering buttons. */}
+      {/* Quiet circular chrome ↓ button: direction + position already convey "scroll to bottom".
+          Only surfaces a tiny numeric count or subtle dot when fresh replies wait below. */}
       {(!atBottom || hasNewBelow) && messages.length > 0 && (
         <div className="absolute bottom-[76px] left-1/2 -translate-x-1/2 z-20 animate-fade-up">
-          <ChromePill
-            className="h-8 px-3.5 text-[12px] font-medium bg-[var(--sheet-bg)]"
-            onClick={() => {
-              scrollToBottom(true)
-              onClearUnread?.()
-            }}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-            <span>{unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}</span>
-          </ChromePill>
+          <div className="relative inline-flex">
+            <Button
+              variant="chrome"
+              aria-label={unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}
+              tooltip={unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}
+              onClick={() => {
+                scrollToBottom(true)
+                onClearUnread?.()
+              }}
+            >
+              <ArrowDown className="h-4 w-4" />
+            </Button>
+            {unreadCount > 0 ? (
+              <span className="pointer-events-none absolute -right-1 -top-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--accent-primary)] text-white text-[10px] font-semibold leading-[16px] text-center tabular-nums">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            ) : hasNewBelow ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--accent-primary)]"
+              />
+            ) : null}
+          </div>
         </div>
       )}
 

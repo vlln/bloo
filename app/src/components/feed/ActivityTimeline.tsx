@@ -58,7 +58,7 @@ export function ActivityTimeline({
       const records = await loadActivityRecords(
         {
           workerFallback: t.activityKindWorker,
-          done: t.activityDone,
+          done: '',
           failed: t.activityFailed,
         },
         { limit: 80 },

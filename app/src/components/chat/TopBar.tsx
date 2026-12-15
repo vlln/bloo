@@ -126,7 +126,7 @@ export function TopBar({
               onClick={onOpenBackground}
               className="border-transparent"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
               <span>{cw.activitiesRunning(runningWorkers.length)}</span>
             </Button>
           )}
