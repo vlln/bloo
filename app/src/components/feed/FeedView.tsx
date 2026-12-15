@@ -167,10 +167,17 @@ export function FeedView({
     void loadFeed(false)
   }, [loadFeed, refreshTick])
 
+  const [pulsingEntryId, setPulsingEntryId] = React.useState<string | null>(null)
   React.useEffect(() => {
-    if (!focusEntryId) return
+    if (!focusEntryId) {
+      setPulsingEntryId(null)
+      return
+    }
+    setPulsingEntryId(focusEntryId)
     const el = document.querySelector(`[data-feed-id="${CSS.escape(focusEntryId)}"]`)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const timer = window.setTimeout(() => setPulsingEntryId((cur) => (cur === focusEntryId ? null : cur)), 1200)
+    return () => window.clearTimeout(timer)
   }, [focusEntryId, entries])
 
   const handleToggleLike = async (entry: FeedEntry) => {
@@ -247,8 +254,8 @@ export function FeedView({
                   key={entry.id}
                   data-feed-id={entry.id}
                   className={cn(
-                    'py-5 transition-colors',
-                    focusEntryId === entry.id && 'animate-card-pulse',
+                    'py-5 transition-colors rounded-[12px]',
+                    pulsingEntryId === entry.id && 'animate-card-pulse',
                   )}
                 >
                   <div className="min-w-0 flex-1">

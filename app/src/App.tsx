@@ -1,12 +1,11 @@
 import * as React from 'react'
-import { CaretLeft as ChevronLeft } from '@phosphor-icons/react'
 import { TopBar } from '@/components/chat/TopBar'
 import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
 import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { navLocale, navMessages } from '@/components/nav/nav-text'
-import { Button } from '@/components/ui/button'
+import { BackButton } from '@/components/ui/button'
 import { FeedView } from '@/components/feed/FeedView'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
@@ -986,15 +985,7 @@ export function App() {
                 : 'left-[208px]',
             )}
           >
-            <Button
-              variant="chrome"
-              onClick={handleReturnView}
-              aria-label={navWords.back}
-              tooltip={navWords.back}
-              shortcut="⌘["
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+            <BackButton label={navWords.back} onClick={handleReturnView} />
           </div>
         )}
         <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>

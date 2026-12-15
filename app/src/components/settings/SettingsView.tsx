@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CaretLeft as ChevronLeft, ArrowSquareOut as ExternalLink, Globe, Key as KeyRound, Monitor, GearSix as Settings } from '@phosphor-icons/react'
+import { ArrowSquareOut as ExternalLink, Globe, Key as KeyRound, Monitor, GearSix as Settings } from '@phosphor-icons/react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -14,7 +14,7 @@ import { dispatchOpenFeedback } from '@/lib/feedback-api'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
-import { Button, IconAction } from '@/components/ui/button'
+import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { KeepAliveSwitch } from '@/components/ui/keep-alive'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -143,11 +143,7 @@ export function SettingsView({
       title={t.pet}
       icon={<Monitor className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--accent-primary)"
-      leading={
-        <Button variant="chrome" onClick={() => setSubView('root')} aria-label={t.back} tooltip={t.back}>
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-      }
+      leading={<BackButton label={t.back} onClick={() => setSubView('root')} />}
       contentClassName="space-y-6"
     >
       <SettingsGroup title={t.pet}>
@@ -191,11 +187,7 @@ export function SettingsView({
       title={t.feishu}
       icon={<Globe className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--accent-primary)"
-      leading={
-        <Button variant="chrome" onClick={() => setSubView('root')} aria-label={t.back} tooltip={t.back}>
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-      }
+      leading={<BackButton label={t.back} onClick={() => setSubView('root')} />}
       contentClassName="space-y-6"
     >
       <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />

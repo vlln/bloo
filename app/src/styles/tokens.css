@@ -158,7 +158,7 @@
 
   --bg-surface: #2c2c2e;
   --bg-surface-solid: #2c2c2e;
-  --bg-surface-hover: rgba(255, 255, 255, 0.065);
+  --bg-surface-hover: rgba(255, 255, 255, 0.055);
   --bg-elevated: #363639;
   --bg-control-white: #343437;
   --bg-btn-glass: rgba(255, 255, 255, 0.085);
@@ -200,15 +200,16 @@
   --action-dock-bg: #323845;
   --action-dock-fg: #f3f5f8;
 
-  /* Layer 2: Dark Liquid Glass (crisp low-blur neutral glass + pure white hairline) */
-  --glass-bg: rgba(28, 28, 30, 0.42);
-  --glass-bg-hover: rgba(44, 44, 48, 0.56);
+  /* Layer 2: Dark Liquid Glass (iMessage-grade luminous frosted refraction + crisp top specular rim) */
+  --glass-bg: rgba(58, 58, 64, 0.36);
+  --glass-bg-hover: rgba(74, 74, 82, 0.48);
   --glass-specular: none;
-  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass-border: rgba(255, 255, 255, 0.14);
   --glass-pill-active: rgba(255, 255, 255, 0.16);
   --glass-shadow:
-    0 4px 16px rgba(0, 0, 0, 0.32),
-    inset 0 1px 1px rgba(255, 255, 255, 0.14);
+    0 4px 18px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.06);
   --glass-drag-bar-bg: rgba(24, 24, 26, 0.44);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
   --glass-menu-bg: rgba(56, 56, 60, 0.90);
@@ -405,7 +406,7 @@
   --bg-panel-main: #1c1f26;
   --bg-surface: #2a2e38;
   --bg-surface-solid: #2a2e38;
-  --bg-surface-hover: rgba(255, 255, 255, 0.065);
+  --bg-surface-hover: rgba(255, 255, 255, 0.055);
   --bg-elevated: #343946;
   --bg-control-white: #323744;
   --bg-btn-glass: rgba(255, 255, 255, 0.085);
@@ -427,8 +428,8 @@
   --border-strong: rgba(255, 255, 255, 0.14);
   --border-ticket: rgba(255, 255, 255, 0.09);
 
-  --glass-bg: rgba(24, 27, 34, 0.56);
-  --glass-bg-hover: rgba(42, 46, 56, 0.72);
+  --glass-bg: rgba(52, 58, 72, 0.38);
+  --glass-bg-hover: rgba(68, 76, 94, 0.50);
   --glass-pill-active: rgba(255, 255, 255, 0.16);
   --glass-menu-bg: rgba(54, 58, 70, 0.90);
   --sheet-bg: rgba(40, 44, 54, 0.90);
@@ -467,8 +468,8 @@
   --border-strong: rgba(255, 248, 240, 0.15);
   --border-ticket: rgba(255, 248, 240, 0.09);
 
-  --glass-bg: rgba(28, 25, 23, 0.58);
-  --glass-bg-hover: rgba(48, 44, 40, 0.72);
+  --glass-bg: rgba(64, 57, 52, 0.38);
+  --glass-bg-hover: rgba(82, 73, 66, 0.50);
   --glass-pill-active: rgba(255, 248, 240, 0.16);
   --glass-menu-bg: rgba(60, 54, 49, 0.90);
   --sheet-bg: rgba(46, 42, 38, 0.90);
@@ -507,8 +508,8 @@
   --border-strong: rgba(240, 252, 250, 0.15);
   --border-ticket: rgba(240, 252, 250, 0.09);
 
-  --glass-bg: rgba(23, 29, 28, 0.58);
-  --glass-bg-hover: rgba(41, 51, 50, 0.72);
+  --glass-bg: rgba(50, 64, 62, 0.38);
+  --glass-bg-hover: rgba(66, 84, 82, 0.50);
   --glass-pill-active: rgba(240, 252, 250, 0.16);
   --glass-menu-bg: rgba(52, 66, 64, 0.90);
   --sheet-bg: rgba(39, 49, 48, 0.90);

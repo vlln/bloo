@@ -217,7 +217,6 @@ export function PromptComposer({
   const [mentionQuery, setMentionQuery] = React.useState('')
   const [mentionIndex, setMentionIndex] = React.useState(0)
   const [dragging, setDragging] = React.useState(false)
-  const [focused, setFocused] = React.useState(false)
   const localRef = React.useRef<HTMLDivElement | null>(null)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const mentionItemRefs = React.useRef<Array<HTMLButtonElement | null>>([])
@@ -479,9 +478,8 @@ export function PromptComposer({
               if (!isTauriRuntime()) void addFileList(e.dataTransfer.files)
             }}
             className={cn(
-              'pointer-events-auto flex-1 min-w-0 liquid-glass rounded-[18px] px-4 py-1.5',
-              'transition-[box-shadow,transform] duration-150 ease-[var(--ease-panel)]',
-              focused && !dragging && 'ring-2 ring-[var(--accent-soft)]',
+              'pointer-events-auto flex-1 min-w-0 liquid-glass rounded-[22px] px-4 py-1.5',
+              'transition-transform duration-150 ease-[var(--ease-spring)] active:scale-[1.012]',
               dragging && 'ring-2 ring-[var(--accent-primary)] scale-[1.01]',
             )}
           >
@@ -525,8 +523,6 @@ export function PromptComposer({
               aria-multiline="true"
               aria-label={words.input}
               data-placeholder={disabled ? words.placeholderOffline : words.placeholder}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
               onCompositionStart={ime.onCompositionStart}
               onCompositionEnd={() => {
                 ime.onCompositionEnd()

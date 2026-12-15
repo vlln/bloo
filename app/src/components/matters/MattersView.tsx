@@ -13,7 +13,6 @@ import {
 import {
   Check,
   CaretDown as ChevronDown,
-  CaretLeft as ChevronLeft,
   CaretRight as ChevronRight,
   Flag,
   Kanban as FolderKanban,
@@ -22,7 +21,7 @@ import {
   Target,
   Trash as Trash2,
 } from '@phosphor-icons/react'
-import { Button } from '@/components/ui/button'
+import { BackButton, Button } from '@/components/ui/button'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { listRowClassName } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
@@ -1074,19 +1073,15 @@ export function MattersView({
         size="reading"
         leading={
           inDetailView ? (
-            <Button
-              variant="chrome"
+            <BackButton
+              label={t.back}
               onClick={() => {
                 setEditingId(null)
                 setCreatingKind(null)
                 setOpenProjectId(null)
                 setOpenUnfiled(false)
               }}
-              aria-label={t.back}
-              tooltip={t.back}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+            />
           ) : undefined
         }
         center={inDetailView ? undefined : (

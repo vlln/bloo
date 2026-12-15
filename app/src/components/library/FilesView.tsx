@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, CaretLeft as ChevronLeft, CaretRight as ChevronRight, Copy, ArrowSquareOut as ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, ChatCircle as MessageCircle, Quotes as Quote, Target } from '@phosphor-icons/react'
+import { Check, CaretRight as ChevronRight, Copy, ArrowSquareOut as ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, ChatCircle as MessageCircle, Quotes as Quote, Target } from '@phosphor-icons/react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -12,7 +12,7 @@ import type { WhaleAddress } from '@/lib/whale-nav'
 import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { BackButton, Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -406,17 +406,13 @@ export function FilesView({
       filterBar={filterPills}
       leading={
         activeBucketGroup ? (
-          <Button
-            variant="chrome"
+          <BackButton
+            label={words.back}
             onClick={() => {
               setOpenBucket(null)
               setShown(PAGE)
             }}
-            aria-label={words.back}
-            tooltip={words.back}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
+          />
         ) : undefined
       }
       center={(

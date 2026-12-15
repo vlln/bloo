@@ -1,9 +1,9 @@
 import * as React from 'react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretDown as ChevronDown, CaretLeft as ChevronLeft, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
+import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretDown as ChevronDown, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile, type IconTileTone } from '@/components/ui/icon-tile'
-import { Button } from '@/components/ui/button'
+import { BackButton, Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { SectionPanel, PanelRow } from '@/components/ui/section-panel'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
@@ -193,16 +193,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
           titleAside={detailStatus && detailStatus.tone !== 'neutral' ? (
             <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
           ) : undefined}
-          leading={
-            <Button
-              variant="chrome"
-              onClick={() => setDrillOpen(false)}
-              aria-label={w.back}
-              tooltip={w.back}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-          }
+          leading={<BackButton label={w.back} onClick={() => setDrillOpen(false)} />}
         >
           <AgentDetailPane
             connected={connected}

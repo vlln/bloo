@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { CaretLeft } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -52,6 +53,33 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   },
 )
 Button.displayName = 'Button'
+
+/**
+ * 唯一返回圆钮原语：跨视图返回（App.tsx）与页内下钻返回（Settings / Matters / Memory / Files / Agents）
+ * 共用同一套液态玻璃圆钮、统一 Tooltip 与 `⌘[` 快捷键提示，杜绝双重逻辑漂移。
+ */
+export function BackButton({
+  label,
+  onClick,
+  className,
+}: {
+  label: string
+  onClick: () => void
+  className?: string
+}) {
+  return (
+    <Button
+      variant="chrome"
+      onClick={onClick}
+      aria-label={label}
+      tooltip={label}
+      shortcut="⌘["
+      className={className}
+    >
+      <CaretLeft className="h-4 w-4" />
+    </Button>
+  )
+}
 
 export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
   /** 必填：同时作为无障碍名称与 Tooltip 文案（纯动作，禁止内嵌快捷键） */

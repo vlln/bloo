@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CaretLeft as ChevronLeft, ArrowSquareOut as ExternalLink, Key as KeyRound, List, SignIn as LogIn, SignOut as LogOut, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
+import { ArrowSquareOut as ExternalLink, Key as KeyRound, List, SignIn as LogIn, SignOut as LogOut, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -8,7 +8,7 @@ import {
   type ModelApiProtocol,
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
-import { Button, IconAction } from '@/components/ui/button'
+import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
 import { PanelRow, SectionPanel } from '@/components/ui/section-panel'
@@ -342,16 +342,7 @@ export function DeepSeekAuthModal({
       title={t.modelAccess}
       icon={<KeyRound className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--accent-primary)"
-      leading={
-        <Button
-          variant="chrome"
-          onClick={onClose}
-          aria-label={t.back}
-          tooltip={t.back}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-      }
+      leading={<BackButton label={t.back} onClick={onClose} />}
       center={
         <TopSegmentedTabs
           ariaLabel={t.authMethod}

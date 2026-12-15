@@ -3,7 +3,6 @@ import {
   BookOpen,
   Brain,
   Check,
-  CaretLeft as ChevronLeft,
   Copy,
   FileText,
   PencilSimple as Pencil,
@@ -31,7 +30,7 @@ import {
 } from '@/lib/growth-api'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { BackButton, Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -478,16 +477,7 @@ export function MemoryView({
       iconColor="var(--nav-memory)"
       size="reading"
       leading={
-        inLogDrillIn ? (
-          <Button
-            variant="chrome"
-            onClick={() => setOpenLogFolder(null)}
-            aria-label={words.back}
-            tooltip={words.back}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-        ) : undefined
+        inLogDrillIn ? <BackButton label={words.back} onClick={() => setOpenLogFolder(null)} /> : undefined
       }
       center={inLogDrillIn ? undefined : (
         <TopSegmentedTabs
