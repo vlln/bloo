@@ -35,7 +35,7 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="group/transcript flex w-full items-center gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+        className="group/transcript flex w-full items-center gap-2 rounded-[10px] bg-[var(--bg-surface)] px-3 py-1.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
       >
         <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
           <ChannelIcon channel={t.channel} />

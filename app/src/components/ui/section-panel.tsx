@@ -30,7 +30,7 @@ export function SectionPanel({
           {description}
         </p>
       )}
-      <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]/70 divide-y divide-[var(--border-hairline)] overflow-hidden">
+      <div className="rounded-[12px] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)] overflow-hidden">
         {children}
       </div>
     </section>

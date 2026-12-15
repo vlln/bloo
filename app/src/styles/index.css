@@ -108,10 +108,9 @@
   padding-left: 118px;
 }
 
-/* Layer 1: Quiet In-Content Surface & Assistant Chat Bubble */
+/* Layer 1: Quiet In-Content Surface (separated by tonal contrast, not painted borders) */
 .glass-surface {
   background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
 }
 
 .assistant-bubble-surface {

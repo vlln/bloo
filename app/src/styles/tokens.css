@@ -1,11 +1,11 @@
 :root {
   color-scheme: light;
 
-  /* Layer 0: Flat Edge-to-Edge Paper & Sidebar (Things OS 26 × Apple HIG) */
-  --bg-canvas: #ffffff;
+  /* Layer 0: Flat Edge-to-Edge Paper & Sidebar (3-step Apple tonal ladder: panel < canvas < surface) */
+  --bg-canvas: #f6f7f9;
   --bg-canvas-ambient: none;
-  --bg-panel: #f4f6f9;
-  --bg-panel-main: #ffffff;
+  --bg-panel: #eceef2;
+  --bg-panel-main: #f6f7f9;
 
   /* Layer 1: In-content surfaces & ordinary flat controls */
   --bg-surface: #ffffff;
@@ -13,11 +13,11 @@
   --bg-surface-hover: rgba(29, 32, 36, 0.045);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
-  --bg-btn-glass: #f3f5f8;
-  --bg-btn-glass-hover: #e7ebf1;
+  --bg-btn-glass: #eef0f4;
+  --bg-btn-glass-hover: #e3e7ee;
   --bg-btn-primary: rgba(54, 118, 214, 0.11);
-  --bg-assistant-bubble: #eff1f5;
-  --bg-user-bubble: #dceafe;
+  --bg-assistant-bubble: #ebedf2;
+  --bg-user-bubble: #d8e8fe;
   --bg-pill: rgba(29, 32, 36, 0.055);
   --bg-track: rgba(29, 32, 36, 0.14);
 
@@ -27,10 +27,10 @@
   --text-secondary: #616874;
   --text-muted: #939aa6;
 
-  /* Whisper-thin structural hairlines */
-  --border-subtle: rgba(29, 32, 36, 0.08);
-  --border-hairline: rgba(29, 32, 36, 0.075);
-  --border-strong: rgba(29, 32, 36, 0.14);
+  /* Whisper-thin structural hairlines (used only for inset dividers, not painted card boxes) */
+  --border-subtle: rgba(29, 32, 36, 0.07);
+  --border-hairline: rgba(29, 32, 36, 0.055);
+  --border-strong: rgba(29, 32, 36, 0.13);
   --highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 
   /* Shadows: flat at rest, soft lift only on focused cards / floating layers */
@@ -150,22 +150,22 @@
 .dark {
   color-scheme: dark;
 
-  /* Layer 0: Apple / Things 3 Dark Mode Charcoal Ladder (never pitch-black) */
-  --bg-canvas: #20232a;
+  /* Layer 0: Apple / Things 3 Dark Mode Charcoal Ladder (3-step: panel < canvas < surface) */
+  --bg-canvas: #1d2026;
   --bg-canvas-ambient: none;
-  --bg-panel: #191b20;
-  --bg-panel-main: #20232a;
+  --bg-panel: #16181d;
+  --bg-panel-main: #1d2026;
 
-  --bg-surface: #282c34;
-  --bg-surface-solid: #282c34;
-  --bg-surface-hover: rgba(255, 255, 255, 0.06);
-  --bg-elevated: #2e333d;
+  --bg-surface: #272b34;
+  --bg-surface-solid: #272b34;
+  --bg-surface-hover: rgba(255, 255, 255, 0.055);
+  --bg-elevated: #2d323c;
   --bg-control-white: #2c313b;
   --bg-btn-glass: #282c35;
   --bg-btn-glass-hover: #323743;
   --bg-btn-primary: rgba(98, 156, 240, 0.18);
-  --bg-assistant-bubble: #2a2e38;
-  --bg-user-bubble: #23416b;
+  --bg-assistant-bubble: #262a33;
+  --bg-user-bubble: #21406e;
   --bg-pill: rgba(255, 255, 255, 0.08);
   --bg-track: rgba(255, 255, 255, 0.16);
 
@@ -175,9 +175,9 @@
   --text-secondary: #a1a8b5;
   --text-muted: #7b8291;
 
-  --border-subtle: rgba(255, 255, 255, 0.09);
-  --border-hairline: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-hairline: rgba(255, 255, 255, 0.055);
+  --border-strong: rgba(255, 255, 255, 0.14);
   --highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --shadow-panel: none;
   --shadow-surface:
@@ -275,33 +275,33 @@
 
 /* Light Theme: Solarized Light */
 :root[data-theme="solarized-light"] {
-  --bg-canvas: #fdf6e3;
-  --bg-panel: #eee8d5;
-  --bg-panel-main: #fdf6e3;
-  --bg-surface: #fdf6e3;
-  --bg-surface-solid: #fdf6e3;
+  --bg-canvas: #f5eedb;
+  --bg-panel: #eae2cd;
+  --bg-panel-main: #f5eedb;
+  --bg-surface: #fffdf6;
+  --bg-surface-solid: #fffdf6;
   --bg-surface-hover: rgba(7, 54, 66, 0.05);
-  --bg-elevated: #fdf6e3;
-  --bg-control-white: #fdf6e3;
-  --bg-btn-glass: #eee8d5;
-  --bg-btn-glass-hover: #e4ddc8;
+  --bg-elevated: #fffdf6;
+  --bg-control-white: #fffdf6;
+  --bg-btn-glass: #eae2cd;
+  --bg-btn-glass-hover: #dfd6be;
   --bg-btn-primary: rgba(38, 139, 210, 0.13);
-  --bg-assistant-bubble: #eee8d5;
-  --bg-user-bubble: #d9eaf7;
+  --bg-assistant-bubble: #ebe3ce;
+  --bg-user-bubble: #d6e8f6;
   --bg-pill: rgba(7, 54, 66, 0.06);
   --bg-track: rgba(7, 54, 66, 0.16);
-  --focus-card-bg: #fdf6e3;
-  --bg-ticket: #f8f1dc;
+  --focus-card-bg: #fffdf6;
+  --bg-ticket: #faf4e4;
 
   --text-primary: #073642;
   --text-body: #2b4c57;
   --text-secondary: #586e75;
   --text-muted: #839496;
 
-  --border-subtle: rgba(7, 54, 66, 0.10);
-  --border-hairline: rgba(7, 54, 66, 0.09);
-  --border-strong: rgba(7, 54, 66, 0.18);
-  --border-ticket: rgba(7, 54, 66, 0.10);
+  --border-subtle: rgba(7, 54, 66, 0.08);
+  --border-hairline: rgba(7, 54, 66, 0.06);
+  --border-strong: rgba(7, 54, 66, 0.16);
+  --border-ticket: rgba(7, 54, 66, 0.08);
 
   --glass-bg: rgba(253, 246, 227, 0.68);
   --glass-bg-hover: rgba(253, 246, 227, 0.84);
@@ -316,33 +316,33 @@
 
 /* Light Theme: Rosé Pine Dawn */
 :root[data-theme="rose-pine-dawn"] {
-  --bg-canvas: #faf4ed;
-  --bg-panel: #f2e9e1;
-  --bg-panel-main: #faf4ed;
-  --bg-surface: #fffaf3;
-  --bg-surface-solid: #fffaf3;
+  --bg-canvas: #f5eee7;
+  --bg-panel: #ebe2d9;
+  --bg-panel-main: #f5eee7;
+  --bg-surface: #fffdf9;
+  --bg-surface-solid: #fffdf9;
   --bg-surface-hover: rgba(87, 82, 121, 0.05);
-  --bg-elevated: #fffaf3;
-  --bg-control-white: #fffaf3;
-  --bg-btn-glass: #f2e9e1;
-  --bg-btn-glass-hover: #e8ddd4;
+  --bg-elevated: #fffdf9;
+  --bg-control-white: #fffdf9;
+  --bg-btn-glass: #ebe2d9;
+  --bg-btn-glass-hover: #e1d6cc;
   --bg-btn-primary: rgba(144, 122, 169, 0.14);
-  --bg-assistant-bubble: #f2e9e1;
-  --bg-user-bubble: #ebe3f3;
+  --bg-assistant-bubble: #ece3da;
+  --bg-user-bubble: #e8dff2;
   --bg-pill: rgba(87, 82, 121, 0.06);
   --bg-track: rgba(87, 82, 121, 0.16);
-  --focus-card-bg: #fffaf3;
-  --bg-ticket: #f7efe7;
+  --focus-card-bg: #fffdf9;
+  --bg-ticket: #f9f3ec;
 
-  --text-primary: #575279;
-  --text-body: #5d587c;
+  --text-primary: #464166;
+  --text-body: #575279;
   --text-secondary: #797593;
   --text-muted: #9893a5;
 
-  --border-subtle: rgba(87, 82, 121, 0.10);
-  --border-hairline: rgba(87, 82, 121, 0.09);
-  --border-strong: rgba(87, 82, 121, 0.18);
-  --border-ticket: rgba(87, 82, 121, 0.10);
+  --border-subtle: rgba(87, 82, 121, 0.08);
+  --border-hairline: rgba(87, 82, 121, 0.06);
+  --border-strong: rgba(87, 82, 121, 0.16);
+  --border-ticket: rgba(87, 82, 121, 0.08);
 
   --glass-bg: rgba(250, 244, 237, 0.68);
   --glass-bg-hover: rgba(250, 244, 237, 0.84);
@@ -357,33 +357,33 @@
 
 /* Light Theme: Everforest Light */
 :root[data-theme="everforest-light"] {
-  --bg-canvas: #f4f0d9;
-  --bg-panel: #eae4ca;
-  --bg-panel-main: #f4f0d9;
-  --bg-surface: #f8f5e4;
-  --bg-surface-solid: #f8f5e4;
+  --bg-canvas: #efe9d4;
+  --bg-panel: #e4dec5;
+  --bg-panel-main: #efe9d4;
+  --bg-surface: #fbf9ef;
+  --bg-surface-solid: #fbf9ef;
   --bg-surface-hover: rgba(75, 86, 92, 0.055);
-  --bg-elevated: #f8f5e4;
-  --bg-control-white: #f8f5e4;
-  --bg-btn-glass: #eae4ca;
-  --bg-btn-glass-hover: #e0d9bc;
+  --bg-elevated: #fbf9ef;
+  --bg-control-white: #fbf9ef;
+  --bg-btn-glass: #e4dec5;
+  --bg-btn-glass-hover: #dad3b6;
   --bg-btn-primary: rgba(111, 143, 69, 0.14);
-  --bg-assistant-bubble: #eae4ca;
-  --bg-user-bubble: #dfebd4;
+  --bg-assistant-bubble: #e6e0c8;
+  --bg-user-bubble: #dcead0;
   --bg-pill: rgba(75, 86, 92, 0.07);
   --bg-track: rgba(75, 86, 92, 0.17);
-  --focus-card-bg: #f8f5e4;
-  --bg-ticket: #efe9d0;
+  --focus-card-bg: #fbf9ef;
+  --bg-ticket: #f5f0de;
 
-  --text-primary: #4b565c;
-  --text-body: #5c6a72;
+  --text-primary: #3f4a50;
+  --text-body: #536068;
   --text-secondary: #708089;
   --text-muted: #8d9996;
 
-  --border-subtle: rgba(75, 86, 92, 0.11);
-  --border-hairline: rgba(75, 86, 92, 0.09);
-  --border-strong: rgba(75, 86, 92, 0.19);
-  --border-ticket: rgba(75, 86, 92, 0.10);
+  --border-subtle: rgba(75, 86, 92, 0.08);
+  --border-hairline: rgba(75, 86, 92, 0.06);
+  --border-strong: rgba(75, 86, 92, 0.16);
+  --border-ticket: rgba(75, 86, 92, 0.08);
 
   --glass-bg: rgba(244, 240, 217, 0.68);
   --glass-bg-hover: rgba(244, 240, 217, 0.84);
@@ -400,31 +400,31 @@
 
 /* Dark Theme: Catppuccin Mocha */
 .dark[data-theme="catppuccin-mocha"] {
-  --bg-canvas: #1e1e2e;
-  --bg-panel: #181825;
-  --bg-panel-main: #1e1e2e;
-  --bg-surface: #262637;
-  --bg-surface-solid: #262637;
+  --bg-canvas: #1d1d2c;
+  --bg-panel: #151521;
+  --bg-panel-main: #1d1d2c;
+  --bg-surface: #28283b;
+  --bg-surface-solid: #28283b;
   --bg-surface-hover: rgba(205, 214, 244, 0.06);
-  --bg-elevated: #262637;
+  --bg-elevated: #2e2e44;
   --bg-btn-glass: #2a2a3c;
   --bg-btn-glass-hover: #34344a;
   --bg-btn-primary: rgba(180, 190, 254, 0.16);
-  --bg-assistant-bubble: #29293d;
-  --bg-user-bubble: #2d3554;
+  --bg-assistant-bubble: #28283b;
+  --bg-user-bubble: #2d375c;
   --bg-pill: rgba(205, 214, 244, 0.07);
-  --focus-card-bg: #29293d;
-  --bg-ticket: #262637;
+  --focus-card-bg: #2e2e44;
+  --bg-ticket: #28283b;
 
-  --text-primary: #cdd6f4;
+  --text-primary: #dde4fb;
   --text-body: #bac2de;
-  --text-secondary: #a6adc8;
-  --text-muted: #7f849c;
+  --text-secondary: #9aa2be;
+  --text-muted: #767c96;
 
-  --border-subtle: rgba(205, 214, 244, 0.09);
-  --border-hairline: rgba(205, 214, 244, 0.075);
-  --border-strong: rgba(205, 214, 244, 0.16);
-  --border-ticket: rgba(205, 214, 244, 0.10);
+  --border-subtle: rgba(205, 214, 244, 0.075);
+  --border-hairline: rgba(205, 214, 244, 0.055);
+  --border-strong: rgba(205, 214, 244, 0.14);
+  --border-ticket: rgba(205, 214, 244, 0.08);
 
   --glass-bg: rgba(24, 24, 37, 0.52);
   --glass-bg-hover: rgba(38, 38, 55, 0.68);
@@ -439,31 +439,31 @@
 
 /* Dark Theme: Tokyo Night */
 .dark[data-theme="tokyo-night"] {
-  --bg-canvas: #1a1b26;
-  --bg-panel: #16161e;
-  --bg-panel-main: #1a1b26;
-  --bg-surface: #222436;
-  --bg-surface-solid: #222436;
+  --bg-canvas: #191b26;
+  --bg-panel: #13141c;
+  --bg-panel-main: #191b26;
+  --bg-surface: #24273a;
+  --bg-surface-solid: #24273a;
   --bg-surface-hover: rgba(192, 202, 245, 0.06);
-  --bg-elevated: #222436;
+  --bg-elevated: #2a2e45;
   --bg-btn-glass: #24283b;
   --bg-btn-glass-hover: #2f354d;
   --bg-btn-primary: rgba(122, 162, 247, 0.16);
-  --bg-assistant-bubble: #24283b;
-  --bg-user-bubble: #283457;
+  --bg-assistant-bubble: #24273a;
+  --bg-user-bubble: #263661;
   --bg-pill: rgba(192, 202, 245, 0.07);
-  --focus-card-bg: #24283b;
-  --bg-ticket: #222436;
+  --focus-card-bg: #2a2e45;
+  --bg-ticket: #24273a;
 
-  --text-primary: #c0caf5;
+  --text-primary: #d5ddfb;
   --text-body: #a9b1d6;
   --text-secondary: #8b95c2;
   --text-muted: #636da6;
 
-  --border-subtle: rgba(192, 202, 245, 0.09);
-  --border-hairline: rgba(192, 202, 245, 0.075);
-  --border-strong: rgba(192, 202, 245, 0.16);
-  --border-ticket: rgba(192, 202, 245, 0.10);
+  --border-subtle: rgba(192, 202, 245, 0.075);
+  --border-hairline: rgba(192, 202, 245, 0.055);
+  --border-strong: rgba(192, 202, 245, 0.14);
+  --border-ticket: rgba(192, 202, 245, 0.08);
 
   --glass-bg: rgba(22, 22, 30, 0.54);
   --glass-bg-hover: rgba(36, 40, 59, 0.70);
@@ -478,31 +478,31 @@
 
 /* Dark Theme: Nord */
 .dark[data-theme="nord"] {
-  --bg-canvas: #2e3440;
-  --bg-panel: #272c36;
-  --bg-panel-main: #2e3440;
-  --bg-surface: #353c4a;
-  --bg-surface-solid: #353c4a;
+  --bg-canvas: #2c323e;
+  --bg-panel: #232832;
+  --bg-panel-main: #2c323e;
+  --bg-surface: #38404f;
+  --bg-surface-solid: #38404f;
   --bg-surface-hover: rgba(236, 239, 244, 0.06);
-  --bg-elevated: #353c4a;
+  --bg-elevated: #3f4859;
   --bg-btn-glass: #3b4252;
   --bg-btn-glass-hover: #434c5e;
   --bg-btn-primary: rgba(136, 192, 208, 0.16);
-  --bg-assistant-bubble: #3b4252;
-  --bg-user-bubble: #354b5e;
+  --bg-assistant-bubble: #38404f;
+  --bg-user-bubble: #324d64;
   --bg-pill: rgba(236, 239, 244, 0.07);
-  --focus-card-bg: #3b4252;
-  --bg-ticket: #353c4a;
+  --focus-card-bg: #3f4859;
+  --bg-ticket: #38404f;
 
-  --text-primary: #eceff4;
+  --text-primary: #f0f3f8;
   --text-body: #e5e9f0;
   --text-secondary: #b8c2d1;
   --text-muted: #8893a6;
 
-  --border-subtle: rgba(236, 239, 244, 0.10);
-  --border-hairline: rgba(236, 239, 244, 0.08);
-  --border-strong: rgba(236, 239, 244, 0.17);
-  --border-ticket: rgba(236, 239, 244, 0.10);
+  --border-subtle: rgba(236, 239, 244, 0.08);
+  --border-hairline: rgba(236, 239, 244, 0.06);
+  --border-strong: rgba(236, 239, 244, 0.15);
+  --border-ticket: rgba(236, 239, 244, 0.08);
 
   --glass-bg: rgba(39, 44, 54, 0.54);
   --glass-bg-hover: rgba(59, 66, 82, 0.70);

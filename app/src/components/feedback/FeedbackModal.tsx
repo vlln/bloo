@@ -83,8 +83,6 @@ export function FeedbackModal({
 
   if (!open || typeof document === 'undefined') return null
 
-  const tierHint = tier === 0 ? t.tier0Hint : tier === 2 ? t.tier2Hint : t.tier1Hint
-
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(draftMarkdown)
@@ -157,7 +155,6 @@ export function FeedbackModal({
                 onValueChange={(next) => setTier(Number(next) as FeedbackTier)}
               />
             </div>
-            <p className="text-[12px] text-[var(--text-muted)]">{tierHint}</p>
             {result?.offlineFallback && (
               <p className="text-[12px] text-[var(--status-warning)]">{t.offlineNotice}</p>
             )}

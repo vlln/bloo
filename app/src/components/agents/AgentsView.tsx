@@ -425,7 +425,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
       return <PanelRow key={x.id} icon={<IconTile tone="green"><MessageCircle /></IconTile>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} trailingText={w.always} />
     }
     if (x.kind === 'worker-reports') {
-      return <PanelRow key={x.id} icon={<IconTile tone="purple"><Cpu /></IconTile>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} trailingText={w.always} />
+      return <PanelRow key={x.id} icon={<IconTile tone="purple"><Cpu /></IconTile>} title={w.wakeWorkerReports} trailingText={w.always} />
     }
     if (x.kind === 'dispatch') {
       return <PanelRow key={x.id} icon={<IconTile tone="blue"><Bot /></IconTile>} title={w.wakeDispatch} />

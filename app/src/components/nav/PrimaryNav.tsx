@@ -110,7 +110,7 @@ export function PrimaryNav({
       aria-label={t.primary}
       onClick={inOverlay ? (e) => e.stopPropagation() : undefined}
       className={cn(
-        'shrink-0 h-full flex flex-col justify-between bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] select-none z-20 overflow-hidden',
+        'shrink-0 h-full flex flex-col justify-between bg-[var(--bg-panel)] select-none z-20 overflow-hidden',
         inOverlay
           ? 'w-[208px] max-w-[78vw] shadow-[var(--shadow-elevated)] animate-drawer-in-left'
           : cn(

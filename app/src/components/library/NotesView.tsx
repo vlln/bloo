@@ -179,14 +179,24 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
         <header data-tauri-drag-region="deep" className="h-[52px] shrink-0 px-5 flex items-center justify-between gap-3 select-none">
           <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{title}</span>
           {open && (
-            <div className="flex items-center gap-2 shrink-0">
-              <Button size="sm" variant="secondary" onClick={() => onOpenExternal(parentDir(open.absPath))}>
-                <FolderOpen className="h-3.5 w-3.5" />
-                {words.revealFolder}
+            <div className="flex items-center gap-1 shrink-0">
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={words.revealFolder}
+                tooltip={words.revealFolder}
+                onClick={() => onOpenExternal(parentDir(open.absPath))}
+              >
+                <FolderOpen className="h-4 w-4" />
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => onOpenExternal(open.absPath)}>
-                <ExternalLink className="h-3.5 w-3.5" />
-                {words.openExternal}
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={words.openExternal}
+                tooltip={words.openExternal}
+                onClick={() => onOpenExternal(open.absPath)}
+              >
+                <ExternalLink className="h-4 w-4" />
               </Button>
             </div>
           )}
