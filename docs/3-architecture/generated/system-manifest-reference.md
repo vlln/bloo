@@ -12,10 +12,10 @@
 | 动态 | `⌘2` | `whale://feed` | 朋友圈式异步动态流（含她的随笔、做梦反思与按时间排列的后台活动时间线）。 |
 | 事项 | `⌘3` | `whale://matter` | 长期事项、项目与归属定时任务管理（今日、计划、随时、项目与周期安排）。 |
 | 资料 | `⌘4` | `whale://files` | 交付产物与对话附件的统一资料库，支持类型筛选与预览。 |
-| 笔记（可选） | `⌘5` | `whale://notes` | 外部本地笔记库（如 Obsidian Vault）的只读浏览视图；仅在挂载外部笔记库后显示。 |
+| 笔记（可选） | `⌘5` | `whale://notes` | 本地笔记库（如 Obsidian Vault）的只读浏览视图；仅在挂载笔记库后显示。 |
 | 记忆 | `⌘6` | `whale://memory` | 统一管理知识（专题与技能）、日志（每日笔记与梦境）与人格（关于你、她自己与三观）。 |
 | 后台 | `⌘7` | `whale://agent/head` | 查看主助手、系统 Agent（记忆整理/做梦反思/持续学习）与后台执行器状态及唤醒开关。 |
-| 设置 | `⌘,` | `whale://settings` | 外观主题、消息通道（桌宠/飞书/Webhook）、外部笔记库、MCP 与模型接入配置。 |
+| 设置 | `⌘,` | `whale://settings` | 外观主题、消息通道（桌宠/飞书/Webhook）、笔记库、MCP 与模型接入配置。 |
 
 ## 设置深链目录（`SETTINGS_MAP`）
 
@@ -25,8 +25,8 @@
 | 通道 | `whale://settings/channels` | `channels` / `root` | 管理桌面桌宠与外部消息渠道（飞书、自定义 Webhook）的连接状态。 |
 | 桌宠 | `whale://settings/channels/pet` | `channels` / `pet` | 控制 3D 蓝莓鲸桌面桌宠的显示隐藏与视线跟随开关。 |
 | 飞书 | `whale://settings/channels/feishu` | `channels` / `feishu` | 扫码一键创建/授权飞书机器人，或手动填写 App ID 与 App Secret 连接飞书私聊。 |
-| 能力 | `whale://settings/capabilities` | `capabilities` / `root` | 管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。 |
-| 外部笔记库 | `whale://settings/capabilities/vault` | `capabilities` / `root` (高亮 `vault`) | 选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。 |
+| 能力 | `whale://settings/capabilities` | `capabilities` / `root` | 管理笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。 |
+| 笔记库 | `whale://settings/capabilities/vault` | `capabilities` / `root` (高亮 `vault`) | 选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。 |
 | MCP 服务器 | `whale://settings/capabilities/mcp` | `capabilities` / `root` (高亮 `mcp`) | 查看、审批、启停、探活或添加外部 MCP 工具服务器。 |
 | 模型接入 | `whale://settings/model` | `capabilities` / `model-auth` | 登录 DeepSeek 账号或配置自定义 API Base URL、API Key 与默认模型。 |
 
@@ -89,11 +89,11 @@
 - [通道](whale://settings/channels)：管理桌面桌宠与外部消息渠道（飞书、自定义 Webhook）的连接状态。
 - [桌宠](whale://settings/channels/pet)：控制 3D 蓝莓鲸桌面桌宠的显示隐藏与视线跟随开关。
 - [飞书](whale://settings/channels/feishu)：扫码一键创建/授权飞书机器人，或手动填写 App ID 与 App Secret 连接飞书私聊。
-- [能力](whale://settings/capabilities)：管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。
-- [外部笔记库](whale://settings/capabilities/vault)：选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。
+- [能力](whale://settings/capabilities)：管理笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。
+- [笔记库](whale://settings/capabilities/vault)：选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。
 - [MCP 服务器](whale://settings/capabilities/mcp)：查看、审批、启停、探活或添加外部 MCP 工具服务器。
 - [模型接入](whale://settings/model)：登录 DeepSeek 账号或配置自定义 API Base URL、API Key 与默认模型。
-遇到飞书连接、模型接入、外部笔记库或 MCP 配置问题时，直接给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开，不要裸输出地址，也不要编造不存在的菜单名称。
+遇到飞书连接、模型接入、笔记库或 MCP 配置问题时，直接给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开，不要裸输出地址，也不要编造不存在的菜单名称。
 
 </details>
 
@@ -250,6 +250,6 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 
 - 分类：`extensions` · 深链：`whale://settings/capabilities/vault` · 声明源：`host/plugins/vault/index.mjs`
 
-用户可在 [设置 → 能力 → 外部笔记库](whale://settings/capabilities/vault) 挂载一个本地笔记目录并可选指定允许写入的子文件夹（留空为只读）。挂载后一级导航会出现 [笔记](whale://notes)。
+用户可在 [设置 → 能力 → 笔记库](whale://settings/capabilities/vault) 挂载一个本地笔记目录并可选指定可写目录（留空为只读）。挂载后一级导航会出现 [笔记](whale://notes)。
 
 </details>

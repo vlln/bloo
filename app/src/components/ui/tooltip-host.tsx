@@ -183,18 +183,20 @@ export function TooltipHost() {
         >
           <Popover.Popup
             role="tooltip"
-            className="pointer-events-none liquid-glass-menu rounded-[9px] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] select-none animate-popover-in outline-none"
+            className={`pointer-events-none liquid-glass-menu text-[11.5px] text-[var(--text-primary)] select-none animate-popover-in outline-none ${
+              tip.desc ? 'rounded-[12px] px-3 py-1.5' : 'rounded-full px-3 py-1'
+            }`}
           >
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-semibold leading-snug">{tip.label}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium leading-snug">{tip.label}</span>
               {tip.shortcut && (
-                <span className="shrink-0 font-mono text-[11px] font-medium text-[var(--text-muted)]">
+                <span className="shrink-0 font-mono text-[10.5px] font-medium text-[var(--text-muted)]">
                   {tip.shortcut}
                 </span>
               )}
             </div>
             {tip.desc && (
-              <div className="mt-0.5 max-w-[220px] text-[11.5px] leading-snug text-[var(--text-secondary)]">
+              <div className="mt-0.5 max-w-[220px] text-[11px] leading-snug text-[var(--text-secondary)]">
                 {tip.desc}
               </div>
             )}

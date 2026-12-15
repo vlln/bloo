@@ -436,7 +436,8 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
           key={x.id}
           icon={<IconTile tone="orange"><CalendarClock /></IconTile>}
           title={w.wakeSchedules}
-          subtitle={w.wakeSchedulesHint(x.count, when(x.nextRunAt))}
+          subtitle={x.nextRunAt ? w.nextRunAt(when(x.nextRunAt)) : undefined}
+          trailingText={x.count > 0 ? w.scheduleCount(x.count) : w.none}
           onClick={onOpenGoals}
         />
       )
@@ -492,14 +493,13 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
 
         {agent.kind === 'head' && headContext && (
           <SectionPanel title={w.sectionStatus}>
-            {headContext.rotatedAt && <PanelRow title={w.rowWindow} trailingText={w.windowSince(when(headContext.rotatedAt), headContext.windows)} />}
+            {headContext.rotatedAt && <PanelRow title={w.rowWindow} trailingText={when(headContext.rotatedAt)} />}
             {headContext.contextPressure?.contextWindow ? (
               <PanelRow
                 title={w.rowContext}
                 trailingText={w.contextUsage(
                   tokens(headContext.contextPressure.pressureTokens ?? 0),
                   tokens(headContext.contextPressure.contextWindow),
-                  Math.round(((headContext.contextPressure.pressureTokens ?? 0) / headContext.contextPressure.contextWindow) * 100),
                 )}
               />
             ) : null}

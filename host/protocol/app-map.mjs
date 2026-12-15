@@ -39,7 +39,7 @@ export const APP_VIEWS = Object.freeze([
     uri: 'whale://notes',
     shortcut: '⌘5',
     optional: true,
-    doc: '外部本地笔记库（如 Obsidian Vault）的只读浏览视图；仅在挂载外部笔记库后显示。',
+    doc: '本地笔记库（如 Obsidian Vault）的只读浏览视图；仅在挂载笔记库后显示。',
   }),
   Object.freeze({
     id: 'memory',
@@ -60,7 +60,7 @@ export const APP_VIEWS = Object.freeze([
     label: '设置',
     uri: 'whale://settings',
     shortcut: '⌘,',
-    doc: '外观主题、消息通道（桌宠/飞书/Webhook）、外部笔记库、MCP 与模型接入配置。',
+    doc: '外观主题、消息通道（桌宠/飞书/Webhook）、笔记库、MCP 与模型接入配置。',
   }),
 ])
 
@@ -103,7 +103,7 @@ export const SETTINGS_MAP = Object.freeze([
     category: 'capabilities',
     subView: 'root',
     label: '能力',
-    doc: '管理外部笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。',
+    doc: '管理笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。',
   }),
   Object.freeze({
     id: 'capabilities/vault',
@@ -111,7 +111,7 @@ export const SETTINGS_MAP = Object.freeze([
     category: 'capabilities',
     subView: 'root',
     highlightItem: 'vault',
-    label: '外部笔记库',
+    label: '笔记库',
     doc: '选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。',
   }),
   Object.freeze({

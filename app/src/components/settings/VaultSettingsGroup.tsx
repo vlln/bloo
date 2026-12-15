@@ -9,8 +9,7 @@ import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
 
 /**
- * 「能力 → 外部笔记库」: the owner mounts one local folder, optionally naming a subfolder
- * she may write in. The host checks the folder before saving; errors stay inline in the group.
+ * 「能力 → 笔记库」: the owner mounts one local folder, optionally naming a writable subfolder.
  */
 export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean; isTauri: boolean }) {
   const t = settingsMessages[settingsLocale()]
@@ -112,7 +111,6 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
         <SettingsRow
           icon={<IconTile tone="blue"><BookOpen /></IconTile>}
           title={t.vaultNone}
-          subtitle={t.vaultNoneHint}
           control={<Button size="sm" variant="secondary" disabled={busy || !connected} onClick={() => void choose()}>{t.vaultChoose}</Button>}
         />
       ) : (
