@@ -38,7 +38,6 @@ export function SkillPreviewModal({
   return (
     <ReadingModal
       title={data?.name || name}
-      subtitle={data?.description}
       icon={<Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />}
       loading={!data && !error}
       loadingText={t.loading}
