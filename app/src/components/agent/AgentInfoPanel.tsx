@@ -96,9 +96,8 @@ interface AgentInfoPanelProps {
   onToast?: (label: string) => void
 }
 
-const PERSONA_TABS: Array<{ value: PersonaFileName; label: 'tabIdentity' | 'tabWorld' | 'tabValues' | 'tabSoul'; field: 'identity' | 'world' | 'values' | 'soul' }> = [
+const PERSONA_TABS: Array<{ value: PersonaFileName; label: 'tabIdentity' | 'tabValues' | 'tabSoul'; field: 'identity' | 'values' | 'soul' }> = [
   { value: 'IDENTITY.md', label: 'tabIdentity', field: 'identity' },
-  { value: 'WORLD.md', label: 'tabWorld', field: 'world' },
   { value: 'VALUES.md', label: 'tabValues', field: 'values' },
   { value: 'SOUL.md', label: 'tabSoul', field: 'soul' },
 ]

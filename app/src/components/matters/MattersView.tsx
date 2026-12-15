@@ -11,22 +11,17 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import {
-  Bell,
   Check,
   CaretDown as ChevronDown,
   CaretLeft as ChevronLeft,
   CaretRight as ChevronRight,
-  FileText,
   Flag,
   Kanban as FolderKanban,
-  ListChecks as ListTodo,
   DotsThree as MoreHorizontal,
   Plus,
-  ArrowClockwise as RotateCw,
   Target,
   Trash as Trash2,
 } from '@phosphor-icons/react'
-import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { Button } from '@/components/ui/button'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { listRowClassName } from '@/components/ui/list-row'
@@ -53,12 +48,10 @@ import { mattersLocale, mattersMessages } from './matters-text'
 import {
   formatDateBadge,
   formatDeadlineCountdown,
-  formatRefBasename,
   getPendingDelivery,
   hashTagIndex,
   isRoutineCompletedToday,
   projectScheduleWhen,
-  tagOutlineStyle,
   tagPillStyle,
   todayIsoDate,
   trashDaysRemaining,
@@ -816,9 +809,7 @@ export function MattersView({
       : scheduledWhen
     const whenBadge = formatDateBadge(effectiveWhen, today, t)
     const deadlineBadge = formatDeadlineCountdown(m.deadline, today, t)
-    const hasNotes = Boolean(m.notes)
     const pendingDelivery = isTrashed ? null : getPendingDelivery(m)
-    const hasChecklist = (m.checklist?.length ?? 0) > 0
     const ownerProject = opts?.showProjectBadge && m.project_id ? projectById.get(m.project_id) : null
     const canDrag = !isTrashed && Boolean(opts?.dragContainerId)
 
@@ -859,64 +850,13 @@ export function MattersView({
             >
               {m.title}
             </span>
-            {hasNotes && <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-            {hasChecklist && <ListTodo aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
             {pendingDelivery && (
-              pendingDelivery.refs.length > 0 ? (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onOpenRef?.(pendingDelivery.refs[0])
-                  }}
-                  title={pendingDelivery.summary}
-                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
-                >
-                  <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
-                  <span className="max-w-[120px] truncate">{formatRefBasename(pendingDelivery.refs[0])}</span>
-                  {pendingDelivery.refs.length > 1 && (
-                    <span className="opacity-75">+{pendingDelivery.refs.length - 1}</span>
-                  )}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setCreatingKind(null)
-                    setCreatingProjectId(null)
-                    setEditingId(m.id)
-                  }}
-                  title={pendingDelivery.summary}
-                  className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 text-[11px] font-medium leading-none text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors cursor-pointer"
-                >
-                  <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full object-contain" />
-                  <span>{t.deliveredTag}</span>
-                </button>
-              )
-            )}
-            {isRoutine && (
               <span
-                className={cn(
-                  'inline-flex shrink-0 items-center',
-                  m.schedule?.active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)] opacity-55',
-                )}
-              >
-                <RotateCw aria-hidden="true" className="h-3 w-3" />
-              </span>
+                aria-hidden="true"
+                title={pendingDelivery.summary || t.deliveredTag}
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
+              />
             )}
-            {!isRoutine && whenBadge?.time && <Bell aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />}
-            {!selectedArea && (m.areas || []).map((a) => (
-              <span
-                key={a}
-                style={tagOutlineStyle(a)}
-                className="inline-flex h-4 shrink-0 items-center rounded-full border px-2 text-[10.5px] leading-none"
-              >
-                {a}
-              </span>
-            ))}
           </div>
           {ownerProject && (
             <div className="mt-0.5 truncate text-[12px] leading-tight text-[var(--text-muted)]">

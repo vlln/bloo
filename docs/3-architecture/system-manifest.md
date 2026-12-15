@@ -26,6 +26,7 @@
 2. **严禁向 `WORLD.md` 堆清单**：`WORLD.md` 保持极薄常驻世界观，细节与实时状态全部按需经 `self_inspect` 披露。
 3. **声明即校验，漏写即拦断**：所有 descriptor 经 `defineDescriptor()` 校验形态与 URI 合法性；`npm run check` 校验插件覆盖率与投影文档新鲜度。
 4. **消费端完全正交可替换**：底座只提供只读接口 `list() / get(id) / inspect(id)`，不耦合任何 LLM、UI 或 Markdown 渲染逻辑。
+5. **双视图认知边界**：`System Manifest` 面向 Agent 提供完整系统视图（工具名、路径、实时态），同时在内置域文档中明确标注「用户视图边界」——提醒 Agent 面向主人表达、起标题与指路时使用用户视图的人话与 `[中文名](whale://...)` 链接，不裸露内部符号或原始提示词。
 
 ---
 

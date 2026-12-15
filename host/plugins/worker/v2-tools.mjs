@@ -27,7 +27,8 @@ export function toWorkerSummary(record = {}) {
     seen_status: record.seen_status || (record.seen ? 'seen' : 'unseen'),
     created_at: record.created_at || record.createdAt || null,
     completed_at: status === 'running' ? null : (record.completed_at || record.completedAt || record.updatedAt || null),
-    prompt_preview: clipPreview(record.prompt_preview || record.prompt || record.goal || ''),
+    ...(record.title ? { title: clipPreview(record.title, 60) } : {}),
+    prompt_preview: clipPreview(record.title || record.prompt_preview || record.prompt || record.goal || ''),
     result_preview: status === 'running' ? null : (clipPreview(record.result_preview || record.summary || record.result || '') || null),
   }
 }
@@ -70,6 +71,7 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
       parameters: {
         type: 'object',
         properties: {
+          title: { type: 'string', description: 'Short human-facing task title (4-12 chars) shown in user UI; keep raw instructions in prompt.' },
           prompt: { type: 'string' },
           type: { type: 'string', get description() { return workerTypeDescription(currentTypes()) } },
           workspace: { type: 'string' },
@@ -78,12 +80,14 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ prompt, type, workspace }) {
+      async execute({ title, prompt, type, workspace }) {
         const cleanPrompt = String(prompt || '').trim()
         if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
-        const created = await runtime.spawn({ prompt: cleanPrompt, type, workspace })
+        const cleanTitle = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
+        const created = await runtime.spawn({ title: cleanTitle || undefined, prompt: cleanPrompt, type, workspace })
         return {
           worker_id: created.worker_id || created.id,
+          ...(created.title ? { title: created.title } : {}),
           type: created.type,
           status: 'running',
           owner: created.owner || { kind: 'chat', ref: 'desktop' },

@@ -86,9 +86,10 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
       }
     },
 
-    async spawn({ prompt, workspace, type, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
+    async spawn({ title = '', prompt, workspace, type, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
       const cleanPrompt = String(prompt || '').trim()
       if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
+      const cleanTitle = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
       const workerType = resolveWorkerType(type, await runtime.types())
       if (!ctx?.sessionController?.create || !ctx?.sessionController?.prompt) {
         throw new Error('Local DSH sessionController is unavailable')
@@ -108,7 +109,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           : { sessionId, cwd: workspace || defaultCwd, agentPreset: workerType.id },
       )
       try {
-        await ctx.sessionController.rename?.({ sessionId, title: formatWorkerSessionTitle(owner, cleanPrompt) })
+        await ctx.sessionController.rename?.({ sessionId, title: formatWorkerSessionTitle(owner, cleanTitle || cleanPrompt) })
       } catch {
         // Cosmetic title rename is best-effort.
       }
@@ -126,8 +127,9 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
         seen_status: 'unseen',
         created_at: new Date().toISOString(),
         completed_at: null,
+        ...(cleanTitle ? { title: cleanTitle } : {}),
         prompt: cleanPrompt,
-        prompt_preview: cleanPrompt.replace(/\s+/g, ' ').slice(0, 120),
+        prompt_preview: cleanTitle || cleanPrompt.replace(/\s+/g, ' ').slice(0, 120),
         result_preview: null,
       }
       byWorkerId.set(workerId, record)
@@ -153,7 +155,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           emitWorkerCompleted(ctx, record)
         })
 
-      return { id: workerId, worker_id: workerId, type: workerType.id, status: 'running', owner }
+      return { id: workerId, worker_id: workerId, ...(cleanTitle ? { title: cleanTitle } : {}), type: workerType.id, status: 'running', owner }
     },
 
     async send({ id, worker_id, message = '', interrupt = false } = {}) {

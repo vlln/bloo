@@ -465,26 +465,32 @@ export function FilesView({
         emptyIcon={<Files className="h-8 w-8" />}
         emptyTitle={words.filesEmpty}
       >
-        {activeBucketGroup ? (
-        <div className="space-y-4">
-          {typeFilter === 'image' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {activeBucketGroup.items.slice(0, shown).map((e) => renderImageTile(e, entryKeyOf(e)))}
+        {activeBucketGroup ? (() => {
+          const slice = activeBucketGroup.items.slice(0, shown)
+          const imgs = slice.filter((e) => e.type === 'image')
+          const docs = slice.filter((e) => e.type !== 'image')
+          return (
+            <div className="space-y-4">
+              {imgs.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {imgs.map((e) => renderImageTile(e, entryKeyOf(e)))}
+                </div>
+              )}
+              {docs.length > 0 && (
+                <div className="space-y-0.5">
+                  {docs.map((e) => renderFileRow(e, entryKeyOf(e)))}
+                </div>
+              )}
+              {activeBucketGroup.items.length > shown && (
+                <div className="pt-2 text-center">
+                  <Button size="sm" variant="ghost" onClick={() => setShown((n) => n + PAGE)}>
+                    {words.loadMore}
+                  </Button>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="space-y-0.5">
-              {activeBucketGroup.items.slice(0, shown).map((e) => renderFileRow(e, entryKeyOf(e)))}
-            </div>
-          )}
-          {activeBucketGroup.items.length > shown && (
-            <div className="pt-2 text-center">
-              <Button size="sm" variant="ghost" onClick={() => setShown((n) => n + PAGE)}>
-                {words.loadMore}
-              </Button>
-            </div>
-          )}
-        </div>
-      ) : (
+          )
+        })() : (
         <div className="space-y-6">
           {allGroups.map((group) => {
             const hasMore = group.items.length > previewLimit
@@ -508,15 +514,24 @@ export function FilesView({
                 ) : (
                   <SectionHeader title={group.label} />
                 )}
-                {typeFilter === 'image' ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-                    {shownItems.map((e) => renderImageTile(e, entryKeyOf(e)))}
-                  </div>
-                ) : (
-                  <div className="space-y-0.5">
-                    {shownItems.map((e) => renderFileRow(e, entryKeyOf(e)))}
-                  </div>
-                )}
+                {(() => {
+                  const imgs = shownItems.filter((e) => e.type === 'image')
+                  const docs = shownItems.filter((e) => e.type !== 'image')
+                  return (
+                    <div className="space-y-2.5">
+                      {imgs.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                          {imgs.map((e) => renderImageTile(e, entryKeyOf(e)))}
+                        </div>
+                      )}
+                      {docs.length > 0 && (
+                        <div className="space-y-0.5">
+                          {docs.map((e) => renderFileRow(e, entryKeyOf(e)))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
               </section>
             )
           })}
