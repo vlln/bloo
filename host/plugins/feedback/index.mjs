@@ -104,7 +104,11 @@ export async function handleFeedbackHttp(req, res, url, { feedback, readBody }) 
     let body = {}
     try {
       const raw = await readBody(req, 64 * 1024)
-      body = raw ? JSON.parse(raw) : {}
+      if (typeof raw === 'string') {
+        body = raw ? JSON.parse(raw) : {}
+      } else if (raw && typeof raw === 'object') {
+        body = raw
+      }
     } catch {
       sendJson(res, 400, { ok: false, error: 'invalid_json' })
       return true

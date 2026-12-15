@@ -7,7 +7,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
    * - Tier 2: `chrome`（顶层液态玻璃圆钮，固定 36×36，必填 tooltip）
    * - Tier 1: `primary` / `secondary` / `ghost` / `destructive`（内容任务按钮，胶囊形）
    */
-  variant?: 'chrome' | 'solid' | 'primary' | 'secondary' | 'ghost' | 'destructive'
+  variant?: 'chrome' | 'primary' | 'secondary' | 'ghost' | 'destructive'
   size?: 'sm' | 'md' | 'icon'
   /** 悬停说明文案（1~2 词纯动作，禁止内嵌快捷键） */
   tooltip?: string
@@ -35,16 +35,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                 size === 'sm' && 'h-7 px-3 text-[12px] rounded-full',
                 size === 'md' && 'h-8 px-4 text-[13px] rounded-full',
                 size === 'icon' && 'h-7 w-7 rounded-full',
-                variant === 'solid' &&
-                  'btn-solid-surface font-medium',
                 variant === 'primary' &&
-                  'btn-primary-surface font-medium hover:brightness-105',
+                  'btn-primary-surface font-medium',
                 variant === 'secondary' &&
                   'btn-glass-surface hover:brightness-[1.03]',
                 variant === 'ghost' &&
                   'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-pill)]',
                 variant === 'destructive' &&
-                  'btn-glass-surface text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)]',
+                  'btn-destructive-surface',
               ],
           className,
         )}

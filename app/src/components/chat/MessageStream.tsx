@@ -308,7 +308,6 @@ export function MessageStream({
       }
     })
     ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
   }, [surfaceVisible])
 

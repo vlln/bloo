@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowSquareOut, CaretRight, Check, Copy, DownloadSimple, X } from '@phosphor-icons/react'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   fetchFeedbackBundle,
@@ -117,7 +117,7 @@ export function FeedbackModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--sheet-backdrop)] p-4 animate-backdrop-in"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--sheet-backdrop)] px-4 pt-[11vh] pb-6 animate-backdrop-in"
       onClick={onClose}
     >
       <div
@@ -125,19 +125,13 @@ export function FeedbackModal({
         aria-modal="true"
         aria-label={t.title}
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-sheet flex w-full max-w-[520px] max-h-[82vh] flex-col overflow-hidden rounded-[20px] animate-sheet-in"
+        className="liquid-glass-sheet flex w-full max-w-[500px] max-h-[78vh] flex-col overflow-hidden rounded-[20px] animate-sheet-in"
       >
         <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-5">
           <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.close}
-            tooltip={t.close}
-            onClick={onClose}
-          >
+          <IconAction size="md" label={t.close} onClick={onClose}>
             <X className="h-4 w-4" />
-          </Button>
+          </IconAction>
         </div>
 
         <div className="flex-1 overflow-y-auto scroll-none space-y-4 px-5 py-4">
@@ -190,14 +184,12 @@ export function FeedbackModal({
               )}
             </button>
             {previewOpen && (
-              <textarea
+              <pre
                 id="feedback-preview"
-                rows={9}
-                value={draftMarkdown}
-                onChange={(e) => setDraftMarkdown(e.target.value)}
-                spellCheck={false}
-                className="w-full scroll-hover rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[11.5px] leading-relaxed text-[var(--text-body)] outline-none focus:border-[var(--accent-primary)] animate-fade-up"
-              />
+                className="scroll-hover max-h-[240px] overflow-auto rounded-[10px] bg-[var(--bg-panel)] px-3.5 py-2.5 font-mono text-[11.5px] leading-relaxed text-[var(--text-body)] whitespace-pre-wrap break-words select-all animate-fade-up"
+              >
+                {draftMarkdown}
+              </pre>
             )}
           </div>
         </div>
@@ -213,7 +205,7 @@ export function FeedbackModal({
               {t.openIssue}
             </Button>
           )}
-          <Button size="sm" variant="solid" onClick={() => void handleCopy()} disabled={!draftMarkdown}>
+          <Button size="sm" variant="primary" onClick={() => void handleCopy()} disabled={!draftMarkdown}>
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? t.copied : t.copyMarkdown}
           </Button>

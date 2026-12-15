@@ -14,7 +14,7 @@ import { dispatchOpenFeedback } from '@/lib/feedback-api'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { KeepAliveSwitch } from '@/components/ui/keep-alive'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -432,13 +432,15 @@ export function SettingsView({
                         icon={<IconTile tone="orange"><KeyRound /></IconTile>}
                         title={t.deepseekModel}
                         subtitle={
-                          <StatusDot tone={modelAuth?.ready ? 'success' : 'warning'}>
-                            {modelAuth?.ready
-                              ? modelAuth.selection.model
-                              : modelAuth?.errors?.length
-                                ? t.modelUnreadable(modelAuth.errors[0])
-                                : t.modelMissing}
-                          </StatusDot>
+                          modelAuth?.ready
+                            ? modelAuth.selection.model
+                            : (
+                              <span className="text-[var(--status-warning)]">
+                                {modelAuth?.errors?.length
+                                  ? t.modelUnreadable(modelAuth.errors[0])
+                                  : t.modelMissing}
+                              </span>
+                            )
                         }
                         onClick={() => setSubView('model-auth')}
                       />
@@ -447,9 +449,9 @@ export function SettingsView({
                           icon={<IconTile tone="neutral"><ExternalLink /></IconTile>}
                           title={t.dshConsole}
                           control={
-                            <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
-                              {t.open}
-                            </Button>
+                            <IconAction size="md" label={t.open} onClick={() => void openExternalTarget(hostUrl)}>
+                              <ExternalLink className="h-4 w-4" />
+                            </IconAction>
                           }
                         />
                       )}

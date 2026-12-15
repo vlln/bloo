@@ -164,7 +164,8 @@ test('handleFeedbackHttp serves POST /whale/feedback/bundle cleanly', async () =
     { method: 'POST' },
     res,
     new URL('http://127.0.0.1/whale/feedback/bundle'),
-    { feedback, readBody: async () => JSON.stringify({ tier: 1, userNote: 'test report' }) },
+    // Host whaleHttp passes readJsonBody, which resolves to an already-parsed object.
+    { feedback, readBody: async () => ({ tier: 1, userNote: 'test report' }) },
   )
   assert.equal(handled, true)
   assert.equal(status, 200)

@@ -517,7 +517,7 @@ export function RichCard({
                       size="sm"
                       variant={
                         act.style === 'primary'
-                          ? 'solid'
+                          ? 'primary'
                           : act.style === 'danger'
                             ? 'destructive'
                             : 'secondary'
@@ -759,7 +759,7 @@ export function RichCard({
               size="sm"
               variant={
                 act.style === 'primary'
-                  ? 'solid'
+                  ? 'primary'
                   : act.style === 'danger'
                     ? 'destructive'
                     : 'secondary'

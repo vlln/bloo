@@ -17,7 +17,7 @@ import {
 } from '@/shared/api/extensions'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
@@ -90,10 +90,9 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
           icon={<IconTile tone="purple"><Plug /></IconTile>}
           title={t.mcpEmpty}
           control={
-            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              {t.mcpAdd}
-            </Button>
+            <IconAction size="md" label={t.mcpAdd} disabled={!connected} onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" />
+            </IconAction>
           }
         />
       )}
@@ -155,36 +154,56 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
 
       {servers.length > 0 && !adding && (
         <SettingsRow
-          title=""
+          title={t.mcpAdd}
           control={
-            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              {t.mcpAdd}
-            </Button>
+            <IconAction size="md" label={t.mcpAdd} disabled={!connected} onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" />
+            </IconAction>
           }
         />
       )}
 
       {adding && (
-        <form onSubmit={(e) => void handleAdd(e)} className="px-4 py-3 space-y-2.5 border-t border-[var(--border-hairline)]">
-          <div className="flex items-center justify-between gap-2">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.mcpNamePlaceholder} className="max-w-[200px]" />
-            <SegmentedControl
-              aria-label={t.mcpGroup}
-              value={transport}
-              onValueChange={(v) => setTransport(v as 'stdio' | 'streamable-http')}
-              options={[
-                { value: 'stdio', label: t.mcpTransportStdio },
-                { value: 'streamable-http', label: t.mcpTransportHttp },
-              ]}
-            />
-          </div>
-          <Input
-            value={cmdOrUrl}
-            onChange={(e) => setCmdOrUrl(e.target.value)}
-            placeholder={transport === 'stdio' ? t.mcpCommandPlaceholder : t.mcpUrlPlaceholder}
+        <form onSubmit={(e) => void handleAdd(e)} className="divide-y divide-[var(--border-hairline)]">
+          <SettingsRow
+            title={t.mcpNamePlaceholder}
+            control={
+              <Input
+                variant="inline"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t.mcpNamePlaceholder}
+                className="w-52"
+              />
+            }
           />
-          <div className="flex items-center justify-end gap-2">
+          <SettingsRow
+            title={t.mcpTransportLabel}
+            control={
+              <SegmentedControl
+                aria-label={t.mcpGroup}
+                value={transport}
+                onValueChange={(v) => setTransport(v as 'stdio' | 'streamable-http')}
+                options={[
+                  { value: 'stdio', label: t.mcpTransportStdio },
+                  { value: 'streamable-http', label: t.mcpTransportHttp },
+                ]}
+              />
+            }
+          />
+          <SettingsRow
+            title={transport === 'stdio' ? t.mcpCommandPlaceholder : t.mcpUrlPlaceholder}
+            control={
+              <Input
+                variant="inline"
+                value={cmdOrUrl}
+                onChange={(e) => setCmdOrUrl(e.target.value)}
+                placeholder={transport === 'stdio' ? t.mcpCommandPlaceholder : t.mcpUrlPlaceholder}
+                className="w-64"
+              />
+            }
+          />
+          <div className="flex items-center justify-end gap-2 px-3.5 py-2.5">
             <Button size="sm" variant="ghost" type="button" onClick={() => setAdding(false)}>{t.cancel}</Button>
             <Button size="sm" variant="primary" type="submit" disabled={busy || !name.trim() || !cmdOrUrl.trim()}>{t.save}</Button>
           </div>
@@ -299,23 +318,32 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
 
       {!adding ? (
         <SettingsRow
-          title={channels.length === 0 ? t.channelEmpty : ''}
+          title={channels.length === 0 ? t.channelEmpty : t.channelAddWebhook}
           control={
-            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              {t.channelAddWebhook}
-            </Button>
+            <IconAction size="md" label={t.channelAddWebhook} disabled={!connected} onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" />
+            </IconAction>
           }
         />
       ) : (
-        <form onSubmit={(e) => void handleAdd(e)} className="px-4 py-3 space-y-2.5 border-t border-[var(--border-hairline)]">
-          <div className="grid grid-cols-2 gap-2">
-            <Input value={id} onChange={(e) => setId(e.target.value)} placeholder={t.channelIdPlaceholder} />
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.channelNamePlaceholder} />
-          </div>
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t.channelUrlPlaceholder} />
-          <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={t.channelTokenPlaceholder} />
-          <div className="flex items-center justify-end gap-2">
+        <form onSubmit={(e) => void handleAdd(e)} className="divide-y divide-[var(--border-hairline)]">
+          <SettingsRow
+            title={t.channelIdPlaceholder}
+            control={<Input variant="inline" value={id} onChange={(e) => setId(e.target.value)} placeholder={t.channelIdPlaceholder} className="w-56" />}
+          />
+          <SettingsRow
+            title={t.channelNamePlaceholder}
+            control={<Input variant="inline" value={name} onChange={(e) => setName(e.target.value)} placeholder={t.channelNamePlaceholder} className="w-56" />}
+          />
+          <SettingsRow
+            title={t.channelUrlPlaceholder}
+            control={<Input variant="inline" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t.channelUrlPlaceholder} className="w-64" />}
+          />
+          <SettingsRow
+            title={t.channelTokenPlaceholder}
+            control={<Input variant="inline" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={t.channelTokenPlaceholder} className="w-56" />}
+          />
+          <div className="flex items-center justify-end gap-2 px-3.5 py-2.5">
             <Button size="sm" variant="ghost" type="button" onClick={() => setAdding(false)}>{t.cancel}</Button>
             <Button size="sm" variant="primary" type="submit" disabled={busy || !id.trim() || !url.trim()}>{t.save}</Button>
           </div>

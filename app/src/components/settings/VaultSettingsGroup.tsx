@@ -100,9 +100,11 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
                   disabled={busy || !connected}
                   className="w-44"
                 />
-                <Button type="submit" size="sm" variant="secondary" disabled={busy || !connected || writableDraft.trim() === (vault.writable ?? '')}>
-                  {t.save}
-                </Button>
+                {writableDraft.trim() !== (vault.writable ?? '') && (
+                  <Button type="submit" size="sm" variant="primary" disabled={busy || !connected}>
+                    {t.save}
+                  </Button>
+                )}
               </form>
             }
           />

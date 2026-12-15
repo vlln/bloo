@@ -615,11 +615,8 @@ export function DeepSeekAuthModal({
             </SectionPanel>
           )}
 
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-              {t.cancel}
-            </Button>
-            <Button type="submit" size="sm" variant="solid" disabled={busy || !canSaveApiKey}>
+          <div className="flex items-center justify-end">
+            <Button type="submit" size="sm" variant="primary" disabled={busy || !canSaveApiKey}>
               {busy ? t.authSaving : t.authSaveEnable}
             </Button>
           </div>

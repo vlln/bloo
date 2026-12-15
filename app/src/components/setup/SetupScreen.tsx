@@ -182,7 +182,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
 
               <div className="flex items-center justify-center gap-3 pt-1">
                 <Button
-                  variant="solid"
+                  variant="primary"
                   size="md"
                   disabled={retrying}
                   onClick={() => void handleRetry()}

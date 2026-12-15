@@ -360,7 +360,7 @@ export function FeedView({
                           {(commentDrafts[entry.id] || '').trim().length > 0 && (
                             <Button
                               type="submit"
-                              variant="solid"
+                              variant="primary"
                               size="sm"
                               disabled={sendingCommentId === entry.id || !connected}
                               className="h-7 rounded-full px-3 text-[12px] shrink-0"
