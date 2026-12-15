@@ -1,5 +1,5 @@
-export type LightTheme = 'paper' | 'solarized-light' | 'rose-pine-dawn' | 'everforest-light'
-export type DarkTheme = 'midnight' | 'catppuccin-mocha' | 'tokyo-night' | 'nord'
+export type LightTheme = 'paper' | 'ivory' | 'mist' | 'sage'
+export type DarkTheme = 'midnight' | 'graphite' | 'espresso' | 'pine'
 
 export interface ThemeOption<T extends string> {
   id: T
@@ -9,28 +9,28 @@ export interface ThemeOption<T extends string> {
 }
 
 export const LIGHT_THEMES: ReadonlyArray<ThemeOption<LightTheme>> = [
-  { id: 'paper', bg: '#ffffff', accent: '#2176f5', label: { zh: '蓝莓白', en: 'Bloo Paper' } },
-  { id: 'solarized-light', bg: '#fdf6e3', accent: '#268bd2', label: { zh: 'Solarized 暖纸', en: 'Solarized Light' } },
-  { id: 'rose-pine-dawn', bg: '#faf4ed', accent: '#907aa9', label: { zh: 'Rosé Pine 晨雾', en: 'Rosé Pine Dawn' } },
-  { id: 'everforest-light', bg: '#f4f0d9', accent: '#6f8f45', label: { zh: 'Everforest 林间', en: 'Everforest Light' } },
+  { id: 'paper', bg: '#f6f7f9', accent: '#3676d6', label: { zh: '蓝莓白', en: 'Paper' } },
+  { id: 'ivory', bg: '#f7f4ee', accent: '#b86b35', label: { zh: '暖纸', en: 'Ivory' } },
+  { id: 'mist', bg: '#f5f4fa', accent: '#7c63b8', label: { zh: '晨雾', en: 'Mist' } },
+  { id: 'sage', bg: '#f1f5f2', accent: '#3d8361', label: { zh: '林间', en: 'Sage' } },
 ]
 
 export const DARK_THEMES: ReadonlyArray<ThemeOption<DarkTheme>> = [
-  { id: 'midnight', bg: '#1e2127', accent: '#629cf0', label: { zh: '深海蓝', en: 'Bloo Night' } },
-  { id: 'catppuccin-mocha', bg: '#1e1e2e', accent: '#b4befe', label: { zh: 'Catppuccin 摩卡', en: 'Catppuccin Mocha' } },
-  { id: 'tokyo-night', bg: '#1a1b26', accent: '#7aa2f7', label: { zh: 'Tokyo Night', en: 'Tokyo Night' } },
-  { id: 'nord', bg: '#2e3440', accent: '#88c0d0', label: { zh: 'Nord 冰川', en: 'Nord' } },
+  { id: 'midnight', bg: '#1a202c', accent: '#629cf0', label: { zh: '深海', en: 'Deep Sea' } },
+  { id: 'graphite', bg: '#1c1c1f', accent: '#7aa2f7', label: { zh: '石墨', en: 'Graphite' } },
+  { id: 'espresso', bg: '#221e1b', accent: '#e09b52', label: { zh: '暖炭', en: 'Espresso' } },
+  { id: 'pine', bg: '#1a2526', accent: '#5cc4c0', label: { zh: '松影', en: 'Pine' } },
 ]
 
 const LIGHT_KEY = 'whale.theme.light'
 const DARK_KEY = 'whale.theme.dark'
 
 export function isLightTheme(value: unknown): value is LightTheme {
-  return value === 'paper' || value === 'solarized-light' || value === 'rose-pine-dawn' || value === 'everforest-light'
+  return value === 'paper' || value === 'ivory' || value === 'mist' || value === 'sage'
 }
 
 export function isDarkTheme(value: unknown): value is DarkTheme {
-  return value === 'midnight' || value === 'catppuccin-mocha' || value === 'tokyo-night' || value === 'nord'
+  return value === 'midnight' || value === 'graphite' || value === 'espresso' || value === 'pine'
 }
 
 export function readLightTheme(): LightTheme {

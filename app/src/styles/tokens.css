@@ -13,8 +13,8 @@
   --bg-surface-hover: rgba(29, 32, 36, 0.045);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
-  --bg-btn-glass: #eef0f4;
-  --bg-btn-glass-hover: #e3e7ee;
+  --bg-btn-glass: rgba(29, 32, 36, 0.045);
+  --bg-btn-glass-hover: rgba(29, 32, 36, 0.085);
   --bg-btn-primary: rgba(54, 118, 214, 0.11);
   --bg-assistant-bubble: #ebedf2;
   --bg-user-bubble: #d8e8fe;
@@ -56,11 +56,11 @@
   --action-dock-fg: #f3f5f8;
 
   /* Layer 2: Top-Level Liquid Glass (crisp low-blur liquid lensing + pure white edge) */
-  --glass-bg: rgba(255, 255, 255, 0.56);
-  --glass-bg-hover: rgba(255, 255, 255, 0.72);
+  --glass-bg: rgba(242, 244, 248, 0.72);
+  --glass-bg-hover: rgba(255, 255, 255, 0.84);
   --glass-specular: none;
   --glass-border: rgba(255, 255, 255, 0.85);
-  --glass-pill-active: rgba(255, 255, 255, 0.92);
+  --glass-pill-active: #ffffff;
   --glass-shadow:
     0 2px 10px rgba(0, 0, 0, 0.06),
     0 0 0 0.5px rgba(0, 0, 0, 0.08),
@@ -150,21 +150,21 @@
 .dark {
   color-scheme: dark;
 
-  /* Layer 0: Apple / Things 3 Dark Mode Charcoal Ladder (3-step: panel < canvas < surface) */
-  --bg-canvas: #1d2026;
+  /* Layer 0: Deep Sea Navy-Charcoal Ladder (3-step: panel < canvas < surface) */
+  --bg-canvas: #1a202c;
   --bg-canvas-ambient: none;
-  --bg-panel: #16181d;
-  --bg-panel-main: #1d2026;
+  --bg-panel: #141821;
+  --bg-panel-main: #1a202c;
 
-  --bg-surface: #272b34;
-  --bg-surface-solid: #272b34;
-  --bg-surface-hover: rgba(255, 255, 255, 0.055);
-  --bg-elevated: #2d323c;
-  --bg-control-white: #2c313b;
-  --bg-btn-glass: #282c35;
-  --bg-btn-glass-hover: #323743;
+  --bg-surface: #262e3e;
+  --bg-surface-solid: #262e3e;
+  --bg-surface-hover: rgba(255, 255, 255, 0.06);
+  --bg-elevated: #2e374a;
+  --bg-control-white: #2c3547;
+  --bg-btn-glass: rgba(255, 255, 255, 0.075);
+  --bg-btn-glass-hover: rgba(255, 255, 255, 0.125);
   --bg-btn-primary: rgba(98, 156, 240, 0.18);
-  --bg-assistant-bubble: #262a33;
+  --bg-assistant-bubble: #252d3d;
   --bg-user-bubble: #21406e;
   --bg-pill: rgba(255, 255, 255, 0.08);
   --bg-track: rgba(255, 255, 255, 0.16);
@@ -191,7 +191,7 @@
   --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.24);
 
   /* Layer 1.5: Elevated Focus Card clearly lifted above charcoal canvas */
-  --focus-card-bg: #2b303a;
+  --focus-card-bg: #2e374a;
   --focus-card-shadow:
     0 12px 32px rgba(0, 0, 0, 0.34),
     0 2px 6px rgba(0, 0, 0, 0.22),
@@ -211,7 +211,7 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.14);
   --glass-drag-bar-bg: rgba(24, 24, 26, 0.44);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
-  --glass-menu-bg: rgba(48, 53, 66, 0.86);
+  --glass-menu-bg: rgba(48, 57, 76, 0.88);
   --glass-menu-border: rgba(255, 255, 255, 0.10);
   --glass-menu-shadow:
     0 18px 44px rgba(0, 0, 0, 0.52),
@@ -271,246 +271,249 @@
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
 }
 
-/* ── Classic Light Themes (full surface + ink + bubble + accent) ── */
+/* ── Curated Light Themes (distinct hue & temperature, airy 3-step tonal ladder) ── */
 
-/* Light Theme: Solarized Light */
-:root[data-theme="solarized-light"] {
-  --bg-canvas: #f5eedb;
-  --bg-panel: #eae2cd;
-  --bg-panel-main: #f5eedb;
-  --bg-surface: #fffdf6;
-  --bg-surface-solid: #fffdf6;
-  --bg-surface-hover: rgba(7, 54, 66, 0.05);
-  --bg-elevated: #fffdf6;
-  --bg-control-white: #fffdf6;
-  --bg-btn-glass: #eae2cd;
-  --bg-btn-glass-hover: #dfd6be;
-  --bg-btn-primary: rgba(38, 139, 210, 0.13);
-  --bg-assistant-bubble: #ebe3ce;
-  --bg-user-bubble: #d6e8f6;
-  --bg-pill: rgba(7, 54, 66, 0.06);
-  --bg-track: rgba(7, 54, 66, 0.16);
-  --focus-card-bg: #fffdf6;
-  --bg-ticket: #faf4e4;
+/* Light Theme: Ivory (暖纸 — clean warm ivory, zero yellowed-parchment murk) */
+:root[data-theme="ivory"] {
+  --bg-canvas: #f7f4ee;
+  --bg-panel: #efeae0;
+  --bg-panel-main: #f7f4ee;
+  --bg-surface: #fffefb;
+  --bg-surface-solid: #fffefb;
+  --bg-surface-hover: rgba(44, 40, 37, 0.045);
+  --bg-elevated: #fffefb;
+  --bg-control-white: #fffefb;
+  --bg-btn-glass: rgba(44, 40, 37, 0.045);
+  --bg-btn-glass-hover: rgba(44, 40, 37, 0.085);
+  --bg-btn-primary: rgba(184, 107, 53, 0.13);
+  --bg-assistant-bubble: #efeae0;
+  --bg-user-bubble: #f6e4d5;
+  --bg-pill: rgba(44, 40, 37, 0.055);
+  --bg-track: rgba(44, 40, 37, 0.15);
+  --focus-card-bg: #fffefb;
+  --bg-ticket: #fcfaf5;
 
-  --text-primary: #073642;
-  --text-body: #2b4c57;
-  --text-secondary: #586e75;
-  --text-muted: #839496;
+  --text-primary: #2c2825;
+  --text-body: #423c37;
+  --text-secondary: #756c64;
+  --text-muted: #9e958c;
 
-  --border-subtle: rgba(7, 54, 66, 0.08);
-  --border-hairline: rgba(7, 54, 66, 0.06);
-  --border-strong: rgba(7, 54, 66, 0.16);
-  --border-ticket: rgba(7, 54, 66, 0.08);
+  --border-subtle: rgba(44, 40, 37, 0.075);
+  --border-hairline: rgba(44, 40, 37, 0.055);
+  --border-strong: rgba(44, 40, 37, 0.14);
+  --border-ticket: rgba(44, 40, 37, 0.08);
 
-  --glass-bg: rgba(253, 246, 227, 0.68);
-  --glass-bg-hover: rgba(253, 246, 227, 0.84);
-  --glass-pill-active: rgba(253, 246, 227, 0.96);
-  --glass-menu-bg: rgba(253, 246, 227, 0.88);
-  --sheet-bg: rgba(253, 246, 227, 0.92);
+  --glass-bg: rgba(240, 234, 224, 0.74);
+  --glass-bg-hover: rgba(255, 254, 251, 0.88);
+  --glass-pill-active: #ffffff;
+  --glass-menu-bg: rgba(255, 253, 248, 0.90);
+  --sheet-bg: rgba(255, 253, 248, 0.92);
 
-  --accent-primary: #268bd2;
-  --accent-soft: rgba(38, 139, 210, 0.12);
-  --accent-edge: rgba(38, 139, 210, 0.28);
+  --accent-primary: #b86b35;
+  --accent-soft: rgba(184, 107, 53, 0.12);
+  --accent-edge: rgba(184, 107, 53, 0.28);
 }
 
-/* Light Theme: Rosé Pine Dawn */
-:root[data-theme="rose-pine-dawn"] {
-  --bg-canvas: #f5eee7;
-  --bg-panel: #ebe2d9;
-  --bg-panel-main: #f5eee7;
-  --bg-surface: #fffdf9;
-  --bg-surface-solid: #fffdf9;
-  --bg-surface-hover: rgba(87, 82, 121, 0.05);
-  --bg-elevated: #fffdf9;
-  --bg-control-white: #fffdf9;
-  --bg-btn-glass: #ebe2d9;
-  --bg-btn-glass-hover: #e1d6cc;
-  --bg-btn-primary: rgba(144, 122, 169, 0.14);
-  --bg-assistant-bubble: #ece3da;
-  --bg-user-bubble: #e8dff2;
-  --bg-pill: rgba(87, 82, 121, 0.06);
-  --bg-track: rgba(87, 82, 121, 0.16);
-  --focus-card-bg: #fffdf9;
-  --bg-ticket: #f9f3ec;
+/* Light Theme: Mist (晨雾 — airy cool lavender-white, crisp and fresh) */
+:root[data-theme="mist"] {
+  --bg-canvas: #f5f4fa;
+  --bg-panel: #eceaf5;
+  --bg-panel-main: #f5f4fa;
+  --bg-surface: #ffffff;
+  --bg-surface-solid: #ffffff;
+  --bg-surface-hover: rgba(47, 43, 71, 0.045);
+  --bg-elevated: #ffffff;
+  --bg-control-white: #ffffff;
+  --bg-btn-glass: rgba(47, 43, 71, 0.045);
+  --bg-btn-glass-hover: rgba(47, 43, 71, 0.085);
+  --bg-btn-primary: rgba(124, 99, 184, 0.13);
+  --bg-assistant-bubble: #eceaf5;
+  --bg-user-bubble: #e6dff7;
+  --bg-pill: rgba(47, 43, 71, 0.055);
+  --bg-track: rgba(47, 43, 71, 0.15);
+  --focus-card-bg: #ffffff;
+  --bg-ticket: #faf9fd;
 
-  --text-primary: #464166;
-  --text-body: #575279;
-  --text-secondary: #797593;
-  --text-muted: #9893a5;
+  --text-primary: #2f2b47;
+  --text-body: #433e5e;
+  --text-secondary: #706b8a;
+  --text-muted: #9893ad;
 
-  --border-subtle: rgba(87, 82, 121, 0.08);
-  --border-hairline: rgba(87, 82, 121, 0.06);
-  --border-strong: rgba(87, 82, 121, 0.16);
-  --border-ticket: rgba(87, 82, 121, 0.08);
+  --border-subtle: rgba(47, 43, 71, 0.075);
+  --border-hairline: rgba(47, 43, 71, 0.055);
+  --border-strong: rgba(47, 43, 71, 0.14);
+  --border-ticket: rgba(47, 43, 71, 0.08);
 
-  --glass-bg: rgba(250, 244, 237, 0.68);
-  --glass-bg-hover: rgba(250, 244, 237, 0.84);
-  --glass-pill-active: rgba(255, 250, 243, 0.96);
-  --glass-menu-bg: rgba(255, 250, 243, 0.88);
-  --sheet-bg: rgba(255, 250, 243, 0.92);
+  --glass-bg: rgba(236, 234, 245, 0.74);
+  --glass-bg-hover: rgba(255, 255, 255, 0.88);
+  --glass-pill-active: #ffffff;
+  --glass-menu-bg: rgba(252, 251, 255, 0.90);
+  --sheet-bg: rgba(252, 251, 255, 0.92);
 
-  --accent-primary: #907aa9;
-  --accent-soft: rgba(144, 122, 169, 0.13);
-  --accent-edge: rgba(144, 122, 169, 0.30);
+  --accent-primary: #7c63b8;
+  --accent-soft: rgba(124, 99, 184, 0.12);
+  --accent-edge: rgba(124, 99, 184, 0.28);
 }
 
-/* Light Theme: Everforest Light */
-:root[data-theme="everforest-light"] {
-  --bg-canvas: #efe9d4;
-  --bg-panel: #e4dec5;
-  --bg-panel-main: #efe9d4;
-  --bg-surface: #fbf9ef;
-  --bg-surface-solid: #fbf9ef;
-  --bg-surface-hover: rgba(75, 86, 92, 0.055);
-  --bg-elevated: #fbf9ef;
-  --bg-control-white: #fbf9ef;
-  --bg-btn-glass: #e4dec5;
-  --bg-btn-glass-hover: #dad3b6;
-  --bg-btn-primary: rgba(111, 143, 69, 0.14);
-  --bg-assistant-bubble: #e6e0c8;
-  --bg-user-bubble: #dcead0;
-  --bg-pill: rgba(75, 86, 92, 0.07);
-  --bg-track: rgba(75, 86, 92, 0.17);
-  --focus-card-bg: #fbf9ef;
-  --bg-ticket: #f5f0de;
+/* Light Theme: Sage (林间 — cool misty eucalyptus green-gray, distinct from Ivory) */
+:root[data-theme="sage"] {
+  --bg-canvas: #f1f5f2;
+  --bg-panel: #e5ede7;
+  --bg-panel-main: #f1f5f2;
+  --bg-surface: #fafdfb;
+  --bg-surface-solid: #fafdfb;
+  --bg-surface-hover: rgba(35, 51, 44, 0.045);
+  --bg-elevated: #fafdfb;
+  --bg-control-white: #fafdfb;
+  --bg-btn-glass: rgba(35, 51, 44, 0.045);
+  --bg-btn-glass-hover: rgba(35, 51, 44, 0.085);
+  --bg-btn-primary: rgba(61, 131, 97, 0.13);
+  --bg-assistant-bubble: #e6eee8;
+  --bg-user-bubble: #d6ede0;
+  --bg-pill: rgba(35, 51, 44, 0.055);
+  --bg-track: rgba(35, 51, 44, 0.15);
+  --focus-card-bg: #fafdfb;
+  --bg-ticket: #f5faf7;
 
-  --text-primary: #3f4a50;
-  --text-body: #536068;
-  --text-secondary: #708089;
-  --text-muted: #8d9996;
+  --text-primary: #23332c;
+  --text-body: #364a41;
+  --text-secondary: #60756b;
+  --text-muted: #8a9e95;
 
-  --border-subtle: rgba(75, 86, 92, 0.08);
-  --border-hairline: rgba(75, 86, 92, 0.06);
-  --border-strong: rgba(75, 86, 92, 0.16);
-  --border-ticket: rgba(75, 86, 92, 0.08);
+  --border-subtle: rgba(35, 51, 44, 0.075);
+  --border-hairline: rgba(35, 51, 44, 0.055);
+  --border-strong: rgba(35, 51, 44, 0.14);
+  --border-ticket: rgba(35, 51, 44, 0.08);
 
-  --glass-bg: rgba(244, 240, 217, 0.68);
-  --glass-bg-hover: rgba(244, 240, 217, 0.84);
-  --glass-pill-active: rgba(248, 245, 228, 0.96);
-  --glass-menu-bg: rgba(248, 245, 228, 0.88);
-  --sheet-bg: rgba(248, 245, 228, 0.92);
+  --glass-bg: rgba(229, 237, 231, 0.74);
+  --glass-bg-hover: rgba(250, 253, 251, 0.88);
+  --glass-pill-active: #ffffff;
+  --glass-menu-bg: rgba(248, 252, 249, 0.90);
+  --sheet-bg: rgba(248, 252, 249, 0.92);
 
-  --accent-primary: #6f8f45;
-  --accent-soft: rgba(111, 143, 69, 0.13);
-  --accent-edge: rgba(111, 143, 69, 0.30);
+  --accent-primary: #3d8361;
+  --accent-soft: rgba(61, 131, 97, 0.12);
+  --accent-edge: rgba(61, 131, 97, 0.28);
 }
 
-/* ── Classic Dark Themes (full surface + ink + bubble + accent) ── */
+/* ── Curated Dark Themes (distinct temperature & hue, clear 3-step elevation) ── */
 
-/* Dark Theme: Catppuccin Mocha */
-.dark[data-theme="catppuccin-mocha"] {
-  --bg-canvas: #1d1d2c;
-  --bg-panel: #151521;
-  --bg-panel-main: #1d1d2c;
-  --bg-surface: #28283b;
-  --bg-surface-solid: #28283b;
-  --bg-surface-hover: rgba(205, 214, 244, 0.06);
-  --bg-elevated: #2e2e44;
-  --bg-btn-glass: #2a2a3c;
-  --bg-btn-glass-hover: #34344a;
-  --bg-btn-primary: rgba(180, 190, 254, 0.16);
-  --bg-assistant-bubble: #28283b;
-  --bg-user-bubble: #2d375c;
-  --bg-pill: rgba(205, 214, 244, 0.07);
-  --focus-card-bg: #2e2e44;
-  --bg-ticket: #28283b;
+/* Dark Theme: Graphite (石墨 — pure neutral charcoal, zero hue cast) */
+.dark[data-theme="graphite"] {
+  --bg-canvas: #1c1c1f;
+  --bg-panel: #141416;
+  --bg-panel-main: #1c1c1f;
+  --bg-surface: #28282c;
+  --bg-surface-solid: #28282c;
+  --bg-surface-hover: rgba(255, 255, 255, 0.06);
+  --bg-elevated: #303036;
+  --bg-control-white: #2e2e34;
+  --bg-btn-glass: rgba(255, 255, 255, 0.075);
+  --bg-btn-glass-hover: rgba(255, 255, 255, 0.125);
+  --bg-btn-primary: rgba(122, 162, 247, 0.17);
+  --bg-assistant-bubble: #27272b;
+  --bg-user-bubble: #243b63;
+  --bg-pill: rgba(255, 255, 255, 0.08);
+  --focus-card-bg: #303036;
+  --bg-ticket: #28282c;
 
-  --text-primary: #dde4fb;
-  --text-body: #bac2de;
-  --text-secondary: #9aa2be;
-  --text-muted: #767c96;
+  --text-primary: #f2f2f4;
+  --text-body: #d6d6dc;
+  --text-secondary: #9d9da6;
+  --text-muted: #76767f;
 
-  --border-subtle: rgba(205, 214, 244, 0.075);
-  --border-hairline: rgba(205, 214, 244, 0.055);
-  --border-strong: rgba(205, 214, 244, 0.14);
-  --border-ticket: rgba(205, 214, 244, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-hairline: rgba(255, 255, 255, 0.055);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-ticket: rgba(255, 255, 255, 0.09);
 
-  --glass-bg: rgba(24, 24, 37, 0.52);
-  --glass-bg-hover: rgba(38, 38, 55, 0.68);
-  --glass-pill-active: rgba(205, 214, 244, 0.14);
-  --glass-menu-bg: rgba(52, 52, 76, 0.88);
-  --sheet-bg: rgba(36, 36, 52, 0.90);
-
-  --accent-primary: #b4befe;
-  --accent-soft: rgba(180, 190, 254, 0.15);
-  --accent-edge: rgba(180, 190, 254, 0.30);
-}
-
-/* Dark Theme: Tokyo Night */
-.dark[data-theme="tokyo-night"] {
-  --bg-canvas: #191b26;
-  --bg-panel: #13141c;
-  --bg-panel-main: #191b26;
-  --bg-surface: #24273a;
-  --bg-surface-solid: #24273a;
-  --bg-surface-hover: rgba(192, 202, 245, 0.06);
-  --bg-elevated: #2a2e45;
-  --bg-btn-glass: #24283b;
-  --bg-btn-glass-hover: #2f354d;
-  --bg-btn-primary: rgba(122, 162, 247, 0.16);
-  --bg-assistant-bubble: #24273a;
-  --bg-user-bubble: #263661;
-  --bg-pill: rgba(192, 202, 245, 0.07);
-  --focus-card-bg: #2a2e45;
-  --bg-ticket: #24273a;
-
-  --text-primary: #d5ddfb;
-  --text-body: #a9b1d6;
-  --text-secondary: #8b95c2;
-  --text-muted: #636da6;
-
-  --border-subtle: rgba(192, 202, 245, 0.075);
-  --border-hairline: rgba(192, 202, 245, 0.055);
-  --border-strong: rgba(192, 202, 245, 0.14);
-  --border-ticket: rgba(192, 202, 245, 0.08);
-
-  --glass-bg: rgba(22, 22, 30, 0.54);
-  --glass-bg-hover: rgba(36, 40, 59, 0.70);
-  --glass-pill-active: rgba(192, 202, 245, 0.14);
-  --glass-menu-bg: rgba(46, 52, 78, 0.88);
-  --sheet-bg: rgba(32, 35, 52, 0.90);
+  --glass-bg: rgba(24, 24, 27, 0.56);
+  --glass-bg-hover: rgba(42, 42, 48, 0.72);
+  --glass-pill-active: rgba(255, 255, 255, 0.16);
+  --glass-menu-bg: rgba(54, 54, 60, 0.88);
+  --sheet-bg: rgba(40, 40, 46, 0.90);
 
   --accent-primary: #7aa2f7;
   --accent-soft: rgba(122, 162, 247, 0.15);
   --accent-edge: rgba(122, 162, 247, 0.30);
 }
 
-/* Dark Theme: Nord */
-.dark[data-theme="nord"] {
-  --bg-canvas: #2c323e;
-  --bg-panel: #232832;
-  --bg-panel-main: #2c323e;
-  --bg-surface: #38404f;
-  --bg-surface-solid: #38404f;
-  --bg-surface-hover: rgba(236, 239, 244, 0.06);
-  --bg-elevated: #3f4859;
-  --bg-btn-glass: #3b4252;
-  --bg-btn-glass-hover: #434c5e;
-  --bg-btn-primary: rgba(136, 192, 208, 0.16);
-  --bg-assistant-bubble: #38404f;
-  --bg-user-bubble: #324d64;
-  --bg-pill: rgba(236, 239, 244, 0.07);
-  --focus-card-bg: #3f4859;
-  --bg-ticket: #38404f;
+/* Dark Theme: Espresso (暖炭 — warm umber charcoal + amber accent for night comfort) */
+.dark[data-theme="espresso"] {
+  --bg-canvas: #221e1b;
+  --bg-panel: #191614;
+  --bg-panel-main: #221e1b;
+  --bg-surface: #302a25;
+  --bg-surface-solid: #302a25;
+  --bg-surface-hover: rgba(255, 244, 230, 0.06);
+  --bg-elevated: #39322c;
+  --bg-control-white: #37302a;
+  --bg-btn-glass: rgba(255, 244, 230, 0.075);
+  --bg-btn-glass-hover: rgba(255, 244, 230, 0.125);
+  --bg-btn-primary: rgba(224, 155, 82, 0.17);
+  --bg-assistant-bubble: #2f2924;
+  --bg-user-bubble: #523922;
+  --bg-pill: rgba(255, 244, 230, 0.08);
+  --focus-card-bg: #39322c;
+  --bg-ticket: #302a25;
 
-  --text-primary: #f0f3f8;
-  --text-body: #e5e9f0;
-  --text-secondary: #b8c2d1;
-  --text-muted: #8893a6;
+  --text-primary: #f5efe8;
+  --text-body: #dfd5ca;
+  --text-secondary: #b0a396;
+  --text-muted: #85786b;
 
-  --border-subtle: rgba(236, 239, 244, 0.08);
-  --border-hairline: rgba(236, 239, 244, 0.06);
-  --border-strong: rgba(236, 239, 244, 0.15);
-  --border-ticket: rgba(236, 239, 244, 0.08);
+  --border-subtle: rgba(255, 244, 230, 0.08);
+  --border-hairline: rgba(255, 244, 230, 0.055);
+  --border-strong: rgba(255, 244, 230, 0.15);
+  --border-ticket: rgba(255, 244, 230, 0.09);
 
-  --glass-bg: rgba(39, 44, 54, 0.54);
-  --glass-bg-hover: rgba(59, 66, 82, 0.70);
-  --glass-pill-active: rgba(236, 239, 244, 0.15);
-  --glass-menu-bg: rgba(66, 76, 94, 0.88);
-  --sheet-bg: rgba(53, 60, 74, 0.90);
+  --glass-bg: rgba(29, 25, 22, 0.58);
+  --glass-bg-hover: rgba(50, 44, 38, 0.72);
+  --glass-pill-active: rgba(255, 244, 230, 0.16);
+  --glass-menu-bg: rgba(64, 56, 49, 0.88);
+  --sheet-bg: rgba(48, 42, 37, 0.90);
 
-  --accent-primary: #88c0d0;
-  --accent-soft: rgba(136, 192, 208, 0.15);
-  --accent-edge: rgba(136, 192, 208, 0.30);
+  --accent-primary: #e09b52;
+  --accent-soft: rgba(224, 155, 82, 0.15);
+  --accent-edge: rgba(224, 155, 82, 0.30);
+}
+
+/* Dark Theme: Pine (松影 — deep spruce-teal dark + glacial teal accent) */
+.dark[data-theme="pine"] {
+  --bg-canvas: #1a2526;
+  --bg-panel: #131b1c;
+  --bg-panel-main: #1a2526;
+  --bg-surface: #263537;
+  --bg-surface-solid: #263537;
+  --bg-surface-hover: rgba(226, 248, 246, 0.06);
+  --bg-elevated: #2e4042;
+  --bg-control-white: #2c3d3f;
+  --bg-btn-glass: rgba(226, 248, 246, 0.075);
+  --bg-btn-glass-hover: rgba(226, 248, 246, 0.125);
+  --bg-btn-primary: rgba(92, 196, 192, 0.17);
+  --bg-assistant-bubble: #253335;
+  --bg-user-bubble: #1f484b;
+  --bg-pill: rgba(226, 248, 246, 0.08);
+  --focus-card-bg: #2e4042;
+  --bg-ticket: #263537;
+
+  --text-primary: #ebf5f4;
+  --text-body: #cfe0de;
+  --text-secondary: #98b0ae;
+  --text-muted: #6f8886;
+
+  --border-subtle: rgba(226, 248, 246, 0.08);
+  --border-hairline: rgba(226, 248, 246, 0.055);
+  --border-strong: rgba(226, 248, 246, 0.15);
+  --border-ticket: rgba(226, 248, 246, 0.09);
+
+  --glass-bg: rgba(22, 31, 32, 0.58);
+  --glass-bg-hover: rgba(40, 56, 58, 0.72);
+  --glass-pill-active: rgba(226, 248, 246, 0.16);
+  --glass-menu-bg: rgba(52, 72, 74, 0.88);
+  --sheet-bg: rgba(38, 53, 55, 0.90);
+
+  --accent-primary: #5cc4c0;
+  --accent-soft: rgba(92, 196, 192, 0.15);
+  --accent-edge: rgba(92, 196, 192, 0.30);
 }
