@@ -204,7 +204,12 @@
   }
 
   .liquid-glass-btn:active:not(:disabled) {
-    transform: scale(1.025);
+    transform: scale(1.035);
+  }
+
+  /* Pixel-calibrated ~1.3px outward glass press for wide composer capsule (avoids 9px horizontal jump) */
+  .liquid-glass-composer:active {
+    transform: scaleX(1.003) scaleY(1.032);
   }
 
   /* Calibrated macOS 26 NSMenu / Popover / Tooltip glass: deep frosted blur, uniform 1px hairline, zero corner glare */
