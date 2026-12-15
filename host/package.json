@@ -26,6 +26,7 @@
     "./plugins/*": "./plugins/*/index.mjs",
     "./plugins/dream/agent": "./plugins/dream/agent.mjs",
     "./plugins/feed/agent": "./plugins/feed/agent.mjs",
+    "./plugins/feedback/bundle": "./plugins/feedback/bundle.mjs",
     "./plugins/head/agent": "./plugins/head/agent.mjs",
     "./plugins/head/silence": "./plugins/head/silence.mjs",
     "./plugins/learning/agent": "./plugins/learning/agent.mjs",

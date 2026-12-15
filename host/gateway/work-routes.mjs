@@ -38,6 +38,7 @@ const HOST_PASSTHROUGH_PATHS = new Map([
   ['/gateway/mcps/probe', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/mcps/restart', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/mcps/remove', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/feedback/bundle', { methods: ['POST'], limit: 64 * 1024 }],
 ])
 
 const GATEWAY_SPECIAL_PATHS = new Set([

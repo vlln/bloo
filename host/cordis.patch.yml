@@ -45,6 +45,8 @@
       name: whale-girl-bot/plugins/debug-registry
     - id: whale-manifest
       name: whale-girl-bot/plugins/manifest
+    - id: whale-feedback
+      name: whale-girl-bot/plugins/feedback
     - id: whale-head
       name: whale-girl-bot/plugins/head
     - id: whale-routines

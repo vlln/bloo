@@ -51,7 +51,18 @@ export function ViewStateGate({
     return (
       <ContentUnavailable
         title={error}
-        action={onRetry ? <Button size="sm" variant="secondary" onClick={onRetry}>{s.retry}</Button> : undefined}
+        action={
+          <div className="flex items-center gap-2">
+            {onRetry && <Button size="sm" variant="secondary" onClick={onRetry}>{s.retry}</Button>}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => window.dispatchEvent(new CustomEvent('whale:open-feedback', { detail: { errorCode: error } }))}
+            >
+              {s.feedback}
+            </Button>
+          </div>
+        }
       />
     )
   }

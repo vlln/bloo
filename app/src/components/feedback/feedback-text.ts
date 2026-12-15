@@ -1,0 +1,46 @@
+import { detectLocale, type UiLocale } from '@/lib/locale'
+
+export const feedbackLocale = detectLocale
+
+export const feedbackMessages = {
+  zh: {
+    title: '反馈问题',
+    close: '关闭',
+    tierLabel: '诊断层级',
+    tier0: '仅运行态',
+    tier1: '含轨迹骨架',
+    tier2: '含对话切片',
+    tier0Hint: '仅含环境与脱敏日志，不含对话',
+    tier1Hint: '含近期工具调用骨架，不含私聊正文',
+    tier2Hint: '含脱敏对话切片，提交前可编辑',
+    noteLabel: '问题描述',
+    notePlaceholder: '简述现象、预期行为或复现步骤…',
+    previewLabel: '脱敏预览',
+    loading: '正在采集…',
+    offlineNotice: '服务离线，已生成基础诊断包',
+    copyMarkdown: '复制报告',
+    copied: '已复制',
+    exportJson: '导出 JSON',
+    openIssue: '提交 Issue',
+  },
+  en: {
+    title: 'Send Feedback',
+    close: 'Close',
+    tierLabel: 'Diagnostic Tier',
+    tier0: 'Runtime Only',
+    tier1: 'Trajectory Skeleton',
+    tier2: 'Redacted Slice',
+    tier0Hint: 'Environment and redacted logs only',
+    tier1Hint: 'Recent tool skeletons without chat text',
+    tier2Hint: 'Redacted chat slice, editable below',
+    noteLabel: 'Description',
+    notePlaceholder: 'Describe what happened or steps to reproduce…',
+    previewLabel: 'Preview',
+    loading: 'Collecting…',
+    offlineNotice: 'Offline; generated basic report',
+    copyMarkdown: 'Copy Report',
+    copied: 'Copied',
+    exportJson: 'Export JSON',
+    openIssue: 'Open Issue',
+  },
+} satisfies Record<UiLocale, Record<string, string>>

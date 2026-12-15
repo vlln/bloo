@@ -10,6 +10,7 @@ import {
   type ModelAuthSnapshot,
 } from '@/lib/gateway'
 import { DARK_THEMES, LIGHT_THEMES, type DarkTheme, type LightTheme, type ThemeOption } from '@/lib/theme'
+import { dispatchOpenFeedback } from '@/lib/feedback-api'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
@@ -365,6 +366,22 @@ export function SettingsView({
                         </form>
                       </SettingsGroup>
                     )}
+
+                    <SettingsGroup title={t.feedbackGroup}>
+                      <SettingsRow
+                        title={t.feedbackTitle}
+                        subtitle={t.feedbackSubtitle}
+                        control={
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => dispatchOpenFeedback({ route: 'whale://settings' })}
+                          >
+                            {t.feedbackOpen}
+                          </Button>
+                        }
+                      />
+                    </SettingsGroup>
                   </>
                 ),
               },

@@ -64,6 +64,8 @@ import { cn } from '@/lib/utils'
 import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
+import { FeedbackModal } from '@/components/feedback/FeedbackModal'
+import { OPEN_FEEDBACK_EVENT, type OpenFeedbackDetail } from '@/lib/feedback-api'
 import { formatWhaleUri, isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { resolveSettingsTarget, type SettingsSubViewId } from '../../host/protocol/app-map.mjs'
 import { useChatCommands } from '@/components/chat/useChatCommands'
@@ -135,6 +137,15 @@ export function App() {
   const isViewMounted = (view: PrimaryView) => primaryView === view || visitedViews.has(view)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [skillPreview, setSkillPreview] = React.useState<string | null>(null)
+  const [feedbackModal, setFeedbackModal] = React.useState<OpenFeedbackDetail | null>(null)
+  React.useEffect(() => {
+    const onOpenFeedback = (ev: Event) => {
+      const detail = (ev as CustomEvent<OpenFeedbackDetail>).detail ?? {}
+      setFeedbackModal(detail)
+    }
+    window.addEventListener(OPEN_FEEDBACK_EVENT, onOpenFeedback)
+    return () => window.removeEventListener(OPEN_FEEDBACK_EVENT, onOpenFeedback)
+  }, [])
   // One-shot navigation requests: once the user leaves that view, a later remount must not replay them.
   React.useEffect(() => {
     if (primaryView !== 'chat') setChatJump(null)
@@ -1352,6 +1363,15 @@ export function App() {
           onRevealFolder={(dir) => handleOpenExternalPath(dir)}
         />
       )}
+
+      <FeedbackModal
+        open={Boolean(feedbackModal)}
+        route={feedbackModal?.route ?? `whale://${primaryView}`}
+        errorCode={feedbackModal?.errorCode}
+        anchorMsgId={feedbackModal?.anchorMsgId}
+        onClose={() => setFeedbackModal(null)}
+        onToast={pushToast}
+      />
 
       <TooltipHost />
     </div>

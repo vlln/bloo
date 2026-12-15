@@ -54,6 +54,7 @@
 | `workers` | 异步后台执行器（Worker）的派发、状态与停止 | `worker_spawn` `worker_send` `worker_list` `worker_stop` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
 | `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `channel_send` | `whale://feed` | `host/plugins/feed/index.mjs` |
 | `learning` | 草稿审批制的持续学习与技能沉淀闭环 | `learning_propose` | `whale://memory` | `host/plugins/learning/index.mjs` |
+| `feedback` | 轨迹感知反馈地基（三层脱敏诊断包与可替换投递） | — | `whale://settings` | `host/plugins/feedback/index.mjs` |
 
 ### 3. 可扩展能力（`extensions`）
 
@@ -208,6 +209,19 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 - 分类：`runtime` · 深链：`whale://memory` · 工具：`learning_propose` · 声明源：`host/plugins/learning/index.mjs`
 
 通过 learning_propose 或后台 learning:review 产出 SKILL.md 技能草稿，并在主对话发出交互审批卡；仅在用户显式采纳后原子落盘生效，绝不静默改正式技能目录。
+
+</details>
+
+<details>
+<summary><code>feedback</code> — 轨迹感知反馈地基（三层脱敏诊断包与可替换投递）</summary>
+
+- 分类：`runtime` · 深链：`whale://settings` · 声明源：`host/plugins/feedback/index.mjs`
+
+反馈地基提供确定性的三层证据包（feedback.v1），经 POST /gateway/feedback/bundle 生成：
+- Tier 0（运行态诊断）：版本、OS、路由/错误码、脱敏 Manifest 摘要、最近错误日志。
+- Tier 1（结构化轨迹骨架，默认）：最近 N 轮 turn/tool 调用骨架与耗时/错误态，不含私聊正文。
+- Tier 2（完整轨迹切片，显式勾选）：选中窗口的对话与工具入参出参，经纯函数脱敏并由用户预览编辑后导出。
+所有敏感路径与凭据均由纯函数剥离；未来可在此地基上挂接本地反思 Skill/Agent 做脱敏压缩与 Eval 回流。
 
 </details>
 
