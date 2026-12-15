@@ -279,11 +279,9 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         const protocol = String(input?.protocol || 'anthropic-messages').trim()
         const baseUrl = typeof input?.baseUrl === 'string' ? input.baseUrl.trim() : ''
         const model = String(input?.model || '').trim()
-        // Owner-declared capacities (2026-12-05 advanced disclosure): the endpoint
-        // owner is the only party who knows the truth. Absent means unknown — the
-        // catalog entry then clamps maxTokens to a quarter of the window so the
-        // compaction budget can never go negative, rather than inheriting the
-        // 256k adapter default that broke the deepseek-official manual path.
+        // Owner-declared capacities: absent means default 256k context window,
+        // and maxTokens clamps to a quarter of the window so compaction budget never goes negative.
+        const DEFAULT_CONTEXT_WINDOW = 256000
         const declaredWindow = Number.isFinite(input?.contextWindow) && input.contextWindow > 0 ? Math.round(input.contextWindow) : 0
         const declaredMaxTokens = Number.isFinite(input?.maxTokens) && input.maxTokens > 0 ? Math.round(input.maxTokens) : 0
         const declaredModalities = Array.isArray(input?.inputModalities) && input.inputModalities.every((m) => typeof m === 'string') && input.inputModalities.length > 0
@@ -333,11 +331,12 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                   for (const m of (Array.isArray(existing) ? existing : [])) {
                     if (m && typeof m.id === 'string') customs.set(m.id, m)
                   }
+                  const effectiveWindow = declaredWindow > 0 ? declaredWindow : DEFAULT_CONTEXT_WINDOW
                   customs.set(model, {
                     id: model,
                     name: model,
-                    contextWindow: declaredWindow > 0 ? declaredWindow : 128000,
-                    maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, declaredWindow > 0 ? declaredWindow : 128000) : Math.floor((declaredWindow > 0 ? declaredWindow : 128000) / 4),
+                    contextWindow: effectiveWindow,
+                    maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, effectiveWindow) : Math.floor(effectiveWindow / 4),
                     input: declaredModalities,
                   })
                   return [...customs.values()]

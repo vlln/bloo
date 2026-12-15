@@ -581,7 +581,7 @@ export function DeepSeekAuthModal({
                     inputMode="numeric"
                     value={apiContextWindow}
                     onChange={(e) => setApiContextWindow(e.target.value)}
-                    placeholder="128k"
+                    placeholder="256k"
                     autoComplete="off"
                     className="w-[140px]"
                   />
