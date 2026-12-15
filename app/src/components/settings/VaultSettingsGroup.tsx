@@ -5,6 +5,7 @@ import { humanizeError } from '@/lib/humanize-error'
 import { Button } from '@/components/ui/button'
 import { IconTile } from '@/components/ui/icon-tile'
 import { Input } from '@/components/ui/input'
+import { UI_ROW_PLACEHOLDER } from '@/components/ui/typography'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
 
@@ -66,7 +67,7 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
     <SettingsGroup title={t.vaultGroup}>
       {error && <p role="alert" className="px-3.5 py-2 text-[12px] text-[var(--status-danger)]">{error}</p>}
       {!loaded && connected ? (
-        <SettingsRow icon={<IconTile tone="blue"><BookOpen /></IconTile>} title={t.vaultNone} />
+        <SettingsRow icon={<IconTile tone="blue"><BookOpen /></IconTile>} title={<span className={UI_ROW_PLACEHOLDER}>{t.vaultNone}</span>} />
       ) : vault ? (
         <>
           <SettingsRow
@@ -112,13 +113,13 @@ export function VaultSettingsGroup({ connected, isTauri }: { connected: boolean;
       ) : isTauri ? (
         <SettingsRow
           icon={<IconTile tone="blue"><BookOpen /></IconTile>}
-          title={t.vaultNone}
+          title={<span className={UI_ROW_PLACEHOLDER}>{t.vaultNone}</span>}
           control={<Button size="sm" variant="secondary" disabled={busy || !connected} onClick={() => void choose()}>{t.vaultChoose}</Button>}
         />
       ) : (
         <SettingsRow
           icon={<IconTile tone="blue"><BookOpen /></IconTile>}
-          title={t.vaultNone}
+          title={<span className={UI_ROW_PLACEHOLDER}>{t.vaultNone}</span>}
           control={
             <form
               className="flex items-center gap-2"

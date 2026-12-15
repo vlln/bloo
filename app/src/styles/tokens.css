@@ -11,6 +11,7 @@
   --bg-surface: #ffffff;
   --bg-surface-solid: #ffffff;
   --bg-surface-hover: rgba(29, 32, 36, 0.022);
+  --bg-hover: rgba(29, 32, 36, 0.055);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
   --bg-btn-glass: rgba(29, 32, 36, 0.045);
@@ -159,6 +160,7 @@
   --bg-surface: #2c2c2e;
   --bg-surface-solid: #2c2c2e;
   --bg-surface-hover: rgba(255, 255, 255, 0.055);
+  --bg-hover: rgba(255, 255, 255, 0.075);
   --bg-elevated: #363639;
   --bg-control-white: #343437;
   --bg-btn-glass: rgba(255, 255, 255, 0.085);
@@ -282,6 +284,7 @@
   --bg-surface: #fffefb;
   --bg-surface-solid: #fffefb;
   --bg-surface-hover: rgba(44, 40, 37, 0.022);
+  --bg-hover: rgba(44, 40, 37, 0.055);
   --bg-elevated: #fffefb;
   --bg-control-white: #fffefb;
   --bg-btn-glass: rgba(44, 40, 37, 0.045);
@@ -323,6 +326,7 @@
   --bg-surface: #ffffff;
   --bg-surface-solid: #ffffff;
   --bg-surface-hover: rgba(47, 43, 71, 0.022);
+  --bg-hover: rgba(47, 43, 71, 0.055);
   --bg-elevated: #ffffff;
   --bg-control-white: #ffffff;
   --bg-btn-glass: rgba(47, 43, 71, 0.045);
@@ -364,6 +368,7 @@
   --bg-surface: #fafdfb;
   --bg-surface-solid: #fafdfb;
   --bg-surface-hover: rgba(35, 51, 44, 0.022);
+  --bg-hover: rgba(35, 51, 44, 0.055);
   --bg-elevated: #fafdfb;
   --bg-control-white: #fafdfb;
   --bg-btn-glass: rgba(35, 51, 44, 0.045);
@@ -407,6 +412,7 @@
   --bg-surface: #2a2e38;
   --bg-surface-solid: #2a2e38;
   --bg-surface-hover: rgba(255, 255, 255, 0.055);
+  --bg-hover: rgba(255, 255, 255, 0.075);
   --bg-elevated: #343946;
   --bg-control-white: #323744;
   --bg-btn-glass: rgba(255, 255, 255, 0.085);

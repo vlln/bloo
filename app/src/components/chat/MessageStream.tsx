@@ -258,33 +258,32 @@ export function MessageStream({
     }
   }
 
+  const [showWeekday, setShowWeekday] = React.useState(false)
+
   const formatTime = (iso: string) => {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   }
 
-  // 消息时间分隔：今天只给时刻，昨天标「昨天」，今年给月日时刻，跨年带年份。
+  // 纯层次时间分隔：今日只给 HH:MM，今年非今日 M/D HH:MM，跨年 YYYY/M/D HH:MM；点击切换星期。
   const formatGapDivider = (prevIso: string | undefined, iso: string) => {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
     const hhmm = formatTime(iso)
+    const wd = showWeekday ? `${words.weekdays[d.getDay()]} ` : ''
     const prev = prevIso ? new Date(prevIso) : null
     if (prev && !Number.isNaN(prev.getTime()) && d.toDateString() === prev.toDateString()) {
-      return hhmm
+      return `${wd}${hhmm}`
     }
     const now = new Date()
     if (d.toDateString() === now.toDateString()) {
-      return hhmm
-    }
-    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-    if (d.toDateString() === yesterday.toDateString()) {
-      return words.timeYesterday(hhmm)
+      return `${wd}${hhmm}`
     }
     if (d.getFullYear() === now.getFullYear()) {
-      return words.timeMonthDay(d.getMonth() + 1, d.getDate(), hhmm)
+      return `${wd}${d.getMonth() + 1}/${d.getDate()} ${hhmm}`
     }
-    return words.timeYearMonthDay(d.getFullYear(), d.getMonth() + 1, d.getDate(), hhmm)
+    return `${wd}${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${hhmm}`
   }
 
   const scrollToBottom = React.useCallback((smooth = true) => {
@@ -1199,7 +1198,16 @@ export function MessageStream({
                 className={cn('flex flex-col', groupIndex > 0 && 'mt-5')}
               >
                 {divider && (
-                  <p className="mb-3 text-center text-[11px] font-medium tabular-nums text-[var(--text-muted)]">{divider}</p>
+                  <div className="mb-3 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowWeekday((v) => !v)}
+                      data-tooltip={words.timeTooltip}
+                      className="text-[11px] font-medium tabular-nums text-[var(--text-muted)] cursor-pointer select-none"
+                    >
+                      {divider}
+                    </button>
+                  </div>
                 )}
                 {hasUnreadAnchor && (
                   <div className="mb-3 flex items-center gap-3 select-none animate-fade-up" role="separator">

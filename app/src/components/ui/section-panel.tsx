@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { CaretRight as ChevronRight } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
-import { UI_ROW_META, UI_ROW_TITLE, UI_ROW_TITLE_COMPACT, UI_SECTION_TITLE } from '@/components/ui/typography'
+import { UI_ROW_META, UI_ROW_SUBTITLE, UI_ROW_TITLE, UI_ROW_TITLE_COMPACT, UI_SECTION_TITLE } from '@/components/ui/typography'
 
 /**
  * macOS System Settings 分组卡片容器：
@@ -80,7 +80,7 @@ export function PanelRow({
             {title}
           </div>
           {subtitle && (
-            <div className={cn('mt-0.5 flex min-w-0 items-center', UI_ROW_META)}>
+            <div className={cn('mt-0.5 flex min-w-0 items-center', UI_ROW_SUBTITLE)}>
               {typeof subtitle === 'string' || typeof subtitle === 'number' ? (
                 <span className="truncate">{subtitle}</span>
               ) : (

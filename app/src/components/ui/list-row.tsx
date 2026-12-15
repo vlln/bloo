@@ -26,7 +26,7 @@ export function listRowClassName({
     selected
       ? 'bg-[var(--accent-soft)]'
       : interactive
-        ? 'hover:bg-[var(--bg-surface-hover)]'
+        ? 'hover:bg-[var(--bg-hover)]'
         : undefined,
     className,
   )

@@ -21,6 +21,7 @@ import { Button, IconAction } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
+import { UI_ROW_PLACEHOLDER } from '@/components/ui/typography'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
 
@@ -88,7 +89,7 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
       {servers.length === 0 && !adding && (
         <SettingsRow
           icon={<IconTile tone="purple"><Plug /></IconTile>}
-          title={t.mcpEmpty}
+          title={<span className={UI_ROW_PLACEHOLDER}>{t.mcpEmpty}</span>}
           control={
             <IconAction size="md" label={t.mcpAdd} disabled={!connected} onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" />
@@ -318,7 +319,7 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
 
       {!adding ? (
         <SettingsRow
-          title={channels.length === 0 ? t.channelEmpty : t.channelAddWebhook}
+          title={channels.length === 0 ? <span className={UI_ROW_PLACEHOLDER}>{t.channelEmpty}</span> : t.channelAddWebhook}
           control={
             <IconAction size="md" label={t.channelAddWebhook} disabled={!connected} onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" />

@@ -203,13 +203,8 @@
     transition: background-color var(--duration-press) ease-out, transform var(--duration-press) ease-out, box-shadow var(--duration-press) ease-out;
   }
 
-  .liquid-glass-btn:hover:not(:disabled) {
-    background-color: var(--glass-bg-hover);
-    transform: scale(1.035);
-  }
-
   .liquid-glass-btn:active:not(:disabled) {
-    transform: scale(0.955);
+    transform: scale(1.06);
   }
 
   /* Calibrated macOS 26 NSMenu / Popover / Tooltip glass: deep frosted blur, uniform 1px hairline, zero corner glare */
@@ -276,10 +271,6 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
 }
 
-.btn-primary-surface:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
-
 .btn-glass-surface {
   background: var(--bg-btn-glass);
   color: var(--text-primary);
@@ -287,20 +278,11 @@
   box-shadow: var(--highlight-rim), var(--shadow-control);
 }
 
-.btn-glass-surface:hover:not(:disabled) {
-  background: var(--bg-btn-glass-hover);
-}
-
 .btn-destructive-surface {
   background: var(--bg-btn-glass);
   color: var(--status-danger);
   border: 1px solid var(--border-strong);
   box-shadow: var(--highlight-rim), var(--shadow-control);
-}
-
-.btn-destructive-surface:hover:not(:disabled) {
-  background: var(--status-danger-soft);
-  border-color: transparent;
 }
 
 .control-white-surface {

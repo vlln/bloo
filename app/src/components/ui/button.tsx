@@ -31,17 +31,17 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           isChrome
             ? 'liquid-glass-btn h-9 w-9 rounded-full'
             : [
-                'transition-[background-color,color,border-color,transform,opacity] duration-[var(--duration-press)] ease-out',
-                'active:scale-[0.98]',
+                'transition-[transform,opacity] duration-[var(--duration-press)] ease-[var(--ease-spring)]',
+                'active:scale-[1.03]',
                 size === 'sm' && 'h-7 px-3 text-[12px] rounded-full',
                 size === 'md' && 'h-8 px-4 text-[13px] rounded-full',
                 size === 'icon' && 'h-7 w-7 rounded-full',
                 variant === 'primary' &&
                   'btn-primary-surface font-medium',
                 variant === 'secondary' &&
-                  'btn-glass-surface hover:brightness-[1.03]',
+                  'btn-glass-surface',
                 variant === 'ghost' &&
-                  'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-pill)]',
+                  'text-[var(--text-secondary)]',
                 variant === 'destructive' &&
                   'btn-destructive-surface',
               ],

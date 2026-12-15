@@ -72,7 +72,7 @@ export function PrimaryNav({
           'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[13.5px] transition-colors duration-150 focus:outline-none cursor-pointer',
           selected
             ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
-            : 'text-[var(--text-body)] font-medium hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+            : 'text-[var(--text-body)] font-medium hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
         )}
       >
         <span
@@ -185,7 +185,7 @@ export function PrimaryNav({
             'flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] text-[12.5px] transition-colors cursor-pointer',
             active === 'agents'
               ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
           )}
         >
           <span
@@ -213,7 +213,7 @@ export function PrimaryNav({
             'flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors cursor-pointer',
             active === 'settings'
               ? 'bg-[var(--bg-pill)] text-[var(--text-primary)]'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
           )}
         >
           <Settings className="h-4 w-4" weight={active === 'settings' ? 'fill' : 'regular'} />

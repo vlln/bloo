@@ -6,4 +6,6 @@
 export const UI_SECTION_TITLE = 'text-[12.5px] font-semibold leading-snug text-[var(--text-secondary)]'
 export const UI_ROW_TITLE = 'text-[13.5px] font-normal leading-[18px] text-[var(--text-primary)]'
 export const UI_ROW_TITLE_COMPACT = 'text-[13px] font-normal leading-[18px] text-[var(--text-primary)]'
+export const UI_ROW_SUBTITLE = 'text-[12px] leading-[16px] text-[var(--text-secondary)]'
 export const UI_ROW_META = 'text-[12px] leading-[16px] text-[var(--text-muted)]'
+export const UI_ROW_PLACEHOLDER = 'text-[13px] font-normal leading-[18px] text-[var(--text-muted)]'
