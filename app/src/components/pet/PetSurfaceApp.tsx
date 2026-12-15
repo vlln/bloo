@@ -23,6 +23,8 @@ import {
 import { createWhale, type PetDrawFn, type PetZone } from './engine/whale.js'
 import { Pet } from './engine/pet.js'
 import { DESKTOP_PET_BODY_CAPABILITIES } from '../../../../host/protocol/body-surface.mjs'
+import { applyThemeSelection, readDarkTheme, readLightTheme } from '../../lib/theme'
+import { readUiPrefs } from '../../lib/ui-prefs'
 import { petLocale, petMessages } from './pet-text'
 
 const EXPRESSION_PRESETS = new Set(['smile', 'happy', 'curious', 'shy', 'sad', 'focused'])
@@ -84,11 +86,25 @@ export function PetSurfaceApp() {
   const compositionEndAtRef = useRef(0)
 
   useEffect(() => {
+    const syncTheme = () => {
+      const mode = readUiPrefs().colorMode
+      const sysDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches
+      const isDark = mode === 'dark' || (mode === 'system' && sysDark)
+      document.documentElement.classList.toggle('dark', isDark)
+      applyThemeSelection(isDark, readLightTheme(), readDarkTheme())
+    }
+    syncTheme()
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    mq?.addEventListener?.('change', syncTheme)
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === 'whale.pet.gaze') setGazeEnabled(ev.newValue !== 'off')
+      if (!ev.key || ev.key.startsWith('whale.theme') || ev.key === 'whale.ui.prefs') syncTheme()
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    return () => {
+      mq?.removeEventListener?.('change', syncTheme)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [])
 
   const showWhisper = useCallback((text: string, taskId?: string, durationMs = 5200) => {
@@ -658,13 +674,13 @@ export function PetSurfaceApp() {
         className="block h-full w-full"
       />
 
-      {/* Porcelain Glass Whisper Bubble */}
+      {/* Liquid Glass Whisper Bubble */}
       {whisper && (
         <button
           ref={bubbleRef}
           type="button"
           onClick={handleBubbleClick}
-          className="absolute top-1.5 left-1/2 z-20 w-[calc(100%-10px)] max-w-[200px] -translate-x-1/2 cursor-pointer rounded-2xl border border-white/75 bg-white/86 px-2.5 py-1 text-left text-[11px] leading-snug text-[#1c2b40] shadow-[0_8px_20px_rgba(24,44,72,0.14),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition hover:bg-white/95"
+          className="liquid-glass-menu absolute top-1.5 left-1/2 z-20 w-[calc(100%-10px)] max-w-[200px] -translate-x-1/2 cursor-pointer rounded-[14px] px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-[var(--text-primary)] transition hover:brightness-[1.03]"
           data-tooltip={t.bubbleHint}
         >
           <p className="line-clamp-2">{whisper.text}</p>
@@ -675,7 +691,7 @@ export function PetSurfaceApp() {
       <form
         ref={pillRef}
         onSubmit={handleQuickUtterance}
-        className={`absolute bottom-1.5 left-1/2 z-20 flex w-[calc(100%-12px)] max-w-[180px] -translate-x-1/2 items-center gap-1 rounded-full border border-white/75 bg-white/82 px-2 py-0.5 shadow-[0_6px_16px_rgba(24,44,72,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-opacity duration-200 ${
+        className={`liquid-glass-menu absolute bottom-1.5 left-1/2 z-20 flex w-[calc(100%-12px)] max-w-[184px] -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-1 transition-opacity duration-200 ${
           cursorHit || quickText ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -699,12 +715,12 @@ export function PetSurfaceApp() {
             }
           }}
           placeholder={t.inputPlaceholder}
-          className="min-w-0 flex-1 bg-transparent text-[11px] text-[#1c2b40] placeholder:text-[#7c8ca3] focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
         />
         <button
           type="submit"
           aria-label={t.send}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#3d78c2] text-white transition hover:bg-[#2f66ab]"
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white transition hover:brightness-110 cursor-pointer"
         >
           <Send className="h-2.5 w-2.5" />
         </button>

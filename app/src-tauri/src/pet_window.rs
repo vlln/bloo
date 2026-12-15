@@ -125,27 +125,43 @@ pub fn move_window(
     let mut position = win.outer_position().ok()?;
     if let Some([ax, ay]) = anchor {
         if let Ok(cursor) = win.cursor_position() {
-            let next = PhysicalPosition::new(
-                (cursor.x - ax * scale).round() as i32,
-                (cursor.y - ay * scale).round() as i32,
+            let cur_sf = win
+                .app_handle()
+                .monitor_from_point(cursor.x, cursor.y)
+                .ok()
+                .flatten()
+                .map(|m| m.scale_factor())
+                .unwrap_or(scale);
+            let cur_logical = cursor.to_logical::<f64>(cur_sf);
+            let next_logical = LogicalPosition::new(
+                (cur_logical.x - ax).round(),
+                (cur_logical.y - ay).round(),
             );
-            if next.x != position.x || next.y != position.y {
-                let _ = win.set_position(next);
-                position = win.outer_position().unwrap_or(next);
+            let next_phys = next_logical.to_physical::<i32>(cur_sf);
+            if next_phys.x != position.x || next_phys.y != position.y {
+                if let Err(err) = win.set_position(next_logical) {
+                    eprintln!("[pet] set_position(drag) failed: {err}");
+                }
+                position = win.outer_position().unwrap_or(next_phys);
             }
         }
     } else if let Some([dx, dy]) = destination {
-        let next = PhysicalPosition::new(
-            origin.x + (dx.clamp(left, right) * scale).round() as i32,
+        let origin_logical = origin.to_logical::<f64>(scale);
+        let pos_logical = position.to_logical::<f64>(scale);
+        let next_logical = LogicalPosition::new(
+            (origin_logical.x + dx.clamp(left, right)).round(),
             if horizontal_only {
-                position.y
+                pos_logical.y.round()
             } else {
-                origin.y + (dy.clamp(top, bottom) * scale).round() as i32
+                (origin_logical.y + dy.clamp(top, bottom)).round()
             },
         );
-        if next.x != position.x || next.y != position.y {
-            let _ = win.set_position(next);
-            position = win.outer_position().unwrap_or(next);
+        let next_phys = next_logical.to_physical::<i32>(scale);
+        if next_phys.x != position.x || next_phys.y != position.y {
+            if let Err(err) = win.set_position(next_logical) {
+                eprintln!("[pet] set_position(walk) failed: {err}");
+            }
+            position = win.outer_position().unwrap_or(next_phys);
         }
     }
 

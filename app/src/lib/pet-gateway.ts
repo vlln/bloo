@@ -188,7 +188,8 @@ export async function movePetWindow(args: {
       destination: args.destination ?? null,
       horizontalOnly: args.horizontalOnly ?? false,
     })) as PetLane | null
-  } catch {
+  } catch (err) {
+    console.warn('[pet] pet_move_window failed:', err)
     return null
   }
 }

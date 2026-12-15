@@ -261,18 +261,30 @@ export function MessageStream({
   const formatTime = (iso: string) => {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   }
 
-  // 消息间隔超过一天的分隔标签：跨天带日期，同一天只给时刻。
+  // 消息时间分隔：今天只给时刻，昨天标「昨天」，今年给月日时刻，跨年带年份。
   const formatGapDivider = (prevIso: string | undefined, iso: string) => {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
+    const hhmm = formatTime(iso)
     const prev = prevIso ? new Date(prevIso) : null
-    const sameDay = prev && d.toDateString() === prev.toDateString()
-    return sameDay
-      ? formatTime(iso)
-      : d.toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    if (prev && !Number.isNaN(prev.getTime()) && d.toDateString() === prev.toDateString()) {
+      return hhmm
+    }
+    const now = new Date()
+    if (d.toDateString() === now.toDateString()) {
+      return hhmm
+    }
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+    if (d.toDateString() === yesterday.toDateString()) {
+      return words.timeYesterday(hhmm)
+    }
+    if (d.getFullYear() === now.getFullYear()) {
+      return words.timeMonthDay(d.getMonth() + 1, d.getDate(), hhmm)
+    }
+    return words.timeYearMonthDay(d.getFullYear(), d.getMonth() + 1, d.getDate(), hhmm)
   }
 
   const scrollToBottom = React.useCallback((smooth = true) => {
