@@ -53,6 +53,24 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Button]',
     },
     {
+      name: '[B-Type] half-pixel font size drift',
+      bad: '<span className="text-[13.5px] text-[var(--text-primary)]">Item</span>',
+      good: '<span className="text-[14px] text-[var(--text-primary)]">Item</span>',
+      tag: '[B-Type]',
+    },
+    {
+      name: '[B-Motion] ad-hoc active:scale literal in business view',
+      bad: '<button className="active:scale-95">Go</button>',
+      good: '<button className="active:scale-[var(--press-scale-icon)]">Go</button>',
+      tag: '[B-Motion]',
+    },
+    {
+      name: '[B-Nav] hand-written ChevronLeft back button',
+      bad: '<Button variant="chrome"><ChevronLeft className="h-4 w-4" /></Button>',
+      good: '<BackButton label="Back" onClick={onBack} />',
+      tag: '[B-Nav]',
+    },
+    {
       name: '[B-Button] hand-written button surface classes',
       bad: '<button className="btn-glass-surface hover:shadow-[var(--shadow-ghost-lift)]" />',
       good: '<IconAction label="Like" />',

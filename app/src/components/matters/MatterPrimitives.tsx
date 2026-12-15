@@ -160,7 +160,7 @@ export function AreaPickerPopover({
             }
           }}
           placeholder={t.areaSearchPlaceholder}
-          className="w-full bg-transparent text-[12.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          className="w-full bg-transparent text-[12px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
         />
       </div>
       <div className="max-h-[168px] space-y-0.5 overflow-y-auto scroll-none">
@@ -336,7 +336,7 @@ export function InlineTriggerTitleInput({
       {isArmed && trigger && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-[14.5px] font-medium text-transparent"
+          className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-[14px] font-medium text-transparent"
         >
           <span>{value.slice(0, trigger.start)}</span>
           <span
@@ -421,7 +421,7 @@ export function InlineTriggerTitleInput({
           }
         }}
         placeholder={placeholder}
-        className="relative z-10 w-full bg-transparent text-[14.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+        className="relative z-10 w-full bg-transparent text-[14px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
       />
 
       {isArmed && trigger && (

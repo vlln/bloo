@@ -680,7 +680,7 @@ export function MessageStream({
                 e.stopPropagation()
                 onReactMessage(msg, r.emoji)
               }}
-              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[13px] leading-none shadow-[var(--shadow-panel)] ring-2 ring-[var(--bg-canvas)] cursor-pointer transition-transform hover:scale-110 active:scale-95"
+              className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[13px] leading-none shadow-[var(--shadow-panel)] ring-2 ring-[var(--bg-canvas)] cursor-pointer transition-transform active:scale-[var(--press-scale-icon)]"
             >
               {r.emoji}
             </button>
@@ -820,7 +820,7 @@ export function MessageStream({
                     : <Target className="h-5 w-5 shrink-0" />}
               </span>
               <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+                <span className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
                   {whaleRefQuote.title}
                 </span>
                 <span className="truncate text-[12px] leading-snug text-[var(--text-secondary)]">

@@ -120,7 +120,7 @@ export function FeishuSetupPanel({ onSetWorkKey }: { onSetWorkKey: (key: string)
   }
 
   if (!state) {
-    return <p role="status" className="text-[12.5px] text-[var(--text-secondary)]">{loadError || t.loading}</p>
+    return <p role="status" className="text-[12px] text-[var(--text-secondary)]">{loadError || t.loading}</p>
   }
 
   return (

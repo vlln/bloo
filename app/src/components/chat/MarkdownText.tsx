@@ -130,10 +130,10 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
 const HEADING_CLASS: Record<number, string> = {
   1: 'text-[17px] font-bold text-[var(--text-primary)] pt-2 pb-0.5 leading-snug',
   2: 'text-[15.5px] font-bold text-[var(--text-primary)] pt-2 pb-0.5 leading-snug',
-  3: 'text-[14.5px] font-semibold text-[var(--text-primary)] pt-1.5 leading-snug',
-  4: 'text-[13.5px] font-semibold text-[var(--text-primary)] pt-1 leading-snug',
+  3: 'text-[14px] font-semibold text-[var(--text-primary)] pt-1.5 leading-snug',
+  4: 'text-[14px] font-semibold text-[var(--text-primary)] pt-1 leading-snug',
   5: 'text-[13px] font-semibold text-[var(--text-secondary)] pt-1 leading-snug',
-  6: 'text-[12.5px] font-semibold text-[var(--text-secondary)] pt-1 leading-snug',
+  6: 'text-[12px] font-semibold text-[var(--text-secondary)] pt-1 leading-snug',
 }
 
 function alignClass(style?: React.CSSProperties): string {
@@ -242,7 +242,7 @@ function buildComponents(quiet: boolean): Components {
     },
     table: ({ children }) => (
       <div className="my-2 w-full overflow-x-auto scroll-hover rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/50">
-        <table className="w-full border-collapse text-[12.5px] leading-relaxed">{children}</table>
+        <table className="w-full border-collapse text-[12px] leading-relaxed">{children}</table>
       </div>
     ),
     thead: ({ children }) => (

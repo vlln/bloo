@@ -137,7 +137,7 @@ export function FeedbackModal({
         <div className="flex-1 overflow-y-auto scroll-none space-y-4 px-5 py-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">{t.tierLabel}</span>
+              <span className="text-[12px] font-medium text-[var(--text-secondary)]">{t.tierLabel}</span>
               <SegmentedControl
                 aria-label={t.tierLabel}
                 value={String(tier)}
@@ -155,7 +155,7 @@ export function FeedbackModal({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="feedback-note" className="block text-[12.5px] font-medium text-[var(--text-secondary)]">
+            <label htmlFor="feedback-note" className="block text-[12px] font-medium text-[var(--text-secondary)]">
               {t.noteLabel}
             </label>
             <textarea
@@ -173,7 +173,7 @@ export function FeedbackModal({
               type="button"
               onClick={() => setPreviewOpen((v) => !v)}
               aria-expanded={previewOpen}
-              className="flex w-full items-center justify-between rounded-[10px] px-1 py-1 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="flex w-full items-center justify-between rounded-[10px] px-1 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-1.5">
                 <CaretRight className={`h-3.5 w-3.5 transition-transform duration-150 ${previewOpen ? 'rotate-90' : ''}`} />

@@ -78,7 +78,7 @@ export function Select<T extends string = string>({
         className={cn(
           variant === 'inline'
             ? 'inline-flex h-full items-center justify-end gap-2 bg-transparent px-0 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-80'
-            : 'btn-glass-surface inline-flex h-full w-full items-center justify-between gap-2 rounded-[7px] px-2.5 text-[12.5px] font-medium text-[var(--text-primary)]',
+            : 'btn-glass-surface inline-flex h-full w-full items-center justify-between gap-2 rounded-[7px] px-2.5 text-[12px] font-medium text-[var(--text-primary)]',
           'cursor-pointer outline-none transition-colors disabled:opacity-45 disabled:pointer-events-none',
         )}
       >

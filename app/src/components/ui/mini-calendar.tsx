@@ -495,7 +495,7 @@ export function MiniCalendarPopover({
               }
             }}
             placeholder={labels.inputPlaceholder ?? labels.today}
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[12px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
           />
           {onAppendTime && (
             <button
@@ -659,7 +659,7 @@ export function RepeatPopover({
           <button
             type="button"
             onClick={() => setView('main')}
-            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5 text-[var(--text-muted)]" />
             <span>{labels.backTitle}</span>
@@ -712,7 +712,7 @@ export function RepeatPopover({
       {/* Inline custom interval: Every [ 1 ]  d | w | mo */}
       <div className="flex items-center justify-between gap-1.5 px-2 py-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-[12.5px] text-[var(--text-secondary)]">
+          <span className="text-[12px] text-[var(--text-secondary)]">
             {labels.everyPrefix}
           </span>
           <input

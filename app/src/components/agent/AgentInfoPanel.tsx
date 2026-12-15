@@ -349,7 +349,7 @@ export function AgentInfoPanel({
             >
               <img src={whaleAvatarUrl} alt={personaName} className="avatar-soft h-full w-full object-cover" />
             </button>
-            <div className="text-[14.5px] font-bold text-[var(--text-primary)] truncate max-w-full">
+            <div className="text-[14px] font-bold text-[var(--text-primary)] truncate max-w-full">
               {personaName}
             </div>
           </div>
@@ -615,12 +615,12 @@ export function AgentInfoPanel({
                   value={editor.draft}
                   onChange={(e) => setEditor((cur) => (cur ? { ...cur, draft: e.target.value, confirmDiscard: false } : cur))}
                   aria-label={editor.title}
-                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-7 py-5 text-[14.5px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-none"
+                  className="flex-1 w-full h-full resize-none border-0 bg-transparent px-7 py-5 text-[14px] leading-[1.72] text-[var(--text-body)] outline-none overflow-y-auto scroll-none"
                 />
               ) : (
                 <ScrollArea viewportClassName="px-7 py-5">
                   {editor.original.trim() ? (
-                    <div className="text-[14.5px] leading-[1.72] text-[var(--text-body)]">
+                    <div className="text-[14px] leading-[1.72] text-[var(--text-body)]">
                       <MarkdownText text={editor.original} />
                     </div>
                   ) : (

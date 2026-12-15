@@ -260,7 +260,7 @@ export function ActivityTimeline({
                   {detail.worker.prompt && (
                     <section>
                       <div className="mb-1.5 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailTask}</div>
-                      <div className="text-[13.5px] leading-relaxed text-[var(--text-primary)]">
+                      <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
                         <MarkdownText text={detail.worker.prompt} />
                       </div>
                     </section>
@@ -268,7 +268,7 @@ export function ActivityTimeline({
                   {detail.worker.result && (
                     <section>
                       <div className="mb-1.5 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailResult}</div>
-                      <div className="text-[13.5px] leading-relaxed text-[var(--text-primary)]">
+                      <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
                         <MarkdownText text={detail.worker.result} />
                       </div>
                     </section>
@@ -276,7 +276,7 @@ export function ActivityTimeline({
                   {detail.worker.transcript && detail.worker.transcript.length > 0 && (
                     <section>
                       <div className="mb-2 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailProcess}</div>
-                      <div className="space-y-2 text-[12.5px]">
+                      <div className="space-y-2 text-[12px]">
                         {detail.worker.transcript.slice(-20).map((step, i) => (
                           <div key={i} className="flex items-start gap-2 text-[var(--text-secondary)]">
                             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />

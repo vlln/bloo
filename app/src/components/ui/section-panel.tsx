@@ -232,7 +232,7 @@ export function ListMoreToggle({
       aria-expanded={open}
       onClick={onToggle}
       className={cn(
-        'inline-flex items-center gap-1.5 py-1 text-[12.5px] font-medium text-[var(--text-secondary)]',
+        'inline-flex items-center gap-1.5 py-1 text-[12px] font-medium text-[var(--text-secondary)]',
         'hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer focus:outline-none',
         className,
       )}

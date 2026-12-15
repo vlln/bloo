@@ -224,7 +224,7 @@ export function DragArchiveSplitZone({
       <DroppableActionSlot
         action="someday"
         className={cn(
-          'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12.5px] font-medium transition-transform duration-150',
+          'flex h-11 items-center justify-center gap-2 rounded-[10px] text-[12px] font-medium transition-transform duration-150',
           activeAction === 'someday'
             ? 'bg-[var(--accent-primary)]/16 text-[var(--accent-primary)] shadow-[inset_0_2px_10px_rgba(0,0,0,0.18)] scale-[1.01]'
             : 'bg-[var(--bg-surface-hover)]/65 text-[var(--text-secondary)] shadow-[inset_0_2px_8px_rgba(0,0,0,0.16)]',
@@ -379,7 +379,7 @@ export function ProjectDetailCanvas({
           onBlur={flushProjectMeta}
           placeholder={t.projectNotesPlaceholder}
           rows={notes.length > 80 ? 3 : 2}
-          className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
+          className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] outline-none"
         />
       </div>
 

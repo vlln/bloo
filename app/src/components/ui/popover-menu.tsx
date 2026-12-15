@@ -97,7 +97,7 @@ export const PopoverMenu = React.forwardRef<HTMLDivElement, PopoverMenuProps>(
         ref={setRefs}
         data-popover-menu="true"
         className={cn(
-          'liquid-glass-menu overscroll-contain rounded-[14px] p-1.5 text-[12.5px] select-none animate-popover-in',
+          'liquid-glass-menu overscroll-contain rounded-[14px] p-1.5 text-[12px] select-none animate-popover-in',
           scrollable && 'overflow-y-auto scroll-none',
           className,
         )}
@@ -123,7 +123,7 @@ export const PopoverMenuItem = React.forwardRef<HTMLButtonElement, PopoverMenuIt
       ref={ref}
       type={type}
       className={cn(
-        'flex h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[12.5px] font-medium transition-colors cursor-pointer',
+        'flex h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[12px] font-medium transition-colors cursor-pointer',
         active
           ? 'bg-[var(--accent-primary)] text-white'
           : danger

@@ -72,7 +72,7 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
                   titleTone={line.who === 'her' ? 'accent' : 'default'}
                   time={transcriptTime(line.at)}
                 >
-                  <MarkdownText text={line.text} quiet className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]" />
+                  <MarkdownText text={line.text} quiet className="text-[12px] leading-relaxed text-[var(--text-secondary)]" />
                 </TimelineItem>
               ))}
             </Timeline>

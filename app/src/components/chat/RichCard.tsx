@@ -221,7 +221,7 @@ export function RichCard({
           <CheckCircle2 className="h-[18px] w-[18px] shrink-0" />
         </span>
         <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-          <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+          <span className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
             {card.title}
           </span>
           {summary && (
@@ -320,7 +320,7 @@ export function RichCard({
       >
         <CardKindTile card={card} />
         <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-          <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+          <span className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
             {card.title}
           </span>
           {subtitle && (
@@ -451,7 +451,7 @@ export function RichCard({
         >
           <CardKindTile card={card} />
           <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-            <span className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+            <span className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
               {card.title}
             </span>
             {fieldSummary && (
@@ -489,7 +489,7 @@ export function RichCard({
               </div>
               <ScrollArea viewportClassName="px-4 py-4 flex flex-col gap-3.5">
                 {card.summary && (
-                  <p className="text-[12.5px] leading-[1.6] text-[var(--text-secondary)]">{card.summary}</p>
+                  <p className="text-[12px] leading-[1.6] text-[var(--text-secondary)]">{card.summary}</p>
                 )}
                 {card.markdown && (
                   <div className="text-[13px] leading-[1.6] text-[var(--text-primary)]">
@@ -573,7 +573,7 @@ export function RichCard({
         >
           <CardKindTile card={card} />
           <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-            <div className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+            <div className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
               {card.title}
             </div>
             {headerSubtitle && (
@@ -590,7 +590,7 @@ export function RichCard({
         <div className="flex items-center gap-3 px-3.5 py-3">
           <CardKindTile card={card} />
           <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-            <div className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
+            <div className="truncate text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
               {card.title}
             </div>
             {headerSubtitle && (

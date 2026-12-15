@@ -658,7 +658,7 @@ export function MemoryView({
                       autoFocus
                       className={cn(
                         'w-full flex-1 min-h-[56vh] resize-none bg-transparent border-0 focus:outline-none',
-                        'text-[13.5px] leading-relaxed text-[var(--text-primary)] font-mono scroll-hover',
+                        'text-[14px] leading-relaxed text-[var(--text-primary)] font-mono scroll-hover',
                       )}
                     />
                   </div>

@@ -40,7 +40,7 @@ export function SectionHeader({
 }: SectionHeaderProps) {
   const isAccent = tone === 'accent'
   const titleTextClass = isAccent
-    ? 'truncate text-[13.5px] font-semibold text-[var(--accent-primary)]'
+    ? 'truncate text-[14px] font-semibold text-[var(--accent-primary)]'
     : 'truncate text-[11px] font-semibold text-[var(--text-muted)]'
   const chevronClass = cn(
     'h-3.5 w-3.5 shrink-0 opacity-0 transition-opacity group-hover/sec:opacity-100',

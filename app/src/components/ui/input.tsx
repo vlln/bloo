@@ -20,7 +20,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               invalid && 'text-[var(--status-danger)]',
             ]
           : [
-              'min-w-0 w-full h-8 rounded-[7px] border bg-[var(--bg-pill)] px-2.5 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]',
+              'min-w-0 w-full h-8 rounded-[7px] border bg-[var(--bg-pill)] px-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]',
               'outline-none transition-colors duration-150',
               invalid
                 ? 'border-[var(--status-danger)] focus:border-[var(--status-danger)]'

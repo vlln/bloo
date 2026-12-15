@@ -572,7 +572,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                 <PanelRow title={<span className="font-normal text-[var(--text-secondary)]">{w.noProcess}</span>} />
               ) : (
                 shown.worker.transcript.filter((e) => e.kind !== 'task').map((e, i) => (
-                  <div key={i} className="px-4 py-2.5 text-[12.5px] leading-relaxed select-text">
+                  <div key={i} className="px-4 py-2.5 text-[12px] leading-relaxed select-text">
                     {e.kind === 'tool' ? (
                       <span className="text-[var(--text-secondary)] font-mono">{w.usedTool(e.name || '')}</span>
                     ) : e.kind === 'end' ? (

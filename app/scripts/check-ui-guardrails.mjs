@@ -97,6 +97,19 @@ export function lintBusinessFile(rel, content) {
     if (/\bduration-\[\d+ms\]/.test(line)) {
       errors.push(`[B-Motion] ${rel}:${lineNo} 禁止硬编码毫秒时长，请使用 tokens.css 动效令牌或标准 Tailwind 时长`)
     }
+    if (/\bactive:scale-(?:\d+|\[(?!var\(--press-scale-)[^\]]+\])/.test(line)) {
+      errors.push(`[B-Motion] ${rel}:${lineNo} 禁止手写散装 active:scale-* 数值，请使用 Button / IconAction 或 var(--press-scale-*) 令牌`)
+    }
+
+    // ── [B-Type] 整数步进字阶规范 ───────────────────────────────────────────
+    if (/\btext-\[(?:12\.5|13\.5|14\.5)px\]/.test(line)) {
+      errors.push(`[B-Type] ${rel}:${lineNo} 禁止散装半像素字号（12.5/13.5/14.5px），请使用 typography.ts 或标准整数步进（12/13/14px）`)
+    }
+
+    // ── [B-Nav] 返回按钮单源原语规范 ────────────────────────────────────────
+    if (/<(?:ChevronLeft|CaretLeft)\b/.test(line) && !rel.endsWith('mini-calendar.tsx')) {
+      errors.push(`[B-Nav] ${rel}:${lineNo} 禁止手写返回图标按钮，请统一使用 <BackButton />`)
+    }
 
     // ── [B-Error] Apple HIG 三层错误与空态规范 ────────────────────────────────
     if (/<StatusBanner\b|from ['"]@\/components\/ui\/status-banner['"]/.test(line)) {

@@ -97,7 +97,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
       <div className="px-4 pt-3 pb-3.5 space-y-3">
         <p className="text-[13px] leading-[1.6] text-[var(--text-body)] break-words">{info.request}</p>
         {info.quote && (
-          <blockquote className="rounded-[8px] border border-dashed border-[var(--border-ticket)] bg-[var(--bg-pill)] px-3 py-2 text-[12.5px] leading-[1.6] text-[var(--text-body)] whitespace-pre-wrap break-words">
+          <blockquote className="rounded-[8px] border border-dashed border-[var(--border-ticket)] bg-[var(--bg-pill)] px-3 py-2 text-[12px] leading-[1.6] text-[var(--text-body)] whitespace-pre-wrap break-words">
             {info.quote}
           </blockquote>
         )}

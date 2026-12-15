@@ -283,7 +283,7 @@ export function FeedView({
                             onClick={() =>
                               setExpandedBodies((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
                             }
-                            className="mt-1 text-[12.5px] font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                            className="mt-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
                           >
                             {bodyExpanded ? t.showLess : t.showMore}
                           </button>

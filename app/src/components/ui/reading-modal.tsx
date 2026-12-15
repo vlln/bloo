@@ -95,7 +95,7 @@ export function ReadingModal({
                 <MarkdownText text={content} />
               </div>
             ) : (
-              <pre className="text-[12.5px] leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap break-words">{content}</pre>
+              <pre className="text-[12px] leading-relaxed font-mono text-[var(--text-primary)] whitespace-pre-wrap break-words">{content}</pre>
             )
           ) : (
             <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">{emptyText}</div>
