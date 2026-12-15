@@ -27,7 +27,7 @@ export const agentsMessages = {
     statusInterrupted: '已中断',
     statusOff: '已关闭',
     sectionStatus: '状态',
-    sectionWakeups: '什么会唤醒它',
+    sectionWakeups: '什么会唤醒她',
     sectionRuns: '最近运行',
     sectionTask: '任务',
     sectionResult: '结果',

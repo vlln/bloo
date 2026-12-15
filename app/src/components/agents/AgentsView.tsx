@@ -180,11 +180,17 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
         <PageShell
           title={detailTitle}
           icon={selectedId === HEAD_AGENT_ID
-            ? <Bot className="h-[22px] w-[22px]" weight="duotone" />
+            ? (
+              <img
+                src={whaleAvatarUrl}
+                alt={personaName}
+                className="avatar-soft h-6 w-6 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
+              />
+            )
             : <Activity className="h-[22px] w-[22px]" weight="duotone" />}
           iconColor="var(--nav-agents)"
           contentClassName="space-y-6"
-          titleAside={detailStatus ? (
+          titleAside={detailStatus && detailStatus.tone !== 'neutral' ? (
             <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
           ) : undefined}
           leading={
@@ -422,10 +428,10 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
   const wakeupRow = (x: AgentWakeup) => {
     if (x.kind === 'messages') {
-      return <PanelRow key={x.id} icon={<IconTile tone="green"><MessageCircle /></IconTile>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
+      return <PanelRow key={x.id} icon={<IconTile tone="green"><MessageCircle /></IconTile>} title={w.wakeMessages} subtitle={w.wakeMessagesHint} trailingText={w.always} />
     }
     if (x.kind === 'worker-reports') {
-      return <PanelRow key={x.id} icon={<IconTile tone="purple"><Cpu /></IconTile>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} control={<StatusDot tone="success">{w.always}</StatusDot>} />
+      return <PanelRow key={x.id} icon={<IconTile tone="purple"><Cpu /></IconTile>} title={w.wakeWorkerReports} subtitle={w.wakeWorkerReportsHint} trailingText={w.always} />
     }
     if (x.kind === 'dispatch') {
       return <PanelRow key={x.id} icon={<IconTile tone="blue"><Bot /></IconTile>} title={w.wakeDispatch} />
