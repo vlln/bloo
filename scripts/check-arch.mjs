@@ -343,6 +343,33 @@ function checkAgentsBudget() {
   if (summary.length) notes.push(`agents=${summary.join(',')}`)
 }
 
+// 9. 错题本纯度守卫：防止 LESSONS.md 退化成具体参数清单或设计文档副本
+function checkLessonsHygiene() {
+  const full = join(ROOT, 'LESSONS.md')
+  if (!existsSync(full)) return
+  const lines = readFileSync(full, 'utf8').split('\n')
+  let count = 0
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line.startsWith('- ')) continue
+    count++
+    const lineNo = i + 1
+    if (/#[0-9a-fA-F]{6}\b/.test(line)) {
+      fail('lessons', `LESSONS.md:${lineNo} 禁止写入具体色号（具体参数归代码/设计文档，错题本只记可迁移教训）`)
+    }
+    if (/[①②③④⑤]/.test(line)) {
+      fail('lessons', `LESSONS.md:${lineNo} 禁止在单条教训中堆砌编号规范清单（一条只写一个可迁移原理）`)
+    }
+    if (line.length > 240) {
+      fail('lessons', `LESSONS.md:${lineNo} 单条长度 ${line.length} 字超过 240 字上限，请浓缩为「原理：根因」一句话`)
+    }
+    if (!/Seen \d+× \(\d{4}-\d{2}-\d{2}\)/.test(line)) {
+      fail('lessons', `LESSONS.md:${lineNo} 缺少溯源标记 Seen N× (YYYY-MM-DD)`)
+    }
+  }
+  notes.push(`lessons=${count}(ok)`)
+}
+
 checkVersionLockstep()
 checkHostPackageManifest()
 checkLifeWaterline()
@@ -353,6 +380,7 @@ checkCordisPatchExports()
 runUiGuardrails()
 runManifestGuardrails()
 checkAgentsBudget()
+checkLessonsHygiene()
 
 if (errors.length > 0) {
   console.error(`\n✖ Arch guardrails failed (${errors.length} error(s)):\n`)
