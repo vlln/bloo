@@ -204,7 +204,7 @@
   }
 
   .liquid-glass-btn:active:not(:disabled) {
-    transform: scale(1.06);
+    transform: scale(1.025);
   }
 
   /* Calibrated macOS 26 NSMenu / Popover / Tooltip glass: deep frosted blur, uniform 1px hairline, zero corner glare */

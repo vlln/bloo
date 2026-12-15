@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom'
 import { Pulse as Activity, CheckCircle as CheckCircle2, Cpu, Square, Target, XCircle } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { listRowClassName } from '@/components/ui/list-row'
+import { UI_ROW_META, UI_ROW_SUBTITLE, UI_ROW_TITLE } from '@/components/ui/typography'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ViewStateGate } from '@/components/ui/view-state'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
@@ -159,7 +161,7 @@ export function ActivityTimeline({
                   </span>
 
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                    <span className={cn(UI_ROW_TITLE, 'truncate')}>
                       {item.title}
                     </span>
                     {item.status === 'running' && (
@@ -193,14 +195,14 @@ export function ActivityTimeline({
                         <span>{t.stopWorker}</span>
                       </Button>
                     )}
-                    <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                    <span className={cn(UI_ROW_META, 'tabular-nums')}>
                       {formatActivityAgo(item.at, locale, t)}
                     </span>
                   </div>
                 </div>
 
                 {item.summary && (
-                  <p className="mt-0.5 pl-9 text-[12.5px] leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                  <p className={cn('mt-0.5 pl-9 line-clamp-2', UI_ROW_SUBTITLE)}>
                     {item.summary}
                   </p>
                 )}
@@ -288,7 +290,7 @@ export function ActivityTimeline({
                     <div key={`${run.startedAt}-${idx}`} className="py-2.5 text-[13px]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-[var(--text-primary)]">{run.trigger || run.key}</span>
-                        <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                        <span className={cn(UI_ROW_META, 'tabular-nums')}>
                           {formatShortTime(run.startedAt, locale)}
                         </span>
                       </div>

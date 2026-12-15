@@ -266,16 +266,12 @@ export function MessageStream({
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   }
 
-  // 纯层次时间分隔：今日只给 HH:MM，今年非今日 M/D HH:MM，跨年 YYYY/M/D HH:MM；点击切换星期。
-  const formatGapDivider = (prevIso: string | undefined, iso: string) => {
+  // 纯层次时间分隔：只看是否今天——今日 HH:MM，今年非今日 M/D HH:MM，非今年 YYYY/M/D HH:MM；点击切换星期。
+  const formatGapDivider = (_prevIso: string | undefined, iso: string) => {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
     const hhmm = formatTime(iso)
     const wd = showWeekday ? `${words.weekdays[d.getDay()]} ` : ''
-    const prev = prevIso ? new Date(prevIso) : null
-    if (prev && !Number.isNaN(prev.getTime()) && d.toDateString() === prev.toDateString()) {
-      return `${wd}${hhmm}`
-    }
     const now = new Date()
     if (d.toDateString() === now.toDateString()) {
       return `${wd}${hhmm}`

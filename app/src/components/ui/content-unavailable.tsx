@@ -31,14 +31,14 @@ export function ContentUnavailable({
         className,
       )}
     >
-      <div className="text-[var(--text-muted)]/60">
-        {icon ?? <AlertCircle className={compact ? 'h-5 w-5' : 'h-8 w-8'} />}
+      <div className="text-[var(--text-muted)]/55">
+        {icon ?? <AlertCircle className={compact ? 'h-5 w-5' : 'h-7 w-7'} />}
       </div>
-      <div className={cn('font-semibold text-[var(--text-primary)]', compact ? 'text-[12.5px]' : 'text-[14.5px]')}>
+      <div className={cn('font-normal text-[var(--text-muted)]', compact ? 'text-[12px]' : 'text-[13px]')}>
         {title}
       </div>
       {description && (
-        <p className={cn('text-[var(--text-muted)] max-w-[280px] leading-relaxed', compact ? 'text-[11.5px]' : 'text-[12.5px]')}>
+        <p className={cn('text-[var(--text-muted)]/80 max-w-[280px] leading-relaxed', compact ? 'text-[11.5px]' : 'text-[12px]')}>
           {description}
         </p>
       )}

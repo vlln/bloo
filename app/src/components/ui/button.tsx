@@ -32,7 +32,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             ? 'liquid-glass-btn h-9 w-9 rounded-full'
             : [
                 'transition-[transform,opacity] duration-[var(--duration-press)] ease-[var(--ease-spring)]',
-                'active:scale-[1.03]',
+                'active:scale-[1.015]',
                 size === 'sm' && 'h-7 px-3 text-[12px] rounded-full',
                 size === 'md' && 'h-8 px-4 text-[13px] rounded-full',
                 size === 'icon' && 'h-7 w-7 rounded-full',
