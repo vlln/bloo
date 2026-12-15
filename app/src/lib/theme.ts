@@ -16,10 +16,10 @@ export const LIGHT_THEMES: ReadonlyArray<ThemeOption<LightTheme>> = [
 ]
 
 export const DARK_THEMES: ReadonlyArray<ThemeOption<DarkTheme>> = [
-  { id: 'midnight', bg: '#1a202c', accent: '#629cf0', label: { zh: '深海', en: 'Deep Sea' } },
-  { id: 'graphite', bg: '#1c1c1f', accent: '#7aa2f7', label: { zh: '石墨', en: 'Graphite' } },
-  { id: 'espresso', bg: '#221e1b', accent: '#e09b52', label: { zh: '暖炭', en: 'Espresso' } },
-  { id: 'pine', bg: '#1a2526', accent: '#5cc4c0', label: { zh: '松影', en: 'Pine' } },
+  { id: 'midnight', bg: '#1e1e1e', accent: '#589cf7', label: { zh: '石墨', en: 'Graphite' } },
+  { id: 'graphite', bg: '#1c1f26', accent: '#8e88f5', label: { zh: '深空', en: 'Indigo' } },
+  { id: 'espresso', bg: '#201d1b', accent: '#e09b52', label: { zh: '暖炭', en: 'Espresso' } },
+  { id: 'pine', bg: '#1c2322', accent: '#52b8a8', label: { zh: '松影', en: 'Pine' } },
 ]
 
 const LIGHT_KEY = 'whale.theme.light'

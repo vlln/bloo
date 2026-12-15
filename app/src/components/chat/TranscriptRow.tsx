@@ -31,40 +31,52 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
   const channelLabel = words.channelNames[t.channel] ?? t.channel
   return (
     <div className="py-1 animate-fade-up">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="group/transcript flex w-full items-center gap-2 rounded-[10px] bg-[var(--bg-surface)] px-3 py-1.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+      <div
+        className={`rounded-[12px] transition-colors duration-150 ${
+          open
+            ? 'bg-[var(--bg-panel)]/55 border border-[var(--border-hairline)]'
+            : 'bg-transparent'
+        }`}
       >
-        <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
-          <ChannelIcon channel={t.channel} />
-        </span>
-        <span className="inline-flex items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
-          <span>{channelLabel}</span>
-          <span className="text-[var(--text-muted)] tabular-nums">{words.transcriptLines(t.lines.length)}</span>
-        </span>
-        <span className="flex-1" />
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
-          aria-hidden="true"
-        />
-      </button>
-      <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
-        <div className="overflow-hidden">
-          <Timeline className="scroll-none scroll-edge-fade mx-3 mt-1.5 max-h-[360px] overflow-y-auto px-1.5 py-2.5">
-            {t.lines.map((line, i) => (
-              <TimelineItem
-                key={i}
-                hasNext={i < t.lines.length - 1}
-                title={line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
-                titleTone={line.who === 'her' ? 'accent' : 'default'}
-                time={transcriptTime(line.at)}
-              >
-                <MarkdownText text={line.text} quiet className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]" />
-              </TimelineItem>
-            ))}
-          </Timeline>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className={`group/transcript flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors cursor-pointer ${
+            open
+              ? 'rounded-t-[12px] hover:bg-[var(--bg-surface-hover)]'
+              : 'rounded-[10px] bg-[var(--bg-pill)]/55 hover:bg-[var(--bg-pill)]'
+          }`}
+        >
+          <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">
+            <ChannelIcon channel={t.channel} />
+          </span>
+          <span className="inline-flex items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
+            <span>{channelLabel}</span>
+            <span className="text-[var(--text-muted)] tabular-nums">{words.transcriptLines(t.lines.length)}</span>
+          </span>
+          <span className="flex-1" />
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
+          <div className="overflow-hidden">
+            <Timeline className="scroll-none scroll-edge-fade max-h-[360px] overflow-y-auto border-t border-[var(--border-hairline)] px-3.5 py-2.5">
+              {t.lines.map((line, i) => (
+                <TimelineItem
+                  key={i}
+                  hasNext={i < t.lines.length - 1}
+                  title={line.who === 'her' ? (personaName || words.transcriptHer) : words.transcriptYou}
+                  titleTone={line.who === 'her' ? 'accent' : 'default'}
+                  time={transcriptTime(line.at)}
+                >
+                  <MarkdownText text={line.text} quiet className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]" />
+                </TimelineItem>
+              ))}
+            </Timeline>
+          </div>
         </div>
       </div>
     </div>
