@@ -748,7 +748,7 @@ export function MessageStream({
               : 'rounded-[16px] rounded-r-[4px]',
             // Attachments alone (an image, a file) show bare like any IM, not inside a bubble.
             displayUserText
-              ? 'bg-[var(--bg-user-bubble)]'
+              ? 'user-bubble-surface'
               : 'p-0',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
             msg.sendState === 'sending' && 'opacity-70',
@@ -1160,6 +1160,8 @@ export function MessageStream({
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
+      <div aria-hidden="true" className="chat-edge-fade-top pointer-events-none absolute inset-x-0 top-0 z-10 h-[56px]" />
+      <div aria-hidden="true" className="chat-edge-fade-bottom pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[84px]" />
 
       <div
         ref={scrollRef}
@@ -1235,7 +1237,7 @@ export function MessageStream({
           multiplies — 2026-12-05 acceptance: state flip-flop while scrolled up
           read as two interfering buttons. */}
       {(!atBottom || hasNewBelow) && messages.length > 0 && (
-        <div className="absolute bottom-[68px] left-1/2 -translate-x-1/2 z-20 animate-fade-up">
+        <div className="absolute bottom-[76px] left-1/2 -translate-x-1/2 z-20 animate-fade-up">
           <ChromePill
             className="h-8 px-3.5 text-[12px] font-medium bg-[var(--sheet-bg)]"
             onClick={() => {

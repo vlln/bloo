@@ -93,7 +93,7 @@ export function TopBar({
             aria-hidden="true"
             className="h-6 w-6 rounded-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
           >
-            <img src={whaleAvatarUrl} alt="" className="h-full w-full object-cover" />
+            <img src={whaleAvatarUrl} alt="" className="avatar-soft h-full w-full object-cover" />
           </span>
           <span className="flex flex-col items-start leading-tight min-w-0">
             <span className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[140px] sm:max-w-[180px]">

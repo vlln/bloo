@@ -151,10 +151,10 @@
   color-scheme: dark;
 
   /* Layer 0: Apple / Things 3 Dark Mode Charcoal Ladder (never pitch-black) */
-  --bg-canvas: #21242b;
+  --bg-canvas: #20232a;
   --bg-canvas-ambient: none;
-  --bg-panel: #1b1d22;
-  --bg-panel-main: #21242b;
+  --bg-panel: #191b20;
+  --bg-panel-main: #20232a;
 
   --bg-surface: #282c34;
   --bg-surface-solid: #282c34;
@@ -191,11 +191,12 @@
   --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.24);
 
   /* Layer 1.5: Elevated Focus Card clearly lifted above charcoal canvas */
-  --focus-card-bg: #2e333d;
+  --focus-card-bg: #2b303a;
   --focus-card-shadow:
-    0 14px 38px rgba(0, 0, 0, 0.44),
-    0 2px 8px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    0 12px 32px rgba(0, 0, 0, 0.34),
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --action-dock-bg: #323845;
   --action-dock-fg: #f3f5f8;
 

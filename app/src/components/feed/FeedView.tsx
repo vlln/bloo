@@ -254,7 +254,7 @@ export function FeedView({
                   <img
                     src={whaleAvatarUrl}
                     alt=""
-                    className="h-10 w-10 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                    className="avatar-soft h-10 w-10 rounded-full object-cover shrink-0 border border-[var(--border-subtle)]"
                   />
 
                   <div className="min-w-0 flex-1">
@@ -338,7 +338,7 @@ export function FeedView({
                     {commentOpen && (
                       <div
                         data-feed-comment-box={entry.id}
-                        className="mt-3 border-t border-[var(--border-hairline)] pt-3 animate-fade-up"
+                        className="mt-3 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/55 px-3.5 py-2.5 animate-fade-up"
                       >
                         <form
                           className="flex items-center gap-2"
@@ -347,7 +347,7 @@ export function FeedView({
                             void handleSubmitComment(entry.id)
                           }}
                         >
-                          <span className="h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                          <span className="h-6 w-6 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-pill)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
                             {t.commentOwner}
                           </span>
                           <input
@@ -393,10 +393,10 @@ export function FeedView({
                                     <img
                                       src={whaleAvatarUrl}
                                       alt=""
-                                      className="mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-hairline)]"
+                                      className="avatar-soft mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-subtle)]"
                                     />
                                   ) : (
-                                    <span className="mt-0.5 h-6 w-6 rounded-full bg-[var(--bg-active)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
+                                    <span className="mt-0.5 h-6 w-6 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-pill)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
                                       {t.commentOwner}
                                     </span>
                                   )
