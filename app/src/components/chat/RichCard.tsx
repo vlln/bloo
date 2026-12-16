@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
 import {
   Pulse as Activity,
   WarningCircle as AlertCircle,
@@ -21,6 +20,8 @@ import {
 import type { RichCardAction, RichCardInput, RichCardRecord } from '@/lib/gateway'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
+import { Sheet } from '@/components/ui/sheet'
+import { humanizeError } from '@/lib/humanize-error'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { HtmlWidgetFrame } from '@/components/chat/HtmlWidgetFrame'
 import { cn } from '@/lib/utils'
@@ -133,7 +134,6 @@ export function RichCard({
   const [expandedHtml, setExpandedHtml] = React.useState(false)
   const [formSheetOpen, setFormSheetOpen] = React.useState(false)
   const [settledExpanded, setSettledExpanded] = React.useState(false)
-  const backdropPressRef = React.useRef(false)
 
   const settled = card.status === 'resolved' || card.status === 'cancelled' || card.status === 'expired'
   const isHtmlWidget = card.mode === 'html' && Boolean(card.html)
@@ -200,7 +200,7 @@ export function RichCard({
         setFormSheetOpen(false)
       }
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : cw.submitFailed)
+      setErrorText(humanizeError(err))
     } finally {
       setSubmittingId(null)
     }
@@ -472,29 +472,14 @@ export function RichCard({
           </div>
         </button>
 
-        {formSheetOpen && typeof document !== 'undefined' && createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={card.title}
-            onMouseDown={(ev) => {
-              backdropPressRef.current = ev.target === ev.currentTarget
-            }}
-            onClick={(ev) => {
-              if (ev.target === ev.currentTarget && backdropPressRef.current) setFormSheetOpen(false)
-              backdropPressRef.current = false
-            }}
-            className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-backdrop-in"
+        {formSheetOpen && (
+          <Sheet
+            title={card.title}
+            icon={<CardKindIcon card={card} />}
+            size="sm"
+            onClose={() => setFormSheetOpen(false)}
           >
-            <div
-              onClick={(ev) => ev.stopPropagation()}
-              className="w-full max-w-[460px] max-h-[80vh] rounded-[16px] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
-            >
-              <div className="h-[52px] px-5 border-b border-[var(--border-hairline)] flex items-center gap-2 shrink-0">
-                <CardKindIcon card={card} />
-                <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
-              </div>
-              <ScrollArea viewportClassName="px-4 py-4 flex flex-col gap-3.5">
+            <ScrollArea viewportClassName="px-4 py-4 flex flex-col gap-3.5">
                 {card.summary && (
                   <p className="text-[12px] leading-[1.6] text-[var(--text-secondary)]">{card.summary}</p>
                 )}
@@ -538,9 +523,7 @@ export function RichCard({
                   ))}
                 </div>
               )}
-            </div>
-          </div>,
-          document.body,
+          </Sheet>
         )}
       </>
     )
@@ -781,45 +764,28 @@ export function RichCard({
         </div>
       )}
 
-      {expandedHtml && isHtmlWidget && card.html && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={card.title}
-          onMouseDown={(ev) => {
-            backdropPressRef.current = ev.target === ev.currentTarget
-          }}
-          onClick={(ev) => {
-            if (ev.target === ev.currentTarget && backdropPressRef.current) setExpandedHtml(false)
-            backdropPressRef.current = false
-          }}
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-6 animate-backdrop-in"
+      {expandedHtml && isHtmlWidget && card.html && (
+        <Sheet
+          title={card.title}
+          icon={<CardKindIcon card={card} />}
+          size="lg"
+          onClose={() => setExpandedHtml(false)}
         >
-          <div
-            onClick={(ev) => ev.stopPropagation()}
-            className="w-[92vw] max-w-[900px] h-[80vh] rounded-[16px] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
-          >
-            <div className="h-[52px] px-5 border-b border-[var(--border-hairline)] flex items-center gap-2 shrink-0">
-              <CardKindIcon card={card} />
-              <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">{card.title}</span>
-            </div>
-            <div className="flex-1 min-h-0 p-4">
-              <HtmlWidgetFrame
-                cardId={card.card_id}
-                title={card.title}
-                html={card.html}
-                initialHeight={card.height}
-                state={card.state}
-                expanded
-                disabled={disabled || settled}
-                onOpenTarget={onOpenTarget}
-                onSubmitAction={onSubmitAction}
-                onError={setErrorText}
-              />
-            </div>
+          <div className="flex-1 min-h-0 p-4">
+            <HtmlWidgetFrame
+              cardId={card.card_id}
+              title={card.title}
+              html={card.html}
+              initialHeight={card.height}
+              state={card.state}
+              expanded
+              disabled={disabled || settled}
+              onOpenTarget={onOpenTarget}
+              onSubmitAction={onSubmitAction}
+              onError={setErrorText}
+            />
           </div>
-        </div>,
-        document.body,
+        </Sheet>
       )}
     </div>
   )

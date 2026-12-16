@@ -17,6 +17,7 @@ import { RichCard } from '@/components/chat/RichCard'
 import { ActivityTimeline } from '@/components/feed/ActivityTimeline'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
+import { humanizeError } from '@/lib/humanize-error'
 import {
   fetchFeed,
   markFeedRead,
@@ -160,7 +161,7 @@ export function FeedView({
           .catch(() => {})
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(humanizeError(err))
     } finally {
       setLoading(false)
     }

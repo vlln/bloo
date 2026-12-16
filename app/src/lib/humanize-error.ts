@@ -12,6 +12,8 @@ const copy: Record<UiLocale, {
   unreachable: string
   serverError: string
   notFound: string
+  fileNotFound: string
+  fileTooLarge: string
   offline: string
   generic: string
 }> = {
@@ -20,6 +22,8 @@ const copy: Record<UiLocale, {
     unreachable: '后台未连接',
     serverError: '服务出错',
     notFound: '没有这个内容',
+    fileNotFound: '文件已不存在或已被移动',
+    fileTooLarge: '文件过大，无法在应用内预览',
     offline: '后台未连接',
     generic: '出了点问题，稍后再试',
   },
@@ -28,6 +32,8 @@ const copy: Record<UiLocale, {
     unreachable: 'Service offline',
     serverError: 'Service error',
     notFound: 'Not found',
+    fileNotFound: 'File no longer exists or was moved',
+    fileTooLarge: 'File is too large to preview in app',
     offline: 'Service offline',
     generic: 'Something went wrong',
   },
@@ -89,6 +95,9 @@ export function humanizeError(err: unknown, locale: UiLocale = detectLocale()): 
   if (isNetworkFailure(err)) return words.offline
   if (isStartingError(e)) return words.starting
   if (isUnreachableError(e)) return words.unreachable
+  const msg = messageOf(e)
+  if (msg.includes('no longer exists') || msg.includes('enoent')) return words.fileNotFound
+  if (msg.includes('exceeds 512kb') || msg.includes('too large')) return words.fileTooLarge
   if (statusOf(e) === 500 || e.code === 'host_error') return words.serverError
   if (statusOf(e) === 404) return words.notFound
   return words.generic

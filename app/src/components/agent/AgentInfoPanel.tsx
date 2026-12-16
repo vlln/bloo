@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Pulse as Activity, BookOpen, CaretRight as ChevronRight, Check, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, Target, X } from '@phosphor-icons/react'
 import {
@@ -22,6 +21,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
+import { Sheet } from '@/components/ui/sheet'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -347,7 +347,6 @@ export function AgentInfoPanel({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [editor, handleSaveEditor, requestCloseEditor])
 
-  const editorBackdropDownRef = React.useRef(false)
   const isDirty = Boolean(editor && editor.editing && editor.draft !== editor.original)
 
   return (
@@ -661,72 +660,54 @@ export function AgentInfoPanel({
       )}
 
       {/* 居中人设（4 Tab）OS 26 液态玻璃阅读与无框沉浸编辑 Sheet */}
-      {editor && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={editor.title}
-          onMouseDown={(e) => { editorBackdropDownRef.current = e.target === e.currentTarget }}
-          onMouseUp={(e) => {
-            if (editorBackdropDownRef.current && e.target === e.currentTarget) requestCloseEditor()
-            editorBackdropDownRef.current = false
-          }}
-          className="fixed inset-0 z-50 bg-black/20 backdrop-blur-[3px] flex items-center justify-center p-6 animate-backdrop-in"
+      {editor && (
+        <Sheet
+          title={words.personaEditor}
+          ariaLabel={editor.title}
+          size="md"
+          titleBadge={isDirty ? (
+            <span aria-label={words.unsaved} className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
+          ) : undefined}
+          center={editor.personaTab ? (
+            <TopSegmentedTabs
+              role="tablist"
+              ariaLabel={words.personaFiles}
+              value={editor.personaTab}
+              options={PERSONA_TABS.map(({ value, label }) => ({ value, label: words[label] }))}
+              onChange={(next) => switchPersonaTab(next as PersonaFileName)}
+            />
+          ) : undefined}
+          actions={editor.editing ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={editor.saving}
+                onClick={() => setEditor((cur) => (cur ? { ...cur, draft: cur.original, editing: false, confirmDiscard: false } : cur))}
+              >
+                {words.cancel}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={editor.saving || editor.loading}
+                onClick={() => void handleSaveEditor()}
+              >
+                {editor.saving ? words.saving : words.save}
+              </Button>
+            </>
+          ) : (
+            <IconAction
+              size="md"
+              label={words.edit}
+              disabled={editor.loading || !editor.path}
+              onClick={() => setEditor((cur) => (cur ? { ...cur, editing: true } : cur))}
+            >
+              <Pencil className="h-4 w-4" />
+            </IconAction>
+          )}
+          onClose={requestCloseEditor}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-sheet w-full max-w-[680px] h-[80vh] flex flex-col overflow-hidden animate-sheet-in"
-          >
-            <div className="h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[15px] font-bold text-[var(--text-primary)] truncate">{words.personaEditor}</span>
-                {isDirty && (
-                  <span aria-label={words.unsaved} className="h-2 w-2 rounded-full bg-[var(--accent-primary)] shrink-0" />
-                )}
-              </div>
-              <div className="flex items-center justify-center">
-                {editor.personaTab && (
-                  <TopSegmentedTabs
-                    role="tablist"
-                    ariaLabel={words.personaFiles}
-                    value={editor.personaTab}
-                    options={PERSONA_TABS.map(({ value, label }) => ({ value, label: words[label] }))}
-                    onChange={(next) => switchPersonaTab(next as PersonaFileName)}
-                  />
-                )}
-              </div>
-              <div className="flex items-center justify-end gap-2 shrink-0">
-                {editor.editing ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={editor.saving}
-                      onClick={() => setEditor((cur) => (cur ? { ...cur, draft: cur.original, editing: false, confirmDiscard: false } : cur))}
-                    >
-                      {words.cancel}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={editor.saving || editor.loading}
-                      onClick={() => void handleSaveEditor()}
-                    >
-                      {editor.saving ? words.saving : words.save}
-                    </Button>
-                  </>
-                ) : (
-                  <IconAction
-                    size="md"
-                    label={words.edit}
-                    disabled={editor.loading || !editor.path}
-                    onClick={() => setEditor((cur) => (cur ? { ...cur, editing: true } : cur))}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </IconAction>
-                )}
-              </div>
-            </div>
 
             {editor.confirmDiscard && (
               <div className="px-5 py-2.5 bg-[var(--status-warning-soft)] border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[12px]">
@@ -770,9 +751,7 @@ export function AgentInfoPanel({
                 </ScrollArea>
               )}
             </div>
-          </div>
-        </div>,
-        document.body,
+        </Sheet>
       )}
     </>
   )

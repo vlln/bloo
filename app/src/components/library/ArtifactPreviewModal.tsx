@@ -1,8 +1,9 @@
 import * as React from 'react'
 import { ArrowUpRight, Check, Copy } from '@phosphor-icons/react'
 import { readArtifactContent, type ArtifactContentResponse } from '@/lib/gateway'
+import { humanizeError } from '@/lib/humanize-error'
 import { readMatterRefContent } from '@/lib/matters-api'
-import { Button, IconAction } from '@/components/ui/button'
+import { IconAction } from '@/components/ui/button'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { uiLocale, uiMessages } from '@/components/ui/ui-text'
 
@@ -40,7 +41,8 @@ export function ArtifactPreviewModal({
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : t.artifactUnavailable)
+          console.debug('artifact read failed', err)
+          setError(humanizeError(err))
         }
       })
       .finally(() => {
@@ -66,16 +68,10 @@ export function ArtifactPreviewModal({
       loading={loading}
       loadingText={t.artifactLoading}
       error={error}
-      errorAction={(
-        <Button size="sm" variant="secondary" onClick={() => onOpenExternal(path)}>
-          {t.openWithSystem}
-          <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
-        </Button>
-      )}
       content={data?.content ?? ''}
       markdown={/\.(md|markdown|mdx)$/i.test(path)}
       emptyText={t.artifactEmpty}
-      actions={(
+      actions={!error ? (
         <>
           {data?.content && (
             <IconAction size="md" label={copied ? t.copied : t.copy} onClick={() => void handleCopy()}>
@@ -86,7 +82,7 @@ export function ArtifactPreviewModal({
             <ArrowUpRight className="h-4 w-4" />
           </IconAction>
         </>
-      )}
+      ) : undefined}
       onClose={onClose}
     />
   )

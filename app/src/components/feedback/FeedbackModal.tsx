@@ -1,8 +1,8 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
-import { ArrowUpRight, CaretRight, Check, Copy, DownloadSimple, X } from '@phosphor-icons/react'
-import { Button, IconAction } from '@/components/ui/button'
+import { ArrowUpRight, CaretRight, Check, Copy, DownloadSimple } from '@phosphor-icons/react'
+import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Sheet } from '@/components/ui/sheet'
 import {
   fetchFeedbackBundle,
   type FeedbackBundleResponse,
@@ -115,26 +115,31 @@ export function FeedbackModal({
     void openExternalTarget(`${result.issueUrl}${sep}body=${bodyParam}`)
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--sheet-backdrop)] px-4 pt-[11vh] pb-6 animate-backdrop-in"
-      onClick={onClose}
+  return (
+    <Sheet
+      title={t.title}
+      size="sm"
+      onClose={onClose}
+      footer={(
+        <>
+          <Button size="sm" variant="secondary" onClick={handleExportJson} disabled={!result?.bundle}>
+            <DownloadSimple className="h-3.5 w-3.5" />
+            {t.exportJson}
+          </Button>
+          {result?.issueUrl && (
+            <Button size="sm" variant="secondary" onClick={handleOpenIssue} disabled={!draftMarkdown}>
+              {t.openIssue}
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
+            </Button>
+          )}
+          <Button size="sm" variant="primary" onClick={() => void handleCopy()} disabled={!draftMarkdown}>
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? t.copied : t.copyMarkdown}
+          </Button>
+        </>
+      )}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t.title}
-        onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-sheet flex w-full max-w-[500px] max-h-[78vh] flex-col overflow-hidden rounded-[20px] animate-sheet-in"
-      >
-        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-5">
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{t.title}</h2>
-          <IconAction size="md" label={t.close} onClick={onClose}>
-            <X className="h-4 w-4" />
-          </IconAction>
-        </div>
-
-        <div className="flex-1 overflow-y-auto scroll-none space-y-4 px-5 py-4">
+      <div className="flex-1 overflow-y-auto scroll-none space-y-4 px-5 py-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-[var(--text-secondary)]">{t.tierLabel}</span>
@@ -193,25 +198,6 @@ export function FeedbackModal({
             )}
           </div>
         </div>
-
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border-hairline)] px-5 py-3">
-          <Button size="sm" variant="secondary" onClick={handleExportJson} disabled={!result?.bundle}>
-            <DownloadSimple className="h-3.5 w-3.5" />
-            {t.exportJson}
-          </Button>
-          {result?.issueUrl && (
-            <Button size="sm" variant="secondary" onClick={handleOpenIssue} disabled={!draftMarkdown}>
-              {t.openIssue}
-              <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
-            </Button>
-          )}
-          <Button size="sm" variant="primary" onClick={() => void handleCopy()} disabled={!draftMarkdown}>
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? t.copied : t.copyMarkdown}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+    </Sheet>
   )
 }

@@ -1,0 +1,112 @@
+import * as React from 'react'
+import { createPortal } from 'react-dom'
+import { cn } from '@/lib/utils'
+
+export type SheetSize = 'sm' | 'md' | 'lg'
+
+const SIZE_CLASS: Record<SheetSize, string> = {
+  sm: 'max-w-[460px] max-h-[80vh]',
+  md: 'max-w-[680px] h-[80vh]',
+  lg: 'w-[92vw] max-w-[900px] h-[80vh]',
+}
+
+/**
+ * Single source of truth for all centered OS 26 Liquid Glass modal sheets:
+ * - Always portal-mounted to `document.body`
+ * - Unified backdrop (`--sheet-backdrop` + `backdrop-blur-[3px]`), paired mousedown+click dismiss & Esc
+ * - Zero `×` close buttons (read-only dismisses via backdrop/Esc; edit mode uses explicit Cancel/Save)
+ * - Three canonical sizes: `sm` (460px auto), `md` (680px × 80vh), `lg` (900px × 80vh)
+ */
+export function Sheet({
+  title,
+  ariaLabel,
+  subtitle,
+  icon,
+  titleBadge,
+  center,
+  actions,
+  footer,
+  size = 'md',
+  onClose,
+  children,
+}: {
+  title: string
+  ariaLabel?: string
+  subtitle?: string
+  icon?: React.ReactNode
+  titleBadge?: React.ReactNode
+  center?: React.ReactNode
+  actions?: React.ReactNode
+  footer?: React.ReactNode
+  size?: SheetSize
+  onClose: () => void
+  children: React.ReactNode
+}) {
+  const backdropPressRef = React.useRef(false)
+  const onCloseRef = React.useRef(onClose)
+  onCloseRef.current = onClose
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const modal = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel ?? title}
+      // Backdrop dismissal requires the press to both start and end on the backdrop —
+      // a text-selection drag escaping the frame is not a close request.
+      onMouseDown={(e) => {
+        backdropPressRef.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropPressRef.current) onCloseRef.current()
+        backdropPressRef.current = false
+      }}
+      className="fixed inset-0 z-50 bg-[var(--sheet-backdrop)] backdrop-blur-[3px] flex items-center justify-center p-5 animate-backdrop-in"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={cn(
+          'w-full liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in',
+          SIZE_CLASS[size],
+        )}
+      >
+        <div
+          className={cn(
+            'h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] items-center gap-3',
+            center ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex justify-between',
+          )}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {icon}
+            <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate shrink-0">{title}</span>
+            {titleBadge}
+            {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">{subtitle}</span>}
+          </div>
+          {center && <div className="flex items-center justify-center">{center}</div>}
+          {(actions || center) && (
+            <div className="flex items-center justify-end gap-1.5 shrink-0">
+              {actions}
+            </div>
+          )}
+        </div>
+
+        {children}
+
+        {footer && (
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border-hairline)] px-5 py-3">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { humanizeError } from '@/lib/humanize-error'
 import {
   DndContext,
   DragOverlay,
@@ -193,7 +194,7 @@ export function MattersView({
       setProjects(Array.isArray(snap.projects) ? snap.projects : [])
       setMatters(Array.isArray(snap.matters) ? snap.matters : [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(humanizeError(err))
     } finally {
       setLoading(false)
     }

@@ -145,8 +145,8 @@ export function lintBusinessFile(rel, content) {
   if (/<div[^>]*\bborder\b[^>]*>\s*<HtmlWidgetFrame\b/.test(content)) {
     errors.push(`[B-Card] ${rel} 禁止在卡片内给 <HtmlWidgetFrame> 再套一层带 border 的容器（卡片套卡片），请直接以 ticket-divider 分隔挂载`)
   }
-  if (/role=["']dialog["']/.test(content) && !/\bcreatePortal\s*\(/.test(content)) {
-    errors.push(`[B-Card] ${rel} 业务组件内的 role="dialog" 弹层必须通过 createPortal(..., document.body) 挂载，防止被父容器 overflow-hidden / transform 裁切`)
+  if (/role=["']dialog["']/.test(content)) {
+    errors.push(`[B-Sheet] ${rel} 业务组件禁止手写 role="dialog" 弹层，请统一复用 <Sheet> / <ReadingModal> / <ImageLightbox>`)
   }
   for (const m of content.matchAll(/<button\b[^>]*\btitle=/g)) {
     const lineNo = content.slice(0, m.index).split('\n').length

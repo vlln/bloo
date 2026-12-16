@@ -143,6 +143,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Card]',
     },
     {
+      name: '[B-Sheet] hand-written role="dialog" in business component instead of Sheet',
+      bad: 'return createPortal(<div role="dialog" aria-modal="true" />, document.body)',
+      good: 'return <Sheet title="Preview" onClose={onClose}><div /></Sheet>',
+      tag: '[B-Sheet]',
+    },
+    {
       name: '[B-Motion] hardcoded millisecond duration',
       bad: '<div className="transition-opacity duration-[180ms]" />',
       good: '<div className="transition-opacity duration-[var(--duration-panel)]" />',
@@ -211,10 +217,10 @@ test('anti-false-green: shortcut tooltip format and hardcoded Chinese copy guard
   assert.deepEqual(goodCopy, [])
 
   const badAnyModal = lintBusinessFile('src/components/feed/ActivityTimeline.tsx', '<div role="dialog" className="fixed inset-0" />')
-  assert.ok(badAnyModal.errors.some((e) => e.includes('[B-Card]')), 'inline dialog in any business view without createPortal must FAIL')
+  assert.ok(badAnyModal.errors.some((e) => e.includes('[B-Sheet]')), 'hand-written role="dialog" in business view must FAIL')
 
-  const goodAnyModal = lintBusinessFile('src/components/feed/ActivityTimeline.tsx', 'createPortal(<div role="dialog" className="fixed inset-0" />, document.body)')
-  assert.deepEqual(goodAnyModal.errors, [], 'portal-mounted dialog must PASS')
+  const goodAnyModal = lintBusinessFile('src/components/feed/ActivityTimeline.tsx', '<Sheet title="Preview" onClose={onClose}><div /></Sheet>')
+  assert.deepEqual(goodAnyModal.errors, [], 'Sheet primitive usage must PASS')
 })
 
 test('anti-false-green: [C-Boundary] Dumb Renderer guardrail blocks UI content patching', () => {
