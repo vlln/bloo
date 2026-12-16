@@ -513,8 +513,14 @@ export async function readSkill(name: string, signal?: AbortSignal): Promise<Ski
   return fetchWork<SkillContentResponse>(`/gateway/skills/read?name=${encodeURIComponent(name)}`, { signal })
 }
 
-export async function fetchAgents(signal?: AbortSignal): Promise<{ ok: boolean; agents: AgentItem[] }> {
-  return fetchWork<{ ok: boolean; agents: AgentItem[] }>('/gateway/agents', { signal })
+export interface WorkerPresetItem {
+  id: string
+  name: string
+  description: string
+}
+
+export async function fetchAgents(signal?: AbortSignal): Promise<{ ok: boolean; agents: AgentItem[]; workerPresets?: WorkerPresetItem[] }> {
+  return fetchWork<{ ok: boolean; agents: AgentItem[]; workerPresets?: WorkerPresetItem[] }>('/gateway/agents', { signal })
 }
 
 export async function fetchAgentDetail(id: string, signal?: AbortSignal): Promise<AgentDetail> {

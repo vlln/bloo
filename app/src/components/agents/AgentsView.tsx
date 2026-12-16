@@ -72,7 +72,7 @@ const tokens = (n?: number) => (typeof n === 'number' ? (n >= 1000 ? `${Math.rou
 export function AgentsView({ connected, personaName, selectedId, onSelect, drillOpen: controlledDrillOpen, onDrillOpenChange, refreshKey, onOpenGoals, onOpenMemory, onToast }: AgentsViewProps) {
   const locale = agentsLocale()
   const w = agentsMessages[locale]
-  const { agents, error: listError, loaded, reload } = useAgents(connected, refreshKey)
+  const { agents, workerPresets: hostWorkerPresets, error: listError, loaded, reload } = useAgents(connected, refreshKey)
   const [detailsById, setDetailsById] = React.useState<Record<string, AgentDetail>>({})
   const [detailError, setDetailError] = React.useState<DetailError | null>(null)
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
@@ -136,14 +136,17 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
   const workers = agents.filter((a) => a.kind === 'worker')
   const running = workers.filter((a) => a.status === 'running')
   const workerPresets = React.useMemo(() => {
+    if (hostWorkerPresets.length > 0) {
+      return hostWorkerPresets.map((p) => ({ id: p.id, label: p.name || p.id, description: p.description }))
+    }
     const seen = new Map<string, string>()
     for (const item of workers) {
       const key = item.type || item.typeName || ''
       if (!key || key === 'standard') continue
       if (!seen.has(key)) seen.set(key, item.typeName || key)
     }
-    return [...seen.entries()].map(([id, label]) => ({ id, label }))
-  }, [workers])
+    return [...seen.entries()].map(([id, label]) => ({ id, label, description: '' }))
+  }, [hostWorkerPresets, workers])
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
   const singleRow = (
@@ -246,11 +249,29 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
               )}
 
               <SectionPanel title={w.groupWorkers}>
-                <PanelRow
-                  icon={<IconTile tone="purple"><Cpu /></IconTile>}
-                  title={w.workerPresetBuiltinTitle}
-                  trailingText={workerPresets.length > 0 ? workerPresets.map((p) => p.label).join('、') : undefined}
-                />
+                {workerPresets.length > 0 ? (
+                  workerPresets.map((preset) => {
+                    const activeCount = running.filter((r) => r.type === preset.id).length
+                    return (
+                      <PanelRow
+                        key={preset.id}
+                        icon={<IconTile tone="purple"><Cpu /></IconTile>}
+                        title={preset.label}
+                        subtitle={
+                          activeCount > 0 ? (
+                            <StatusDot tone="accent" pulse>{`${activeCount} ${w.statusRunning}`}</StatusDot>
+                          ) : preset.description || undefined
+                        }
+                        trailingText={preset.id}
+                      />
+                    )
+                  })
+                ) : (
+                  <PanelRow
+                    icon={<IconTile tone="purple"><Cpu /></IconTile>}
+                    title={w.workerPresetBuiltinTitle}
+                  />
+                )}
               </SectionPanel>
             </div>
           </ViewStateGate>

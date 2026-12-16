@@ -399,7 +399,10 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
       })
     }
     if (agentsPath) {
-      return reply(200, { ok: true, agents: collectAgents({ routines, localWorkers, headState }) })
+      const workerPresets = typeof localWorkers?.types === 'function'
+        ? await localWorkers.types().catch(() => localWorkers?.knownTypes?.() ?? [])
+        : (localWorkers?.knownTypes?.() ?? [])
+      return reply(200, { ok: true, agents: collectAgents({ routines, localWorkers, headState }), workerPresets })
     }
     if (agentDetailPath) {
       const id = String(url.searchParams.get('id') || '').trim()

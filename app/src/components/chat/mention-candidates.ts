@@ -1,5 +1,6 @@
 import * as React from 'react'
 import {
+  fetchAgents,
   fetchArtifacts,
   fetchGoals,
   fetchLibrarySources,
@@ -10,6 +11,7 @@ import {
   type LibrarySearchHit,
   type LibrarySource,
   type MemoryCqrsSnapshot,
+  type WorkerPresetItem,
 } from '@/lib/gateway'
 import { formatWhaleUri } from '@/lib/whale-nav'
 import type { MentionRef } from './PromptComposer'
@@ -19,6 +21,8 @@ export interface MentionSources {
   memory: MemoryCqrsSnapshot | null
   artifacts: ArtifactRecord[]
   workers: GatewayStatusSnapshot['workers']
+  /** Configured Worker presets (e.g. worker-general); preferred over transient session runs. */
+  workerPresets?: WorkerPresetItem[]
   skills: NonNullable<GatewayStatusSnapshot['skills']>
   /** Registered library sources (mounted note libraries), for routing their paths. */
   sources: LibrarySource[]
@@ -29,13 +33,19 @@ const RECENT_NOTES = 7
 const isActiveWorker = (status?: string) => status === 'running' || status === 'busy'
 
 /** `@` candidates: tool-domain objects carry whale:// handles, files carry absolute paths. */
-export function buildMentionCandidates({ goals, memory, artifacts, workers, skills }: MentionSources): MentionRef[] {
+export function buildMentionCandidates({ goals, memory, artifacts, workers, workerPresets, skills }: MentionSources): MentionRef[] {
   const out: MentionRef[] = []
   for (const g of [...goals].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))) {
     out.push({ id: g.goal_id, kind: 'goal', label: g.title || g.slug, detail: g.current_state, target: formatWhaleUri('goal', [g.goal_id]) })
   }
-  for (const w of workers.filter((x) => isActiveWorker(x.status))) {
-    out.push({ id: w.id, kind: 'worker', label: w.name || w.id, detail: w.currentTask, target: formatWhaleUri('worker', [w.id]) })
+  if (workerPresets && workerPresets.length > 0) {
+    for (const p of workerPresets) {
+      out.push({ id: p.id, kind: 'worker', label: p.name || p.id, detail: p.description, target: formatWhaleUri('worker', [p.id]) })
+    }
+  } else {
+    for (const w of workers.filter((x) => isActiveWorker(x.status))) {
+      out.push({ id: w.id, kind: 'worker', label: w.name || w.id, detail: w.currentTask, target: formatWhaleUri('worker', [w.id]) })
+    }
   }
   for (const s of skills) {
     // Skills are files the model reads directly; virtual skills without a path stay a plain @name.
@@ -66,7 +76,13 @@ export function libraryHitCandidates(hits: LibrarySearchHit[], sources: LibraryS
 }
 
 export function useMentionSources(connected: boolean, refreshTick: number, status: GatewayStatusSnapshot | null) {
-  const [loaded, setLoaded] = React.useState<Pick<MentionSources, 'goals' | 'memory' | 'artifacts' | 'sources'>>({ goals: [], memory: null, artifacts: [], sources: [] })
+  const [loaded, setLoaded] = React.useState<Pick<MentionSources, 'goals' | 'memory' | 'artifacts' | 'sources' | 'workerPresets'>>({
+    goals: [],
+    memory: null,
+    artifacts: [],
+    sources: [],
+    workerPresets: [],
+  })
   React.useEffect(() => {
     if (!connected) return
     const controller = new AbortController()
@@ -75,13 +91,15 @@ export function useMentionSources(connected: boolean, refreshTick: number, statu
       fetchMemoryCqrs(controller.signal),
       fetchArtifacts(undefined, 50, controller.signal),
       fetchLibrarySources(controller.signal),
-    ]).then(([goals, memory, artifacts, sources]) => {
+      fetchAgents(controller.signal),
+    ]).then(([goals, memory, artifacts, sources, agents]) => {
       if (controller.signal.aborted) return
       setLoaded((prev) => ({
         goals: goals.status === 'fulfilled' ? goals.value.goals ?? [] : prev.goals,
         memory: memory.status === 'fulfilled' ? memory.value : prev.memory,
         artifacts: artifacts.status === 'fulfilled' ? artifacts.value.artifacts ?? [] : prev.artifacts,
         sources: sources.status === 'fulfilled' ? sources.value : prev.sources,
+        workerPresets: agents.status === 'fulfilled' && Array.isArray(agents.value.workerPresets) ? agents.value.workerPresets : prev.workerPresets,
       }))
     })
     return () => controller.abort()
