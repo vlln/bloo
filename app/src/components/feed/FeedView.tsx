@@ -8,6 +8,7 @@ import {
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
+import { FadeImage } from '@/components/ui/fade-image'
 import { PageShell } from '@/components/ui/page-shell'
 import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -80,7 +81,7 @@ function FeedMediaGrid({ media }: { media: FeedMedia[] }) {
     }
     return (
       <div className="mt-2.5 overflow-hidden rounded-xl border border-[var(--border-hairline)]">
-        <img
+        <FadeImage
           src={item.url}
           alt={item.alt || ''}
           className="w-full max-h-[380px] object-cover"
@@ -106,7 +107,7 @@ function FeedMediaGrid({ media }: { media: FeedMedia[] }) {
               className="w-full aspect-[4/3] object-cover"
             />
           ) : (
-            <img
+            <FadeImage
               src={item.url}
               alt={item.alt || ''}
               className="w-full aspect-[4/3] object-cover"

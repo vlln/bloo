@@ -2,6 +2,7 @@ import * as React from 'react'
 import { WifiSlash } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { SkeletonList } from '@/components/ui/skeleton'
 import { stateLocale, stateMessages } from '@/lib/state-text'
 
 /**
@@ -67,11 +68,7 @@ export function ViewStateGate({
     )
   }
   if (loading && empty) {
-    return (
-      <p role="status" className="py-16 text-center text-[13px] text-[var(--text-secondary)]">
-        {loadingLabel ?? s.loading}
-      </p>
-    )
+    return <SkeletonList label={loadingLabel ?? s.loading} />
   }
   if (empty && emptyTitle) {
     return (

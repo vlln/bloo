@@ -13,6 +13,7 @@ import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { BackButton, Button, IconAction } from '@/components/ui/button'
+import { FadeImage } from '@/components/ui/fade-image'
 import { ListRow, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -125,7 +126,7 @@ function ImageThumb({ entry, className }: { entry: Entry; className?: string }) 
       </div>
     )
   }
-  return <img src={url} alt="" loading="lazy" className={cn('object-cover', className)} />
+  return <FadeImage src={url} alt="" loading="lazy" className={cn('object-cover', className)} />
 }
 
 function groupByTimeBucket(

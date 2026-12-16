@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowUpRight as ExternalLink, FileText, X } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
+import { FadeImage } from '@/components/ui/fade-image'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { Sheet, type SheetSize } from '@/components/ui/sheet'
 
@@ -130,7 +131,7 @@ export function ImageLightbox({
         </Button>
       </div>
       {src && (
-        <img
+        <FadeImage
           src={src}
           alt={alt}
           onClick={(e) => e.stopPropagation()}

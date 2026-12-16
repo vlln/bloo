@@ -5,6 +5,7 @@ import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
+import { FadeImage } from '@/components/ui/fade-image'
 import { OverlayScrollbar } from '@/components/ui/overlay-scrollbar'
 import { ImageLightbox } from '@/components/ui/reading-modal'
 import { MarkdownText } from '@/components/chat/MarkdownText'
@@ -704,7 +705,7 @@ export function MessageStream({
           if (block.type === 'image' && src) {
             return (
               <button key={i} type="button" onClick={() => setLightboxSrc(src)} className="block cursor-zoom-in">
-                <img src={src} alt={block.name || ''} className="block max-h-[200px] max-w-[260px] rounded-[12px] border border-[var(--border-hairline)]" />
+                <FadeImage src={src} alt={block.name || ''} className="block max-h-[200px] max-w-[260px] rounded-[12px] border border-[var(--border-hairline)]" />
               </button>
             )
           }
@@ -984,7 +985,7 @@ export function MessageStream({
               onClick={() => setLightboxSrc(src)}
               className="block cursor-zoom-in"
             >
-              <img
+              <FadeImage
                 src={src}
                 alt={block.caption || ''}
                 className={isSticker

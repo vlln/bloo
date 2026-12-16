@@ -11,6 +11,7 @@ import {
 } from '@/lib/gateway'
 import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
 import { Avatar } from '@/components/ui/avatar'
+import { FadeImage } from '@/components/ui/fade-image'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
@@ -71,7 +72,7 @@ function RecentImageThumb({
       className="group relative aspect-square w-full overflow-hidden rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] cursor-pointer transition-opacity hover:opacity-90 focus:outline-none"
     >
       {url ? (
-        <img src={url} alt={item.name} className="h-full w-full object-cover" />
+        <FadeImage src={url} alt={item.name} className="h-full w-full object-cover" />
       ) : (
         <span className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
           <ImageIcon className="h-4 w-4" />
