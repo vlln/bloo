@@ -1,9 +1,12 @@
 import { Button } from './button'
 import { uiLocale, uiMessages } from './ui-text'
 
+export type ToastTone = 'neutral' | 'danger'
+
 export interface ToastItem {
   id: string
   label: string
+  tone?: ToastTone
   onUndo?: () => void
 }
 
@@ -30,8 +33,12 @@ export function ToastStack({
       {visible.map((item) => (
         <div
           key={item.id}
-          className="liquid-glass pointer-events-auto animate-fade-up flex h-8 items-center gap-2.5 px-3.5 rounded-full bg-[var(--sheet-bg)] text-[12px] font-medium text-[var(--text-primary)] select-none"
+          role={item.tone === 'danger' ? 'alert' : 'status'}
+          className="liquid-glass pointer-events-auto animate-fade-up flex h-8 items-center gap-2 px-3.5 rounded-full bg-[var(--sheet-bg)] text-[12px] font-medium text-[var(--text-primary)] select-none"
         >
+          {item.tone === 'danger' && (
+            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" />
+          )}
           <span>{item.label}</span>
           {item.onUndo && (
             <Button

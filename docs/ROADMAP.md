@@ -53,6 +53,7 @@
 - **多模型 / 多 Provider 配置与 Agent Preset 选模**：支持在设置中配置多个模型 Provider 与模型列表，并允许不同 Agent preset（主助手、`worker-*`、后台例行/梦境等）按需独立选择模型。
 - **应用内更新与自动发版闭环**：复用 Tauri 官方 `tauri-plugin-updater` + GitHub Releases 签名清单（`latest.json` + `.app.tar.gz`），`build-app.sh` 封版联动生成签名产物；「设置 → 通用 → 关于」提供静默检查更新与一键重启安装。
 - **Dock 图标点击微动效**：在 macOS `applicationShouldHandleReopen` 激活时通过 4–6 帧 PNG 序列播放一次 320–400ms 的 wink / 呆毛轻晃微反应，播完复原静态图标、零常驻开销。
+- **macOS 原生通知、全屏静默与个人事项到期提醒**：按四层通知体系接入 `tauri-plugin-notification` 与 Dock 徽标，补齐桌宠全屏 Space 自动静默，并为设了具体时刻的纯个人待办提供本地确定性到期提醒。
 - **通道表达能力完备**：让各外部通道具备完整的表情回应、引用回复、卡片渐进降级能力（是否使用由她自主判断）。
 
 ### 远期槽位（多端 / 生态 / 元能力）

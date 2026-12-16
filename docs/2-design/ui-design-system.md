@@ -139,7 +139,7 @@
    - **L0 分组标题**：`UI_SECTION_TITLE`（`13px`），永不折叠。
    - **L1 标准列表行（`PanelRow`）**：统一 `min-h-[44px]`，分三种互斥形态：进入型（整行可点 + 右侧 `>`）、控件型（行尾放 `Switch` / `SegmentedControl` / `Button` / `IconAction`）、纯文本状态型（使用 `trailingText`）。
    - **L2 折叠展开行（`CollapsibleSectionRow`）**：右侧状态摘要 + 顺时针旋转 `90°` 的 `ChevronRight`；展开区采用 CSS Grid 平滑展开，统一与父标题左缘对齐缩进，内部子行使用 `compact` 密度，禁止负边距 hack；列表尾部「更早 N 项」统一用 `ListMoreToggle`。
-   - **提示出口**：所有错误、加载与操作反馈严格遵循[用户提示三出口准则](../1-requirements/interface-and-experience.md#6-用户提示三出口准则)。
+   - **通知与提示出口**：所有应用内提示、错误与通知路由严格遵循[通知与提示体系](../1-requirements/interface-and-experience.md#6-通知与提示体系四层路由与静默规范)。
 
 ---
 

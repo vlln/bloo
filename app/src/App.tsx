@@ -18,7 +18,7 @@ import { MattersView } from '@/components/matters/MattersView'
 import { mattersLocale, mattersMessages } from '@/components/matters/matters-text'
 import { SettingsView, type ColorMode, type SettingsCategory } from '@/components/settings/SettingsView'
 import { SetupScreen } from '@/components/setup/SetupScreen'
-import { ToastStack, type ToastItem } from '@/components/ui/toast'
+import { ToastStack, type ToastItem, type ToastTone } from '@/components/ui/toast'
 import { TooltipHost } from '@/components/ui/tooltip-host'
 import { ArtifactPreviewModal } from '@/components/library/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
@@ -296,12 +296,18 @@ export function App() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  const pushToast = React.useCallback((label: string, onUndo?: () => void) => {
+  const pushToast = React.useCallback((label: string, onUndoOrOpts?: (() => void) | { onUndo?: () => void; tone?: ToastTone }) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-    setToasts((prev) => [...prev.slice(-2), { id, label, onUndo }])
+    const onUndo = typeof onUndoOrOpts === 'function' ? onUndoOrOpts : onUndoOrOpts?.onUndo
+    const explicitTone = typeof onUndoOrOpts === 'object' ? onUndoOrOpts?.tone : undefined
+    const tone: ToastTone = explicitTone ?? (/失败|出错|未同步|找不到|未连接|failed|error|missing|not found|offline/i.test(label) ? 'danger' : 'neutral')
+    setToasts((prev) => {
+      const deduped = prev.filter((item) => item.label !== label)
+      return [...deduped.slice(-1), { id, label, tone, onUndo }]
+    })
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id))
-    }, 3500)
+    }, 3200)
   }, [])
 
   const clearUnread = React.useCallback(() => {
