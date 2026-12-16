@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Check, Copy, ArrowSquareOut as ExternalLink, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
+import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
 import {
   bootStatus,
@@ -121,12 +122,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
       <div className="flex-1 overflow-y-auto scroll-none">
         <div className="min-h-full flex flex-col items-center justify-center px-6 py-12">
           <div className="flex flex-col items-center animate-fade-up">
-            <img
-              src={whaleAvatarUrl}
-              alt=""
-              aria-hidden="true"
-              className="avatar-soft h-16 w-16 rounded-full object-cover shadow-sm select-none"
-            />
+            <Avatar src={whaleAvatarUrl} size="lg" />
 
             {!isError && (
               <div className="mt-6 flex flex-col items-center gap-2.5">

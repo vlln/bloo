@@ -6,6 +6,7 @@ import {
   Sparkle as Sparkles,
 } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
+import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { ViewStateGate } from '@/components/ui/view-state'
@@ -257,14 +258,17 @@ export function FeedView({
                   key={entry.id}
                   data-feed-id={entry.id}
                   className={cn(
-                    'py-5 transition-colors rounded-[12px]',
+                    'flex items-start gap-3 py-5 transition-colors rounded-[12px]',
                     pulsingEntryId === entry.id && 'animate-card-pulse',
                   )}
                 >
+                  <Avatar src={whaleAvatarUrl} size="md" className="mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    {/* Single-author personal stream: quiet timestamp header without repeating author name/avatar */}
-                    <div className="flex items-center justify-end">
-                      <span className="text-[11.5px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-[14px] font-medium leading-snug text-[var(--text-primary)]">
+                        {t.commentWhale}
+                      </span>
+                      <span className="text-[12px] text-[var(--text-muted)] shrink-0 tabular-nums">
                         {formatFeedAgo(entry.ts, locale, t)}
                       </span>
                     </div>
@@ -391,15 +395,9 @@ export function FeedView({
                                 time={c.ts ? formatFeedAgo(c.ts, locale, t) : undefined}
                                 node={
                                   c.author === 'whale' ? (
-                                    <img
-                                      src={whaleAvatarUrl}
-                                      alt=""
-                                      className="avatar-soft mt-0.5 h-6 w-6 rounded-full object-cover shrink-0 border border-[var(--border-subtle)]"
-                                    />
+                                    <Avatar src={whaleAvatarUrl} size="sm" className="mt-0.5" />
                                   ) : (
-                                    <span className="mt-0.5 h-6 w-6 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-pill)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
-                                      {t.commentOwner}
-                                    </span>
+                                    <Avatar fallback={t.commentOwner} size="sm" className="mt-0.5" />
                                   )
                                 }
                               >

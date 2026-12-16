@@ -13,6 +13,7 @@ import {
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
 import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
+import { Avatar } from '@/components/ui/avatar'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
@@ -365,10 +366,10 @@ export function AgentInfoPanel({
               type="button"
               onClick={() => void openPersonaDoc('IDENTITY.md')}
               aria-label={words.personaEditor}
-              title={words.personaEditor}
-              className="h-14 w-14 rounded-full bg-[var(--accent-soft)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-shadow hover:ring-2 hover:ring-[var(--accent-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+              data-tooltip={words.personaEditor}
+              className="rounded-full shrink-0 cursor-pointer transition-shadow hover:ring-2 hover:ring-[var(--accent-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
             >
-              <img src={whaleAvatarUrl} alt={personaName} className="avatar-soft h-full w-full object-cover" />
+              <Avatar src={whaleAvatarUrl} alt={personaName} size="lg" />
             </button>
             <div className="text-[14px] font-bold text-[var(--text-primary)] truncate max-w-full">
               {personaName}

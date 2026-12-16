@@ -1,6 +1,7 @@
 import * as React from 'react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
+import { Avatar } from '@/components/ui/avatar'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile, type IconTileTone } from '@/components/ui/icon-tile'
 import { BackButton, Button } from '@/components/ui/button'
@@ -180,13 +181,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
         <PageShell
           title={detailTitle}
           icon={selectedId === HEAD_AGENT_ID
-            ? (
-              <img
-                src={whaleAvatarUrl}
-                alt={personaName}
-                className="avatar-soft h-6 w-6 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
-              />
-            )
+            ? <Avatar src={whaleAvatarUrl} alt={personaName} size="sm" />
             : <Activity className="h-[22px] w-[22px]" weight="duotone" />}
           iconColor="var(--nav-agents)"
           contentClassName="space-y-6"
@@ -239,11 +234,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
                     'blue',
                     personaName,
                     '',
-                    <img
-                      src={whaleAvatarUrl}
-                      alt={personaName}
-                      className="avatar-soft h-7 w-7 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
-                    />,
+                    <Avatar src={whaleAvatarUrl} alt={personaName} size="row" />,
                   )}
                 </SectionPanel>
               )}

@@ -9,7 +9,7 @@
 
 全应用 UI 规范采用**单向依赖的三层结构**（严禁平铺散落；能下沉为原语和静态门禁的绝不只留文档）：
 - **Layer A · 物理与令牌层（`tokens.css` / `index.css`）**：材质层级、4px 几何标尺、滚动条物理特性、4 档动效矩阵；业务层只能引用令牌，禁止自创字面量。
-- **Layer B · 结构原语层（`app/src/components/ui/*`）**：`ViewTopBar` / `TopSegmentedTabs` / `ChromePill`（顶栏骨架）、`Button` + `IconAction`（四层按钮家族）、`Tag` / `FilterChip`（标签与筛选胶囊）、`ListRow` + `useListSelection`（可选项列表与统一选中状态机）、`SectionPanel` / `PanelRow` / `CollapsibleSectionRow` / `ListMoreToggle`（系统面板与折叠层次）、`.scroll-hover`（统一滚动条）。业务视图只能拼装原语。
+- **Layer B · 结构原语层（`app/src/components/ui/*`）**：`ViewTopBar` / `TopSegmentedTabs` / `ChromePill`（顶栏骨架）、`Button` + `IconAction`（四层按钮家族）、`Avatar`（统一圆形头像阶梯）、`Tag` / `FilterChip`（标签与筛选胶囊）、`ListRow` + `useListSelection`（可选项列表与统一选中状态机）、`SectionPanel` / `PanelRow` / `CollapsibleSectionRow` / `ListMoreToggle`（系统面板与折叠层次）、`.scroll-hover`（统一滚动条）。业务视图只能拼装原语。
 - **Layer C · 分层静态守卫（`app/scripts/check-ui-guardrails.mjs`）**：覆盖全部 `src/components/**`，按 `[A-Token]` / `[B-Scroll]` / `[B-Chrome]` / `[B-Button]` / `[B-List]` / `[B-Motion]` / `[B-Copy]` 分组拦截漂移。
 
 ### 1.1 材质即层级（Material = Information Hierarchy）
@@ -122,7 +122,10 @@
    - **L0 · 行内微操层（`<IconAction>`）**：全站唯一纯图标动作原语（成组微工具、清除 `×`、行内删除、赞/留言、以及阅读弹窗/文档顶栏只读工具动作）；`sm` (`24px`) / `md` (`28px`) 静止透明正圆，hover 统一浮现 `--bg-hover` 正圆底，active 与 L1 统一 `opacity: 0.82`（仅 L2 顶层液态玻璃缩放）；`label` 必填（仅作 `aria-label`），`tooltip` 可选（仅在图标不自明、有信息增量时显式传入），禁止在业务代码里写带原生 `title=` 的裸 `<button>`。
    - **Nav · 视图/筛选切换层（`PrimaryNav` / `<FilterChip>` / `<SegmentedControl>`）**：贴面无边框切换控件，hover 轻底色，selected 常驻底色 + `font-medium`（与 L1 任务按钮清晰分层）。
    - **极简文案、语义符号与结构化快捷键**：按钮文案控制在 **1~2 词（中文 2~4 字）**；动作去向通过正交语义符号（Signifier）严格区分，同一列表内不得混杂跳转与弹窗——**软件内部下钻/跨视图跳转**带右侧 `›`（`ChevronRight`，如设置子页、活动时间线、右侧栏活动行）、**原地展开/收起**全站统一 `ChevronRight` 顺时针旋转 `90°`、**打开外部（浏览器/系统 App）**尾随轻量 `↗`（`ArrowUpRight`）、**唤起模态弹窗**使用无方向箭头的次级按钮（需输入时可带 `…`，如 `反馈…`，严禁伪装成带 `>` 的下钻行）、**就地预览/提交确认**不带方向箭头（确认用 `primary`/`destructive`）；快捷键一律通过结构化 `shortcut` / `data-tooltip-shortcut` 传给 `TooltipHost`，禁止把 `(⌘X)` 拼进文案字符串。
-2. **标签与筛选胶囊（`<Tag>` / `<FilterChip>`）**
+2. **头像与身份（`<Avatar>`）**
+   - 形状即身份：人格主体（她 / 你）一律正圆 `rounded-full` + 轻内描边 `ring-1 ring-inset ring-[var(--border-hairline)]` + 自动 `.avatar-soft` 暗色压亮，与系统功能方标 `IconTile`（`rounded-[7px]`）严格区分。
+   - 唯一 5 档尺寸：`xs` (`20px`) 行内归属 · `sm` (`24px`) 顶栏胶囊 / 动态评论 / 详情页标题 · `row` (`28px`) 后台列表行（对齐 `IconTile`） · `md` (`32px`) 动态流主体（左头像 + 右名称/时间/正文） · `lg` (`56px`) 对象头 Hero（右侧检查器 / 启动页）。1v1 对话气泡与纯数据列表（事项/资料/记忆）不加头像。
+3. **标签与筛选胶囊（`<Tag>` / `<FilterChip>`）**
    - **`<Tag>`**：固定高度 `h-[22px]` + `inline-flex items-center justify-center` + `leading-none` + `rounded-full`（确保中英文严格垂直居中，淘汰 `6px` 方角与半像素字号），支持语义色或 6 色低饱和确定性色板，以及居中尾部 `×` 移除钮。
    - **`<FilterChip>`**：固定高度 `h-6`（`24px`）+ `leading-none` + `rounded-full`，用于事项领域筛选、资料类型筛选等页内过滤条。
 3. **输入框与开关（`Input` / `Textarea` / `Switch`）**

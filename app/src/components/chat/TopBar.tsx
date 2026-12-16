@@ -1,5 +1,6 @@
 import * as React from 'react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
+import { Avatar } from '@/components/ui/avatar'
 import type { CoreAgentState, WorkerRunItem } from '@/lib/gateway'
 import type { DoingLine } from './doing-text'
 import { Button } from '@/components/ui/button'
@@ -91,12 +92,7 @@ export function TopBar({
           data-tooltip-shortcut={showingInfoTooltip ? '⌘.' : undefined}
           className="group pl-1.5 pr-3.5"
         >
-          <span
-            aria-hidden="true"
-            className="h-6 w-6 rounded-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0"
-          >
-            <img src={whaleAvatarUrl} alt="" className="avatar-soft h-full w-full object-cover" />
-          </span>
+          <Avatar src={whaleAvatarUrl} size="sm" />
           <span className="flex flex-col items-start leading-tight min-w-0">
             <span className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-[140px] sm:max-w-[180px]">
               {personaName}
