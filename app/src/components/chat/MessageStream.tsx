@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { WarningCircle as AlertCircle, ArrowDown, Check, CaretRight as ChevronRight, Question as CircleHelp, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
+import { WarningCircle as AlertCircle, ArrowDown, ArrowUpRight, Check, CaretRight as ChevronRight, Question as CircleHelp, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
 import type { TurnFact } from '@/lib/gateway'
 import { apiUrl } from '@/lib/gateway'
 import { StatusDot } from '@/components/ui/status-dot'
@@ -1307,7 +1307,7 @@ export function MessageStream({
               {previewFile.pathOrUrl || previewFile.name}
             </div>
             {artifactLink(previewFile.pathOrUrl) && (
-              <a className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline" href={artifactLink(previewFile.pathOrUrl)} target="_blank" rel="noopener noreferrer">{words.openLink}<ChevronRight className="h-3 w-3" /></a>
+              <a className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-primary)] hover:underline" href={artifactLink(previewFile.pathOrUrl)} target="_blank" rel="noopener noreferrer">{words.openLink}<ArrowUpRight className="h-3 w-3" /></a>
             )}
           </div>
         </div>

@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Pulse as Activity, BookOpen, CaretRight as ChevronRight, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
 import {
+  fetchAgentDetail,
   fetchPersonaFiles,
   libraryThumb,
   savePersonaFile,
+  type AgentDetail,
   type GatewayStatusSnapshot,
   type PersonaFileName,
   type PersonaFilesSnapshot,
@@ -16,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
+import { ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
@@ -154,6 +157,26 @@ export function AgentInfoPanel({
   const [reloadTick, setReloadTick] = React.useState(0)
   const [editor, setEditor] = React.useState<DocEditorState | null>(null)
   const [fileCtxMenu, setFileCtxMenu] = React.useState<{ x: number; y: number; item: RecentArtifactItem } | null>(null)
+  const [previewActivity, setPreviewActivity] = React.useState<ActivityRecord | null>(null)
+  const [activityDetail, setActivityDetail] = React.useState<AgentDetail | null>(null)
+  const [activityDetailLoading, setActivityDetailLoading] = React.useState(false)
+
+  React.useEffect(() => {
+    const agentId = previewActivity?.agentId
+    if (!agentId || !connected) {
+      setActivityDetail(null)
+      setActivityDetailLoading(false)
+      return
+    }
+    const controller = new AbortController()
+    setActivityDetail(null)
+    setActivityDetailLoading(true)
+    void fetchAgentDetail(agentId, controller.signal)
+      .then((res) => { if (!controller.signal.aborted) setActivityDetail(res) })
+      .catch(() => { if (!controller.signal.aborted) setActivityDetail(null) })
+      .finally(() => { if (!controller.signal.aborted) setActivityDetailLoading(false) })
+    return () => controller.abort()
+  }, [connected, previewActivity?.agentId])
 
   const workerStatusKey = React.useMemo(
     () => (workers ?? []).map((w) => `${w.name}:${w.status}`).join(','),
@@ -375,24 +398,14 @@ export function AgentInfoPanel({
                       role="button"
                       tabIndex={0}
                       title={item.title}
-                      onClick={() => {
-                        if (item.kind === 'matter' && item.matterId) {
-                          onOpenMatter?.(item.matterId)
-                        } else {
-                          onOpenActivity?.()
-                        }
-                      }}
+                      onClick={() => setPreviewActivity(item)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault()
-                          if (item.kind === 'matter' && item.matterId) {
-                            onOpenMatter?.(item.matterId)
-                          } else {
-                            onOpenActivity?.()
-                          }
+                          setPreviewActivity(item)
                         }
                       }}
-                      className="group/act justify-between"
+                      className="justify-between"
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         {item.status === 'running' ? (
@@ -409,23 +422,17 @@ export function AgentInfoPanel({
                         )}
                         <span className="text-[13px] text-[var(--text-body)] truncate">{item.title}</span>
                       </span>
-                      <span className="flex items-center gap-1 shrink-0">
-                        {timeLabel && (
-                          <span
-                            className={
-                              item.status === 'running'
-                                ? 'text-[11px] font-medium text-[var(--accent-primary)] shrink-0'
-                                : 'text-[11px] text-[var(--text-muted)] tabular-nums shrink-0'
-                            }
-                          >
-                            {timeLabel}
-                          </span>
-                        )}
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="h-3 w-3 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover/act:translate-x-0.5 group-hover/act:text-[var(--text-primary)]"
-                        />
-                      </span>
+                      {timeLabel && (
+                        <span
+                          className={
+                            item.status === 'running'
+                              ? 'text-[11px] font-medium text-[var(--accent-primary)] shrink-0'
+                              : 'text-[11px] text-[var(--text-muted)] tabular-nums shrink-0'
+                          }
+                        >
+                          {timeLabel}
+                        </span>
+                      )}
                     </ListRow>
                   )
                 })}
@@ -519,6 +526,50 @@ export function AgentInfoPanel({
             </PopoverMenuItem>
           )}
         </ContextMenu>
+      )}
+
+      {previewActivity && (
+        <ReadingModal
+          title={previewActivity.title}
+          icon={
+            previewActivity.kind === 'worker'
+              ? <Cpu className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+              : previewActivity.kind === 'matter'
+                ? <Target className="h-4 w-4 text-[var(--accent-primary)] shrink-0" />
+                : <Activity className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
+          }
+          loading={activityDetailLoading}
+          loadingText={words.loading}
+          content={
+            activityDetail?.worker?.result
+            || activityDetail?.worker?.prompt
+            || previewActivity.summary
+            || ''
+          }
+          markdown
+          emptyText={words.empty}
+          actions={
+            (previewActivity.kind === 'matter' && previewActivity.matterId && onOpenMatter) || onOpenActivity ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const target = previewActivity
+                  setPreviewActivity(null)
+                  if (target.kind === 'matter' && target.matterId && onOpenMatter) {
+                    onOpenMatter(target.matterId)
+                  } else {
+                    onOpenActivity?.()
+                  }
+                }}
+              >
+                <span>{words.openInView}</span>
+                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              </Button>
+            ) : undefined
+          }
+          onClose={() => setPreviewActivity(null)}
+        />
       )}
 
       {/* 居中人设（4 Tab）OS 26 液态玻璃阅读与无框沉浸编辑 Sheet */}

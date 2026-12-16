@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import {
   Pulse as Activity,
   WarningCircle as AlertCircle,
+  ArrowUpRight,
+  ArrowsOutSimple,
   CalendarCheck as CalendarClock,
   Check,
   CheckCircle as CheckCircle2,
@@ -306,6 +308,9 @@ export function RichCard({
   if (isWholeCardOpenLink) {
     const primaryOpen = visibleActions[0]
     const subtitle = singleField?.value || card.summary || ''
+    const target = primaryOpen.target ?? ''
+    const isExternalTarget = /^https?:\/\//i.test(target)
+    const isInAppJump = /^whale:\/\//i.test(target) && !/^whale:\/\/files\//i.test(target)
     return (
       <button
         type="button"
@@ -328,9 +333,15 @@ export function RichCard({
             </span>
           )}
         </div>
-        <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
-          <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
-        </span>
+        {(isExternalTarget || isInAppJump) && (
+          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
+            {isExternalTarget ? (
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" aria-hidden="true" />
+            )}
+          </span>
+        )}
       </button>
     )
   }
@@ -459,9 +470,6 @@ export function RichCard({
               </span>
             )}
           </div>
-          <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
-            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
-          </span>
         </button>
 
         {formSheetOpen && typeof document !== 'undefined' && createPortal(
@@ -582,7 +590,7 @@ export function RichCard({
             )}
           </div>
           <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
-            <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
+            <ArrowsOutSimple className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         </button>
       ) : (
