@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Archive, CalendarBlank as Calendar, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2 } from '@phosphor-icons/react'
 import { MiniCalendarPopover, RepeatPopover, type RepeatPopoverValue } from '@/components/ui/mini-calendar'
+import { IconAction } from '@/components/ui/button'
 import { AnchoredPopover } from '@/components/ui/popover-menu'
 import { Tag } from '@/components/ui/tag'
 import type { ChecklistItem } from '@/lib/matters-api'
@@ -408,17 +409,15 @@ export function NewDraftCard({
 
         <div data-card-popover="true" className="flex items-center gap-1">
           <div className="relative">
-            <button
-              type="button"
+            <IconAction
+              size="md"
+              label={t.areaAdd}
+              active={popover === 'area'}
               onClick={() => setPopover((p) => (p === 'area' ? null : 'area'))}
-              title={t.areaAdd}
-              className={cn(
-                'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                popover === 'area' && 'text-[var(--status-success)]',
-              )}
+              className={popover === 'area' ? 'text-[var(--status-success)]' : undefined}
             >
               <Hash className="h-4 w-4" />
-            </button>
+            </IconAction>
             {popover === 'area' && (
               <AnchoredPopover align="right">
                 <AreaPickerPopover
@@ -434,14 +433,14 @@ export function NewDraftCard({
           {kind === 'matter' && (
             <>
               <div className="relative">
-                <button
-                  type="button"
+                <IconAction
+                  size="md"
+                  label={t.whenLabel}
+                  active={popover === 'when'}
                   onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
-                  title={t.whenLabel}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <Calendar className="h-4 w-4" />
-                </button>
+                </IconAction>
                 {popover === 'when' && (
                   <AnchoredPopover align="right">
                     <MiniCalendarPopover
@@ -458,8 +457,10 @@ export function NewDraftCard({
               </div>
               {(!rrule || popover === 'repeat-right') && (
                 <div className="relative">
-                  <button
-                    type="button"
+                  <IconAction
+                    size="md"
+                    label={t.repeatTag}
+                    active={popover === 'repeat-right'}
                     onClick={() => {
                       if (popover === 'repeat-right') {
                         setPopover(null)
@@ -470,14 +471,10 @@ export function NewDraftCard({
                       }
                       setPopover('repeat-right')
                     }}
-                    title={t.repeatTag}
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                      popover === 'repeat-right' && 'text-[var(--accent-primary)]',
-                    )}
+                    className={popover === 'repeat-right' ? 'text-[var(--accent-primary)]' : undefined}
                   >
                     <RotateCw className="h-4 w-4" />
-                  </button>
+                  </IconAction>
                   {popover === 'repeat-right' && (
                     <AnchoredPopover align="right">
                       <RepeatPopover
@@ -493,14 +490,14 @@ export function NewDraftCard({
                 </div>
               )}
               <div className="relative">
-                <button
-                  type="button"
+                <IconAction
+                  size="md"
+                  label={t.deadlineLabel}
+                  active={popover === 'deadline'}
                   onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
-                  title={t.deadlineLabel}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <Flag className="h-4 w-4" />
-                </button>
+                </IconAction>
                 {popover === 'deadline' && (
                   <AnchoredPopover align="right">
                     <MiniCalendarPopover
@@ -518,21 +515,19 @@ export function NewDraftCard({
               </div>
             </>
           )}
-          <button
-            type="button"
+          <IconAction
+            size="md"
+            label={kind === 'project' ? t.newMatter : t.checklistToggle}
+            active={showChecklist}
             onClick={() => {
               setPopover(null)
               setShowChecklist((v) => !v)
               requestAnimationFrame(() => newStepRef.current?.focus())
             }}
-            title={kind === 'project' ? t.newMatter : t.checklistToggle}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-              showChecklist && 'text-[var(--accent-primary)]',
-            )}
+            className={showChecklist ? 'text-[var(--accent-primary)]' : undefined}
           >
             <ListTodo className="h-4 w-4" />
-          </button>
+          </IconAction>
         </div>
       </div>
     </div>

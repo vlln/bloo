@@ -65,6 +65,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Icon]',
     },
     {
+      name: '[B-Tooltip] native title= on raw <button>',
+      bad: '<button type="button" title="Clear"><X /></button>',
+      good: '<IconAction size="sm" label="Clear"><X /></IconAction>',
+      tag: '[B-Tooltip]',
+    },
+    {
       name: '[B-Type] half-pixel font size drift',
       bad: '<span className="text-[13.5px] text-[var(--text-primary)]">Item</span>',
       good: '<span className="text-[14px] text-[var(--text-primary)]">Item</span>',

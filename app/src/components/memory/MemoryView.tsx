@@ -30,7 +30,7 @@ import {
 } from '@/lib/growth-api'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
-import { BackButton, Button } from '@/components/ui/button'
+import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { ListRow, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -619,9 +619,9 @@ export function MemoryView({
                   </>
                 ) : (
                   <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                    <IconAction
+                      size="md"
+                      label={copiedModal ? words.copied : words.copy}
                       disabled={!modalDoc.original}
                       onClick={() => {
                         copyText(modalDoc.original)
@@ -629,18 +629,16 @@ export function MemoryView({
                         window.setTimeout(() => setCopiedModal(false), 1400)
                       }}
                     >
-                      {copiedModal ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copiedModal ? words.copied : words.copy}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
+                      {copiedModal ? <Check className="h-4 w-4 text-[var(--status-success)]" /> : <Copy className="h-4 w-4" />}
+                    </IconAction>
+                    <IconAction
+                      size="md"
+                      label={words.edit}
                       disabled={modalDoc.loading}
                       onClick={() => setModalDoc((d) => (d ? { ...d, editing: true, error: null } : d))}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
-                      {words.edit}
-                    </Button>
+                      <Pencil className="h-4 w-4" />
+                    </IconAction>
                   </>
                 )
               }

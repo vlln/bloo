@@ -71,7 +71,7 @@ function QuoteFootnote({
   return (
     <button
       type="button"
-      title={label}
+      data-tooltip={label}
       onClick={(e) => {
         e.stopPropagation()
         if (scrollToMessage(targetId)) onJump?.(targetId)

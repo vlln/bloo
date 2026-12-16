@@ -30,13 +30,13 @@ test('mentions serialize inline as @[title](handle), dropping brackets that woul
 
 test('sent mentions render as chips, not raw link syntax', () => {
   const html = renderToStaticMarkup(React.createElement(mentionText.MentionText, { text: '看下 @[周报](whale://goal/g_1) 和 @[方案](/tmp/a.md) 呢' }))
-  assert.match(html, /看下 <button[^>]*title="whale:\/\/goal\/g_1"[^>]*>.*周报<\/button>/)
-  assert.match(html, /title="\/tmp\/a.md"/)
+  assert.match(html, /看下 <button[^>]*data-tooltip="whale:\/\/goal\/g_1"[^>]*>.*周报<\/button>/)
+  assert.match(html, /data-tooltip="\/tmp\/a.md"/)
   assert.doesNotMatch(html, /@\[/)
   const spaced = renderToStaticMarkup(React.createElement(mentionText.MentionText, {
     text: '@[核心记忆](</Users/x/Library/Application Support/MEMORY.md>) 和 @[im](/Users/x/.dsh/skills/im/SKILL.md)',
   }))
-  assert.match(spaced, /title="\/Users\/x\/Library\/Application Support\/MEMORY.md"/)
+  assert.match(spaced, /data-tooltip="\/Users\/x\/Library\/Application Support\/MEMORY.md"/)
   assert.match(spaced, /data-mention-kind="skill"[\s\S]*im<\/button>/, 'SKILL.md paths render with the skill icon')
   assert.doesNotMatch(spaced, /@\[/)
 })

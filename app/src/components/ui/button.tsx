@@ -97,7 +97,7 @@ export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
 
 /**
  * L0 · 行内微操层纯图标按钮（全站唯一纯图标动作原语）：
- * 静止态透明无边框；hover 统一浮现 `--bg-hover` 正圆底色；active 轻缩放（纯图标无文字不糊）。
+ * 静止态透明无边框；hover 统一浮现 `--bg-hover` 正圆底色；active 与 L1 按钮统一 `opacity: 0.82`（仅 L2 液态玻璃缩放）。
  */
 export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
   ({ className, label, shortcut, size = 'sm', active = false, tone = 'neutral', badge, type = 'button', children, ...props }, ref) => {

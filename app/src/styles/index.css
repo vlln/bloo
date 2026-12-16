@@ -257,22 +257,15 @@
     transform: scale(var(--press-scale-pill));
   }
 
-  /* Unified Tier 1 text button press: crisp opacity feedback without stretching glyphs */
-  .press-pill {
+  /* Unified L0/L1 in-content button press: crisp opacity feedback without stretching icons or glyphs */
+  .press-pill,
+  .press-icon {
     transition: background-color var(--duration-press) var(--ease-spring), color var(--duration-press) var(--ease-spring), filter var(--duration-press) var(--ease-spring), opacity var(--duration-press) var(--ease-spring);
   }
 
-  .press-pill:active:not(:disabled) {
-    opacity: 0.82;
-  }
-
-  /* Unified compact icon/dot press */
-  .press-icon {
-    transition: background-color var(--duration-press) var(--ease-spring), color var(--duration-press) var(--ease-spring), transform var(--duration-press) var(--ease-spring), opacity var(--duration-press) var(--ease-spring);
-  }
-
+  .press-pill:active:not(:disabled),
   .press-icon:active:not(:disabled) {
-    transform: scale(var(--press-scale-icon));
+    opacity: 0.82;
   }
 
   /* Calibrated macOS 26 NSMenu / Popover / Tooltip glass: deep frosted blur, uniform 1px hairline, zero corner glare */

@@ -402,14 +402,15 @@ export function DeepSeekAuthModal({
                 title={t.deepseekAccount}
                 subtitle={<StatusDot tone="neutral">{snapshot?.account.available === false ? t.authUnavailable : t.offline}</StatusDot>}
                 control={
-                  <IconAction
-                    size="md"
-                    label={t.authSignInBrowser}
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     disabled={busy || snapshot?.account.available === false}
                     onClick={() => void handleStartSignIn()}
                   >
-                    <LogIn className="h-4 w-4" />
-                  </IconAction>
+                    <LogIn className="h-3.5 w-3.5" />
+                    {t.authAccount}
+                  </Button>
                 }
               />
             )}
@@ -475,16 +476,15 @@ export function DeepSeekAuthModal({
                     className={hasApiKey ? 'pr-6' : undefined}
                   />
                   {hasApiKey && (
-                    <button
-                      type="button"
+                    <IconAction
+                      size="sm"
                       disabled={busy}
                       onClick={() => void handleClearApiKey()}
-                      title={t.authClear}
-                      aria-label={t.authClear}
-                      className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center h-5 w-5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-40"
+                      label={t.authClear}
+                      className="absolute right-0.5 top-1/2 -translate-y-1/2"
                     >
                       <X className="h-3.5 w-3.5" />
-                    </button>
+                    </IconAction>
                   )}
                 </div>
               }

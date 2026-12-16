@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { CalendarBlank as Calendar, Check, FileText, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2 } from '@phosphor-icons/react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { MiniCalendarPopover, RepeatPopover, type RepeatPopoverValue } from '@/components/ui/mini-calendar'
+import { IconAction } from '@/components/ui/button'
 import { AnchoredPopover } from '@/components/ui/popover-menu'
 import { Tag } from '@/components/ui/tag'
 import { updateMatter, type ChecklistItem, type Matter } from '@/lib/matters-api'
@@ -592,17 +593,15 @@ export function MatterEditorCard({
 
         <div data-card-popover="true" className="relative flex items-center gap-1">
           <div className="relative">
-            <button
-              type="button"
+            <IconAction
+              size="md"
+              label={t.areaAdd}
+              active={activePopover === 'area'}
               onClick={() => setActivePopover((p) => (p === 'area' ? null : 'area'))}
-              title={t.areaAdd}
-              className={cn(
-                'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                activePopover === 'area' && 'text-[var(--status-success)]',
-              )}
+              className={activePopover === 'area' ? 'text-[var(--status-success)]' : undefined}
             >
               <Hash className="h-4 w-4" />
-            </button>
+            </IconAction>
             {activePopover === 'area' && (
               <AnchoredPopover align="right">
                 <AreaPickerPopover
@@ -616,17 +615,15 @@ export function MatterEditorCard({
           </div>
           {!whenBadge && (
             <div className="relative">
-              <button
-                type="button"
+              <IconAction
+                size="md"
+                label={t.whenLabel}
+                active={activePopover === 'when'}
                 onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
-                title={t.whenLabel}
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  activePopover === 'when' && 'text-[var(--accent-primary)]',
-                )}
+                className={activePopover === 'when' ? 'text-[var(--accent-primary)]' : undefined}
               >
                 <Calendar className="h-4 w-4" />
-              </button>
+              </IconAction>
               {activePopover === 'when' && (
                 <AnchoredPopover align="right">
                   <MiniCalendarPopover
@@ -645,8 +642,10 @@ export function MatterEditorCard({
 
           {(!draftRrule || activePopover === 'repeat-right') && (
             <div className="relative">
-              <button
-                type="button"
+              <IconAction
+                size="md"
+                label={t.repeatTag}
+                active={activePopover === 'repeat-right'}
                 onClick={() => {
                   if (activePopover === 'repeat-right') {
                     setActivePopover(null)
@@ -657,14 +656,10 @@ export function MatterEditorCard({
                   }
                   setActivePopover('repeat-right')
                 }}
-                title={t.repeatTag}
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  activePopover === 'repeat-right' && 'text-[var(--accent-primary)]',
-                )}
+                className={activePopover === 'repeat-right' ? 'text-[var(--accent-primary)]' : undefined}
               >
                 <RotateCw className="h-4 w-4" />
-              </button>
+              </IconAction>
               {activePopover === 'repeat-right' && (
                 <AnchoredPopover align="right">
                   <RepeatPopover
@@ -682,17 +677,15 @@ export function MatterEditorCard({
 
           {!deadlineBadge && (
             <div className="relative">
-              <button
-                type="button"
+              <IconAction
+                size="md"
+                label={t.deadlineLabel}
+                active={activePopover === 'deadline'}
                 onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
-                title={t.deadlineLabel}
-                className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-                  activePopover === 'deadline' && 'text-[var(--status-warning)]',
-                )}
+                className={activePopover === 'deadline' ? 'text-[var(--status-warning)]' : undefined}
               >
                 <Flag className="h-4 w-4" />
-              </button>
+              </IconAction>
               {activePopover === 'deadline' && (
                 <AnchoredPopover align="right">
                   <MiniCalendarPopover
@@ -711,8 +704,10 @@ export function MatterEditorCard({
             </div>
           )}
 
-          <button
-            type="button"
+          <IconAction
+            size="md"
+            label={t.checklistToggle}
+            active={showChecklist}
             onClick={() => {
               setActivePopover(null)
               setShowChecklist((v) => {
@@ -721,14 +716,10 @@ export function MatterEditorCard({
                 return next
               })
             }}
-            title={t.checklistToggle}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer',
-              showChecklist && 'text-[var(--accent-primary)]',
-            )}
+            className={showChecklist ? 'text-[var(--accent-primary)]' : undefined}
           >
             <ListTodo className="h-4 w-4" />
-          </button>
+          </IconAction>
         </div>
       </div>
     </div>

@@ -139,6 +139,12 @@ export function lintBusinessFile(rel, content) {
   if (/role=["']dialog["']/.test(content) && !/\bcreatePortal\s*\(/.test(content)) {
     errors.push(`[B-Card] ${rel} 业务组件内的 role="dialog" 弹层必须通过 createPortal(..., document.body) 挂载，防止被父容器 overflow-hidden / transform 裁切`)
   }
+  for (const m of content.matchAll(/<button\b[^>]*\btitle=/g)) {
+    const lineNo = content.slice(0, m.index).split('\n').length
+    const lineText = lines[lineNo - 1] ?? ''
+    if (lineText.includes('ui-guardrail: ignore')) continue
+    errors.push(`[B-Tooltip] ${rel}:${lineNo} 裸 <button> 禁止使用原生 title=，纯图标动作请改用 <IconAction label=...> 或 data-tooltip=`)
+  }
 
   return { errors, warnings }
 }

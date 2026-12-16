@@ -24,7 +24,7 @@ export function MentionText({ text }: { text: string }) {
       <button
         key={`${match.index}-${target}`}
         type="button"
-        title={target}
+        data-tooltip={target}
         onClick={() => open?.(target)}
         className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-full text-[0.92em] font-medium bg-[var(--accent-soft)] text-[var(--accent-primary)] hover:underline cursor-pointer align-baseline"
       >

@@ -12,7 +12,7 @@ import type { WhaleAddress } from '@/lib/whale-nav'
 import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
-import { BackButton, Button } from '@/components/ui/button'
+import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { ListRow, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -651,15 +651,13 @@ export function LibraryFilePreviewModal({
         file ? (
           <>
             {copyText && (
-              <Button variant="ghost" size="sm" onClick={handleCopy}>
-                {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-success)]" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied ? words.copied : words.copy}
-              </Button>
+              <IconAction size="md" label={copied ? words.copied : words.copy} onClick={handleCopy}>
+                {copied ? <Check className="h-4 w-4 text-[var(--status-success)]" /> : <Copy className="h-4 w-4" />}
+              </IconAction>
             )}
-            <Button variant="secondary" size="sm" onClick={() => onOpenExternal(file.absPath)}>
-              <ExternalLink className="h-3.5 w-3.5" />
-              {words.openExternal}
-            </Button>
+            <IconAction size="md" label={words.openExternal} onClick={() => onOpenExternal(file.absPath)}>
+              <ExternalLink className="h-4 w-4" />
+            </IconAction>
           </>
         ) : undefined
       }

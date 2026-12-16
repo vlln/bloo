@@ -30,7 +30,7 @@
 ### 1.3 动效物理矩阵（4 档，绑定材质层级）
 | 档位 | 时长与曲线 | 精确行为 |
 |---|---|---|
-| **M1 · 即时触感** | `90ms` `--ease-spring`（`--duration-press`） | L2 玻璃钮/胶囊 hover `::before` 提亮 3% / active 仅 `::before` 轻缩放（前景文字 1:1 锐利）；L1 平面任务钮 active `opacity: 0.82`（零缩放）；L0 `IconAction` hover `--bg-hover` 正圆底 / active `press-icon` 轻缩放；文本编辑器（输入框）永不缩放；禁止非等比 `scaleX/scaleY` |
+| **M1 · 即时触感** | `90ms` `--ease-spring`（`--duration-press`） | L2 玻璃钮/胶囊 hover `::before` 提亮 3% / active 仅 `::before` 轻缩放（前景文字 1:1 锐利）；L0/L1 内容区所有平面控件（`Button` / `IconAction` / `Select`）active 统一 `opacity: 0.82`（零缩放）；文本编辑器永不缩放；禁止非等比 `scaleX/scaleY` |
 | **M2 · 轻量浮现** | `150ms` `--ease-spring` | 锚定 Popover 轻弹入（`.animate-popover-in`）；L2 切页轻淡入（`.animate-view-in`）；列表悬浮次动作 `120ms` 淡入 |
 | **M3 · 结构变换** | `200ms` `--ease-panel` | 侧栏 L1/L3 宽度与透明度阻尼；折叠行 CSS `grid-template-rows` 平滑展开（`.disclosure-grid`）+ 箭头 `rotate-90`；聚焦浮卡抬起 |
 | **M4 · Sheet 与强调** | Sheet `220ms` / Pulse `600ms` | 居中 Sheet 背板淡入（`.animate-backdrop-in`）+ 主体轻缩放淡入（`.animate-sheet-in`）；引用定位脉冲（`.animate-card-pulse`） |
@@ -119,7 +119,7 @@
 1. **四层按钮体系（样式由逻辑层次唯一决定）**
    - **L2 · 窗口/导航层（`Button variant="chrome"` / `<ChromePill>` / `<TopSegmentedTabs>`）**：顶栏返回、侧栏开关、L2 分段切换、顶栏新建入口；`36px` 液态玻璃圆钮/胶囊，玻璃材质挂在 `::before` 上，hover 提亮 3%，active 仅缩放 `::before`（前景文字永不发糊）；纯图标必填 `tooltip`。
    - **L1 · 内容任务层（`<Button>`）**：改变状态、提交表单、设置行尾短词动作（保存、更换、移除、打开）；平面胶囊 `sm` (`28px`) / `md` (`32px`)，**已废除 `size="icon"`**。唯一四变体：`primary`（单页最多 1 个主动作）、`secondary`（标准任务动作）、`ghost`（轻量取消/退路）、`destructive`（破坏性动作）。active 统一 `opacity: 0.82`（零缩放）；文字已自明时不加 Tooltip。
-   - **L0 · 行内微操层（`<IconAction>`）**：全站唯一纯图标动作原语（`+`、外部打开、刷新、删除、赞/留言、关闭）；`sm` (`24px`) / `md` (`28px`) 静止透明正圆，hover 统一浮现 `--bg-hover` 正圆底，active 统一 `press-icon` 轻缩放；必填 `label`（自动作为 Tooltip）。
+   - **L0 · 行内微操层（`<IconAction>`）**：全站唯一纯图标动作原语（`+`、外部打开、刷新、删除、清除 `×`、赞/留言、关闭、以及阅读弹窗/文档顶栏只读工具动作如复制/编辑/访达显示/外部打开）；`sm` (`24px`) / `md` (`28px`) 静止透明正圆，hover 统一浮现 `--bg-hover` 正圆底，active 与 L1 统一 `opacity: 0.82`（仅 L2 顶层液态玻璃缩放）；必填 `label`（自动作为 Tooltip），禁止在业务代码里写带原生 `title=` 的裸 `<button>`。
    - **Nav · 视图/筛选切换层（`PrimaryNav` / `<FilterChip>` / `<SegmentedControl>`）**：贴面无边框切换控件，hover 轻底色，selected 常驻底色 + `font-medium`（与 L1 任务按钮清晰分层）。
    - **极简文案与结构化快捷键**：按钮文案控制在 **1~2 词（中文 2~4 字）**；快捷键一律通过结构化 `shortcut` / `data-tooltip-shortcut` 传给 `TooltipHost` 渲染右对齐键帽，禁止把 `(⌘X)` 拼进文案字符串。
 2. **标签与筛选胶囊（`<Tag>` / `<FilterChip>`）**

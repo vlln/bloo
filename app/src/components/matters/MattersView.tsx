@@ -21,14 +21,14 @@ import {
   Target,
   Trash as Trash2,
 } from '@phosphor-icons/react'
-import { BackButton, Button } from '@/components/ui/button'
+import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { UI_ROW_SUBTITLE } from '@/components/ui/typography'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { listRowClassName, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
-import { FilterChip } from '@/components/ui/tag'
+import { FilterChip, Tag } from '@/components/ui/tag'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
@@ -1379,30 +1379,24 @@ export function MattersView({
                       !selectedArea && (p.areas || []).length > 0 ? (
                         <>
                           {(p.areas || []).map((a) => (
-                            <span
-                              key={a}
-                              className="shrink-0 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] leading-none text-[var(--text-muted)]"
-                            >
-                              {a}
-                            </span>
+                            <Tag key={a} tagKey={a}>{a}</Tag>
                           ))}
                         </>
                       ) : undefined
                     }
                     trailing={
-                      <button
-                        type="button"
-                        title={t.newMatter}
-                        aria-label={t.newMatter}
+                      <IconAction
+                        size="sm"
+                        label={t.newMatter}
                         onClick={() => {
                           setEditingId(null)
                           setCreatingProjectId(p.id)
                           setCreatingKind('matter')
                         }}
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] opacity-0 transition-opacity hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] group-hover/row:opacity-100 cursor-pointer"
+                        className="opacity-0 transition-opacity group-hover/row:opacity-100"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                      </button>
+                      </IconAction>
                     }
                   />
 
