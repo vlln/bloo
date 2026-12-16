@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { Pulse as Activity, CaretRight as ChevronRight, Cpu, Square, Target, XCircle } from '@phosphor-icons/react'
+import { Pulse as Activity, Cpu, Square, Target, XCircle } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { listRowClassName } from '@/components/ui/list-row'
 import { UI_ROW_META, UI_ROW_SUBTITLE, UI_ROW_TITLE } from '@/components/ui/typography'
 import { ViewStateGate } from '@/components/ui/view-state'
+import { ActivityPreviewModal } from '@/components/feed/ActivityPreviewModal'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
 import { cancelWorker } from '@/lib/gateway'
@@ -47,6 +48,7 @@ export function ActivityTimeline({
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
   const [pulsingId, setPulsingId] = React.useState<string | null>(null)
+  const [previewActivity, setPreviewActivity] = React.useState<ActivityRecord | null>(null)
   const handledFocusNonceRef = React.useRef<number | null>(null)
 
   const load = React.useCallback(async () => {
@@ -114,19 +116,14 @@ export function ActivityTimeline({
       emptyDescription={t.activityEmptyHint}
     >
       <div className="space-y-0.5">
-        {items.map((item) => {
-          const clickable = Boolean((item.agentId && onOpenAgent) || (item.matterId && onOpenMatter))
-          return (
+        {items.map((item) => (
             <div
               key={item.id}
               data-activity-id={item.id}
-              onClick={() => {
-                if (item.agentId && onOpenAgent) onOpenAgent(item.agentId)
-                else if (item.matterId && onOpenMatter) onOpenMatter(item.matterId)
-              }}
+              onClick={() => setPreviewActivity(item)}
               className={listRowClassName({
                 selected: pulsingId === item.id,
-                interactive: clickable,
+                interactive: true,
                 className: cn('group/act flex flex-col py-2.5', pulsingId === item.id && 'animate-card-pulse'),
               })}
             >
@@ -179,12 +176,6 @@ export function ActivityTimeline({
                   <span className={cn(UI_ROW_META, 'tabular-nums')}>
                     {formatActivityAgo(item.at, locale, t)}
                   </span>
-                  {clickable && (
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-colors duration-150 group-hover/act:text-[var(--text-primary)]"
-                    />
-                  )}
                 </div>
               </div>
 
@@ -199,9 +190,24 @@ export function ActivityTimeline({
                 </p>
               )}
             </div>
-          )
-        })}
+        ))}
       </div>
+
+      {previewActivity && (
+        <ActivityPreviewModal
+          activity={previewActivity}
+          connected={connected}
+          onOpenTarget={
+            (previewActivity.agentId && onOpenAgent) || (previewActivity.matterId && onOpenMatter)
+              ? (target) => {
+                  if (target.agentId && onOpenAgent) onOpenAgent(target.agentId)
+                  else if (target.matterId && onOpenMatter) onOpenMatter(target.matterId)
+                }
+              : undefined
+          }
+          onClose={() => setPreviewActivity(null)}
+        />
+      )}
     </ViewStateGate>
   )
 }
