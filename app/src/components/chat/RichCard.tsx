@@ -6,7 +6,6 @@ import {
   CalendarCheck as CalendarClock,
   Check,
   CheckCircle as CheckCircle2,
-  CaretDown as ChevronDown,
   CaretRight as ChevronRight,
   Circle,
   ArrowSquareOut as ExternalLink,
@@ -232,7 +231,7 @@ export function RichCard({
         </div>
         {canExpand && (
           <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
-            <ChevronDown className={cn('h-4 w-4 transition-transform duration-150', settledExpanded && 'rotate-180')} />
+            <ChevronRight className={cn('h-4 w-4 transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]', settledExpanded && 'rotate-90')} />
           </span>
         )}
       </>

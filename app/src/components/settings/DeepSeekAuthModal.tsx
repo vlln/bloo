@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Key as KeyRound, List, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
+import { ArrowUpRight, Key as KeyRound, List, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -386,7 +386,8 @@ export function DeepSeekAuthModal({
                   <div className="flex items-center gap-2">
                     {attempt?.authorizeUrl && (
                       <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(attempt.authorizeUrl!)}>
-                        {t.authReopen}
+                        <span>{t.authReopen}</span>
+                        <ArrowUpRight className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
                       </Button>
                     )}
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleCancelSignIn()}>
@@ -406,7 +407,8 @@ export function DeepSeekAuthModal({
                     disabled={busy || snapshot?.account.available === false}
                     onClick={() => void handleStartSignIn()}
                   >
-                    {t.authAccount}
+                    <span>{t.authAccount}</span>
+                    <ArrowUpRight className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
                   </Button>
                 }
               />

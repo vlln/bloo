@@ -12,7 +12,6 @@ import {
 } from '@dnd-kit/core'
 import {
   Check,
-  CaretDown as ChevronDown,
   CaretRight as ChevronRight,
   Flag,
   Kanban as FolderKanban,
@@ -1502,7 +1501,7 @@ export function MattersView({
                         onClick={() => setArchivedOpen((v) => !v)}
                         className="-ml-2 inline-flex items-center gap-1 rounded-[6px] border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
-                        {archivedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        <ChevronRight className={cn('h-3.5 w-3.5 transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]', archivedOpen && 'rotate-90')} />
                         <span>{t.archivedSection(String(archivedCount))}</span>
                       </button>
                       {archivedOpen && (
@@ -1520,7 +1519,7 @@ export function MattersView({
                         onClick={() => setTrashOpen((v) => !v)}
                         className="-ml-2 inline-flex items-center gap-1 rounded-[6px] border border-transparent px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
-                        {trashOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        <ChevronRight className={cn('h-3.5 w-3.5 transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]', trashOpen && 'rotate-90')} />
                         <span>{t.trashSection(String(trashCount))}</span>
                       </button>
                       {trashOpen && (

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CaretDown as ChevronDown, ChatCircle as MessageCircle, PaperPlaneRight as Send, Smiley as Smile, Sparkle as Sparkles } from '@phosphor-icons/react'
+import { CaretRight as ChevronRight, ChatCircle as MessageCircle, PaperPlaneRight as Send, Smiley as Smile, Sparkle as Sparkles } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
@@ -56,8 +56,8 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
             <span className="text-[var(--text-muted)] tabular-nums">{words.transcriptLines(t.lines.length)}</span>
           </span>
           <span className="flex-1" />
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          <ChevronRight
+            className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)] ${open ? 'rotate-90' : ''}`}
             aria-hidden="true"
           />
         </button>

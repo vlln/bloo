@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowSquareOut as ExternalLink, Globe, Key as KeyRound, Monitor, GearSix as Settings } from '@phosphor-icons/react'
+import { ArrowUpRight, Globe, Key as KeyRound, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -363,15 +363,7 @@ export function SettingsView({
                     <SettingsGroup title={t.feedbackGroup}>
                       <SettingsRow
                         title={t.feedbackTitle}
-                        control={
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => dispatchOpenFeedback({ route: 'whale://settings' })}
-                          >
-                            {t.feedbackOpen}
-                          </Button>
-                        }
+                        onClick={() => dispatchOpenFeedback({ route: 'whale://settings' })}
                       />
                     </SettingsGroup>
                   </>
@@ -438,11 +430,12 @@ export function SettingsView({
                       />
                       {hostUrl && (
                         <SettingsRow
-                          icon={<IconTile tone="neutral"><ExternalLink /></IconTile>}
+                          icon={<IconTile tone="neutral"><Terminal /></IconTile>}
                           title={t.dshConsole}
                           control={
                             <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
-                              {t.open}
+                              <span>{t.open}</span>
+                              <ArrowUpRight className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
                             </Button>
                           }
                         />

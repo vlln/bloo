@@ -1,6 +1,6 @@
 import * as React from 'react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretDown as ChevronDown, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
+import { Pulse as Activity, Robot as Bot, CalendarCheck as CalendarClock, CaretRight as ChevronRight, Cpu, ChatCircle as MessageCircle, Square } from '@phosphor-icons/react'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile, type IconTileTone } from '@/components/ui/icon-tile'
 import { BackButton, Button } from '@/components/ui/button'
@@ -372,7 +372,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
                     onClick={() => setShowEarlier((v) => !v)}
                     className="w-full px-2 py-1 flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
-                    {showEarlier ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                    <ChevronRight className={cn('h-3 w-3 transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]', showEarlier && 'rotate-90')} />
                     <span>{w.earlier(byDay.earlier.length)}</span>
                   </button>
                   {showEarlier && byDay.earlier.map(workerRow)}
