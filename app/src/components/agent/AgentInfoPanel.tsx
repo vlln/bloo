@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Pulse as Activity, BookOpen, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
+import { Pulse as Activity, BookOpen, CaretRight as ChevronRight, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
 import {
   fetchPersonaFiles,
   libraryThumb,
@@ -392,7 +392,7 @@ export function AgentInfoPanel({
                           }
                         }
                       }}
-                      className="justify-between"
+                      className="group/act justify-between"
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         {item.status === 'running' ? (
@@ -409,17 +409,23 @@ export function AgentInfoPanel({
                         )}
                         <span className="text-[13px] text-[var(--text-body)] truncate">{item.title}</span>
                       </span>
-                      {timeLabel && (
-                        <span
-                          className={
-                            item.status === 'running'
-                              ? 'text-[11px] font-medium text-[var(--accent-primary)] shrink-0'
-                              : 'text-[11px] text-[var(--text-muted)] tabular-nums shrink-0'
-                          }
-                        >
-                          {timeLabel}
-                        </span>
-                      )}
+                      <span className="flex items-center gap-1 shrink-0">
+                        {timeLabel && (
+                          <span
+                            className={
+                              item.status === 'running'
+                                ? 'text-[11px] font-medium text-[var(--accent-primary)] shrink-0'
+                                : 'text-[11px] text-[var(--text-muted)] tabular-nums shrink-0'
+                            }
+                          >
+                            {timeLabel}
+                          </span>
+                        )}
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="h-3 w-3 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover/act:translate-x-0.5 group-hover/act:text-[var(--text-primary)]"
+                        />
+                      </span>
                     </ListRow>
                   )
                 })}

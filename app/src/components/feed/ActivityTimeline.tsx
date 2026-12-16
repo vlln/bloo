@@ -1,22 +1,15 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
-import { Pulse as Activity, CheckCircle as CheckCircle2, Cpu, Square, Target, XCircle } from '@phosphor-icons/react'
-import { MarkdownText } from '@/components/chat/MarkdownText'
+import { Pulse as Activity, CaretRight as ChevronRight, Cpu, Square, Target, XCircle } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { listRowClassName } from '@/components/ui/list-row'
 import { UI_ROW_META, UI_ROW_SUBTITLE, UI_ROW_TITLE } from '@/components/ui/typography'
-import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ViewStateGate } from '@/components/ui/view-state'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
-import {
-  cancelWorker,
-  fetchAgentDetail,
-  type AgentDetail,
-} from '@/lib/gateway'
+import { cancelWorker } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
-import { cleanActivityTitle, loadActivityRecords, type ActivityRecord } from '@/shared/activity'
+import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
 
 function formatActivityAgo(iso: string, locale: string, t: (typeof feedMessages)['zh']): string {
   const ts = Date.parse(iso)
@@ -36,11 +29,13 @@ export function ActivityTimeline({
   connected,
   refreshTick = 0,
   onOpenMatter,
+  onOpenAgent,
   onToast,
 }: {
   connected: boolean
   refreshTick?: number
   onOpenMatter?: (id: string) => void
+  onOpenAgent?: (agentId: string) => void
   onToast?: (msg: string) => void
 }) {
   const locale = feedLocale()
@@ -49,10 +44,6 @@ export function ActivityTimeline({
   const [items, setItems] = React.useState<ActivityRecord[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
-  const [selectedAgentId, setSelectedAgentId] = React.useState<string | null>(null)
-  const [detail, setDetail] = React.useState<AgentDetail | null>(null)
-  const [detailLoading, setDetailLoading] = React.useState(false)
-  const backdropDownRef = React.useRef(false)
 
   const load = React.useCallback(async () => {
     try {
@@ -71,248 +62,122 @@ export function ActivityTimeline({
     } finally {
       setLoading(false)
     }
-  }, [locale, t.activityDone, t.activityFailed, t.activityKindWorker])
+  }, [locale, t.activityFailed, t.activityKindWorker])
 
   React.useEffect(() => {
     if (!connected) return
     void load()
   }, [connected, refreshTick, load])
 
-  React.useEffect(() => {
-    if (!selectedAgentId || !connected) {
-      setDetail(null)
-      return
-    }
-    const controller = new AbortController()
-    setDetailLoading(true)
-    void fetchAgentDetail(selectedAgentId, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) setDetail(res)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setDetail(null)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setDetailLoading(false)
-      })
-    return () => controller.abort()
-  }, [connected, selectedAgentId])
-
-  React.useEffect(() => {
-    if (!selectedAgentId) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedAgentId(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [selectedAgentId])
-
   const handleStopWorker = async (workerKey: string) => {
     try {
       await cancelWorker(workerKey)
       onToast?.(t.workerStopped)
       await load()
-      if (selectedAgentId) {
-        const refreshed = await fetchAgentDetail(selectedAgentId).catch(() => null)
-        if (refreshed) setDetail(refreshed)
-      }
     } catch (err) {
       onToast?.(humanizeError(err, locale))
     }
   }
 
   return (
-    <>
-      <ViewStateGate
-        connected={connected}
-        loading={loading}
-        error={error}
-        empty={items.length === 0}
-        onRetry={() => void load()}
-        loadingLabel={t.activityLoading}
-        emptyIcon={<Activity className="h-8 w-8" />}
-        emptyTitle={t.activityEmpty}
-        emptyDescription={t.activityEmptyHint}
-      >
-        <div className="space-y-0.5">
-          {items.map((item) => {
-            const clickable = Boolean(item.agentId || (item.matterId && onOpenMatter))
-            return (
-              <div
-                key={item.id}
-                onClick={() => {
-                  if (item.agentId) setSelectedAgentId(item.agentId)
-                  else if (item.matterId && onOpenMatter) onOpenMatter(item.matterId)
-                }}
-                className={listRowClassName({
-                  interactive: clickable,
-                  className: 'flex flex-col py-2.5',
-                })}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)]">
-                    {item.kind === 'worker' ? (
-                      <Cpu className="h-3.5 w-3.5" />
-                    ) : item.kind === 'matter' ? (
-                      <Target className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    ) : (
-                      <Activity className="h-3.5 w-3.5" />
-                    )}
+    <ViewStateGate
+      connected={connected}
+      loading={loading}
+      error={error}
+      empty={items.length === 0}
+      onRetry={() => void load()}
+      loadingLabel={t.activityLoading}
+      emptyIcon={<Activity className="h-8 w-8" />}
+      emptyTitle={t.activityEmpty}
+      emptyDescription={t.activityEmptyHint}
+    >
+      <div className="space-y-0.5">
+        {items.map((item) => {
+          const clickable = Boolean((item.agentId && onOpenAgent) || (item.matterId && onOpenMatter))
+          return (
+            <div
+              key={item.id}
+              onClick={() => {
+                if (item.agentId && onOpenAgent) onOpenAgent(item.agentId)
+                else if (item.matterId && onOpenMatter) onOpenMatter(item.matterId)
+              }}
+              className={listRowClassName({
+                interactive: clickable,
+                className: 'group/act flex flex-col py-2.5',
+              })}
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)]">
+                  {item.kind === 'worker' ? (
+                    <Cpu className="h-3.5 w-3.5" />
+                  ) : item.kind === 'matter' ? (
+                    <Target className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  ) : (
+                    <Activity className="h-3.5 w-3.5" />
+                  )}
+                </span>
+
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className={cn(UI_ROW_TITLE, 'truncate')}>
+                    {item.title}
                   </span>
-
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className={cn(UI_ROW_TITLE, 'truncate')}>
-                      {item.title}
+                  {item.status === 'running' && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
+                      <span>{t.activityRunning}</span>
                     </span>
-                    {item.status === 'running' && (
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
-                        <span>{t.activityRunning}</span>
-                      </span>
-                    )}
-                    {item.status === 'failed' && (
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--status-danger)]">
-                        <XCircle className="h-3 w-3" />
-                        <span>{t.activityFailed}</span>
-                      </span>
-                    )}
-                    {item.status === 'interrupted' && (
-                      <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{t.activityInterrupted}</span>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    {item.status === 'running' && item.workerKey && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          void handleStopWorker(item.workerKey!)
-                        }}
-                      >
-                        <Square className="h-3 w-3" />
-                        <span>{t.stopWorker}</span>
-                      </Button>
-                    )}
-                    <span className={cn(UI_ROW_META, 'tabular-nums')}>
-                      {formatActivityAgo(item.at, locale, t)}
+                  )}
+                  {item.status === 'failed' && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--status-danger)]">
+                      <XCircle className="h-3 w-3" />
+                      <span>{t.activityFailed}</span>
                     </span>
-                  </div>
+                  )}
+                  {item.status === 'interrupted' && (
+                    <span className="shrink-0 text-[11px] text-[var(--text-muted)]">{t.activityInterrupted}</span>
+                  )}
                 </div>
 
-                {item.summary && (
-                  <p
-                    className={cn(
-                      'mt-0.5 pl-9 line-clamp-2',
-                      item.kind === 'worker' ? cn(UI_ROW_META, 'tabular-nums') : UI_ROW_SUBTITLE,
-                    )}
-                  >
-                    {item.summary}
-                  </p>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </ViewStateGate>
-
-      {/* Centered OS 26 Sheet rendered via Portal so backdrop covers full viewport */}
-      {selectedAgentId && typeof document !== 'undefined' && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={cleanActivityTitle(detail?.agent.title || '', t.tabActivity)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--sheet-backdrop)] backdrop-blur-[3px] p-6 animate-backdrop-in"
-          onMouseDown={(e) => { backdropDownRef.current = e.target === e.currentTarget }}
-          onMouseUp={(e) => {
-            if (backdropDownRef.current && e.target === e.currentTarget) setSelectedAgentId(null)
-            backdropDownRef.current = false
-          }}
-        >
-          <div className="liquid-glass-sheet w-full max-w-[640px] max-h-[78vh] flex flex-col overflow-hidden animate-sheet-in">
-            <div className="px-6 pt-5 pb-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
-                  {cleanActivityTitle(detail?.agent.title || '', t.tabActivity)}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {item.status === 'running' && item.workerKey && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void handleStopWorker(item.workerKey!)
+                      }}
+                    >
+                      <Square className="h-3 w-3" />
+                      <span>{t.stopWorker}</span>
+                    </Button>
+                  )}
+                  <span className={cn(UI_ROW_META, 'tabular-nums')}>
+                    {formatActivityAgo(item.at, locale, t)}
+                  </span>
+                  {clickable && (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover/act:translate-x-0.5 group-hover/act:text-[var(--text-primary)]"
+                    />
+                  )}
                 </div>
-                {detail?.agent.typeName && (
-                  <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">{detail.agent.typeName}</div>
-                )}
               </div>
-              {detail?.agent.kind === 'worker' && detail.agent.status === 'running' && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => void handleStopWorker(detail.agent.key || detail.agent.id.replace(/^worker:/, ''))}
+
+              {item.summary && (
+                <p
+                  className={cn(
+                    'mt-0.5 pl-9 line-clamp-2',
+                    item.kind === 'worker' ? cn(UI_ROW_META, 'tabular-nums') : UI_ROW_SUBTITLE,
+                  )}
                 >
-                  <Square className="h-3 w-3" />
-                  <span>{t.stopWorker}</span>
-                </Button>
+                  {item.summary}
+                </p>
               )}
             </div>
-
-            <ScrollArea viewportClassName="px-6 py-4 space-y-5">
-              {detailLoading ? (
-                <div className="py-10 text-center text-[13px] text-[var(--text-secondary)]">{t.activityLoading}</div>
-              ) : detail?.worker ? (
-                <>
-                  {detail.worker.prompt && (
-                    <section>
-                      <div className="mb-1.5 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailTask}</div>
-                      <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
-                        <MarkdownText text={detail.worker.prompt} />
-                      </div>
-                    </section>
-                  )}
-                  {detail.worker.result && (
-                    <section>
-                      <div className="mb-1.5 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailResult}</div>
-                      <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
-                        <MarkdownText text={detail.worker.result} />
-                      </div>
-                    </section>
-                  )}
-                  {detail.worker.transcript && detail.worker.transcript.length > 0 && (
-                    <section>
-                      <div className="mb-2 text-[12px] font-medium text-[var(--text-muted)]">{t.workerDetailProcess}</div>
-                      <div className="space-y-2 text-[12px]">
-                        {detail.worker.transcript.slice(-20).map((step, i) => (
-                          <div key={i} className="flex items-start gap-2 text-[var(--text-secondary)]">
-                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                            <span className="min-w-0 flex-1 break-words">
-                              {step.kind === 'tool' ? step.name : step.text}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                </>
-              ) : detail?.runs && detail.runs.length > 0 ? (
-                <div className="divide-y divide-[var(--border-hairline)]">
-                  {detail.runs.slice(0, 15).map((run, idx) => (
-                    <div key={`${run.startedAt}-${idx}`} className="py-2.5 text-[13px]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-[var(--text-primary)]">{run.trigger || run.key}</span>
-                        <span className={cn(UI_ROW_META, 'tabular-nums')}>
-                          {formatShortTime(run.startedAt, locale)}
-                        </span>
-                      </div>
-                      {run.error && (
-                        <div className="mt-1 text-[12px] text-[var(--status-danger)]">{run.error}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">{t.activityEmpty}</div>
-              )}
-            </ScrollArea>
-          </div>
-        </div>,
-        document.body,
-      )}
-    </>
+          )
+        })}
+      </div>
+    </ViewStateGate>
   )
 }

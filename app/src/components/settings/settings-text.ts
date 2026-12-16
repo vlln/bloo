@@ -43,7 +43,7 @@ export const settingsMessages = {
     channelTokenPlaceholder: 'Bearer Token',
     extApprove: '批准', extApproved: '已启用', extConnected: '已连接', extPending: '待审批',
     extTampered: '配置已变更', extWaitingCreds: '缺凭据', extDisabled: '已停用', extError: '出错',
-    feedbackGroup: '诊断与反馈', feedbackTitle: '反馈问题', feedbackSubtitle: '采集脱敏运行态与轨迹骨架，预览后复制或导出', feedbackOpen: '打开',
+    feedbackGroup: '诊断与反馈', feedbackTitle: '反馈问题', feedbackSubtitle: '采集脱敏运行态与轨迹骨架，预览后复制或导出', feedbackOpen: '反馈…',
   },
   en: {
     authSignedIn: 'Signed in to DeepSeek', authSignInFailed: 'Could not start sign-in', authSignedOut: 'Signed out of DeepSeek', authSignOutFailed: 'Could not sign out',
@@ -85,6 +85,6 @@ export const settingsMessages = {
     channelTokenPlaceholder: 'Bearer token',
     extApprove: 'Approve', extApproved: 'Enabled', extConnected: 'Connected', extPending: 'Pending',
     extTampered: 'Changed', extWaitingCreds: 'Needs key', extDisabled: 'Disabled', extError: 'Error',
-    feedbackGroup: 'Diagnostics & Feedback', feedbackTitle: 'Send feedback', feedbackSubtitle: 'Collect redacted diagnostics and trajectory skeleton to review before sharing', feedbackOpen: 'Open',
+    feedbackGroup: 'Diagnostics & Feedback', feedbackTitle: 'Send feedback', feedbackSubtitle: 'Collect redacted diagnostics and trajectory skeleton to review before sharing', feedbackOpen: 'Report…',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

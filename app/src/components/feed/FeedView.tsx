@@ -33,6 +33,7 @@ export interface FeedViewProps {
   refreshTick?: number
   onBringToChat: (entry: FeedEntry) => void
   onOpenMatter?: (id: string) => void
+  onOpenAgent?: (agentId: string) => void
   onUnreadChange?: (count: number) => void
   onToast?: (msg: string) => void
 }
@@ -123,6 +124,7 @@ export function FeedView({
   refreshTick = 0,
   onBringToChat,
   onOpenMatter,
+  onOpenAgent,
   onUnreadChange,
   onToast,
 }: FeedViewProps) {
@@ -230,6 +232,7 @@ export function FeedView({
           connected={connected}
           refreshTick={refreshTick}
           onOpenMatter={onOpenMatter}
+          onOpenAgent={onOpenAgent}
           onToast={onToast}
         />
       ) : (

@@ -363,7 +363,15 @@ export function SettingsView({
                     <SettingsGroup title={t.feedbackGroup}>
                       <SettingsRow
                         title={t.feedbackTitle}
-                        onClick={() => dispatchOpenFeedback({ route: 'whale://settings' })}
+                        control={
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => dispatchOpenFeedback({ route: 'whale://settings' })}
+                          >
+                            {t.feedbackOpen}
+                          </Button>
+                        }
                       />
                     </SettingsGroup>
                   </>

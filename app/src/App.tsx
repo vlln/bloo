@@ -1206,6 +1206,11 @@ export function App() {
                 setFocusMatter({ id, nonce: Date.now() })
                 jumpToView('goals')
               }}
+              onOpenAgent={(agentId) => {
+                setSelectedAgentId(agentId)
+                setAgentDrillOpen(true)
+                jumpToView('agents')
+              }}
               onToast={pushToast}
               onBringToChat={(entry: FeedEntry) => {
                 const snippet = (entry.card?.title || entry.body || '').replace(/\s+/g, ' ').trim().slice(0, 80)
