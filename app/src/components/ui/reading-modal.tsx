@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowSquareOut as ExternalLink, FileText, X } from '@phosphor-icons/react'
+import { ArrowUpRight as ExternalLink, FileText, X } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
@@ -159,7 +159,6 @@ export function ImageLightbox({
           <Button
             variant="chrome"
             aria-label={openLabel}
-            tooltip={openLabel}
             onClick={onOpenExternal}
           >
             <ExternalLink className="h-4 w-4" />

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, CaretRight as ChevronRight, Copy, ArrowSquareOut as ExternalLink, File, Files, FileText, FolderOpen, Image as ImageIcon, ChatCircle as MessageCircle, Quotes as Quote, Target } from '@phosphor-icons/react'
+import { ArrowUpRight as ExternalLink, Check, CaretRight as ChevronRight, Copy, File, Files, FileText, FolderOpen, Image as ImageIcon, ChatCircle as MessageCircle, Quotes as Quote, Target } from '@phosphor-icons/react'
 import {
   fetchLibraryList,
   libraryThumb,
@@ -655,7 +655,7 @@ export function LibraryFilePreviewModal({
                 {copied ? <Check className="h-4 w-4 text-[var(--status-success)]" /> : <Copy className="h-4 w-4" />}
               </IconAction>
             )}
-            <IconAction size="md" label={words.openExternal} tooltip={words.openExternal} onClick={() => onOpenExternal(file.absPath)}>
+            <IconAction size="md" label={words.openExternal} onClick={() => onOpenExternal(file.absPath)}>
               <ExternalLink className="h-4 w-4" />
             </IconAction>
           </>

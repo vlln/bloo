@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowSquareOut, CaretRight, Check, Copy, DownloadSimple, X } from '@phosphor-icons/react'
+import { ArrowUpRight, CaretRight, Check, Copy, DownloadSimple, X } from '@phosphor-icons/react'
 import { Button, IconAction } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
@@ -201,8 +201,8 @@ export function FeedbackModal({
           </Button>
           {result?.issueUrl && (
             <Button size="sm" variant="secondary" onClick={handleOpenIssue} disabled={!draftMarkdown}>
-              <ArrowSquareOut className="h-3.5 w-3.5" />
               {t.openIssue}
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
             </Button>
           )}
           <Button size="sm" variant="primary" onClick={() => void handleCopy()} disabled={!draftMarkdown}>

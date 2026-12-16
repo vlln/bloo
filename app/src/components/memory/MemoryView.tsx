@@ -7,7 +7,6 @@ import {
   FileText,
   PencilSimple as Pencil,
   Quotes as Quote,
-  FloppyDisk as Save,
   Shield,
   Sparkle as Sparkles,
 } from '@phosphor-icons/react'
@@ -613,7 +612,6 @@ export function MemoryView({
                       disabled={modalDoc.saving || !modalDirty}
                       onClick={() => void handleSaveModal()}
                     >
-                      <Save className="h-3.5 w-3.5" />
                       {modalDoc.saving ? words.saving : words.save}
                     </Button>
                   </>

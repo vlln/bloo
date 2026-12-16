@@ -121,9 +121,12 @@ export function lintBusinessFile(rel, content) {
       errors.push(`[B-Type] ${rel}:${lineNo} 禁止散装半像素字号（12.5/13.5/14.5px），请使用 typography.ts 或标准整数步进（12/13/14px）`)
     }
 
-    // ── [B-Nav] 返回按钮单源原语规范 ────────────────────────────────────────
+    // ── [B-Nav] 返回按钮与动作去向符号单源规范 ──────────────────────────────
     if (/<(?:ChevronLeft|CaretLeft)\b/.test(line) && !rel.endsWith('mini-calendar.tsx')) {
       errors.push(`[B-Nav] ${rel}:${lineNo} 禁止手写返回图标按钮，请统一使用 <BackButton />`)
+    }
+    if (/\bArrowSquareOut\b/.test(line)) {
+      errors.push(`[B-Signifier] ${rel}:${lineNo} 外部打开/外链符号统一使用 ArrowUpRight（↗），禁止混用 ArrowSquareOut`)
     }
 
     // ── [B-Error] Apple HIG 三层错误与空态规范 ────────────────────────────────

@@ -10,7 +10,7 @@ import {
   CheckCircle as CheckCircle2,
   CaretRight as ChevronRight,
   Circle,
-  ArrowSquareOut as ExternalLink,
+  ArrowUpRight as ExternalLink,
   FileText,
   List,
   SpinnerGap as Loader2,

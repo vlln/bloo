@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { FolderOpen, Sparkle as Sparkles } from '@phosphor-icons/react'
+import { ArrowUpRight, Sparkle as Sparkles } from '@phosphor-icons/react'
 import { readSkill, type SkillContentResponse } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
 import { IconAction } from '@/components/ui/button'
@@ -46,8 +46,8 @@ export function SkillPreviewModal({
       markdown
       emptyText={t.empty}
       actions={dir ? (
-        <IconAction size="md" label={t.reveal} tooltip={t.reveal} onClick={() => onRevealFolder(dir)}>
-          <FolderOpen className="h-4 w-4" />
+        <IconAction size="md" label={t.reveal} onClick={() => onRevealFolder(dir)}>
+          <ArrowUpRight className="h-4 w-4" />
         </IconAction>
       ) : undefined}
       onClose={onClose}

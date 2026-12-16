@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, Copy, ArrowSquareOut as ExternalLink, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
+import { ArrowUpRight as ExternalLink, Check, Copy, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'

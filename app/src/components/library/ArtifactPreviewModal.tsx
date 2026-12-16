@@ -1,8 +1,8 @@
 import * as React from 'react'
-import { Check, Copy, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react'
+import { ArrowUpRight, Check, Copy } from '@phosphor-icons/react'
 import { readArtifactContent, type ArtifactContentResponse } from '@/lib/gateway'
 import { readMatterRefContent } from '@/lib/matters-api'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { ReadingModal } from '@/components/ui/reading-modal'
 import { uiLocale, uiMessages } from '@/components/ui/ui-text'
 
@@ -68,8 +68,8 @@ export function ArtifactPreviewModal({
       error={error}
       errorAction={(
         <Button size="sm" variant="secondary" onClick={() => onOpenExternal(path)}>
-          <ExternalLink className="h-3.5 w-3.5" />
           {t.openWithSystem}
+          <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
         </Button>
       )}
       content={data?.content ?? ''}
@@ -78,15 +78,13 @@ export function ArtifactPreviewModal({
       actions={(
         <>
           {data?.content && (
-            <Button size="sm" variant="ghost" onClick={() => void handleCopy()}>
-              {copied ? <Check className="h-3.5 w-3.5 text-[var(--status-success)]" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? t.copied : t.copy}
-            </Button>
+            <IconAction size="md" label={copied ? t.copied : t.copy} onClick={() => void handleCopy()}>
+              {copied ? <Check className="h-4 w-4 text-[var(--status-success)]" /> : <Copy className="h-4 w-4" />}
+            </IconAction>
           )}
-          <Button size="sm" variant="secondary" onClick={() => onOpenExternal(path)}>
-            <ExternalLink className="h-3.5 w-3.5" />
-            {t.openExternal}
-          </Button>
+          <IconAction size="md" label={t.openExternal} onClick={() => onOpenExternal(path)}>
+            <ArrowUpRight className="h-4 w-4" />
+          </IconAction>
         </>
       )}
       onClose={onClose}

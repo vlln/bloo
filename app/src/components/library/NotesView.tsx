@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowSquareOut as ExternalLink, FileText, Folder, FolderOpen } from '@phosphor-icons/react'
+import { ArrowUpRight as ExternalLink, FileText, Folder, FolderOpen } from '@phosphor-icons/react'
 import { fetchLibraryList, readLibraryFile, type LibraryEntry, type LibraryFile, type LibrarySource } from '@/lib/gateway'
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { humanizeError } from '@/lib/humanize-error'
@@ -183,7 +183,6 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
               <IconAction
                 size="md"
                 label={words.revealFolder}
-                tooltip={words.revealFolder}
                 onClick={() => onOpenExternal(parentDir(open.absPath))}
               >
                 <FolderOpen className="h-4 w-4" />
@@ -191,7 +190,6 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
               <IconAction
                 size="md"
                 label={words.openExternal}
-                tooltip={words.openExternal}
                 onClick={() => onOpenExternal(open.absPath)}
               >
                 <ExternalLink className="h-4 w-4" />

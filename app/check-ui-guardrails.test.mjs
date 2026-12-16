@@ -101,6 +101,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Nav]',
     },
     {
+      name: '[B-Signifier] ArrowSquareOut instead of ArrowUpRight',
+      bad: 'import { ArrowSquareOut as ExternalLink } from "@phosphor-icons/react"',
+      good: 'import { ArrowUpRight as ExternalLink } from "@phosphor-icons/react"',
+      tag: '[B-Signifier]',
+    },
+    {
       name: '[B-Button] hand-written button surface classes',
       bad: '<button className="btn-glass-surface hover:shadow-[var(--shadow-ghost-lift)]" />',
       good: '<IconAction label="Like" />',

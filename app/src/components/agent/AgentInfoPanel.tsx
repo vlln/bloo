@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Pulse as Activity, ArrowRight, BookOpen, Check, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
+import { Pulse as Activity, BookOpen, CaretRight as ChevronRight, Check, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, Target, X } from '@phosphor-icons/react'
 import {
   fetchAgentDetail,
   fetchPersonaFiles,
@@ -642,7 +642,6 @@ export function AgentInfoPanel({
               <IconAction
                 size="md"
                 label={words.openInView}
-                tooltip={words.openInView}
                 onClick={() => {
                   const target = previewActivity
                   setPreviewActivity(null)
@@ -653,7 +652,7 @@ export function AgentInfoPanel({
                   }
                 }}
               >
-                <ArrowRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" />
               </IconAction>
             ) : undefined
           }
@@ -713,20 +712,18 @@ export function AgentInfoPanel({
                       disabled={editor.saving || editor.loading}
                       onClick={() => void handleSaveEditor()}
                     >
-                      <Save className="h-3.5 w-3.5" />
                       {editor.saving ? words.saving : words.save}
                     </Button>
                   </>
                 ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
+                  <IconAction
+                    size="md"
+                    label={words.edit}
                     disabled={editor.loading || !editor.path}
                     onClick={() => setEditor((cur) => (cur ? { ...cur, editing: true } : cur))}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
-                    {words.edit}
-                  </Button>
+                    <Pencil className="h-4 w-4" />
+                  </IconAction>
                 )}
               </div>
             </div>
