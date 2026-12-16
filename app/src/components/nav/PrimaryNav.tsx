@@ -54,7 +54,6 @@ export function PrimaryNav({
   const navRow = (
     view: PrimaryView,
     label: string,
-    shortcut: string,
     icon: React.ReactNode,
     iconColorVar: string,
     opts?: { badgeCount?: number; badgeTone?: 'accent' | 'warning' },
@@ -65,8 +64,6 @@ export function PrimaryNav({
         type="button"
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
-        data-tooltip={label}
-        data-tooltip-shortcut={shortcut}
         onClick={() => handleSelect(view)}
         className={cn(
           'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[14px] transition-colors duration-150 focus:outline-none cursor-pointer',
@@ -146,7 +143,6 @@ export function PrimaryNav({
             {navRow(
               'chat',
               t.chat,
-              '⌘1',
               <MessageCircle className="h-[17px] w-[17px]" weight={active === 'chat' ? 'fill' : 'duotone'} />,
               'var(--nav-chat)',
               { badgeTone: hasPendingApproval ? 'warning' : hasUnreadChat ? 'accent' : undefined },
@@ -154,20 +150,19 @@ export function PrimaryNav({
             {navRow(
               'feed',
               t.feed,
-              '⌘2',
               <Sparkles className="h-[17px] w-[17px]" weight={active === 'feed' ? 'fill' : 'duotone'} />,
               'var(--nav-feed)',
               { badgeCount: feedUnreadCount, badgeTone: hasUnreadFeed ? 'accent' : undefined },
             )}
-            {navRow('goals', t.goals, '⌘3', <Target className="h-[17px] w-[17px]" weight={active === 'goals' ? 'fill' : 'duotone'} />, 'var(--nav-goals)')}
+            {navRow('goals', t.goals, <Target className="h-[17px] w-[17px]" weight={active === 'goals' ? 'fill' : 'duotone'} />, 'var(--nav-goals)')}
           </div>
 
           <div className="my-4 mx-2 border-t border-[var(--border-hairline)]" />
 
           <div className="flex flex-col gap-0.5">
-            {navRow('files', t.files, '⌘4', <Files className="h-[17px] w-[17px]" weight={active === 'files' ? 'fill' : 'duotone'} />, 'var(--nav-files)')}
-            {hasNotes && navRow('notes', t.notes, '⌘5', <BookOpen className="h-[17px] w-[17px]" weight={active === 'notes' ? 'fill' : 'duotone'} />, 'var(--nav-notes)')}
-            {navRow('memory', t.memory, hasNotes ? '⌘6' : '⌘5', <Brain className="h-[17px] w-[17px]" weight={active === 'memory' ? 'fill' : 'duotone'} />, 'var(--nav-memory)')}
+            {navRow('files', t.files, <Files className="h-[17px] w-[17px]" weight={active === 'files' ? 'fill' : 'duotone'} />, 'var(--nav-files)')}
+            {hasNotes && navRow('notes', t.notes, <BookOpen className="h-[17px] w-[17px]" weight={active === 'notes' ? 'fill' : 'duotone'} />, 'var(--nav-notes)')}
+            {navRow('memory', t.memory, <Brain className="h-[17px] w-[17px]" weight={active === 'memory' ? 'fill' : 'duotone'} />, 'var(--nav-memory)')}
           </div>
         </div>
       </div>
@@ -177,8 +172,6 @@ export function PrimaryNav({
         <button
           type="button"
           aria-label={t.agents}
-          data-tooltip={t.agents}
-          data-tooltip-shortcut="⌘6"
           aria-current={active === 'agents' ? 'page' : undefined}
           onClick={() => handleSelect('agents')}
           className={cn(

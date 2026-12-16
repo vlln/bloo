@@ -655,7 +655,7 @@ export function LibraryFilePreviewModal({
                 {copied ? <Check className="h-4 w-4 text-[var(--status-success)]" /> : <Copy className="h-4 w-4" />}
               </IconAction>
             )}
-            <IconAction size="md" label={words.openExternal} onClick={() => onOpenExternal(file.absPath)}>
+            <IconAction size="md" label={words.openExternal} tooltip={words.openExternal} onClick={() => onOpenExternal(file.absPath)}>
               <ExternalLink className="h-4 w-4" />
             </IconAction>
           </>

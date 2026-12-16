@@ -458,7 +458,6 @@ export function PromptComposer({
             onClick={() => void pickAttachments()}
             disabled={disabled}
             aria-label={words.attach}
-            tooltip={words.attach}
             className="pointer-events-auto shrink-0"
           >
             <Plus className="h-4 w-4" />

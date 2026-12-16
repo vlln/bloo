@@ -46,7 +46,7 @@ export function SkillPreviewModal({
       markdown
       emptyText={t.empty}
       actions={dir ? (
-        <IconAction size="md" label={t.reveal} onClick={() => onRevealFolder(dir)}>
+        <IconAction size="md" label={t.reveal} tooltip={t.reveal} onClick={() => onRevealFolder(dir)}>
           <FolderOpen className="h-4 w-4" />
         </IconAction>
       ) : undefined}

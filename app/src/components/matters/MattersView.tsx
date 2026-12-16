@@ -1049,7 +1049,6 @@ export function MattersView({
           inDetailView ? (
             <Button
               variant="chrome"
-              tooltip={t.newMatter}
               aria-label={t.newMatter}
               onClick={() => {
                 setEditingId(null)
@@ -1063,7 +1062,6 @@ export function MattersView({
               <Button
                 variant="chrome"
                 data-matter-add-trigger
-                tooltip={t.newMatter}
                 aria-label={t.newMatter}
                 onClick={() => setAddMenuOpen((v) => !v)}
               >

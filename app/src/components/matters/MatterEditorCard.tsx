@@ -596,6 +596,7 @@ export function MatterEditorCard({
             <IconAction
               size="md"
               label={t.areaAdd}
+              tooltip={t.areaAdd}
               active={activePopover === 'area'}
               onClick={() => setActivePopover((p) => (p === 'area' ? null : 'area'))}
               className={activePopover === 'area' ? 'text-[var(--status-success)]' : undefined}
@@ -618,6 +619,7 @@ export function MatterEditorCard({
               <IconAction
                 size="md"
                 label={t.whenLabel}
+                tooltip={t.whenLabel}
                 active={activePopover === 'when'}
                 onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
                 className={activePopover === 'when' ? 'text-[var(--accent-primary)]' : undefined}
@@ -645,6 +647,7 @@ export function MatterEditorCard({
               <IconAction
                 size="md"
                 label={t.repeatTag}
+                tooltip={t.repeatTag}
                 active={activePopover === 'repeat-right'}
                 onClick={() => {
                   if (activePopover === 'repeat-right') {
@@ -680,6 +683,7 @@ export function MatterEditorCard({
               <IconAction
                 size="md"
                 label={t.deadlineLabel}
+                tooltip={t.deadlineLabel}
                 active={activePopover === 'deadline'}
                 onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
                 className={activePopover === 'deadline' ? 'text-[var(--status-warning)]' : undefined}
@@ -707,6 +711,7 @@ export function MatterEditorCard({
           <IconAction
             size="md"
             label={t.checklistToggle}
+            tooltip={t.checklistToggle}
             active={showChecklist}
             onClick={() => {
               setActivePopover(null)

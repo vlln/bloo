@@ -537,6 +537,7 @@ export function MessageStream({
         {onQuoteMessage && !msg.confirmation && !msg.sendState && (
           <IconAction
             label={words.quote}
+            tooltip={words.quote}
             onClick={() => onQuoteMessage(msg)}
             className="h-5 w-5"
           >
@@ -1253,7 +1254,6 @@ export function MessageStream({
             <Button
               variant="chrome"
               aria-label={unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}
-              tooltip={unreadCount > 0 ? words.newMessagesCount(unreadCount) : hasNewBelow ? words.newReply : words.backToBottom}
               onClick={() => {
                 scrollToBottom(true)
                 onClearUnread?.()

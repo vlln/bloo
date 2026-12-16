@@ -183,6 +183,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
               <IconAction
                 size="md"
                 label={words.revealFolder}
+                tooltip={words.revealFolder}
                 onClick={() => onOpenExternal(parentDir(open.absPath))}
               >
                 <FolderOpen className="h-4 w-4" />
@@ -190,6 +191,7 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
               <IconAction
                 size="md"
                 label={words.openExternal}
+                tooltip={words.openExternal}
                 onClick={() => onOpenExternal(open.absPath)}
               >
                 <ExternalLink className="h-4 w-4" />

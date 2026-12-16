@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowSquareOut as ExternalLink, Key as KeyRound, List, SignIn as LogIn, SignOut as LogOut, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
+import { Key as KeyRound, List, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -374,7 +374,6 @@ export function DeepSeekAuthModal({
                 subtitle={<StatusDot tone="success">{t.authSignedIn}</StatusDot>}
                 control={
                   <Button size="sm" variant="destructive" disabled={busy} onClick={() => void handleSignOut()}>
-                    <LogOut className="h-3.5 w-3.5" />
                     {t.authSignOut}
                   </Button>
                 }
@@ -387,7 +386,6 @@ export function DeepSeekAuthModal({
                   <div className="flex items-center gap-2">
                     {attempt?.authorizeUrl && (
                       <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(attempt.authorizeUrl!)}>
-                        <ExternalLink className="h-3.5 w-3.5" />
                         {t.authReopen}
                       </Button>
                     )}
@@ -408,7 +406,6 @@ export function DeepSeekAuthModal({
                     disabled={busy || snapshot?.account.available === false}
                     onClick={() => void handleStartSignIn()}
                   >
-                    <LogIn className="h-3.5 w-3.5" />
                     {t.authAccount}
                   </Button>
                 }
@@ -507,6 +504,7 @@ export function DeepSeekAuthModal({
                     disabled={fetchingModels || !canFetchApiModels}
                     onClick={() => void handleFetchRemoteModels()}
                     label={fetchingModels ? t.authFetching : t.authFetch}
+                    tooltip={fetchingModels ? t.authFetching : t.authFetch}
                   >
                     <RefreshCw className={cn('h-3.5 w-3.5', fetchingModels && 'animate-spin')} />
                   </IconAction>
@@ -519,6 +517,7 @@ export function DeepSeekAuthModal({
                       setApiAdvancedOpen(false)
                     }}
                     label={t.authModelList}
+                    tooltip={t.authModelList}
                   >
                     <List className="h-3.5 w-3.5" />
                   </IconAction>
@@ -530,6 +529,7 @@ export function DeepSeekAuthModal({
                       setApiListOpen(false)
                     }}
                     label={t.authModelAdvanced}
+                    tooltip={t.authModelAdvanced}
                   >
                     <Settings2 className="h-3.5 w-3.5" />
                   </IconAction>

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Plug, Plus, Trash as Trash2, WebhooksLogo as Webhook } from '@phosphor-icons/react'
+import { Plug, Trash as Trash2, WebhooksLogo as Webhook } from '@phosphor-icons/react'
 import {
   approveManagedChannel,
   approveMcp,
@@ -91,9 +91,9 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
           icon={<IconTile tone="purple"><Plug /></IconTile>}
           title={<span className={UI_ROW_PLACEHOLDER}>{t.mcpEmpty}</span>}
           control={
-            <IconAction size="md" label={t.mcpAdd} disabled={!connected} onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" />
-            </IconAction>
+            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
+              {t.mcpAdd}
+            </Button>
           }
         />
       )}
@@ -157,9 +157,9 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
         <SettingsRow
           title={t.mcpAdd}
           control={
-            <IconAction size="md" label={t.mcpAdd} disabled={!connected} onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" />
-            </IconAction>
+            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
+              {t.mcpAdd}
+            </Button>
           }
         />
       )}
@@ -321,9 +321,9 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
         <SettingsRow
           title={channels.length === 0 ? <span className={UI_ROW_PLACEHOLDER}>{t.channelEmpty}</span> : t.channelAddWebhook}
           control={
-            <IconAction size="md" label={t.channelAddWebhook} disabled={!connected} onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" />
-            </IconAction>
+            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
+              {t.channelAddWebhook}
+            </Button>
           }
         />
       ) : (

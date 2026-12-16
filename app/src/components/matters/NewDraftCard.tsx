@@ -412,6 +412,7 @@ export function NewDraftCard({
             <IconAction
               size="md"
               label={t.areaAdd}
+              tooltip={t.areaAdd}
               active={popover === 'area'}
               onClick={() => setPopover((p) => (p === 'area' ? null : 'area'))}
               className={popover === 'area' ? 'text-[var(--status-success)]' : undefined}
@@ -436,6 +437,7 @@ export function NewDraftCard({
                 <IconAction
                   size="md"
                   label={t.whenLabel}
+                  tooltip={t.whenLabel}
                   active={popover === 'when'}
                   onClick={() => setPopover((p) => (p === 'when' ? null : 'when'))}
                 >
@@ -460,6 +462,7 @@ export function NewDraftCard({
                   <IconAction
                     size="md"
                     label={t.repeatTag}
+                    tooltip={t.repeatTag}
                     active={popover === 'repeat-right'}
                     onClick={() => {
                       if (popover === 'repeat-right') {
@@ -493,6 +496,7 @@ export function NewDraftCard({
                 <IconAction
                   size="md"
                   label={t.deadlineLabel}
+                  tooltip={t.deadlineLabel}
                   active={popover === 'deadline'}
                   onClick={() => setPopover((p) => (p === 'deadline' ? null : 'deadline'))}
                 >
@@ -518,6 +522,7 @@ export function NewDraftCard({
           <IconAction
             size="md"
             label={kind === 'project' ? t.newMatter : t.checklistToggle}
+            tooltip={kind === 'project' ? t.newMatter : t.checklistToggle}
             active={showChecklist}
             onClick={() => {
               setPopover(null)

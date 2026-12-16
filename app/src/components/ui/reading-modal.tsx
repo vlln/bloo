@@ -155,7 +155,6 @@ export function ImageLightbox({
         <Button
           variant="chrome"
           aria-label={closeLabel}
-          tooltip={closeLabel}
           onClick={onClose}
         >
           <X className="h-4 w-4" />

@@ -71,8 +71,6 @@ export function BackButton({
       variant="chrome"
       onClick={onClick}
       aria-label={label}
-      tooltip={label}
-      shortcut="⌘["
       className={className}
     >
       <CaretLeft className="h-4 w-4" />
@@ -81,8 +79,10 @@ export function BackButton({
 }
 
 export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
-  /** 必填：同时作为无障碍名称与 Tooltip 文案（纯动作，禁止内嵌快捷键） */
+  /** 必填：无障碍名称（aria-label）；不自动弹出 Tooltip */
   label: string
+  /** 可选：仅当图标语义不自明、确有信息增量时显式传入 Tooltip 文案 */
+  tooltip?: string
   /** 结构化快捷键（如 `⌘.`），由 TooltipHost 自动渲染 */
   shortcut?: string
   /** 行内工具行用 sm (24×24)；Sheet 关闭等独立操作用 md (28×28) */
@@ -100,15 +100,15 @@ export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
  * 静止态透明无边框；hover 统一浮现 `--bg-hover` 正圆底色；active 与 L1 按钮统一 `opacity: 0.82`（仅 L2 液态玻璃缩放）。
  */
 export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
-  ({ className, label, shortcut, size = 'sm', active = false, tone = 'neutral', badge, type = 'button', children, ...props }, ref) => {
+  ({ className, label, tooltip, shortcut, size = 'sm', active = false, tone = 'neutral', badge, type = 'button', children, ...props }, ref) => {
     const hasBadge = badge !== undefined && badge !== null && badge !== false
     return (
       <button
         ref={ref}
         type={type}
         aria-label={label}
-        data-tooltip={props.disabled ? undefined : label}
-        data-tooltip-shortcut={props.disabled ? undefined : shortcut}
+        data-tooltip={props.disabled ? undefined : tooltip}
+        data-tooltip-shortcut={props.disabled || !tooltip ? undefined : shortcut}
         className={cn(
           'inline-flex shrink-0 items-center justify-center gap-1 rounded-full select-none cursor-pointer',
           'press-icon hover:bg-[var(--bg-hover)]',
