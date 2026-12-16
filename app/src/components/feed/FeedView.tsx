@@ -260,8 +260,8 @@ export function FeedView({
                   key={entry.id}
                   data-feed-id={entry.id}
                   className={cn(
-                    'flex items-start gap-3 py-5 transition-colors rounded-[12px]',
-                    pulsingEntryId === entry.id && 'animate-card-pulse',
+                    'flex items-start gap-3 py-5 -mx-3 px-3 transition-colors duration-200 rounded-[10px]',
+                    pulsingEntryId === entry.id && 'bg-[var(--accent-soft)]',
                   )}
                 >
                   <Avatar src={whaleAvatarUrl} size="md" className="mt-0.5" />

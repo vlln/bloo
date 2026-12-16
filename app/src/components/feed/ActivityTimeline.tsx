@@ -124,7 +124,7 @@ export function ActivityTimeline({
               className={listRowClassName({
                 selected: pulsingId === item.id,
                 interactive: true,
-                className: cn('group/act flex flex-col py-2.5', pulsingId === item.id && 'animate-card-pulse'),
+                className: 'group/act flex flex-col py-2.5',
               })}
             >
               <div className="flex items-center gap-3">
