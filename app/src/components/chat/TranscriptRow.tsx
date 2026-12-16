@@ -60,7 +60,7 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
         </button>
         <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
           <div className="overflow-hidden">
-            <Timeline className="scroll-none overscroll-auto scroll-edge-fade max-h-[320px] overflow-y-auto border-t border-[var(--border-hairline)] px-3.5 py-2.5">
+            <Timeline className="scroll-none overscroll-auto max-h-[320px] overflow-y-auto border-t border-[var(--border-hairline)] px-3.5 py-2.5">
               {t.lines.map((line, i) => (
                 <TimelineItem
                   key={i}

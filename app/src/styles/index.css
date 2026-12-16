@@ -139,21 +139,6 @@
   text-decoration-color: rgba(219, 234, 254, 0.9);
 }
 
-/* Soft edge fades so scrolling chat content melts smoothly beneath floating top/bottom chrome */
-.chat-edge-fade-top {
-  background: linear-gradient(to bottom, var(--bg-panel-main) 0%, var(--bg-panel-main) 26%, transparent 100%);
-}
-
-.chat-edge-fade-bottom {
-  background: linear-gradient(to top, var(--bg-panel-main) 0%, var(--bg-panel-main) 44%, transparent 100%);
-}
-
-/* Soft top/bottom mask for bounded inline scroll containers (e.g. expanded channel transcripts) */
-.scroll-edge-fade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-}
-
 /* Tame bright white avatar backdrops in dark mode so circular portraits sit naturally in charcoal */
 .dark .avatar-soft {
   filter: brightness(0.92) contrast(1.03);

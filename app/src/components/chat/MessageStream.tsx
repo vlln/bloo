@@ -1166,9 +1166,6 @@ export function MessageStream({
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
-      <div aria-hidden="true" className="chat-edge-fade-top pointer-events-none absolute inset-x-0 top-0 z-10 h-[56px]" />
-      <div aria-hidden="true" className="chat-edge-fade-bottom pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[84px]" />
-
       <div
         ref={scrollRef}
         onScroll={handleScroll}
