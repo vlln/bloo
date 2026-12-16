@@ -39,6 +39,11 @@ test('sent mentions render as chips, not raw link syntax', () => {
   assert.match(spaced, /data-tooltip="\/Users\/x\/Library\/Application Support\/MEMORY.md"/)
   assert.match(spaced, /data-mention-kind="skill"[\s\S]*im<\/button>/, 'SKILL.md paths render with the skill icon')
   assert.doesNotMatch(spaced, /@\[/)
+  const quoted = renderToStaticMarkup(React.createElement(mentionText.MentionText, {
+    text: '> 第一行引用\n> 第二行引用\n\n回复 @[周报](whale://goal/g_1)',
+  }))
+  assert.match(quoted, /<blockquote[^>]*>第一行引用\n第二行引用<\/blockquote>/)
+  assert.match(quoted, /回复 <button[^>]*data-tooltip="whale:\/\/goal\/g_1"/)
 })
 
 test('@ candidate rows and read-only viewers ellipsize the long description, never the name itself', async () => {

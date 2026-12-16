@@ -208,7 +208,7 @@ test('Dumb Renderer invariant: outboundToChatMessage and MessageStream preserve 
   })
   assert.equal(msg.text, '[图片] 这是正文里的正常说明\n第二行')
 
-  // 2. User text starting with `> ...` stays verbatim; structured `replyTo` renders the whale:// ref card.
+  // 2. User text starting with `> ...` renders as an inline Markdown blockquote inside the bubble (never sliced into a fake replyTo); structured `replyTo` renders the whale:// ref card.
   const html = renderToStaticMarkup(
     React.createElement(MessageStream, {
       messages: [
@@ -230,7 +230,7 @@ test('Dumb Renderer invariant: outboundToChatMessage and MessageStream preserve 
       personaName: '蓝莓鲸',
     }),
   )
-  assert.match(html, /&gt; 这是普通手写引用/)
+  assert.match(html, /<blockquote[^>]*>这是普通手写引用<\/blockquote>/)
   assert.match(html, /这是我的正文/)
   assert.match(html, /帮我拆一下/)
   assert.match(html, /写周报/)

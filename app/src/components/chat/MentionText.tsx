@@ -11,9 +11,11 @@ function kindOf(target: string): MentionRef['kind'] {
   return kind === 'goal' || kind === 'worker' || kind === 'skill' ? kind : 'file'
 }
 
-/** Plain user text with inline `@[title](handle)` mentions rendered as chips that open the referenced object. */
-export function MentionText({ text }: { text: string }) {
-  const open = useWhaleNav()
+function renderInlineMentions(
+  text: string,
+  open: ((target: string) => void) | null | undefined,
+  keyPrefix = '',
+): React.ReactNode {
   const parts: React.ReactNode[] = []
   let last = 0
   for (const match of text.matchAll(MENTION)) {
@@ -22,7 +24,7 @@ export function MentionText({ text }: { text: string }) {
     if (match.index > last) parts.push(text.slice(last, match.index))
     parts.push(
       <button
-        key={`${match.index}-${target}`}
+        key={`${keyPrefix}${match.index}-${target}`}
         type="button"
         data-tooltip={target}
         onClick={() => open?.(target)}
@@ -35,5 +37,53 @@ export function MentionText({ text }: { text: string }) {
     last = match.index + token.length
   }
   if (last < text.length) parts.push(text.slice(last))
-  return <>{parts}</>
+  return parts.length === 1 ? parts[0] : <>{parts}</>
+}
+
+const BLOCKQUOTE_LINE = /^>\s?(.*)$/
+
+/** User text with Markdown `> ` blockquotes and inline `@[title](handle)` mention chips. */
+export function MentionText({ text }: { text: string }) {
+  const open = useWhaleNav()
+  if (!/^>\s?/m.test(text)) {
+    return <>{renderInlineMentions(text, open)}</>
+  }
+
+  const blocks: Array<{ kind: 'quote' | 'text'; lines: string[] }> = []
+  for (const line of text.split('\n')) {
+    const m = BLOCKQUOTE_LINE.exec(line)
+    if (m) {
+      const prev = blocks[blocks.length - 1]
+      if (prev && prev.kind === 'quote') prev.lines.push(m[1])
+      else blocks.push({ kind: 'quote', lines: [m[1]] })
+    } else {
+      const prev = blocks[blocks.length - 1]
+      if (prev && prev.kind === 'text') prev.lines.push(line)
+      else blocks.push({ kind: 'text', lines: [line] })
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      {blocks.map((block, idx) => {
+        if (block.kind === 'quote') {
+          return (
+            <blockquote
+              key={`q-${idx}`}
+              className="my-0.5 border-l-2 border-[var(--accent-primary)]/60 pl-2.5 text-[13px] text-[var(--text-secondary)] whitespace-pre-wrap"
+            >
+              {renderInlineMentions(block.lines.join('\n'), open, `q${idx}-`)}
+            </blockquote>
+          )
+        }
+        const joined = block.lines.join('\n').replace(/^\n+|\n+$/g, '')
+        if (!joined) return null
+        return (
+          <div key={`t-${idx}`} className="whitespace-pre-wrap">
+            {renderInlineMentions(joined, open, `t${idx}-`)}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
