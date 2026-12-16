@@ -55,7 +55,8 @@
 
   /* Thin custom scrollbar matching OverlayScrollbar (used by horizontal code blocks, tables, etc.) */
   .scroll-hover {
-    overscroll-behavior: contain;
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }

@@ -290,11 +290,15 @@ export function MessageStream({
     setHasNewBelow(false)
   }, [])
 
+  const prevLastIdRef = React.useRef<string | undefined>(messages[messages.length - 1]?.id)
+
   React.useEffect(() => {
     const grew = messages.length > prevLenRef.current
-    prevLenRef.current = messages.length
-    if (!grew) return
     const last = messages[messages.length - 1]
+    const appendedAtBottom = grew && last?.id !== prevLastIdRef.current
+    prevLenRef.current = messages.length
+    prevLastIdRef.current = last?.id
+    if (!appendedAtBottom) return
     if (atBottom || last?.role === 'user' || last?.panel) {
       scrollToBottom(last?.role !== 'user' && !last?.panel)
     } else if (last?.role === 'assistant') {
