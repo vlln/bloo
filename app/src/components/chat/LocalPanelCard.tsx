@@ -4,15 +4,15 @@ export function LocalPanelCard({ panel }: { panel: LocalPanel }) {
   return (
     <section
       aria-label={panel.title}
-      className="my-2 max-w-[520px] rounded-[12px] border border-dashed border-[var(--border-subtle)] px-3.5 py-2.5 animate-fade-up"
+      className="my-2 w-full max-w-[420px] ticket-surface px-4 py-3.5 animate-fade-up"
     >
-      <h3 className="text-[12px] font-semibold text-[var(--text-primary)]">{panel.title}</h3>
+      <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">{panel.title}</h3>
       {panel.rows.length === 0 ? null : (
-        <dl className="mt-1.5 space-y-1">
+        <dl className="mt-2 divide-y divide-[var(--border-hairline)]">
           {panel.rows.map((row, i) => (
-            <div key={i} className="flex items-baseline justify-between gap-3 text-[12px]">
+            <div key={i} className="flex items-baseline justify-between gap-4 py-1.5 first:pt-0.5 last:pb-0 text-[13px]">
               <dt className="text-[var(--text-secondary)] truncate">{row.label}</dt>
-              <dd className="text-[var(--text-primary)] text-right truncate">{row.value}</dd>
+              <dd className="text-[var(--text-primary)] text-right truncate tabular-nums">{row.value}</dd>
             </div>
           ))}
         </dl>

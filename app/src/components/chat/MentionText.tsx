@@ -2,13 +2,13 @@ import * as React from 'react'
 import { isWhaleUri, parseWhaleUri, useWhaleNav } from '@/lib/whale-nav'
 import { MentionKindIcon, type MentionRef } from '@/components/chat/PromptComposer'
 
-// `@[title](handle)` or, for handles with spaces/parens, CommonMark `@[title](<handle>)`.
-const MENTION = /@\[([^\]]+)\]\((?:<([^>]+)>|([^)\s]+))\)/g
+// `@[title](handle)`, CommonMark `@[title](<handle>)`, or bare `[title](whale://...)` links.
+const MENTION = /@\[([^\]]+)\]\((?:<([^>]+)>|([^)\s]+))\)|\[([^\]]+)\]\((whale:\/\/[^)\s]+)\)/g
 
 function kindOf(target: string): MentionRef['kind'] {
   if (!isWhaleUri(target)) return /(^|\/)SKILL\.md$/.test(target) ? 'skill' : 'file'
   const kind = parseWhaleUri(target)?.kind
-  return kind === 'goal' || kind === 'worker' || kind === 'skill' ? kind : 'file'
+  return kind === 'goal' || kind === 'matter' ? 'goal' : kind === 'worker' || kind === 'skill' ? kind : 'file'
 }
 
 function renderInlineMentions(
@@ -19,8 +19,9 @@ function renderInlineMentions(
   const parts: React.ReactNode[] = []
   let last = 0
   for (const match of text.matchAll(MENTION)) {
-    const [token, label, bracketed, bare] = match
-    const target = bracketed ?? bare
+    const [token, mLabel, mBracketed, mBare, wLabel, wUri] = match
+    const label = mLabel ?? wLabel
+    const target = mBracketed ?? mBare ?? wUri
     if (match.index > last) parts.push(text.slice(last, match.index))
     parts.push(
       <button

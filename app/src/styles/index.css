@@ -13,16 +13,13 @@
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
     font-size: 14px;
     line-height: 1.6;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     color: var(--text-primary);
     background-color: var(--bg-canvas);
     background-image: var(--bg-canvas-ambient);
     background-attachment: fixed;
-  }
-
-  /* macOS CoreText: dark backgrounds need grayscale antialiasing to prevent white-text halation */
-  .dark {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
 
   [data-surface='pet'],
