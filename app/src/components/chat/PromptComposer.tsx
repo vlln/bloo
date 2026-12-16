@@ -211,7 +211,7 @@ export function PromptComposer({
   onAttachError,
   onSend,
 }: PromptComposerProps) {
-  const [, setHasContent] = React.useState(false)
+  const [hasContent, setHasContent] = React.useState(false)
   const [files, setFiles] = React.useState<AttachmentDraft[]>([])
   const [triggerMode, setTriggerMode] = React.useState<'@' | '/' | null>(null)
   const [mentionQuery, setMentionQuery] = React.useState('')
@@ -230,11 +230,12 @@ export function PromptComposer({
     const el = editorRef.current
     if (!el) return
     const { text, mentions } = serializeEditor(el)
-    if (!text && mentions.length === 0 && el.innerHTML !== '') {
-      // Clear stray <br> left by browser contentEditable so :empty placeholder shows cleanly.
+    const empty = text.trim() === '' && mentions.length === 0
+    if (empty && el.innerHTML !== '') {
+      // Clear stray <br> / <div><br></div> left by WebKit after deleting newlines so caret stays centered.
       el.innerHTML = ''
     }
-    setHasContent(Boolean(text || mentions.length > 0))
+    setHasContent(!empty)
     if (!ime.composing) {
       const detected = getTriggerBeforeCaret(el)
       const pool = detected?.trigger === '/' ? slashCandidates : mentionCandidates
@@ -515,74 +516,83 @@ export function PromptComposer({
               </div>
             )}
 
-            <div
-              ref={editorRef}
-              contentEditable={!disabled}
-              suppressContentEditableWarning
-              role="textbox"
-              aria-multiline="true"
-              aria-label={words.input}
-              data-placeholder={disabled ? words.placeholderOffline : words.placeholder}
-              onCompositionStart={ime.onCompositionStart}
-              onCompositionEnd={() => {
-                ime.onCompositionEnd()
-                syncEditorState()
-              }}
-              onInput={syncEditorState}
-              onPaste={(e) => {
-                const items = e.clipboardData?.files
-                if (items && items.length > 0) {
-                  e.preventDefault()
-                  void addFileList(items)
-                  return
-                }
-                const plain = e.clipboardData?.getData('text/plain')
-                if (plain !== undefined) {
-                  e.preventDefault()
-                  document.execCommand('insertText', false, plain)
-                }
-              }}
-              onKeyDown={(e) => {
-                if (ime.guard(e.nativeEvent)) return
-                if (mentionOpen && filteredMentions.length > 0) {
-                  if (e.key === 'ArrowDown') {
+            <div className="relative">
+              {!hasContent && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute inset-y-0 left-0 flex items-center text-[14px] leading-[24px] text-[var(--text-muted)]"
+                >
+                  {disabled ? words.placeholderOffline : words.placeholder}
+                </span>
+              )}
+              <div
+                ref={editorRef}
+                contentEditable={!disabled}
+                suppressContentEditableWarning
+                role="textbox"
+                aria-multiline="true"
+                aria-label={words.input}
+                onCompositionStart={ime.onCompositionStart}
+                onCompositionEnd={() => {
+                  ime.onCompositionEnd()
+                  syncEditorState()
+                }}
+                onInput={syncEditorState}
+                onPaste={(e) => {
+                  const items = e.clipboardData?.files
+                  if (items && items.length > 0) {
                     e.preventDefault()
-                    setMentionIndex((i) => (i + 1) % filteredMentions.length)
+                    void addFileList(items)
                     return
                   }
-                  if (e.key === 'ArrowUp') {
+                  const plain = e.clipboardData?.getData('text/plain')
+                  if (plain !== undefined) {
                     e.preventDefault()
-                    setMentionIndex((i) => (i - 1 + filteredMentions.length) % filteredMentions.length)
+                    document.execCommand('insertText', false, plain)
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (ime.guard(e.nativeEvent)) return
+                  if (mentionOpen && filteredMentions.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault()
+                      setMentionIndex((i) => (i + 1) % filteredMentions.length)
+                      return
+                    }
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      setMentionIndex((i) => (i - 1 + filteredMentions.length) % filteredMentions.length)
+                      return
+                    }
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      const target = filteredMentions[mentionIndex] ?? filteredMentions[0]
+                      if (target) insertInlineMention(target)
+                      return
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setTriggerMode(null)
+                      return
+                    }
+                  }
+                  if (e.key === 'Backspace' && editorRef.current && removeChipBeforeCaret(editorRef.current, window.getSelection())) {
+                    e.preventDefault()
+                    syncEditorState()
                     return
                   }
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
-                    const target = filteredMentions[mentionIndex] ?? filteredMentions[0]
-                    if (target) insertInlineMention(target)
-                    return
+                    void submit()
                   }
-                  if (e.key === 'Escape') {
-                    e.preventDefault()
-                    setTriggerMode(null)
-                    return
-                  }
-                }
-                if (e.key === 'Backspace' && editorRef.current && removeChipBeforeCaret(editorRef.current, window.getSelection())) {
-                  e.preventDefault()
-                  syncEditorState()
-                  return
-                }
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  void submit()
-                }
-              }}
-              className={cn(
-                'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-none outline-none',
-                'text-[14px] leading-[24px] text-[var(--text-primary)] whitespace-pre-wrap break-words',
-                disabled && 'opacity-50 pointer-events-none',
-              )}
-            />
+                }}
+                className={cn(
+                  'composer-editor w-full min-h-[24px] max-h-[160px] overflow-y-auto scroll-none outline-none',
+                  'text-[14px] leading-[24px] text-[var(--text-primary)] whitespace-pre-wrap break-words',
+                  disabled && 'opacity-50 pointer-events-none',
+                )}
+              />
+            </div>
           </div>
         </div>
       </div>
