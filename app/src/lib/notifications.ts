@@ -52,9 +52,6 @@ export function decideNotificationRoute(ctx: NotificationContext): NotificationD
     if (ctx.dnd || ctx.windowFocused || ctx.fullscreenSpace) {
       return { nativeBanner: false, petBubble: false, dockBadge: false, suppressed: true }
     }
-    if (ctx.petOnline) {
-      return { nativeBanner: false, petBubble: true, dockBadge: false, suppressed: false }
-    }
     return { nativeBanner: true, petBubble: false, dockBadge: false, suppressed: false }
   }
 
@@ -157,21 +154,36 @@ export function findDuePersonalMatters(
     if (m.status && m.status !== 'open' && m.status !== 'active') continue
     if (m.routine_key) continue
     const raw = (m.when ?? '').trim()
-    const match = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})$/.exec(raw)
-    if (!match) continue
-    const ts = new Date(
-      Number(match[1]),
-      Number(match[2]) - 1,
-      Number(match[3]),
-      Number(match[4]),
-      Number(match[5]),
-      0,
-      0,
-    ).getTime()
+    const fullMatch = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})$/.exec(raw)
+    const timeOnlyMatch = !fullMatch ? /^(\d{2}):(\d{2})$/.exec(raw) : null
+    if (!fullMatch && !timeOnlyMatch) continue
+    const nowDate = new Date(nowMs)
+    const ts = fullMatch
+      ? new Date(
+          Number(fullMatch[1]),
+          Number(fullMatch[2]) - 1,
+          Number(fullMatch[3]),
+          Number(fullMatch[4]),
+          Number(fullMatch[5]),
+          0,
+          0,
+        ).getTime()
+      : new Date(
+          nowDate.getFullYear(),
+          nowDate.getMonth(),
+          nowDate.getDate(),
+          Number(timeOnlyMatch![1]),
+          Number(timeOnlyMatch![2]),
+          0,
+          0,
+        ).getTime()
     if (!Number.isFinite(ts)) continue
     const delta = nowMs - ts
     if (delta >= -30_000 && delta <= 60_000) {
-      const fireKey = `${m.id}@${raw}`
+      const dayKey = fullMatch
+        ? raw
+        : `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')} ${raw}`
+      const fireKey = `${m.id}@${dayKey}`
       if (!firedKeys.has(fireKey)) {
         due.push({ matter: m, fireKey })
       }

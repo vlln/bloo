@@ -16,7 +16,6 @@ interface PrimaryNavProps {
   onCloseOverlay?: () => void
   hasUnreadChat?: boolean
   hasUnreadFeed?: boolean
-  feedUnreadCount?: number
   hasPendingApproval?: boolean
   /** A Worker is running: a dot on 「后台」. */
   hasRunningAgents?: boolean
@@ -37,7 +36,6 @@ export function PrimaryNav({
   onCloseOverlay,
   hasUnreadChat = false,
   hasUnreadFeed = false,
-  feedUnreadCount = 0,
   hasPendingApproval = false,
   hasRunningAgents = false,
   connected = true,
@@ -152,7 +150,7 @@ export function PrimaryNav({
               t.feed,
               <Sparkles className="h-[17px] w-[17px]" weight={active === 'feed' ? 'fill' : 'duotone'} />,
               'var(--nav-feed)',
-              { badgeCount: feedUnreadCount, badgeTone: hasUnreadFeed ? 'accent' : undefined },
+              { badgeTone: hasUnreadFeed ? 'accent' : undefined },
             )}
             {navRow('goals', t.goals, <Target className="h-[17px] w-[17px]" weight={active === 'goals' ? 'fill' : 'duotone'} />, 'var(--nav-goals)')}
           </div>

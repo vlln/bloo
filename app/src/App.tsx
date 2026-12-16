@@ -234,11 +234,21 @@ export function App() {
   const [dataSyncTick, setDataSyncTick] = React.useState(0)
   React.useEffect(() => {
     if (!connected) return
-    const ctrl = new AbortController()
-    fetchFeed({ limit: 1 }, ctrl.signal)
-      .then((res) => setFeedUnreadCount(res.unreadCount ?? 0))
-      .catch(() => {})
-    return () => ctrl.abort()
+    let cancelled = false
+    const pollFeedUnread = () => {
+      if (document.hidden) return
+      fetchFeed({ limit: 1 })
+        .then((res) => { if (!cancelled) setFeedUnreadCount(res.unreadCount ?? 0) })
+        .catch(() => {})
+    }
+    pollFeedUnread()
+    const timer = window.setInterval(pollFeedUnread, 15_000)
+    window.addEventListener('focus', pollFeedUnread)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', pollFeedUnread)
+    }
   }, [connected, dataSyncTick])
   const [artifacts, setArtifacts] = React.useState<ArtifactRecord[]>([])
   const [previewArtifact, setPreviewArtifact] = React.useState<{ path: string; title?: string; source?: 'artifact' | 'matter' } | null>(null)
@@ -467,21 +477,27 @@ export function App() {
         if (!hits.length) return
         for (const { matter, fireKey } of hits) {
           fired.add(fireKey)
-          handleLiveNotification({
-            level: 'L2',
-            title: matter.title,
-            body: matter.when || matter.title,
-            dedupeKey: `matter-due:${fireKey}`,
-          })
+          const windowFocused = !document.hidden && document.hasFocus()
+          if (windowFocused) {
+            pushToast(matter.title)
+          } else {
+            handleLiveNotification({
+              level: 'L2',
+              title: matter.title,
+              body: matter.when || matter.title,
+              dedupeKey: `matter-due:${fireKey}`,
+            })
+          }
         }
         saveFired(fired)
       } catch {
         // Best-effort local reminder check.
       }
     }
-    const timer = window.setInterval(() => void tick(), 60_000)
+    void tick()
+    const timer = window.setInterval(() => void tick(), 15_000)
     return () => window.clearInterval(timer)
-  }, [booted, connected, handleLiveNotification])
+  }, [booted, connected, handleLiveNotification, pushToast])
 
   // Lightweight M2 /gateway/status poll (channels + workers only; zero 0.x /gateway/work polling)
   React.useEffect(() => {
@@ -1080,7 +1096,6 @@ export function App() {
         onCloseOverlay={() => setCompactNavOpen(false)}
         hasUnreadChat={unreadCount > 0}
         hasUnreadFeed={feedUnreadCount > 0}
-        feedUnreadCount={feedUnreadCount}
         hasPendingApproval={pendingCards.length > 0}
         hasRunningAgents={runningWorkerKey !== ''}
         connected={connected}
