@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Check, Copy, ArrowSquareOut as ExternalLink, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import {
   bootStatus,
   openExternalTarget,
@@ -162,11 +162,9 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                     <code className="font-mono text-[12px] text-[var(--text-primary)] select-all truncate">
                       npm install -g @deepseek-ai/dsh
                     </code>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={t.copyCommand}
-                      tooltip={t.copyCommand}
+                    <IconAction
+                      size="md"
+                      label={t.copyCommand}
                       onClick={() => {
                         void navigator.clipboard?.writeText('npm install -g @deepseek-ai/dsh').then(() => {
                           setCopiedCmd(true)
@@ -175,7 +173,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                       }}
                     >
                       {copiedCmd ? <Check className="h-3.5 w-3.5 text-[var(--status-success)]" /> : <Copy className="h-3.5 w-3.5" />}
-                    </Button>
+                    </IconAction>
                   </div>
                 </div>
               )}

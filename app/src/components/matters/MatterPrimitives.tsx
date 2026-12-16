@@ -29,11 +29,11 @@ export function ProjectProgressRing({
       <span
         title={title}
         className={cn(
-          'inline-flex shrink-0 items-center justify-center rounded-full border border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]',
+          'inline-flex shrink-0 items-center justify-center rounded-full border-[1.25px] border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]',
           dim,
         )}
       >
-        <Check className={size === 'lg' ? 'h-3.5 w-3.5 stroke-[2.6]' : 'h-2.5 w-2.5 stroke-[2.6]'} />
+        <Check className={size === 'lg' ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} weight="bold" />
       </span>
     )
   }
@@ -54,7 +54,7 @@ export function ProjectProgressRing({
           r="6.6"
           fill="none"
           stroke="currentColor"
-          strokeWidth={size === 'lg' ? '1.4' : '1.5'}
+          strokeWidth="1.25"
           className={toneClass}
           strokeOpacity="0.85"
         />
@@ -102,7 +102,7 @@ export function MatterCheckbox({
       title={title}
       aria-label={title}
       className={cn(
-        'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors cursor-pointer',
+        'flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border-[1.25px] transition-colors cursor-pointer',
         variant === 'canceled'
           ? 'border-[var(--accent-primary)]/70 bg-[var(--accent-primary)]/75 text-white'
           : checked
@@ -113,9 +113,9 @@ export function MatterCheckbox({
       )}
     >
       {variant === 'canceled' ? (
-        <X className="h-2.5 w-2.5 stroke-[2.6]" />
+        <X className="h-2.5 w-2.5" weight="bold" />
       ) : checked ? (
-        <Check className="h-2.5 w-2.5 stroke-[2.6]" />
+        <Check className="h-2.5 w-2.5" weight="bold" />
       ) : null}
     </button>
   )

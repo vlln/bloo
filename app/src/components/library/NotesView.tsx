@@ -4,7 +4,7 @@ import { fetchLibraryList, readLibraryFile, type LibraryEntry, type LibraryFile,
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { IconAction } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
 import { libraryLocale, libraryMessages } from './library-text'
@@ -180,24 +180,20 @@ export function NotesView({ connected, sources, selection, onSelect, onOpenExter
           <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">{title}</span>
           {open && (
             <div className="flex items-center gap-1 shrink-0">
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={words.revealFolder}
-                tooltip={words.revealFolder}
+              <IconAction
+                size="md"
+                label={words.revealFolder}
                 onClick={() => onOpenExternal(parentDir(open.absPath))}
               >
                 <FolderOpen className="h-4 w-4" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={words.openExternal}
-                tooltip={words.openExternal}
+              </IconAction>
+              <IconAction
+                size="md"
+                label={words.openExternal}
                 onClick={() => onOpenExternal(open.absPath)}
               >
                 <ExternalLink className="h-4 w-4" />
-              </Button>
+              </IconAction>
             </div>
           )}
         </header>

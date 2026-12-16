@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Archive, CalendarBlank as Calendar, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2, X } from '@phosphor-icons/react'
+import { Archive, CalendarBlank as Calendar, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2 } from '@phosphor-icons/react'
 import { MiniCalendarPopover, RepeatPopover, type RepeatPopoverValue } from '@/components/ui/mini-calendar'
 import { AnchoredPopover } from '@/components/ui/popover-menu'
+import { Tag } from '@/components/ui/tag'
 import type { ChecklistItem } from '@/lib/matters-api'
 import { cn } from '@/lib/utils'
 import {
@@ -27,7 +28,6 @@ import {
   isCursorOnFirstLine,
   isCursorOnLastLine,
   queryMiniCalendar,
-  tagPillStyle,
   type ActivePopover,
 } from './matter-helpers'
 import { AreaPickerPopover, InlineTriggerTitleInput, ProjectProgressRing } from './MatterPrimitives'
@@ -337,59 +337,39 @@ export function NewDraftCard({
       <div className="mt-4 flex items-center justify-between gap-2 pl-7">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {areas.map((a) => (
-            <span
+            <Tag
               key={a}
-              style={tagPillStyle(a)}
-              className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium"
+              tagKey={a}
+              onRemove={() => toggleArea(a)}
+              removeLabel={t.whenClear}
             >
-              <span>{a}</span>
-              <button
-                type="button"
-                onClick={() => toggleArea(a)}
-                aria-label={t.whenClear}
-                className="rounded-full p-0.5 opacity-70 transition-colors hover:bg-black/15 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
+              {a}
+            </Tag>
           ))}
           {kind === 'matter' && status === 'someday' && (
-            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 text-[var(--text-secondary)]">
-              <Archive className="h-3 w-3" />
-              <span>{t.whenSomeday}</span>
-              <button
-                type="button"
-                onClick={() => setStatus('active')}
-                aria-label={t.whenClear}
-                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
+            <Tag
+              tone="neutral"
+              icon={<Archive className="h-3 w-3" />}
+              onRemove={() => setStatus('active')}
+              removeLabel={t.whenClear}
+            >
+              {t.whenSomeday}
+            </Tag>
           )}
           {kind === 'matter' && cadenceLabel && popover !== 'repeat-right' && (
             <div data-card-popover="true" className="relative">
-              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--accent-primary)]">
-                <button
-                  type="button"
-                  onClick={() => setPopover((p) => (p === 'repeat-left' ? null : 'repeat-left'))}
-                  className="inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCw className="h-3 w-3" />
-                  <span>{cadenceLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRrule(null)
-                    if (popover === 'repeat-left') setPopover(null)
-                  }}
-                  aria-label={t.clearRepeat}
-                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
+              <Tag
+                tone="accent"
+                icon={<RotateCw className="h-3 w-3" />}
+                onClick={() => setPopover((p) => (p === 'repeat-left' ? null : 'repeat-left'))}
+                onRemove={() => {
+                  setRrule(null)
+                  if (popover === 'repeat-left') setPopover(null)
+                }}
+                removeLabel={t.clearRepeat}
+              >
+                {cadenceLabel}
+              </Tag>
               {popover === 'repeat-left' && (
                 <AnchoredPopover align="left">
                   <RepeatPopover
@@ -405,32 +385,24 @@ export function NewDraftCard({
             </div>
           )}
           {kind === 'matter' && whenBadge && (
-            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 font-medium text-[var(--accent-primary)]">
-              <Calendar className="h-3 w-3" />
-              <span>{whenBadge.text}</span>
-              <button
-                type="button"
-                onClick={() => setWhen(null)}
-                aria-label={t.whenClear}
-                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
+            <Tag
+              tone="accent"
+              icon={<Calendar className="h-3 w-3" />}
+              onRemove={() => setWhen(null)}
+              removeLabel={t.whenClear}
+            >
+              {whenBadge.text}
+            </Tag>
           )}
           {kind === 'matter' && deadlineBadge && (
-            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5 text-[var(--status-warning)]">
-              <Flag className="h-3 w-3" />
-              <span>{deadlineBadge.text}</span>
-              <button
-                type="button"
-                onClick={() => setDeadline(null)}
-                aria-label={t.whenClear}
-                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
+            <Tag
+              tone="warning"
+              icon={<Flag className="h-3 w-3" />}
+              onRemove={() => setDeadline(null)}
+              removeLabel={t.whenClear}
+            >
+              {deadlineBadge.text}
+            </Tag>
           )}
         </div>
 

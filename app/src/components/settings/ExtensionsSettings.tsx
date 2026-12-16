@@ -139,14 +139,14 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
                     />
                   </>
                 )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t.remove}
+                <IconAction
+                  size="md"
+                  tone="danger"
+                  label={t.remove}
                   onClick={() => void removeMcp(srv.name).then(reload)}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                </Button>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </IconAction>
               </div>
             }
           />
@@ -303,14 +303,14 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
                     onCheckedChange={(checked) => void toggleManagedChannel(ch.id, checked).then(reload)}
                   />
                 )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t.remove}
+                <IconAction
+                  size="md"
+                  tone="danger"
+                  label={t.remove}
                   onClick={() => void removeManagedChannel(ch.id).then(reload)}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                </Button>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </IconAction>
               </div>
             }
           />

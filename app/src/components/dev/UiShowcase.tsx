@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Bell, Cpu, FileText, Globe, Package as PackageCheck, Sparkle as Sparkles } from '@phosphor-icons/react'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Select } from '@/components/ui/select'
@@ -99,9 +99,9 @@ export function UiShowcase() {
               <Button variant="ghost" tooltip="重置为默认">重置</Button>
               <Button variant="destructive" tooltip="断开当前连接">断开</Button>
               <Button size="sm" variant="secondary" tooltip="刷新列表">刷新</Button>
-              <Button size="icon" variant="ghost" tooltip="提醒开关" aria-label="提醒开关">
+              <IconAction size="md" label="提醒开关">
                 <Bell className="h-4 w-4" />
-              </Button>
+              </IconAction>
             </div>
           </SectionPanel>
 

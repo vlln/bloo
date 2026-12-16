@@ -4,12 +4,13 @@ import { cn } from '@/lib/utils'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /**
-   * 三层按钮体系：
-   * - Tier 2: `chrome`（顶层液态玻璃圆钮，固定 36×36，必填 tooltip）
-   * - Tier 1: `primary` / `secondary` / `ghost` / `destructive`（内容任务按钮，胶囊形）
+   * 四层按钮体系（见 docs/2-design/ui-design-system.md）：
+   * - L2 窗口/导航层：`variant="chrome"`（顶层液态玻璃圆钮，固定 36×36，必填 tooltip）
+   * - L1 内容任务层：`primary` / `secondary` / `ghost` / `destructive`（平面胶囊，`sm` 28px / `md` 32px）
+   * - L0 行内微操层：纯图标按钮统一使用 `<IconAction>`（严禁在 `<Button>` 内做纯图标按钮）
    */
   variant?: 'chrome' | 'primary' | 'secondary' | 'ghost' | 'destructive'
-  size?: 'sm' | 'md' | 'icon'
+  size?: 'sm' | 'md'
   /** 悬停说明文案（1~2 词纯动作，禁止内嵌快捷键） */
   tooltip?: string
   /** 结构化快捷键（如 `⌘[`、`⌘.`），由 TooltipHost 自动渲染为右对齐键帽 */
@@ -34,7 +35,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                 'press-pill',
                 size === 'sm' && 'h-7 px-3 text-[12px] rounded-full',
                 size === 'md' && 'h-8 px-4 text-[13px] rounded-full',
-                size === 'icon' && 'h-7 w-7 rounded-full',
                 variant === 'primary' &&
                   'btn-primary-surface font-medium',
                 variant === 'secondary' &&
@@ -96,8 +96,8 @@ export interface IconActionProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
 }
 
 /**
- * Tier 0 · 行内图标幽灵按钮（混合血统 B）：
- * 静止态透明无投影；hover 浮现正圆底色 + 轻投影；active 投影归零且零缩放。
+ * L0 · 行内微操层纯图标按钮（全站唯一纯图标动作原语）：
+ * 静止态透明无边框；hover 统一浮现 `--bg-hover` 正圆底色；active 轻缩放（纯图标无文字不糊）。
  */
 export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
   ({ className, label, shortcut, size = 'sm', active = false, tone = 'neutral', badge, type = 'button', children, ...props }, ref) => {
@@ -111,7 +111,7 @@ export const IconAction = React.forwardRef<HTMLButtonElement, IconActionProps>(
         data-tooltip-shortcut={props.disabled ? undefined : shortcut}
         className={cn(
           'inline-flex shrink-0 items-center justify-center gap-1 rounded-full select-none cursor-pointer',
-          'press-icon hover:bg-[var(--bg-pill)]',
+          'press-icon hover:bg-[var(--bg-hover)]',
           'disabled:pointer-events-none disabled:opacity-45',
           size === 'sm' && (hasBadge ? 'h-6 px-1.5' : 'h-6 w-6'),
           size === 'md' && (hasBadge ? 'h-7 px-2' : 'h-7 w-7'),

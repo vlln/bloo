@@ -24,10 +24,11 @@ import {
 import { BackButton, Button } from '@/components/ui/button'
 import { UI_ROW_SUBTITLE } from '@/components/ui/typography'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
-import { listRowClassName } from '@/components/ui/list-row'
+import { listRowClassName, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { SectionHeader } from '@/components/ui/section-header'
+import { FilterChip } from '@/components/ui/tag'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import {
   createMatter,
@@ -49,10 +50,8 @@ import {
   formatDateBadge,
   formatDeadlineCountdown,
   getPendingDelivery,
-  hashTagIndex,
   isRoutineCompletedToday,
   projectScheduleWhen,
-  tagPillStyle,
   todayIsoDate,
   trashDaysRemaining,
 } from './matter-helpers'
@@ -119,22 +118,28 @@ export function MattersView({
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [trashOpen, setTrashOpen] = useState(false)
   const [forceFoldedOpenNonce, setForceFoldedOpenNonce] = useState(0)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
-  const selectionAnchorRef = useRef<string | null>(null)
   const [contextMenu, setContextMenu] = useState<{ targets: ContextTarget[]; x: number; y: number } | null>(null)
   const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null)
   const dragContainersRef = useRef<Map<string, Matter[]>>(new Map())
+
+  const {
+    selectedIds,
+    selectOne,
+    clearSelection,
+    handleSelect: handleSelectRow,
+    rowDataProps,
+  } = useListSelection({
+    scope: 'matters',
+    contextMenuSelector: '[data-matter-context-menu]',
+    escapeEnabled: !editingId && !creatingKind && !contextMenu,
+    ignoreInteractiveChildren: true,
+  })
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
     }),
   )
-
-  const clearSelection = useCallback(() => {
-    setSelectedIds((prev) => (prev.size === 0 ? prev : new Set()))
-    selectionAnchorRef.current = null
-  }, [])
 
   const pendingFocusSelectRef = useRef<string | null>(null)
 
@@ -143,72 +148,11 @@ export function MattersView({
     if (pendingFocusSelectRef.current) {
       const targetId = pendingFocusSelectRef.current
       pendingFocusSelectRef.current = null
-      setSelectedIds(new Set([targetId]))
-      selectionAnchorRef.current = targetId
+      selectOne(targetId)
       return
     }
     clearSelection()
-  }, [clearSelection, openProjectId, openUnfiled, tab])
-
-  // Clear selection on Escape or clicking outside selectable rows / context menu
-  useEffect(() => {
-    if (selectedIds.size === 0) return
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null
-      if (!target) return
-      if (target.closest('[data-matter-selectable-id]') || target.closest('[data-matter-context-menu]')) return
-      clearSelection()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !editingId && !creatingKind && !contextMenu) {
-        clearSelection()
-      }
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [clearSelection, contextMenu, creatingKind, editingId, selectedIds.size])
-
-  const handleSelectRow = useCallback((id: string, e: ReactMouseEvent) => {
-    const targetEl = e.target as HTMLElement | null
-    if (targetEl?.closest('button, input, textarea, a')) return
-    e.stopPropagation()
-
-    if (e.shiftKey && selectionAnchorRef.current) {
-      const visibleIds = Array.from(document.querySelectorAll<HTMLElement>('[data-matter-selectable-id]'))
-        .map((el) => el.dataset.matterSelectableId)
-        .filter((v): v is string => Boolean(v))
-      const a = visibleIds.indexOf(selectionAnchorRef.current)
-      const b = visibleIds.indexOf(id)
-      if (a !== -1 && b !== -1) {
-        const [start, end] = a < b ? [a, b] : [b, a]
-        const range = visibleIds.slice(start, end + 1)
-        setSelectedIds((prev) => {
-          const next = new Set(e.metaKey || e.ctrlKey ? prev : [])
-          for (const itemId of range) next.add(itemId)
-          return next
-        })
-        return
-      }
-    }
-
-    if (e.metaKey || e.ctrlKey) {
-      setSelectedIds((prev) => {
-        const next = new Set(prev)
-        if (next.has(id)) next.delete(id)
-        else next.add(id)
-        return next
-      })
-      selectionAnchorRef.current = id
-      return
-    }
-
-    setSelectedIds(new Set([id]))
-    selectionAnchorRef.current = id
-  }, [])
+  }, [clearSelection, openProjectId, openUnfiled, selectOne, tab])
 
   const openContextForTarget = useCallback((target: ContextTarget, x: number, y: number) => {
     if (selectedIds.has(target.item.id) && selectedIds.size > 1) {
@@ -229,10 +173,9 @@ export function MattersView({
         return
       }
     }
-    setSelectedIds(new Set([target.item.id]))
-    selectionAnchorRef.current = target.item.id
+    selectOne(target.item.id)
     setContextMenu({ targets: [target], x, y })
-  }, [matters, projects, selectedIds])
+  }, [matters, projects, selectOne, selectedIds])
 
   const handleOpenMatterContextMenu = useCallback((matter: Matter, x: number, y: number) => {
     openContextForTarget({ kind: 'matter', item: matter }, x, y)
@@ -291,7 +234,7 @@ export function MattersView({
     const scrollRowIntoView = (id: string) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          const el = document.querySelector<HTMLElement>(`[data-matter-selectable-id="${CSS.escape(id)}"]`)
+          const el = document.querySelector<HTMLElement>(`[data-list-selectable="matters"][data-list-row-id="${CSS.escape(id)}"]`)
           el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
         })
       })
@@ -309,8 +252,7 @@ export function MattersView({
         setTab(p.status === 'done' || p.status === 'canceled' ? 'completed' : 'projects')
         setOpenProjectId(p.id)
       }
-      setSelectedIds(new Set([p.id]))
-      selectionAnchorRef.current = p.id
+      selectOne(p.id)
       scrollRowIntoView(p.id)
       return
     }
@@ -344,8 +286,7 @@ export function MattersView({
           setOpenUnfiled(false)
         }
       }
-      setSelectedIds(new Set([m.id]))
-      selectionAnchorRef.current = m.id
+      selectOne(m.id)
       scrollRowIntoView(m.id)
     }
   }, [effectiveFocusId, effectiveFocusTitle, effectiveFocusNonce, matters, projects])
@@ -937,7 +878,7 @@ export function MattersView({
               ref={setNodeRef}
               style={style}
               {...dragProps}
-              data-matter-selectable-id={m.id}
+              {...rowDataProps(m.id)}
               onClick={handleRowClick}
               onDoubleClick={handleRowDoubleClick}
               onContextMenu={handleRowContextMenu}
@@ -959,7 +900,7 @@ export function MattersView({
     return (
       <div
         key={m.id}
-        data-matter-selectable-id={m.id}
+        {...rowDataProps(m.id)}
         onClick={handleRowClick}
         onDoubleClick={handleRowDoubleClick}
         onContextMenu={handleRowContextMenu}
@@ -981,7 +922,7 @@ export function MattersView({
     return (
       <div
         key={p.id}
-        data-matter-selectable-id={p.id}
+        {...rowDataProps(p.id)}
         onClick={(e) => {
           if (isTrashed || e.metaKey || e.ctrlKey || e.shiftKey) {
             handleSelectRow(p.id, e)
@@ -1108,8 +1049,7 @@ export function MattersView({
           inDetailView ? (
             <Button
               variant="chrome"
-              size="icon"
-              title={t.newMatter}
+              tooltip={t.newMatter}
               aria-label={t.newMatter}
               onClick={() => {
                 setEditingId(null)
@@ -1122,9 +1062,8 @@ export function MattersView({
             <div className="relative flex items-center">
               <Button
                 variant="chrome"
-                size="icon"
                 data-matter-add-trigger
-                title={t.newMatter}
+                tooltip={t.newMatter}
                 aria-label={t.newMatter}
                 onClick={() => setAddMenuOpen((v) => !v)}
               >
@@ -1168,59 +1107,32 @@ export function MattersView({
             const overflowSelected = Boolean(selectedArea && overflowAreas.includes(selectedArea))
             return (
               <>
-                <button
-                  type="button"
+                <FilterChip
+                  active={selectedArea === null}
                   onClick={() => setSelectedArea(null)}
-                  className={cn(
-                    'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                    selectedArea === null
-                      ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                  )}
                 >
                   {t.areaAll}
-                </button>
-                {primaryAreas.map((area) => {
-                  const active = selectedArea === area
-                  const idx = hashTagIndex(area)
-                  return (
-                    <button
-                      key={area}
-                      type="button"
-                      onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
-                      style={active ? tagPillStyle(area) : undefined}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-                        active
-                          ? 'font-medium'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        style={{ backgroundColor: `var(--tag-${idx}-fg)` }}
-                        className="h-1.5 w-1.5 shrink-0 rounded-full opacity-80"
-                      />
-                      <span>{area}</span>
-                    </button>
-                  )
-                })}
+                </FilterChip>
+                {primaryAreas.map((area) => (
+                  <FilterChip
+                    key={area}
+                    tagKey={area}
+                    active={selectedArea === area}
+                    onClick={() => setSelectedArea((cur) => (cur === area ? null : area))}
+                  >
+                    {area}
+                  </FilterChip>
+                ))}
                 {overflowAreas.length > 0 && (
                   <div className="relative" data-area-overflow>
-                    <button
-                      type="button"
+                    <FilterChip
+                      active={overflowSelected}
                       onClick={() => setAreaOverflowOpen((v) => !v)}
-                      title={t.areaMore}
                       aria-label={t.areaMore}
-                      className={cn(
-                        'flex h-6 items-center gap-1 rounded-full px-2 text-[12px] transition-colors cursor-pointer',
-                        overflowSelected
-                          ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-                      )}
+                      className="px-2"
                     >
-                      {overflowSelected ? <span>{selectedArea}</span> : <MoreHorizontal className="h-3.5 w-3.5" />}
-                    </button>
+                      {overflowSelected ? selectedArea : <MoreHorizontal className="h-3.5 w-3.5" />}
+                    </FilterChip>
                     {areaOverflowOpen && (
                       <PopoverMenu className="absolute left-0 top-7 z-40 min-w-[144px] space-y-0.5">
                         {overflowAreas.map((area) => (

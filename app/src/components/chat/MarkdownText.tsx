@@ -230,13 +230,13 @@ function buildComponents(quiet: boolean): Components {
         <span
           aria-hidden="true"
           className={cn(
-            'mt-1 h-3.5 w-3.5 rounded-[4px] border inline-flex items-center justify-center shrink-0',
+            'mt-1 h-3.5 w-3.5 rounded-[4px] border-[1.25px] inline-flex items-center justify-center shrink-0',
             checked
               ? 'bg-[var(--accent-primary)] border-[var(--accent-primary)] text-white'
               : 'border-[var(--border-subtle)] bg-transparent',
           )}
         >
-          {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+          {checked && <Check className="h-2.5 w-2.5" weight="bold" />}
         </span>
       )
     },

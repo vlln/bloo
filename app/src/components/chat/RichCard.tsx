@@ -394,19 +394,19 @@ export function RichCard({
                         <span
                           aria-hidden="true"
                           className={cn(
-                            'h-4 w-4 shrink-0 rounded-[4px] border inline-flex items-center justify-center transition-colors',
+                            'h-4 w-4 shrink-0 rounded-[4px] border-[1.25px] inline-flex items-center justify-center transition-colors',
                             active
                               ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
                               : 'border-[var(--border-strong)] bg-[var(--bg-surface)]',
                           )}
                         >
-                          {active && <Check className="h-3 w-3 stroke-[2.75]" />}
+                          {active && <Check className="h-3 w-3" weight="bold" />}
                         </span>
                       ) : (
                         <span
                           aria-hidden="true"
                           className={cn(
-                            'h-4 w-4 shrink-0 rounded-full border inline-flex items-center justify-center transition-colors',
+                            'h-4 w-4 shrink-0 rounded-full border-[1.25px] inline-flex items-center justify-center transition-colors',
                             active
                               ? 'border-[var(--accent-primary)] bg-[var(--bg-surface)]'
                               : 'border-[var(--border-strong)] bg-[var(--bg-surface)]',

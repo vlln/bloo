@@ -1,4 +1,3 @@
-import type * as React from 'react'
 import type { RepeatPopoverProps } from '@/components/ui/mini-calendar'
 import type { Matter } from '@/lib/matters-api'
 import { buildTimeTriggerOptions, parseRepeatConfig, splitWhen } from './matter-triggers'
@@ -10,31 +9,6 @@ export type ActivePopover = 'when' | 'deadline' | 'repeat-left' | 'repeat-right'
 export function isRoutineCompletedToday(m: Matter, today: string): boolean {
   if (!m.schedule) return false
   return m.schedule.last_done_date === today
-}
-
-export function hashTagIndex(tag: string): number {
-  let h = 2166136261
-  for (let i = 0; i < tag.length; i += 1) {
-    h ^= tag.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return (h >>> 0) % 6
-}
-
-export function tagPillStyle(tag: string): React.CSSProperties {
-  const idx = hashTagIndex(tag)
-  return {
-    color: `var(--tag-${idx}-fg)`,
-    backgroundColor: `var(--tag-${idx}-bg)`,
-  }
-}
-
-export function tagOutlineStyle(tag: string): React.CSSProperties {
-  const idx = hashTagIndex(tag)
-  return {
-    color: `var(--tag-${idx}-fg)`,
-    borderColor: `var(--tag-${idx}-border)`,
-  }
 }
 
 export function formatRefBasename(refUri: string): string {

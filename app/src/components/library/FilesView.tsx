@@ -13,11 +13,12 @@ import { formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { cn } from '@/lib/utils'
 import { BackButton, Button } from '@/components/ui/button'
-import { ListRow } from '@/components/ui/list-row'
+import { ListRow, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ImageLightbox, ReadingModal } from '@/components/ui/reading-modal'
 import { SectionHeader } from '@/components/ui/section-header'
+import { FilterChip } from '@/components/ui/tag'
 import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { libraryLocale, libraryMessages } from './library-text'
@@ -187,72 +188,25 @@ export function FilesView({
   const [typeFilter, setTypeFilter] = React.useState<TypeFilter>('all')
   const [openBucket, setOpenBucket] = React.useState<TimeBucketKey | null>(null)
   const [shown, setShown] = React.useState(PAGE)
-  const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(() => new Set())
-  const selectionAnchorRef = React.useRef<string | null>(null)
   const [ctxMenu, setCtxMenu] = React.useState<{ entry: Entry; x: number; y: number } | null>(null)
 
-  const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
+  const {
+    isSelected,
+    clearSelection,
+    handleSelect: handleSelectItem,
+    ensureSelectedForContextMenu,
+    rowDataProps,
+  } = useListSelection({
+    scope: 'files',
+    contextMenuSelector: '[data-file-context-menu]',
+    escapeEnabled: !selection && !ctxMenu,
+  })
 
-  const clearSelection = React.useCallback(() => {
-    setSelectedKeys((prev) => (prev.size === 0 ? prev : new Set()))
-    selectionAnchorRef.current = null
-  }, [])
+  const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
   React.useEffect(() => {
     clearSelection()
   }, [clearSelection, openBucket, originFilter, typeFilter])
-
-  React.useEffect(() => {
-    if (selectedKeys.size === 0) return
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null
-      if (!target) return
-      if (target.closest('[data-file-selectable-key]') || target.closest('[data-file-context-menu]')) return
-      clearSelection()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !selection && !ctxMenu) clearSelection()
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [clearSelection, ctxMenu, selectedKeys.size, selection])
-
-  const handleSelectItem = React.useCallback((key: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (e.shiftKey && selectionAnchorRef.current) {
-      const visibleKeys = Array.from(document.querySelectorAll<HTMLElement>('[data-file-selectable-key]'))
-        .map((el) => el.dataset.fileSelectableKey)
-        .filter((v): v is string => Boolean(v))
-      const a = visibleKeys.indexOf(selectionAnchorRef.current)
-      const b = visibleKeys.indexOf(key)
-      if (a !== -1 && b !== -1) {
-        const [start, end] = a < b ? [a, b] : [b, a]
-        const range = visibleKeys.slice(start, end + 1)
-        setSelectedKeys((prev) => {
-          const next = new Set(e.metaKey || e.ctrlKey ? prev : [])
-          for (const k of range) next.add(k)
-          return next
-        })
-        return
-      }
-    }
-    if (e.metaKey || e.ctrlKey) {
-      setSelectedKeys((prev) => {
-        const next = new Set(prev)
-        if (next.has(key)) next.delete(key)
-        else next.add(key)
-        return next
-      })
-      selectionAnchorRef.current = key
-      return
-    }
-    setSelectedKeys(new Set([key]))
-    selectionAnchorRef.current = key
-  }, [])
 
   const filtered = React.useMemo(() => {
     return entries.filter((entry) => {
@@ -282,11 +236,7 @@ export function FilesView({
   const openEntryContextMenu = (entry: Entry, e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    const key = entryKeyOf(entry)
-    if (!selectedKeys.has(key)) {
-      setSelectedKeys(new Set([key]))
-      selectionAnchorRef.current = key
-    }
+    ensureSelectedForContextMenu(entryKeyOf(entry))
     setCtxMenu({ entry, x: e.clientX, y: e.clientY })
   }
 
@@ -294,12 +244,12 @@ export function FilesView({
     const title = entry.title || entry.name
     const origin = entryOriginOf(entry)
     const originLabel = origin === 'delivered' ? words.originDelivered : words.originReceived
-    const selected = selectedKeys.has(key)
+    const selected = isSelected(key)
 
     return (
       <ListRow
         key={key}
-        data-file-selectable-key={key}
+        {...rowDataProps(key)}
         selected={selected}
         onClick={(e) => handleSelectItem(key, e)}
         onDoubleClick={() => {
@@ -333,11 +283,11 @@ export function FilesView({
 
   const renderImageTile = (entry: Entry, key: string) => {
     const title = entry.title || entry.name
-    const selected = selectedKeys.has(key)
+    const selected = isSelected(key)
     return (
       <div
         key={key}
-        data-file-selectable-key={key}
+        {...rowDataProps(key)}
         onClick={(e) => handleSelectItem(key, e)}
         onDoubleClick={() => {
           clearSelection()
@@ -373,27 +323,18 @@ export function FilesView({
 
   const filterPills = (
     <>
-      {typeOptions.map((opt) => {
-        const active = typeFilter === opt.value
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => {
-              setTypeFilter(opt.value)
-              setShown(PAGE)
-            }}
-            className={cn(
-              'rounded-full px-2.5 py-0.5 text-[12px] transition-colors cursor-pointer',
-              active
-                ? 'bg-[var(--bg-pill)] font-medium text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
-            )}
-          >
-            {opt.label}
-          </button>
-        )
-      })}
+      {typeOptions.map((opt) => (
+        <FilterChip
+          key={opt.value}
+          active={typeFilter === opt.value}
+          onClick={() => {
+            setTypeFilter(opt.value)
+            setShown(PAGE)
+          }}
+        >
+          {opt.label}
+        </FilterChip>
+      ))}
     </>
   )
 

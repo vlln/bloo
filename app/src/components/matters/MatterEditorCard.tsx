@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CalendarBlank as Calendar, Check, FileText, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2, X } from '@phosphor-icons/react'
+import { CalendarBlank as Calendar, Check, FileText, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2 } from '@phosphor-icons/react'
 import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
 import { MiniCalendarPopover, RepeatPopover, type RepeatPopoverValue } from '@/components/ui/mini-calendar'
 import { AnchoredPopover } from '@/components/ui/popover-menu'
+import { Tag } from '@/components/ui/tag'
 import { updateMatter, type ChecklistItem, type Matter } from '@/lib/matters-api'
 import { cn } from '@/lib/utils'
 import {
@@ -31,7 +32,6 @@ import {
   isRoutineCompletedToday,
   projectScheduleWhen,
   queryMiniCalendar,
-  tagPillStyle,
   type ActivePopover,
 } from './matter-helpers'
 import { AreaPickerPopover, InlineTriggerTitleInput, MatterCheckbox } from './MatterPrimitives'
@@ -304,13 +304,13 @@ export function MatterEditorCard({
                         )
                       }}
                       className={cn(
-                        'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer',
+                        'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-[1.25px] transition-colors cursor-pointer',
                         step.done
                           ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
                           : 'border-[var(--accent-primary)]/70 hover:border-[var(--accent-primary)]',
                       )}
                     >
-                      {step.done && <Check className="h-2.5 w-2.5 stroke-[2.6]" />}
+                      {step.done && <Check className="h-2.5 w-2.5" weight="bold" />}
                     </button>
                     <span
                       className={cn(
@@ -478,33 +478,20 @@ export function MatterEditorCard({
         <div data-card-popover="true" className="flex flex-wrap items-center gap-2 text-[12px]">
           {whenBadge && (
             <div className="relative">
-              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 font-medium cursor-pointer',
-                    whenBadge.tone === 'overdue'
-                      ? 'text-[var(--status-danger)]'
-                      : 'text-[var(--text-primary)]',
-                  )}
-                >
-                  <Calendar className={cn('h-3.5 w-3.5', whenBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />
-                  <span>{whenBadge.text}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    dirtyRef.current = true
-                    setWhen(null)
-                    if (activePopover === 'when') setActivePopover(null)
-                  }}
-                  aria-label={t.whenClear}
-                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
+              <Tag
+                tone={whenBadge.tone === 'overdue' ? 'danger' : 'neutral'}
+                className={whenBadge.tone !== 'overdue' ? 'text-[var(--text-primary)]' : undefined}
+                icon={<Calendar className={cn('h-3.5 w-3.5', whenBadge.tone === 'today' ? 'text-[var(--nav-feed)]' : 'text-[var(--nav-goals)]')} />}
+                onClick={() => setActivePopover((p) => (p === 'when' ? null : 'when'))}
+                onRemove={() => {
+                  dirtyRef.current = true
+                  setWhen(null)
+                  if (activePopover === 'when') setActivePopover(null)
+                }}
+                removeLabel={t.whenClear}
+              >
+                {whenBadge.text}
+              </Tag>
               {activePopover === 'when' && (
                 <AnchoredPopover align="left">
                   <MiniCalendarPopover
@@ -522,33 +509,19 @@ export function MatterEditorCard({
           )}
           {draftRrule && activePopover !== 'repeat-right' && (
             <div className="relative">
-              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'repeat-left' ? null : 'repeat-left'))}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 font-medium transition-colors cursor-pointer',
-                    scheduleActive
-                      ? 'text-[var(--accent-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  <RotateCw className="h-3.5 w-3.5" />
-                  <span>{cadenceLabel || t.repeatTag}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    dirtyRef.current = true
-                    setDraftRrule(null)
-                    if (activePopover === 'repeat-left') setActivePopover(null)
-                  }}
-                  aria-label={t.clearRepeat}
-                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
+              <Tag
+                tone={scheduleActive ? 'accent' : 'neutral'}
+                icon={<RotateCw className="h-3.5 w-3.5" />}
+                onClick={() => setActivePopover((p) => (p === 'repeat-left' ? null : 'repeat-left'))}
+                onRemove={() => {
+                  dirtyRef.current = true
+                  setDraftRrule(null)
+                  if (activePopover === 'repeat-left') setActivePopover(null)
+                }}
+                removeLabel={t.clearRepeat}
+              >
+                {cadenceLabel || t.repeatTag}
+              </Tag>
               {activePopover === 'repeat-left' && (
                 <AnchoredPopover align="left">
                   <RepeatPopover
@@ -574,35 +547,20 @@ export function MatterEditorCard({
           )}
           {deadlineBadge && (
             <div className="relative">
-              <div className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--bg-pill)] pl-2 pr-1 py-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 font-medium cursor-pointer',
-                    deadlineBadge.tone === 'overdue'
-                      ? 'text-[var(--status-danger)]'
-                      : deadlineBadge.tone === 'today'
-                        ? 'text-[var(--status-warning)]'
-                        : 'text-[var(--text-primary)]',
-                  )}
-                >
-                  <Flag className="h-3 w-3 text-[var(--status-warning)]" />
-                  <span>{deadlineBadge.text}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    dirtyRef.current = true
-                    setDeadline(null)
-                    if (activePopover === 'deadline') setActivePopover(null)
-                  }}
-                  aria-label={t.whenClear}
-                  className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
+              <Tag
+                tone={deadlineBadge.tone === 'overdue' ? 'danger' : deadlineBadge.tone === 'today' ? 'warning' : 'neutral'}
+                className={deadlineBadge.tone === 'normal' ? 'text-[var(--text-primary)]' : undefined}
+                icon={<Flag className="h-3 w-3 text-[var(--status-warning)]" />}
+                onClick={() => setActivePopover((p) => (p === 'deadline' ? null : 'deadline'))}
+                onRemove={() => {
+                  dirtyRef.current = true
+                  setDeadline(null)
+                  if (activePopover === 'deadline') setActivePopover(null)
+                }}
+                removeLabel={t.whenClear}
+              >
+                {deadlineBadge.text}
+              </Tag>
               {activePopover === 'deadline' && (
                 <AnchoredPopover align="left">
                   <MiniCalendarPopover
@@ -621,21 +579,14 @@ export function MatterEditorCard({
             </div>
           )}
           {areas.map((a) => (
-            <span
+            <Tag
               key={a}
-              style={tagPillStyle(a)}
-              className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-0.5 text-[11.5px] font-medium"
+              tagKey={a}
+              onRemove={() => toggleArea(a)}
+              removeLabel={t.whenClear}
             >
-              <span>{a}</span>
-              <button
-                type="button"
-                onClick={() => toggleArea(a)}
-                aria-label={t.whenClear}
-                className="rounded-full p-0.5 opacity-70 transition-colors hover:bg-black/15 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
+              {a}
+            </Tag>
           ))}
         </div>
 

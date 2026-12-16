@@ -66,6 +66,12 @@ export function lintBusinessFile(rel, content) {
     if (/variant=["']danger["']/.test(line)) {
       errors.push(`[B-Button] ${rel}:${lineNo} 已废弃 variant="danger"，请统一使用 variant="destructive"`)
     }
+    if (/\bsize=["']icon["']/.test(line)) {
+      errors.push(`[B-Button] ${rel}:${lineNo} 已废除 Button size="icon"，纯图标按钮请统一使用 <IconAction>（顶栏玻璃钮用 <Button variant="chrome">）`)
+    }
+    if (/\bstroke-\[/.test(line)) {
+      errors.push(`[B-Icon] ${rel}:${lineNo} Phosphor 图标不识别 Tailwind stroke-[...]，请改用原生 weight="regular"|"bold"|"duotone"`)
+    }
     if (/\b(?:btn-glass-surface|btn-primary-surface)\b/.test(line) || /shadow-\[var\(--shadow-ghost-lift\)\]/.test(line)) {
       errors.push(`[B-Button] ${rel}:${lineNo} 业务组件禁止手写按钮材质类，请使用 <Button> 或 <IconAction>`)
     }

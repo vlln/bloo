@@ -31,7 +31,7 @@ import {
 import type { WhaleAddress } from '@/lib/whale-nav'
 import { cn } from '@/lib/utils'
 import { BackButton, Button } from '@/components/ui/button'
-import { ListRow } from '@/components/ui/list-row'
+import { ListRow, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
 import { ReadingModal } from '@/components/ui/reading-modal'
@@ -153,7 +153,6 @@ export function MemoryView({
   const retryCountRef = React.useRef(0)
   const retryableRef = React.useRef(false)
 
-  const [selectedRowKey, setSelectedRowKey] = React.useState<string | null>(null)
   const [openLogFolder, setOpenLogFolder] = React.useState<LogFolder | null>(null)
   const [modalDoc, setModalDoc] = React.useState<MemoryDoc | null>(null)
   const [discardTarget, setDiscardTarget] = React.useState<'close' | null>(null)
@@ -168,6 +167,22 @@ export function MemoryView({
     skillName?: string
     quotable?: boolean
   } | null>(null)
+
+  const {
+    isSelected,
+    clearSelection,
+    handleSelect: handleSelectRow,
+    ensureSelectedForContextMenu,
+    rowDataProps,
+  } = useListSelection({
+    scope: 'memory',
+    contextMenuSelector: '[data-memory-context-menu]',
+    escapeEnabled: !modalDoc && !ctxMenu,
+  })
+
+  React.useEffect(() => {
+    clearSelection()
+  }, [clearSelection, tab, openLogFolder])
 
   const personaLabel = React.useCallback((file: PersonaFileName) => {
     switch (file) {
@@ -437,15 +452,18 @@ export function MemoryView({
     return (
       <ListRow
         key={rowKey}
-        selected={selectedRowKey === rowKey}
-        onClick={() => {
-          setSelectedRowKey(rowKey)
+        {...rowDataProps(rowKey)}
+        selected={isSelected(rowKey)}
+        onClick={(e) => handleSelectRow(rowKey, e)}
+        onDoubleClick={() => {
+          clearSelection()
           onSelectPath(path)
           void openDoc({ path, title, subtitle: subtitle ?? meta })
         }}
         onContextMenu={(e) => {
           e.preventDefault()
-          setSelectedRowKey(rowKey)
+          e.stopPropagation()
+          ensureSelectedForContextMenu(rowKey)
           setCtxMenu({
             x: e.clientX,
             y: e.clientY,
@@ -485,7 +503,7 @@ export function MemoryView({
           onChange={(next) => {
             setTab(next)
             setOpenLogFolder(null)
-            setSelectedRowKey(null)
+            clearSelection()
           }}
           options={tabOptions}
         />
@@ -493,7 +511,7 @@ export function MemoryView({
       overlay={
         <>
           {ctxMenu && (
-            <ContextMenu x={ctxMenu.x} y={ctxMenu.y} onClose={() => setCtxMenu(null)}>
+            <ContextMenu x={ctxMenu.x} y={ctxMenu.y} onClose={() => setCtxMenu(null)} dataAttr={{ 'data-memory-context-menu': 'true' }}>
               <PopoverMenuItem
                 onClick={() => {
                   const target = ctxMenu
@@ -726,14 +744,17 @@ export function MemoryView({
                       return (
                         <ListRow
                           key={rowKey}
-                          selected={selectedRowKey === rowKey}
-                          onClick={() => {
-                            setSelectedRowKey(rowKey)
+                          {...rowDataProps(rowKey)}
+                          selected={isSelected(rowKey)}
+                          onClick={(e) => handleSelectRow(rowKey, e)}
+                          onDoubleClick={() => {
+                            clearSelection()
                             if (sk.path && onOpenSkill) onOpenSkill(sk.name)
                           }}
                           onContextMenu={(e) => {
                             e.preventDefault()
-                            setSelectedRowKey(rowKey)
+                            e.stopPropagation()
+                            ensureSelectedForContextMenu(rowKey)
                             setCtxMenu({
                               x: e.clientX,
                               y: e.clientY,

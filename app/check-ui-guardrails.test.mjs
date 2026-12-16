@@ -53,6 +53,18 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Button]',
     },
     {
+      name: '[B-Button] deprecated size="icon" on Button',
+      bad: '<Button size="icon" variant="ghost"><Plus className="h-4 w-4" /></Button>',
+      good: '<IconAction size="md" label="Add"><Plus className="h-4 w-4" /></IconAction>',
+      tag: '[B-Button]',
+    },
+    {
+      name: '[B-Icon] invalid Tailwind stroke-[...] on Phosphor icon',
+      bad: '<Check className="h-3 w-3 stroke-[2.6]" />',
+      good: '<Check className="h-3 w-3" weight="bold" />',
+      tag: '[B-Icon]',
+    },
+    {
       name: '[B-Type] half-pixel font size drift',
       bad: '<span className="text-[13.5px] text-[var(--text-primary)]">Item</span>',
       good: '<span className="text-[14px] text-[var(--text-primary)]">Item</span>',
