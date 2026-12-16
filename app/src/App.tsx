@@ -9,6 +9,15 @@ import { BackButton } from '@/components/ui/button'
 import { FeedView } from '@/components/feed/FeedView'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
+import { fetchMatters } from '@/lib/matters-api'
+import {
+  decideNotificationRoute,
+  dispatchNativeNotification,
+  findDuePersonalMatters,
+  queryFullscreenSpace,
+  syncDockBadge,
+  type LiveNotificationEvent,
+} from '@/lib/notifications'
 import { DEFAULT_MEMORY_PATH, MemoryView, memoryAddressToPath } from '@/components/memory/MemoryView'
 import { NotesView, notesAddressToSelection, type NotesSelection } from '@/components/library/NotesView'
 import { FilesView, LibraryFilePreviewModal, filesAddressToSelection, type FilesSelection } from '@/components/library/FilesView'
@@ -351,6 +360,36 @@ export function App() {
   }, [firstUnreadId, primaryView, clearUnread])
 
   // Gateway History + SSE Stream
+  const dndRef = React.useRef(dnd)
+  dndRef.current = dnd
+  const petOnlineRef = React.useRef(false)
+  const personaNameRef = React.useRef(presence.personaName || 'Bloo')
+  personaNameRef.current = presence.personaName || 'Bloo'
+
+  const handleLiveNotification = React.useCallback((ev: LiveNotificationEvent) => {
+    const windowFocused = !document.hidden && document.hasFocus()
+    void queryFullscreenSpace().then((fullscreenSpace) => {
+      const route = decideNotificationRoute({
+        level: ev.level,
+        windowFocused,
+        petOnline: petOnlineRef.current,
+        dnd: dndRef.current,
+        fullscreenSpace,
+        sourceChannel: ev.channel,
+      })
+      if (route.nativeBanner) {
+        void dispatchNativeNotification({
+          title: ev.title || personaNameRef.current || 'Bloo',
+          body: ev.body,
+          dedupeKey: ev.dedupeKey,
+        })
+      }
+      if (route.dockBadge) {
+        void syncDockBadge(1)
+      }
+    })
+  }, [])
+
   useGatewayStream({
     booted,
     reconnectTick,
@@ -373,7 +412,76 @@ export function App() {
     setUnreadCount,
     setPrimaryView,
     bumpDataSync,
+    onNotify: handleLiveNotification,
   })
+
+  // Track pet online state for L2 routing and clear Dock badge when window regains focus with no pending approvals
+  React.useEffect(() => {
+    petOnlineRef.current = Boolean(
+      gatewayStatus?.channels?.some((c) => c.id === 'pet' && c.status === 'online'),
+    )
+  }, [gatewayStatus])
+
+  React.useEffect(() => {
+    const pendingApprovals = messages.filter((m) => isOpenConfirmation(m.confirmation)).length
+    const syncBadge = () => {
+      const focused = !document.hidden && document.hasFocus()
+      void syncDockBadge(focused ? 0 : pendingApprovals)
+    }
+    syncBadge()
+    window.addEventListener('focus', syncBadge)
+    window.addEventListener('blur', syncBadge)
+    document.addEventListener('visibilitychange', syncBadge)
+    return () => {
+      window.removeEventListener('focus', syncBadge)
+      window.removeEventListener('blur', syncBadge)
+      document.removeEventListener('visibilitychange', syncBadge)
+    }
+  }, [messages])
+
+  // Deterministic local due-time reminder for personal timed matters (skips Agent routines)
+  React.useEffect(() => {
+    if (!booted || !connected) return
+    const STORAGE_KEY = 'whale-matter-reminders-fired'
+    const loadFired = (): Set<string> => {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY)
+        const parsed = raw ? (JSON.parse(raw) as string[]) : []
+        return new Set(Array.isArray(parsed) ? parsed.slice(-200) : [])
+      } catch {
+        return new Set()
+      }
+    }
+    const saveFired = (set: Set<string>) => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...set].slice(-200)))
+      } catch {
+        // Ignore quota errors.
+      }
+    }
+    const tick = async () => {
+      try {
+        const snap = await fetchMatters()
+        const fired = loadFired()
+        const hits = findDuePersonalMatters(snap.matters ?? [], Date.now(), fired)
+        if (!hits.length) return
+        for (const { matter, fireKey } of hits) {
+          fired.add(fireKey)
+          handleLiveNotification({
+            level: 'L2',
+            title: matter.title,
+            body: matter.when || matter.title,
+            dedupeKey: `matter-due:${fireKey}`,
+          })
+        }
+        saveFired(fired)
+      } catch {
+        // Best-effort local reminder check.
+      }
+    }
+    const timer = window.setInterval(() => void tick(), 60_000)
+    return () => window.clearInterval(timer)
+  }, [booted, connected, handleLiveNotification])
 
   // Lightweight M2 /gateway/status poll (channels + workers only; zero 0.x /gateway/work polling)
   React.useEffect(() => {

@@ -22,6 +22,7 @@ import {
 } from '../../lib/pet-gateway'
 import { createWhale, type PetDrawFn, type PetZone } from './engine/whale.js'
 import { Pet } from './engine/pet.js'
+import { queryFullscreenSpace } from '../../lib/notifications'
 import { DESKTOP_PET_BODY_CAPABILITIES } from '../../../../host/protocol/body-surface.mjs'
 import { applyThemeSelection, readDarkTheme, readLightTheme } from '../../lib/theme'
 import { readUiPrefs } from '../../lib/ui-prefs'
@@ -110,9 +111,12 @@ export function PetSurfaceApp() {
   const showWhisper = useCallback((text: string, taskId?: string, durationMs = 5200) => {
     const trimmed = text.trim()
     if (!trimmed) return
-    setWhisper({ text: trimmed.slice(0, 48), taskId })
-    if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current)
-    whisperTimerRef.current = window.setTimeout(() => setWhisper(null), durationMs)
+    void queryFullscreenSpace().then((fullscreen) => {
+      if (fullscreen) return
+      setWhisper({ text: trimmed.slice(0, 48), taskId })
+      if (whisperTimerRef.current) window.clearTimeout(whisperTimerRef.current)
+      whisperTimerRef.current = window.setTimeout(() => setWhisper(null), durationMs)
+    })
   }, [])
 
   const applyCue = useCallback((cue: BodyCuePayload) => {

@@ -1,4 +1,5 @@
 mod macos_dialog;
+mod macos_notify;
 mod pet_window;
 mod plugin_sync;
 
@@ -1575,7 +1576,10 @@ pub fn run() {
             pet_set_hit,
             pet_move_window,
             pet_context_menu,
-            set_tray_dnd
+            set_tray_dnd,
+            macos_notify::send_native_notification,
+            macos_notify::set_dock_badge,
+            macos_notify::is_fullscreen_space
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

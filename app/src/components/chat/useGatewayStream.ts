@@ -9,6 +9,7 @@ import {
   type RichCardRecord,
 } from '@/shared/api'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
+import type { LiveNotificationEvent } from '@/lib/notifications'
 import type { ChatMessage } from '@/components/chat/message-model'
 import type { PrimaryView } from '@/components/nav/PrimaryNav'
 import { setConfirmationStatus } from '@/components/work/confirmation-flow'
@@ -47,6 +48,7 @@ export interface UseGatewayStreamParams {
   setUnreadCount: React.Dispatch<React.SetStateAction<number>>
   setPrimaryView: React.Dispatch<React.SetStateAction<PrimaryView>>
   bumpDataSync: () => void
+  onNotify?: (event: LiveNotificationEvent) => void
 }
 
 export function useGatewayStream({
@@ -71,7 +73,10 @@ export function useGatewayStream({
   setUnreadCount,
   setPrimaryView,
   bumpDataSync,
+  onNotify,
 }: UseGatewayStreamParams) {
+  const onNotifyRef = React.useRef(onNotify)
+  onNotifyRef.current = onNotify
   React.useEffect(() => {
     if (!booted) return
     let cancelled = false
@@ -237,6 +242,17 @@ export function useGatewayStream({
               setFirstUnreadId((cur) => cur ?? msgId)
               setUnreadCount((n) => n + 1)
             }
+            if (msg.role === 'assistant') {
+              const snippet = (msg.card?.title || msg.text || '').trim()
+              if (snippet) {
+                onNotifyRef.current?.({
+                  level: 'L2',
+                  body: snippet,
+                  channel: record.channelId,
+                  dedupeKey: 'chat:assistant',
+                })
+              }
+            }
           },
           onCardUpsert: (card: RichCardRecord) => {
             if (!card?.card_id) return
@@ -278,6 +294,11 @@ export function useGatewayStream({
               raisedAt: at,
             }
             setMessages((prev) => [...prev, confirmationMessage(card, msgId, at)])
+            onNotifyRef.current?.({
+              level: 'L3',
+              body: card.detail,
+              dedupeKey: `approval:${req.id}`,
+            })
           },
           onApprovalResolved: (res) => {
             if (!res?.id) return
