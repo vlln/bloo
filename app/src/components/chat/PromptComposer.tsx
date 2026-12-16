@@ -380,7 +380,7 @@ export function PromptComposer({
     <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-4 z-30">
       <div className="mx-auto max-w-[680px] relative z-10">
         {mentionOpen && filteredMentions.length > 0 && (
-          <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 glass-elevated rounded-[16px] p-1.5 max-h-[240px] overflow-y-auto scroll-none animate-fade-up">
+          <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 liquid-glass-menu rounded-[14px] p-1.5 max-h-[240px] overflow-y-auto scroll-none animate-fade-up">
             {filteredMentions.map((item, idx) => (
               <button
                 key={`${item.kind}-${item.id}`}
@@ -393,8 +393,8 @@ export function PromptComposer({
                   insertInlineMention(item)
                 }}
                 className={cn(
-                  'w-full px-2.5 py-1.5 rounded-[10px] flex items-center justify-between gap-2 text-left cursor-pointer transition-colors',
-                  idx === mentionIndex ? 'bg-[var(--bg-pill)]' : 'hover:bg-[var(--bg-pill)]/70',
+                  'w-full px-2.5 py-1.5 rounded-[8px] flex items-center justify-between gap-2 text-left cursor-pointer transition-colors',
+                  idx === mentionIndex ? 'bg-[var(--bg-hover)]' : 'hover:bg-[var(--bg-hover)]/70',
                 )}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -411,9 +411,11 @@ export function PromptComposer({
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
-                  {KIND_LABEL[item.kind]}
-                </span>
+                {item.kind !== 'command' && (
+                  <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                    {KIND_LABEL[item.kind]}
+                  </span>
+                )}
               </button>
             ))}
           </div>

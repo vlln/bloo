@@ -955,7 +955,7 @@ export function MessageStream({
           </header>
         )}
 
-        {bodyText && <MarkdownText text={bodyText} className={msg.workCard ? 'text-[13px] text-[var(--text-body)]' : ''} />}
+        {bodyText && <MarkdownText text={bodyText} className={msg.workCard ? 'text-[13px] text-[var(--text-body)]' : 'text-[var(--text-body)]'} />}
 
         {codeBlocks.map((block, bIdx) => (
           <MarkdownText

@@ -67,7 +67,7 @@ export function PrimaryNav({
           'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[14px] transition-colors duration-150 focus:outline-none cursor-pointer',
           selected
             ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-medium'
-            : 'text-[var(--text-body)] font-normal hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
+            : 'text-[var(--text-secondary)] font-normal hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
         )}
       >
         <span

@@ -22,11 +22,11 @@
   --bg-pill: rgba(29, 32, 36, 0.055);
   --bg-track: rgba(29, 32, 36, 0.14);
 
-  /* Crisp, confident ink ladder */
-  --text-primary: #1d2024;
-  --text-body: #2c3036;
-  --text-secondary: #616874;
-  --text-muted: #939aa6;
+  /* Apple HIG 4-step semantic ink ladder (Light) */
+  --text-primary: rgba(20, 24, 31, 0.90);
+  --text-body: rgba(20, 24, 31, 0.80);
+  --text-secondary: rgba(20, 24, 31, 0.56);
+  --text-muted: rgba(20, 24, 31, 0.36);
 
   /* Whisper-thin structural hairlines (used only for inset dividers, not painted card boxes) */
   --border-subtle: rgba(29, 32, 36, 0.07);
@@ -125,7 +125,10 @@
   /* Mechanism tickets: crisp white elevated paper cards clearly distinct from soft gray chat bubbles */
   --bg-ticket: #ffffff;
   --border-ticket: rgba(29, 32, 36, 0.08);
-  --shadow-ticket: 0 2px 10px rgba(20, 24, 31, 0.055), 0 1px 2px rgba(20, 24, 31, 0.03);
+  --shadow-ticket:
+    0 1px 3px rgba(15, 28, 48, 0.05),
+    0 10px 28px -8px rgba(15, 28, 48, 0.11),
+    0 0 0 0.5px rgba(15, 28, 48, 0.06);
 
   /* Scrollbar tokens */
   --scrollbar-thumb: rgba(29, 32, 36, 0.16);
@@ -153,31 +156,31 @@
 .dark {
   color-scheme: dark;
 
-  /* Layer 0: macOS System Settings Pure Neutral Charcoal Ladder (panel #171718 < canvas #1e1e1e < surface #2c2c2e) */
-  --bg-canvas: #1e1e1e;
+  /* Layer 0: Cool Graphite Charcoal Ladder (Things 3 / macOS Dark: panel #1c1e22 < canvas #22252a < surface #2c3038 < elevated #323640) */
+  --bg-canvas: #22252a;
   --bg-canvas-ambient: none;
-  --bg-panel: #171718;
-  --bg-panel-main: #1e1e1e;
+  --bg-panel: #1c1e22;
+  --bg-panel-main: #22252a;
 
-  --bg-surface: #2c2c2e;
-  --bg-surface-solid: #2c2c2e;
+  --bg-surface: #2c3038;
+  --bg-surface-solid: #2c3038;
   --bg-surface-hover: rgba(255, 255, 255, 0.055);
   --bg-hover: rgba(255, 255, 255, 0.075);
-  --bg-elevated: #363639;
-  --bg-control-white: #343437;
+  --bg-elevated: #343944;
+  --bg-control-white: #323640;
   --bg-btn-glass: rgba(255, 255, 255, 0.085);
   --bg-btn-glass-hover: rgba(255, 255, 255, 0.14);
   --bg-btn-primary: rgba(88, 156, 247, 0.18);
-  --bg-assistant-bubble: #2c2c2e;
+  --bg-assistant-bubble: #2c3038;
   --bg-user-bubble: #1d4a8a;
   --bg-pill: rgba(255, 255, 255, 0.08);
   --bg-track: rgba(255, 255, 255, 0.16);
 
-  /* Crisp macOS Dark Ink Ladder */
-  --text-primary: #f5f5f7;
-  --text-body: #dcdce0;
-  --text-secondary: #98989d;
-  --text-muted: #6e6e73;
+  /* Apple HIG 4-step semantic ink ladder (Dark — zero pure-white halation) */
+  --text-primary: rgba(255, 255, 255, 0.88);
+  --text-body: rgba(255, 255, 255, 0.78);
+  --text-secondary: rgba(255, 255, 255, 0.54);
+  --text-muted: rgba(255, 255, 255, 0.34);
 
   --border-subtle: rgba(255, 255, 255, 0.075);
   --border-hairline: rgba(255, 255, 255, 0.055);
@@ -194,8 +197,8 @@
   --shadow-ghost-lift: 0 1px 3px rgb(0 0 0 / 0.32);
   --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.24);
 
-  /* Layer 1.5: Elevated Focus Card clearly lifted above neutral charcoal canvas */
-  --focus-card-bg: #363639;
+  /* Layer 1.5: Elevated Focus Card clearly lifted above cool graphite canvas */
+  --focus-card-bg: #323640;
   --focus-card-shadow:
     0 12px 32px rgba(0, 0, 0, 0.34),
     0 2px 6px rgba(0, 0, 0, 0.22),
@@ -216,8 +219,8 @@
     inset 0 -0.5px 0 rgba(255, 255, 255, 0.06);
   --glass-drag-bar-bg: rgba(24, 24, 26, 0.44);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
-  --glass-menu-bg: rgba(56, 56, 60, 0.90);
-  --glass-menu-border: rgba(255, 255, 255, 0.10);
+  --glass-menu-bg: rgba(44, 48, 56, 0.92);
+  --glass-menu-border: rgba(255, 255, 255, 0.09);
   --glass-menu-shadow:
     0 18px 44px rgba(0, 0, 0, 0.52),
     0 4px 12px rgba(0, 0, 0, 0.30),
@@ -230,9 +233,13 @@
     inset 0 1px 0.5px rgba(255, 255, 255, 0.20),
     0 0 0 0.5px rgba(255, 255, 255, 0.14);
 
-  --bg-ticket: #2c2c2e;
-  --border-ticket: rgba(255, 255, 255, 0.10);
-  --shadow-ticket: 0 4px 16px rgba(0, 0, 0, 0.30), 0 1px 3px rgba(0, 0, 0, 0.20);
+  --bg-ticket: #323640;
+  --border-ticket: rgba(255, 255, 255, 0.06);
+  --shadow-ticket:
+    0 8px 24px rgba(0, 0, 0, 0.30),
+    0 2px 6px rgba(0, 0, 0, 0.20),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 
   --accent-primary: #589cf7;
   --accent-soft: rgba(88, 156, 247, 0.16);

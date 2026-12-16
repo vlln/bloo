@@ -19,6 +19,12 @@
     background-attachment: fixed;
   }
 
+  /* macOS CoreText: dark backgrounds need grayscale antialiasing to prevent white-text halation */
+  .dark {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   [data-surface='pet'],
   [data-surface='pet'] body,
   [data-surface='pet'] #root {
@@ -299,9 +305,9 @@
    squarer, stronger-edged and slightly more elevated than the rounded speech bubbles,
    so a ticket never reads as her voice. No bubble tail, no accent color wash. */
 .ticket-surface {
-  background: var(--bg-ticket);
-  border: 1px solid var(--border-ticket);
-  border-radius: var(--radius-ticket);
+  background: var(--focus-card-bg);
+  border: 0;
+  border-radius: 16px;
   box-shadow: var(--shadow-ticket);
 }
 
