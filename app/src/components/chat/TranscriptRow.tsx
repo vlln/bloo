@@ -31,33 +31,22 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
   const channelLabel = words.channelNames[t.channel] ?? t.channel
   return (
     <div className="py-1 animate-fade-up">
-      <div
-        className={`rounded-[12px] border transition-colors duration-150 ${
-          open
-            ? 'bg-[var(--bg-panel)]/55 border-[var(--border-hairline)]'
-            : 'bg-transparent border-transparent'
-        }`}
-      >
+      <div>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className={`group/transcript flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors cursor-pointer ${
-            open
-              ? 'rounded-t-[12px] hover:bg-[var(--bg-hover)]'
-              : 'rounded-[10px] bg-[var(--bg-pill)]/55 hover:bg-[var(--bg-hover)]'
-          }`}
+          className="group/transcript -ml-2.5 inline-flex items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer press-pill"
         >
           <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">
             <ChannelIcon channel={t.channel} />
           </span>
-          <span className="inline-flex items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] group-hover/transcript:text-[var(--text-primary)] transition-colors">
             <span>{channelLabel}</span>
-            <span className="text-[var(--text-muted)] tabular-nums">{words.transcriptLines(t.lines.length)}</span>
+            <span className="text-[var(--text-muted)] tabular-nums">{t.lines.length}</span>
           </span>
-          <span className="flex-1" />
           <ChevronRight
-            className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)] ${open ? 'rotate-90' : ''}`}
+            className={`h-3 w-3 shrink-0 text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)] ${open ? 'rotate-90' : ''}`}
             aria-hidden="true"
           />
         </button>
