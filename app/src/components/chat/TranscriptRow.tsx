@@ -44,8 +44,8 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
           aria-expanded={open}
           className={`group/transcript flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors cursor-pointer ${
             open
-              ? 'rounded-t-[12px] hover:bg-[var(--bg-surface-hover)]'
-              : 'rounded-[10px] bg-[var(--bg-pill)]/55 hover:bg-[var(--bg-pill)]'
+              ? 'rounded-t-[12px] hover:bg-[var(--bg-hover)]'
+              : 'rounded-[10px] bg-[var(--bg-pill)]/55 hover:bg-[var(--bg-hover)]'
           }`}
         >
           <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">

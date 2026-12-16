@@ -345,7 +345,7 @@ export function MatterEditorCard({
                             e.stopPropagation()
                             onOpenRef?.(refUri)
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-pill)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                         >
                           <FileText className="h-2.5 w-2.5 shrink-0 text-[var(--text-muted)]" />
                           <span className="max-w-[160px] truncate">{formatRefBasename(refUri)}</span>
@@ -432,7 +432,7 @@ export function MatterEditorCard({
                       e.stopPropagation()
                       onOpenRef?.(refUri)
                     }}
-                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                   >
                     <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                     <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
@@ -459,7 +459,7 @@ export function MatterEditorCard({
                             e.stopPropagation()
                             onOpenRef?.(refUri)
                           }}
-                          className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                         >
                           <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                           <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>

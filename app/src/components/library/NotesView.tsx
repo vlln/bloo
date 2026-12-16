@@ -90,7 +90,7 @@ function SourceTree({ source, selection, onSelect, refreshTick, words }: {
               type="button"
               onClick={() => setOpen((cur) => ({ ...cur, [entry.path]: !isOpen }))}
               aria-expanded={isOpen}
-              className="w-full flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="w-full flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               style={{ paddingLeft: 8 + depth * 12 }}
             >
               {isOpen ? <FolderOpen className="h-3.5 w-3.5 shrink-0 opacity-70" /> : <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />}
@@ -111,7 +111,7 @@ function SourceTree({ source, selection, onSelect, refreshTick, words }: {
             'w-full flex items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] transition-colors cursor-pointer focus:outline-none',
             selected
               ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
-              : 'text-[var(--text-body)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+              : 'text-[var(--text-body)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
           )}
           style={{ paddingLeft: 8 + depth * 12 }}
         >

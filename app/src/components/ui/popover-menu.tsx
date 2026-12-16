@@ -128,7 +128,7 @@ export const PopoverMenuItem = React.forwardRef<HTMLButtonElement, PopoverMenuIt
           ? 'bg-[var(--accent-primary)] text-white'
           : danger
             ? 'text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)]'
-            : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
+            : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]',
         className,
       )}
       {...props}

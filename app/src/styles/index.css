@@ -344,7 +344,7 @@
 }
 
 .btn-glass-surface:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
+  background: var(--bg-btn-glass-hover);
 }
 
 .btn-destructive-surface {
@@ -355,7 +355,7 @@
 }
 
 .btn-destructive-surface:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
+  background: var(--bg-btn-glass-hover);
 }
 
 .control-white-surface {

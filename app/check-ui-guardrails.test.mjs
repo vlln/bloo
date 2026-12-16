@@ -23,6 +23,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[A-Token]',
     },
     {
+      name: '[A-Token] deprecated hover:bg-[var(--bg-surface-hover)]',
+      bad: '<div className="hover:bg-[var(--bg-surface-hover)]" />',
+      good: '<div className="hover:bg-[var(--bg-hover)]" />',
+      tag: '[A-Token]',
+    },
+    {
       name: '[B-Scroll] vertical overflow-y-auto using scroll-hover instead of ScrollArea/scroll-none',
       bad: '<div className="flex-1 overflow-y-auto scroll-hover px-4" />',
       good: '<div className="flex-1 overflow-y-auto scroll-none px-4" />',

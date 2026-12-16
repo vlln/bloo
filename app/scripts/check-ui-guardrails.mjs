@@ -28,6 +28,9 @@ export function lintBusinessFile(rel, content) {
     if (shadcnTokenMatch) {
       errors.push(`[A-Token] ${rel}:${lineNo} 禁止使用未在 tokens.css 定义的 shadcn 类名 "${shadcnTokenMatch[1]}"，请改用 var(--...) 语义变量`)
     }
+    if (/hover:bg-\[var\(--bg-surface-hover\)\]/.test(line)) {
+      errors.push(`[A-Token] ${rel}:${lineNo} 禁止使用已废弃的 hover:bg-[var(--bg-surface-hover)]，请统一使用 hover:bg-[var(--bg-hover)]`)
+    }
     const spacingMatch = line.match(/\b(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap)-\[(\d+)px\]/)
     if (spacingMatch) {
       const px = Number(spacingMatch[1])

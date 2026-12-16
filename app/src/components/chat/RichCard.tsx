@@ -159,7 +159,7 @@ export function RichCard({
         type="button"
         onClick={() => { if (openAction?.target) onOpenTarget?.(openAction.target, card.title) }}
         className={cn(
-          'inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-left text-[12px] text-[var(--text-primary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer',
+          'inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-left text-[12px] text-[var(--text-primary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer',
           highlighted && 'ring-2 ring-[var(--accent-primary)]/40',
         )}
       >
@@ -251,7 +251,7 @@ export function RichCard({
             type="button"
             aria-expanded={settledExpanded}
             onClick={() => setSettledExpanded((prev) => !prev)}
-            className="group/card w-full px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
+            className="group/card w-full px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             {headerContent}
           </button>
@@ -312,7 +312,7 @@ export function RichCard({
         type="button"
         onClick={() => void handleAction(primaryOpen)}
         className={cn(
-          'group/card w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer animate-fade-up',
+          'group/card w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] cursor-pointer animate-fade-up',
           highlighted && 'animate-card-pulse',
         )}
         data-card-id={card.card_id}
@@ -386,7 +386,7 @@ export function RichCard({
                         })
                       }}
                       className={cn(
-                        'w-[calc(100%+16px)] -mx-2 px-2 py-1.5 rounded-[8px] flex items-center gap-2.5 text-left text-[13px] transition-colors cursor-pointer hover:bg-[var(--bg-surface-hover)]',
+                        'w-[calc(100%+16px)] -mx-2 px-2 py-1.5 rounded-[8px] flex items-center gap-2.5 text-left text-[13px] transition-colors cursor-pointer hover:bg-[var(--bg-hover)]',
                         active ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
                       )}
                     >
@@ -443,7 +443,7 @@ export function RichCard({
           type="button"
           onClick={() => setFormSheetOpen(true)}
           className={cn(
-            'group/card w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer animate-fade-up',
+            'group/card w-full max-w-[340px] ticket-surface px-3.5 py-3 text-left flex items-center gap-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] cursor-pointer animate-fade-up',
             highlighted && 'animate-card-pulse',
           )}
           data-card-id={card.card_id}
@@ -569,7 +569,7 @@ export function RichCard({
           onClick={() => setExpandedHtml(true)}
           aria-label={cw.cardExpand}
           data-tooltip={cw.cardExpand}
-          className="group/card w-full flex items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)]/45 cursor-pointer"
+          className="group/card w-full flex items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
         >
           <CardKindTile card={card} />
           <div className="min-w-0 flex-1 flex flex-col gap-0.5">
@@ -704,7 +704,7 @@ export function RichCard({
             <button
               type="button"
               onClick={() => onOpenTarget?.(card.file!.path, card.file!.name || card.title)}
-              className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+              className="flex w-full items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />

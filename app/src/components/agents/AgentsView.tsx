@@ -311,7 +311,7 @@ export function AgentListPane({ agents, loaded, error, onReload, selectedId, onS
           'w-full flex items-start gap-2 rounded-[8px] px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus:outline-none',
           selected
             ? 'bg-[var(--bg-pill)] text-[var(--text-primary)] font-semibold'
-            : 'text-[var(--text-body)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+            : 'text-[var(--text-body)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
         )}
       >
         <span className={cn('mt-0.5 shrink-0', selected && 'text-[var(--accent-primary)]')}>{icon}</span>

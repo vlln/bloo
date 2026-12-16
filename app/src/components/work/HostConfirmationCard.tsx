@@ -110,7 +110,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
           ))}
         </dl>
         <details className="group/raw text-[12px] text-[var(--text-secondary)]">
-          <summary className="inline-flex cursor-pointer list-none select-none items-center gap-1 rounded-full px-2 py-0.5 -ml-2 [&::-webkit-details-marker]:hidden hover:bg-[var(--bg-pill)] hover:text-[var(--text-primary)]">
+          <summary className="inline-flex cursor-pointer list-none select-none items-center gap-1 rounded-full px-2 py-0.5 -ml-2 [&::-webkit-details-marker]:hidden hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
             <ChevronRight aria-hidden="true" className="h-3 w-3 transition-transform group-open/raw:rotate-90" />
             {messages['confirmation.details']}
           </summary>

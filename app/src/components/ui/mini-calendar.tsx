@@ -293,8 +293,8 @@ function CalendarGrid({
                       selected
                         ? 'rounded-[5px] bg-[var(--accent-primary)] text-white'
                         : c.isPast
-                          ? 'text-[var(--text-muted)]/45 hover:bg-[var(--bg-surface-hover)]'
-                          : 'text-[var(--text-primary)] hover:rounded-[5px] hover:bg-[var(--bg-surface-hover)]',
+                          ? 'text-[var(--text-muted)]/45 hover:bg-[var(--bg-hover)]'
+                          : 'text-[var(--text-primary)] hover:rounded-[5px] hover:bg-[var(--bg-hover)]',
                     )}
                   >
                     {c.isToday ? (
@@ -373,7 +373,7 @@ function CalendarGrid({
                 key={c.key}
                 type="button"
                 onClick={onEnterWaterfall}
-                className="mx-auto flex h-[22px] w-[26px] items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="mx-auto flex h-[22px] w-[26px] items-center justify-center rounded-[5px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -389,7 +389,7 @@ function CalendarGrid({
                 'mx-auto flex h-[22px] w-[26px] items-center justify-center rounded-[5px] transition-colors cursor-pointer',
                 selected
                   ? 'bg-[var(--accent-primary)] text-white'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]',
               )}
             >
               {c.isToday ? (
@@ -548,7 +548,7 @@ export function MiniCalendarPopover({
             <button
               type="button"
               onClick={() => onSelect('')}
-              className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {labels.clear}
             </button>
@@ -599,7 +599,7 @@ export function MiniCalendarPopover({
             <button
               type="button"
               onClick={() => onSelect('')}
-              className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {labels.clear}
             </button>
@@ -690,7 +690,7 @@ export function RepeatPopover({
               if (value) onChange({ ...value, until: null })
               setView('main')
             }}
-            className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="mt-2 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             {labels.stopNever}
           </button>
@@ -833,7 +833,7 @@ export function RepeatPopover({
               onChange(null)
               onClose?.()
             }}
-            className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="mt-1.5 w-full rounded-[6px] bg-[var(--bg-surface-hover)]/75 py-1 text-center text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             {labels.clear}
           </button>
