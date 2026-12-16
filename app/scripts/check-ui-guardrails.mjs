@@ -367,6 +367,15 @@ function main() {
     }
   }
 
+  // Enforce Portal mounting for every role="dialog" inside ui/ primitives as well.
+  for (const file of walk(join(componentsRoot, 'ui'), '.tsx')) {
+    const rel = relative(ROOT, file)
+    const content = readFileSync(file, 'utf8')
+    if (/role=["']dialog["']/.test(content) && !/\bcreatePortal\s*\(/.test(content)) {
+      errors.push(`[B-Card] ${rel} ui 原语内的 role="dialog" 弹层必须通过 createPortal(..., document.body) 挂载，防止被父容器 transform/overflow 裁切`)
+    }
+  }
+
   for (const file of [...walk(componentsRoot, '.ts'), ...walk(componentsRoot, '.tsx')]) {
     const rel = relative(ROOT, file)
     if (rel.startsWith('src/components/dev/')) continue

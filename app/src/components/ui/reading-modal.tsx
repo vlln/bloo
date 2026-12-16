@@ -1,14 +1,21 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowSquareOut as ExternalLink, FileText, X } from '@phosphor-icons/react'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
+import { cn } from '@/lib/utils'
 
-/** The single read-only document overlay (680px): deliverables, skills. Callers own loading and actions. */
+/**
+ * Unified OS 26 Liquid Glass reading/inspection overlay (portal-mounted to document.body):
+ * - `sm` (max-w-[460px] max-h-[80vh]): compact auto-height quick inspection
+ * - `md` (max-w-[680px] h-[80vh]): full document reading (default)
+ */
 export function ReadingModal({
   title,
   subtitle,
   icon,
+  size = 'md',
   loading,
   loadingText,
   error,
@@ -23,6 +30,7 @@ export function ReadingModal({
   title: string
   subtitle?: string
   icon?: React.ReactNode
+  size?: 'sm' | 'md'
   loading: boolean
   loadingText: string
   error?: string | null
@@ -44,7 +52,7 @@ export function ReadingModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  return (
+  const modal = (
     <div
       role="dialog"
       aria-modal="true"
@@ -58,11 +66,14 @@ export function ReadingModal({
         if (e.target === e.currentTarget && backdropPressRef.current) onClose()
         backdropPressRef.current = false
       }}
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-5 animate-backdrop-in"
+      className="fixed inset-0 z-50 bg-[var(--sheet-backdrop)] backdrop-blur-[3px] flex items-center justify-center p-5 animate-backdrop-in"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[680px] h-[80vh] liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in"
+        className={cn(
+          'w-full liquid-glass-sheet flex flex-col overflow-hidden animate-sheet-in',
+          size === 'sm' ? 'max-w-[460px] max-h-[80vh]' : 'max-w-[680px] h-[80vh]',
+        )}
       >
         <div className="h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -104,6 +115,8 @@ export function ReadingModal({
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal
 }
 
 /** Shared frameless image lightbox used across Chat and Files previews. */
@@ -130,7 +143,7 @@ export function ImageLightbox({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  return (
+  const lightbox = (
     <div
       role="dialog"
       aria-modal="true"
@@ -170,4 +183,6 @@ export function ImageLightbox({
       )}
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(lightbox, document.body) : lightbox
 }

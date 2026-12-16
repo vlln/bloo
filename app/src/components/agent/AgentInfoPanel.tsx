@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
-import { Pulse as Activity, BookOpen, CaretRight as ChevronRight, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
+import { Pulse as Activity, ArrowRight, BookOpen, Check, Cpu, FileText, Image as ImageIcon, PencilSimple as Pencil, Quotes as Quote, FloppyDisk as Save, Target, X } from '@phosphor-icons/react'
 import {
   fetchAgentDetail,
   fetchPersonaFiles,
@@ -12,10 +12,12 @@ import {
   type PersonaFileName,
   type PersonaFilesSnapshot,
 } from '@/lib/gateway'
+import { fetchMatters, type Matter } from '@/lib/matters-api'
 import { loadActivityRecords, type ActivityRecord } from '@/shared/activity'
 import { Avatar } from '@/components/ui/avatar'
 import { StatusDot } from '@/components/ui/status-dot'
-import { Button } from '@/components/ui/button'
+import { Button, IconAction } from '@/components/ui/button'
+import { Tag } from '@/components/ui/tag'
 import { ListRow } from '@/components/ui/list-row'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { ContextMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -160,24 +162,42 @@ export function AgentInfoPanel({
   const [fileCtxMenu, setFileCtxMenu] = React.useState<{ x: number; y: number; item: RecentArtifactItem } | null>(null)
   const [previewActivity, setPreviewActivity] = React.useState<ActivityRecord | null>(null)
   const [activityDetail, setActivityDetail] = React.useState<AgentDetail | null>(null)
+  const [matterDetail, setMatterDetail] = React.useState<Matter | null>(null)
   const [activityDetailLoading, setActivityDetailLoading] = React.useState(false)
 
   React.useEffect(() => {
-    const agentId = previewActivity?.agentId
-    if (!agentId || !connected) {
+    if (!previewActivity || !connected) {
       setActivityDetail(null)
+      setMatterDetail(null)
       setActivityDetailLoading(false)
       return
     }
     const controller = new AbortController()
     setActivityDetail(null)
-    setActivityDetailLoading(true)
-    void fetchAgentDetail(agentId, controller.signal)
-      .then((res) => { if (!controller.signal.aborted) setActivityDetail(res) })
-      .catch(() => { if (!controller.signal.aborted) setActivityDetail(null) })
-      .finally(() => { if (!controller.signal.aborted) setActivityDetailLoading(false) })
+    setMatterDetail(null)
+
+    if (previewActivity.agentId) {
+      setActivityDetailLoading(true)
+      void fetchAgentDetail(previewActivity.agentId, controller.signal)
+        .then((res) => { if (!controller.signal.aborted) setActivityDetail(res) })
+        .catch(() => { if (!controller.signal.aborted) setActivityDetail(null) })
+        .finally(() => { if (!controller.signal.aborted) setActivityDetailLoading(false) })
+    } else if (previewActivity.matterId) {
+      setActivityDetailLoading(true)
+      void fetchMatters(controller.signal)
+        .then((snap) => {
+          if (controller.signal.aborted) return
+          const hit = (snap.matters ?? []).find((m) => m.id === previewActivity.matterId) ?? null
+          setMatterDetail(hit)
+        })
+        .catch(() => { if (!controller.signal.aborted) setMatterDetail(null) })
+        .finally(() => { if (!controller.signal.aborted) setActivityDetailLoading(false) })
+    } else {
+      setActivityDetailLoading(false)
+    }
+
     return () => controller.abort()
-  }, [connected, previewActivity?.agentId])
+  }, [connected, previewActivity])
 
   const workerStatusKey = React.useMemo(
     () => (workers ?? []).map((w) => `${w.name}:${w.status}`).join(','),
@@ -531,7 +551,16 @@ export function AgentInfoPanel({
 
       {previewActivity && (
         <ReadingModal
-          title={previewActivity.title}
+          size="sm"
+          title={matterDetail?.title || previewActivity.title}
+          subtitle={
+            previewActivity.at
+              ? (() => {
+                  const ts = Date.parse(previewActivity.at)
+                  return Number.isFinite(ts) ? formatRelativeTime(ts) : undefined
+                })()
+              : undefined
+          }
           icon={
             previewActivity.kind === 'worker'
               ? <Cpu className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
@@ -541,19 +570,79 @@ export function AgentInfoPanel({
           }
           loading={activityDetailLoading}
           loadingText={words.loading}
-          content={
-            activityDetail?.worker?.result
-            || activityDetail?.worker?.prompt
-            || previewActivity.summary
-            || ''
+          body={
+            matterDetail ? (
+              <div className="space-y-4">
+                {(matterDetail.when || matterDetail.deadline || (matterDetail.areas?.length ?? 0) > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {matterDetail.when && <Tag tone="accent">{matterDetail.when}</Tag>}
+                    {matterDetail.deadline && <Tag tone="warning">{matterDetail.deadline}</Tag>}
+                    {(matterDetail.areas ?? []).map((a) => (
+                      <Tag key={a} tagKey={a}>{a}</Tag>
+                    ))}
+                  </div>
+                )}
+                {matterDetail.notes && (
+                  <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
+                    <MarkdownText text={matterDetail.notes} />
+                  </div>
+                )}
+                {(matterDetail.checklist?.length ?? 0) > 0 && (
+                  <div className="space-y-1.5">
+                    {matterDetail.checklist.map((step) => (
+                      <div key={step.id} className="flex items-start gap-2 text-[13px]">
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-[1.25px] ${
+                            step.done
+                              ? 'border-[var(--status-success)] bg-[var(--status-success-soft)] text-[var(--status-success)]'
+                              : 'border-[var(--border-strong)]'
+                          }`}
+                        >
+                          {step.done && <Check className="h-2.5 w-2.5" weight="bold" />}
+                        </span>
+                        <span className={step.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'}>
+                          {step.title}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(matterDetail.delivery?.summary || previewActivity.summary) && (
+                  <div className="flex items-start gap-2.5 border-t border-[var(--border-hairline)] pt-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                    <Avatar src={whaleAvatarUrl} size="xs" className="mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <MarkdownText text={matterDetail.delivery?.summary || previewActivity.summary || ''} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : activityDetail?.worker ? (
+              <div className="space-y-4 text-[14px] leading-relaxed text-[var(--text-primary)]">
+                {activityDetail.worker.prompt && (
+                  <div className="text-[13px] text-[var(--text-secondary)]">
+                    <MarkdownText text={activityDetail.worker.prompt} />
+                  </div>
+                )}
+                {activityDetail.worker.result && (
+                  <div className={activityDetail.worker.prompt ? 'border-t border-[var(--border-hairline)] pt-3' : undefined}>
+                    <MarkdownText text={activityDetail.worker.result} />
+                  </div>
+                )}
+              </div>
+            ) : previewActivity.summary ? (
+              <div className="text-[14px] leading-relaxed text-[var(--text-primary)]">
+                <MarkdownText text={previewActivity.summary} />
+              </div>
+            ) : undefined
           }
-          markdown
           emptyText={words.empty}
           actions={
             (previewActivity.kind === 'matter' && previewActivity.matterId && onOpenMatter) || onOpenActivity ? (
-              <Button
-                size="sm"
-                variant="ghost"
+              <IconAction
+                size="md"
+                label={words.openInView}
+                tooltip={words.openInView}
                 onClick={() => {
                   const target = previewActivity
                   setPreviewActivity(null)
@@ -564,9 +653,8 @@ export function AgentInfoPanel({
                   }
                 }}
               >
-                <span>{words.openInView}</span>
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-              </Button>
+                <ArrowRight className="h-4 w-4" />
+              </IconAction>
             ) : undefined
           }
           onClose={() => setPreviewActivity(null)}
