@@ -451,7 +451,7 @@ export function FilesView({
                       className="group/hdr inline-flex min-w-0 items-center gap-0.5 text-left transition-opacity hover:opacity-80 cursor-pointer"
                     >
                       <span className="truncate">{group.label}</span>
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-75 transition-transform duration-150 group-hover/hdr:translate-x-0.5" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-75" />
                     </button>
                   </div>
                 ) : (

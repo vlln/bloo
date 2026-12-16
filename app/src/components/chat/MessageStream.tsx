@@ -829,7 +829,7 @@ export function MessageStream({
                 </span>
               </div>
               <span className="h-7 w-7 shrink-0 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] transition-colors group-hover/card:bg-[var(--bg-pill)] group-hover/card:text-[var(--text-primary)]">
-                <ChevronRight className="h-4 w-4 transition-transform duration-150 group-hover/card:translate-x-0.5" />
+                <ChevronRight className="h-4 w-4" />
               </span>
             </button>
           )

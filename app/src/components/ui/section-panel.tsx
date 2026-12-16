@@ -30,7 +30,7 @@ export function SectionPanel({
           {description}
         </p>
       )}
-      <div className="rounded-[12px] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)] overflow-hidden">
+      <div className="rounded-[12px] bg-[var(--bg-surface)] divide-y divide-[var(--border-hairline)] overflow-hidden isolate">
         {children}
       </div>
     </section>
@@ -99,7 +99,7 @@ export function PanelRow({
           {onClick && !control && (
             <ChevronRight
               aria-hidden="true"
-              className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover/listrow:translate-x-0.5 group-hover/listrow:text-[var(--text-primary)]"
+              className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-colors duration-150 group-hover/listrow:text-[var(--text-primary)]"
             />
           )}
         </div>
@@ -114,7 +114,7 @@ export function PanelRow({
         aria-label={ariaLabel}
         onClick={onClick}
         className={cn(
-          'group/listrow appearance-none flex w-full items-center justify-between gap-3 px-3.5 text-left text-xs cursor-pointer',
+          'group/listrow appearance-none border-0 m-0 flex w-full items-center justify-between gap-3 px-3.5 text-left text-xs cursor-pointer',
           'transition-colors duration-150 hover:bg-[var(--bg-hover)] focus:outline-none',
           compact ? 'min-h-9 py-2' : subtitle ? 'min-h-[52px] py-2' : 'min-h-[44px] py-2',
           highlighted && 'bg-[var(--accent-soft)]/35',

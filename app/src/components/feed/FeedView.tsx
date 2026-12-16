@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 export interface FeedViewProps {
   connected: boolean
   focusEntryId?: string | null
-  focusTab?: { tab: 'posts' | 'activity'; nonce: number } | null
+  focusTab?: { tab: 'posts' | 'activity'; activityId?: string; nonce: number } | null
   refreshTick?: number
   onBringToChat: (entry: FeedEntry) => void
   onOpenMatter?: (id: string) => void
@@ -232,6 +232,7 @@ export function FeedView({
         <ActivityTimeline
           connected={connected}
           refreshTick={refreshTick}
+          focusActivity={focusTab?.tab === 'activity' && focusTab.activityId ? { id: focusTab.activityId, nonce: focusTab.nonce } : null}
           onOpenMatter={onOpenMatter}
           onOpenAgent={onOpenAgent}
           onToast={onToast}

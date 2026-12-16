@@ -126,7 +126,7 @@ export function App() {
   }, [])
   const [feedUnreadCount, setFeedUnreadCount] = React.useState(0)
   const [focusFeedId, setFocusFeedId] = React.useState<string | null>(null)
-  const [focusFeedTab, setFocusFeedTab] = React.useState<{ tab: 'posts' | 'activity'; nonce: number } | null>(null)
+  const [focusFeedTab, setFocusFeedTab] = React.useState<{ tab: 'posts' | 'activity'; activityId?: string; nonce: number } | null>(null)
   // Lazy-mount each L1 view on first visit and keep it mounted with `hidden` so switching
   // tabs is instant (no remount flash / thumbnail refetch / scroll loss).
   const [visitedViews, setVisitedViews] = React.useState<Set<PrimaryView>>(() => new Set(['chat']))
@@ -840,8 +840,8 @@ export function App() {
     jumpToView('files')
   }
 
-  const openActivityView = () => {
-    setFocusFeedTab({ tab: 'activity', nonce: Date.now() })
+  const openActivityView = (activityId?: string) => {
+    setFocusFeedTab({ tab: 'activity', activityId, nonce: Date.now() })
     jumpToView('feed')
   }
 

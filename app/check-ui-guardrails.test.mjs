@@ -89,6 +89,12 @@ test('anti-false-green: every layered UI guardrail rejects bad samples and accep
       tag: '[B-Motion]',
     },
     {
+      name: '[B-Motion] group-hover translate-x chevron inside rounded row',
+      bad: '<ChevronRight className="group-hover/row:translate-x-0.5" />',
+      good: '<ChevronRight className="transition-colors group-hover/row:text-[var(--text-primary)]" />',
+      tag: '[B-Motion]',
+    },
+    {
       name: '[B-Nav] hand-written ChevronLeft back button',
       bad: '<Button variant="chrome"><ChevronLeft className="h-4 w-4" /></Button>',
       good: '<BackButton label="Back" onClick={onBack} />',

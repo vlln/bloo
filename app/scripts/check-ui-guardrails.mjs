@@ -112,6 +112,9 @@ export function lintBusinessFile(rel, content) {
     if (/\bscaleX\([^)]+\)\s*scaleY\([^)]+\)/.test(line) || /\bactive:scale-[xy]-/.test(line)) {
       errors.push(`[B-Motion] ${rel}:${lineNo} 禁止对含字容器使用非等比 scaleX/scaleY 缩放（会触发 WebKit 位图重采样发糊）`)
     }
+    if (/\bgroup-hover\/[^:\s'"]+:translate-x-/.test(line)) {
+      errors.push(`[B-Motion] ${rel}:${lineNo} 禁止在列表/卡片行 hover 时对子箭头使用 translate-x 位移（会触发 WKWebView 合成层重栅格化露右缘细线）`)
+    }
 
     // ── [B-Type] 整数步进字阶规范 ───────────────────────────────────────────
     if (/\btext-\[(?:12\.5|13\.5|14\.5)px\]/.test(line)) {

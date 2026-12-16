@@ -96,7 +96,7 @@ interface AgentInfoPanelProps {
   onOpenFile?: (selection: { source: string; id: string }) => void
   onQuoteFile?: (item: RecentArtifactItem) => void
   onOpenFiles?: () => void
-  onOpenActivity?: () => void
+  onOpenActivity?: (activityId?: string) => void
   onOpenMatter?: (id: string) => void
   refreshTick?: number
   onToast?: (label: string) => void
@@ -401,7 +401,7 @@ export function AgentInfoPanel({
             <SectionHeader
               title={words.activity}
               ariaLabel={words.openActivity}
-              onClick={onOpenActivity}
+              onClick={onOpenActivity ? () => onOpenActivity() : undefined}
             />
             {activities.length > 0 ? (
               <div className="space-y-0.5">
@@ -649,7 +649,7 @@ export function AgentInfoPanel({
                   if (target.kind === 'matter' && target.matterId && onOpenMatter) {
                     onOpenMatter(target.matterId)
                   } else {
-                    onOpenActivity?.()
+                    onOpenActivity?.(target.id)
                   }
                 }}
               >

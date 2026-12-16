@@ -28,12 +28,14 @@ function formatActivityAgo(iso: string, locale: string, t: (typeof feedMessages)
 export function ActivityTimeline({
   connected,
   refreshTick = 0,
+  focusActivity,
   onOpenMatter,
   onOpenAgent,
   onToast,
 }: {
   connected: boolean
   refreshTick?: number
+  focusActivity?: { id: string; nonce: number } | null
   onOpenMatter?: (id: string) => void
   onOpenAgent?: (agentId: string) => void
   onToast?: (msg: string) => void
@@ -44,6 +46,8 @@ export function ActivityTimeline({
   const [items, setItems] = React.useState<ActivityRecord[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
+  const [pulsingId, setPulsingId] = React.useState<string | null>(null)
+  const handledFocusNonceRef = React.useRef<number | null>(null)
 
   const load = React.useCallback(async () => {
     try {
@@ -68,6 +72,24 @@ export function ActivityTimeline({
     if (!connected) return
     void load()
   }, [connected, refreshTick, load])
+
+  React.useEffect(() => {
+    if (!focusActivity?.id || loading || handledFocusNonceRef.current === focusActivity.nonce) return
+    const exists = items.some((it) => it.id === focusActivity.id)
+    if (!exists) return
+    handledFocusNonceRef.current = focusActivity.nonce
+    setPulsingId(focusActivity.id)
+    const raf = window.requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-activity-id="${CSS.escape(focusActivity.id)}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+    const timer = window.setTimeout(() => setPulsingId(null), 1400)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [focusActivity, items, loading])
 
   const handleStopWorker = async (workerKey: string) => {
     try {
@@ -97,13 +119,15 @@ export function ActivityTimeline({
           return (
             <div
               key={item.id}
+              data-activity-id={item.id}
               onClick={() => {
                 if (item.agentId && onOpenAgent) onOpenAgent(item.agentId)
                 else if (item.matterId && onOpenMatter) onOpenMatter(item.matterId)
               }}
               className={listRowClassName({
+                selected: pulsingId === item.id,
                 interactive: clickable,
-                className: 'group/act flex flex-col py-2.5',
+                className: cn('group/act flex flex-col py-2.5', pulsingId === item.id && 'animate-card-pulse'),
               })}
             >
               <div className="flex items-center gap-3">
@@ -158,7 +182,7 @@ export function ActivityTimeline({
                   {clickable && (
                     <ChevronRight
                       aria-hidden="true"
-                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-[transform,color] duration-150 group-hover/act:translate-x-0.5 group-hover/act:text-[var(--text-primary)]"
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-colors duration-150 group-hover/act:text-[var(--text-primary)]"
                     />
                   )}
                 </div>
