@@ -20,17 +20,17 @@ export function TurnProblemCards({ problems, onDismiss }: { problems: Record<str
   return (
     <>
       {Object.entries(problems).map(([key, problem]) => (
-        <div key={key} role="alert" className="mt-4 mx-auto w-fit max-w-[85%] animate-fade-up">
-          <div className="flex items-start gap-2 rounded-[12px] border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2">
-            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" />
-            <div className="min-w-0 flex-1">
-              <span className="block text-[11.5px] font-medium text-[var(--status-danger)]">
+        <div key={key} role="alert" className="mt-4 mx-auto w-full max-w-[520px] animate-fade-up">
+          <div className="ticket-surface flex items-start gap-3 px-4 py-3">
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--status-danger)]" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <span className="block text-[13px] font-medium text-[var(--text-primary)]">
                 {problemTitle(problem, words)}
               </span>
               {problem.source === 'worker' && problem.title && (
-                <span className="block text-[11px] leading-snug text-[var(--text-muted)] break-words">{problem.title}</span>
+                <span className="block text-[12px] leading-snug text-[var(--text-muted)] break-words">{problem.title}</span>
               )}
-              <span className="block text-[11px] leading-snug text-[var(--text-secondary)] break-words">
+              <span className="block text-[12px] leading-relaxed text-[var(--text-secondary)] break-words">
                 {problem.message || problem.code || problem.kind}
               </span>
             </div>

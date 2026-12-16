@@ -1,4 +1,6 @@
-import type { AgentItem, GatewayStatusSnapshot, HeadContextSnapshot, MemoryCqrsSnapshot } from '@/lib/gateway'
+import type { HeadContextSnapshot } from '@/lib/gateway'
+import { formatShortTime } from '@/lib/format-time'
+import { detectLocale } from '@/lib/locale'
 import type { chatMessages } from './chat-text'
 
 type Words = (typeof chatMessages)[keyof typeof chatMessages]
@@ -8,44 +10,6 @@ export interface LocalPanel {
   title: string
   rows: Array<{ label: string; value: string }>
   empty?: string
-}
-
-const when = (at?: string | null) => (at ? new Date(at).toLocaleString() : '')
-
-/** `/activity`: who is working — HEAD, the system Agents, and Workers still running. */
-export function activityPanel(words: Words, agents: AgentItem[], personaName: string): LocalPanel {
-  const rows = agents
-    .filter((a) => a.kind !== 'worker' || a.status === 'running')
-    .map((a) => {
-      if (a.kind === 'head') return { label: personaName, value: a.status === 'running' ? words.slashReplying : words.slashIdle }
-      if (a.kind === 'worker') return { label: `${words.slashWorker}：${a.title}`, value: words.slashRunning }
-      return {
-        label: a.title,
-        value: a.enabled === false ? words.slashOff : a.status === 'running' ? words.slashRunning : when(a.lastActiveAt),
-      }
-    })
-  return { title: words.slashActivityTitle, rows, empty: words.slashActivityEmpty }
-}
-
-export function memoryPanel(words: Words, status: GatewayStatusSnapshot | null, memory: MemoryCqrsSnapshot | null): LocalPanel {
-  const rows: LocalPanel['rows'] = []
-  for (const r of (status?.routines ?? []).filter((x) => x.name.startsWith('memory:'))) {
-    rows.push({ label: r.name, value: r.running ? words.slashRunning : [r.lastStatus, when(r.lastRunAt)].filter(Boolean).join(' ') || words.slashNever })
-  }
-  if (memory) {
-    rows.push({ label: words.slashHotLines, value: `${memory.hot.lines}${memory.hot.overLimit ? ` (${words.slashOverLimit})` : ''}` })
-    rows.push({ label: words.slashNotes, value: String(memory.notes.length) })
-    rows.push({ label: words.slashTopics, value: String(memory.topics.length) })
-  }
-  return { title: words.slashMemoryTitle, rows }
-}
-
-export function skillsPanel(words: Words, status: GatewayStatusSnapshot | null): LocalPanel {
-  return {
-    title: words.slashSkillsTitle,
-    rows: (status?.skills ?? []).map((s) => ({ label: s.name, value: s.description })),
-    empty: words.slashSkillsEmpty,
-  }
 }
 
 const num = (n?: number) => (typeof n === 'number' ? n.toLocaleString() : '—')
@@ -78,7 +42,7 @@ export function contextPanel(words: Words, ctx: HeadContextSnapshot): LocalPanel
     rows.push({ label: words.slashMessages, value: `≈ ${num(b.messageTokens)}` })
   }
   if (rows.length) {
-    if (ctx.rotatedAt) rows.push({ label: words.slashWindowSince, value: new Date(ctx.rotatedAt).toLocaleString() })
+    if (ctx.rotatedAt) rows.push({ label: words.slashWindowSince, value: formatShortTime(ctx.rotatedAt, detectLocale()) })
     if (ctx.sessionId) rows.push({ label: words.slashSession, value: ctx.sessionId })
   }
   return { title: words.slashContextTitle, rows, empty: words.slashNoData }

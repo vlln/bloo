@@ -88,52 +88,38 @@ test('@ candidates give tool objects whale:// handles and files absolute paths',
       { id: 's1', name: 'deep-research', description: '调研', path: '/s/deep-research/SKILL.md' },
       { id: 's2', name: 'virtual', description: '无文件' },
     ],
-  }, '核心记忆')
+  })
   const by = (label) => list.find((c) => c.label === label)
   assert.equal(list[0].id, 'g_1', 'active goals come before finished ones')
   assert.equal(by('周报').target, 'whale://goal/g_1')
   assert.equal(by('Runner').target, 'whale://worker/w_1')
   assert.equal(by('deep-research').target, '/s/deep-research/SKILL.md', 'skills are files the model reads directly')
   assert.equal(by('virtual').target, undefined, 'virtual skills stay a plain @name')
-  assert.equal(by('核心记忆').target, '/m/MEMORY.md')
+  assert.equal(by('核心记忆'), undefined, 'legacy hotMemory pseudo-file is excluded from @ candidates')
   assert.equal(by('fe').target, '/m/topics/fe.md')
   assert.equal(by('调研').target, '/w/artifacts/r.md')
   assert.deepEqual(list.filter((c) => c.id.startsWith('memory:2026')).map((c) => c.label), ['2026-12-03', '2026-12-01'])
 })
 
-test('/ panels summarize her runtime from existing data and render as a local-only card', () => {
+test('/ panels render usage and context as a local-only card', () => {
   const words = chatText.chatMessages[chatText.chatLocale()]
-  const status = {
+  const panel = slash.usagePanel(words, {
     ok: true,
-    channels: [],
-    workers: [{ id: 'w_1', name: 'Runner', status: 'running', currentTask: '跑测试' }],
-    routines: [{ name: 'memory:capture', lastStatus: 'ok', lastRunAt: '2026-12-03T01:00:00Z' }, { name: 'heartbeat', running: true }],
-    skills: [],
-  }
-  const agent = (over) => ({ id: 'x', kind: 'system', title: 't', status: 'idle', enabled: true, lastActiveAt: null, ...over })
-  const activity = slash.activityPanel(words, [
-    agent({ id: 'head', kind: 'head', title: '', status: 'running' }),
-    agent({ id: 'memory', title: '记忆整理', status: 'running' }),
-    agent({ id: 'dream', title: '做梦', enabled: false }),
-    agent({ id: 'worker:w1', kind: 'worker', title: 'Runner', status: 'running' }),
-    agent({ id: 'worker:w0', kind: 'worker', title: 'old', status: 'done' }),
-  ], '鲸鱼娘')
-  assert.equal(activity.rows.length, 4, 'finished workers are left out')
-  assert.deepEqual(activity.rows.map((r) => r.value), [words.slashReplying, words.slashRunning, words.slashOff, words.slashRunning])
-  assert.equal(activity.rows[0].label, '鲸鱼娘')
-  assert.equal(activity.rows[3].label, `${words.slashWorker}：Runner`)
-  assert.equal(slash.activityPanel(words, [], '鲸鱼娘').rows.length, 0)
-  const memory = slash.memoryPanel(words, status, { ok: true, hot: { rootDir: '', path: '', content: '', lines: 42, overLimit: false, hash: '' }, notes: [], topics: [] })
-  assert.deepEqual(memory.rows.map((r) => r.label), ['memory:capture', words.slashHotLines, words.slashNotes, words.slashTopics])
-  assert.equal(slash.skillsPanel(words, status).rows.length, 0)
-
+    sessionId: 'whale-head-1',
+    lastActiveAt: null,
+    rotatedAt: null,
+    windows: 1,
+    tokenUsage: { uncachedInputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    contextPressure: null,
+    contextBreakdown: null,
+  })
   const html = renderToStaticMarkup(React.createElement(stream.MessageStream, {
-    messages: [{ id: 'local-1', role: 'system', text: activity.title, at: new Date().toISOString(), panel: activity }],
+    messages: [{ id: 'local-1', role: 'system', text: panel.title, at: new Date().toISOString(), panel }],
     personaName: '鲸鱼娘',
     connected: true,
   }))
-  assert.ok(html.includes(`aria-label="${activity.title}"`))
-  assert.match(html, /记忆整理/)
+  assert.ok(html.includes(`aria-label="${panel.title}"`))
+  assert.match(html, /100/)
 })
 
 test('/usage and /context read HEAD token accounting; no data yet shows an empty state', () => {

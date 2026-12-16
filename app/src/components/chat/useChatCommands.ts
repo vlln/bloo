@@ -1,9 +1,7 @@
 import * as React from 'react'
 import {
-  fetchAgents,
   fetchHeadContext,
   fetchLibraryList,
-  fetchMemoryCqrs,
   searchLibrary,
   type GatewayStatusSnapshot,
   type LibraryFileEntry,
@@ -12,7 +10,7 @@ import type { RecentArtifactItem } from '@/components/agent/AgentInfoPanel'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 import { buildMentionCandidates, libraryHitCandidates, useMentionSources } from '@/components/chat/mention-candidates'
 import type { MentionRef } from '@/components/chat/PromptComposer'
-import { activityPanel, contextPanel, memoryPanel, skillsPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
+import { contextPanel, usagePanel, type LocalPanel } from '@/components/chat/slash-commands'
 
 export function useChatCommands(params: {
   booted: boolean
@@ -30,7 +28,6 @@ export function useChatCommands(params: {
     inspectorOpen,
     dataSyncTick,
     gatewayStatus,
-    personaName,
     pushLocalPanel,
     pushToast,
   } = params
@@ -95,33 +92,11 @@ export function useChatCommands(params: {
   }, [hasLibrary, mentionSources.sources])
 
   const mentionCandidates = React.useMemo(
-    () => [...buildMentionCandidates(mentionSources, chatWords.hotMemory), ...libraryHits],
-    [mentionSources, chatWords.hotMemory, libraryHits],
+    () => [...buildMentionCandidates(mentionSources), ...libraryHits],
+    [mentionSources, libraryHits],
   )
 
   const slashCandidates: MentionRef[] = React.useMemo(() => [
-    {
-      id: 'activity',
-      kind: 'command',
-      label: 'activity',
-      detail: chatWords.slashActivity,
-      onExecute: () => {
-        void fetchAgents()
-          .then((res) => pushLocalPanel(activityPanel(chatWords, res.agents ?? [], personaName || chatWords.defaultPersonaName)))
-          .catch(() => pushToast(chatWords.slashFailed))
-      },
-    },
-    {
-      id: 'memory',
-      kind: 'command',
-      label: 'memory',
-      detail: chatWords.slashMemory,
-      onExecute: () => {
-        void fetchMemoryCqrs()
-          .then((memory) => pushLocalPanel(memoryPanel(chatWords, gatewayStatus, memory)))
-          .catch(() => pushToast(chatWords.slashFailed))
-      },
-    },
     {
       id: 'usage',
       kind: 'command',
@@ -144,14 +119,7 @@ export function useChatCommands(params: {
           .catch(() => pushToast(chatWords.slashFailed))
       },
     },
-    {
-      id: 'skills',
-      kind: 'command',
-      label: 'skills',
-      detail: chatWords.slashSkills,
-      onExecute: () => pushLocalPanel(skillsPanel(chatWords, gatewayStatus)),
-    },
-  ], [chatWords, gatewayStatus, personaName, pushLocalPanel, pushToast])
+  ], [chatWords, pushLocalPanel, pushToast])
 
   return {
     mentionSources,

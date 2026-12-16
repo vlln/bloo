@@ -853,9 +853,9 @@ export function MessageStream({
     const stamped = group.messages.find((msg) => msg.id === hoveredMsgId) ?? group.messages[group.messages.length - 1]
     return (
       <div className="group relative" onMouseLeave={() => setHoveredMsgId(null)}>
-        {/* 组时间戳：整批气泡外侧左上角，hover 到哪条显示哪条的时间。 */}
+        {/* 组时间戳：整批用户气泡外侧右上角，hover 到哪条显示哪条的时间。 */}
         {stamped?.at && (
-          <span className="pointer-events-none absolute left-0 bottom-full mb-1.5 text-[11px] font-medium tabular-nums leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <span className="pointer-events-none absolute right-0 bottom-full mb-1.5 text-[11px] font-medium tabular-nums leading-none text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity duration-150">
             {formatTime(stamped.at)}
           </span>
         )}
