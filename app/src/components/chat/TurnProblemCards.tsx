@@ -1,4 +1,5 @@
-import { Button } from '@/components/ui/button'
+import { X } from '@phosphor-icons/react'
+import { IconAction } from '@/components/ui/button'
 import { chatLocale, chatMessages, type ChatLocale } from '@/components/chat/chat-text'
 import type { TurnFact } from '@/lib/gateway'
 
@@ -35,7 +36,9 @@ export function TurnProblemCards({ problems, onDismiss }: { problems: Record<str
               </span>
             </div>
             {onDismiss && (
-              <Button size="sm" variant="ghost" onClick={() => onDismiss(key)}>{words.dismissProblem}</Button>
+              <IconAction size="sm" label={words.dismissProblem} onClick={() => onDismiss(key)}>
+                <X className="h-3.5 w-3.5" />
+              </IconAction>
             )}
           </div>
         </div>

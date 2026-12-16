@@ -127,7 +127,6 @@ export function PrimaryNav({
             <Button
               variant="chrome"
               aria-label={t.collapseSidebar}
-              tooltip={t.collapseSidebar}
               onClick={inOverlay ? () => onCloseOverlay?.() : onToggleCollapse}
             >
               <PanelLeft className="h-4 w-4" />
@@ -226,7 +225,6 @@ export function PrimaryNav({
           <Button
             variant="chrome"
             aria-label={t.expandSidebar}
-            tooltip={t.expandSidebar}
             onClick={onToggleCollapse}
           >
             <PanelLeft className="h-4 w-4" />

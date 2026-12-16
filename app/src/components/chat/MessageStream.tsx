@@ -294,10 +294,11 @@ export function MessageStream({
     const grew = messages.length > prevLenRef.current
     prevLenRef.current = messages.length
     if (!grew) return
-    if (atBottom) {
-      scrollToBottom(true)
-    } else if (messages[messages.length - 1]?.role === 'assistant') {
-      // Only her replies deserve the pill; his own sends scroll him down via `sentTick`.
+    const last = messages[messages.length - 1]
+    if (atBottom || last?.role === 'user' || last?.panel) {
+      scrollToBottom(last?.role !== 'user' && !last?.panel)
+    } else if (last?.role === 'assistant') {
+      // Only her replies deserve the pill; his own sends always scroll him down.
       setHasNewBelow(true)
     }
   }, [messages, atBottom, scrollToBottom])
@@ -319,9 +320,12 @@ export function MessageStream({
     return () => ro.disconnect()
   }, [surfaceVisible])
 
-  // Sending his own message always lands him at the newest line again.
+  // Sending his own message always lands him at the newest line again (after layout settles).
   React.useEffect(() => {
-    if (sentTick > 0) scrollToBottom(false)
+    if (sentTick <= 0) return
+    scrollToBottom(false)
+    const raf = window.requestAnimationFrame(() => scrollToBottom(false))
+    return () => window.cancelAnimationFrame(raf)
   }, [sentTick, scrollToBottom])
 
   React.useEffect(() => {
