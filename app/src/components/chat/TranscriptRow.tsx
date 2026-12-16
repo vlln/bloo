@@ -31,12 +31,20 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
   const channelLabel = words.channelNames[t.channel] ?? t.channel
   return (
     <div className="py-1 animate-fade-up">
-      <div>
+      <div
+        className={`w-full rounded-[12px] transition-colors duration-150 ${
+          open
+            ? 'bg-[var(--bg-panel)]/45 ring-1 ring-inset ring-[var(--border-hairline)]'
+            : 'bg-transparent'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="group/transcript -ml-2.5 inline-flex items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer press-pill"
+          className={`group/transcript flex w-full items-center gap-1.5 px-3.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer press-pill ${
+            open ? 'rounded-t-[12px]' : 'rounded-[12px]'
+          }`}
         >
           <span aria-hidden="true" className="inline-flex shrink-0 items-center text-[var(--text-muted)] group-hover/transcript:text-[var(--text-secondary)] transition-colors">
             <ChannelIcon channel={t.channel} />
@@ -52,7 +60,7 @@ export function TranscriptRow({ msg, personaName }: { msg: ChatMessage; personaN
         </button>
         <div className="disclosure-grid" data-open={open ? 'true' : 'false'}>
           <div className="overflow-hidden">
-            <Timeline className="scroll-none scroll-edge-fade max-h-[360px] overflow-y-auto border-t border-[var(--border-hairline)] px-3.5 py-2.5">
+            <Timeline className="scroll-none overscroll-auto scroll-edge-fade max-h-[320px] overflow-y-auto border-t border-[var(--border-hairline)] px-3.5 py-2.5">
               {t.lines.map((line, i) => (
                 <TimelineItem
                   key={i}

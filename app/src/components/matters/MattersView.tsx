@@ -20,6 +20,8 @@ import {
   Target,
   Trash as Trash2,
 } from '@phosphor-icons/react'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
+import { Avatar } from '@/components/ui/avatar'
 import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { UI_ROW_SUBTITLE } from '@/components/ui/typography'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
@@ -790,13 +792,6 @@ export function MattersView({
             >
               {m.title}
             </span>
-            {pendingDelivery && (
-              <span
-                aria-hidden="true"
-                title={pendingDelivery.summary || t.deliveredTag}
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
-              />
-            )}
           </div>
           {ownerProject && (
             <div className={cn('mt-0.5 truncate', UI_ROW_SUBTITLE)}>
@@ -806,6 +801,14 @@ export function MattersView({
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 text-[12px] leading-none">
+          {pendingDelivery && !isTrashed && (
+            <span
+              data-tooltip={pendingDelivery.summary || t.deliveredTag}
+              className="inline-flex shrink-0 items-center"
+            >
+              <Avatar src={whaleAvatarUrl} size="xs" />
+            </span>
+          )}
           {isTrashed && m.deleted_at ? (
             <span className="tabular-nums text-[var(--text-muted)]">
               {t.trashDaysLeft(String(trashDaysRemaining(m.deleted_at)))}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CalendarBlank as Calendar, Check, FileText, Flag, Hash, ListChecks as ListTodo, ArrowClockwise as RotateCw, Trash as Trash2 } from '@phosphor-icons/react'
-import whaleLogoMarkUrl from '@/assets/whale-logo-mark.png'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
+import { Avatar } from '@/components/ui/avatar'
 import { MiniCalendarPopover, RepeatPopover, type RepeatPopoverValue } from '@/components/ui/mini-calendar'
 import { IconAction } from '@/components/ui/button'
 import { AnchoredPopover } from '@/components/ui/popover-menu'
@@ -335,7 +336,7 @@ export function MatterEditorCard({
                   </div>
                   {!step.done && step.delivery && (
                     <div className="ml-6 flex flex-wrap items-center gap-1.5 py-0.5 text-[12px] text-[var(--text-muted)]">
-                      <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full object-contain opacity-90" />
+                      <Avatar src={whaleAvatarUrl} size="xs" />
                       <span>{step.delivery.summary}</span>
                       {(step.delivery.refs || []).map((refUri) => (
                         <button
@@ -432,7 +433,7 @@ export function MatterEditorCard({
                       e.stopPropagation()
                       onOpenRef?.(refUri)
                     }}
-                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-pill)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                   >
                     <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                     <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
@@ -446,7 +447,7 @@ export function MatterEditorCard({
           {matter.status !== 'done' && matter.delivery && (
             <div className="mt-2.5 border-t border-[var(--border-subtle)]/70 pt-2.5">
               <div className="flex items-start gap-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                <img src={whaleLogoMarkUrl} alt="" aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full object-contain opacity-95" />
+                <Avatar src={whaleAvatarUrl} size="xs" className="mt-0.5" />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div>{matter.delivery.summary}</div>
                   {(matter.delivery.refs?.length ?? 0) > 0 && (
@@ -459,7 +460,7 @@ export function MatterEditorCard({
                             e.stopPropagation()
                             onOpenRef?.(refUri)
                           }}
-                          className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-pill)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-pill)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                         >
                           <FileText className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                           <span className="max-w-[220px] truncate">{formatRefBasename(refUri)}</span>
