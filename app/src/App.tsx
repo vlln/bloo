@@ -6,6 +6,7 @@ import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/compone
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
 import { navLocale, navMessages } from '@/components/nav/nav-text'
 import { BackButton } from '@/components/ui/button'
+import { TopBarChromeProvider } from '@/components/ui/view-top-bar'
 import { FeedView } from '@/components/feed/FeedView'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
@@ -1104,19 +1105,15 @@ export function App() {
       />
 
       {/* L2 主内容纸面（Layer 0 满窗平贴） */}
-      <div className="flex-1 min-w-0 h-full flex relative">
-        {returnView && returnView !== primaryView && (
-          <div
-            className={cn(
-              'fixed top-2 z-30 flex items-center animate-popover-in transition-[left] duration-200 ease-[var(--ease-panel)]',
-              effectiveSidebarCollapsed
-                ? isTauri ? 'left-[122px]' : 'left-[56px]'
-                : 'left-[208px]',
-            )}
-          >
+      <TopBarChromeProvider
+        leadingInsetPx={effectiveSidebarCollapsed ? (isTauri ? 106 : 44) : 0}
+        fallbackLeading={
+          returnView && returnView !== primaryView ? (
             <BackButton label={navWords.back} onClick={handleReturnView} />
-          </div>
-        )}
+          ) : undefined
+        }
+      >
+      <div className="flex-1 min-w-0 h-full flex relative">
         <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
           <main className="elevated-panel flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
             <TopBar
@@ -1461,6 +1458,7 @@ export function App() {
           rightOffset={primaryView === 'chat' && inspectorOpen && !narrowWindow ? inspectorWidth : 0}
         />
       </div>
+      </TopBarChromeProvider>
 
       {recentFilePreview && (
         <LibraryFilePreviewModal

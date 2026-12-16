@@ -1,12 +1,38 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
+export interface TopBarChromeValue {
+  /** Extra left inset (px) when L1 sidebar is collapsed, clearing macOS traffic lights + sidebar toggle. */
+  leadingInsetPx: number
+  /** Cross-view return BackButton shown automatically when the active view provides no in-view `leading`. */
+  fallbackLeading?: React.ReactNode
+}
+
+const TopBarChromeContext = React.createContext<TopBarChromeValue>({
+  leadingInsetPx: 0,
+})
+
+export function TopBarChromeProvider({
+  leadingInsetPx,
+  fallbackLeading,
+  children,
+}: TopBarChromeValue & { children: React.ReactNode }) {
+  const value = React.useMemo(
+    () => ({ leadingInsetPx, fallbackLeading }),
+    [leadingInsetPx, fallbackLeading],
+  )
+  return <TopBarChromeContext.Provider value={value}>{children}</TopBarChromeContext.Provider>
+}
+
+export function useTopBarChrome(): TopBarChromeValue {
+  return React.useContext(TopBarChromeContext)
+}
+
 /**
- * Layer B 顶栏结构原语（Apple macOS 26 Tahoe Underlap + Scroll Edge + Hover Drag Bar）：
+ * Layer B 顶栏结构原语（Apple macOS 26 Tahoe Underlap + Hover Drag Bar）：
  * - 全应用顶栏统一高度 h-[52px]（52px），左右安全边距 px-4（16px），三段 Grid (1fr auto 1fr)；
- * - 默认绝对悬浮于主内容区顶部（floating=true），内容流通顶滚动从玻璃控件下方穿过：
- *   1. 底层 scroll-edge-top 提供渐进式羽化虚化（无硬横线）；
- *   2. 鼠标移入顶部区域时，top-drag-chrome 自动浮现柔和毛玻璃拖拽带，移开恢复通透全屏。
+ * - 默认绝对悬浮于主内容区顶部（floating=true），内容流通顶滚动从玻璃控件下方穿过；
+ * - 统一消费 TopBarChromeContext：侧栏收起时自动让出交通灯与侧栏钮；无页内 leading 时自动呈现唯一跨视图返回钮。
  */
 export function ViewTopBar({
   leading,
@@ -21,6 +47,8 @@ export function ViewTopBar({
   floating?: boolean
   className?: string
 }) {
+  const { leadingInsetPx, fallbackLeading } = useTopBarChrome()
+  const resolvedLeading = leading ?? fallbackLeading
   return (
     <header
       data-tauri-drag-region="deep"
@@ -39,7 +67,12 @@ export function ViewTopBar({
         />
       )}
 
-      <div className="relative z-10 flex items-center justify-start gap-1.5 min-w-0">{leading}</div>
+      <div
+        style={leadingInsetPx > 0 ? { paddingLeft: leadingInsetPx } : undefined}
+        className="relative z-10 flex items-center justify-start gap-1.5 min-w-0 transition-[padding-left] duration-200 ease-[var(--ease-panel)]"
+      >
+        {resolvedLeading}
+      </div>
       <div className="relative z-10 flex items-center justify-center min-w-0">{center}</div>
       <div className="relative z-10 flex items-center justify-end gap-1.5 min-w-0">{trailing}</div>
     </header>
