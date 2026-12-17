@@ -124,48 +124,46 @@ export function QuickCaptureApp() {
   const hasText = text.trim().length > 0
 
   return (
-    <div className="flex h-full w-full items-start justify-center px-4 pt-3 pb-5 select-none">
-      <div
-        className="liquid-glass-sheet flex w-full flex-col rounded-[24px] px-3.5 py-2.5"
-        data-tauri-drag-region="deep"
-      >
-        <div className="flex items-center gap-3">
-          <Avatar src={whaleAvatarUrl} alt={t.avatarAlt} size="sm" className="shrink-0" />
-          <Input
-            ref={inputRef}
-            variant="inline"
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value)
-              if (error) setError(null)
-            }}
-            onKeyDown={onKeyDown}
-            disabled={sending}
-            placeholder={sending ? t.sending : t.placeholder}
-            aria-label={t.placeholder}
-            className="h-9 flex-1 text-left text-[15px] leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-          />
-          <button
-            type="button"
-            disabled={!hasText || sending}
-            aria-label={t.sendLabel}
-            onClick={() => void submit(false)}
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150',
-              hasText && !sending
-                ? 'bg-[var(--accent-primary)] text-white cursor-pointer hover:brightness-110 press-icon'
-                : 'bg-[var(--bg-pill)] text-[var(--text-muted)] cursor-default',
-            )}
-          >
-            <ArrowUp className="h-3.5 w-3.5" weight="bold" />
-          </button>
-        </div>
+    <div
+      className="flex h-full w-full items-center gap-3 rounded-[22px] border border-[var(--border-strong)] bg-transparent px-4 select-none"
+      data-tauri-drag-region="deep"
+    >
+      <Avatar src={whaleAvatarUrl} alt={t.avatarAlt} size="sm" className="shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <Input
+          ref={inputRef}
+          variant="inline"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            if (error) setError(null)
+          }}
+          onKeyDown={onKeyDown}
+          disabled={sending}
+          placeholder={sending ? t.sending : t.placeholder}
+          aria-label={t.placeholder}
+          className="h-8 w-full text-left text-[16px] leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+        />
         {error && (
-          <div className="mt-1 pl-10 text-[12px] text-[var(--status-danger)] truncate">
+          <div className="text-[11px] leading-tight text-[var(--status-danger)] truncate">
             {error}
           </div>
         )}
       </div>
+      <button
+        type="button"
+        disabled={!hasText || sending}
+        aria-label={t.sendLabel}
+        onClick={() => void submit(false)}
+        className={cn(
+          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150',
+          hasText && !sending
+            ? 'bg-[var(--accent-primary)] text-white cursor-pointer hover:brightness-110 press-icon'
+            : 'bg-[var(--bg-pill)] text-[var(--text-muted)] cursor-default',
+        )}
+      >
+        <ArrowUp className="h-3.5 w-3.5" weight="bold" />
+      </button>
     </div>
   )
 }
