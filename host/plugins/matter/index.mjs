@@ -48,9 +48,6 @@ function normalizeAreas(rawAreas, fallbackArea = null) {
 
 function normalizeDelivery(raw, fallbackAt = null) {
   if (!raw || typeof raw !== 'object') return null
-  const summary = String(raw.summary || '').trim()
-  if (!summary) return null
-  const at = typeof raw.at === 'string' && raw.at.trim() ? raw.at.trim() : (fallbackAt || new Date().toISOString())
   const list = []
   if (Array.isArray(raw.refs)) {
     for (const r of raw.refs) {
@@ -62,6 +59,11 @@ function normalizeDelivery(raw, fallbackAt = null) {
   if (typeof raw.ref === 'string' && raw.ref.trim() && !list.includes(raw.ref.trim())) {
     list.push(raw.ref.trim())
   }
+  const explicitSummary = String(raw.summary || '').trim()
+  const fallbackName = list.length > 0 ? list[0].split(/[\\/]/).filter(Boolean).pop() || list[0] : ''
+  const summary = explicitSummary || fallbackName
+  if (!summary) return null
+  const at = typeof raw.at === 'string' && raw.at.trim() ? raw.at.trim() : (fallbackAt || new Date().toISOString())
   return { summary, at, ...(list.length > 0 ? { refs: list } : {}) }
 }
 
@@ -1356,7 +1358,7 @@ export function createMatterService(options = {}) {
     })
   }
 
-  async function list({ view = 'active', area, project_id } = {}) {
+  async function list({ view = 'active', area, project_id, query } = {}) {
     const snap = await snapshot()
     let pList = snap.projects
     let mList = snap.matters
@@ -1389,6 +1391,16 @@ export function createMatterService(options = {}) {
         const p = resolveIn(projects, project_id)
         const pid = p ? p.id : project_id
         mList = mList.filter((m) => m.project_id === pid)
+      }
+    }
+    if (query) {
+      const needle = String(query).trim().toLowerCase()
+      if (needle) {
+        const hit = (item) =>
+          String(item.title || '').toLowerCase().includes(needle)
+          || String(item.notes || '').toLowerCase().includes(needle)
+        pList = pList.filter(hit)
+        mList = mList.filter(hit)
       }
     }
 

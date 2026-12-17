@@ -59,13 +59,12 @@ export function matterToolSpecs(matters) {
           checklist: { type: 'array', items: { type: 'object' } },
           deliver: {
             type: 'object',
-            description: 'Attach a delivery for review without changing completion status.',
+            description: 'Attach a delivery for review without changing completion status (provide summary and/or refs).',
             properties: {
-              summary: { type: 'string', description: 'One-line delivery summary.' },
+              summary: { type: 'string', description: 'Optional one-line summary (defaults to first ref basename).' },
               refs: { type: 'array', items: { type: 'string' }, description: 'Deliverable file paths or whale:// URIs.' },
               step: { type: 'string', description: 'Checklist item id.' },
             },
-            required: ['summary'],
             additionalProperties: false,
           },
           ref: { type: 'string', description: 'Single resource path or URI to append.' },
@@ -78,9 +77,9 @@ export function matterToolSpecs(matters) {
       output: DEFAULT_OUTPUT,
       async execute({ project, project_id, deliver, ...rest }) {
         if (rest.delete) return matters.remove({ id: rest.id })
-        const normalizedDeliver = deliver
+      const normalizedDeliver = deliver
           ? {
-              summary: deliver.summary,
+              ...(deliver.summary ? { summary: deliver.summary } : {}),
               ...(deliver.refs ? { refs: deliver.refs } : {}),
               ...(deliver.step ?? deliver.step_id ? { step_id: deliver.step ?? deliver.step_id } : {}),
             }
@@ -94,13 +93,14 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_list',
-      description: 'List Projects and Matters filtered by view, area, or project.',
+      description: 'List Projects and Matters filtered by view, area, project, or keyword query.',
       parameters: {
         type: 'object',
         properties: {
           view: { type: 'string', enum: ['active', 'someday', 'completed', 'all'] },
           area: { type: 'string' },
           project: { type: ['string', 'null'] },
+          query: { type: 'string', description: 'Case-insensitive keyword filter on title or notes.' },
         },
         additionalProperties: false,
       },

@@ -17,6 +17,7 @@ const { values: opts } = parseArgs({
     out: { type: 'string' },
     compare: { type: 'string' },
     'with-persona': { type: 'string' },
+    'ax-probe': { type: 'boolean', default: false },
     protocol: { type: 'string', default: process.env.EVAL_PROTOCOL || (process.env.ANTHROPIC_API_KEY && !process.env.DEEPSEEK_API_KEY ? 'anthropic' : 'openai') },
     model: { type: 'string', default: process.env.EVAL_MODEL || 'deepseek-chat' },
     'base-url': { type: 'string', default: process.env.EVAL_BASE_URL || process.env.ANTHROPIC_BASE_URL || 'https://api.deepseek.com/v1' },
@@ -52,8 +53,25 @@ const personaOverrides = opts['with-persona']
   : null
 
 const llmCall = opts.protocol === 'anthropic'
-  ? createAnthropicLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model })
-  : createOpenAiLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model })
+  ? createAnthropicLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model, timeoutMs: 240_000 })
+  : createOpenAiLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model, timeoutMs: 240_000 })
+
+if (opts['ax-probe']) {
+  const probeCase = cases[0]
+  const run = await runEvalCase({ caseDef: probeCase, llmCall, personaOverrides })
+  const callsSummary = run.calls.map((c) => ({ name: c.name, args: c.args, ok: c.output?.ok ?? true }))
+  console.log(`[AX Probe] task=${probeCase.id} pass=${run.pass} calls=${JSON.stringify(callsSummary)}`)
+  console.log(`[AX Probe] reply=${run.reply}`)
+  const follow = await llmCall({
+    messages: [
+      { role: 'system', content: 'You are reviewing the Agent Experience (AX) of the toolset and prompts you just used. Be concise, concrete, and list 3-5 real friction points (ambiguities, missing fields, awkward params, redundant rules) in plain Chinese.' },
+      { role: 'user', content: `Task input: ${JSON.stringify(probeCase.input)}\nCalls executed: ${JSON.stringify(run.calls, null, 2)}\nYour reply: ${run.reply}\n\n请客观自报完成这个任务过程中，工具、参数、返回值、上下文或指令里让你觉得不顺手、有歧义或多余的地方（3-5 条）。` },
+    ],
+    tools: [],
+  })
+  console.log('\n=== AX Friction Self-Report ===\n' + follow.message.content)
+  process.exit(0)
+}
 const queue = []
 for (const c of cases) {
   for (let r = 1; r <= runs; r += 1) queue.push({ caseDef: c, repetition: r })

@@ -287,6 +287,17 @@ test('matter v3: HTTP routes, tools, and cold-start migration from legacy goals.
     assert.equal(listed.matters.length, 1)
     assert.equal(listed.matters[0].title, '周五交报税材料')
 
+    const queried = await tools.matter_list.execute({ view: 'active', query: '报税' })
+    assert.equal(queried.matters.length, 1)
+    assert.equal(queried.matters[0].id, created.item.id)
+
+    const delivered = await tools.matter_update.execute({
+      id: created.item.id,
+      deliver: { refs: ['/tmp/tax-checklist.md'] },
+    })
+    assert.equal(delivered.item.delivery.summary, 'tax-checklist.md')
+    assert.deepEqual(delivered.item.delivery.refs, ['/tmp/tax-checklist.md'])
+
     let resCode = 0
     let resBody = ''
     const fakeRes = {
