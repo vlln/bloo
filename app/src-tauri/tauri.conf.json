@@ -42,7 +42,7 @@
         "title": "Bloo Quick Capture",
         "url": "index.html?surface=quick",
         "width": 560,
-        "height": 58,
+        "height": 56,
         "decorations": false,
         "transparent": true,
         "visible": false,

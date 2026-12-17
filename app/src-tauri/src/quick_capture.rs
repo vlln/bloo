@@ -230,16 +230,13 @@ mod imp {
                         NSAutoresizingMaskOptions::ViewWidthSizable
                             | NSAutoresizingMaskOptions::ViewHeightSizable,
                     );
-                    effect.setWantsLayer(true);
-                    let layer: *mut AnyObject = msg_send![&*effect, layer];
-                    if !layer.is_null() {
-                        let _: () = msg_send![layer, setCornerRadius: 22.0f64];
-                        let _: () = msg_send![layer, setMasksToBounds: true];
-                    }
+                    let radius: f64 = 28.0;
+                    let curve = objc2_foundation::NSString::from_str("continuous");
                     content.setWantsLayer(true);
                     let content_layer: *mut AnyObject = msg_send![&*content, layer];
                     if !content_layer.is_null() {
-                        let _: () = msg_send![content_layer, setCornerRadius: 22.0f64];
+                        let _: () = msg_send![content_layer, setCornerRadius: radius];
+                        let _: () = msg_send![content_layer, setCornerCurve: &*curve];
                         let _: () = msg_send![content_layer, setMasksToBounds: true];
                     }
                     content.addSubview_positioned_relativeTo(

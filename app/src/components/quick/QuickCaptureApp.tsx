@@ -125,7 +125,7 @@ export function QuickCaptureApp() {
 
   return (
     <div
-      className="flex h-full w-full items-center gap-3 rounded-[22px] border border-[var(--border-strong)] bg-transparent px-4 select-none"
+      className="flex h-full w-full items-center gap-3 rounded-full bg-transparent px-4 select-none shadow-[var(--highlight-rim)]"
       data-tauri-drag-region="deep"
     >
       <Avatar src={whaleAvatarUrl} alt={t.avatarAlt} size="sm" className="shrink-0" />
