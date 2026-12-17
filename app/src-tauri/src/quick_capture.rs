@@ -1,7 +1,12 @@
 //! macOS system-wide global hotkey (Carbon RegisterEventHotKey, zero Accessibility
 //! permissions required) and floating cross-Space Quick Capture window controller.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    atomic::{AtomicBool, Ordering as AtomicOrdering},
+    Mutex, OnceLock,
+};
+
+static SUPPRESS_BLUR_HIDE: AtomicBool = AtomicBool::new(false);
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
@@ -457,7 +462,26 @@ pub fn show(app: &AppHandle) {
     imp::show_quick_window(app);
 }
 
+pub fn is_blur_hide_suppressed() -> bool {
+    SUPPRESS_BLUR_HIDE.load(AtomicOrdering::SeqCst)
+}
+
+pub fn set_blur_hide_suppressed(app: &AppHandle, suppressed: bool) {
+    SUPPRESS_BLUR_HIDE.store(suppressed, AtomicOrdering::SeqCst);
+    if !suppressed {
+        let app_clone = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(win) = app_clone.get_webview_window("quick") {
+                if win.is_visible().unwrap_or(false) {
+                    let _ = win.set_focus();
+                }
+            }
+        });
+    }
+}
+
 pub fn hide(app: &AppHandle, restore_previous_app: bool) {
+    SUPPRESS_BLUR_HIDE.store(false, AtomicOrdering::SeqCst);
     imp::hide_quick_window(app, restore_previous_app);
 }
 

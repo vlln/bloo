@@ -160,6 +160,11 @@ export async function resizeQuickWindow(height: number, radius?: number): Promis
   await tauriInvoke<void>('resize_quick_window', { height, radius }).catch(() => {})
 }
 
+export async function setQuickBlurHideSuppressed(suppressed: boolean): Promise<void> {
+  if (!isTauriRuntime()) return
+  await tauriInvoke<void>('set_quick_blur_hide_suppressed', { suppressed }).catch(() => {})
+}
+
 export type GlassTier = 'native-liquid' | 'native-vibrancy' | 'css'
 
 export async function getGlassTier(): Promise<GlassTier> {

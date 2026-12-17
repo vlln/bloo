@@ -1400,6 +1400,12 @@ fn resize_quick_window(app: tauri::AppHandle, height: f64, radius: Option<f64>) 
     Ok(())
 }
 
+#[tauri::command]
+fn set_quick_blur_hide_suppressed(app: tauri::AppHandle, suppressed: bool) -> Result<(), String> {
+    quick_capture::set_blur_hide_suppressed(&app, suppressed);
+    Ok(())
+}
+
 /// 'static 单例：detach 的监听/轮询线程（无法 join）与 tauri 命令共用同一个
 /// PetState，借 OnceLock 获得 'static 引用。
 static PET_STATE: OnceLock<PetState> = OnceLock::new();
@@ -1622,8 +1628,11 @@ pub fn run() {
                         quick_capture::hide(window.app_handle(), false);
                     }
                     WindowEvent::Focused(false) => {
-                        // Dismiss Quick Capture automatically when clicking outside.
-                        quick_capture::hide(window.app_handle(), false);
+                        // Dismiss Quick Capture automatically when clicking outside,
+                        // unless suppressed while a native file picker is open.
+                        if !quick_capture::is_blur_hide_suppressed() {
+                            quick_capture::hide(window.app_handle(), false);
+                        }
                     }
                     _ => {}
                 }
@@ -1649,6 +1658,7 @@ pub fn run() {
             show_quick_window,
             hide_quick_window,
             resize_quick_window,
+            set_quick_blur_hide_suppressed,
             macos_glass::get_glass_tier,
             macos_notify::send_native_notification,
             macos_notify::set_dock_badge,

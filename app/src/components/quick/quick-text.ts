@@ -24,6 +24,10 @@ export const quickMessages = {
     whenTomorrow: '明天',
     whenAnytime: '随时',
     bgReplyHint: 'Esc 后台继续',
+    attachLabel: '添加附件',
+    removeAttachment: '移除附件',
+    attachFailed: '无法读取附件',
+    dropHint: '松手添加附件',
   },
   en: {
     placeholder: 'Tell Bloo something…',
@@ -46,5 +50,9 @@ export const quickMessages = {
     whenTomorrow: 'Tomorrow',
     whenAnytime: 'Anytime',
     bgReplyHint: 'Esc for background',
+    attachLabel: 'Attach',
+    removeAttachment: 'Remove attachment',
+    attachFailed: 'Could not attach file',
+    dropHint: 'Drop to attach',
   },
 } satisfies Record<UiLocale, Record<string, string>>
