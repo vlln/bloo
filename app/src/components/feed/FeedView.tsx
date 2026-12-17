@@ -1,15 +1,21 @@
 import * as React from 'react'
 import {
   Heart,
+  Image as ImageIcon,
   ChatCircle as MessageCircle,
+  Plus,
   Quotes as Quote,
   Sparkle as Sparkles,
+  X,
 } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
 import { FadeImage } from '@/components/ui/fade-image'
+import { Textarea } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
+import { ImageLightbox } from '@/components/ui/reading-modal'
+import { Sheet } from '@/components/ui/sheet'
 import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
@@ -18,11 +24,14 @@ import { RichCard } from '@/components/chat/RichCard'
 import { ActivityTimeline } from '@/components/feed/ActivityTimeline'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { formatShortTime } from '@/lib/format-time'
+import { apiUrl } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
 import {
   fetchFeed,
   markFeedRead,
   postFeedComment,
+  postFeedEntry,
+  submitFeedCardAction,
   toggleFeedLike,
   type FeedEntry,
   type FeedMedia,
@@ -64,15 +73,37 @@ function isLongFeedBody(body: string): boolean {
   return trimmed.length > 220 || lineBreaks >= 5
 }
 
-function FeedMediaGrid({ media }: { media: FeedMedia[] }) {
+function resolveMediaSrc(rawUrl: string): string {
+  const url = String(rawUrl || '').trim()
+  if (!url) return ''
+  return url.startsWith('/') ? apiUrl(url) : url
+}
+
+function readImageAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('Failed to read image'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function FeedMediaGrid({
+  media,
+  onPreviewImage,
+}: {
+  media: FeedMedia[]
+  onPreviewImage: (src: string, alt: string) => void
+}) {
   if (!media.length) return null
   if (media.length === 1) {
     const item = media[0]
+    const src = resolveMediaSrc(item.url)
     if (item.kind === 'video') {
       return (
         <div className="mt-2.5 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-black/5">
           <video
-            src={item.url}
+            src={src}
             controls
             playsInline
             preload="metadata"
@@ -82,42 +113,58 @@ function FeedMediaGrid({ media }: { media: FeedMedia[] }) {
       )
     }
     return (
-      <div className="mt-2.5 overflow-hidden rounded-xl border border-[var(--border-hairline)]">
+      <button
+        type="button"
+        onClick={() => onPreviewImage(src, item.alt || '')}
+        className="mt-2.5 block w-full overflow-hidden rounded-xl border border-[var(--border-hairline)] cursor-zoom-in text-left"
+      >
         <FadeImage
-          src={item.url}
+          src={src}
           alt={item.alt || ''}
           className="w-full max-h-[380px] object-cover"
           loading="lazy"
         />
-      </div>
+      </button>
     )
   }
 
+  const shown = media.slice(0, 9)
+  const colsClass = shown.length === 2 || shown.length === 4 ? 'grid-cols-2' : 'grid-cols-3'
+
   return (
-    <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-      {media.slice(0, 4).map((item, idx) => (
-        <div
-          key={`${item.url}-${idx}`}
-          className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
-        >
-          {item.kind === 'video' ? (
-            <video
-              src={item.url}
-              controls
-              playsInline
-              preload="metadata"
-              className="w-full aspect-[4/3] object-cover"
-            />
-          ) : (
-            <FadeImage
-              src={item.url}
-              alt={item.alt || ''}
-              className="w-full aspect-[4/3] object-cover"
-              loading="lazy"
-            />
-          )}
-        </div>
-      ))}
+    <div className={cn('mt-2.5 grid gap-1.5', colsClass)}>
+      {shown.map((item, idx) => {
+        const src = resolveMediaSrc(item.url)
+        return (
+          <div
+            key={`${item.url}-${idx}`}
+            className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
+          >
+            {item.kind === 'video' ? (
+              <video
+                src={src}
+                controls
+                playsInline
+                preload="metadata"
+                className="w-full aspect-square object-cover"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => onPreviewImage(src, item.alt || '')}
+                className="block w-full cursor-zoom-in"
+              >
+                <FadeImage
+                  src={src}
+                  alt={item.alt || ''}
+                  className="w-full aspect-square object-cover"
+                  loading="lazy"
+                />
+              </button>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -150,6 +197,12 @@ export function FeedView({
   const [openComments, setOpenComments] = React.useState<Record<string, boolean>>({})
   const [commentDrafts, setCommentDrafts] = React.useState<Record<string, string>>({})
   const [sendingCommentId, setSendingCommentId] = React.useState<string | null>(null)
+  const [lightboxImage, setLightboxImage] = React.useState<{ src: string; alt: string } | null>(null)
+  const [composeOpen, setComposeOpen] = React.useState(false)
+  const [composeText, setComposeText] = React.useState('')
+  const [composePhotos, setComposePhotos] = React.useState<Array<{ id: string; dataUrl: string; alt: string }>>([])
+  const [publishing, setPublishing] = React.useState(false)
+  const photoInputRef = React.useRef<HTMLInputElement | null>(null)
 
   const loadFeed = React.useCallback(async (append = false, cursor?: string | null) => {
     if (!connected) return
@@ -217,6 +270,72 @@ export function FeedView({
     }
   }
 
+  const handleSubmitCardAction = async (
+    entryId: string,
+    payload: {
+      card_id: string
+      action_id?: string
+      label?: string
+      values?: Record<string, unknown>
+      summary?: string
+    },
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const action = payload.action_id || payload.label || 'submit'
+      const res = await submitFeedCardAction(entryId, action, payload.values)
+      setEntries((prev) => prev.map((e) => (e.id === entryId ? res.entry : e)))
+      return { ok: true }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t.toastFailed
+      onToast?.(msg)
+      return { ok: false, error: msg }
+    }
+  }
+
+  const appendPhotoFiles = async (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList).filter((f) => f.type.startsWith('image/'))
+    if (!incoming.length) return
+    const room = Math.max(0, 9 - composePhotos.length)
+    if (room === 0) {
+      onToast?.(t.photoLimit)
+      return
+    }
+    const picked = incoming.slice(0, room)
+    if (incoming.length > room) onToast?.(t.photoLimit)
+    const next: Array<{ id: string; dataUrl: string; alt: string }> = []
+    for (const file of picked) {
+      if (file.size > 8 * 1024 * 1024) continue
+      try {
+        const dataUrl = await readImageAsDataUrl(file)
+        if (dataUrl) next.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, dataUrl, alt: file.name })
+      } catch {
+        // Skip unreadable image.
+      }
+    }
+    if (next.length) setComposePhotos((prev) => [...prev, ...next].slice(0, 9))
+  }
+
+  const handlePublishPost = async () => {
+    const trimmed = composeText.trim()
+    if ((!trimmed && composePhotos.length === 0) || publishing || !connected) return
+    setPublishing(true)
+    try {
+      const res = await postFeedEntry({
+        body: trimmed,
+        media: composePhotos.map((p) => ({ kind: 'image', dataUrl: p.dataUrl, alt: p.alt })),
+      })
+      setEntries((prev) => [res.entry, ...prev])
+      setComposeText('')
+      setComposePhotos([])
+      setComposeOpen(false)
+      onToast?.(t.published)
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : t.toastFailed)
+    } finally {
+      setPublishing(false)
+    }
+  }
+
   return (
     <PageShell
       title={tab === 'activity' ? t.tabActivity : t.tabPosts}
@@ -232,6 +351,17 @@ export function FeedView({
             { value: 'activity', label: t.tabActivity },
           ]}
         />
+      }
+      trailing={
+        tab === 'posts' && connected ? (
+          <Button
+            variant="chrome"
+            aria-label={t.compose}
+            onClick={() => setComposeOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
+        ) : undefined
       }
     >
       {tab === 'activity' ? (
@@ -269,11 +399,15 @@ export function FeedView({
                     pulsingEntryId === entry.id && 'bg-[var(--accent-soft)]',
                   )}
                 >
-                  <Avatar src={whaleAvatarUrl} size="md" className="mt-0.5" />
+                  <Avatar
+                    src={entry.author === 'owner' ? userProfile?.avatarDataUrl : whaleAvatarUrl}
+                    size="md"
+                    className="mt-0.5"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="truncate text-[14px] font-medium leading-snug text-[var(--text-primary)]">
-                        {t.commentWhale}
+                        {entry.author === 'owner' ? ownerDisplayName : t.commentWhale}
                       </span>
                       <span className="text-[12px] text-[var(--text-muted)] shrink-0 tabular-nums">
                         {formatFeedAgo(entry.ts, locale, t)}
@@ -307,13 +441,20 @@ export function FeedView({
 
                     {/* Optional photo / video attachments */}
                     {entry.media && entry.media.length > 0 && (
-                      <FeedMediaGrid media={entry.media} />
+                      <FeedMediaGrid
+                        media={entry.media}
+                        onPreviewImage={(src, alt) => setLightboxImage({ src, alt })}
+                      />
                     )}
 
                     {/* Optional embedded RichCard */}
                     {entry.card && (
                       <div className="mt-2.5">
-                        <RichCard card={entry.card} />
+                        <RichCard
+                          card={entry.card}
+                          disabled={!connected}
+                          onSubmitAction={(payload) => handleSubmitCardAction(entry.id, payload)}
+                        />
                       </div>
                     )}
 
@@ -429,6 +570,113 @@ export function FeedView({
             </div>
           )}
         </ViewStateGate>
+      )}
+
+      {lightboxImage && (
+        <ImageLightbox
+          src={lightboxImage.src}
+          alt={lightboxImage.alt}
+          closeLabel={t.closeLightbox}
+          onClose={() => setLightboxImage(null)}
+        />
+      )}
+
+      {composeOpen && (
+        <Sheet
+          title={t.composeTitle}
+          size="sm"
+          onClose={() => {
+            if (!publishing) setComposeOpen(false)
+          }}
+          footer={
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={publishing}
+                onClick={() => setComposeOpen(false)}
+              >
+                {t.cancel}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={publishing || (!composeText.trim() && composePhotos.length === 0)}
+                onClick={() => void handlePublishPost()}
+              >
+                {publishing ? t.publishing : t.publish}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3 p-5">
+            <Textarea
+              rows={4}
+              autoFocus
+              value={composeText}
+              onChange={(e) => setComposeText(e.target.value)}
+              onPaste={(e) => {
+                const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+                if (files.length) {
+                  e.preventDefault()
+                  void appendPhotoFiles(files)
+                }
+              }}
+              placeholder={t.composePlaceholder}
+              disabled={publishing}
+              className="resize-none text-[14px]"
+            />
+
+            {composePhotos.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {composePhotos.map((photo) => (
+                  <div
+                    key={photo.id}
+                    className="group relative aspect-square overflow-hidden rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
+                  >
+                    <img src={photo.dataUrl} alt={photo.alt} className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      aria-label={t.removePhoto}
+                      onClick={() => setComposePhotos((prev) => prev.filter((p) => p.id !== photo.id))}
+                      className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white cursor-pointer"
+                    >
+                      <X className="h-3 w-3" weight="bold" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between">
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files) void appendPhotoFiles(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={publishing || composePhotos.length >= 9}
+                onClick={() => photoInputRef.current?.click()}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>{t.addPhotos}</span>
+              </Button>
+              {composePhotos.length > 0 && (
+                <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                  {composePhotos.length} / 9
+                </span>
+              )}
+            </div>
+          </div>
+        </Sheet>
       )}
     </PageShell>
   )

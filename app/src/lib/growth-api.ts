@@ -103,6 +103,29 @@ export async function postFeedComment(entryId: string, body: string): Promise<{ 
   })
 }
 
+export async function postFeedEntry(input: {
+  body: string
+  media?: Array<{ dataUrl?: string; url?: string; kind?: 'image' | 'video'; alt?: string }>
+}): Promise<{ ok: boolean; entry: FeedEntry }> {
+  return fetchWork('/gateway/feed/post', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function submitFeedCardAction(
+  entryId: string,
+  action: string,
+  values?: Record<string, unknown>,
+): Promise<{ ok: boolean; entry: FeedEntry }> {
+  return fetchWork('/gateway/feed/card-action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ entryId, action, ...(values ? { values } : {}) }),
+  })
+}
+
 export async function fetchLearningDraft(draftId: string, signal?: AbortSignal): Promise<LearningDraft> {
   const res = await fetchWork<{ ok: boolean; draft: LearningDraft }>(
     `/gateway/host/learning/draft?${new URLSearchParams({ id: draftId })}`,

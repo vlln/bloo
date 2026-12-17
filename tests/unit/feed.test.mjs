@@ -250,3 +250,67 @@ test('feed comments enter HEAD via unified whale:inbound + pure user words; like
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('M7.4 rich feed: archives local & dataUrl media to /gateway/feed-media/, owner posts skip unread dot, and card actions settle + update in place', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wgb-feed-m74-'))
+  try {
+    const events = []
+    const feed = createFeedService({
+      rootDir: join(dir, 'feed'),
+      onUpdate: (ev) => events.push(ev),
+    })
+
+    // 1. Archive a local PNG file and a base64 dataUrl image
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const srcImg = join(dir, 'sample.png')
+    writeFileSync(srcImg, tinyPng)
+
+    const ownerPost = feed.post({
+      author: 'owner',
+      body: '今天的桌面截图',
+      media: [
+        { path: srcImg, alt: 'local' },
+        { dataUrl: `data:image/png;base64,${tinyPng.toString('base64')}`, alt: 'pasted' },
+      ],
+    })
+    assert.equal(ownerPost.author, 'owner')
+    assert.equal(ownerPost.media.length, 2)
+    assert.match(ownerPost.media[0].url, /^\/gateway\/feed-media\/fm_[a-z0-9_]+\.png$/)
+    assert.match(ownerPost.media[1].url, /^\/gateway\/feed-media\/fm_[a-z0-9_]+\.png$/)
+    // Owner's own post advances readCursor so unread stays 0
+    assert.equal(feed.unreadCount(), 0)
+    assert.equal(events.at(-1)?.surfaceEvent?.kind, 'post')
+
+    // 2. Card entry: user action resolves card + emits surfaceEvent; card_update mutates in place
+    const cardPost = feed.post({
+      author: 'whale',
+      body: '选一下今晚吃什么',
+      card: {
+        card_id: 'crd_feed_dinner',
+        mode: 'form',
+        title: '晚餐投票',
+        status: 'open',
+        actions: [{ id: 'ramen', label: '拉面' }],
+      },
+    })
+    const acted = feed.applyCardAction(cardPost.id, { action: 'ramen', values: { spicy: 'medium' } })
+    assert.equal(acted.card.status, 'resolved')
+    assert.equal(acted.card.resolved_summary, '拉面')
+    assert.deepEqual(acted.card.resolved_payload, { action: 'ramen', spicy: 'medium' })
+    assert.equal(events.at(-1)?.surfaceEvent?.kind, 'card_action')
+
+    const updated = feed.updateCard('crd_feed_dinner', { title: '晚餐已定：拉面' })
+    assert.equal(updated.card.title, '晚餐已定：拉面')
+
+    // Reload from disk verifies persistence
+    const reloaded = createFeedService({ rootDir: join(dir, 'feed') })
+    const fetched = reloaded.get(cardPost.id)
+    assert.equal(fetched.card.title, '晚餐已定：拉面')
+    assert.equal(fetched.card.status, 'resolved')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

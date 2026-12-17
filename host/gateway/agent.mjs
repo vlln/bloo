@@ -60,7 +60,7 @@ function createGatewayFallbackAdapter(ctx, home) {
           id: 'feed',
           label: '动态',
           online: true,
-          capabilities: { send: true, replyToEntry: true },
+          capabilities: { send: true, replyToEntry: true, attachments: true, cards: true },
         })
       }
       return list
@@ -101,6 +101,20 @@ function createGatewayFallbackAdapter(ctx, home) {
       return data ?? { delivered: false, error: 'Gateway unavailable' }
     },
     async updateCard(req) {
+      const feed = getFeed()
+      const cardId = String(req?.card_id || req?.id || '').trim()
+      if (feed && cardId && typeof feed.updateCard === 'function') {
+        const updated = feed.updateCard(cardId, req)
+        if (updated) {
+          return {
+            updated: true,
+            channel_id: 'feed',
+            entryId: updated.entry.id,
+            card_id: updated.card.card_id || cardId,
+            uri: `whale://feed/${updated.entry.id}`,
+          }
+        }
+      }
       if (typeof gw?.updateCard === 'function') return gw.updateCard(req)
       const data = await callHttp('/gateway/cards/update', req)
       return data ?? { ok: false, error: 'Gateway unavailable' }

@@ -1,9 +1,9 @@
 // Standalone Cordis plugin: ctx.feed (Slow-loop Asynchronous Feed · M5 §1).
 // Stores entries under <WHALE_HOME>/feed/ (entries.jsonl + state.json), exposes a narrow
 // service contract (`ctx.feed`), and self-registers `/whale/feed*` via `ctx.whaleHttp`.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 
 import { defineDescriptor } from '../../protocol/manifest.mjs'
@@ -19,6 +19,73 @@ export const manifestDescriptor = defineDescriptor({
   doc: '一级导航 [动态](whale://feed) 承载你的异步分享与按时间排列的后台活动记录。回复用户动态留言使用 channel_send(channel="feed", reply_to=...)。',
 })
 export const FEED_MEDIA_KINDS = Object.freeze(['image', 'video'])
+const FEED_MEDIA_URL_PREFIX = '/gateway/feed-media/'
+const MAX_FEED_MEDIA_ITEMS = 9
+const MAX_LOCAL_MEDIA_BYTES = 15 * 1024 * 1024
+const MAX_DATAURL_MEDIA_BYTES = 8 * 1024 * 1024
+const VIDEO_EXT_RE = /^\.(mp4|mov|webm|m4v|ogv)$/i
+const IMAGE_EXT_RE = /^\.(png|jpe?g|gif|webp|avif)$/i
+const DATA_URL_RE = /^data:(image\/(png|jpeg|jpg|webp|gif|avif)|video\/(mp4|webm|quicktime));base64,([A-Za-z0-9+/=\s]+)$/i
+const MIME_TO_EXT = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/avif': '.avif',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+}
+
+function archiveMediaItem(item, mediaDir, ms) {
+  if (!item || typeof item !== 'object') return null
+  const alt = item.alt ? String(item.alt).trim() : ''
+
+  // 1. Base64 data URL (from desktop/web Feed composer upload or paste)
+  const rawDataUrl = typeof item.dataUrl === 'string' ? item.dataUrl.trim()
+    : (typeof item.url === 'string' && item.url.trim().startsWith('data:') ? item.url.trim() : '')
+  if (rawDataUrl) {
+    const m = DATA_URL_RE.exec(rawDataUrl)
+    if (!m) return null
+    const mime = m[1].toLowerCase()
+    const ext = MIME_TO_EXT[mime] || '.png'
+    const buf = Buffer.from(m[4].replace(/\s+/g, ''), 'base64')
+    if (!buf.length || buf.length > MAX_DATAURL_MEDIA_BYTES) {
+      throw new Error('Feed media attachment exceeds size limit (8MB)')
+    }
+    mkdirSync(mediaDir, { recursive: true })
+    const filename = `fm_${ms.toString(36)}_${randomBytes(4).toString('hex')}${ext}`
+    writeFileSync(join(mediaDir, filename), buf)
+    const kind = mime.startsWith('video/') ? 'video' : 'image'
+    return { kind, url: `${FEED_MEDIA_URL_PREFIX}${filename}`, ...(alt ? { alt } : {}) }
+  }
+
+  // 2. Local file path (from Agent channel_send attachments or local picker)
+  const rawRef = String(item.path || item.url || '').trim()
+  if (!rawRef) return null
+  const localPath = rawRef.startsWith('file://') ? decodeURIComponent(rawRef.slice('file://'.length)) : rawRef
+  if (isAbsolute(localPath) && !localPath.startsWith(FEED_MEDIA_URL_PREFIX) && existsSync(localPath)) {
+    const ext = extname(localPath).toLowerCase()
+    const isVid = VIDEO_EXT_RE.test(ext)
+    const isImg = IMAGE_EXT_RE.test(ext)
+    if (!isVid && !isImg) return null
+    const st = statSync(localPath)
+    if (!st.isFile() || st.size === 0 || st.size > MAX_LOCAL_MEDIA_BYTES) return null
+    mkdirSync(mediaDir, { recursive: true })
+    const filename = `fm_${ms.toString(36)}_${randomBytes(4).toString('hex')}${ext}`
+    copyFileSync(localPath, join(mediaDir, filename))
+    return {
+      kind: isVid ? 'video' : 'image',
+      url: `${FEED_MEDIA_URL_PREFIX}${filename}`,
+      ...(alt ? { alt } : {}),
+    }
+  }
+
+  // 3. Already-served or remote http(s) URL
+  const kind = item.kind === 'video' || VIDEO_EXT_RE.test(extname(rawRef)) ? 'video' : 'image'
+  return { kind, url: rawRef, ...(alt ? { alt } : {}) }
+}
 
 function normalizeMedia(rawMedia, legacyImage) {
   const list = []
@@ -96,6 +163,7 @@ function readState(filePath) {
 
 export function createFeedService(options = {}) {
   const rootDir = defaultFeedRoot(options)
+  const mediaDir = join(rootDir, 'media')
   const entriesPath = join(rootDir, 'entries.jsonl')
   const statePath = join(rootDir, 'state.json')
   const now = () => Number(options.now?.() ?? Date.now())
@@ -129,14 +197,21 @@ export function createFeedService(options = {}) {
   }
 
   function post(input = {}) {
+    const ms = now()
     const body = String(input.body ?? '').trim()
-    const media = normalizeMedia(input.media, input.image)
+    const rawMedia = Array.isArray(input.media)
+      ? input.media.slice(0, MAX_FEED_MEDIA_ITEMS)
+      : (typeof input.image === 'string' && input.image.trim() ? [{ kind: 'image', url: input.image.trim() }] : [])
+    const media = []
+    for (const item of rawMedia) {
+      const archived = archiveMediaItem(item, mediaDir, ms)
+      if (archived) media.push(archived)
+    }
     const card = input.card && typeof input.card === 'object' ? input.card : null
     if (!body && media.length === 0 && !card) {
       throw new Error('Feed entry requires non-empty body, media, or card')
     }
     const author = String(input.author || 'whale').trim() || 'whale'
-    const ms = now()
     const entry = {
       id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : makeEntryId(ms),
       ts: typeof input.ts === 'string' && input.ts.trim() ? input.ts.trim() : new Date(ms).toISOString(),
@@ -150,7 +225,27 @@ export function createFeedService(options = {}) {
     mkdirSync(rootDir, { recursive: true })
     appendFileSync(entriesPath, `${JSON.stringify(entry)}\n`, 'utf8')
     entries.push(entry)
-    onUpdate({ type: 'posted', entry, unreadCount: computeUnreadCount() })
+    // Owner's own post advances readCursor so the sidebar never shows an unread dot for it.
+    if (author === 'owner') {
+      state = { readCursor: entry.id, updatedAt: new Date(ms).toISOString() }
+      persistState()
+    }
+    onUpdate({
+      type: 'posted',
+      entry,
+      unreadCount: computeUnreadCount(),
+      ...(author === 'owner'
+        ? {
+            surfaceEvent: {
+              surface: 'feed',
+              kind: 'post',
+              entryId: entry.id,
+              title: String(entry.body || '').slice(0, 32) || (media.length ? `[${media.length} media]` : ''),
+              entry,
+            },
+          }
+        : {}),
+    })
     return entry
   }
 
@@ -259,6 +354,61 @@ export function createFeedService(options = {}) {
     return { entry, comment }
   }
 
+  function applyCardAction(entryId, { action, values } = {}) {
+    const entry = entries.find((e) => e.id === entryId)
+    if (!entry || !entry.card) throw new Error(`Feed card entry not found: ${entryId}`)
+    const act = String(action || '').trim()
+    if (!act) throw new Error('Card action is required')
+    const at = new Date(now()).toISOString()
+    const matchedAction = Array.isArray(entry.card.actions)
+      ? entry.card.actions.find((a) => a?.id === act)
+      : null
+    entry.card = {
+      ...entry.card,
+      status: 'resolved',
+      resolved_summary: matchedAction?.label || act,
+      resolved_payload: {
+        action: act,
+        ...(values && typeof values === 'object' ? values : {}),
+      },
+      resolved_at: at,
+    }
+    persistAll()
+    onUpdate({
+      type: 'card_action',
+      entry,
+      unreadCount: computeUnreadCount(),
+      surfaceEvent: {
+        surface: 'feed',
+        kind: 'card_action',
+        entryId: entry.id,
+        cardId: entry.card.card_id || '',
+        title: entry.card.title || String(entry.body || '').slice(0, 32),
+        action: act,
+        ...(values && typeof values === 'object' ? { values } : {}),
+      },
+    })
+    return { entry, card: entry.card }
+  }
+
+  function updateCard(cardId, patch = {}) {
+    const id = String(cardId || '').trim()
+    if (!id) return null
+    const entry = entries.find((e) => e.card && (e.card.card_id === id || e.id === id))
+    if (!entry) return null
+    const nextCard = { ...entry.card }
+    if (patch.title !== undefined) nextCard.title = String(patch.title)
+    if (patch.body !== undefined) nextCard.body = String(patch.body)
+    if (patch.status !== undefined) nextCard.status = String(patch.status)
+    if (patch.mode !== undefined) nextCard.mode = String(patch.mode)
+    if (Array.isArray(patch.blocks)) nextCard.blocks = patch.blocks
+    if (patch.html !== undefined) nextCard.html = String(patch.html)
+    entry.card = nextCard
+    persistAll()
+    onUpdate({ type: 'card_updated', entry, unreadCount: computeUnreadCount() })
+    return { entry, card: entry.card }
+  }
+
   function recentLiked(limit = 8) {
     return [...visibleEntries()]
       .reverse()
@@ -269,12 +419,15 @@ export function createFeedService(options = {}) {
 
   return {
     rootDir,
+    mediaDir,
     post,
     list,
     get,
     markRead,
     toggleLike,
     addComment,
+    applyCardAction,
+    updateCard,
     recentLiked,
     unreadCount: computeUnreadCount,
   }
@@ -337,6 +490,35 @@ export async function handleFeedHttp(req, res, url, { feed, readBody }) {
     }
     return true
   }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/post') {
+    try {
+      const body = (await readBody(req)) || {}
+      const entry = feed.post({
+        author: 'owner',
+        body: body.body ?? '',
+        media: Array.isArray(body.media) ? body.media : [],
+      })
+      sendJson(res, 200, { ok: true, entry })
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
+  if (req.method === 'POST' && url.pathname === '/whale/feed/card-action') {
+    try {
+      const body = (await readBody(req)) || {}
+      const entryId = String(body.entryId || '').trim()
+      if (!entryId || !body.action) {
+        sendJson(res, 400, { ok: false, error: 'entryId and action are required' })
+        return true
+      }
+      const result = feed.applyCardAction(entryId, { action: body.action, values: body.values })
+      sendJson(res, 200, { ok: true, ...result })
+    } catch (err) {
+      sendJson(res, 404, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+    return true
+  }
   return false
 }
 
@@ -345,13 +527,31 @@ export function apply(ctx, config = {}) {
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
 
   const dispatchSurfaceEvent = async (ev) => {
-    // Active user comments enter HEAD through the exact same `whale:inbound` + pure user
-    // prompt pipeline as desktop/pet/feishu; passive likes go via registerContextInjector.
-    if (ev?.kind !== 'comment' || !ev.comment?.body) return
+    // Active user interactions (comments, owner posts, card actions) enter HEAD through
+    // the exact same `whale:inbound` pipeline; passive likes go via registerContextInjector.
+    let promptText = ''
+    let requestId = ''
+    if (ev?.kind === 'comment' && ev.comment?.body) {
+      promptText = ev.comment.body
+      requestId = `gw-feed:${ev.comment.id}`
+    } else if (ev?.kind === 'post' && ev.entry) {
+      const mediaCount = Array.isArray(ev.entry.media) ? ev.entry.media.length : 0
+      const parts = [ev.entry.body || '', mediaCount ? `[${mediaCount} media]` : ''].filter(Boolean)
+      promptText = parts.join(' ')
+      requestId = `gw-feed-post:${ev.entry.id}`
+    } else if (ev?.kind === 'card_action' && ev.action) {
+      promptText = JSON.stringify({
+        card_action: ev.action,
+        ...(ev.cardId ? { card_id: ev.cardId } : {}),
+        ...(ev.values ? { values: ev.values } : {}),
+      })
+      requestId = `gw-feed-card:${ev.entryId}:${Date.now()}`
+    } else {
+      return
+    }
     const sessionId = headSvc?.currentSessionId
     if (!sessionId || typeof controllerSvc?.prompt !== 'function') return
     const signal = AbortSignal.timeout(30_000)
-    const requestId = `gw-feed:${ev.comment.id}`
     try {
       headSvc?.noteInbound?.(requestId, 'feed', {
         target: `whale://feed/${ev.entryId}`,
@@ -365,12 +565,12 @@ export function apply(ctx, config = {}) {
           sessionId,
           requestId,
           mode: 'queue',
-          content: [{ type: 'text', text: ev.comment.body }],
+          content: [{ type: 'text', text: promptText }],
         },
         signal,
       )
     } catch (err) {
-      ctx.logger?.warn?.(`[whale-feed] failed to route comment to HEAD: ${err instanceof Error ? err.message : String(err)}`)
+      ctx.logger?.warn?.(`[whale-feed] failed to route ${ev.kind} to HEAD: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 

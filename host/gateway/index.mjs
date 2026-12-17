@@ -1497,6 +1497,39 @@ export function createGateway(options = {}) {
             return
           }
 
+          if (req.method === 'GET' && url.pathname.startsWith('/gateway/feed-media/')) {
+            const filename = decodeURIComponent(url.pathname.slice('/gateway/feed-media/'.length))
+            const safe = /^[a-zA-Z0-9._-]+$/.test(filename) && !filename.includes('..')
+            const mediaPath = safe && options.workspace ? join(options.workspace, 'feed', 'media', filename) : ''
+            if (!mediaPath || !existsSync(mediaPath)) {
+              res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+              res.end('not found')
+              return
+            }
+            const ext = filename.toLowerCase().split('.').pop()
+            const mime = {
+              png: 'image/png',
+              jpg: 'image/jpeg',
+              jpeg: 'image/jpeg',
+              webp: 'image/webp',
+              gif: 'image/gif',
+              avif: 'image/avif',
+              mp4: 'video/mp4',
+              webm: 'video/webm',
+              mov: 'video/quicktime',
+              m4v: 'video/x-m4v',
+            }[ext] || 'application/octet-stream'
+            const data = readFileSync(mediaPath)
+            res.writeHead(200, {
+              ...CORS_HEADERS,
+              'content-type': mime,
+              'cache-control': 'public, max-age=86400, immutable',
+              'content-length': String(data.length),
+            })
+            res.end(data)
+            return
+          }
+
           if (req.method === 'OPTIONS') {
             res.writeHead(204, { ...CORS_HEADERS, 'cache-control': 'no-store' })
             res.end()
