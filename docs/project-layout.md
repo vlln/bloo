@@ -15,9 +15,7 @@
 | `tests/` | 单元、真宿主集成、真全栈 E2E、记忆金标四层测试 | — |
 | `evals/` | 主助手回放评测的用例与评分细则 | `evals/results/` 存评测结果 |
 | `scripts/` | 构建、安装、同步、评测、压测与数据迁移脚本 | 见下文「操作入口」 |
-| `verify.sh` | 退役 PyObjC 桌宠档案的检查 + 桌宠素材同步检查 | — |
 | `CHANGELOG.md` | 每个版本的用户可见变化 | — |
-| `docs.bak/` | 旧文档与设计稿的历史档案，只读，不再更新 | — |
 | `reference/` | 外部只读参考（gitignore），不是源码 | — |
 | `dist/` | 构建产物（gitignore） | — |
 
@@ -74,7 +72,7 @@
 ## pet/：桌宠
 
 现役 3D VRM 桌宠代码与资源在 `app/src/components/pet/` 与 `app/public/pet-vrm/`；
-宿主与桌宠的唯一接口契约见 [pet/docs/protocol.md](../pet/docs/protocol.md)，目录说明见 [pet/README.md](../pet/README.md)；`pet/archive/` 冻结仅作历史参考。
+宿主与桌宠的唯一接口契约见 [pet/docs/protocol.md](../pet/docs/protocol.md)，目录说明见 [pet/README.md](../pet/README.md)。
 
 ## tests/
 

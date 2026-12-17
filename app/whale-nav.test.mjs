@@ -144,7 +144,7 @@ test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, b
     '> line one',
     '> line two',
     '',
-    '文件：[desk-cleanup-plan.md](file:///Users/vlln/Library/Application%20Support/whale-girl/desk-cleanup-plan.md)',
+    '文件：[desk-cleanup-plan.md](file:///Users/alice/Library/Application%20Support/whale-girl/desk-cleanup-plan.md)',
   ].join('\n')
   const html = renderToStaticMarkup(React.createElement(MarkdownText, { text: sample }))
   assert.match(html, /<h1[^>]*>Title<\/h1>/)
@@ -161,7 +161,7 @@ test('MarkdownText renders GFM tables, nested bullets, ordered/task lists, hr, b
   assert.match(html, /<blockquote[^>]*>[\s\S]*line one[\s\S]*line two[\s\S]*<\/blockquote>/)
   assert.match(
     html,
-    /<a href="file:\/\/\/Users\/vlln\/Library\/Application%20Support\/whale-girl\/desk-cleanup-plan\.md" title="\/Users\/vlln\/Library\/Application Support\/whale-girl\/desk-cleanup-plan\.md"[^>]*>desk-cleanup-plan\.md<\/a>/,
+    /<a href="file:\/\/\/Users\/alice\/Library\/Application%20Support\/whale-girl\/desk-cleanup-plan\.md" title="\/Users\/alice\/Library\/Application Support\/whale-girl\/desk-cleanup-plan\.md"[^>]*>desk-cleanup-plan\.md<\/a>/,
   )
 })
 
