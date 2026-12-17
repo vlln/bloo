@@ -369,9 +369,6 @@ export function SettingsView({
                             }}
                             className="h-7 text-left text-[15px] font-semibold tracking-[-0.01em]"
                           />
-                          <p className="mt-0.5 text-[12px] text-[var(--text-secondary)] truncate">
-                            {t.profileSubtitle}
-                          </p>
                         </div>
                         {userProfile?.hasAvatar && (
                           <Button
