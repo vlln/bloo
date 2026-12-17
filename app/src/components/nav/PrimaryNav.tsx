@@ -109,8 +109,8 @@ export function PrimaryNav({
         inOverlay
           ? 'w-[208px] max-w-[78vw] shadow-[var(--shadow-elevated)] animate-drawer-in-left'
           : cn(
-              'transition-[width,opacity] duration-200 ease-[var(--ease-panel)]',
-              collapsed ? 'w-0 border-r-0 opacity-0 pointer-events-none' : 'w-[192px] opacity-100',
+              'transition-[width] duration-200 ease-[var(--ease-panel)]',
+              collapsed ? 'w-0 border-r-0 pointer-events-none' : 'w-[192px]',
             ),
       )}
     >

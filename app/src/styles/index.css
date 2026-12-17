@@ -199,12 +199,7 @@
     backdrop-filter: blur(26px) saturate(210%);
     -webkit-backdrop-filter: blur(26px) saturate(210%);
     box-shadow: var(--glass-shadow);
-    transition: background-color var(--duration-press) var(--ease-spring), box-shadow var(--duration-press) var(--ease-spring), border-color var(--duration-press) var(--ease-spring);
-  }
-
-  .liquid-glass:focus-within {
-    background-color: var(--glass-bg-hover);
-    border-color: var(--accent-edge);
+    transition: background-color var(--duration-press) var(--ease-spring), box-shadow var(--duration-press) var(--ease-spring);
   }
 
   /* Liquid glass icon button: glass surface lives on ::before so press scale never blurs foreground icon */
