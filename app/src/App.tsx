@@ -10,6 +10,7 @@ import { TopBarChromeProvider } from '@/components/ui/view-top-bar'
 import { FeedView } from '@/components/feed/FeedView'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { fetchFeed, type FeedEntry } from '@/lib/growth-api'
+import { fetchUserProfile, type UserProfileSnapshot } from '@/shared/api/profile'
 import { fetchMatters } from '@/lib/matters-api'
 import {
   decideNotificationRoute,
@@ -181,6 +182,13 @@ export function App() {
 
   // Live Runtime State
   const [connected, setConnected] = React.useState(false)
+  const [userProfile, setUserProfile] = React.useState<UserProfileSnapshot | null>(null)
+  React.useEffect(() => {
+    if (!connected) return
+    const controller = new AbortController()
+    void fetchUserProfile(controller.signal).then(setUserProfile).catch(() => {})
+    return () => controller.abort()
+  }, [connected])
   const [dnd, setDnd] = React.useState(false)
   const [presence, setPresence] = React.useState<PresenceState>({
     personaName: chatMessages[chatLocale()].defaultPersonaName,
@@ -1324,6 +1332,7 @@ export function App() {
           <div className={primaryView === 'feed' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <FeedView
               connected={connected}
+              userProfile={userProfile}
               focusEntryId={focusFeedId}
               focusTab={focusFeedTab}
               refreshTick={dataSyncTick}
@@ -1448,6 +1457,8 @@ export function App() {
               onOpenSkill={setSkillPreview}
               dnd={dnd}
               onToggleDnd={handleToggleDnd}
+              userProfile={userProfile}
+              onUserProfileChange={setUserProfile}
             />
           </div>
         )}

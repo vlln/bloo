@@ -12,8 +12,10 @@ import {
 import { DARK_THEMES, LIGHT_THEMES, type DarkTheme, type LightTheme, type ThemeOption } from '@/lib/theme'
 import { dispatchOpenFeedback } from '@/lib/feedback-api'
 import { FeishuSetupPanel } from '@/components/work/FeishuSetupPanel'
+import { Avatar } from '@/components/ui/avatar'
 import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
+import { saveUserProfile, type UserProfileSnapshot } from '@/shared/api/profile'
 import { BackButton, Button } from '@/components/ui/button'
 import { PageShell } from '@/components/ui/page-shell'
 import { KeepAliveSwitch } from '@/components/ui/keep-alive'
@@ -56,6 +58,8 @@ interface SettingsViewProps {
   onToggleDnd?: () => void
   /** Open a loaded skill read-only. */
   onOpenSkill?: (name: string) => void
+  userProfile?: UserProfileSnapshot | null
+  onUserProfileChange?: (next: UserProfileSnapshot) => void
 }
 
 const CATEGORIES: Array<{ id: SettingsCategory; label: 'catAppearance' | 'catChannels' | 'catCapabilities' }> = [
@@ -83,6 +87,8 @@ export function SettingsView({
   onSetWorkKey,
   dnd = false,
   onToggleDnd,
+  userProfile = null,
+  onUserProfileChange,
 }: SettingsViewProps) {
   const locale = settingsLocale()
   const t = settingsMessages[locale]
@@ -92,6 +98,69 @@ export function SettingsView({
   })
   const [keyConfigured, setKeyConfigured] = React.useState(() => Boolean(workKey()))
   const [keyDraft, setKeyDraft] = React.useState('')
+  const [nameDraft, setNameDraft] = React.useState(userProfile?.name ?? '')
+  const [savingProfile, setSavingProfile] = React.useState(false)
+  const avatarInputRef = React.useRef<HTMLInputElement | null>(null)
+  React.useEffect(() => {
+    setNameDraft(userProfile?.name ?? '')
+  }, [userProfile?.name])
+
+  const commitProfileName = React.useCallback(async () => {
+    const trimmed = nameDraft.trim()
+    if (trimmed === (userProfile?.name ?? '') || savingProfile || !connected) return
+    setSavingProfile(true)
+    try {
+      const updated = await saveUserProfile({ name: trimmed })
+      onUserProfileChange?.(updated)
+      onToast?.(t.profileSaved)
+    } catch {
+      onToast?.(t.profileSaveFailed)
+    } finally {
+      setSavingProfile(false)
+    }
+  }, [connected, nameDraft, onToast, onUserProfileChange, savingProfile, t.profileSaveFailed, t.profileSaved, userProfile?.name])
+
+  const handleAvatarFile = React.useCallback(async (file: File | undefined) => {
+    if (!file || !connected) return
+    if (file.size > 2 * 1024 * 1024) {
+      onToast?.(t.profileTooLarge)
+      return
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(new Error('read failed'))
+      reader.readAsDataURL(file)
+    }).catch(() => '')
+    if (!dataUrl) {
+      onToast?.(t.profileSaveFailed)
+      return
+    }
+    setSavingProfile(true)
+    try {
+      const updated = await saveUserProfile({ avatarDataUrl: dataUrl })
+      onUserProfileChange?.(updated)
+      onToast?.(t.profileSaved)
+    } catch {
+      onToast?.(t.profileSaveFailed)
+    } finally {
+      setSavingProfile(false)
+    }
+  }, [connected, onToast, onUserProfileChange, t.profileSaveFailed, t.profileSaved, t.profileTooLarge])
+
+  const handleClearAvatar = React.useCallback(async () => {
+    if (!connected || savingProfile) return
+    setSavingProfile(true)
+    try {
+      const updated = await saveUserProfile({ clearAvatar: true })
+      onUserProfileChange?.(updated)
+      onToast?.(t.profileSaved)
+    } catch {
+      onToast?.(t.profileSaveFailed)
+    } finally {
+      setSavingProfile(false)
+    }
+  }, [connected, onToast, onUserProfileChange, savingProfile, t.profileSaveFailed, t.profileSaved])
   const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
   const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | null>(null)
 
@@ -230,6 +299,89 @@ export function SettingsView({
                 id: 'appearance',
                 render: () => (
                   <>
+                    <SettingsGroup title={t.profileGroup}>
+                      <SettingsRow
+                        title={t.profileName}
+                        control={
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={nameDraft}
+                              maxLength={48}
+                              disabled={!connected || savingProfile}
+                              placeholder={t.profileNamePlaceholder}
+                              aria-label={t.profileName}
+                              onChange={(e) => setNameDraft(e.target.value)}
+                              onBlur={() => void commitProfileName()}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  void commitProfileName()
+                                }
+                              }}
+                              className="h-8 w-44 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+                            />
+                            {nameDraft.trim() !== (userProfile?.name ?? '') && (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={!connected || savingProfile}
+                                onClick={() => void commitProfileName()}
+                              >
+                                {t.save}
+                              </Button>
+                            )}
+                          </div>
+                        }
+                      />
+                      <SettingsRow
+                        title={t.profileAvatar}
+                        icon={
+                          <Avatar
+                            src={userProfile?.avatarDataUrl}
+                            fallback={(userProfile?.name || t.profileFallback).slice(0, 1)}
+                            size="row"
+                          />
+                        }
+                        control={
+                          <div className="flex items-center gap-2">
+                            <input
+                              ref={avatarInputRef}
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0]
+                                e.target.value = ''
+                                void handleAvatarFile(file)
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={!connected || savingProfile}
+                              onClick={() => avatarInputRef.current?.click()}
+                            >
+                              {userProfile?.hasAvatar ? t.profileChange : t.profileChoose}
+                            </Button>
+                            {userProfile?.hasAvatar && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={!connected || savingProfile}
+                                onClick={() => void handleClearAvatar()}
+                              >
+                                {t.profileRemove}
+                              </Button>
+                            )}
+                          </div>
+                        }
+                      />
+                    </SettingsGroup>
+
                     <SettingsGroup title={t.appearance}>
                       <SettingsRow
                         title={t.colorMode}

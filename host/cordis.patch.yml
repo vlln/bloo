@@ -63,6 +63,8 @@
       name: whale-girl-bot/plugins/dream
     - id: whale-persona-whale
       name: whale-girl-bot/plugins/persona-whale
+    - id: whale-user-profile
+      name: whale-girl-bot/plugins/user-profile
     - id: whale-library
       name: whale-girl-bot/plugins/library
     - id: whale-attachment-library
@@ -108,6 +110,9 @@
 
           - id: memory-context
             name: whale-girl-bot/plugins/memory/context
+
+          - id: user-profile-agent
+            name: whale-girl-bot/plugins/user-profile/agent
 
           - id: vault-agent
             name: whale-girl-bot/plugins/vault/agent

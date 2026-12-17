@@ -44,6 +44,9 @@ export const settingsMessages = {
     extApprove: '批准', extApproved: '已启用', extConnected: '已连接', extPending: '待审批',
     extTampered: '配置已变更', extWaitingCreds: '缺凭据', extDisabled: '已停用', extError: '出错',
     feedbackGroup: '诊断与反馈', feedbackTitle: '反馈问题', feedbackSubtitle: '采集脱敏运行态与轨迹骨架，预览后复制或导出', feedbackOpen: '反馈…',
+    profileGroup: '个人信息', profileName: '称呼', profileNamePlaceholder: '希望她怎么叫你', profileAvatar: '头像',
+    profileChoose: '选择…', profileChange: '更换…', profileRemove: '移除', profileSaved: '已更新个人信息',
+    profileSaveFailed: '保存失败', profileTooLarge: '图片需小于 2MB', profileFallback: '我',
   },
   en: {
     authSignedIn: 'Signed in to DeepSeek', authSignInFailed: 'Could not start sign-in', authSignedOut: 'Signed out of DeepSeek', authSignOutFailed: 'Could not sign out',
@@ -86,5 +89,8 @@ export const settingsMessages = {
     extApprove: 'Approve', extApproved: 'Enabled', extConnected: 'Connected', extPending: 'Pending',
     extTampered: 'Changed', extWaitingCreds: 'Needs key', extDisabled: 'Disabled', extError: 'Error',
     feedbackGroup: 'Diagnostics & Feedback', feedbackTitle: 'Send feedback', feedbackSubtitle: 'Collect redacted diagnostics and trajectory skeleton to review before sharing', feedbackOpen: 'Report…',
+    profileGroup: 'Profile', profileName: 'Name', profileNamePlaceholder: 'What she should call you', profileAvatar: 'Avatar',
+    profileChoose: 'Choose…', profileChange: 'Change…', profileRemove: 'Remove', profileSaved: 'Profile saved',
+    profileSaveFailed: 'Save failed', profileTooLarge: 'Image must be under 2MB', profileFallback: 'Me',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

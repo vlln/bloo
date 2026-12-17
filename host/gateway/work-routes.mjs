@@ -8,6 +8,7 @@ import { isAbsolute } from 'node:path'
 // alongside the generic `/gateway/host/<subpath>` prefix for any future Host route.
 const HOST_PASSTHROUGH_PATHS = new Map([
   ['/gateway/persona', { methods: ['GET', 'POST'], limit: 256 * 1024 }],
+  ['/gateway/profile', { methods: ['GET', 'POST'], limit: 4 * 1024 * 1024 }],
   ['/gateway/schedules', { methods: ['GET'] }],
   ['/gateway/schedules/action', { methods: ['POST'], limit: 32 * 1024 }],
   ['/gateway/workers', { methods: ['GET'] }],

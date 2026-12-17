@@ -32,8 +32,9 @@ function parseFrames(spec = '0') {
 }
 
 const query = new URLSearchParams({ surface: 'promo' })
-for (const key of ['scene', 'w', 'h', 'seed', 'cues', 'gaze', 'theme', 'lang']) if (args[key]) query.set(key, args[key])
+for (const key of ['scene', 'seg', 'shot', 'fixture', 'w', 'h', 'seed', 'cues', 'gaze', 'theme', 'lang', 'now']) if (args[key]) query.set(key, args[key])
 const sceneMode = Boolean(args.scene)
+const dpr = Number(args.dpr ?? 1)
 
 const profile = mkdtempSync(join(tmpdir(), 'bloo-promo-'))
 const proc = spawn(chrome, [
@@ -89,7 +90,7 @@ async function main() {
   await send('Page.enable')
   await send('Runtime.enable')
   if (sceneMode) {
-    await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
+    await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: dpr, mobile: false })
   }
   await send('Page.navigate', { url: `${base}/?${query}` })
   for (let i = 0; i < 200; i++) {

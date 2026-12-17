@@ -28,6 +28,7 @@ import {
   type FeedMedia,
 } from '@/lib/growth-api'
 import { cn } from '@/lib/utils'
+import type { UserProfileSnapshot } from '@/shared/api/profile'
 
 export interface FeedViewProps {
   connected: boolean
@@ -39,6 +40,7 @@ export interface FeedViewProps {
   onOpenAgent?: (agentId: string) => void
   onUnreadChange?: (count: number) => void
   onToast?: (msg: string) => void
+  userProfile?: UserProfileSnapshot | null
 }
 
 function formatFeedAgo(iso: string, locale: string, t: (typeof feedMessages)['zh']): string {
@@ -130,9 +132,12 @@ export function FeedView({
   onOpenAgent,
   onUnreadChange,
   onToast,
+  userProfile = null,
 }: FeedViewProps) {
   const locale = feedLocale()
   const t = feedMessages[locale]
+  const ownerDisplayName = userProfile?.name || t.commentOwner
+  const ownerInitial = ownerDisplayName.slice(0, 1)
 
   const [tab, setTab] = React.useState<'posts' | 'activity'>('posts')
   React.useEffect(() => {
@@ -355,9 +360,7 @@ export function FeedView({
                             void handleSubmitComment(entry.id)
                           }}
                         >
-                          <span className="h-6 w-6 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-pill)] text-[var(--text-secondary)] text-[10.5px] font-medium flex items-center justify-center shrink-0">
-                            {t.commentOwner}
-                          </span>
+                          <Avatar src={userProfile?.avatarDataUrl} fallback={ownerInitial} size="sm" />
                           <input
                             type="text"
                             autoFocus
@@ -394,13 +397,13 @@ export function FeedView({
                                 key={c.id}
                                 hasNext={idx < comments.length - 1}
                                 timeAlign="end"
-                                title={c.author === 'whale' ? t.commentWhale : t.commentOwner}
+                                title={c.author === 'whale' ? t.commentWhale : ownerDisplayName}
                                 time={c.ts ? formatFeedAgo(c.ts, locale, t) : undefined}
                                 node={
                                   c.author === 'whale' ? (
                                     <Avatar src={whaleAvatarUrl} size="sm" className="mt-0.5" />
                                   ) : (
-                                    <Avatar fallback={t.commentOwner} size="sm" className="mt-0.5" />
+                                    <Avatar src={userProfile?.avatarDataUrl} fallback={ownerInitial} size="sm" className="mt-0.5" />
                                   )
                                 }
                               >
