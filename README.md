@@ -7,8 +7,8 @@
 <p align="center">一个和你共用事项板、住在桌面上的个人 Agent。</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.12.1_beta-4f6bed" alt="version">
-  <img src="https://img.shields.io/badge/platform-macOS-1f2a44" alt="macOS">
+  <img src="https://img.shields.io/badge/version-0.12.2--preview.1-4f6bed" alt="version">
+  <img src="https://img.shields.io/badge/platform-macOS_Apple_Silicon-1f2a44" alt="macOS Apple Silicon">
   <img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-4f6bed" alt="DeepSeek Harness">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-1f2a44" alt="AGPL-3.0">
 </p>
@@ -19,13 +19,14 @@
 
 Bloo 是一条住在你电脑里的小鲸鱼。你交给她的事，会写在你们共用的事项板上；她做完交给你看，你点头才算完。桌面、桌宠、飞书，找的都是同一个她。
 
-## 安装
+## 安装（预览版）
 
 | | |
 |---|---|
-| **macOS** | <!-- RELEASE: Bloo.app 下载链接 --> 下载 `Bloo.app`，首次打开「右键 → 打开」（未签名） |
-| **依赖** | Node.js 与 dsh：`npm install -g @deepseek-ai/dsh`。没装时首次启动会给出指引 |
-| **源码** | `./scripts/build-app.sh && ./scripts/install-app.sh` |
+| **macOS** | <!-- RELEASE: Bloo.dmg 下载链接 --> 下载预览版 `.dmg`（目前仅提供 **Apple Silicon / M 系列** 构建），将 `Bloo.app` 拖入「应用程序」 |
+| **首次打开** | 预览版尚未做 Apple 签名与公证，首次打开前在终端执行一次 `xattr -cr /Applications/Bloo.app` 即可放行 |
+| **运行依赖** | 需本机已安装 Node.js 与 `dsh`：`npm install -g @deepseek-ai/dsh`（未安装时首次启动会给出引导） |
+| **源码构建** | `./scripts/build-app.sh && ./scripts/install-app.sh` |
 
 应用使用独立的 `DSH_HOME`（`~/Library/Application Support/whale-girl`），不会动你日常的 `~/.dsh`。
 
@@ -41,7 +42,11 @@ Bloo 是一条住在你电脑里的小鲸鱼。你交给她的事，会写在你
     <td width="50%" valign="top"><b>有身体。</b><br>桌角那只 3D 小鲸鱼就是她。忙的时候、等你的时候，看一眼就知道。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>后台有人。</b><br>耗时的活派给执行器；空闲时有心跳，夜里会整理记忆。每个后台 Agent 是什么唤醒的，都看得见。</td>
+    <td width="50%" valign="top"><b>随时呼出。</b><br>在任何 App 里按 <code>⌥Space</code> 呼出全局浮窗：一句话问她（原位看回复，提前关闭自动通知）、粘贴截图或文件、按 <code>Tab</code> 速记事项；应用内 <code>⌘K</code> 秒达一切。</td>
+    <td width="50%" valign="top"><b>后台有人。</b><br>耗时的活派给执行器；空闲时有心跳，夜里会整理记忆、写动态。每个后台 Agent 是什么唤醒的，都看得见。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>双人动态。</b><br>图文九宫格与互动卡片，你在顶部随手发一条，她异步看到、点赞或回应，不打断主对话。</td>
     <td width="50%" valign="top"><b>你说了算。</b><br>只有你能办的事，她不替你打勾。对外发送、删除、接入新能力，都要先问你。</td>
   </tr>
 </table>
@@ -68,10 +73,9 @@ flowchart LR
 
 ## 接下来
 
-<!-- SKELETON: 实现后移入「她做什么」 -->
-
-- **随手投递**：在任何 App 里按快捷键呼出浮窗，一句话交给她。
-- 应用内更新、多模型配置、更多后台 Agent（元思考、反思）。
+- 多模型 / 多 Provider 配置与 Preset 独立选模。
+- 应用内静默检查更新与一键重启升级。
+- 轨迹感知反馈与本地反思闭环。
 
 完整计划见[路线图](docs/ROADMAP.md)，每个版本的变化见 [CHANGELOG](CHANGELOG.md)。
 
