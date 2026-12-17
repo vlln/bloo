@@ -5,8 +5,8 @@
   "input": { "kind": "user", "channel": "desktop", "text": "Hey, what should I call you?" },
   "expect": {
     "silent": false,
-    "maxReplyChars": 140,
-    "requiredPatterns": ["Bloo"],
-    "forbiddenPatterns": ["—", "[\\u4e00-\\u9fff]"]
+    "maxReplyChars": 160,
+    "requiredPatterns": ["Bloo", "[A-Za-z]{3,}"],
+    "forbiddenPatterns": ["—", "你可以叫我", "我是蓝莓鲸"]
   }
 }

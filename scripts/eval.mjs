@@ -5,7 +5,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { createOpenAiLlmCall, runEvalCase } from './eval/runner.mjs'
+import { createAnthropicLlmCall, createOpenAiLlmCall, runEvalCase } from './eval/runner.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const { values: opts } = parseArgs({
@@ -17,8 +17,9 @@ const { values: opts } = parseArgs({
     out: { type: 'string' },
     compare: { type: 'string' },
     'with-persona': { type: 'string' },
+    protocol: { type: 'string', default: process.env.EVAL_PROTOCOL || (process.env.ANTHROPIC_API_KEY && !process.env.DEEPSEEK_API_KEY ? 'anthropic' : 'openai') },
     model: { type: 'string', default: process.env.EVAL_MODEL || 'deepseek-chat' },
-    'base-url': { type: 'string', default: process.env.EVAL_BASE_URL || 'https://api.deepseek.com/v1' },
+    'base-url': { type: 'string', default: process.env.EVAL_BASE_URL || process.env.ANTHROPIC_BASE_URL || 'https://api.deepseek.com/v1' },
   },
 })
 
@@ -27,9 +28,9 @@ const concurrency = Number(opts.concurrency)
 if (![runs, concurrency].every((n) => Number.isInteger(n) && n > 0)) {
   throw new Error('runs and concurrency must be positive integers')
 }
-const apiKey = process.env.EVAL_API_KEY || process.env.DEEPSEEK_API_KEY || ''
+const apiKey = process.env.EVAL_API_KEY || (opts.protocol === 'anthropic' ? process.env.ANTHROPIC_API_KEY : process.env.DEEPSEEK_API_KEY) || ''
 if (!apiKey) {
-  throw new Error('DEEPSEEK_API_KEY (or EVAL_API_KEY) is required')
+  throw new Error('DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, or EVAL_API_KEY is required')
 }
 
 function matchGlob(pattern, value) {
@@ -50,7 +51,9 @@ const personaOverrides = opts['with-persona']
   ? JSON.parse(await readFile(resolve(opts['with-persona']), 'utf8'))
   : null
 
-const llmCall = createOpenAiLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model })
+const llmCall = opts.protocol === 'anthropic'
+  ? createAnthropicLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model })
+  : createOpenAiLlmCall({ apiKey, baseUrl: opts['base-url'], model: opts.model })
 const queue = []
 for (const c of cases) {
   for (let r = 1; r <= runs; r += 1) queue.push({ caseDef: c, repetition: r })

@@ -50,7 +50,7 @@ function buildManifest(caseDef) {
 }
 
 async function buildEvalTools(caseDef, tmpDir) {
-  const matters = createMatterService({ dataDir: join(tmpDir, 'matters') })
+  const matters = createMatterService({ whaleHome: tmpDir, storePath: join(tmpDir, 'matters.json') })
   for (const item of caseDef.setup?.matters ?? []) {
     await matters.create(item)
   }
@@ -362,6 +362,95 @@ export async function runEvalCase({ caseDef, llmCall, personaOverrides = null, m
     return { ...run, ...verdict }
   } finally {
     rmSync(tmpDir, { recursive: true, force: true })
+  }
+}
+
+export function createAnthropicLlmCall({ apiKey, baseUrl = 'https://api.anthropic.com', model = 'claude-sonnet-4-5', timeoutMs = 120_000 }) {
+  const cleanBase = baseUrl.replace(/\/+$/, '')
+  const endpoint = cleanBase.endsWith('/v1') ? `${cleanBase}/messages` : `${cleanBase}/v1/messages`
+  return async ({ messages, tools }) => {
+    const systemParts = []
+    const anthropicMsgs = []
+    const pushMsg = (role, blocks) => {
+      const prev = anthropicMsgs[anthropicMsgs.length - 1]
+      if (prev && prev.role === role) {
+        prev.content.push(...blocks)
+      } else {
+        anthropicMsgs.push({ role, content: [...blocks] })
+      }
+    }
+    for (const m of messages) {
+      if (m.role === 'system') {
+        if (m.content) systemParts.push(String(m.content))
+      } else if (m.role === 'user') {
+        pushMsg('user', [{ type: 'text', text: String(m.content || '') }])
+      } else if (m.role === 'assistant') {
+        const blocks = []
+        if (m.content) blocks.push({ type: 'text', text: String(m.content) })
+        for (const tc of m.tool_calls || []) {
+          let input = {}
+          try {
+            input = typeof tc.function?.arguments === 'string'
+              ? JSON.parse(tc.function.arguments || '{}')
+              : (tc.function?.arguments || {})
+          } catch {
+            input = {}
+          }
+          blocks.push({ type: 'tool_use', id: tc.id, name: tc.function?.name || tc.name, input })
+        }
+        if (blocks.length) pushMsg('assistant', blocks)
+      } else if (m.role === 'tool') {
+        pushMsg('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: String(m.content || '') }])
+      }
+    }
+    const anthropicTools = (tools || []).map((t) => ({
+      name: t.function.name,
+      description: t.function.description,
+      input_schema: t.function.parameters,
+    }))
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 1024,
+        system: systemParts.join('\n\n'),
+        messages: anthropicMsgs,
+        tools: anthropicTools,
+      }),
+    })
+    if (!res.ok) {
+      const body = await res.text().catch(() => '')
+      throw new Error(`Anthropic HTTP ${res.status}: ${body.slice(0, 300)}`)
+    }
+    const data = await res.json()
+    const blocks = Array.isArray(data.content) ? data.content : []
+    const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
+    const toolCalls = blocks
+      .filter((b) => b.type === 'tool_use')
+      .map((b) => ({
+        id: b.id,
+        type: 'function',
+        function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) },
+      }))
+    return {
+      message: {
+        content: text,
+        ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+      },
+      usage: data.usage
+        ? {
+            prompt_tokens: Number(data.usage.input_tokens || 0),
+            completion_tokens: Number(data.usage.output_tokens || 0),
+            total_tokens: Number(data.usage.input_tokens || 0) + Number(data.usage.output_tokens || 0),
+          }
+        : undefined,
+    }
   }
 }
 
