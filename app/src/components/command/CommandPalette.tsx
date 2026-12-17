@@ -11,6 +11,7 @@ import {
   MagnifyingGlass,
   PaperPlaneTilt,
   Sparkle,
+  X,
 } from '@phosphor-icons/react'
 import { Input } from '@/components/ui/input'
 import { Sheet } from '@/components/ui/sheet'
@@ -47,30 +48,30 @@ function splitKw(raw: string): string[] {
   return raw.split(/\s+/).filter(Boolean)
 }
 
-function GroupIcon({ group }: { group: CommandGroup }) {
-  const cls = 'h-4 w-4 shrink-0 text-[var(--text-muted)]'
-  switch (group) {
-    case 'nav':
-      return <ChatCircle className={cls} />
-    case 'matters':
-      return <CheckCircle className={cls} />
-    case 'files':
-      return <FileText className={cls} />
-    case 'skills':
-      return <Sparkle className={cls} />
-    case 'actions':
-      return <Lightning className={cls} />
-  }
-}
+function ItemIcon({ item, active }: { item: CommandItem; active: boolean }) {
+  const base = 'h-[16px] w-[16px] shrink-0 transition-colors'
+  const color = active
+    ? 'text-white'
+    : item.group === 'matters'
+      ? 'text-[var(--status-success)]'
+      : item.group === 'skills' || item.id === 'nav:feed'
+        ? 'text-[var(--accent-primary)]'
+        : item.id === 'action:send'
+          ? 'text-[var(--accent-primary)]'
+          : 'text-[var(--text-secondary)]'
+  const cls = cn(base, color)
+  const weight = active ? 'fill' : 'duotone'
 
-function ItemIcon({ item }: { item: CommandItem }) {
-  const cls = 'h-4 w-4 shrink-0 text-[var(--text-secondary)]'
-  if (item.id === 'action:send') return <PaperPlaneTilt className={cls} />
-  if (item.id.startsWith('nav:settings')) return <GearSix className={cls} />
-  if (item.id === 'nav:memory' || item.id.startsWith('mem:')) return <Brain className={cls} />
-  if (item.id === 'nav:agents') return <Cpu className={cls} />
-  if (item.id === 'nav:files' || item.id === 'nav:notes') return <FolderSimple className={cls} />
-  return <GroupIcon group={item.group} />
+  if (item.id === 'action:send') return <PaperPlaneTilt className={cls} weight={weight} />
+  if (item.id.startsWith('nav:settings')) return <GearSix className={cls} weight={weight} />
+  if (item.id === 'nav:memory' || item.id.startsWith('mem:')) return <Brain className={cls} weight={weight} />
+  if (item.id === 'nav:agents') return <Cpu className={cls} weight={weight} />
+  if (item.id === 'nav:files' || item.id === 'nav:notes') return <FolderSimple className={cls} weight={weight} />
+  if (item.group === 'matters') return <CheckCircle className={cls} weight={weight} />
+  if (item.group === 'files') return <FileText className={cls} weight={weight} />
+  if (item.group === 'skills') return <Sparkle className={cls} weight={weight} />
+  if (item.group === 'actions') return <Lightning className={cls} weight={weight} />
+  return <ChatCircle className={cls} weight={weight} />
 }
 
 export function CommandPalette({
@@ -273,16 +274,18 @@ export function CommandPalette({
 
   const searching = query.trim().length > 0
   let runningIdx = 0
+  let renderedGroupCount = 0
 
   return (
     <Sheet
       title={t.dialogTitle}
       ariaLabel={t.dialogTitle}
       size="sm"
+      placement="top"
       onClose={onClose}
       header={
-        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3">
-          <MagnifyingGlass className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-3.5 py-2.5">
+          <MagnifyingGlass className="h-[17px] w-[17px] shrink-0 text-[var(--text-muted)]" />
           <Input
             ref={inputRef}
             variant="inline"
@@ -291,52 +294,67 @@ export function CommandPalette({
             onKeyDown={onKeyDown}
             placeholder={t.placeholder}
             aria-label={t.placeholder}
-            className="h-7 flex-1 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            className="h-7 flex-1 text-left text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
-          <kbd className="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-            ESC
-          </kbd>
+          {searching && (
+            <button
+              type="button"
+              aria-label={t.clear}
+              onClick={() => {
+                setQuery('')
+                inputRef.current?.focus()
+              }}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <X className="h-3 w-3" weight="bold" />
+            </button>
+          )}
         </div>
       }
     >
-      <div ref={listRef} className="max-h-[380px] overflow-y-auto py-1.5 scroll-none">
+      <div ref={listRef} className="max-h-[360px] overflow-y-auto p-1.5 scroll-none">
         {filtered.length === 0 ? (
           <div className="px-4 py-8 text-center text-[13px] text-[var(--text-muted)]">
             {t.empty}
           </div>
         ) : searching ? (
-          filtered.map((item, idx) => (
-            <CommandRow
-              key={item.id}
-              item={item}
-              idx={idx}
-              active={idx === clampedIndex}
-              onHover={() => setActiveIndex(idx)}
-              onSelect={() => execute(item)}
-            />
-          ))
+          <div className="space-y-0.5">
+            {filtered.map((item, idx) => (
+              <CommandRow
+                key={item.id}
+                item={item}
+                idx={idx}
+                active={idx === clampedIndex}
+                onHover={() => setActiveIndex(idx)}
+                onSelect={() => execute(item)}
+              />
+            ))}
+          </div>
         ) : (
           GROUP_ORDER.map((group) => {
             const bucket = filtered.filter((it) => it.group === group)
             if (bucket.length === 0) return null
+            const isFirst = renderedGroupCount++ === 0
             return (
-              <div key={group} className="py-1">
-                <div className="px-4 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+              <div key={group} className={cn(!isFirst && 'mt-1.5 border-t border-[var(--border-hairline)] pt-1.5')}>
+                <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
                   {groupLabel[group]}
                 </div>
-                {bucket.map((item) => {
-                  const idx = runningIdx++
-                  return (
-                    <CommandRow
-                      key={item.id}
-                      item={item}
-                      idx={idx}
-                      active={idx === clampedIndex}
-                      onHover={() => setActiveIndex(idx)}
-                      onSelect={() => execute(item)}
-                    />
-                  )
-                })}
+                <div className="space-y-0.5">
+                  {bucket.map((item) => {
+                    const idx = runningIdx++
+                    return (
+                      <CommandRow
+                        key={item.id}
+                        item={item}
+                        idx={idx}
+                        active={idx === clampedIndex}
+                        onHover={() => setActiveIndex(idx)}
+                        onSelect={() => execute(item)}
+                      />
+                    )
+                  })}
+                </div>
               </div>
             )
           })
@@ -366,21 +384,35 @@ function CommandRow({
       onMouseEnter={onHover}
       onClick={onSelect}
       className={cn(
-        'flex w-full items-center gap-2.5 px-4 py-2 text-left transition-colors cursor-pointer text-[var(--text-primary)]',
-        active && 'bg-[var(--bg-hover)]',
+        'flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors duration-75 cursor-pointer',
+        active
+          ? 'bg-[var(--accent-primary)] text-white'
+          : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]',
       )}
     >
-      <ItemIcon item={item} />
+      <ItemIcon item={item} active={active} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">{item.title}</div>
+        <div className="truncate text-[13px] font-medium leading-snug">{item.title}</div>
         {item.subtitle && (
-          <div className="truncate text-[11px] text-[var(--text-muted)]">{item.subtitle}</div>
+          <div
+            className={cn(
+              'truncate text-[11px] leading-snug',
+              active ? 'text-white/75' : 'text-[var(--text-muted)]',
+            )}
+          >
+            {item.subtitle}
+          </div>
         )}
       </div>
       {item.shortcut && (
-        <kbd className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+        <span
+          className={cn(
+            'shrink-0 font-mono text-[11px]',
+            active ? 'text-white/80' : 'text-[var(--text-muted)]',
+          )}
+        >
           {item.shortcut}
-        </kbd>
+        </span>
       )}
     </button>
   )

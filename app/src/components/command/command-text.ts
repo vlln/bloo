@@ -6,6 +6,7 @@ export const commandMessages = {
   zh: {
     dialogTitle: '快捷面板',
     placeholder: '搜索页面、事项、文件或动作…',
+    clear: '清空',
     groupNav: '前往',
     groupMatters: '事项',
     groupFiles: '文件与记忆',
@@ -54,6 +55,7 @@ export const commandMessages = {
   en: {
     dialogTitle: 'Command Palette',
     placeholder: 'Search views, matters, files, or actions…',
+    clear: 'Clear',
     groupNav: 'Go to',
     groupMatters: 'Matters',
     groupFiles: 'Files & Memory',

@@ -29,6 +29,7 @@ export function Sheet({
   header,
   footer,
   size = 'md',
+  placement = 'center',
   onClose,
   children,
 }: {
@@ -42,6 +43,7 @@ export function Sheet({
   header?: React.ReactNode
   footer?: React.ReactNode
   size?: SheetSize
+  placement?: 'center' | 'top'
   onClose: () => void
   children: React.ReactNode
 }) {
@@ -65,7 +67,12 @@ export function Sheet({
         if (e.target === e.currentTarget && backdropPressRef.current) onCloseRef.current()
         backdropPressRef.current = false
       }}
-      className="fixed inset-0 z-50 bg-[var(--sheet-backdrop)] backdrop-blur-[3px] flex items-center justify-center p-5 animate-backdrop-in"
+      className={cn(
+        'fixed inset-0 z-50 flex justify-center p-5 animate-backdrop-in',
+        placement === 'top'
+          ? 'items-start pt-[13vh] bg-black/10'
+          : 'items-center bg-[var(--sheet-backdrop)] backdrop-blur-[3px]',
+      )}
     >
       <div
         onClick={(e) => e.stopPropagation()}
