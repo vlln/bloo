@@ -41,12 +41,11 @@ export interface MemoryCqrsFileResponse {
   hash: string
 }
 
-export type PersonaFileName = 'IDENTITY.md' | 'WORLD.md' | 'VALUES.md' | 'SOUL.md'
+export type PersonaFileName = 'IDENTITY.md' | 'VALUES.md' | 'SOUL.md'
 
 export interface PersonaFilesSnapshot {
   ok: boolean
   identity: string
-  world?: string
   values?: string
   soul: string
   summary: string

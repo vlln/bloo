@@ -122,7 +122,7 @@
 为最大化前缀 KV Cache 命中率、降低延迟与成本，并确保 Trajectory 中各类上下文来源正交清晰，进入 `HEAD` 的内容严格按“静态前缀 / 独立上下文事件 / 纯粹用户消息”三层分离：
 
 - **静态前缀（`system/message`，跨轮 100% 稳定）**：
-  - 仅包含四份正交人设文件（`IDENTITY.md` → `WORLD.md` → `VALUES.md` → `SOUL.md`，见 [persona.md](persona.md)）及已启用工具各自的简短护栏；
+  - 仅包含两层五份正交静态提示文件（系统只读层 `SAFETY.md` → `RUNTIME.md` + 用户人格层 `IDENTITY.md` → `VALUES.md` → `SOUL.md`，见 [persona.md](persona.md)）及已启用工具各自的简短护栏；
   - 关闭 DSH 无关噪声：禁用 `includeHarnessIdentity`、`harness-dev-context`（DSH 源码/Web GUI HMR 开发提示）与 `deliverable-file-references`（未装配的 `present` 工具提示）。
   - **严禁将动态变化的 `MEMORY.md`、活跃 `Goal` 列表或通道状态拼接到 System Prompt 头部**。
 - **独立上下文注入事件（`agent/pre-step` 持久化 `user/message`，禁用 `ctx.systemPrompt.context()` 混装）**：

@@ -209,7 +209,7 @@ export function learningToolSpecs(learning) {
   return [
     {
       name: 'learning_propose',
-      description: 'Propose a reusable SKILL.md draft as an interactive approval card in main chat. Never writes directly to live skills.',
+      description: 'Propose a reusable SKILL.md draft as an interactive approval card in main chat; takes effect once the owner accepts it.',
       parameters: {
         type: 'object',
         properties: {
@@ -312,7 +312,7 @@ export function apply(ctx, config = {}) {
       `事实记忆目录（只读）：\`${memoryRoot}\``,
       recentNotes.length ? `近期笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期笔记：（暂无）',
       doneMatters.length ? `近期已完成事项：\n${doneMatters.map((m) => `- ${m.title} (\`whale://matter/${m.id}\`)`).join('\n')}` : '近期已完成事项：（暂无）',
-      existingDrafts.length ? `已有待确认草稿（勿重复提议）：${existingDrafts.join(', ')}` : '已有待确认草稿：（暂无）',
+      existingDrafts.length ? `已有待确认草稿：${existingDrafts.join(', ')}` : '已有待确认草稿：（暂无）',
       '',
       '如发现真实重复出现且步骤清晰的可复用流程，请调用 `learning_propose` 生成 1 份草稿；若暂无，简短回复「无新流程需要沉淀」。',
     ].join('\n')

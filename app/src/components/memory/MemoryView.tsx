@@ -56,7 +56,7 @@ export const SELF_MEMORY_PATH = 'self/SELF.md'
 type MemoryTab = 'knowledge' | 'logs' | 'persona'
 type LogFolder = 'notes' | 'dreams'
 
-const PERSONA_FILES: PersonaFileName[] = ['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md']
+const PERSONA_FILES: PersonaFileName[] = ['IDENTITY.md', 'VALUES.md', 'SOUL.md']
 const isSelfPath = (path: string) => path.startsWith('self/')
 const stripSelfPrefix = (path: string) => path.slice('self/'.length)
 const isPersonaPath = (path: string): path is `persona/${PersonaFileName}` =>
@@ -108,7 +108,6 @@ function personaContentFromSnapshot(snap: PersonaFilesSnapshot | null, file: Per
   if (!snap) return ''
   switch (file) {
     case 'IDENTITY.md': return snap.identity ?? ''
-    case 'WORLD.md': return snap.world ?? ''
     case 'VALUES.md': return snap.values ?? ''
     case 'SOUL.md': return snap.soul ?? ''
   }
@@ -129,7 +128,7 @@ interface MemoryViewProps {
  * L1 「记忆」: uniform folder-to-list mapping across 3 tabs:
  * - 知识 (Knowledge): topics/ + skills/
  * - 日志 (Logs): notes/ + dreams/ (click heading > to drill in when > 7)
- * - 人格 (Persona): 记忆 (MEMORY.md, SELF.md) + 三观 (IDENTITY, WORLD, VALUES, SOUL)
+ * - 人格 (Persona): 记忆 (MEMORY.md, SELF.md) + 人设 (IDENTITY, VALUES, SOUL)
  */
 export function MemoryView({
   connected,
@@ -186,7 +185,6 @@ export function MemoryView({
   const personaLabel = React.useCallback((file: PersonaFileName) => {
     switch (file) {
       case 'IDENTITY.md': return words.personaIdentity
-      case 'WORLD.md': return words.personaWorld
       case 'VALUES.md': return words.personaValues
       case 'SOUL.md': return words.personaSoul
     }
@@ -869,7 +867,7 @@ export function MemoryView({
         </div>
       )}
 
-      {/* Tab 3: 人格 (记忆 + 三观) */}
+      {/* Tab 3: 人格 (记忆 + 人设) */}
       {tab === 'persona' && (
         <div className="space-y-8">
           <section>

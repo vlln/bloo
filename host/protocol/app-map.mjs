@@ -46,7 +46,7 @@ export const APP_VIEWS = Object.freeze([
     label: '记忆',
     uri: 'whale://memory',
     shortcut: '⌘6',
-    doc: '统一管理知识（专题与技能）、日志（每日笔记与梦境）与人格（关于你、她自己与三观）。',
+    doc: '统一管理知识（专题与技能）、日志（每日笔记与梦境）与人格（关于你、她自己与人设）。',
   }),
   Object.freeze({
     id: 'agents',

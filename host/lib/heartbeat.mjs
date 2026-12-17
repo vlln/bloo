@@ -6,7 +6,7 @@ import { HEAD_AGENT_ID } from './agents.mjs'
 
 export const HEARTBEAT_KEY = 'heartbeat'
 export const HEARTBEAT_SOURCE_KIND = 'heartbeat'
-export const HEARTBEAT_EVENT_TEXT = '[Event:heartbeat]'
+export const HEARTBEAT_EVENT_TEXT = 'Idle heartbeat.'
 export const DEFAULT_HEARTBEAT_IDLE_MS = 30 * 60_000
 
 export function createHeartbeat({

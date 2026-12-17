@@ -120,7 +120,7 @@ interface FeedEntry {
 - **L1「记忆」统一三栏目录映射**（`知识 | 日志 | 人格`）：
   1. **知识**：`topics/`（专题）+ `skills/`（技能）；
   2. **日志**：`notes/`（每日）+ `dreams/`（做梦）；
-  3. **人格**：`记忆`（`MEMORY.md`、`SELF.md`）+ `三观`（`IDENTITY.md`、`WORLD.md`、`VALUES.md`、`SOUL.md`）。
+  3. **人格**：`记忆`（`MEMORY.md`、`SELF.md`）+ `人设`（`IDENTITY.md`、`VALUES.md`、`SOUL.md`）。
 - 后台例行作业 `dream:reflect` 挂接 `ctx.routines`，在 L1「后台」作为独立 Agent/例行项可见、可开关、可手动触发一次运行用于调试验收。
 
 ---

@@ -1416,11 +1416,13 @@ export function createGateway(options = {}) {
         const summary = kind === 'pet'
           ? wrapSystemReminder({
               kind: 'channel:event',
-              body: `[channel:event ${surface} pet] The owner petted you on the ${interaction.zone || 'head'} for ${interaction.durationMs || 1500}ms. Affectionate touch; punctuation, not a message.`,
+              attrs: { channel: surface, event: 'pet' },
+              body: `The owner petted your ${interaction.zone || 'head'} (${interaction.durationMs || 1500}ms).`,
             })
           : wrapSystemReminder({
               kind: 'channel:event',
-              body: `[channel:event ${surface} poke] The owner poked you on the ${interaction.zone || 'body'} ${interaction.count || 3} times. Attention-seeking touch; punctuation, not a message.`,
+              attrs: { channel: surface, event: 'poke' },
+              body: `The owner poked your ${interaction.zone || 'body'} (${interaction.count || 3} times).`,
             })
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',

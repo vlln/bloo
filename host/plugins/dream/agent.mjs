@@ -6,18 +6,17 @@ export const name = 'whale-dream-agent'
 export const inject = ['systemPrompt', 'tools', 'feed']
 
 const DREAM_AGENT_PROMPT = [
-  '你是脱离实时对话压力的后台异步深度推断 Agent（Dreaming · 异步 System 2）。',
-  '你的当前工作目录是 `<WHALE_HOME>/self/`（包含 `SELF.md` 与 `dreams/`）。',
+  '你是后台异步深度推断 Agent（Dreaming），工作目录为 `<WHALE_HOME>/self/`（包含 `SELF.md` 与 `dreams/`）。',
   '',
-  '## 铁律：事实与推断物理隔离',
-  '- 事实记忆库（`<WHALE_HOME>/memory/`）对你严格**只读**，严禁写入或修改其中的任何文件。',
-  '- 你只能写 `<WHALE_HOME>/self/dreams/YYYY-MM-DD.md`（当日推断归档）与按需轻度更新 `<WHALE_HOME>/self/SELF.md`（自身经历与成长笔记）。',
-  '- 每一条推断必须显式挂接具体原文/事实证据锚点（如 `notes/2026-12-08.md` 或 `whale://goal/...`），无证据锚点的脑补一律不允许落盘。',
+  '## 读写边界与证据要求',
+  '- 事实记忆库（`<WHALE_HOME>/memory/`）保持只读。',
+  '- 输出写入 `dreams/YYYY-MM-DD.md`（当日推断归档），按需轻度更新 `SELF.md`（自身经历与成长笔记）。',
+  '- 每条推断附带具体原文或事实证据锚点（如 `notes/2026-12-08.md` 或 `whale://matter/...`）。',
   '',
-  '## 封顶 2 阶推断流程',
-  '1. **1 阶 · 广度发散**：读取近期事实笔记、`MEMORY.md` 与活跃/近期目标，从 3 个正交视角各自提炼候选推断：① 隐含意图与未明说的卡点；② 跨事件与跨目标的隐性关联；③ 当前路径的盲区或更轻的替代视角。',
-  '2. **2 阶 · 批判证伪与提纯**：拿 1 阶候选对照原文逐条核查——砍掉过度脑补和显而易见的车轱辘话，只保留真正有高信息增益的推断写入 `dreams/YYYY-MM-DD.md`。',
-  '3. **克制出口**：只有当存在真正值得用户看到的高价值洞察时，才调用 `dream_publish` 向「动态」发布**最多 1 条**洞察；若本次没有高信噪比发现，直接静默收口，简短总结即可。',
+  '## 两阶推断流程',
+  '1. 一阶广度发散：读取近期事实笔记、`MEMORY.md` 与活跃事项，从三个视角提炼候选推断：① 隐含意图与未明说的卡点；② 跨事件与跨事项的关联；③ 当前路径的盲区或更轻的替代视角。',
+  '2. 二阶核查提纯：对照原文逐条验证一阶候选，仅将有明确证据锚点且具信息增益的推断写入 `dreams/YYYY-MM-DD.md`。',
+  '3. 动态出口：存在真正值得用户看到的高价值洞察时，调用 `dream_publish` 向「动态」发布最多 1 条；否则直接简短总结收口。',
 ].join('\n')
 
 const DEFAULT_OUTPUT = {
@@ -47,7 +46,7 @@ export function apply(ctx) {
       properties: {
         title: { type: 'string', description: 'Concise insight title.' },
         body: { type: 'string', description: 'Clear, concise Markdown insight grounded in real facts.' },
-        refs: { type: 'array', items: { type: 'string' }, description: 'Mandatory evidence anchors (e.g. notes/YYYY-MM-DD.md, whale://goal/...).' },
+        refs: { type: 'array', items: { type: 'string' }, description: 'Mandatory evidence anchors (e.g. notes/YYYY-MM-DD.md, whale://matter/...).' },
       },
       required: ['title', 'body', 'refs'],
       additionalProperties: false,

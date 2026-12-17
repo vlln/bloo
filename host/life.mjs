@@ -614,7 +614,7 @@ export function startLife(ctx, config) {
     try {
       await injectInternalEvent(
         targetSession,
-        `[Event:worker_done id=${workerId} status=${status}] ${summary}\n（如有需要请向用户汇报结果，否则调用 no_reply() 静默结束。）`,
+        `worker_id=${workerId} status=${status}\n${summary}`,
         'worker_done',
       )
     } catch {
@@ -766,15 +766,7 @@ export function startLife(ctx, config) {
 
       const material = entries.map((entry) => `#${entry.seq} ${entry.at} [${entry.via}]\n${entry.raw}`).join('\n\n')
       lastCheck = { commitment: '', headline: '' }
-      const text = [
-        `${WAKE_MARK}以下不是你发的，是收件箱。这是你自己的一次检查，不是用户在说话。`,
-        `时间：${now.toLocaleString()}`,
-        '',
-        '上次之后新到的（原样，最多 5 条）：',
-        material,
-        '',
-        '你自己决定：有新结果才说；需要执行或查外面的事就交给 Worker，没有值得说的就保持安静。',
-      ].join('\n')
+      const text = `Inbox (${entries.length} new entries, ${now.toISOString()}):\n\n${material}`
 
       if (await mutedToday()) return
       try {
@@ -1119,11 +1111,7 @@ export function startLife(ctx, config) {
     enqueue: async ({ id, dueThrough, entries }) => {
       await ensureSession(room)
       const refs = entries.slice(0, 10)
-      const text = [
-        `${WAKE_MARK}以下是系统的到期提醒检查，不是用户发言。`,
-        `截至 ${dueThrough} 本批有 ${entries.length} 个到期提醒（最多列十项）：${JSON.stringify(refs)}`,
-        '可按需用 matter_list 核对现状；若有值得告知用户的进展或提醒请简明说明，无需打扰则直接调用 no_reply() 静默结束。',
-      ].join('\n')
+      const text = `Due reminders through ${dueThrough} (${entries.length} total, up to 10 shown): ${JSON.stringify(refs)}`
       const targetSession = injectedHead?.currentSessionId || room
       const injected = await injectInternalEvent(targetSession, text, 'promise_wake')
       if (injected) return true

@@ -15,7 +15,7 @@ export function matterToolSpecs(matters) {
   return [
     {
       name: 'matter_create',
-      description: 'Create a Matter (default, the sole executable atom: supports project_id, areas[], when, deadline, rrule for routines/reminders, checklist[], notes, refs) or a Project (kind="project", a pure container ONLY for multi-matter goals like "Tokyo Trip"; NEVER create a Project to wrap a single task or lone routine).',
+      description: 'Create a Matter (default executable atom supporting project_id, areas[], when, deadline, rrule, checklist[], notes, refs) or a Project (kind="project", a container used when 2+ matters share one finish line).',
       parameters: {
         type: 'object',
         properties: {
@@ -42,7 +42,7 @@ export function matterToolSpecs(matters) {
     },
     {
       name: 'matter_update',
-      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (never mark user-only physical/personal tasks as done on your own — use `deliver` instead to hand off work for user acceptance), toggle recurring schedule, update checklist/areas/project_id/dates/notes, link a ref, or delete it.',
+      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (use `deliver` to hand off work for user review on personal/offline tasks), toggle recurring schedule, update checklist/areas/project_id/dates/notes, link a ref, or delete it.',
       parameters: {
         type: 'object',
         properties: {

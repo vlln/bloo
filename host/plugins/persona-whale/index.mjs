@@ -7,7 +7,7 @@ import { isQuietHours } from '../../protocol/envelope.mjs'
 import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 
 const BUILTIN_PERSONAS_DIR = fileURLToPath(new URL('../../personas', import.meta.url))
-const PERSONA_FILES = ['IDENTITY.md', 'WORLD.md', 'VALUES.md', 'SOUL.md']
+const PERSONA_FILES = ['IDENTITY.md', 'VALUES.md', 'SOUL.md']
 const TASK_STATUS = Object.freeze({
   PENDING: 'pending',
   DISPATCHED: 'dispatched',
@@ -144,7 +144,6 @@ export async function handlePersonaHttp(req, res, url, { personaDir, readBody } 
 
   if (req.method === 'GET') {
     const identity = readPersonaFile('IDENTITY.md')
-    const world = readPersonaFile('WORLD.md')
     const values = readPersonaFile('VALUES.md')
     const soul = readPersonaFile('SOUL.md')
     const summary = identity
@@ -153,7 +152,7 @@ export async function handlePersonaHttp(req, res, url, { personaDir, readBody } 
       .map((l) => l.trim())
       .find((l) => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*_]{3,}$/.test(l))
       ?.replace(/^[-*]\s+/, '') || ''
-    return reply(200, { ok: true, identity, world, values, soul, summary })
+    return reply(200, { ok: true, identity, values, soul, summary })
   }
 
   const input = await readBody(req, 256 * 1024)

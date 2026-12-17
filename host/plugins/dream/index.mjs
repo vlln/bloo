@@ -304,7 +304,7 @@ export function apply(ctx, config = {}) {
     const prompt = [
       `请执行一次 2 阶异步做梦推断（dream:reflect，日期：\`${today}\`）。`,
       '',
-      `事实记忆目录（严格只读，严禁修改）：\`${memoryRoot}\``,
+      `事实记忆目录（只读）：\`${memoryRoot}\``,
       recentNotes.length ? `近期事实笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期事实笔记：（暂无）',
       activeMatters.length ? `当前活跃事项：\n${activeMatters.map((m) => `- ${m.title} (\`whale://matter/${m.id}\`)`).join('\n')}` : '当前活跃事项：（暂无）',
       feedPrefs ? `\n用户对动态版块的偏好说明：\n${feedPrefs}` : '',

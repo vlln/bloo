@@ -132,7 +132,8 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       const raw = messageText(event)
       // Body-only reminders (2026-12-05): match the body's bracketed channel:event
       // statement, not xml attrs. Legacy attr form kept while old logs age out.
-      const bodyMatch = String(raw || '').match(/<system-reminder\b[^>]*>\s*\[channel:event [\w:-]+ (pet|poke)\]/)
+      const bodyMatch = String(raw || '').match(/<system-reminder\b[^>]*\bevent="(pet|poke)"/)
+        || String(raw || '').match(/<system-reminder\b[^>]*>\s*\[channel:event [\w:-]+ (pet|poke)\]/)
         // COMPAT(remove-by: 1.0.0): pre-2026-12-05 reminders carried facts in xml attrs; keep parsing
         // them while session logs from that era can still be resumed. Death condition:
         // when no whale-girl session archive older than this version is ever resumed
