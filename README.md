@@ -23,7 +23,7 @@ Bloo 是一条住在你电脑里的小鲸鱼。你交给她的事，会写在你
 
 | | |
 |---|---|
-| **macOS** | <!-- RELEASE: Bloo.dmg 下载链接 --> 下载预览版 `.dmg`（目前仅提供 **Apple Silicon / M 系列** 构建），将 `Bloo.app` 拖入「应用程序」 |
+| **macOS** | 从 [Releases](https://github.com/vlln/bloo/releases/tag/v0.12.2-preview.1) 下载预览版 `.dmg`（目前仅提供 **Apple Silicon / M 系列** 构建），将 `Bloo.app` 拖入「应用程序」 |
 | **首次打开** | 预览版尚未做 Apple 签名与公证，首次打开前在终端执行一次 `xattr -cr /Applications/Bloo.app` 即可放行 |
 | **运行依赖** | 需本机已安装 Node.js 与 `dsh`：`npm install -g @deepseek-ai/dsh`（未安装时首次启动会给出引导） |
 | **源码构建** | `./scripts/build-app.sh && ./scripts/install-app.sh` |
