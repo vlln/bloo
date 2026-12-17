@@ -212,7 +212,7 @@ mod imp {
         let _ = apply_window_glass(
             win,
             GlassSpec {
-                corner_radius: 28.0,
+                corner_radius: Some(28.0),
                 clear_style: false,
             },
         );

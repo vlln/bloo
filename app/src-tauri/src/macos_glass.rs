@@ -16,8 +16,8 @@ pub enum GlassTier {
 
 #[derive(Clone, Copy, Debug)]
 pub struct GlassSpec {
-    /// Continuous corner radius in logical points (e.g. 28.0 for 56pt capsule, 18.0-20.0 for sheets).
-    pub corner_radius: f64,
+    /// Continuous corner radius in logical points (`None` keeps native OS window corners).
+    pub corner_radius: Option<f64>,
     /// Use `NSGlassEffectViewStyle::Clear` (1) vs `Regular` (0).
     pub clear_style: bool,
 }
@@ -91,7 +91,9 @@ mod imp {
                 if !glass_ptr.is_null() {
                     let style_val: isize = if spec.clear_style { 1 } else { 0 };
                     let _: () = msg_send![glass_ptr, setStyle: style_val];
-                    let _: () = msg_send![glass_ptr, setCornerRadius: spec.corner_radius];
+                    if let Some(radius) = spec.corner_radius {
+                        let _: () = msg_send![glass_ptr, setCornerRadius: radius];
+                    }
                     let mask = (NSAutoresizingMaskOptions::ViewWidthSizable
                         | NSAutoresizingMaskOptions::ViewHeightSizable)
                         .0;
@@ -107,29 +109,35 @@ mod imp {
                 }
             }
 
-            // Tier 2: macOS 12-15 hardware NSVisualEffectView + single-layer continuous squircle mask.
+            // Tier 2: macOS 12-15 hardware NSVisualEffectView + optional single-layer continuous squircle mask.
             if let Some(mtm) = MainThreadMarker::new() {
                 let effect =
                     NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), bounds);
                 effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-                effect.setMaterial(NSVisualEffectMaterial::HUDWindow);
+                effect.setMaterial(if spec.corner_radius.is_some() {
+                    NSVisualEffectMaterial::HUDWindow
+                } else {
+                    NSVisualEffectMaterial::Sidebar
+                });
                 effect.setState(NSVisualEffectState::Active);
                 effect.setAutoresizingMask(
                     NSAutoresizingMaskOptions::ViewWidthSizable
                         | NSAutoresizingMaskOptions::ViewHeightSizable,
                 );
-                let curve = objc2_foundation::NSString::from_str(
-                    CStr::from_bytes_with_nul(b"continuous\0")
-                        .unwrap()
-                        .to_str()
-                        .unwrap(),
-                );
-                content.setWantsLayer(true);
-                let content_layer: *mut AnyObject = msg_send![&*content, layer];
-                if !content_layer.is_null() {
-                    let _: () = msg_send![content_layer, setCornerRadius: spec.corner_radius];
-                    let _: () = msg_send![content_layer, setCornerCurve: &*curve];
-                    let _: () = msg_send![content_layer, setMasksToBounds: true];
+                if let Some(radius) = spec.corner_radius {
+                    let curve = objc2_foundation::NSString::from_str(
+                        CStr::from_bytes_with_nul(b"continuous\0")
+                            .unwrap()
+                            .to_str()
+                            .unwrap(),
+                    );
+                    content.setWantsLayer(true);
+                    let content_layer: *mut AnyObject = msg_send![&*content, layer];
+                    if !content_layer.is_null() {
+                        let _: () = msg_send![content_layer, setCornerRadius: radius];
+                        let _: () = msg_send![content_layer, setCornerCurve: &*curve];
+                        let _: () = msg_send![content_layer, setMasksToBounds: true];
+                    }
                 }
                 content.addSubview_positioned_relativeTo(
                     &effect,

@@ -22,6 +22,20 @@
     background-attachment: fixed;
   }
 
+  [data-glass-tier='native-liquid'],
+  [data-glass-tier='native-liquid'] body,
+  [data-glass-tier='native-vibrancy'],
+  [data-glass-tier='native-vibrancy'] body {
+    background-color: transparent;
+    background-image: none;
+    --bg-panel: rgba(240, 242, 246, 0.34);
+  }
+
+  .dark[data-glass-tier='native-liquid'],
+  .dark[data-glass-tier='native-vibrancy'] {
+    --bg-panel: rgba(22, 25, 32, 0.32);
+  }
+
   [data-surface='pet'],
   [data-surface='pet'] body,
   [data-surface='pet'] #root,
@@ -177,10 +191,16 @@
     position: relative;
     background-color: var(--glass-bg);
     background-image: var(--glass-specular);
-    border: 1px solid var(--glass-border);
-    backdrop-filter: blur(22px) saturate(195%);
-    -webkit-backdrop-filter: blur(22px) saturate(195%);
+    border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(26px) saturate(210%);
+    -webkit-backdrop-filter: blur(26px) saturate(210%);
     box-shadow: var(--glass-shadow);
+    transition: background-color var(--duration-press) var(--ease-spring), box-shadow var(--duration-press) var(--ease-spring), border-color var(--duration-press) var(--ease-spring);
+  }
+
+  .liquid-glass:focus-within {
+    background-color: var(--glass-bg-hover);
+    border-color: var(--accent-edge);
   }
 
   /* Liquid glass icon button: glass surface lives on ::before so press scale never blurs foreground icon */
@@ -198,9 +218,9 @@
     pointer-events: none;
     background-color: var(--glass-bg);
     background-image: var(--glass-specular);
-    border: 1px solid var(--glass-border);
-    backdrop-filter: blur(22px) saturate(195%);
-    -webkit-backdrop-filter: blur(22px) saturate(195%);
+    border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(26px) saturate(210%);
+    -webkit-backdrop-filter: blur(26px) saturate(210%);
     box-shadow: var(--glass-shadow);
     transition: transform var(--duration-press) var(--ease-spring), filter var(--duration-press) var(--ease-spring);
   }
@@ -211,7 +231,7 @@
   }
 
   .liquid-glass-btn:hover:not(:disabled)::before {
-    filter: brightness(1.03);
+    filter: brightness(1.06);
   }
 
   .liquid-glass-btn:active:not(:disabled)::before {
@@ -232,9 +252,9 @@
     pointer-events: none;
     background-color: var(--glass-bg);
     background-image: var(--glass-specular);
-    border: 1px solid var(--glass-border);
-    backdrop-filter: blur(22px) saturate(195%);
-    -webkit-backdrop-filter: blur(22px) saturate(195%);
+    border: 0.5px solid var(--glass-border);
+    backdrop-filter: blur(26px) saturate(210%);
+    -webkit-backdrop-filter: blur(26px) saturate(210%);
     box-shadow: var(--glass-shadow);
     transition: transform var(--duration-press) var(--ease-spring), filter var(--duration-press) var(--ease-spring);
   }
@@ -294,6 +314,8 @@
 
 /* Progressive enhancement: Apple continuous squircle corners where WebKit/CSS Borders 4 supports it */
 @supports (corner-shape: squircle) {
+  .liquid-glass,
+  .liquid-glass-btn,
   .liquid-glass-sheet,
   .liquid-glass-menu,
   .liquid-glass-pill {

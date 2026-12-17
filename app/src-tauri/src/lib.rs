@@ -1452,6 +1452,13 @@ pub fn run() {
             let saved = shell_state().snapshot();
             // 恢复主窗口尺寸与位置（校验在已连接显示器内，防止外接屏拔除后窗口落到屏外）。
             if let Some(main_win) = app.get_webview_window("main") {
+                let _ = macos_glass::apply_window_glass(
+                    &main_win,
+                    macos_glass::GlassSpec {
+                        corner_radius: None,
+                        clear_style: false,
+                    },
+                );
                 if let Some(bounds) = saved.main_window.as_ref() {
                     if bounds.width >= 480 && bounds.height >= 420 {
                         let _ = main_win.set_size(tauri::LogicalSize::new(bounds.width as f64, bounds.height as f64));

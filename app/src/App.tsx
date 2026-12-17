@@ -70,6 +70,7 @@ import {
 } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
 import { useEscapeLayer } from '@/lib/escape-stack'
+import { getGlassTier } from '@/lib/quick-hotkey'
 import { shouldClearUnread } from '@/lib/unread'
 import { cn } from '@/lib/utils'
 import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
@@ -93,6 +94,11 @@ export function App() {
   const isTauri = isTauriRuntime()
   const initialPrefs = React.useMemo(() => readUiPrefs(), [])
   const [booted, setBooted] = React.useState(!isTauri)
+  React.useEffect(() => {
+    void getGlassTier().then((tier) => {
+      document.documentElement.dataset.glassTier = tier
+    })
+  }, [])
   const [colorMode, setColorMode] = React.useState<ColorMode>(initialPrefs.colorMode)
   const [lightTheme, setLightTheme] = React.useState<LightTheme>(() => readLightTheme())
   const [darkTheme, setDarkTheme] = React.useState<DarkTheme>(() => readDarkTheme())
@@ -1091,7 +1097,7 @@ export function App() {
     <div
       data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : undefined}
       data-tauri={isTauri ? 'true' : undefined}
-      className="h-screen w-screen overflow-hidden flex bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+      className="h-screen w-screen overflow-hidden flex text-[var(--text-primary)]"
     >
       {/* L1 左侧主导航：宽/中窗（>=680px）常驻可折叠，窄窗（<680px）自动收起并以覆盖抽屉展开 */}
       <PrimaryNav
@@ -1123,7 +1129,7 @@ export function App() {
           ) : undefined
         }
       >
-      <div className="flex-1 min-w-0 h-full flex relative">
+      <div className="flex-1 min-w-0 h-full flex relative bg-[var(--bg-canvas)]">
         <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
           <main className="elevated-panel flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
             <TopBar
