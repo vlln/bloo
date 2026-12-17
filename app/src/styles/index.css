@@ -292,6 +292,15 @@
   border-radius: var(--radius-sheet);
 }
 
+/* Progressive enhancement: Apple continuous squircle corners where WebKit/CSS Borders 4 supports it */
+@supports (corner-shape: squircle) {
+  .liquid-glass-sheet,
+  .liquid-glass-menu,
+  .liquid-glass-pill {
+    corner-shape: squircle;
+  }
+}
+
 /* Things 3 Cobalt Section Heading + 1px bottom hairline */
 .section-heading-things {
   font-size: 13.5px;

@@ -1,0 +1,166 @@
+//! Unified hardware Liquid Glass / Vibrancy engine with automatic 3-tier fallback:
+//!   Tier 1 (`native-liquid`):   macOS 26+ hardware `NSGlassEffectView` (dynamic runtime probe)
+//!   Tier 2 (`native-vibrancy`): macOS 12-15 hardware `NSVisualEffectView` (continuous squircle)
+//!   Tier 3 (`css`):             non-macOS / standalone browser CSS `.liquid-glass-*` fallback
+
+use serde::Serialize;
+use tauri::WebviewWindow;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GlassTier {
+    NativeLiquid,
+    NativeVibrancy,
+    Css,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GlassSpec {
+    /// Continuous corner radius in logical points (e.g. 28.0 for 56pt capsule, 18.0-20.0 for sheets).
+    pub corner_radius: f64,
+    /// Use `NSGlassEffectViewStyle::Clear` (1) vs `Regular` (0).
+    pub clear_style: bool,
+}
+
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::*;
+    use std::collections::HashSet;
+    use std::ffi::CStr;
+    use std::sync::{Mutex, OnceLock};
+
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::{msg_send, MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{
+        NSAutoresizingMaskOptions, NSColor, NSView, NSVisualEffectBlendingMode,
+        NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
+        NSWindowOrderingMode,
+    };
+    use objc2_foundation::NSRect;
+
+    static INSTALLED_WINDOWS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+    fn installed_set() -> &'static Mutex<HashSet<String>> {
+        INSTALLED_WINDOWS.get_or_init(|| Mutex::new(HashSet::new()))
+    }
+
+    fn glass_effect_class() -> Option<&'static AnyClass> {
+        AnyClass::get(c"NSGlassEffectView")
+    }
+
+    pub fn detect_tier() -> GlassTier {
+        if glass_effect_class().is_some() {
+            GlassTier::NativeLiquid
+        } else {
+            GlassTier::NativeVibrancy
+        }
+    }
+
+    /// Idempotently mount hardware glass behind the WebView of `win`.
+    /// Must be called on the AppKit main thread.
+    pub fn apply_window_glass(win: &WebviewWindow, spec: GlassSpec) -> GlassTier {
+        let tier = detect_tier();
+        let Ok(ns_ptr) = win.ns_window() else {
+            return GlassTier::Css;
+        };
+
+        unsafe {
+            let ns_win = &*(ns_ptr as *const NSWindow);
+            ns_win.setOpaque(false);
+            ns_win.setBackgroundColor(Some(&NSColor::clearColor()));
+            ns_win.setHasShadow(true);
+
+            let label = win.label().to_string();
+            let already = installed_set()
+                .lock()
+                .map(|mut set| !set.insert(label))
+                .unwrap_or(true);
+            if already {
+                return tier;
+            }
+
+            let Some(content) = ns_win.contentView() else {
+                return GlassTier::Css;
+            };
+            let bounds: NSRect = content.bounds();
+
+            // Tier 1: macOS 26+ hardware NSGlassEffectView (native specular refraction + continuous corners).
+            if let Some(cls) = glass_effect_class() {
+                let raw_alloc: *mut AnyObject = msg_send![cls, alloc];
+                let glass_ptr: *mut AnyObject = msg_send![raw_alloc, initWithFrame: bounds];
+                if !glass_ptr.is_null() {
+                    let style_val: isize = if spec.clear_style { 1 } else { 0 };
+                    let _: () = msg_send![glass_ptr, setStyle: style_val];
+                    let _: () = msg_send![glass_ptr, setCornerRadius: spec.corner_radius];
+                    let mask = (NSAutoresizingMaskOptions::ViewWidthSizable
+                        | NSAutoresizingMaskOptions::ViewHeightSizable)
+                        .0;
+                    let _: () = msg_send![glass_ptr, setAutoresizingMask: mask];
+                    let glass_view = &*(glass_ptr as *const NSView);
+                    content.addSubview_positioned_relativeTo(
+                        glass_view,
+                        NSWindowOrderingMode::Below,
+                        None,
+                    );
+                    let _: () = msg_send![glass_ptr, release];
+                    return GlassTier::NativeLiquid;
+                }
+            }
+
+            // Tier 2: macOS 12-15 hardware NSVisualEffectView + single-layer continuous squircle mask.
+            if let Some(mtm) = MainThreadMarker::new() {
+                let effect =
+                    NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), bounds);
+                effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+                effect.setMaterial(NSVisualEffectMaterial::HUDWindow);
+                effect.setState(NSVisualEffectState::Active);
+                effect.setAutoresizingMask(
+                    NSAutoresizingMaskOptions::ViewWidthSizable
+                        | NSAutoresizingMaskOptions::ViewHeightSizable,
+                );
+                let curve = objc2_foundation::NSString::from_str(
+                    CStr::from_bytes_with_nul(b"continuous\0")
+                        .unwrap()
+                        .to_str()
+                        .unwrap(),
+                );
+                content.setWantsLayer(true);
+                let content_layer: *mut AnyObject = msg_send![&*content, layer];
+                if !content_layer.is_null() {
+                    let _: () = msg_send![content_layer, setCornerRadius: spec.corner_radius];
+                    let _: () = msg_send![content_layer, setCornerCurve: &*curve];
+                    let _: () = msg_send![content_layer, setMasksToBounds: true];
+                }
+                content.addSubview_positioned_relativeTo(
+                    &effect,
+                    NSWindowOrderingMode::Below,
+                    None,
+                );
+                return GlassTier::NativeVibrancy;
+            }
+        }
+        GlassTier::Css
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod imp {
+    use super::*;
+
+    pub fn detect_tier() -> GlassTier {
+        GlassTier::Css
+    }
+
+    pub fn apply_window_glass(_win: &WebviewWindow, _spec: GlassSpec) -> GlassTier {
+        GlassTier::Css
+    }
+}
+
+pub fn apply_window_glass(win: &WebviewWindow, spec: GlassSpec) -> GlassTier {
+    imp::apply_window_glass(win, spec)
+}
+
+#[tauri::command]
+pub fn get_glass_tier() -> GlassTier {
+    imp::detect_tier()
+}

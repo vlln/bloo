@@ -99,13 +99,12 @@ mod imp {
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicI32, Ordering};
 
-    use objc2::{msg_send, runtime::AnyObject, MainThreadMarker, MainThreadOnly};
+    use objc2::MainThreadMarker;
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationOptions, NSAutoresizingMaskOptions, NSColor,
-        NSRunningApplication, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
-        NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowCollectionBehavior,
-        NSWindowOrderingMode, NSWorkspace,
+        NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSWindow,
+        NSWindowCollectionBehavior, NSWorkspace,
     };
+    use crate::macos_glass::{apply_window_glass, GlassSpec};
 
     const K_EVENT_CLASS_KEYBOARD: u32 = u32::from_be_bytes(*b"keyb");
     const K_EVENT_HOT_KEY_PRESSED: u32 = 5;
@@ -165,8 +164,6 @@ mod imp {
         std::sync::atomic::AtomicBool::new(false);
     /// PID of the frontmost app before Quick Capture appeared, so hiding returns focus cleanly.
     static PREV_FRONT_PID: AtomicI32 = AtomicI32::new(0);
-    static VIBRANCY_INSTALLED: std::sync::atomic::AtomicBool =
-        std::sync::atomic::AtomicBool::new(false);
 
     fn to_carbon_modifiers(mask: u32) -> u32 {
         let mut out = 0u32;
@@ -196,57 +193,29 @@ mod imp {
         0 // noErr
     }
 
-    /// Configure the `quick` NSWindow with native macOS BehindWindow vibrancy (HUDWindow
-    /// material + rounded CALayer mask + WindowServer shadow) so it looks like Spotlight
+    /// Configure the `quick` NSWindow with the unified hardware glass engine
+    /// (Tier 1 macOS 26+ NSGlassEffectView -> Tier 2 NSVisualEffectView fallback)
     /// across all Spaces and above fullscreen apps without pulling the main window forward.
     pub fn configure_quick_window(win: &WebviewWindow) {
-        let Ok(ns_ptr) = win.ns_window() else { return };
-        unsafe {
-            let ns_win = &*(ns_ptr as *const NSWindow);
-            ns_win.setCollectionBehavior(
-                NSWindowCollectionBehavior::CanJoinAllSpaces
-                    | NSWindowCollectionBehavior::FullScreenAuxiliary
-                    | NSWindowCollectionBehavior::Transient,
-            );
-            ns_win.setLevel(QUICK_WINDOW_LEVEL);
-            ns_win.setHidesOnDeactivate(false);
-            ns_win.setOpaque(false);
-            ns_win.setBackgroundColor(Some(&NSColor::clearColor()));
-            ns_win.setHasShadow(true);
-
-            if !VIBRANCY_INSTALLED.swap(true, Ordering::SeqCst) {
-                if let (Some(mtm), Some(content)) =
-                    (MainThreadMarker::new(), ns_win.contentView())
-                {
-                    let bounds = content.bounds();
-                    let effect = NSVisualEffectView::initWithFrame(
-                        NSVisualEffectView::alloc(mtm),
-                        bounds,
-                    );
-                    effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-                    effect.setMaterial(NSVisualEffectMaterial::HUDWindow);
-                    effect.setState(NSVisualEffectState::Active);
-                    effect.setAutoresizingMask(
-                        NSAutoresizingMaskOptions::ViewWidthSizable
-                            | NSAutoresizingMaskOptions::ViewHeightSizable,
-                    );
-                    let radius: f64 = 28.0;
-                    let curve = objc2_foundation::NSString::from_str("continuous");
-                    content.setWantsLayer(true);
-                    let content_layer: *mut AnyObject = msg_send![&*content, layer];
-                    if !content_layer.is_null() {
-                        let _: () = msg_send![content_layer, setCornerRadius: radius];
-                        let _: () = msg_send![content_layer, setCornerCurve: &*curve];
-                        let _: () = msg_send![content_layer, setMasksToBounds: true];
-                    }
-                    content.addSubview_positioned_relativeTo(
-                        &effect,
-                        NSWindowOrderingMode::Below,
-                        None,
-                    );
-                }
+        if let Ok(ns_ptr) = win.ns_window() {
+            unsafe {
+                let ns_win = &*(ns_ptr as *const NSWindow);
+                ns_win.setCollectionBehavior(
+                    NSWindowCollectionBehavior::CanJoinAllSpaces
+                        | NSWindowCollectionBehavior::FullScreenAuxiliary
+                        | NSWindowCollectionBehavior::Transient,
+                );
+                ns_win.setLevel(QUICK_WINDOW_LEVEL);
+                ns_win.setHidesOnDeactivate(false);
             }
         }
+        let _ = apply_window_glass(
+            win,
+            GlassSpec {
+                corner_radius: 28.0,
+                clear_style: false,
+            },
+        );
     }
 
     pub fn apply_hotkey_on_main(app: &AppHandle, cfg: &QuickHotkeyConfig) -> Result<(), String> {

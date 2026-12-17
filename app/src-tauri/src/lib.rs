@@ -1,4 +1,5 @@
 mod macos_dialog;
+mod macos_glass;
 mod macos_notify;
 mod pet_window;
 mod plugin_sync;
@@ -1634,6 +1635,7 @@ pub fn run() {
             set_quick_hotkey,
             show_quick_window,
             hide_quick_window,
+            macos_glass::get_glass_tier,
             macos_notify::send_native_notification,
             macos_notify::set_dock_badge,
             macos_notify::is_fullscreen_space

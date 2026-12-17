@@ -4,7 +4,7 @@ import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Input } from '@/components/ui/input'
 import { initGatewayDiscovery, isTauriRuntime, sendInboundMessage } from '@/lib/gateway'
-import { focusMainWindowFromQuick, hideQuickWindow } from '@/lib/quick-hotkey'
+import { focusMainWindowFromQuick, getGlassTier, hideQuickWindow, type GlassTier } from '@/lib/quick-hotkey'
 import { applyThemeSelection, readDarkTheme, readLightTheme } from '@/lib/theme'
 import { readUiPrefs } from '@/lib/ui-prefs'
 import { cn } from '@/lib/utils'
@@ -26,8 +26,15 @@ export function QuickCaptureApp() {
   const [text, setText] = React.useState('')
   const [sending, setSending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [glassTier, setGlassTier] = React.useState<GlassTier>(
+    isTauriRuntime() ? 'native-liquid' : 'css',
+  )
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const readyRef = React.useRef<Promise<unknown> | null>(null)
+
+  React.useEffect(() => {
+    void getGlassTier().then(setGlassTier)
+  }, [])
 
   const ensureGateway = React.useCallback(() => {
     if (!readyRef.current) {
@@ -123,9 +130,15 @@ export function QuickCaptureApp() {
 
   const hasText = text.trim().length > 0
 
+  const isNativeGlass = glassTier !== 'css'
+
   return (
     <div
-      className="flex h-full w-full items-center gap-3 rounded-full bg-transparent px-4 select-none shadow-[var(--highlight-rim)]"
+      className={cn(
+        'flex h-full w-full items-center gap-3 rounded-full px-4 select-none',
+        isNativeGlass ? 'bg-transparent' : 'liquid-glass-sheet',
+      )}
+      data-glass-tier={glassTier}
       data-tauri-drag-region="deep"
     >
       <Avatar src={whaleAvatarUrl} alt={t.avatarAlt} size="sm" className="shrink-0" />
