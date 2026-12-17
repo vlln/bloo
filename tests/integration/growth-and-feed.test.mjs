@@ -186,7 +186,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     assert.equal(replyRes.mode, 'reply')
     assert.equal(ctx.feed.get(postRes.entryId).comments.at(-1).author, 'whale')
 
-    // 7. Passive like context injection fires on agent/pre-step (add -> snapshot, cancel -> cleared)
+    // 7. Incremental feed context injection (`whale:feed-recent`, mode: 'diff'): baseline -> diff -> no-op
     ctx.feed.toggleLike(postRes.entryId, true)
     const sessionEvents = []
     const fakeAgent = {
@@ -197,16 +197,21 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
       },
     }
     const step1 = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
-    const likeMsg1 = (step1?.messages || []).find((m) => m?.source?.kind === 'whale:feed-likes')
-    assert.ok(likeMsg1, 'adding like must inject whale:feed-likes on agent/pre-step')
-    assert.ok(likeMsg1.content[0].text.includes(`whale://feed/${postRes.entryId}`))
-    sessionEvents.push({ seq: 1, type: 'user/message', data: likeMsg1 })
+    const feedMsg1 = (step1?.messages || []).find((m) => m?.source?.kind === 'whale:feed-recent')
+    assert.ok(feedMsg1, 'feed state must inject whale:feed-recent baseline on agent/pre-step')
+    assert.ok(feedMsg1.content[0].text.includes(postRes.entryId))
+    assert.ok(feedMsg1.content[0].text.includes('"liked":true'))
+    sessionEvents.push({ seq: 1, type: 'user/message', data: feedMsg1 })
 
+    // No change -> no-op (no duplicate injection)
+    const stepNoop = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
+    assert.equal((stepNoop?.messages || []).find((m) => m?.source?.kind === 'whale:feed-recent'), undefined)
+
+    // Toggle like off -> incremental update emitted
     ctx.feed.toggleLike(postRes.entryId, false)
     const step2 = await agentScope.waterfall('agent/pre-step', { agent: fakeAgent, signal: new AbortController().signal }, async () => ({ kind: 'allow', messages: [] }))
-    const likeMsg2 = (step2?.messages || []).find((m) => m?.source?.kind === 'whale:feed-likes')
-    assert.ok(likeMsg2, 'canceling all likes must inject cleared notice on agent/pre-step')
-    assert.equal(likeMsg2.source.mode, 'cleared')
+    const feedMsg2 = (step2?.messages || []).find((m) => m?.source?.kind === 'whale:feed-recent')
+    assert.ok(feedMsg2, 'toggling like must emit incremental whale:feed-recent update on agent/pre-step')
 
     assert.equal(formatWorkerSessionTitle({ kind: 'schedule' }, '收集今日热点快讯'), '定时 · 收集今日热点快讯')
     assert.equal(formatWorkerSessionTitle({ kind: 'chat' }, '修复测试'), '对话 · 修复测试')

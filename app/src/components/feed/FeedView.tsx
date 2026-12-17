@@ -12,10 +12,8 @@ import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
 import { FadeImage } from '@/components/ui/fade-image'
-import { Textarea } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
 import { ImageLightbox } from '@/components/ui/reading-modal'
-import { Sheet } from '@/components/ui/sheet'
 import { ViewStateGate } from '@/components/ui/view-state'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
@@ -23,6 +21,7 @@ import { MarkdownText } from '@/components/chat/MarkdownText'
 import { RichCard } from '@/components/chat/RichCard'
 import { ActivityTimeline } from '@/components/feed/ActivityTimeline'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
+import { useEscapeLayer } from '@/lib/escape-stack'
 import { formatShortTime } from '@/lib/format-time'
 import { apiUrl } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
@@ -203,6 +202,7 @@ export function FeedView({
   const [composePhotos, setComposePhotos] = React.useState<Array<{ id: string; dataUrl: string; alt: string }>>([])
   const [publishing, setPublishing] = React.useState(false)
   const photoInputRef = React.useRef<HTMLInputElement | null>(null)
+  useEscapeLayer(composeOpen && !publishing, () => setComposeOpen(false))
 
   const loadFeed = React.useCallback(async (append = false, cursor?: string | null) => {
     if (!connected) return
@@ -357,9 +357,10 @@ export function FeedView({
           <Button
             variant="chrome"
             aria-label={t.compose}
-            onClick={() => setComposeOpen(true)}
+            aria-expanded={composeOpen}
+            onClick={() => setComposeOpen((v) => !v)}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className={cn('h-4 w-4 transition-transform duration-150', composeOpen && 'rotate-45')} />
           </Button>
         ) : undefined
       }
@@ -374,14 +375,107 @@ export function FeedView({
           onToast={onToast}
         />
       ) : (
-        <ViewStateGate
-          connected={connected}
-          loading={loading}
-          error={error}
-          empty={entries.length === 0}
-          emptyIcon={<Sparkles className="h-8 w-8" />}
-          emptyTitle={t.emptyTitle}
-        >
+        <>
+          {composeOpen && (
+            <div className="mb-4 -mx-3 rounded-[14px] bg-[var(--bg-surface)] px-3.5 py-3.5 shadow-[var(--shadow-surface)] animate-fade-up">
+              <div className="flex items-start gap-3">
+                <Avatar src={userProfile?.avatarDataUrl} size="md" className="mt-0.5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-medium leading-snug text-[var(--text-primary)]">
+                    {ownerDisplayName}
+                  </div>
+                  <textarea
+                    rows={3}
+                    autoFocus
+                    value={composeText}
+                    onChange={(e) => setComposeText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault()
+                        void handlePublishPost()
+                      }
+                    }}
+                    onPaste={(e) => {
+                      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+                      if (files.length) {
+                        e.preventDefault()
+                        void appendPhotoFiles(files)
+                      }
+                    }}
+                    placeholder={t.composePlaceholder}
+                    disabled={publishing}
+                    className="mt-1.5 w-full resize-none bg-transparent text-[15px] leading-[1.6] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                  />
+
+                  {composePhotos.length > 0 && (
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      {composePhotos.map((photo) => (
+                        <div
+                          key={photo.id}
+                          className="relative aspect-square overflow-hidden rounded-[10px] bg-[var(--bg-panel)]"
+                        >
+                          <img src={photo.dataUrl} alt={photo.alt} className="h-full w-full object-cover" />
+                          <button
+                            type="button"
+                            aria-label={t.removePhoto}
+                            onClick={() => setComposePhotos((prev) => prev.filter((p) => p.id !== photo.id))}
+                            className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white cursor-pointer"
+                          >
+                            <X className="h-3 w-3" weight="bold" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex items-center justify-between pt-2 border-t border-[var(--border-hairline)]">
+                    <div className="flex items-center gap-2 -ml-1">
+                      <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files) void appendPhotoFiles(e.target.files)
+                          e.target.value = ''
+                        }}
+                      />
+                      <IconAction
+                        label={t.addPhotos}
+                        size="md"
+                        disabled={publishing || composePhotos.length >= 9}
+                        onClick={() => photoInputRef.current?.click()}
+                      >
+                        <ImageIcon className="h-4 w-4" />
+                      </IconAction>
+                      {composePhotos.length > 0 && (
+                        <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                          {composePhotos.length} / 9
+                        </span>
+                      )}
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={publishing || (!composeText.trim() && composePhotos.length === 0)}
+                      onClick={() => void handlePublishPost()}
+                    >
+                      {publishing ? t.publishing : t.publish}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <ViewStateGate
+            connected={connected}
+            loading={loading}
+            error={error}
+            empty={!composeOpen && entries.length === 0}
+            emptyIcon={<Sparkles className="h-8 w-8" />}
+            emptyTitle={t.emptyTitle}
+          >
           <div className="divide-y divide-[var(--border-hairline)]">
             {entries.map((entry) => {
               const comments = entry.comments ?? []
@@ -570,6 +664,7 @@ export function FeedView({
             </div>
           )}
         </ViewStateGate>
+        </>
       )}
 
       {lightboxImage && (
@@ -579,104 +674,6 @@ export function FeedView({
           closeLabel={t.closeLightbox}
           onClose={() => setLightboxImage(null)}
         />
-      )}
-
-      {composeOpen && (
-        <Sheet
-          title={t.composeTitle}
-          size="sm"
-          onClose={() => {
-            if (!publishing) setComposeOpen(false)
-          }}
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={publishing}
-                onClick={() => setComposeOpen(false)}
-              >
-                {t.cancel}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={publishing || (!composeText.trim() && composePhotos.length === 0)}
-                onClick={() => void handlePublishPost()}
-              >
-                {publishing ? t.publishing : t.publish}
-              </Button>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-3 p-5">
-            <Textarea
-              rows={4}
-              autoFocus
-              value={composeText}
-              onChange={(e) => setComposeText(e.target.value)}
-              onPaste={(e) => {
-                const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
-                if (files.length) {
-                  e.preventDefault()
-                  void appendPhotoFiles(files)
-                }
-              }}
-              placeholder={t.composePlaceholder}
-              disabled={publishing}
-              className="resize-none text-[14px]"
-            />
-
-            {composePhotos.length > 0 && (
-              <div className="grid grid-cols-3 gap-2">
-                {composePhotos.map((photo) => (
-                  <div
-                    key={photo.id}
-                    className="group relative aspect-square overflow-hidden rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
-                  >
-                    <img src={photo.dataUrl} alt={photo.alt} className="h-full w-full object-cover" />
-                    <button
-                      type="button"
-                      aria-label={t.removePhoto}
-                      onClick={() => setComposePhotos((prev) => prev.filter((p) => p.id !== photo.id))}
-                      className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white cursor-pointer"
-                    >
-                      <X className="h-3 w-3" weight="bold" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files) void appendPhotoFiles(e.target.files)
-                  e.target.value = ''
-                }}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={publishing || composePhotos.length >= 9}
-                onClick={() => photoInputRef.current?.click()}
-              >
-                <ImageIcon className="h-3.5 w-3.5" />
-                <span>{t.addPhotos}</span>
-              </Button>
-              {composePhotos.length > 0 && (
-                <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
-                  {composePhotos.length} / 9
-                </span>
-              )}
-            </div>
-          </div>
-        </Sheet>
       )}
     </PageShell>
   )

@@ -1,7 +1,7 @@
 // Agent-scope plugin for `plugins/feed`:
-// Injects recent liked feed entries passively via context injection (`agent/pre-step`)
-// so HEAD knows the owner's preferences without waking an extra turn.
-// Outbound replies/posts to `feed` go through the unified `channel_send(channel="feed", ...)` tool.
+// Injects incremental diffs of recent feed activity (`whale:feed-recent`, mode: 'diff')
+// so HEAD stays aware of new owner posts, likes, and comments asynchronously without
+// triggering an unprompted chat turn. Reading full history or liking uses `channel_action(channel="feed", ...)`.
 import { registerContextInjector } from '../../protocol/context-injection.mjs'
 
 export const name = 'whale-feed-agent'
@@ -9,16 +9,23 @@ export const inject = ['feed']
 
 export function apply(ctx) {
   const dispose = registerContextInjector(ctx, {
-    kind: 'whale:feed-likes',
-    mode: 'snapshot',
+    kind: 'whale:feed-recent',
+    mode: 'diff',
     clearWhenEmpty: true,
-    emptyNotice: 'Liked feed entries: none.',
     read: () => {
-      const entries = ctx.feed?.list?.({ limit: 30 })?.entries || []
-      const liked = entries.filter((e) => e.liked).slice(0, 8)
-      if (!liked.length) return ''
-      const lines = liked.map((e) => `- [${e.kind}] ${e.title || e.id} (whale://feed/${e.id})`)
-      return `Liked feed entries:\n${lines.join('\n')}`
+      const entries = ctx.feed?.list?.({ limit: 5 })?.entries || []
+      if (!entries.length) return ''
+      const rows = entries.map((e) => ({
+        id: e.id,
+        author: e.author || 'whale',
+        ts: e.ts,
+        body: String(e.body || '').slice(0, 80),
+        ...(e.media?.length ? { media: e.media.length } : {}),
+        ...(e.card?.title ? { card: e.card.title } : {}),
+        ...(e.liked ? { liked: true } : {}),
+        ...(e.comments?.length ? { comments: e.comments.length } : {}),
+      }))
+      return JSON.stringify({ feed_recent: rows })
     },
   })
   if (typeof ctx.effect === 'function') {

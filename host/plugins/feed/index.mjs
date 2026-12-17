@@ -527,18 +527,13 @@ export function apply(ctx, config = {}) {
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
 
   const dispatchSurfaceEvent = async (ev) => {
-    // Active user interactions (comments, owner posts, card actions) enter HEAD through
-    // the exact same `whale:inbound` pipeline; passive likes go via registerContextInjector.
+    // Active user interactions (comments, card actions) enter HEAD via `whale:inbound`.
+    // Owner posts stay asynchronous and reach HEAD passively via `whale:feed-recent` diff injection.
     let promptText = ''
     let requestId = ''
     if (ev?.kind === 'comment' && ev.comment?.body) {
       promptText = ev.comment.body
       requestId = `gw-feed:${ev.comment.id}`
-    } else if (ev?.kind === 'post' && ev.entry) {
-      const mediaCount = Array.isArray(ev.entry.media) ? ev.entry.media.length : 0
-      const parts = [ev.entry.body || '', mediaCount ? `[${mediaCount} media]` : ''].filter(Boolean)
-      promptText = parts.join(' ')
-      requestId = `gw-feed-post:${ev.entry.id}`
     } else if (ev?.kind === 'card_action' && ev.action) {
       promptText = JSON.stringify({
         card_action: ev.action,

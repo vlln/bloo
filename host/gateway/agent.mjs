@@ -60,7 +60,13 @@ function createGatewayFallbackAdapter(ctx, home) {
           id: 'feed',
           label: '动态',
           online: true,
-          capabilities: { send: true, replyToEntry: true, attachments: true, cards: true },
+          capabilities: {
+            send: true,
+            replyToEntry: true,
+            attachments: true,
+            cards: true,
+            actions: ['read', 'like'],
+          },
         })
       }
       return list
@@ -84,6 +90,27 @@ function createGatewayFallbackAdapter(ctx, home) {
       return data ?? { delivered: false, channel_id: req.channelId, error: 'Gateway unavailable' }
     },
     async performChannelAction(req) {
+      if (req?.channelId === 'feed') {
+        const feed = getFeed()
+        if (!feed) return { ok: false, error: 'Feed service unavailable' }
+        const action = String(req.action || '').trim()
+        const params = req.params && typeof req.params === 'object' ? req.params : {}
+        if (action === 'read') {
+          const rawId = params.id ? (whaleRefToId(String(params.id), 'feed') || String(params.id).trim()) : ''
+          if (rawId) {
+            const entry = feed.get(rawId)
+            return entry ? { ok: true, entry } : { ok: false, error: `Feed entry not found: ${rawId}` }
+          }
+          return { ok: true, ...feed.list({ limit: params.limit ?? 15, before: params.before }) }
+        }
+        if (action === 'like') {
+          const rawId = params.id ? (whaleRefToId(String(params.id), 'feed') || String(params.id).trim()) : ''
+          if (!rawId) return { ok: false, error: 'id is required for feed like' }
+          const entry = feed.toggleLike(rawId, typeof params.liked === 'boolean' ? params.liked : true)
+          return { ok: true, entry }
+        }
+        return { ok: false, error: `Unsupported feed action: ${action}` }
+      }
       if (typeof gw?.performChannelAction === 'function') return gw.performChannelAction(req)
       const data = await callHttp('/gateway/action', req)
       return data ?? { ok: false, reason: 'gateway_unavailable' }
