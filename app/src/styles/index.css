@@ -24,7 +24,10 @@
 
   [data-surface='pet'],
   [data-surface='pet'] body,
-  [data-surface='pet'] #root {
+  [data-surface='pet'] #root,
+  [data-surface='quick'],
+  [data-surface='quick'] body,
+  [data-surface='quick'] #root {
     background: transparent !important;
     background-image: none !important;
     overflow: hidden;

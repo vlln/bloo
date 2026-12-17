@@ -47,6 +47,9 @@ export const settingsMessages = {
     profileGroup: '个人信息', profileName: '称呼', profileNamePlaceholder: '设置你的称呼', profileAvatar: '更换头像',
     profileChoose: '选择…', profileChange: '更换…', profileRemove: '移除头像', profileSaved: '已更新个人信息',
     profileSaveFailed: '保存失败', profileTooLarge: '图片需小于 2MB',
+    quickCaptureGroup: '全局速记', quickCaptureEnable: '全局快捷键', quickCaptureKey: '呼出热键',
+    quickCaptureRecording: '按下组合键…', quickCaptureNeedMod: '需包含修饰键',
+    quickCaptureSaved: '已更新快捷键', quickCaptureFailed: '快捷键不可用',
   },
   en: {
     authSignedIn: 'Signed in to DeepSeek', authSignInFailed: 'Could not start sign-in', authSignedOut: 'Signed out of DeepSeek', authSignOutFailed: 'Could not sign out',
@@ -92,5 +95,8 @@ export const settingsMessages = {
     profileGroup: 'Profile', profileName: 'Name', profileNamePlaceholder: 'Set your name', profileAvatar: 'Change avatar',
     profileChoose: 'Choose…', profileChange: 'Change…', profileRemove: 'Remove avatar', profileSaved: 'Profile saved',
     profileSaveFailed: 'Save failed', profileTooLarge: 'Image must be under 2MB',
+    quickCaptureGroup: 'Quick capture', quickCaptureEnable: 'Global shortcut', quickCaptureKey: 'Shortcut',
+    quickCaptureRecording: 'Press shortcut…', quickCaptureNeedMod: 'Use a modifier key',
+    quickCaptureSaved: 'Shortcut updated', quickCaptureFailed: 'Shortcut unavailable',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

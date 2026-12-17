@@ -36,6 +36,20 @@
         "resizable": false,
         "skipTaskbar": true,
         "shadow": false
+      },
+      {
+        "label": "quick",
+        "title": "Bloo Quick Capture",
+        "url": "index.html?surface=quick",
+        "width": 560,
+        "height": 84,
+        "decorations": false,
+        "transparent": true,
+        "visible": false,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "skipTaskbar": true,
+        "shadow": false
       }
     ],
     "security": {

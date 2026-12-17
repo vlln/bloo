@@ -76,6 +76,7 @@ import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/Ag
 import { resolveLocalOpen } from '@/lib/open-target'
 import { SkillPreviewModal } from '@/components/skills/SkillPreviewModal'
 import { FeedbackModal } from '@/components/feedback/FeedbackModal'
+import { CommandPalette } from '@/components/command/CommandPalette'
 import { OPEN_FEEDBACK_EVENT, type OpenFeedbackDetail } from '@/lib/feedback-api'
 import { formatWhaleUri, isWhaleUri, parseWhaleUri, WhaleNavProvider, type WhaleAddress } from '@/lib/whale-nav'
 import { resolveSettingsTarget, type SettingsSubViewId } from '../../host/protocol/app-map.mjs'
@@ -148,6 +149,7 @@ export function App() {
   const isViewMounted = (view: PrimaryView) => primaryView === view || visitedViews.has(view)
   const [chatJump, setChatJump] = React.useState<{ id: string; nonce: number } | null>(null)
   const [skillPreview, setSkillPreview] = React.useState<string | null>(null)
+  const [commandOpen, setCommandOpen] = React.useState(false)
   const [feedbackModal, setFeedbackModal] = React.useState<OpenFeedbackDetail | null>(null)
   React.useEffect(() => {
     const onOpenFeedback = (ev: Event) => {
@@ -562,6 +564,11 @@ export function App() {
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey) {
+        if (e.key.toLowerCase() === 'k' && !e.shiftKey && !e.altKey) {
+          e.preventDefault()
+          setCommandOpen((v) => !v)
+          return
+        }
         if (e.key === '1') {
           e.preventDefault()
           selectPrimaryView('chat')
@@ -1501,6 +1508,31 @@ export function App() {
         anchorMsgId={feedbackModal?.anchorMsgId}
         onClose={() => setFeedbackModal(null)}
         onToast={pushToast}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        connected={connected}
+        notesMounted={notesMountedRef.current}
+        dnd={dnd}
+        colorMode={colorMode}
+        gatewayStatus={gatewayStatus}
+        artifacts={artifacts}
+        onSelectView={selectPrimaryView}
+        onNavigateUri={(uri) => {
+          const parsed = parseWhaleUri(uri)
+          if (parsed) navigateWhale(parsed)
+        }}
+        onChangeColorMode={setColorMode}
+        onToggleDnd={handleToggleDnd}
+        onToggleInspector={() => {
+          if (primaryViewRef.current !== 'chat') selectPrimaryView('chat')
+          setInspectorOpen((v) => !v)
+        }}
+        onOpenSkill={setSkillPreview}
+        onOpenFeedback={() => setFeedbackModal({ route: `whale://${primaryView}` })}
+        onSendMessage={(text) => void handleSend(text, [])}
       />
 
       <TooltipHost />

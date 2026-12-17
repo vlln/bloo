@@ -17,6 +17,10 @@ const PetSurfaceApp = lazy(() =>
   import('./components/pet/PetSurfaceApp').then((m) => ({ default: m.PetSurfaceApp })),
 )
 
+const QuickCaptureApp = lazy(() =>
+  import('./components/quick/QuickCaptureApp').then((m) => ({ default: m.QuickCaptureApp })),
+)
+
 // Tauri WKWebView ignores `<a target="_blank">`; intercept all external http(s) links
 // globally and delegate them to the OS default browser via `open_path`.
 if (typeof document !== 'undefined') {
@@ -33,8 +37,8 @@ if (typeof document !== 'undefined') {
 }
 
 const surface = new URLSearchParams(window.location.search).get('surface')
-if (surface === 'pet') {
-  document.documentElement.dataset.surface = 'pet'
+if (surface === 'pet' || surface === 'quick') {
+  document.documentElement.dataset.surface = surface
 }
 
 createRoot(document.getElementById('root')!).render(
@@ -44,6 +48,10 @@ createRoot(document.getElementById('root')!).render(
         {surface === 'pet' ? (
           <Suspense fallback={null}>
             <PetSurfaceApp />
+          </Suspense>
+        ) : surface === 'quick' ? (
+          <Suspense fallback={null}>
+            <QuickCaptureApp />
           </Suspense>
         ) : import.meta.env.DEV && surface === 'showcase' ? (
           <UiShowcase />

@@ -133,7 +133,7 @@ let installed = false
 
 /** Named data sets a promo shot can load with `?fixture=`; `stages` swap data mid-render. */
 function installFixture(name: string, locale: UiLocale) {
-  if (name !== 'trip' && name !== 'handoff') return
+  if (name !== 'trip' && name !== 'handoff' && name !== 'night') return
   const p = promoMessages[locale]
   const day = name === 'handoff' ? '2026-12-16' : '2026-12-17'
   const base = {
@@ -146,9 +146,10 @@ function installFixture(name: string, locale: UiLocale) {
     created_at: '2026-12-16T21:40:00',
     updated_at: '2026-12-17T09:12:00',
   }
-  const trip = (delivered: boolean, project: string | null) => ({
+  // Ids change between montage stages so an open editor remounts with the new checklist.
+  const trip = (id: string, done: number, delivered: boolean, project: string | null) => ({
     ...base,
-    id: 'mt_trip',
+    id,
     title: p.tripTitle,
     notes: p.tripNotes,
     project_id: project,
@@ -158,9 +159,9 @@ function installFixture(name: string, locale: UiLocale) {
     order: 0,
     created_at: '2026-12-16T21:41:00',
     checklist: [
-      { id: 'c1', title: p.stepFlights, done: delivered },
-      { id: 'c2', title: p.stepHotel, done: delivered },
-      { id: 'c3', title: p.stepDaily, done: delivered },
+      { id: 'c1', title: p.stepFlights, done: done >= 1 },
+      { id: 'c2', title: p.stepHotel, done: done >= 2 },
+      { id: 'c3', title: p.stepDaily, done: done >= 3 },
     ],
     delivery: delivered
       ? { summary: p.tripDelivered, at: '2026-12-17T15:20:00', refs: ['whale://files/tokyo-itinerary.md'] }
@@ -184,12 +185,19 @@ function installFixture(name: string, locale: UiLocale) {
   let state: { projects: unknown[]; matters: unknown[] } = { projects: [], matters: [] }
   promoGateway.routes.set('/gateway/host/matters', () => ({ ok: true, version: 3, ...state }))
   if (name === 'trip') {
-    state = { projects: [project], matters: [trip(true, 'prj_tokyo'), visa, cat, notes] }
+    state = { projects: [project], matters: [trip('mt_trip', 3, true, 'prj_tokyo'), visa, cat, notes] }
+  } else if (name === 'night') {
+    // Overnight she works through the checklist; once the visa turns up, two matters share an end: a project.
+    promoGateway.stages = {
+      s1: () => { state = { projects: [], matters: [trip('mt_trip_a', 1, false, null), cat, notes] } },
+      s2: () => { state = { projects: [project], matters: [trip('mt_trip_b', 2, false, 'prj_tokyo'), visa, cat, notes] } },
+    }
+    promoGateway.stages.s1()
   } else {
     // A single new matter is never wrapped in a project (product rule), so it lands unfiled.
     promoGateway.stages = {
       before: () => { state = { projects: [], matters: [cat, notes] } },
-      after: () => { state = { projects: [], matters: [trip(false, null), cat, notes] } },
+      after: () => { state = { projects: [], matters: [trip('mt_trip', 0, false, null), cat, notes] } },
     }
     promoGateway.stages.before()
   }

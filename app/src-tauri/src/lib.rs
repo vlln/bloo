@@ -2,6 +2,7 @@ mod macos_dialog;
 mod macos_notify;
 mod pet_window;
 mod plugin_sync;
+mod quick_capture;
 
 use pet_window::{apply_auto_size, move_window, set_hit, start_global_cursor, Lane, PetState};
 use plugin_sync::ensure_plugin;
@@ -1123,6 +1124,8 @@ struct AppShellState {
     main_window: Option<SavedWindowBounds>,
     pet: Option<SavedPetState>,
     dnd: Option<bool>,
+    #[serde(default)]
+    quick_hotkey: Option<quick_capture::QuickHotkeyConfig>,
 }
 
 struct ShellStateStore {
@@ -1357,6 +1360,39 @@ fn set_tray_dnd(state: tauri::State<'_, TrayDndItem>, dnd: bool) -> Result<(), S
     Ok(())
 }
 
+#[tauri::command]
+fn get_quick_hotkey() -> quick_capture::QuickHotkeyConfig {
+    quick_capture::current_config()
+}
+
+#[tauri::command]
+async fn set_quick_hotkey(
+    app: tauri::AppHandle,
+    config: quick_capture::QuickHotkeyConfig,
+) -> Result<quick_capture::QuickHotkeyConfig, String> {
+    let applied = quick_capture::update_hotkey(&app, config)?;
+    let saved = applied.clone();
+    shell_state().update_and_save(
+        |s| {
+            s.quick_hotkey = Some(saved);
+        },
+        true,
+    );
+    Ok(applied)
+}
+
+#[tauri::command]
+fn show_quick_window(app: tauri::AppHandle) -> Result<(), String> {
+    quick_capture::show(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_quick_window(app: tauri::AppHandle, restore_focus: Option<bool>) -> Result<(), String> {
+    quick_capture::hide(&app, restore_focus.unwrap_or(true));
+    Ok(())
+}
+
 /// 'static 单例：detach 的监听/轮询线程（无法 join）与 tauri 命令共用同一个
 /// PetState，借 OnceLock 获得 'static 引用。
 static PET_STATE: OnceLock<PetState> = OnceLock::new();
@@ -1445,7 +1481,9 @@ pub fn run() {
                 }
             }
             start_global_cursor(&app.handle(), pet_state());
+            quick_capture::init(&app.handle(), saved.quick_hotkey.clone());
             let show_main = MenuItem::with_id(app, "show_main", "打开主窗口", true, None::<&str>)?;
+            let quick_note = MenuItem::with_id(app, "quick_note", "快速记录", true, None::<&str>)?;
             let toggle_pet = MenuItem::with_id(app, "toggle_pet", "显示 / 隐藏桌宠", true, None::<&str>)?;
             let initial_dnd_label = if saved.dnd.unwrap_or(false) { "退出勿扰" } else { "开启勿扰" };
             let toggle_dnd = MenuItem::with_id(app, "toggle_dnd", initial_dnd_label, true, None::<&str>)?;
@@ -1457,7 +1495,7 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", "退出蓝莓鲸", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
-                &[&show_main, &toggle_pet, &toggle_dnd, &sep, &open_host, &quit],
+                &[&show_main, &quick_note, &toggle_pet, &toggle_dnd, &sep, &open_host, &quit],
             )?;
 
             let tray = TrayIconBuilder::new()
@@ -1472,6 +1510,9 @@ pub fn run() {
                             let _ = win.show();
                             let _ = win.set_focus();
                         }
+                    }
+                    "quick_note" => {
+                        quick_capture::show(app);
                     }
                     "toggle_pet" => {
                         if let Some(win) = app.get_webview_window("pet") {
@@ -1560,6 +1601,18 @@ pub fn run() {
                     }
                     _ => {}
                 }
+            } else if window.label() == "quick" {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        quick_capture::hide(window.app_handle(), false);
+                    }
+                    WindowEvent::Focused(false) => {
+                        // Dismiss Quick Capture automatically when clicking outside.
+                        quick_capture::hide(window.app_handle(), false);
+                    }
+                    _ => {}
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -1577,6 +1630,10 @@ pub fn run() {
             pet_move_window,
             pet_context_menu,
             set_tray_dnd,
+            get_quick_hotkey,
+            set_quick_hotkey,
+            show_quick_window,
+            hide_quick_window,
             macos_notify::send_native_notification,
             macos_notify::set_dock_badge,
             macos_notify::is_fullscreen_space

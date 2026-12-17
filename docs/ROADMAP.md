@@ -31,7 +31,7 @@
 
 1. **新 Prompt 体系实测与 Eval 调优（✅）**：已完成进程内 M7 Eval 翻新（12 条高信噪比用例 + `--ax-probe` 摩擦自报），统一全第一人称视角并固化 `m7-baseline.json`（91.7%），同步落地 `matter_list(query)` 与可选 `deliver.summary`。
 2. **个人信息设置（称呼、头像，✅）**：落地独立 `plugins/user-profile` 插件（`<WHALE_HOME>/profile.json` + 本地头像 + `whale:user-profile` 结构化注入）与「设置 → 通用 → 个人信息」，同步反映到动态评论头像与称呼。
-3. **全 App 快捷面板（`⌘K`）与 macOS 全局快捷呼出**：应用内任意页面统一快捷键唤起搜索/跳转/命令面板；macOS 全局快捷键随时呼出轻量浮窗（在任意软件中一句话速记事项或灵感）。
+3. **全 App 快捷面板（`⌘K`）与 macOS 全局快捷呼出（✅）**：应用内任意页面 `⌘K` 唤起搜索/跳转/动作面板（复用 `<Sheet>` 与 LIFO Escape 栈）；macOS 原生 Carbon `RegisterEventHotKey` 全局热键（默认 `⌥Space`，支持设置页开关与自定义录制）呼出跨 Space 独立浮窗（`?surface=quick`），`Enter` 后台速记并归还焦点、`⌘Enter` 发并打开主窗口。
 4. **动态富内容发布（图文与卡片）**：支持在「动态」发布和展示图文混排、图片附件与富交互卡片，补齐「动态」作为异步信息流的完整表达能力。
 
 ---

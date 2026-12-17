@@ -26,6 +26,7 @@ export function Sheet({
   titleBadge,
   center,
   actions,
+  header,
   footer,
   size = 'md',
   onClose,
@@ -38,6 +39,7 @@ export function Sheet({
   titleBadge?: React.ReactNode
   center?: React.ReactNode
   actions?: React.ReactNode
+  header?: React.ReactNode
   footer?: React.ReactNode
   size?: SheetSize
   onClose: () => void
@@ -72,25 +74,27 @@ export function Sheet({
           SIZE_CLASS[size],
         )}
       >
-        <div
-          className={cn(
-            'h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] items-center gap-3',
-            center ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex justify-between',
-          )}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {icon}
-            <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate shrink-0">{title}</span>
-            {titleBadge}
-            {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">{subtitle}</span>}
-          </div>
-          {center && <div className="flex items-center justify-center">{center}</div>}
-          {(actions || center) && (
-            <div className="flex items-center justify-end gap-1.5 shrink-0">
-              {actions}
+        {header ?? (
+          <div
+            className={cn(
+              'h-[52px] shrink-0 px-5 border-b border-[var(--border-hairline)] items-center gap-3',
+              center ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex justify-between',
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {icon}
+              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate shrink-0">{title}</span>
+              {titleBadge}
+              {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">{subtitle}</span>}
             </div>
-          )}
-        </div>
+            {center && <div className="flex items-center justify-center">{center}</div>}
+            {(actions || center) && (
+              <div className="flex items-center justify-end gap-1.5 shrink-0">
+                {actions}
+              </div>
+            )}
+          </div>
+        )}
 
         {children}
 

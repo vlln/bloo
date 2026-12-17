@@ -28,6 +28,14 @@ import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
 import { DeepSeekAuthModal } from './DeepSeekAuthModal'
 import { cn } from '@/lib/utils'
+import { useEscapeLayer } from '@/lib/escape-stack'
+import {
+  DEFAULT_QUICK_HOTKEY,
+  getQuickHotkey,
+  keyboardEventToHotkey,
+  setQuickHotkey,
+  type QuickHotkeyConfig,
+} from '@/lib/quick-hotkey'
 import { useOptimisticMap } from '@/lib/use-optimistic'
 import { settingsLocale, settingsMessages } from './settings-text'
 
@@ -222,6 +230,52 @@ export function SettingsView({
   }, [])
   const petToggle = useOptimisticMap<'pet', boolean>(petShown)
   const hostUrl = gatewayStatus?.hostUrl
+
+  const [quickHotkey, setQuickHotkeyState] = React.useState<QuickHotkeyConfig>(DEFAULT_QUICK_HOTKEY)
+  const [recordingHotkey, setRecordingHotkey] = React.useState(false)
+  React.useEffect(() => {
+    if (!isTauri) return
+    void getQuickHotkey().then((cfg) => setQuickHotkeyState(cfg))
+  }, [isTauri])
+  useEscapeLayer(recordingHotkey, () => setRecordingHotkey(false))
+  React.useEffect(() => {
+    if (!recordingHotkey) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return
+      if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Shift') return
+      e.preventDefault()
+      e.stopPropagation()
+      const next = keyboardEventToHotkey(e, true)
+      if (!next) {
+        onToast?.(t.quickCaptureNeedMod)
+        return
+      }
+      setRecordingHotkey(false)
+      void setQuickHotkey(next)
+        .then((applied) => {
+          setQuickHotkeyState(applied)
+          onToast?.(t.quickCaptureSaved)
+        })
+        .catch(() => {
+          onToast?.(t.quickCaptureFailed)
+        })
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [onToast, recordingHotkey, t.quickCaptureFailed, t.quickCaptureNeedMod, t.quickCaptureSaved])
+
+  const handleToggleQuickHotkey = async (enabled: boolean) => {
+    const prev = quickHotkey
+    const next = { ...quickHotkey, enabled }
+    setQuickHotkeyState(next)
+    try {
+      const applied = await setQuickHotkey(next)
+      setQuickHotkeyState(applied)
+    } catch {
+      setQuickHotkeyState(prev)
+      onToast?.(t.quickCaptureFailed)
+    }
+  }
 
   const subViewNode = subView === 'model-auth' ? (
     <DeepSeekAuthModal
@@ -467,6 +521,37 @@ export function SettingsView({
                         />
                       )}
                     </SettingsGroup>
+
+                    {isTauri && (
+                      <SettingsGroup title={t.quickCaptureGroup}>
+                        <SettingsRow
+                          title={t.quickCaptureEnable}
+                          control={
+                            <Switch
+                              checked={quickHotkey.enabled}
+                              aria-label={t.quickCaptureEnable}
+                              onCheckedChange={(checked) => void handleToggleQuickHotkey(checked)}
+                            />
+                          }
+                        />
+                        {quickHotkey.enabled && (
+                          <SettingsRow
+                            title={t.quickCaptureKey}
+                            control={
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={recordingHotkey ? 'primary' : 'secondary'}
+                                onClick={() => setRecordingHotkey((v) => !v)}
+                                className="min-w-[84px] font-mono"
+                              >
+                                {recordingHotkey ? t.quickCaptureRecording : quickHotkey.label}
+                              </Button>
+                            }
+                          />
+                        )}
+                      </SettingsGroup>
+                    )}
 
                     {!isTauri && (
                       <SettingsGroup title={t.accessKey}>
