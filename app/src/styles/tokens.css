@@ -56,24 +56,20 @@
   --action-dock-bg: #252932;
   --action-dock-fg: #f3f5f8;
 
-  /* Layer 2: Top-Level Liquid Glass (directional specular refraction + sub-pixel luminous rim) */
-  --glass-bg: rgba(246, 248, 252, 0.68);
-  --glass-bg-hover: rgba(255, 255, 255, 0.82);
+  /* Layer 2: Top-Level Liquid Glass (borderless soft frosted glass + subtle diffused shadow) */
+  --glass-bg: rgba(246, 248, 252, 0.72);
+  --glass-bg-hover: rgba(255, 255, 255, 0.86);
   --glass-specular: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(255, 255, 255, 0.16) 42%,
-    rgba(255, 255, 255, 0.04) 72%,
-    rgba(255, 255, 255, 0.36) 100%
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.14) 45%,
+    rgba(255, 255, 255, 0.02) 100%
   );
-  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-border: transparent;
   --glass-pill-active: #ffffff;
   --glass-shadow:
-    0 4px 16px rgba(15, 28, 48, 0.07),
-    0 1px 3px rgba(15, 28, 48, 0.05),
-    0 0 0 0.5px rgba(15, 28, 48, 0.08),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
-    inset 0 -0.5px 0 rgba(15, 28, 48, 0.06);
+    0 4px 16px rgba(15, 28, 48, 0.08),
+    0 1px 3px rgba(15, 28, 48, 0.04);
   --glass-drag-bar-bg: rgba(255, 255, 255, 0.42);
   --glass-drag-bar-border: rgba(0, 0, 0, 0.04);
   --glass-menu-bg: rgba(255, 255, 255, 0.84);
@@ -215,24 +211,20 @@
   --action-dock-bg: #323845;
   --action-dock-fg: #f3f5f8;
 
-  /* Layer 2: Dark Liquid Glass (directional specular refraction + crisp sub-pixel rim) */
-  --glass-bg: rgba(48, 52, 62, 0.42);
-  --glass-bg-hover: rgba(66, 70, 82, 0.54);
+  /* Layer 2: Dark Liquid Glass (borderless soft frosted glass + diffused elevation shadow) */
+  --glass-bg: rgba(56, 60, 70, 0.46);
+  --glass-bg-hover: rgba(72, 76, 88, 0.56);
   --glass-specular: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.03) 40%,
-    rgba(255, 255, 255, 0) 70%,
-    rgba(255, 255, 255, 0.06) 100%
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.02) 45%,
+    rgba(255, 255, 255, 0) 100%
   );
-  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass-border: transparent;
   --glass-pill-active: rgba(255, 255, 255, 0.16);
   --glass-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.34),
-    0 1px 4px rgba(0, 0, 0, 0.22),
-    0 0 0 0.5px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+    0 8px 24px rgba(0, 0, 0, 0.32),
+    0 2px 6px rgba(0, 0, 0, 0.18);
   --glass-drag-bar-bg: rgba(24, 24, 26, 0.44);
   --glass-drag-bar-border: rgba(255, 255, 255, 0.06);
   --glass-menu-bg: rgba(44, 48, 56, 0.92);
