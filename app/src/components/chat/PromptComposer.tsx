@@ -1,12 +1,14 @@
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
+  BookOpen,
+  Brain,
   Cpu,
   FileText,
-  Kanban as FolderKanban,
   Plus,
   Quotes as Quote,
   Sparkle as Sparkles,
+  Target,
   Terminal,
   X,
 } from '@phosphor-icons/react'
@@ -19,7 +21,7 @@ import { cn } from '@/lib/utils'
 
 export interface MentionRef {
   id: string
-  kind: 'goal' | 'worker' | 'file' | 'skill' | 'command'
+  kind: 'goal' | 'feed' | 'memory' | 'note' | 'worker' | 'file' | 'skill' | 'command'
   label: string
   detail?: string
   /** Handle the model can use directly: a whale:// address for tool objects, an absolute path for files. */
@@ -113,7 +115,10 @@ interface PromptComposerProps {
 }
 
 const KIND_LABEL: Record<MentionRef['kind'], string> = {
-  goal: 'Goal',
+  goal: 'Matter',
+  feed: 'Feed',
+  memory: 'Memory',
+  note: 'Note',
   worker: 'Worker',
   file: 'File',
   skill: 'Skill',
@@ -128,7 +133,16 @@ export function MentionKindIcon({
   className?: string
 }) {
   if (kind === 'goal') {
-    return <FolderKanban data-mention-kind="goal" className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
+    return <Target data-mention-kind="goal" className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
+  }
+  if (kind === 'feed') {
+    return <Sparkles data-mention-kind="feed" className={cn('h-3 w-3 shrink-0 text-[var(--nav-feed)]', className)} />
+  }
+  if (kind === 'memory') {
+    return <Brain data-mention-kind="memory" className={cn('h-3 w-3 shrink-0 text-[var(--accent-primary)]', className)} />
+  }
+  if (kind === 'note') {
+    return <BookOpen data-mention-kind="note" className={cn('h-3 w-3 shrink-0 text-[var(--text-secondary)]', className)} />
   }
   if (kind === 'worker') {
     return <Cpu data-mention-kind="worker" className={cn('h-3 w-3 shrink-0 text-[var(--status-warning)]', className)} />

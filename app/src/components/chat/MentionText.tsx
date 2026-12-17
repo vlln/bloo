@@ -8,7 +8,13 @@ const MENTION = /@\[([^\]]+)\]\((?:<([^>]+)>|([^)\s]+))\)|\[([^\]]+)\]\((whale:\
 function kindOf(target: string): MentionRef['kind'] {
   if (!isWhaleUri(target)) return /(^|\/)SKILL\.md$/.test(target) ? 'skill' : 'file'
   const kind = parseWhaleUri(target)?.kind
-  return kind === 'goal' || kind === 'matter' ? 'goal' : kind === 'worker' || kind === 'skill' ? kind : 'file'
+  if (kind === 'goal' || kind === 'matter') return 'goal'
+  if (kind === 'feed') return 'feed'
+  if (kind === 'memory') return 'memory'
+  if (kind === 'notes') return 'note'
+  if (kind === 'worker' || kind === 'agent') return 'worker'
+  if (kind === 'skill') return 'skill'
+  return 'file'
 }
 
 function renderInlineMentions(
