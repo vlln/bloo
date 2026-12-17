@@ -6,6 +6,9 @@ export const promoLocale = detectLocale
 export const promoMessages = {
   zh: {
     personaName: '蓝莓鲸',
+    phoneTime: '21:40',
+    phoneChannel: '飞书',
+    phonePlaceholder: '发消息',
     projectTokyo: '东京自由行',
     visaTitle: '办签证',
     visaNotes: '本人带护照去领馆',
@@ -42,6 +45,9 @@ export const promoMessages = {
   },
   en: {
     personaName: 'Bloo',
+    phoneTime: '9:40',
+    phoneChannel: 'Feishu',
+    phonePlaceholder: 'Message',
     projectTokyo: 'Tokyo trip',
     visaTitle: 'Get the visa',
     visaNotes: 'In person at the consulate, bring the passport',

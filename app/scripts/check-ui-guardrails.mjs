@@ -206,7 +206,7 @@ export function lintHardcodedCopy(rel, content) {
 
 const SHORT_LABEL_KEY_RE = /^(?:new|add|mark|delete|retry|pause|resume|clear|cancel|restore)[A-Z]|(?:Label|Toggle|Action|Button|Btn|Add|Tag)$|Kind[A-Z]/
 const EMPTY_COPY_KEY_RE = /(?:^empty[A-Z]|Empty(?:Hint|Title)?$)/
-const HINT_COPY_KEY_RE = /(?:Hint|Desc|Description|Notice|Note|Tip|Tooltip)$/
+const HINT_COPY_KEY_RE = /(?:Subtitle|Hint|Desc|Description|Notice|Note|Tip|Tooltip)$/
 const LONG_COPY_KEY_RE = /(?:Placeholder|Hint|Desc|Description|Empty|Notice|Error|Message|Tooltip|Tip|Prefix|Summary)$/
 const EXAMPLE_PAREN_RE = /（(?:如|例如)[:：]|\(e\.g\./i
 const PREACHY_PLACEHOLDER_RE = /(?:回车(?:确认|继续|创建|提交|发送)|press\s+enter)/i
@@ -242,8 +242,13 @@ export function lintTextDictionary(relPath, content) {
       }
       if (HINT_COPY_KEY_RE.test(key)) {
         const cjkCount = (rawVal.match(/[\u4e00-\u9fff]/g) || []).length
-        if (cjkCount > 16) {
-          errors.push(`[B-Text] ${relPath}:${idx + 1} 提示/说明文案 "${key}" 过长 ("${rawVal}")，请控制在 16 字以内，不要写迁移或解释性散文`)
+        if (cjkCount > 7) {
+          errors.push(`[B-Text] ${relPath}:${idx + 1} 副标题/提示文案 "${key}" 过长 ("${rawVal}")，请控制在 7 字以内`)
+        } else if (cjkCount === 0) {
+          const wordCount = rawVal.trim().split(/\s+/).filter(Boolean).length
+          if (wordCount > 6) {
+            errors.push(`[B-Text] ${relPath}:${idx + 1} English hint/subtitle "${key}" too long ("${rawVal}"), keep within 6 words`)
+          }
         }
         continue
       }

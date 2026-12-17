@@ -42,7 +42,7 @@ export const libraryMessages = {
     loadMore: '显示更多',
     sourceGroup: (title: string) => title,
     sourceEmpty: '这个文件夹是空的',
-    pickNote: '选择左侧的笔记查看',
+    pickNote: '选择左侧笔记',
   },
   en: {
     filesTitle: 'Resources',

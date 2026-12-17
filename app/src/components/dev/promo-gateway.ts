@@ -79,6 +79,14 @@ export const promoGateway = {
     this.presence = { ...this.presence, ...patch }
     this.emit('presence', this.presence)
   },
+  /** Data stages of the loaded fixture. */
+  stages: {} as Record<string, () => void>,
+  /** Swap to a data stage, then make the app refetch the way the host does: a busy -> idle presence edge. */
+  applyStage(name: string) {
+    this.stages[name]?.()
+    this.setPresence({ busy: true })
+    this.setPresence({ busy: false })
+  },
 }
 
 // Defaults the shell needs to come online; scenes override or add routes.
@@ -123,10 +131,11 @@ for (const [path, handler] of Object.entries(defaults)) promoGateway.routes.set(
 
 let installed = false
 
-/** Named data sets a promo shot can load with `?fixture=`. */
+/** Named data sets a promo shot can load with `?fixture=`; `stages` swap data mid-render. */
 function installFixture(name: string, locale: UiLocale) {
-  if (name !== 'trip') return
+  if (name !== 'trip' && name !== 'handoff') return
   const p = promoMessages[locale]
+  const day = name === 'handoff' ? '2026-12-16' : '2026-12-17'
   const base = {
     notes: '',
     status: 'active',
@@ -137,43 +146,53 @@ function installFixture(name: string, locale: UiLocale) {
     created_at: '2026-12-16T21:40:00',
     updated_at: '2026-12-17T09:12:00',
   }
-  const matters = [
-    {
-      ...base,
-      id: 'mt_trip',
-      title: p.tripTitle,
-      notes: p.tripNotes,
-      project_id: 'prj_tokyo',
-      areas: [p.tripArea],
-      when: '2026-12-17',
-      deadline: '2026-12-18',
-      order: 0,
-      checklist: [
-        { id: 'c1', title: p.stepFlights, done: true },
-        { id: 'c2', title: p.stepHotel, done: true },
-        { id: 'c3', title: p.stepDaily, done: true },
-      ],
-      delivery: { summary: p.tripDelivered, at: '2026-12-17T15:20:00', refs: ['whale://files/tokyo-itinerary.md'] },
-    },
-    { ...base, id: 'mt_visa', title: p.visaTitle, notes: p.visaNotes, project_id: 'prj_tokyo', areas: [p.tripArea], when: '2026-12-17', deadline: '2026-12-24', order: 1 },
-    { ...base, id: 'mt_cat', title: p.catFood, project_id: null, areas: [p.homeArea], when: '2026-12-17', deadline: null, order: 2 },
-    { ...base, id: 'mt_notes', title: p.meetingNotes, project_id: null, areas: [p.workArea], when: '2026-12-17', deadline: null, order: 3 },
-  ]
-  const projects = [
-    {
-      id: 'prj_tokyo',
-      title: p.projectTokyo,
-      notes: '',
-      status: 'active',
-      areas: [p.tripArea],
-      refs: [],
-      order: 0,
-      created_at: '2026-12-16T21:40:00',
-      updated_at: '2026-12-17T09:12:00',
-      progress: { done: 0, total: 2, ratio: 0 },
-    },
-  ]
-  promoGateway.routes.set('/gateway/host/matters', () => ({ ok: true, version: 3, projects, matters }))
+  const trip = (delivered: boolean, project: string | null) => ({
+    ...base,
+    id: 'mt_trip',
+    title: p.tripTitle,
+    notes: p.tripNotes,
+    project_id: project,
+    areas: [p.tripArea],
+    when: day,
+    deadline: '2026-12-18',
+    order: 0,
+    created_at: '2026-12-16T21:41:00',
+    checklist: [
+      { id: 'c1', title: p.stepFlights, done: delivered },
+      { id: 'c2', title: p.stepHotel, done: delivered },
+      { id: 'c3', title: p.stepDaily, done: delivered },
+    ],
+    delivery: delivered
+      ? { summary: p.tripDelivered, at: '2026-12-17T15:20:00', refs: ['whale://files/tokyo-itinerary.md'] }
+      : null,
+  })
+  const visa = { ...base, id: 'mt_visa', title: p.visaTitle, notes: p.visaNotes, project_id: 'prj_tokyo', areas: [p.tripArea], when: day, deadline: '2026-12-24', order: 1 }
+  const cat = { ...base, id: 'mt_cat', title: p.catFood, project_id: null, areas: [p.homeArea], when: day, deadline: null, order: 2 }
+  const notes = { ...base, id: 'mt_notes', title: p.meetingNotes, project_id: null, areas: [p.workArea], when: day, deadline: null, order: 3 }
+  const project = {
+    id: 'prj_tokyo',
+    title: p.projectTokyo,
+    notes: '',
+    status: 'active',
+    areas: [p.tripArea],
+    refs: [],
+    order: 0,
+    created_at: '2026-12-16T21:40:00',
+    updated_at: '2026-12-17T09:12:00',
+    progress: { done: 0, total: 2, ratio: 0 },
+  }
+  let state: { projects: unknown[]; matters: unknown[] } = { projects: [], matters: [] }
+  promoGateway.routes.set('/gateway/host/matters', () => ({ ok: true, version: 3, ...state }))
+  if (name === 'trip') {
+    state = { projects: [project], matters: [trip(true, 'prj_tokyo'), visa, cat, notes] }
+  } else {
+    // A single new matter is never wrapped in a project (product rule), so it lands unfiled.
+    promoGateway.stages = {
+      before: () => { state = { projects: [], matters: [cat, notes] } },
+      after: () => { state = { projects: [], matters: [trip(false, null), cat, notes] } },
+    }
+    promoGateway.stages.before()
+  }
   promoGateway.presence = { ...promoGateway.presence, personaName: p.personaName }
 }
 
