@@ -28,12 +28,16 @@
   [data-glass-tier='native-vibrancy'] body {
     background-color: transparent;
     background-image: none;
-    --bg-panel: rgba(240, 242, 246, 0.62);
+  }
+
+  [data-glass-tier='native-liquid'],
+  [data-glass-tier='native-vibrancy'] {
+    --bg-panel: rgba(240, 242, 246, 0.56);
   }
 
   .dark[data-glass-tier='native-liquid'],
   .dark[data-glass-tier='native-vibrancy'] {
-    --bg-panel: rgba(20, 23, 30, 0.68);
+    --bg-panel: rgba(18, 20, 26, 0.64);
   }
 
   [data-surface='pet'],
