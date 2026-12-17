@@ -2,7 +2,7 @@
 
 > 本体系严格分离四类内容：
 > 1. **功能与行为需求（`1-requirements/`）**：零技术、零视觉细节，描述产品应有的用户可见行为与边界；
-> 2. **界面与交互设计（`2-design/`）**：视觉语言、配色、卡片/抽屉/桌宠交互形态与提示三出口；
+> 2. **界面与交互设计（`2-design/`）**：视觉语言、配色、卡片/抽屉/桌宠交互形态与四层通知体验；
 > 3. **技术架构（`3-architecture/`）**：纯技术结构、数据账本、协议机制与桌面壳运行时架构（一文一域、互不重叠）；
 > 4. **运维与验证手册（`4-operations/`）**：运行时地图、评测与压测操作手册。
 > 历史档案完整备份在 [docs.bak/](../docs.bak/)。
@@ -27,7 +27,7 @@
 | [任务推进与委派闭环](1-requirements/tasks-and-delegation.md) | 交办并行、中途改要求、阻塞追问、交付核验与完成归档 |
 | [记忆、偏好与自我成长](1-requirements/memory-and-growth.md) | 三类信息、语气偏好 vs 办事流程边界、升级保留与一键撤回 |
 | [自动化、权限与安全](1-requirements/automation-and-safety.md) | 定时/事件触发、安静时段、敏感操作确认与本地脱敏 |
-| [界面信息架构与功能地图](1-requirements/interface-and-experience.md) | 从左到右三栏树形布局、用户级/Agent级/系统级归属原则、UI 时序与连续性准则、提示三出口 |
+| [界面信息架构与功能地图](1-requirements/interface-and-experience.md) | 从左到右三栏树形布局、用户级/Agent级/系统级归属原则、UI 时序与连续性准则、四层通知与静默体系 |
 
 ## 2. 界面与交互设计（`2-design/` · 纯视觉与交互规范）
 
@@ -50,7 +50,7 @@
 | [Gateway 与通道架构](3-architecture/gateway-and-channels.md) | `Gateway / AgentBridge` 解耦、`ChannelAdapter`、入站来源标记与出站规则、SSE、`ctx.approval` 与 `channel_*` 规格 |
 | [富交互卡片系统架构](3-architecture/rich-cards.md) | 统一 `CardRecord` 双轨架构（原生结构化卡 + 沙箱 HTML Widget）、`card_send / card_update`、5 态机双向回传与跨通道渐进降级 |
 | [事项系统架构规格](3-architecture/matters.md) | 独立插件 `plugins/matter`：三层信息定位、唯一原子 `Matter` × `assignee(user/agent)` × 可选 `schedule` × 1 层子事项与 `matter_*`（4 动作） |
-| [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<DSH_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
+| [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<WHALE_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | Surface 路由分流、前端模块与单向状态流、Gateway API 契约（含 M2 与过渡期清单）、Tauri 托管与 `BodySurface` 协议 |
 | [DSH 后台调试面架构](3-architecture/debug-console.md) | DSH 原生双槽位（右侧 `Event Stream` + 左侧 `Whale Runtime`）、跨端统一事件总线与 `/whale-debug/*` 契约 |

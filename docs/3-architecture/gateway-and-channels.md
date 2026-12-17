@@ -28,7 +28,7 @@
 ### 2.1 运行形态与代码解耦（支持未来独立 Relay Server）
 
 - **单机默认部署（2 进程）**：Tauri 桌面壳进程（`desktop` + `pet`）+ `dsh` 宿主进程（内置挂载 `plugins/gateway`、飞书 Adapter 及各领域插件，零额外 IPC 进程）。
-- **代码层严格解耦**：`Gateway` 模块只通过极薄的 **`AgentBridge`** 接口与 `HyperAgent` 交互（`sendInbound`、`onOutbound`、`resolveApproval`、`listHistory`），**不直接 import `plugins/goal`、`plugins/memory`、`plugins/worker` 或 `dsh` 内部状态**。未来如需将 `Gateway` 独立部署为远端 Relay Server（或主大脑迁至独立计算机），仅需将 `AgentBridge` 从进程内直连替换为 WebSocket/HTTP 传输实现即可。
+- **代码层严格解耦**：`Gateway` 模块只通过极薄的 **`AgentBridge`** 接口与 `HyperAgent` 交互（`sendInbound`、`onOutbound`、`resolveApproval`、`listHistory`），**不直接 import `plugins/matter`、`plugins/memory`、`plugins/worker` 或 `dsh` 内部状态**。未来如需将 `Gateway` 独立部署为远端 Relay Server（或主大脑迁至独立计算机），仅需将 `AgentBridge` 从进程内直连替换为 WebSocket/HTTP 传输实现即可。
 
 ### 2.2 `ChannelAdapter` 标准插件接口
 

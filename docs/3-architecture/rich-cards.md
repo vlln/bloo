@@ -11,7 +11,7 @@
 2. **双轨极简表达（不搞垂类工具爆炸）**：
    - **Track A · 原生结构化卡（85% 高频默认）**：由极简扁平语义字段声明（标题、摘要、列表、步骤、文件、轻量输入、按钮），零拼错风险、原生深色/浅色哑光视觉、天然跨端映射飞书/Telegram。
    - **Track B · 沙箱 HTML Widget（15% 开放域逃生舱）**：用于交互图表、对比表、可勾选清单、时间轴等长尾场景，运行于受限 `iframe` 沙箱内并注入主题 Token 与极薄双向桥。
-3. **正文与动作严格解耦**：宿主绝不对 Agent 的自然语言正文做正则解析；所有卡片一律走结构化工具（`artifact_deliver` / `card_send` / `card_update`）。
+3. **正文与动作严格解耦**：宿主绝不对 Agent 的自然语言正文做正则解析；所有卡片一律走结构化工具（`card_send` / `card_update`）。
 4. **独立成卡 + 最小兜底**：
    - 任何卡片在对话流中**强制独立成卡**，打断普通文字气泡合并，绝不塞进普通对话气泡里。
    - 每张卡（包括 Track B 的 HTML Widget）**必须携带 `title` + `summary`**，保证在任意弱通道与历史摘要中都不白屏、不失义。
@@ -46,7 +46,7 @@ interface CardRecord {
     state: 'done' | 'running' | 'pending' | 'failed'
     detail?: string
   }>
-  file?: { path: string; name?: string; mime?: string } // 本地产物（artifact_deliver 统一产出此结构）
+  file?: { path: string; name?: string; mime?: string } // 本地产物文件
   inputs?: Array<{                             // 轻量表单控件（仅交互卡使用）
     name: string
     label: string
@@ -80,9 +80,9 @@ interface CardAction {
 }
 ```
 
-### 2.2 与 `artifact_deliver` 的统一关系
+### 2.2 与文件交付的统一关系
 
-- `artifact_deliver` 保留作为绑定 `Goal` 的语义交付入口，底层不再只拼纯文本，而是**直接构造一张 `mode: 'structured'` 的标准产物卡**（含 `title`、`summary`、`file`、`fields` 与 `open` 主按钮「阅读全文」），与 `card_send` 走同一渲染与持久化管线。
+- 长篇报告或方案落盘后，既可通过 `card_send`（传 `file` 与 `open` 动作）在对话流独立成卡，也可通过 `matter_update(deliver)` 挂接到对应事项的交付区。
 
 ---
 
@@ -90,8 +90,8 @@ interface CardAction {
 
 | 工具名 | 参数（类型 · 必填/可选） | 返回结构 | 行为边界 |
 |---|---|---|---|
-| `card_send` | `title`: `string`（必填）<br>`summary`: `string`（必填，弱通道与历史兜底）<br>`mode`: `'structured' \| 'html'`（可选，默认 `'structured'`）<br>`channel`: `string`（可选，省略时留在主窗口对话）<br>`fields` / `markdown` / `items` / `steps` / `file` / `inputs` / `actions`（可选，Track A 字段）<br>`html` / `html_path` / `height` / `state`（可选，Track B 字段） | `{ card_id: string, delivered: boolean, channel_id: string, degraded?: boolean, error?: string }` | 发送一张独立富交互卡片（快讯列表、决策选择、轻表单、进度条或沙箱 HTML Widget）。若卡片已完整表达本轮回复，紧接调用 `no_reply()` 不重复刷文本。 |
-| `card_update` | `card_id`: `string`（必填）<br>`status`: `'active' \| 'pending' \| 'resolved' \| 'cancelled'`（可选）<br>`title` / `summary` / `markdown` / `steps` / `items` / `actions` / `state` / `resolved_summary`（可选，增量合并） | `{ ok: boolean, card_id: string, status: string, error?: string }` | 按 `card_id` 原地刷新进度步骤、更新状态或取消未决提问卡（支持跨通道同步原地 patch，不刷屏发新消息）。 |
+| `card_send` | `title`: `string`（必填）<br>`summary`: `string`（必填，弱通道与历史兜底）<br>`mode`: `'structured' \| 'html'`（可选，默认 `'structured'`）<br>`channel`: `string`（可选，省略时留在主窗口对话）<br>`fields` / `markdown` / `items` / `steps` / `file` / `inputs` / `actions`（可选，Track A 字段）<br>`html` / `html_path` / `height` / `state`（可选，Track B 字段） | `{ card_id: string, delivered: boolean, channel_id: string, degraded?: boolean, error?: string }` | 发送一张独立富交互卡片（快讯列表、决策选择、轻表单、进度条或沙箱 HTML Widget）。 |
+| `card_update` | `id`: `string`（必填，卡片 ID）<br>`status`: `'active' \| 'pending' \| 'resolved' \| 'cancelled'`（可选）<br>`title` / `summary` / `markdown` / `steps` / `items` / `actions` / `state` / `resolved_summary`（可选，增量合并） | `{ ok: boolean, card_id: string, status: string, error?: string }` | 按 `id` 原地刷新进度步骤、更新状态或取消未决提问卡（支持跨通道同步原地 patch，不刷屏发新消息）。 |
 
 ---
 
@@ -100,13 +100,13 @@ interface CardAction {
 ### 4.1 下行与持久化（防重启与换窗退化）
 
 - 宿主维护轻量持久化 `CardStore`（`<WHALE_HOME>/cards/cards.jsonl`，按 `card_id` 索引），记录每张卡的最新快照与 `status`。
-- `card_send` / `card_update` / `artifact_deliver` 写入 `CardStore` 后经 Gateway SSE 推送 `card_upsert` 事件；前端拉取 `/gateway/history` 时，宿主将 `CardStore` 快照与对话历史按时间戳/引用对齐投影，确保**重启 App 或 `HEAD` 换窗后卡片仍完整呈现，绝不退化成纯文本**。
+- `card_send` / `card_update` 写入 `CardStore` 后经 Gateway SSE 推送 `card_upsert` 事件；前端拉取 `/gateway/history` 时，宿主将 `CardStore` 快照与对话历史按时间戳/引用对齐投影，确保**重启 App 或 `HEAD` 换窗后卡片仍完整呈现，绝不退化成纯文本**。
 
 ### 4.2 上行三路分流（`POST /gateway/card-action`）
 
 | `action.kind` | 触发场景 | 执行路径 | 是否唤醒 LLM |
 |---|---|---|---|
-| **`open`** | 「阅读全文」、打开文件、打开外链、`whale://settings/model`、`whale://goal/<id>` 内部跳转（见 [whale-uri.md](whale-uri.md)） | 纯客户端执行（680px 阅读浮层 / 系统打开 / 应用内路由切换） | **否（零延迟、零费用）** |
+| **`open`** | 「阅读全文」、打开文件、打开外链、`whale://settings/model`、`whale://matter/<id>` 内部跳转（见 [whale-uri.md](whale-uri.md)） | 纯客户端执行（680px 阅读浮层 / 系统打开 / 应用内路由切换） | **否（零延迟、零费用）** |
 | **`submit`** | 点击决策按钮、提交单选/多选/短文本表单、HTML Widget 调用 `window.whale.submit(payload)` | `POST /gateway/card-action` → Gateway 原子落盘 `5 态机`（`pending → submitting → resolved` 原地折叠 `resolved_summary`）→ 宿主通过 `agent.followup(..., source: { kind: 'card_action' })` 注入非 `user` 结构化事件唤醒 `HEAD` | **是（不污染 `user` 原始消息）** |
 | **`approve`** | 敏感操作审批 | 直走现有 `ctx.approval` answerer 通道 | **否（直接恢复工具执行）** |
 
