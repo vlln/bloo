@@ -133,10 +133,12 @@ export function CommandPalette({
       { id: 'nav:memory', group: 'nav', title: t.navMemory, shortcut: '⌘5', keywords: splitKw(t.kwMemory), run: () => onSelectView('memory') },
       { id: 'nav:agents', group: 'nav', title: t.navAgents, shortcut: '⌘6', keywords: splitKw(t.kwAgents), run: () => onSelectView('agents') },
       { id: 'nav:settings', group: 'nav', title: t.navSettings, shortcut: '⌘,', keywords: splitKw(t.kwSettings), run: () => onSelectView('settings') },
-      { id: 'nav:settings:pet', group: 'nav', title: t.navSettingsPet, subtitle: t.navSettings, keywords: splitKw(t.kwPet), run: () => onNavigateUri('whale://settings/channels/pet') },
-      { id: 'nav:settings:feishu', group: 'nav', title: t.navSettingsFeishu, subtitle: t.navSettings, keywords: splitKw(t.kwFeishu), run: () => onNavigateUri('whale://settings/channels/feishu') },
-      { id: 'nav:settings:model', group: 'nav', title: t.navSettingsModel, subtitle: t.navSettings, keywords: splitKw(t.kwModel), run: () => onNavigateUri('whale://settings/capabilities/model') },
     )
+    const settingsSubItems: CommandItem[] = [
+      { id: 'nav:settings:pet', group: 'actions', title: t.navSettingsPet, subtitle: t.navSettings, keywords: splitKw(t.kwPet), run: () => onNavigateUri('whale://settings/channels/pet') },
+      { id: 'nav:settings:feishu', group: 'actions', title: t.navSettingsFeishu, subtitle: t.navSettings, keywords: splitKw(t.kwFeishu), run: () => onNavigateUri('whale://settings/channels/feishu') },
+      { id: 'nav:settings:model', group: 'actions', title: t.navSettingsModel, subtitle: t.navSettings, keywords: splitKw(t.kwModel), run: () => onNavigateUri('whale://settings/capabilities/model') },
+    ]
 
     for (const m of matters.slice(0, 40)) {
       items.push({
@@ -189,6 +191,7 @@ export function CommandPalette({
       { id: 'action:dnd', group: 'actions', title: dnd ? t.actionToggleDndOff : t.actionToggleDndOn, keywords: splitKw(t.kwDnd), run: onToggleDnd },
       { id: 'action:inspector', group: 'actions', title: t.actionToggleInspector, shortcut: '⌘.', keywords: splitKw(t.kwInspector), run: onToggleInspector },
       { id: 'action:feedback', group: 'actions', title: t.actionFeedback, keywords: splitKw(t.kwFeedback), run: onOpenFeedback },
+      ...settingsSubItems,
     )
 
     return items
