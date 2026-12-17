@@ -10,7 +10,7 @@
 
 ---
 
-## 已完成里程碑（M1 – M6）
+## 已完成里程碑（M1 – M7）
 
 | 里程碑 | 阶段目标 | 标志性产出 |
 |---|---|---|
@@ -20,23 +20,13 @@
 | **M4 · 看得见她在做什么** | 后台透明化与后端插件化扩展边界 | L1「后台」（以 Agent 为单位投影）、可扩展 `worker-*` preset、`plugins/vault` 本地笔记库挂载、一级导航拆分为 `文件 / 笔记 / 记忆` |
 | **M5 · 她在自己成长** | 落地「交付快环 + 进化慢环」 | L1「动态」（`plugins/feed` 异步时间线）、主对话草稿审批制持续学习（`plugins/learning`）、2 阶异步深度推断与自身记忆物理隔离（`plugins/dream` / `self/`） |
 | **M6 · 3D 桌宠、品牌化与体验/AX 基线** | 品牌升级为 **Bloo（蓝莓鲸）**，完成视觉、通知、Prompt 与工程防腐全端收口 | 3D VRM 桌宠单一 Body Surface 协议；[System Manifest](3-architecture/system-manifest.md) 自述底座与 [Channel/MCP](3-architecture/extensions.md) 扩展底座；四层通知与静默体系；全局 UI 原语收口（`<Sheet>`、Apple HIG 4 级字阶、语义化按钮与图标、骨架/模糊加载）；Prompt 两层五文件物理切割（只读 `SAFETY/RUNTIME` + 可编辑 `IDENTITY/VALUES/SOUL`）、机器面纯结构化事实与单一内置 `worker-general`；全套架构/UI/AX 机检守卫与集成/E2E 测试 |
+| **M7 · 日常高频体验闭环** | 围绕单机高频自用补齐个人身份、随时呼出、富媒体动态与 Prompt 实测调优 | M7 进程内 Eval 翻新与 `m7-baseline.json`（91.7%）+ 全第一人称视角；`plugins/user-profile` 个人称呼/头像设置；`⌘K` 全 App 快捷面板与 macOS 全局 `⌥Space` 液态玻璃浮窗（原位回复/后台通知兜底、`Tab` 快捷记事项、粘贴/拖拽/选文件附件）；富媒体动态（媒体归档九宫格、Lightbox、RichCard 原地更新、顶部内联发布与异步增量注入） |
 
 > **发布前资产清零（独立于功能里程碑）**：替换 10 张同源 3D 蓝莓鲸贴纸包；为 `feishu-setup` 配置公网静态托管的 3D 预设头像 URL。
 
 ---
 
-## Milestone 7：日常高频体验闭环（下一阶段）
-
-**目标**：围绕「每天高频自用」补齐个人身份、随时呼出、富媒体动态与新 Prompt 实测调优，把单机日常体验打磨到顺手自然。
-
-1. **新 Prompt 体系实测与 Eval 调优（✅）**：已完成进程内 M7 Eval 翻新（12 条高信噪比用例 + `--ax-probe` 摩擦自报），统一全第一人称视角并固化 `m7-baseline.json`（91.7%），同步落地 `matter_list(query)` 与可选 `deliver.summary`。
-2. **个人信息设置（称呼、头像，✅）**：落地独立 `plugins/user-profile` 插件（`<WHALE_HOME>/profile.json` + 本地头像 + `whale:user-profile` 结构化注入）与「设置 → 通用 → 个人信息」，同步反映到动态评论头像与称呼。
-3. **全 App 快捷面板（`⌘K`）与 macOS 全局快捷呼出（✅）**：应用内任意页面 `⌘K` 唤起搜索/跳转/动作面板（复用 `<Sheet>` 与 LIFO Escape 栈）；macOS 原生 Carbon `RegisterEventHotKey` 全局热键（默认 `⌥Space`，支持设置页开关与自定义录制）呼出跨 Space 独立浮窗（`?surface=quick`），`Enter` 后台速记并归还焦点、`⌘Enter` 发并打开主窗口。
-4. **动态富内容发布（图文与卡片，✅）**：支持双人朋友圈图文发布（本机路径/剪贴板截图自动归档至 `<WHALE_HOME>/feed/media/` 并经 `/gateway/feed-media/` 持久化提供）、1/2/4/9 图自适应九宫格与 `<ImageLightbox>` 大图预览，以及动态内 `<RichCard>` 交互回传与 `card_update` 原地更新闭环。
-
----
-
-## Milestone 8：多模型、分发与自扩展闭环
+## Milestone 8：多模型、分发与自扩展闭环（下一阶段）
 
 **目标**：打通多模型路由、自动发版更新、本地轨迹反思与受控扩展，达到可长期演进、可稳定交付他人使用的工程水准。
 
