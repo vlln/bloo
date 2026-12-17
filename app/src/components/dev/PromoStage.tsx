@@ -22,7 +22,7 @@ import type { UiLocale } from '@/lib/locale'
  *   seed       random seed (default 7)
  *   cues       action schedule `20:wave,90:pat` (frame:action); scenes bring their own
  *   gaze       gaze target `0.4,0.1` (-1..1)
- *   theme      light | dark (default dark)
+ *   theme      light | dark (default light)
  *   lang       zh | en (default: system)
  *   now        frozen wall clock, ISO (default 2026-12-17T15:30:00)
  */
@@ -111,7 +111,7 @@ export function PromoStage() {
         seg={QUERY.get('seg') ?? 'open'}
         shot={QUERY.get('shot')}
         locale={locale}
-        theme={QUERY.get('theme') === 'light' ? 'light' : 'dark'}
+        theme={QUERY.get('theme') === 'dark' ? 'dark' : 'light'}
       />
     )
   }
@@ -120,7 +120,7 @@ export function PromoStage() {
 
 function PromoApp() {
   React.useEffect(() => {
-    document.documentElement.classList.toggle('dark', (QUERY.get('theme') ?? 'dark') === 'dark')
+    document.documentElement.classList.toggle('dark', QUERY.get('theme') === 'dark')
   }, [])
   return (
     <>
@@ -139,7 +139,7 @@ function PromoCanvasStage() {
   const height = scene ? 480 : Number(QUERY.get('h') ?? 640)
 
   React.useEffect(() => {
-    document.documentElement.classList.toggle('dark', (QUERY.get('theme') ?? 'dark') === 'dark')
+    document.documentElement.classList.toggle('dark', QUERY.get('theme') === 'dark')
     const canvas = canvasRef.current
     if (!canvas) return
     Math.random = seeded(Number(QUERY.get('seed') ?? 7))

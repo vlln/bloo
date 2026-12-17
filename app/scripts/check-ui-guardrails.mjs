@@ -148,6 +148,13 @@ export function lintBusinessFile(rel, content) {
   if (/role=["']dialog["']/.test(content)) {
     errors.push(`[B-Sheet] ${rel} 业务组件禁止手写 role="dialog" 弹层，请统一复用 <Sheet> / <ReadingModal> / <ImageLightbox>`)
   }
+  if (rel.startsWith('src/components/settings/')) {
+    for (const m of content.matchAll(/<input\b[^>]*>/g)) {
+      if (/\btype=["']file["']/.test(m[0])) continue
+      const lineNo = content.slice(0, m.index).split('\n').length
+      errors.push(`[B-Input] ${rel}:${lineNo} 设置页禁止手写裸 <input>，请统一复用 <Input variant="inline" /> 或 <Input />`)
+    }
+  }
   for (const m of content.matchAll(/<button\b[^>]*\btitle=/g)) {
     const lineNo = content.slice(0, m.index).split('\n').length
     const lineText = lines[lineNo - 1] ?? ''

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useEscapeLayer } from '@/lib/escape-stack'
 import { ArrowUpRight, Key as KeyRound, List, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, X } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
@@ -160,13 +161,7 @@ export function DeepSeekAuthModal({
     }
   }, [waitingBrowser, onUpdated, onClose, onToast])
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useEscapeLayer(true, onClose)
 
   const handleStartSignIn = async () => {
     setBusy(true)

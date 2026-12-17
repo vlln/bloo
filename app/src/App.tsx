@@ -69,6 +69,7 @@ import {
   type LightTheme,
 } from '@/lib/theme'
 import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs'
+import { useEscapeLayer } from '@/lib/escape-stack'
 import { shouldClearUnread } from '@/lib/unread'
 import { cn } from '@/lib/utils'
 import { AgentsView, HEAD_AGENT_ID, workerAgentId } from '@/components/agents/AgentsView'
@@ -609,24 +610,18 @@ export function App() {
           return
         }
       }
-      if (e.key === 'Escape') {
-        if (quoteTarget || quotedRef) {
-          setQuoteTarget(null)
-          setQuotedRef(null)
-          return
-        }
-        if (compactWindow && compactNavOpen) {
-          setCompactNavOpen(false)
-          return
-        }
-        if (narrowWindow && inspectorOpen) {
-          setInspectorOpen(false)
-        }
-      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [quoteTarget, quotedRef, compactWindow, compactNavOpen, narrowWindow, inspectorOpen, returnView, selectPrimaryView, handleReturnView])
+  }, [returnView, selectPrimaryView, handleReturnView])
+
+  // LIFO Escape stack: drawers & composer quote sit underneath any mounted Sheet / ImageLightbox.
+  useEscapeLayer(Boolean(narrowWindow && inspectorOpen), () => setInspectorOpen(false))
+  useEscapeLayer(Boolean(compactWindow && compactNavOpen), () => setCompactNavOpen(false))
+  useEscapeLayer(Boolean(quoteTarget || quotedRef), () => {
+    setQuoteTarget(null)
+    setQuotedRef(null)
+  })
 
   const pendingCards = React.useMemo(
     () => messages.filter((m) => (m.confirmation ? isOpenConfirmation(m.confirmation) : m.pendingCard && !m.resolvedLabel)),
@@ -1459,6 +1454,7 @@ export function App() {
               onToggleDnd={handleToggleDnd}
               userProfile={userProfile}
               onUserProfileChange={setUserProfile}
+              onReturnView={returnView ? handleReturnView : undefined}
             />
           </div>
         )}

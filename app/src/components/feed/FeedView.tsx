@@ -137,7 +137,6 @@ export function FeedView({
   const locale = feedLocale()
   const t = feedMessages[locale]
   const ownerDisplayName = userProfile?.name || t.commentOwner
-  const ownerInitial = ownerDisplayName.slice(0, 1)
 
   const [tab, setTab] = React.useState<'posts' | 'activity'>('posts')
   React.useEffect(() => {
@@ -360,7 +359,7 @@ export function FeedView({
                             void handleSubmitComment(entry.id)
                           }}
                         >
-                          <Avatar src={userProfile?.avatarDataUrl} fallback={ownerInitial} size="sm" />
+                          <Avatar src={userProfile?.avatarDataUrl} size="sm" />
                           <input
                             type="text"
                             autoFocus
@@ -403,7 +402,7 @@ export function FeedView({
                                   c.author === 'whale' ? (
                                     <Avatar src={whaleAvatarUrl} size="sm" className="mt-0.5" />
                                   ) : (
-                                    <Avatar src={userProfile?.avatarDataUrl} fallback={ownerInitial} size="sm" className="mt-0.5" />
+                                    <Avatar src={userProfile?.avatarDataUrl} size="sm" className="mt-0.5" />
                                   )
                                 }
                               >

@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
+import { useEscapeLayer } from '@/lib/escape-stack'
 import { cn } from '@/lib/utils'
 
 export type SheetSize = 'sm' | 'md' | 'lg'
@@ -46,13 +47,7 @@ export function Sheet({
   const onCloseRef = React.useRef(onClose)
   onCloseRef.current = onClose
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useEscapeLayer(true, () => onCloseRef.current())
 
   const modal = (
     <div

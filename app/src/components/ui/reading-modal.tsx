@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { FadeImage } from '@/components/ui/fade-image'
 import { ScrollArea } from '@/components/ui/overlay-scrollbar'
 import { Sheet, type SheetSize } from '@/components/ui/sheet'
+import { useEscapeLayer } from '@/lib/escape-stack'
 
 /**
  * Unified OS 26 Liquid Glass reading/inspection overlay built on `<Sheet>`.
@@ -93,13 +94,7 @@ export function ImageLightbox({
   onOpenExternal?: () => void
   onClose: () => void
 }) {
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useEscapeLayer(true, onClose)
 
   const lightbox = (
     <div

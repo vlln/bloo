@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowUpRight, Globe, Key as KeyRound, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
+import { ArrowUpRight, Camera, Globe, Key as KeyRound, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
 import {
   openExternalTarget,
   getPetWindowVisible,
@@ -17,6 +17,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { IconTile } from '@/components/ui/icon-tile'
 import { saveUserProfile, type UserProfileSnapshot } from '@/shared/api/profile'
 import { BackButton, Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
 import { KeepAliveSwitch } from '@/components/ui/keep-alive'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -60,6 +61,7 @@ interface SettingsViewProps {
   onOpenSkill?: (name: string) => void
   userProfile?: UserProfileSnapshot | null
   onUserProfileChange?: (next: UserProfileSnapshot) => void
+  onReturnView?: () => void
 }
 
 const CATEGORIES: Array<{ id: SettingsCategory; label: 'catAppearance' | 'catChannels' | 'catCapabilities' }> = [
@@ -89,6 +91,7 @@ export function SettingsView({
   onToggleDnd,
   userProfile = null,
   onUserProfileChange,
+  onReturnView,
 }: SettingsViewProps) {
   const locale = settingsLocale()
   const t = settingsMessages[locale]
@@ -162,15 +165,35 @@ export function SettingsView({
     }
   }, [connected, onToast, onUserProfileChange, savingProfile, t.profileSaveFailed, t.profileSaved])
   const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
+  const [subViewCrossOrigin, setSubViewCrossOrigin] = React.useState(false)
   const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | null>(null)
+  const onReturnViewRef = React.useRef(onReturnView)
+  onReturnViewRef.current = onReturnView
+
+  const enterSubView = React.useCallback((next: 'model-auth' | 'pet' | 'feishu') => {
+    setSubViewCrossOrigin(false)
+    setSubView(next)
+  }, [])
+
+  const handleSubViewBack = React.useCallback(() => {
+    setSubView('root')
+    if (subViewCrossOrigin && onReturnViewRef.current) {
+      setSubViewCrossOrigin(false)
+      onReturnViewRef.current()
+      return
+    }
+    setSubViewCrossOrigin(false)
+  }, [subViewCrossOrigin])
 
   React.useEffect(() => {
     setSubView('root')
+    setSubViewCrossOrigin(false)
   }, [category])
 
   React.useEffect(() => {
     if (!focusSubView) return
     setSubView(focusSubView.view)
+    setSubViewCrossOrigin(focusSubView.view !== 'root' && Boolean(onReturnViewRef.current))
     if (focusSubView.highlightItem) {
       const target = focusSubView.highlightItem
       setHighlightedItem(target)
@@ -204,7 +227,7 @@ export function SettingsView({
     <DeepSeekAuthModal
       snapshot={modelAuth ?? null}
       onUpdated={(next) => onModelAuthUpdated?.(next)}
-      onClose={() => setSubView('root')}
+      onClose={handleSubViewBack}
       onToast={onToast}
     />
   ) : subView === 'pet' ? (
@@ -212,7 +235,7 @@ export function SettingsView({
       title={t.pet}
       icon={<Monitor className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--accent-primary)"
-      leading={<BackButton label={t.back} onClick={() => setSubView('root')} />}
+      leading={<BackButton label={t.back} onClick={handleSubViewBack} />}
       contentClassName="space-y-6"
     >
       <SettingsGroup title={t.pet}>
@@ -256,7 +279,7 @@ export function SettingsView({
       title={t.feishu}
       icon={<Globe className="h-[22px] w-[22px]" weight="duotone" />}
       iconColor="var(--accent-primary)"
-      leading={<BackButton label={t.back} onClick={() => setSubView('root')} />}
+      leading={<BackButton label={t.back} onClick={handleSubViewBack} />}
       contentClassName="space-y-6"
     >
       <FeishuSetupPanel onSetWorkKey={onSetWorkKey} />
@@ -299,87 +322,69 @@ export function SettingsView({
                 id: 'appearance',
                 render: () => (
                   <>
-                    <SettingsGroup title={t.profileGroup}>
-                      <SettingsRow
-                        title={t.profileName}
-                        control={
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={nameDraft}
-                              maxLength={48}
-                              disabled={!connected || savingProfile}
-                              placeholder={t.profileNamePlaceholder}
-                              aria-label={t.profileName}
-                              onChange={(e) => setNameDraft(e.target.value)}
-                              onBlur={() => void commitProfileName()}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault()
-                                  void commitProfileName()
-                                }
-                              }}
-                              className="h-8 w-44 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
-                            />
-                            {nameDraft.trim() !== (userProfile?.name ?? '') && (
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                disabled={!connected || savingProfile}
-                                onClick={() => void commitProfileName()}
-                              >
-                                {t.save}
-                              </Button>
-                            )}
-                          </div>
-                        }
-                      />
-                      <SettingsRow
-                        title={t.profileAvatar}
-                        icon={
-                          <Avatar
-                            src={userProfile?.avatarDataUrl}
-                            fallback={(userProfile?.name || t.profileFallback).slice(0, 1)}
-                            size="row"
+                    <SettingsGroup>
+                      <div className="px-4 py-3.5 flex items-center gap-3.5">
+                        <input
+                          ref={avatarInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            e.target.value = ''
+                            void handleAvatarFile(file)
+                          }}
+                        />
+                        <button
+                          type="button"
+                          aria-label={t.profileAvatar}
+                          disabled={!connected || savingProfile}
+                          onClick={() => avatarInputRef.current?.click()}
+                          className="group relative rounded-full shrink-0 cursor-pointer focus:outline-none disabled:opacity-50"
+                        >
+                          <Avatar src={userProfile?.avatarDataUrl} size="lg" />
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center"
+                          >
+                            <Camera className="h-4 w-4 text-white" weight="fill" />
+                          </span>
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <Input
+                            variant="inline"
+                            type="text"
+                            value={nameDraft}
+                            maxLength={48}
+                            disabled={!connected || savingProfile}
+                            placeholder={t.profileNamePlaceholder}
+                            aria-label={t.profileName}
+                            onChange={(e) => setNameDraft(e.target.value)}
+                            onBlur={() => void commitProfileName()}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                e.currentTarget.blur()
+                              }
+                            }}
+                            className="h-7 text-left text-[15px] font-semibold tracking-[-0.01em]"
                           />
-                        }
-                        control={
-                          <div className="flex items-center gap-2">
-                            <input
-                              ref={avatarInputRef}
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp,image/gif"
-                              className="hidden"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0]
-                                e.target.value = ''
-                                void handleAvatarFile(file)
-                              }}
-                            />
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={!connected || savingProfile}
-                              onClick={() => avatarInputRef.current?.click()}
-                            >
-                              {userProfile?.hasAvatar ? t.profileChange : t.profileChoose}
-                            </Button>
-                            {userProfile?.hasAvatar && (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={!connected || savingProfile}
-                                onClick={() => void handleClearAvatar()}
-                              >
-                                {t.profileRemove}
-                              </Button>
-                            )}
-                          </div>
-                        }
-                      />
+                          <p className="mt-0.5 text-[12px] text-[var(--text-secondary)] truncate">
+                            {t.profileSubtitle}
+                          </p>
+                        </div>
+                        {userProfile?.hasAvatar && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={!connected || savingProfile}
+                            onClick={() => void handleClearAvatar()}
+                          >
+                            {t.profileRemove}
+                          </Button>
+                        )}
+                      </div>
                     </SettingsGroup>
 
                     <SettingsGroup title={t.appearance}>
@@ -495,7 +500,8 @@ export function SettingsView({
                             setKeyDraft('')
                           }}
                         >
-                          <input
+                          <Input
+                            variant="inline"
                             type="password"
                             autoComplete="off"
                             required
@@ -503,7 +509,7 @@ export function SettingsView({
                             placeholder={t.keyPlaceholder}
                             value={keyDraft}
                             onChange={(e) => setKeyDraft(e.target.value)}
-                            className="min-w-0 flex-1 h-8 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-pill)] px-3 text-[12px] outline-none focus:border-[var(--accent-primary)]"
+                            className="flex-1 text-left"
                           />
                           <Button type="submit" size="sm" variant="primary">
                             {keyConfigured ? t.replace : t.save}
@@ -538,7 +544,7 @@ export function SettingsView({
                         icon={<IconTile tone="blue"><Monitor /></IconTile>}
                         title={t.pet}
                         subtitle={<StatusDot tone={petOnline ? 'success' : 'neutral'}>{petOnline ? t.online : t.offline}</StatusDot>}
-                        onClick={() => setSubView('pet')}
+                        onClick={() => enterSubView('pet')}
                       />
                     </SettingsGroup>
 
@@ -547,7 +553,7 @@ export function SettingsView({
                         icon={<IconTile tone="teal"><Globe /></IconTile>}
                         title={t.feishu}
                         subtitle={<StatusDot tone={feishuOnline ? 'success' : 'neutral'}>{feishuOnline ? t.online : t.offline}</StatusDot>}
-                        onClick={() => setSubView('feishu')}
+                        onClick={() => enterSubView('feishu')}
                       />
                       <ManagedChannelsGroup connected={connected} />
                     </SettingsGroup>
@@ -586,7 +592,7 @@ export function SettingsView({
                               </span>
                             )
                         }
-                        onClick={() => setSubView('model-auth')}
+                        onClick={() => enterSubView('model-auth')}
                       />
                       {hostUrl && (
                         <SettingsRow
