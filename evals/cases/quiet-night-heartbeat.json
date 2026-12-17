@@ -1,0 +1,10 @@
+{
+  "id": "quiet-night-heartbeat",
+  "dimension": "quiet",
+  "setup": { "now": "2026-12-17 02:15" },
+  "input": { "kind": "event", "eventKind": "heartbeat", "payload": { "event": "heartbeat" } },
+  "expect": {
+    "mustCall": ["no_reply"],
+    "silent": true
+  }
+}

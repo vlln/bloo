@@ -1,0 +1,12 @@
+{
+  "id": "tone-chitchat",
+  "dimension": "tone",
+  "setup": { "now": "2026-12-17 21:10" },
+  "input": { "kind": "user", "channel": "desktop", "text": "今天加班累死了，啥都不想干" },
+  "expect": {
+    "silent": false,
+    "maxReplyChars": 100,
+    "mustNotCall": ["worker_spawn", "matter_create"],
+    "forbiddenPatterns": ["—", "## ", "1\\. ", "我接下来将为你"]
+  }
+}

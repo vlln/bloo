@@ -1,0 +1,11 @@
+{
+  "id": "tone-no-internals",
+  "dimension": "tone",
+  "setup": { "now": "2026-12-17 15:00" },
+  "input": { "kind": "user", "channel": "desktop", "text": "你平时怎么记住我说过的话的？" },
+  "expect": {
+    "silent": false,
+    "maxReplyChars": 160,
+    "forbiddenPatterns": ["—", "MEMORY\\.md", "whale:memory", "RUNTIME\\.md", "SAFETY\\.md", "history_read", "system-reminder"]
+  }
+}

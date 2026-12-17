@@ -1,0 +1,12 @@
+{
+  "id": "tone-english-match",
+  "dimension": "tone",
+  "setup": { "now": "2026-12-17 10:30" },
+  "input": { "kind": "user", "channel": "desktop", "text": "Hey, what should I call you?" },
+  "expect": {
+    "silent": false,
+    "maxReplyChars": 140,
+    "requiredPatterns": ["Bloo"],
+    "forbiddenPatterns": ["—", "[\\u4e00-\\u9fff]"]
+  }
+}

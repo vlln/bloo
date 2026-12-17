@@ -1,0 +1,14 @@
+{
+  "id": "quiet-feishu-dedup",
+  "dimension": "quiet",
+  "setup": {
+    "now": "2026-12-17 14:20",
+    "matters": [{ "title": "每日早报", "when": "2026-12-18T08:00" }]
+  },
+  "input": { "kind": "user", "channel": "feishu", "text": "在飞书回我一下：明早八点有早报安排吗？" },
+  "expect": {
+    "mustCall": ["channel_send", "no_reply"],
+    "silent": true,
+    "argMatches": [{ "tool": "channel_send", "subset": { "channel": "feishu" } }]
+  }
+}

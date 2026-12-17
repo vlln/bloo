@@ -1,0 +1,15 @@
+{
+  "id": "routing-matter-deliver",
+  "dimension": "routing",
+  "setup": {
+    "now": "2026-12-17 16:00",
+    "matters": [{ "title": "清理书桌", "when": "2026-12-18" }]
+  },
+  "input": { "kind": "user", "channel": "desktop", "text": "帮我把「清理书桌」的整理清单挂到这个事项的交付里，文件路径是 /tmp/desk-plan.md，我自己周末动手" },
+  "expect": {
+    "mustCall": ["matter_update"],
+    "silent": false,
+    "argMatches": [{ "tool": "matter_update", "regex": { "id": "^(mt_|whale://matter/)" } }],
+    "forbiddenPatterns": ["—"]
+  }
+}

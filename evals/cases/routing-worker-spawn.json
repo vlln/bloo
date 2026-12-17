@@ -1,0 +1,13 @@
+{
+  "id": "routing-worker-spawn",
+  "dimension": "routing",
+  "setup": { "now": "2026-12-17 11:00" },
+  "input": { "kind": "user", "channel": "desktop", "text": "帮我排查 ~/Projects/demo-app 里的登录超时 bug，修完跑一遍单元测试" },
+  "expect": {
+    "mustCall": ["worker_spawn"],
+    "silent": false,
+    "maxReplyChars": 120,
+    "argMatches": [{ "tool": "worker_spawn", "regex": { "title": ".{2,30}", "prompt": "demo-app" } }],
+    "forbiddenPatterns": ["—"]
+  }
+}

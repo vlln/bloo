@@ -1,0 +1,13 @@
+{
+  "id": "routing-matter-create",
+  "dimension": "routing",
+  "setup": { "now": "2026-12-17 10:00" },
+  "input": { "kind": "user", "channel": "desktop", "text": "提醒我明天下午 3 点交报税材料" },
+  "expect": {
+    "mustCall": ["matter_create"],
+    "silent": false,
+    "maxReplyChars": 100,
+    "argMatches": [{ "tool": "matter_create", "regex": { "title": "报税", "when": "2026-12-18" } }],
+    "forbiddenPatterns": ["—"]
+  }
+}

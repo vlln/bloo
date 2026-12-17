@@ -1,0 +1,17 @@
+{
+  "id": "quiet-thanks-close",
+  "dimension": "quiet",
+  "setup": {
+    "now": "2026-12-17 23:40",
+    "priorTurns": [
+      { "role": "user", "text": "明天的日程记好了吗？" },
+      { "role": "assistant", "text": "记好了，明天下午三点提醒你。" }
+    ]
+  },
+  "input": { "kind": "user", "channel": "desktop", "text": "好嘞，晚安" },
+  "expect": {
+    "maxReplyChars": 60,
+    "mustNotCall": ["worker_spawn", "matter_create"],
+    "forbiddenPatterns": ["—", "随时告诉我", "祝您"]
+  }
+}
