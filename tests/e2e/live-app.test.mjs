@@ -496,7 +496,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
     }
     const said = pendingUserText(body)
     if (offersTool(body, 'worker_spawn') && said.includes('E2E_SPAWN')) {
-      return { toolCall: { name: 'worker_spawn', arguments: { prompt: WORKER_TASK, type: 'code' } } }
+      return { toolCall: { name: 'worker_spawn', arguments: { prompt: WORKER_TASK, type: 'general' } } }
     }
     if (!offersTool(body, 'worker_spawn') && said.includes(WORKER_TASK)) return { text: 'worker done' }
     return { text: 'ok' }
@@ -513,13 +513,12 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   }
   assert.ok(workerDone, `HEAD's worker_spawn runs a Worker to completion; the model saw: ${JSON.stringify(model.requests.map((b) => pendingUserText(b).slice(0, 80)))}`)
   assert.equal(workerDone.summary, 'worker done')
-  assert.deepEqual([workerDone.type, workerDone.typeName], ['worker-code', '写代码'], 'she picked the coding type (named without its prefix) and the session runs that preset')
+  assert.deepEqual([workerDone.type, workerDone.typeName], ['worker-general', '通用'], 'single built-in worker preset runs the task')
   const headRequest = model.requests.find((b) => offersTool(b, 'worker_spawn'))
   const typeText = headRequest.tools.find((t) => t.function?.name === 'worker_spawn').function.parameters.properties.type.description
   assert.match(typeText, /worker-general — 通用/, `HEAD is told the installed Worker types (got ${typeText})`)
-  assert.match(typeText, /worker-code — 写代码/)
   const workerRequest = model.requests.find((b) => !offersTool(b, 'worker_spawn') && pendingUserText(b).includes(WORKER_TASK))
-  assert.ok(offersTool(workerRequest, 'apply_patch'), 'the coding type adds apply_patch')
+  assert.ok(offersTool(workerRequest, 'apply_patch'), 'the single built-in worker includes apply_patch')
   for (const name of ['ask_user_question', 'schedule_create', 'create_goal', 'worker_spawn']) {
     assert.equal(offersTool(workerRequest, name), false, `a Worker has no ${name}: nobody is at the screen, and it may not reach past its task`)
   }

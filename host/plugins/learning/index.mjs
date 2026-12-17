@@ -232,7 +232,6 @@ export function learningToolSpecs(learning) {
           cardId: card?.card_id || null,
           name: draft.name,
           status: draft.status,
-          note: 'Sent as an approval card in main chat; takes effect only after the owner accepts it.',
         }
       },
     },
@@ -307,14 +306,12 @@ export function apply(ctx, config = {}) {
     const doneMatters = mattersSvc?.list ? (mattersSvc.list({ status: 'done' }).matters || []).slice(0, 8) : []
     const existingDrafts = service.listDrafts('pending').map((d) => `${d.kind}/${d.name}`)
     const prompt = [
-      `请执行一次持续学习复盘（learning:review，日期：\`${today}\`）。`,
+      `执行一次持续学习复盘（learning:review，日期：${today}）。`,
       '',
-      `事实记忆目录（只读）：\`${memoryRoot}\``,
-      recentNotes.length ? `近期笔记：\n${recentNotes.map((p) => `- \`${p}\``).join('\n')}` : '近期笔记：（暂无）',
-      doneMatters.length ? `近期已完成事项：\n${doneMatters.map((m) => `- ${m.title} (\`whale://matter/${m.id}\`)`).join('\n')}` : '近期已完成事项：（暂无）',
+      `事实记忆目录（只读）：${memoryRoot}`,
+      recentNotes.length ? `近期笔记：\n${recentNotes.map((p) => `- ${p}`).join('\n')}` : '近期笔记：（暂无）',
+      doneMatters.length ? `近期已完成事项：\n${doneMatters.map((m) => `- ${m.title} (whale://matter/${m.id})`).join('\n')}` : '近期已完成事项：（暂无）',
       existingDrafts.length ? `已有待确认草稿：${existingDrafts.join(', ')}` : '已有待确认草稿：（暂无）',
-      '',
-      '如发现真实重复出现且步骤清晰的可复用流程，请调用 `learning_propose` 生成 1 份草稿；若暂无，简短回复「无新流程需要沉淀」。',
     ].join('\n')
 
     return runRoutineSession({

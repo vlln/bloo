@@ -138,7 +138,7 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
     },
     {
       name: 'worker_stop',
-      description: 'Stop a running Worker immediately. Use worker_send(interrupt=true) when redirecting to a new instruction. Accepts full id or unique prefix.',
+      description: 'Stop a running Worker immediately. Accepts full id or unique prefix.',
       parameters: {
         type: 'object',
         properties: { id: { type: 'string', description: 'Worker id or unique prefix.' } },

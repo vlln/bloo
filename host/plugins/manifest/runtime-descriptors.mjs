@@ -25,7 +25,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
       '- pet：3D 蓝莓鲸桌宠（用 channel_send(channel="pet") 冒气泡，用 channel_action(channel="pet", action="cue") 做动作）。',
       '- feishu：飞书私聊（在 [设置 → 通道 → 飞书](whale://settings/channels/feishu) 扫码授权或填写凭证，授权完成即可直接双向私聊）。',
       '- webhook：自定义外部 Webhook 通道（在 [设置 → 通道](whale://settings/channels) 配置与审批）。',
-      '若某个通道离线，引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连，不要裸输出地址或编造不存在的菜单名。',
+      '若某个通道离线，可引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连。',
     ].join('\n'),
   }),
   pet: defineDescriptor({
@@ -49,8 +49,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
     order: 50,
     summary: '实时可用表情贴纸目录与唯一合法插入语法',
     doc: [
-      '在回复中使用 ![简短描述](whale://sticker/<id>) 插入贴纸，桌面、飞书与网页都会渲染为真实图片。',
-      '严禁自造其他协议（如 sticker:happy）或编造未在 state.stickers 中列出的 id。',
+      '在回复中使用 ![简短描述](whale://sticker/<id>) 插入贴纸（id 取自 state.stickers），桌面、飞书与网页都会渲染为真实图片。',
       '用户可在 ~/.whale/stickers/ 放入自定义图片热覆盖或扩展贴纸，实时生效。',
     ].join('\n'),
   }),

@@ -93,7 +93,7 @@
 #### 2.2.1 执行器类型
 
 - **类型即 preset**：id 以 `worker-` 开头、且装载成功的 agent preset 就是一种执行器类型；其他插件声明一行这样的 preset 即新增一种类型，不改 worker 插件。类型清单读自 `ctx.agentPresets.list()`，按 preset 的 `order` 排列，名称与说明取自 preset 自己的 `name` / `description`。
-- **随包类型**：`worker-general`「通用」（默认）与 `worker-code`「写代码」，均由 `dsh` 的 `standard` 裁剪而来，沿用其原生人设与 `AGENTS.md` 读取；去掉需要有人在场或越出任务的能力——向用户提问、计划模式、`present`、`dsh` 自带定时与目标（绕开 [事项系统](matters.md)）、子 Agent、插件管理。两者区别：通用含网页搜索，写代码不搜索但开 `apply_patch`。
+- **随包类型**：唯一内置类型 `worker-general`「通用」，由 `dsh` 的 `standard` 裁剪而来，沿用其原生人设与 `AGENTS.md` 读取，同时开启 `apply_patch` 与网页搜索；去掉需要有人在场或越出任务的能力（向用户提问、计划模式、`present`、`dsh` 自带定时与目标、子 Agent、插件管理）。未来接入外部引擎（如 Codex / Claude Code）时再作为额外 `worker-*` 类型挂入。
 - **选择**：`worker_spawn` 的 `type` 参数接受完整 id、去掉 `worker-` 前缀的名字或唯一前缀；省略即 `worker-general`；未知或不唯一时报错并列出可用类型，不开会话。工具说明中的类型列表在投影工具定义时读取宿主缓存（宿主启动后读一次、每次派发时刷新），只在安装或卸载类型时变化；不在 preset 装载过程中等待清单，以免等到自身。
 - **记录**：类型即会话的 `agentPreset`，宿主重建执行器记录时从会话头读回（见上「执行器记录以会话为准」）；此前以 `standard` 运行的执行器照原样显示。
 

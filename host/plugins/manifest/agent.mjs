@@ -7,7 +7,7 @@ export const inject = ['tools', 'manifest']
 export function manifestToolSpec(manifest) {
   return {
     name: 'self_inspect',
-    description: '按需查询 Bloo（蓝莓鲸）自身的界面入口、设置深链、贴纸目录、通道状态、后台 Agent、记忆/做梦与扩展能力的实时真相。不传 topic 返回目录，传入 topic 展开该域详情与实时状态。向用户指路时写成 Markdown 链接 [中文名](whale://...)。',
+    description: 'Query Bloo system manifest and live runtime state (ui, settings, stickers, channels, pet, architecture, agents, memory, dream, matters, workers, skills, mcps, vault). Omit topic for the index; pass topic for details.',
     parameters: {
       type: 'object',
       additionalProperties: false,

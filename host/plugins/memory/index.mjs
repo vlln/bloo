@@ -362,13 +362,9 @@ export function createDefaultMemoryRunners({
       const today = formatDate(nowMs)
       const hhmm = formatTime(nowMs)
       const prompt = [
-        `请对历史记录 \`${srcSession}\` 执行一次事实记忆捕获（memory:capture，日期：\`${today}\`）。`,
-        '',
-        '请自主完成以下步骤：',
-        `1. 调用 \`history_read(ref="${srcSession}", afterSeq=0)\` 按顺序分页查阅对话与工具摘要（每条自带 \`seq\` 序号）。`,
-        `2. 读取当前目录下的 \`MEMORY.md\`（以及若存在则读取 \`notes/${today}.md\`），核对已有条目。`,
-        `3. 将新发现的明确用户偏好、规则、稳定事实或关键决策追加到 \`notes/${today}.md\`（每条附带精确坐标：\`- [${hhmm}] [pref|rule|fact|decision] [src: ${srcSession}#seq:<n>] ...\`），并在必要时同步更新 \`MEMORY.md\`（保持在 300 行以内）。`,
-        '4. 若本次没有新事实需要写入，直接简短回复说明即可。',
+        `执行一次事实记忆捕获（memory:capture）。`,
+        `- 日期：${today} ${hhmm}`,
+        `- 目标历史：${srcSession}`,
       ].join('\n')
 
       return runMemorySession({
@@ -389,15 +385,10 @@ export function createDefaultMemoryRunners({
       const noteNames = notes.map((n) => `notes/${n.name}`).join(', ')
       const topicNames = memory.listTopics().map((t) => `topics/${t.name}`).join(', ') || '（暂无）'
       const prompt = [
-        `请执行一次语义记忆整理（memory:semantic，日期：\`${today}\`）。`,
-        '',
-        `近期日志：${noteNames}`,
-        `已有专题：${topicNames}`,
-        '',
-        '任务步骤：',
-        '1. 读取 `MEMORY.md`、上述近期 `notes/*.md` 以及已有 `topics/*.md`。',
-        '2. 提炼并合并关于用户本人及其现实世界的稳定偏好、事实与决定，淘汰过时、冲突或偏离用户记忆范围的旧条目，保持 `MEMORY.md` 简洁可读且严格小于 300 行。',
-        '3. 当某个长期稳定实体（人、长期项目、稳定领域规范）已积累出适合独立成篇的稳定知识、或 `MEMORY.md` 接近 300 行时，按 Wiki 词条结构（概览 / 稳定偏好与规范 / 关键共识）沉淀至 `topics/<english-slug>.md` 并在 `MEMORY.md` 留一行索引；若暂无此类主题，仅更新 `MEMORY.md` 即可。',
+        `执行一次语义记忆整理（memory:semantic）。`,
+        `- 日期：${today}`,
+        `- 近期日志：${noteNames}`,
+        `- 已有专题：${topicNames}`,
       ].join('\n')
 
       return runMemorySession({

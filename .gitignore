@@ -17,3 +17,5 @@ app/src-tauri/target/
 
 pnpm-workspace.yaml
 /dsh-image-gen/
+
+promo/out/

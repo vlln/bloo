@@ -614,7 +614,7 @@ export function startLife(ctx, config) {
     try {
       await injectInternalEvent(
         targetSession,
-        `worker_id=${workerId} status=${status}\n${summary}`,
+        JSON.stringify({ worker_id: workerId, status, summary }),
         'worker_done',
       )
     } catch {
@@ -766,7 +766,10 @@ export function startLife(ctx, config) {
 
       const material = entries.map((entry) => `#${entry.seq} ${entry.at} [${entry.via}]\n${entry.raw}`).join('\n\n')
       lastCheck = { commitment: '', headline: '' }
-      const text = `Inbox (${entries.length} new entries, ${now.toISOString()}):\n\n${material}`
+      const text = JSON.stringify({
+        at: now.toISOString(),
+        entries: entries.map((entry) => ({ seq: entry.seq, at: entry.at, via: entry.via, raw: entry.raw })),
+      })
 
       if (await mutedToday()) return
       try {
@@ -1111,7 +1114,7 @@ export function startLife(ctx, config) {
     enqueue: async ({ id, dueThrough, entries }) => {
       await ensureSession(room)
       const refs = entries.slice(0, 10)
-      const text = `Due reminders through ${dueThrough} (${entries.length} total, up to 10 shown): ${JSON.stringify(refs)}`
+      const text = JSON.stringify({ due_through: dueThrough, total: entries.length, items: refs })
       const targetSession = injectedHead?.currentSessionId || room
       const injected = await injectInternalEvent(targetSession, text, 'promise_wake')
       if (injected) return true

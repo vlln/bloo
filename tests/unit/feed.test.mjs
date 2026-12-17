@@ -244,7 +244,7 @@ test('feed comments enter HEAD via unified whale:inbound + pure user words; like
     assert.equal(batch.length, 2)
     assert.equal(batch[0].source.kind, 'whale:inbound')
     assert.equal(batch[0].source.channel, 'feed')
-    assert.match(batch[0].content[0].text, /The next user message arrived via feed \(whale:\/\/feed\/fd_.* 「关于记忆边界的联想」\)\./)
+    assert.match(batch[0].content[0].text, /"channel":"feed","reply_to":"whale:\/\/feed\/fd_[^"]+","title":"关于记忆边界的联想"/)
     assert.equal(batch[1].content[0].text, '这个切入点很准，展开说说')
   } finally {
     rmSync(dir, { recursive: true, force: true })

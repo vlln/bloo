@@ -8,6 +8,11 @@ import { AppErrorBoundary } from './components/ui/view-state'
 import { isTauriRuntime, openExternalTarget } from './lib/gateway'
 import { UiShowcase } from './components/dev/UiShowcase'
 
+// DEV-only: the conditional keeps the promo stage out of production bundles.
+const PromoStage = import.meta.env.DEV
+  ? lazy(() => import('./components/dev/PromoStage').then((m) => ({ default: m.PromoStage })))
+  : () => null
+
 const PetSurfaceApp = lazy(() =>
   import('./components/pet/PetSurfaceApp').then((m) => ({ default: m.PetSurfaceApp })),
 )
@@ -42,6 +47,10 @@ createRoot(document.getElementById('root')!).render(
           </Suspense>
         ) : import.meta.env.DEV && surface === 'showcase' ? (
           <UiShowcase />
+        ) : import.meta.env.DEV && surface === 'promo' ? (
+          <Suspense fallback={null}>
+            <PromoStage />
+          </Suspense>
         ) : (
           <App />
         )}

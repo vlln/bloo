@@ -20,10 +20,7 @@ const DEFAULT_OUTPUT = {
 export function noReplyToolSpec() {
   return {
     name: NO_REPLY_TOOL_NAME,
-    description:
-      'End this turn silently without emitting a text reply. '
-      + 'Call when a background/scheduled check finds no material update, when acknowledging a brief closing (e.g. "ok", "goodnight"), '
-      + 'or after responding solely via channel_action (e.g. emoji reaction).',
+    description: 'End the current turn silently without emitting a text reply.',
     parameters: {
       type: 'object',
       properties: {},

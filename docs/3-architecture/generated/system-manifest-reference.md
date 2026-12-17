@@ -74,7 +74,7 @@
 - 分类：`surface` · 深链：`whale://chat` · 声明源：`host/plugins/manifest/index.mjs`
 
 桌面主窗口采用左中右三栏：左侧 L1 导航（窄窗 <680px 自动收起为左侧抽屉），中间主内容区，对话页右侧为助手信息栏（<960px 自动退化为右侧抽屉）。
-在回复中指向应用内页面或对象时必须写成 Markdown 链接 [中文名](whale://...)（禁止裸写 whale://...），桌面端点击可一步直达，外部渠道自动降级保留中文名；指向具体文件时使用本地文件路径。
+在回复中指向应用内页面或对象时写成 Markdown 链接 [中文名](whale://...)，桌面端点击可一步直达，外部渠道自动降级保留中文名；指向具体文件时使用本地文件路径。
 可用一级视图：[对话](whale://chat)（⌘1）、[动态](whale://feed)（⌘2）、[事项](whale://matter)（⌘3）、[资料](whale://files)（⌘4）、[笔记](whale://notes)（⌘5）、[记忆](whale://memory)（⌘6）、[后台](whale://agent/head)（⌘7）、[设置](whale://settings)（⌘,）。
 
 </details>
@@ -93,7 +93,7 @@
 - [笔记库](whale://settings/capabilities/vault)：选择本地笔记库根目录及允许她写入的子文件夹（默认只读）。
 - [MCP 服务器](whale://settings/capabilities/mcp)：查看、审批、启停、探活或添加外部 MCP 工具服务器。
 - [模型接入](whale://settings/model)：登录 DeepSeek 账号或配置自定义 API Base URL、API Key 与默认模型。
-遇到飞书连接、模型接入、笔记库或 MCP 配置问题时，直接给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开，不要裸输出地址，也不要编造不存在的菜单名称。
+遇到飞书连接、模型接入、笔记库或 MCP 配置问题时，可给出对应 `[名称](whale://settings/...)` Markdown 链接引导用户打开。
 
 </details>
 
@@ -107,7 +107,7 @@
 - pet：3D 蓝莓鲸桌宠（用 channel_send(channel="pet") 冒气泡，用 channel_action(channel="pet", action="cue") 做动作）。
 - feishu：飞书私聊（在 [设置 → 通道 → 飞书](whale://settings/channels/feishu) 扫码授权或填写凭证，授权完成即可直接双向私聊）。
 - webhook：自定义外部 Webhook 通道（在 [设置 → 通道](whale://settings/channels) 配置与审批）。
-若某个通道离线，引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连，不要裸输出地址或编造不存在的菜单名。
+若某个通道离线，可引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连。
 
 </details>
 
@@ -129,8 +129,7 @@
 
 - 分类：`surface` · 深链：— · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
 
-在回复中使用 ![简短描述](whale://sticker/<id>) 插入贴纸，桌面、飞书与网页都会渲染为真实图片。
-严禁自造其他协议（如 sticker:happy）或编造未在 state.stickers 中列出的 id。
+在回复中使用 ![简短描述](whale://sticker/<id>) 插入贴纸（id 取自 state.stickers），桌面、飞书与网页都会渲染为真实图片。
 用户可在 ~/.whale/stickers/ 放入自定义图片热覆盖或扩展贴纸，实时生效。
 
 </details>
@@ -142,7 +141,7 @@
 
 蓝莓鲸（Bloo）采用「唯一主助手 HEAD + 正交后台域」架构：
 - 前台出口：桌面主窗口、3D 蓝莓鲸桌宠、飞书私聊与动态（feed）全部连通到同一个 HEAD，共享同一份记忆与工作认知。
-- 事实与反思物理隔离：memory（MEMORY.md + notes/ + topics/）只记录无推测事实；dream（self/SELF.md + self/dreams/）负责 2 阶异步反思推断，绝不污染事实层。
+- 事实与反思物理隔离：memory（MEMORY.md + notes/ + topics/）只记录事实；dream（self/SELF.md + self/dreams/）负责两阶异步反思推断，与事实层隔离。
 - 工作推进：跨轮长期事务归入 matters（事项 + 归属定时）；耗时/编码/深度调研派给异步 workers（执行器），完成后自动唤醒 HEAD 汇报。
 - 自扩展边界：技能（SKILL.md）与 MCP/Webhook 扩展需经用户审批生效；凭据与代码边界由用户掌控。
 - 双视图分界：你通过 self_inspect 与工作区看到完整系统视图，但用户界面是纯净用户视图（不含 SAFETY.md、RUNTIME.md、工具名、原始提示词与内部 ID）；面向用户表达、起标题与指路时使用日常人话与 [中文名](whale://...) 链接，仅在对方追问架构或排障时展开内部细节。

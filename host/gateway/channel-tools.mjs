@@ -51,7 +51,7 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_send',
-      description: 'Send a message to a channel: "desktop" (the main window), "pet" (a bubble above the desktop pet), "feishu" (the owner\'s Feishu chat), or "feed" (the Moments-style Feed; pass reply_to with an entryId or whale://feed/<id> to reply under a post, or omit reply_to to post a new thought). Your plain response text stays in the conversation in the main window and reaches no other channel; a message that should arrive somewhere else goes through this tool. Follow with no_reply() when this tool already carried your whole reply.',
+      description: 'Send a message to a channel ("desktop", "pet", "feishu", or "feed"). For "feed", pass reply_to (entry id or whale://feed/<id>) to comment under a post, or omit it to create a new post.',
       parameters: {
         type: 'object',
         properties: {
@@ -86,7 +86,7 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_action',
-      description: 'Perform a lightweight channel-specific action declared in channel capabilities (e.g. feishu react with params { quote, quote_role?, emoji } where emoji is like 👍 or a Feishu emoji_type such as THUMBSUP; pet body cue with params { cue?, category?, text?, durationMs?, mood?, preset?, weight?, value?, target?, side?, x?, y?, space?, stand_at?, look_back_ms? }, cues listed in pet capabilities.body.supportedCues). Channels that do not declare the action return unsupported. Follow with no_reply() when no text reply is needed.',
+      description: 'Invoke a channel-declared action (e.g. feishu react: { quote, quote_role?, emoji }; pet cue: { cue?, category?, text?, durationMs?, mood?, preset?, weight?, value?, target?, side?, x?, y?, space?, stand_at?, look_back_ms? } per pet capabilities.body.supportedCues).',
       parameters: {
         type: 'object',
         properties: {
@@ -110,7 +110,7 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'card_send',
-      description: 'Send a standalone rich interactive card. Default mode "structured" handles summaries, lists, forms, and progress steps; mode "html" renders a self-contained sandboxed HTML widget (interactive chart, checklist, timeline, comparison table) with theme CSS vars and window.whale.{submit,setState,open,resize}. Always provide title and summary for cross-channel fallback. Follow with no_reply() when the card already delivers your full response.',
+      description: 'Send an interactive card. mode="structured" (default) renders summaries, lists, forms, and steps; mode="html" renders a sandboxed self-contained HTML widget with theme CSS vars and window.whale.{submit,setState,open,resize}.',
       parameters: {
         type: 'object',
         properties: {
@@ -213,11 +213,11 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'card_update',
-      description: 'Update an existing rich card in-place by card_id (e.g. refresh progress steps, mark resolved, or cancel an unanswered prompt card).',
+      description: 'Update an existing rich card in-place by id.',
       parameters: {
         type: 'object',
         properties: {
-          card_id: { type: 'string', description: 'Card ID returned by card_send.' },
+          id: { type: 'string', description: 'Card id returned by card_send.' },
           status: { type: 'string', enum: ['active', 'pending', 'resolved', 'cancelled'] },
           title: { type: 'string' },
           summary: { type: 'string' },
@@ -239,14 +239,14 @@ export function channelToolSpecs(gateway) {
           state: { type: 'object', description: 'Incremental persistent state merged into card.state.' },
           resolved_summary: { type: 'string' },
         },
-        required: ['card_id'],
+        required: ['id'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ card_id, ...patch }) {
-        const id = String(card_id || '').trim()
-        if (!id) throw new Error('card_update requires a non-empty card_id')
-        return gateway.updateCard({ card_id: id, patch })
+      async execute({ id, card_id, ...patch }) {
+        const targetId = String(id ?? card_id ?? '').trim()
+        if (!targetId) throw new Error('card_update requires a non-empty id')
+        return gateway.updateCard({ card_id: targetId, patch })
       },
     },
   ]

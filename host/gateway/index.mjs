@@ -1417,12 +1417,12 @@ export function createGateway(options = {}) {
           ? wrapSystemReminder({
               kind: 'channel:event',
               attrs: { channel: surface, event: 'pet' },
-              body: `The owner petted your ${interaction.zone || 'head'} (${interaction.durationMs || 1500}ms).`,
+              body: JSON.stringify({ event: 'pet', zone: interaction.zone || 'head', duration_ms: interaction.durationMs || 1500 }),
             })
           : wrapSystemReminder({
               kind: 'channel:event',
               attrs: { channel: surface, event: 'poke' },
-              body: `The owner poked your ${interaction.zone || 'body'} (${interaction.count || 3} times).`,
+              body: JSON.stringify({ event: 'poke', zone: interaction.zone || 'body', count: interaction.count || 3 }),
             })
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',

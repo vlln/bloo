@@ -53,14 +53,14 @@ export async function handleCardsHttp(req, res, url, {
     }
     const card = resolved.card
     ctx?.emit?.('card/action', { card, actionId: body?.action_id ?? body?.actionId, values: body?.values })
-    const lines = [
-      `[Card Action] 用户在卡片「${card.title}」(card_id=${card.card_id}) 上完成了操作：${card.resolved_summary || '已提交'}`,
-    ]
-    if (body?.values && typeof body.values === 'object' && Object.keys(body.values).length > 0) {
-      lines.push(`提交数据：${JSON.stringify(body.values)}`)
+    const payload = {
+      id: card.card_id,
+      title: card.title,
+      action: card.resolved_summary || body?.action_id || body?.actionId || 'submitted',
+      ...(body?.values && typeof body.values === 'object' && Object.keys(body.values).length > 0 ? { values: body.values } : {}),
     }
     const targetSession = getTargetSession?.()
-    if (targetSession) void injectInternalEvent?.(targetSession, lines.join('\n'), 'card_action')
+    if (targetSession) void injectInternalEvent?.(targetSession, JSON.stringify(payload), 'card_action')
     debugBus?.push?.({
       source: 'client',
       domain: 'gateway',

@@ -61,7 +61,7 @@
 - **「今天」视图与云端 Connector**：薄复用 MCP / 标准插件接入 Google Calendar / Gmail / GitHub 等，配合聚合「今天」L1 视图；支持可定制的一级导航（顺序与显隐）。
 - **后台活动与外部执行器演进**：出现真实需求时，再补齐外部编码工具驱动登记接口、`HEAD` 之外的有名固定会话指针、例行活动间接力与声明式加载。
 - **元思维与元学习**：在 `ctx.routines` 挂载元认知作业，消费运行台账、`Worker` 成败记录与 `Matter` 卡点，提出 Prompt / Skill / 策略改进提案（经草稿审批闭环生效）。
-- **受控代码级自演化（显式授权）**：不把源码架构塞进常驻 Manifest、严禁主助手直接修改生产代码；仅在用户显式指向仓库并授权时，委派 `worker-code` 在隔离分支读取 `AGENTS.md` / `docs/3-architecture/` 与真实源码完成修改，跑通 `npm run check` 与测试后交由用户审查合入。
+- **受控代码级自演化（显式授权）**：不把源码架构塞进常驻 Manifest、严禁主助手直接修改生产代码；仅在用户显式指向仓库并授权时，委派执行器在隔离分支读取 `AGENTS.md` / `docs/3-architecture/` 与真实源码完成修改，跑通 `npm run check` 与测试后交由用户审查合入。
 - **独立设备与手机端**：`<DSH_HOME>` 主大脑运行在专属常驻设备，桌面 `desktop` / `pet` 与手机端 `mobile`（作为标准 `ChannelAdapter`）经解耦的 `AgentBridge` / `Gateway` 共享同一个 `HEAD`。
 
 ---

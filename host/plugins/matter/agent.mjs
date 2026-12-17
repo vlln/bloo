@@ -15,34 +15,34 @@ export function matterToolSpecs(matters) {
   return [
     {
       name: 'matter_create',
-      description: 'Create a Matter (default executable atom supporting project_id, areas[], when, deadline, rrule, checklist[], notes, refs) or a Project (kind="project", a container used when 2+ matters share one finish line).',
+      description: 'Create a Matter (default executable item) or a Project container (kind="project").',
       parameters: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['matter', 'project'], description: 'Defaults to "matter". Only use "project" when 2+ matters share one finish line.' },
+          kind: { type: 'string', enum: ['matter', 'project'], description: 'Item kind (default "matter").' },
           title: { type: 'string', description: 'Concise title.' },
-          project_id: { type: 'string', description: 'Optional Project id (prj_... or whale://matter/prj_...).' },
-          areas: { type: 'array', items: { type: 'string' }, description: 'Optional soft area tags maintained by you (e.g. ["旅行", "工作"]).' },
-          notes: { type: 'string', description: 'Short action notes, execution/reminder instructions when recurring, or project background (put long docs in Resources and link via refs).' },
-          status: { type: 'string', enum: ['active', 'someday'], description: 'Initial status (defaults to "active").' },
+          project: { type: 'string', description: 'Parent Project id (prj_... or whale://matter/prj_...).' },
+          areas: { type: 'array', items: { type: 'string' }, description: 'Area tags.' },
+          notes: { type: 'string', description: 'Notes or recurring instructions.' },
+          status: { type: 'string', enum: ['active', 'someday'], description: 'Initial status (default "active").' },
           when: { type: 'string', description: 'Planned date or local datetime (YYYY-MM-DD or YYYY-MM-DDTHH:MM).' },
-          deadline: { type: 'string', description: 'Hard due date (YYYY-MM-DD).' },
-          rrule: { type: 'string', description: 'Optional RRULE string for recurring trigger.' },
-          active: { type: 'boolean', description: 'Whether the recurring schedule is active (default true).' },
-          checklist: { type: 'array', items: { type: 'string' }, description: 'Optional lightweight in-card checklist steps.' },
-          refs: { type: 'array', items: { type: 'string' }, description: 'Optional file paths or whale:// URIs referencing middle-layer Resources.' },
+          deadline: { type: 'string', description: 'Due date (YYYY-MM-DD).' },
+          rrule: { type: 'string', description: 'RRULE string for recurring schedule.' },
+          active: { type: 'boolean', description: 'Recurring schedule enabled state (default true).' },
+          checklist: { type: 'array', items: { type: 'string' }, description: 'In-card checklist steps.' },
+          refs: { type: 'array', items: { type: 'string' }, description: 'File paths or whale:// URIs.' },
         },
         required: ['title'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute(args) {
-        return matters.create(args)
+      async execute({ project, project_id, ...rest }) {
+        return matters.create({ ...rest, ...(project !== undefined || project_id !== undefined ? { project_id: project ?? project_id } : {}) })
       },
     },
     {
       name: 'matter_update',
-      description: 'Update a Matter or Project by id (mt_... or prj_...): change status (use `deliver` to hand off work for user review on personal/offline tasks), toggle recurring schedule, update checklist/areas/project_id/dates/notes, link a ref, or delete it.',
+      description: 'Update, attach a delivery to, or delete a Matter or Project by id.',
       parameters: {
         type: 'object',
         properties: {
@@ -50,7 +50,7 @@ export function matterToolSpecs(matters) {
           title: { type: 'string' },
           notes: { type: 'string' },
           status: { type: 'string', enum: ['active', 'someday', 'done', 'canceled'] },
-          project_id: { type: ['string', 'null'] },
+          project: { type: ['string', 'null'] },
           areas: { type: 'array', items: { type: 'string' } },
           when: { type: ['string', 'null'] },
           deadline: { type: ['string', 'null'] },
@@ -59,43 +59,57 @@ export function matterToolSpecs(matters) {
           checklist: { type: 'array', items: { type: 'object' } },
           deliver: {
             type: 'object',
-            description: 'Submit a delivery for user review without marking done. Omit step_id to deliver on the Matter itself, or pass step_id to deliver on a specific checklist step.',
+            description: 'Attach a delivery for review without changing completion status.',
             properties: {
-              summary: { type: 'string', description: 'Concise one-line delivery summary.' },
-              refs: { type: 'array', items: { type: 'string' }, description: 'Optional deliverable file paths or whale:// URIs.' },
-              step_id: { type: 'string', description: 'Optional checklist item id to attach this delivery to.' },
+              summary: { type: 'string', description: 'One-line delivery summary.' },
+              refs: { type: 'array', items: { type: 'string' }, description: 'Deliverable file paths or whale:// URIs.' },
+              step: { type: 'string', description: 'Checklist item id.' },
             },
             required: ['summary'],
             additionalProperties: false,
           },
-          ref: { type: 'string', description: 'Append a single Resource path or URI.' },
+          ref: { type: 'string', description: 'Single resource path or URI to append.' },
           refs: { type: 'array', items: { type: 'string' } },
-          delete: { type: 'boolean', description: 'Set true to permanently delete this item (deleting a Project also deletes its Matters).' },
+          delete: { type: 'boolean', description: 'Permanently delete this item.' },
         },
         required: ['id'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute(args) {
-        if (args.delete) return matters.remove({ id: args.id })
-        return matters.update(args)
+      async execute({ project, project_id, deliver, ...rest }) {
+        if (rest.delete) return matters.remove({ id: rest.id })
+        const normalizedDeliver = deliver
+          ? {
+              summary: deliver.summary,
+              ...(deliver.refs ? { refs: deliver.refs } : {}),
+              ...(deliver.step ?? deliver.step_id ? { step_id: deliver.step ?? deliver.step_id } : {}),
+            }
+          : undefined
+        return matters.update({
+          ...rest,
+          ...(project !== undefined || project_id !== undefined ? { project_id: project !== undefined ? project : project_id } : {}),
+          ...(normalizedDeliver ? { deliver: normalizedDeliver } : {}),
+        })
       },
     },
     {
       name: 'matter_list',
-      description: 'List Projects and Matters by view ("active", "someday", "completed", "all") and optional area tag or project_id.',
+      description: 'List Projects and Matters filtered by view, area, or project.',
       parameters: {
         type: 'object',
         properties: {
           view: { type: 'string', enum: ['active', 'someday', 'completed', 'all'] },
           area: { type: 'string' },
-          project_id: { type: ['string', 'null'] },
+          project: { type: ['string', 'null'] },
         },
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute(args) {
-        return matters.list(args)
+      async execute({ project, project_id, ...rest } = {}) {
+        return matters.list({
+          ...rest,
+          ...(project !== undefined || project_id !== undefined ? { project_id: project !== undefined ? project : project_id } : {}),
+        })
       },
     },
     {
