@@ -155,6 +155,11 @@ export async function hideQuickWindow(restoreFocus = true): Promise<void> {
   await tauriInvoke<void>('hide_quick_window', { restoreFocus }).catch(() => {})
 }
 
+export async function resizeQuickWindow(height: number, radius?: number): Promise<void> {
+  if (!isTauriRuntime()) return
+  await tauriInvoke<void>('resize_quick_window', { height, radius }).catch(() => {})
+}
+
 export type GlassTier = 'native-liquid' | 'native-vibrancy' | 'css'
 
 export async function getGlassTier(): Promise<GlassTier> {

@@ -4,7 +4,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
 /// Modifier bitmask shared between Rust and TypeScript.
 pub const MOD_CMD: u32 = 1 << 0;
@@ -334,6 +334,7 @@ mod imp {
         let _ = app.run_on_main_thread(move || {
             if let Some(win) = app_clone.get_webview_window("quick") {
                 let _ = win.hide();
+                let _ = win.emit("quick://closed", ());
             }
             let prev_pid = PREV_FRONT_PID.swap(0, Ordering::SeqCst);
             if restore_previous_app && prev_pid > 0 {
@@ -346,6 +347,27 @@ mod imp {
                     );
                 }
             }
+        });
+    }
+
+    pub fn resize_quick_window(app: &AppHandle, height: f64, radius: f64) {
+        let app_clone = app.clone();
+        let h = height.clamp(56.0, 360.0).round();
+        let r = radius.clamp(14.0, 28.0);
+        let _ = app.run_on_main_thread(move || {
+            let Some(win) = app_clone.get_webview_window("quick") else {
+                return;
+            };
+            // Preserve the top-left corner so expanding downwards never jumps vertically.
+            let top_left = win.outer_position().ok().map(|p| {
+                let sf = win.scale_factor().unwrap_or(1.0);
+                p.to_logical::<f64>(sf)
+            });
+            let _ = win.set_size(LogicalSize::new(560.0, h));
+            if let Some(pos) = top_left {
+                let _ = win.set_position(LogicalPosition::new(pos.x, pos.y));
+            }
+            crate::macos_glass::set_window_glass_radius(&win, r);
         });
     }
 
@@ -384,6 +406,14 @@ mod imp {
     pub fn hide_quick_window(app: &AppHandle, _restore_previous_app: bool) {
         if let Some(win) = app.get_webview_window("quick") {
             let _ = win.hide();
+            let _ = win.emit("quick://closed", ());
+        }
+    }
+
+    pub fn resize_quick_window(app: &AppHandle, height: f64, _radius: f64) {
+        if let Some(win) = app.get_webview_window("quick") {
+            let h = height.clamp(56.0, 360.0).round();
+            let _ = win.set_size(LogicalSize::new(560.0, h));
         }
     }
 
@@ -429,4 +459,8 @@ pub fn show(app: &AppHandle) {
 
 pub fn hide(app: &AppHandle, restore_previous_app: bool) {
     imp::hide_quick_window(app, restore_previous_app);
+}
+
+pub fn resize(app: &AppHandle, height: f64, radius: f64) {
+    imp::resize_quick_window(app, height, radius);
 }

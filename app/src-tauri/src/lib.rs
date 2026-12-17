@@ -1394,6 +1394,12 @@ fn hide_quick_window(app: tauri::AppHandle, restore_focus: Option<bool>) -> Resu
     Ok(())
 }
 
+#[tauri::command]
+fn resize_quick_window(app: tauri::AppHandle, height: f64, radius: Option<f64>) -> Result<(), String> {
+    quick_capture::resize(&app, height, radius.unwrap_or(20.0));
+    Ok(())
+}
+
 /// 'static 单例：detach 的监听/轮询线程（无法 join）与 tauri 命令共用同一个
 /// PetState，借 OnceLock 获得 'static 引用。
 static PET_STATE: OnceLock<PetState> = OnceLock::new();
@@ -1642,6 +1648,7 @@ pub fn run() {
             set_quick_hotkey,
             show_quick_window,
             hide_quick_window,
+            resize_quick_window,
             macos_glass::get_glass_tier,
             macos_notify::send_native_notification,
             macos_notify::set_dock_badge,

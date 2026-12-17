@@ -25,7 +25,7 @@ pub struct GlassSpec {
 #[cfg(target_os = "macos")]
 mod imp {
     use super::*;
-    use std::collections::HashSet;
+    use std::collections::HashMap;
     use std::ffi::CStr;
     use std::sync::{Mutex, OnceLock};
 
@@ -38,10 +38,11 @@ mod imp {
     };
     use objc2_foundation::NSRect;
 
-    static INSTALLED_WINDOWS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    /// Map of window label -> raw NSGlassEffectView pointer (0 when Tier 2 Vibrancy is used).
+    static INSTALLED_WINDOWS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
 
-    fn installed_set() -> &'static Mutex<HashSet<String>> {
-        INSTALLED_WINDOWS.get_or_init(|| Mutex::new(HashSet::new()))
+    fn installed_map() -> &'static Mutex<HashMap<String, usize>> {
+        INSTALLED_WINDOWS.get_or_init(|| Mutex::new(HashMap::new()))
     }
 
     fn glass_effect_class() -> Option<&'static AnyClass> {
@@ -71,9 +72,9 @@ mod imp {
             ns_win.setHasShadow(true);
 
             let label = win.label().to_string();
-            let already = installed_set()
+            let already = installed_map()
                 .lock()
-                .map(|mut set| !set.insert(label))
+                .map(|m| m.contains_key(&label))
                 .unwrap_or(true);
             if already {
                 return tier;
@@ -104,6 +105,9 @@ mod imp {
                         NSWindowOrderingMode::Below,
                         None,
                     );
+                    if let Ok(mut map) = installed_map().lock() {
+                        map.insert(label, glass_ptr as usize);
+                    }
                     let _: () = msg_send![glass_ptr, release];
                     return GlassTier::NativeLiquid;
                 }
@@ -144,10 +148,38 @@ mod imp {
                     NSWindowOrderingMode::Below,
                     None,
                 );
+                if let Ok(mut map) = installed_map().lock() {
+                    map.insert(label, 0);
+                }
                 return GlassTier::NativeVibrancy;
             }
         }
         GlassTier::Css
+    }
+
+    /// Dynamically update the continuous corner radius of an already-mounted glass window.
+    /// Must be called on the AppKit main thread.
+    pub fn set_window_glass_radius(win: &WebviewWindow, radius: f64) {
+        let glass_ptr = installed_map()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(win.label()).copied())
+            .unwrap_or(0);
+        unsafe {
+            if glass_ptr != 0 {
+                let _: () = msg_send![glass_ptr as *mut AnyObject, setCornerRadius: radius];
+                return;
+            }
+            if let Ok(ns_ptr) = win.ns_window() {
+                let ns_win = &*(ns_ptr as *const NSWindow);
+                if let Some(content) = ns_win.contentView() {
+                    let content_layer: *mut AnyObject = msg_send![&*content, layer];
+                    if !content_layer.is_null() {
+                        let _: () = msg_send![content_layer, setCornerRadius: radius];
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -162,10 +194,16 @@ mod imp {
     pub fn apply_window_glass(_win: &WebviewWindow, _spec: GlassSpec) -> GlassTier {
         GlassTier::Css
     }
+
+    pub fn set_window_glass_radius(_win: &WebviewWindow, _radius: f64) {}
 }
 
 pub fn apply_window_glass(win: &WebviewWindow, spec: GlassSpec) -> GlassTier {
     imp::apply_window_glass(win, spec)
+}
+
+pub fn set_window_glass_radius(win: &WebviewWindow, radius: f64) {
+    imp::set_window_glass_radius(win, radius);
 }
 
 #[tauri::command]
