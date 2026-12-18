@@ -26,3 +26,5 @@
 - **跨视图返回与页内下钻必须共用唯一顶栏槽位，严禁用 `fixed` 另起第二套返回钮**：独立悬浮返回钮会在子页叠加出双 `<` 并在侧栏收起时撞进 macOS 交通灯；须由 `TopBarChromeContext` 统一裁决 `leading ?? fallbackLeading` 与左侧安全区。 · `857f00b` · `Seen 1× (2026-12-16)`
 - **内嵌横向滚动区（代码块/表格）禁止写双轴 `overscroll-behavior: contain`**：双轴 `contain` 会截断竖向滚轮冒泡，导致光标停在代码块内时整个弹窗看似卡死；须拆分为 `overscroll-behavior-x: contain` 与 `overscroll-behavior-y: auto`。 · `12fb161` · `Seen 1× (2026-12-16)`
 - **判断列表「尾部新增」必须比对末条 ID，严禁只看 `length` 增长**：向上滚动加载历史消息同样会让 `length` 变大，误判会触发滚底把阅读中的用户拉回最新消息。 · `12fb161` · `Seen 1× (2026-12-16)`
+- **`NSGlassEffectView` 透明圆角浮窗严禁叠加 `contentView.layer` 裁剪或 `NSWindow.hasShadow`**：双重裁剪会切掉抗锯齿高光产生毛刺，`NSWindow` 阴影在 resize 后会退化为四角黑框；改尺寸仅同步 `frame` 与 `cornerRadius`。 · `bd7dde0` / `ba0be00` · `Seen 2× (2026-12-18)`
+- **macOS 原生拖窗区内的 `backdrop-filter` 玻璃层须锁独立 GPU 层并在拖窗期锁定可见态**：AppKit 拖窗会引发 WebKit `:hover` 抖动并重建模糊层导致闪烁，须加 `translateZ(0)` 并在 `mousedown` 至 `mouseup/buttons===0` 期间锁态。 · `bd7dde0` · `Seen 2× (2026-12-18)`
