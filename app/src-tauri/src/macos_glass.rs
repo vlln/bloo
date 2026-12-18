@@ -166,18 +166,26 @@ mod imp {
             .and_then(|m| m.get(win.label()).copied())
             .unwrap_or(0);
         unsafe {
-            if glass_ptr != 0 {
-                let _: () = msg_send![glass_ptr as *mut AnyObject, setCornerRadius: radius];
-                return;
-            }
             if let Ok(ns_ptr) = win.ns_window() {
                 let ns_win = &*(ns_ptr as *const NSWindow);
-                if let Some(content) = ns_win.contentView() {
+                if glass_ptr != 0 {
+                    // Tier 1 (NSGlassEffectView): never apply a second CALayer mask on contentView,
+                    // which clips NSGlassEffectView's native anti-aliased edge and causes jagged corners.
+                    if let Some(content) = ns_win.contentView() {
+                        let bounds: NSRect = content.bounds();
+                        let _: () = msg_send![glass_ptr as *mut AnyObject, setFrame: bounds];
+                    }
+                    let _: () = msg_send![glass_ptr as *mut AnyObject, setCornerRadius: radius];
+                } else if let Some(content) = ns_win.contentView() {
+                    // Tier 2 (NSVisualEffectView): update single-layer continuous mask on contentView.
                     let content_layer: *mut AnyObject = msg_send![&*content, layer];
                     if !content_layer.is_null() {
                         let _: () = msg_send![content_layer, setCornerRadius: radius];
                     }
                 }
+                ns_win.invalidateShadow();
+            } else if glass_ptr != 0 {
+                let _: () = msg_send![glass_ptr as *mut AnyObject, setCornerRadius: radius];
             }
         }
     }

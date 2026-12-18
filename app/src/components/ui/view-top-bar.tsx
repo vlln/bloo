@@ -49,9 +49,38 @@ export function ViewTopBar({
 }) {
   const { leadingInsetPx, fallbackLeading } = useTopBarChrome()
   const resolvedLeading = leading ?? fallbackLeading
+  const [dragging, setDragging] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!dragging) return
+    const end = () => setDragging(false)
+    const onMove = (e: MouseEvent) => {
+      if (e.buttons === 0) setDragging(false)
+    }
+    window.addEventListener('mouseup', end, { capture: true })
+    window.addEventListener('pointerup', end, { capture: true })
+    window.addEventListener('blur', end)
+    window.addEventListener('mousemove', onMove, { capture: true })
+    return () => {
+      window.removeEventListener('mouseup', end, { capture: true })
+      window.removeEventListener('pointerup', end, { capture: true })
+      window.removeEventListener('blur', end)
+      window.removeEventListener('mousemove', onMove, { capture: true })
+    }
+  }, [dragging])
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.button !== 0) return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('button, a, input, textarea, select, [role="button"], [role="tab"]')) return
+    setDragging(true)
+  }
+
   return (
     <header
       data-tauri-drag-region="deep"
+      data-dragging={dragging ? 'true' : undefined}
+      onMouseDown={handleMouseDown}
       className={cn(
         'group/topbar h-[52px] shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 select-none z-20',
         floating ? 'absolute top-0 inset-x-0' : 'relative',

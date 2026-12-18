@@ -308,11 +308,15 @@
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   border-bottom: 1px solid var(--glass-drag-bar-border);
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  will-change: opacity;
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
 
-.group\/topbar:hover .top-drag-chrome {
+.group\/topbar:hover .top-drag-chrome,
+.group\/topbar[data-dragging='true'] .top-drag-chrome {
   opacity: 1;
 }
 
