@@ -43,7 +43,8 @@
 
 - **体验细节与事项深化**：Dock 图标点击微动效（4–6 帧 PNG wink / 呆毛轻晃）；每个 `Matter` 的默认工作目录与执行器实时轨迹/中间产物视图；外部通道完整表情回应、引用回复与卡片降级；基于 `System Manifest` 的白名单受控改设置。
 - **「今天」聚合视图与云端 Connector**：薄复用 MCP / 标准插件接入 Google Calendar / Gmail / GitHub 等，配合可定制的一级导航。
-- **外部执行器与后台活动演进**：外部编码工具驱动（Codex / Claude Code 等）登记接口、`HEAD` 之外的有名固定会话指针、例行活动间接力与声明式加载。
+- **外部执行器与后台活动演进**：外部编码工具驱动（Codex / Claude Code 等）登记接口、**派生 Worker 时透传 Bloo 自身的 Skills 与已批准 MCP**、`HEAD` 之外的有名固定会话指针、例行活动间接力与声明式加载。
+- **Computer Use（CUA）支持**：桌面级视觉观测与 GUI 操控能力，作为无 API / 无 CLI 应用的最后兜底（沿用确认卡与可随时接管打断边界）。
 - **元学习与受控代码级自演化**：在 `ctx.routines` 挂载元认知作业，消费运行台账与成败记录提出 Prompt / Skill 改进提案；仅在用户显式授权时委派执行器在隔离分支改代码并交用户审查。
 - **独立设备与手机端**：`<WHALE_HOME>` 主大脑运行在专属常驻设备，桌面 `desktop` / `pet` 与手机端 `mobile`（作为标准 `ChannelAdapter`）经解耦的 `AgentBridge` / `Gateway` 共享同一个 `HEAD`。
 

@@ -51,7 +51,7 @@
 | `memory` | 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀 | — | `whale://memory` | `host/plugins/memory/index.mjs` |
 | `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | `dream_publish` | `whale://memory` | `host/plugins/dream/index.mjs` |
 | `matters` | 长期事项、项目与归属定时任务（Matters + Schedule） | `matter_create` `matter_update` `matter_list` `matter_get` | `whale://matter` | `host/plugins/matter/index.mjs` |
-| `workers` | 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展 | `worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_propose` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
+| `workers` | 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展 | `worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_inspect` `worker_propose` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
 | `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `channel_send` | `whale://feed` | `host/plugins/feed/index.mjs` |
 | `learning` | 草稿审批制的持续学习与技能沉淀闭环 | `learning_propose` | `whale://memory` | `host/plugins/learning/index.mjs` |
 | `feedback` | 轨迹感知反馈地基（三层脱敏诊断包与可替换投递） | — | `whale://settings` | `host/plugins/feedback/index.mjs` |
@@ -188,7 +188,7 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 <details>
 <summary><code>workers</code> — 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展</summary>
 
-- 分类：`runtime` · 深链：`whale://agent/head` · 工具：`worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_propose` · 声明源：`host/plugins/worker/agent.mjs`
+- 分类：`runtime` · 深链：`whale://agent/head` · 工具：`worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_inspect` `worker_propose` · 声明源：`host/plugins/worker/agent.mjs`
 
 改代码、深度调研、多步排查、批量抓取或长耗时任务通过 worker_spawn 派给独立 Worker Agent（含内置与已批准的外部 ACP Agent）在后台运行；完成后系统自动唤醒汇报。可通过 worker_propose 提议接入新的外部 ACP Agent（须经用户确认卡批准）。用户可在 [后台](whale://agent/head) 查看过程或手动停止。
 

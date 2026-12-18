@@ -111,6 +111,55 @@ export function createWorkerHub({ local, external } = {}) {
       return external?.listExternal ? external.listExternal({ limit, driver }) : []
     },
 
+    async inspect({ type, id } = {}) {
+      const cleanId = String(id || '').trim()
+      const cleanType = String(type || '').trim()
+      if (cleanId) {
+        const target = pickByRef(cleanId) || local
+        const detail = await target.detail(cleanId)
+        if (!detail) throw new Error(`Worker not found for id="${cleanId}"`)
+        const transcript = Array.isArray(detail.transcript) ? detail.transcript.slice(-15) : []
+        return {
+          kind: 'session',
+          worker_id: detail.worker_id || detail.id,
+          type: detail.type || '',
+          driver: detail.driver || 'local',
+          status: detail.status || (detail.running ? 'running' : 'done'),
+          ...(detail.title ? { title: detail.title } : {}),
+          ...(detail.workspace ? { workspace: detail.workspace } : {}),
+          ...(detail.external_session_id ? { external_session_id: detail.external_session_id } : {}),
+          ...(detail.model ? { model: detail.model } : {}),
+          created_at: detail.created_at || null,
+          completed_at: detail.completed_at || null,
+          prompt_preview: detail.prompt_preview || '',
+          result_preview: detail.result_preview || null,
+          recent_transcript: transcript,
+        }
+      }
+      if (cleanType) {
+        if (external?.canHandleType?.(cleanType) && typeof external.inspectType === 'function') {
+          const info = await external.inspectType(cleanType)
+          if (info) return info
+        }
+        const localTypes = local?.types ? await local.types() : (local?.knownTypes ? local.knownTypes() : [])
+        const want = cleanType.toLowerCase()
+        const hit = localTypes.find((t) => t.id === want || t.id === `worker-${want}`)
+        if (hit) {
+          return {
+            kind: 'type',
+            id: hit.id,
+            name: hit.name,
+            description: hit.description || '',
+            driver: 'local',
+            ok: true,
+          }
+        }
+        const allIds = [...localTypes, ...(external?.knownTypes ? external.knownTypes() : [])].map((t) => t.id)
+        throw new Error(`Unknown Worker type "${cleanType}". Available: ${allIds.join(', ') || '(none)'}`)
+      }
+      throw new Error('worker_inspect requires either "type" (Worker definition) or "id" (Worker session).')
+    },
+
     onSessionEvent(session, event) {
       local?.onSessionEvent?.(session, event)
     },

@@ -161,5 +161,25 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
         return { worker_id: res?.worker_id || ref, status: 'interrupted' }
       },
     },
+    {
+      name: 'worker_inspect',
+      description: 'Inspect either a Worker type definition (live available models, modes, capabilities via `type`) or a specific Worker session runtime state and recent transcript (via `id`).',
+      parameters: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', description: 'Worker type id or short name (e.g. worker-dsh, agy) to inspect live capabilities and models.' },
+          id: { type: 'string', description: 'Worker instance id or unique prefix to inspect runtime status, model, workspace, and recent transcript.' },
+        },
+        additionalProperties: false,
+      },
+      output: DEFAULT_OUTPUT,
+      async execute({ type, id } = {}) {
+        if (typeof runtime.inspect !== 'function') {
+          throw new Error('Worker inspection is unavailable on this runtime')
+        }
+        const ref = id ? whaleRefToId(id, 'worker') : undefined
+        return runtime.inspect({ type, id: ref })
+      },
+    },
   ]
 }

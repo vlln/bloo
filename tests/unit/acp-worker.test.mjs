@@ -262,6 +262,16 @@ test('WorkerHub routes agy to ACP runtime and default to local runtime', async (
     await waitForEvent(emitted, (e) => e.ev === 'worker/completed' && e.payload.workerId === agyRec.worker_id)
     assert.equal(agyRec.result_preview, 'turns=1:acp work')
 
+    // Inspect both Worker type definition (live models) and runtime session state
+    const typeInfo = await hub.inspect({ type: 'agy' })
+    assert.equal(typeInfo.kind, 'type')
+    assert.equal(typeInfo.id, 'worker-agy')
+    assert.equal(typeInfo.models.length, 2)
+    const sessInfo = await hub.inspect({ id: agyRec.worker_id })
+    assert.equal(sessInfo.kind, 'session')
+    assert.equal(sessInfo.worker_id, agyRec.worker_id)
+    assert.ok(sessInfo.recent_transcript.some((t) => t.kind === 'assistant' && t.text === 'turns=1:acp work'))
+
     // Discover external session via listExternal and adopt it via hub.send
     const extList = await hub.listExternal({ limit: 10 })
     assert.equal(extList.length, 1)

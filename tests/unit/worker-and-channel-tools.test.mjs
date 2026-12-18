@@ -38,7 +38,7 @@ test('converged 4-action worker_* tools handle spawn, send, empty-message resume
 
   let installed = []
   const tools = Object.fromEntries(convergedWorkerToolSpecs(runtime, { types: () => installed }).map((t) => [t.name, t]))
-  assert.deepEqual(Object.keys(tools), ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop'])
+  assert.deepEqual(Object.keys(tools), ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop', 'worker_inspect'])
   assert.equal('driver' in tools.worker_spawn.parameters.properties, false)
   const typeText = () => JSON.parse(JSON.stringify(tools.worker_spawn.parameters)).properties.type.description
   assert.equal(typeText(), 'Worker type id.')

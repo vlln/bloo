@@ -250,6 +250,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
     'matter_list',
     'matter_update',
     'no_reply',
+    'worker_inspect',
     'worker_list',
     'worker_propose',
     'worker_send',

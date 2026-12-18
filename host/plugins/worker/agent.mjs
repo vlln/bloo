@@ -12,7 +12,7 @@ export const manifestDescriptor = defineDescriptor({
   order: 55,
   uri: 'whale://agent/head',
   summary: '后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展',
-  tools: ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop', 'worker_propose'],
+  tools: ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop', 'worker_inspect', 'worker_propose'],
   doc: '改代码、深度调研、多步排查、批量抓取或长耗时任务通过 worker_spawn 派给独立 Worker Agent（含内置与已批准的外部 ACP Agent）在后台运行；完成后系统自动唤醒汇报。可通过 worker_propose 提议接入新的外部 ACP Agent（须经用户确认卡批准）。用户可在 [后台](whale://agent/head) 查看过程或手动停止。',
 })
 
@@ -42,6 +42,9 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
     },
     async stop({ id, worker_id }) {
       return requireLocal().stop({ id: id ?? worker_id })
+    },
+    async inspect({ type, id } = {}) {
+      return requireLocal().inspect({ type, id })
     },
   }
 }

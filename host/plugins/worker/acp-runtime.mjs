@@ -827,12 +827,17 @@ export function createAcpWorkerRuntime({
           new Promise((_, rej) => setTimeout(() => rej(new Error('ACP initialize timed out (10s)')), 10_000)),
         ])
         let models = []
+        let modes = []
         try {
           const sess = await Promise.race([
             conn.agent.request(AGENT_METHODS.session_new, { cwd: defaultCwd, mcpServers: [] }),
             new Promise((_, rej) => setTimeout(() => rej(new Error('session/new timeout')), 5_000)),
           ])
           models = flattenModelOptions(sess?.configOptions)
+          const rawModes = sess?.modes?.availableModes
+          if (Array.isArray(rawModes)) {
+            modes = rawModes.map((m) => ({ id: String(m?.id || ''), name: String(m?.name || m?.id || '') })).filter((m) => m.id)
+          }
           const caps = init?.agentCapabilities?.sessionCapabilities || init?.agentCapabilities?.session_capabilities || {}
           if (sess?.sessionId && caps.close) {
             await conn.agent.request(AGENT_METHODS.session_close, { sessionId: sess.sessionId }).catch(() => {})
@@ -846,6 +851,7 @@ export function createAcpWorkerRuntime({
           agentInfo: init?.agentInfo || null,
           capabilities: init?.agentCapabilities || {},
           models,
+          modes,
         }
       } catch (err) {
         return {
@@ -856,6 +862,28 @@ export function createAcpWorkerRuntime({
       } finally {
         try { conn?.close?.() } catch { /* ignore */ }
         try { child.kill('SIGTERM') } catch { /* ignore */ }
+      }
+    },
+
+    /** Live inspection of an external ACP Worker type (no disk cache). */
+    async inspectType(rawType) {
+      available = detectAvailable()
+      const driver = resolveDriver(rawType, available)
+      if (!driver) return null
+      const probed = await this.probeDriver(driver)
+      return {
+        kind: 'type',
+        id: driver.id,
+        name: driver.name,
+        description: driver.description,
+        driver: driver.shortId,
+        ...(driver.defaultModel ? { default_model: driver.defaultModel } : {}),
+        ok: probed.ok,
+        ...(probed.agentInfo ? { agent_info: probed.agentInfo } : {}),
+        ...(probed.capabilities ? { capabilities: probed.capabilities } : {}),
+        models: probed.models || [],
+        modes: probed.modes || [],
+        ...(probed.error ? { error: probed.error } : {}),
       }
     },
 
