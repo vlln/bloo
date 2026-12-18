@@ -75,16 +75,17 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
           prompt: { type: 'string' },
           type: { type: 'string', get description() { return workerTypeDescription(currentTypes()) } },
           workspace: { type: 'string' },
+          model: { type: 'string', description: 'Optional model id or substring for ACP Workers (applied via session/set_config_option).' },
         },
         required: ['prompt'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ title, prompt, type, workspace }) {
+      async execute({ title, prompt, type, workspace, model }) {
         const cleanPrompt = String(prompt || '').trim()
         if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
         const cleanTitle = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
-        const created = await runtime.spawn({ title: cleanTitle || undefined, prompt: cleanPrompt, type, workspace })
+        const created = await runtime.spawn({ title: cleanTitle || undefined, prompt: cleanPrompt, type, workspace, model })
         return {
           worker_id: created.worker_id || created.id,
           ...(created.title ? { title: created.title } : {}),
@@ -103,19 +104,20 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
           id: { type: 'string', description: 'Worker id or unique prefix.' },
           message: { type: 'string' },
           interrupt: { type: 'boolean' },
+          model: { type: 'string', description: 'Optional model id or substring to switch an ACP Worker before this turn.' },
         },
         required: ['id'],
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ id, worker_id, message = '', interrupt = false }) {
+      async execute({ id, worker_id, message = '', interrupt = false, model }) {
         const ref = whaleRefToId(id ?? worker_id, 'worker')
         const cleanMsg = String(message || '').trim()
         if (!cleanMsg && typeof runtime.resume === 'function') {
           const res = await runtime.resume({ id: ref, worker_id: ref })
           return { accepted: true, worker_id: res?.worker_id || ref, status: 'running' }
         }
-        const res = await runtime.send({ id: ref, worker_id: ref, message: cleanMsg, interrupt: Boolean(interrupt) })
+        const res = await runtime.send({ id: ref, worker_id: ref, message: cleanMsg, interrupt: Boolean(interrupt), model })
         return { accepted: true, worker_id: res?.worker_id || ref, status: 'running' }
       },
     },

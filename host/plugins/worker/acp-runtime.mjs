@@ -145,6 +145,52 @@ function chunkTextOf(update) {
   return ''
 }
 
+function findModelConfig(configOptions) {
+  if (!Array.isArray(configOptions)) return null
+  return configOptions.find((opt) => opt?.category === 'model' || opt?.id === 'model') ?? null
+}
+
+export function flattenModelOptions(configOptions) {
+  const modelCfg = findModelConfig(configOptions)
+  if (!modelCfg || !Array.isArray(modelCfg.options)) return []
+  const out = []
+  for (const item of modelCfg.options) {
+    if (Array.isArray(item?.options)) {
+      const group = String(item.group || item.name || '')
+      for (const sub of item.options) {
+        if (typeof sub?.value === 'string') {
+          out.push({ value: sub.value, name: String(sub.name || sub.value), ...(group ? { group } : {}) })
+        }
+      }
+    } else if (typeof item?.value === 'string') {
+      out.push({ value: item.value, name: String(item.name || item.value) })
+    }
+  }
+  return out
+}
+
+export function resolveModelOption(configOptions, query) {
+  const want = String(query || '').trim()
+  if (!want) return null
+  const modelCfg = findModelConfig(configOptions)
+  if (!modelCfg) return null
+  const options = flattenModelOptions(configOptions)
+  if (options.length === 0) {
+    return { configId: String(modelCfg.id || 'model'), value: want, name: want }
+  }
+  const lower = want.toLowerCase()
+  const exact = options.find((o) => o.value.toLowerCase() === lower || o.name.toLowerCase() === lower)
+  if (exact) return { configId: String(modelCfg.id || 'model'), value: exact.value, name: exact.name }
+  const partial = options.filter((o) => o.value.toLowerCase().includes(lower) || o.name.toLowerCase().includes(lower))
+  if (partial.length === 1) return { configId: String(modelCfg.id || 'model'), value: partial[0].value, name: partial[0].name }
+  const sample = options.slice(0, 8).map((o) => o.name || o.value).join(', ')
+  throw new Error(
+    partial.length > 1
+      ? `Ambiguous model "${want}". Matching: ${partial.slice(0, 6).map((o) => o.name || o.value).join(', ')}`
+      : `Unknown model "${want}". Available: ${sample}`,
+  )
+}
+
 export function createAcpWorkerRuntime({
   ctx,
   defaultCwd = process.cwd(),
@@ -347,6 +393,7 @@ export function createAcpWorkerRuntime({
       conn: null,
       caps: {},
       attachedSessions: new Set(),
+      sessionConfigs: new Map(), // sessionId -> configOptions[]
       idleTimer: null,
       stderr: '',
       startingPromise: null,
@@ -401,6 +448,31 @@ export function createAcpWorkerRuntime({
     return entry.startingPromise
   }
 
+  const applySessionModel = async (entry, sessionId, record, modelQuery) => {
+    const query = String(modelQuery || '').trim()
+    if (!query) return
+    const configOptions = entry.sessionConfigs.get(sessionId) || []
+    const matched = resolveModelOption(configOptions, query)
+    if (!matched) {
+      // Server did not advertise configOptions; still try standard configId="model" best-effort.
+      const res = await entry.conn.agent.request(AGENT_METHODS.session_set_config_option, {
+        sessionId,
+        configId: 'model',
+        value: query,
+      })
+      if (Array.isArray(res?.configOptions) && res.configOptions.length > 0) entry.sessionConfigs.set(sessionId, res.configOptions)
+      record.model = query
+      return
+    }
+    const res = await entry.conn.agent.request(AGENT_METHODS.session_set_config_option, {
+      sessionId,
+      configId: matched.configId,
+      value: matched.value,
+    })
+    if (Array.isArray(res?.configOptions) && res.configOptions.length > 0) entry.sessionConfigs.set(sessionId, res.configOptions)
+    record.model = matched.name || matched.value
+  }
+
   const ensureSessionAttached = async (entry, record) => {
     const cwd = (record.workspace && existsSync(record.workspace)) ? record.workspace : defaultCwd
     if (record.external_session_id && entry.attachedSessions.has(record.external_session_id)) {
@@ -409,11 +481,13 @@ export function createAcpWorkerRuntime({
     if (record.external_session_id) {
       const sid = record.external_session_id
       const sessionCaps = entry.caps?.sessionCapabilities || entry.caps?.session_capabilities || {}
+      let loaded = null
       if (sessionCaps.resume) {
-        await entry.conn.agent.request(AGENT_METHODS.session_resume, { sessionId: sid, cwd, mcpServers: [] })
+        loaded = await entry.conn.agent.request(AGENT_METHODS.session_resume, { sessionId: sid, cwd, mcpServers: [] })
       } else if (entry.caps?.loadSession || entry.caps?.load_session || sessionCaps.load) {
-        await entry.conn.agent.request(AGENT_METHODS.session_load, { sessionId: sid, cwd, mcpServers: [] })
+        loaded = await entry.conn.agent.request(AGENT_METHODS.session_load, { sessionId: sid, cwd, mcpServers: [] })
       }
+      if (Array.isArray(loaded?.configOptions)) entry.sessionConfigs.set(sid, loaded.configOptions)
       entry.attachedSessions.add(sid)
       bySessionId.set(sid, record)
       return sid
@@ -421,6 +495,7 @@ export function createAcpWorkerRuntime({
     const created = await entry.conn.agent.request(AGENT_METHODS.session_new, { cwd, mcpServers: [] })
     const sid = String(created?.sessionId || '')
     if (!sid) throw new Error(`ACP server "${record.type}" returned empty sessionId`)
+    if (Array.isArray(created?.configOptions)) entry.sessionConfigs.set(sid, created.configOptions)
     record.external_session_id = sid
     record.sessionId = sid
     entry.attachedSessions.add(sid)
@@ -428,7 +503,7 @@ export function createAcpWorkerRuntime({
     return sid
   }
 
-  const runTurn = (record, driver, promptText) => {
+  const runTurn = (record, driver, promptText, { model } = {}) => {
     const nowIso = new Date().toISOString()
     record.status = 'running'
     record.running = true
@@ -443,7 +518,12 @@ export function createAcpWorkerRuntime({
       let entry = null
       try {
         entry = await ensureConnection(driver)
+        const isFirstAttach = !record.external_session_id
         const sessionId = await ensureSessionAttached(entry, record)
+        const targetModel = String(model || (isFirstAttach ? driver.defaultModel || '' : '')).trim()
+        if (targetModel) {
+          await applySessionModel(entry, sessionId, record, targetModel)
+        }
         persist()
         const res = await entry.conn.agent.request(AGENT_METHODS.session_prompt, {
           sessionId,
@@ -616,7 +696,7 @@ export function createAcpWorkerRuntime({
         .slice(0, cap)
     },
 
-    async spawn({ title = '', prompt, workspace, type, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
+    async spawn({ title = '', prompt, workspace, type, model, owner = { kind: 'chat', ref: 'desktop' } } = {}) {
       const cleanPrompt = String(prompt || '').trim()
       if (!cleanPrompt) throw new Error('worker_spawn requires a non-empty prompt')
       available = detectAvailable()
@@ -650,11 +730,11 @@ export function createAcpWorkerRuntime({
       }
       byWorkerId.set(workerId, record)
       transcripts.set(workerId, [])
-      runTurn(record, driver, cleanPrompt)
+      runTurn(record, driver, cleanPrompt, { model })
       return record
     },
 
-    async send({ id, worker_id, message = '', interrupt = false } = {}) {
+    async send({ id, worker_id, message = '', interrupt = false, model } = {}) {
       const ref = id ?? worker_id
       const cleanMessage = String(message || '').trim()
       if (!cleanMessage) throw new Error('worker_send requires a non-empty message for ACP workers')
@@ -674,7 +754,7 @@ export function createAcpWorkerRuntime({
         }
         await this.stop({ id: record.worker_id })
       }
-      runTurn(record, driver, cleanMessage)
+      runTurn(record, driver, cleanMessage, { model })
       return record
     },
 
@@ -746,11 +826,26 @@ export function createAcpWorkerRuntime({
           }),
           new Promise((_, rej) => setTimeout(() => rej(new Error('ACP initialize timed out (10s)')), 10_000)),
         ])
+        let models = []
+        try {
+          const sess = await Promise.race([
+            conn.agent.request(AGENT_METHODS.session_new, { cwd: defaultCwd, mcpServers: [] }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('session/new timeout')), 5_000)),
+          ])
+          models = flattenModelOptions(sess?.configOptions)
+          const caps = init?.agentCapabilities?.sessionCapabilities || init?.agentCapabilities?.session_capabilities || {}
+          if (sess?.sessionId && caps.close) {
+            await conn.agent.request(AGENT_METHODS.session_close, { sessionId: sess.sessionId }).catch(() => {})
+          }
+        } catch {
+          // Probe still succeeds even if session/new is unsupported or slow.
+        }
         return {
           ok: true,
           id: driver.id,
           agentInfo: init?.agentInfo || null,
           capabilities: init?.agentCapabilities || {},
+          models,
         }
       } catch (err) {
         return {

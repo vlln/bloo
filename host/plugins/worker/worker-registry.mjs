@@ -59,7 +59,8 @@ function validateDeclaration(raw, fallbackId = '') {
   }
   const name = String(raw.name || id.replace(/^worker-/, '')).trim().slice(0, 48)
   const description = String(raw.description || '外部 ACP 助手').trim().slice(0, 60)
-  return { id, name, description, command, args, env }
+  const defaultModel = typeof raw.defaultModel === 'string' && raw.defaultModel.trim() ? raw.defaultModel.trim() : undefined
+  return { id, name, description, command, args, env, ...(defaultModel ? { defaultModel } : {}) }
 }
 
 function toRuntimeDriver(decl) {
@@ -71,6 +72,7 @@ function toRuntimeDriver(decl) {
     description: decl.description,
     binary: decl.command,
     args: decl.args,
+    ...(decl.defaultModel ? { defaultModel: decl.defaultModel } : {}),
     buildEnv() {
       const merged = { ...process.env }
       for (const [k, v] of Object.entries(decl.env || {})) {
@@ -193,6 +195,7 @@ export function createWorkerRegistry({
       command: decl.command,
       args: decl.args,
       ...(Object.keys(decl.env).length ? { env: decl.env } : {}),
+      ...(decl.defaultModel ? { defaultModel: decl.defaultModel } : {}),
     }
     writeFileSync(filePath, `${JSON.stringify(diskPayload, null, 2)}\n`, 'utf8')
     const configHash = hashWorkerDriverConfig(decl)
@@ -276,6 +279,7 @@ export function workerProposeToolSpec(workerRegistryOrGetter, { approval, getApp
         command: { type: 'string', description: 'Executable command or absolute path for ACP stdio server.' },
         args: { type: 'array', items: { type: 'string' }, description: 'CLI arguments (e.g. ["--experimental-acp"]).' },
         env: { type: 'object', additionalProperties: { type: 'string' }, description: 'Optional env overrides (supports ${HOME} expansion; never store secrets).' },
+        defaultModel: { type: 'string', description: 'Optional default model id/name applied via ACP session/set_config_option.' },
         reason: { type: 'string', description: 'Why this external Worker is being added.' },
       },
       required: ['id', 'command', 'reason'],
@@ -296,6 +300,7 @@ export function workerProposeToolSpec(workerRegistryOrGetter, { approval, getApp
           command: args.command,
           args: args.args,
           env: args.env,
+          defaultModel: args.defaultModel,
         },
         { autoApprove: false },
       )

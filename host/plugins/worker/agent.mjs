@@ -23,11 +23,11 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
     return localWorkers
   }
   return {
-    async spawn({ title, prompt, type, workspace }) {
-      return requireLocal().spawn({ title, prompt, type, workspace })
+    async spawn({ title, prompt, type, workspace, model }) {
+      return requireLocal().spawn({ title, prompt, type, workspace, model })
     },
-    async send({ id, worker_id, message, interrupt }) {
-      return requireLocal().send({ id: id ?? worker_id, message, interrupt })
+    async send({ id, worker_id, message, interrupt, model }) {
+      return requireLocal().send({ id: id ?? worker_id, message, interrupt, model })
     },
     async resume({ id, worker_id }) {
       return requireLocal().resume({ id: id ?? worker_id })

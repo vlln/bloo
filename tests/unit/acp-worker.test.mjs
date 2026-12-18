@@ -33,9 +33,36 @@ const app = agent({ name: 'fake-acp' })
   }))
   .onRequest(AGENT_METHODS.session_new, async ({ params }) => {
     const sid = 'acp-sess-' + (++seq);
-    sessions.set(sid, { cwd: params.cwd, turns: [] });
+    sessions.set(sid, { cwd: params.cwd, turns: [], model: '["deepseek","flash"]' });
     log({ event: 'new', sid, cwd: params.cwd });
-    return { sessionId: sid };
+    return {
+      sessionId: sid,
+      configOptions: [
+        {
+          id: 'model',
+          name: 'Model',
+          category: 'model',
+          type: 'select',
+          currentValue: '["deepseek","flash"]',
+          options: [
+            {
+              group: 'magpie',
+              name: 'Magpie',
+              options: [
+                { value: '["magpie","gpt-6-luna"]', name: 'GPT-6 Luna' },
+                { value: '["magpie","claude-sonnet"]', name: 'Claude Sonnet' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  })
+  .onRequest(AGENT_METHODS.session_set_config_option, async ({ params }) => {
+    const state = sessions.get(params.sessionId);
+    if (state) state.model = params.value;
+    log({ event: 'set_config', sid: params.sessionId, configId: params.configId, value: params.value });
+    return { configOptions: [] };
   })
   .onRequest(AGENT_METHODS.session_resume, async ({ params }) => {
     const sid = params.sessionId;
@@ -130,18 +157,20 @@ test('ACP runtime reuses one persistent subprocess across turns, isolates DSH_HO
     const types = await runtime.types()
     assert.deepEqual(types.map((t) => t.id), ['worker-dsh'])
 
-    // Turn 1
-    const rec = await runtime.spawn({ title: 'ACP 任务', prompt: 'hello', type: 'dsh', workspace: dir })
+    // Turn 1 with model override
+    const rec = await runtime.spawn({ title: 'ACP 任务', prompt: 'hello', type: 'dsh', workspace: dir, model: 'gpt-6' })
     await waitForEvent(emitted, (e) => e.ev === 'worker/completed' && e.payload.workerId === rec.worker_id)
     assert.equal(rec.status, 'done')
     assert.equal(rec.external_session_id, 'acp-sess-1')
+    assert.equal(rec.model, 'GPT-6 Luna')
     assert.equal(rec.result_preview, 'turns=1:hello')
     assert.equal(facts.length, 1)
 
-    // Turn 2 on same session (must NOT spawn a second process)
+    // Turn 2 on same session switching model between turns (must NOT spawn a second process)
     emitted.length = 0
-    await runtime.send({ id: rec.worker_id.slice(0, 10), message: 'again' })
+    await runtime.send({ id: rec.worker_id.slice(0, 10), message: 'again', model: 'claude' })
     await waitForEvent(emitted, (e) => e.ev === 'worker/completed' && e.payload.workerId === rec.worker_id)
+    assert.equal(rec.model, 'Claude Sonnet')
     assert.equal(rec.result_preview, 'turns=2:again')
 
     // Transcript contains task, tool, assistant, end
@@ -333,6 +362,7 @@ test('worker-registry enforces approval, hot-reconciles custom ACP worker, detec
     const probed = await registry.probe('worker-codex')
     assert.equal(probed.ok, true)
     assert.equal(probed.agentInfo?.name, 'fake-acp')
+    assert.equal(probed.models?.length, 2)
 
     const rec = await acpRuntime.spawn({ prompt: 'custom acp run', type: 'worker-codex', workspace: dir })
     await waitForEvent(emitted, (e) => e.ev === 'worker/completed' && e.payload.workerId === rec.worker_id)
