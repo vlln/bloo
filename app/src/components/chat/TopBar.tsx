@@ -29,15 +29,16 @@ function resolveStatusSubtitle(
   connected: boolean,
   coreState: CoreAgentState,
   activity?: string,
-  doingText?: string,
+  doing?: DoingLine,
 ): { label: string; tone: 'danger' | 'warning' | 'accent' | 'muted' } | null {
   const cw = chatMessages[chatLocale()]
   if (!connected) return { label: cw.statusOffline, tone: 'danger' }
-  if (coreState === 'waiting_user') return { label: cw.statusWaiting, tone: 'warning' }
-  if (coreState === 'working' || (activity && activity !== 'idle')) {
-    const act = (activity || '').toLowerCase()
-    if (act.includes('think') || act.includes('reason')) return { label: cw.statusThinking, tone: 'accent' }
-    return { label: doingText ? cw.statusWorking : cw.statusThinking, tone: 'accent' }
+  const doingText = doing?.text?.trim() || ''
+  if (coreState === 'waiting_user' || doing?.tone === 'waiting') {
+    return { label: doingText || cw.statusWaiting, tone: 'warning' }
+  }
+  if (coreState === 'working' || doing?.tone === 'busy' || (activity && activity !== 'idle')) {
+    return { label: doingText || cw.statusThinking, tone: 'accent' }
   }
   if (coreState === 'dnd') return { label: cw.statusDnd, tone: 'muted' }
   return null
@@ -58,11 +59,7 @@ export function TopBar({
   onRetryConnect,
 }: TopBarProps) {
   const cw = chatMessages[chatLocale()]
-  const status = resolveStatusSubtitle(connected, coreState, activity, doing?.text)
-  const showingInfoTooltip = connected && !doing?.text && !status?.label
-  const tooltip = !connected
-    ? cw.statusOfflineRetry
-    : (doing?.text || status?.label || cw.assistantInfo)
+  const status = resolveStatusSubtitle(connected, coreState, activity, doing)
   const runningWorkers = React.useMemo(
     () => workers.filter((w) => w.running || w.status === 'running'),
     [workers],
@@ -88,8 +85,6 @@ export function TopBar({
         <ChromePill
           onClick={handleIdentityClick}
           aria-expanded={inspectorOpen}
-          data-tooltip={tooltip}
-          data-tooltip-shortcut={showingInfoTooltip ? '⌘.' : undefined}
           className="group pl-1.5 pr-3.5"
         >
           <Avatar src={whaleAvatarUrl} size="sm" />

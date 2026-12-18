@@ -89,11 +89,13 @@ test('Chinese and English say the same things', () => {
   }
 })
 
-test('centered macOS header shows subtle status subtitle under her name when active, and hides it when idle', () => {
+test('centered macOS header shows concrete doing subtitle under her name when active, and hides it when idle', () => {
   const plain = bar(line({ ...idle, state: 'tool', tool: 'web_search', subject: '东京天气' }), { coreState: 'working', activity: 'browsing' })
-  assert.match(plain, /data-tooltip="在搜索网页：东京天气"/)
-  assert.match(plain, new RegExp(`鲸鱼娘<\\/span><span role="status" data-doing="busy"[^>]*>${cw.statusWorking}<\/span>`))
+  assert.doesNotMatch(plain, /data-tooltip=/)
+  assert.match(plain, /鲸鱼娘<\/span><span role="status" data-doing="busy"[^>]*>在搜索网页：东京天气<\/span>/)
   const waiting = bar(line({ state: 'waiting', task: { title: '订会议室' }, activeTasks: 0, waitingTasks: 1 }), { coreState: 'waiting_user' })
-  assert.match(waiting, new RegExp(`<span role="status" data-doing="waiting"[^>]*>${cw.statusWaiting}<\/span>`))
+  assert.match(waiting, /<span role="status" data-doing="waiting"[^>]*>等你处理：订会议室<\/span>/)
+  const bgWorker = bar(line({ state: 'working', task: { title: '调研抖音 CLI' }, activeTasks: 1, waitingTasks: 0 }), { coreState: 'idle' })
+  assert.match(bgWorker, /<span role="status" data-doing="busy"[^>]*>后台在做：调研抖音 CLI<\/span>/)
   assert.doesNotMatch(bar(undefined), /role="status"/)
 })

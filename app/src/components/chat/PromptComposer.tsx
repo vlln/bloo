@@ -417,7 +417,7 @@ export function PromptComposer({
                   {/* 截断纪律：`.truncate` 会把 flex item 的自动最小尺寸清零。label 是首要
                       信息，`shrink-0` 完整优先；detail 是辅助信息，`min-w-0` 承担全部收缩，
                       不够就直接省略，绝不允许反过来把 label 挤成一个字符。 */}
-                  <span className="text-[12px] font-medium text-[var(--text-primary)] truncate shrink-0">
+                  <span className="text-[12px] font-medium text-[var(--text-primary)] truncate shrink-0 max-w-[70%]">
                     {item.label}
                   </span>
                   {item.detail && (

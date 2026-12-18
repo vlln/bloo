@@ -64,8 +64,8 @@ export function findAnchoredMessage(messages: ChatMessage[], sessionId: string, 
 // The fixed reaction strip: common emotional signals, same discipline as IM reactions.
 export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🙏'] as const
 
-/** Consecutive same-turn messages from one role closer than this render as one cluster. */
-export const GROUP_GAP_MS = 5 * 60 * 1000
+/** Consecutive same-role messages closer than 1 minute cluster into one rounded group (iMessage rhythm). */
+export const GROUP_GAP_MS = 60 * 1000
 /** Minimum gap to insert a centered timestamp divider between clusters (or any cross-day boundary). */
 export const TIME_DIVIDER_GAP_MS = 30 * 60 * 1000
 

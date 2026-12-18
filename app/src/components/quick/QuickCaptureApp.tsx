@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowUp, ArrowUpRight, Check, FileText, Paperclip, Target, X } from '@phosphor-icons/react'
+import { ArrowUp, ArrowUpRight, Check, FileText, Target, X } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { todayIsoDate } from '@/components/matters/matter-helpers'
@@ -12,7 +12,6 @@ import {
   isTauriRuntime,
   localImagePreview,
   onWindowFileDrop,
-  pickFiles,
   sendInboundMessage,
   type OutboundRecord,
   type OutgoingAttachment,
@@ -24,7 +23,6 @@ import {
   getGlassTier,
   hideQuickWindow,
   resizeQuickWindow,
-  setQuickBlurHideSuppressed,
   type GlassTier,
 } from '@/lib/quick-hotkey'
 import { applyThemeSelection, readDarkTheme, readLightTheme } from '@/lib/theme'
@@ -111,7 +109,6 @@ export function QuickCaptureApp() {
   )
 
   const chatInputRef = React.useRef<HTMLInputElement | null>(null)
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const matterTitleRef = React.useRef<HTMLInputElement | null>(null)
   const matterNotesRef = React.useRef<HTMLTextAreaElement | null>(null)
   const readyRef = React.useRef<Promise<unknown> | null>(null)
@@ -230,23 +227,6 @@ export function QuickCaptureApp() {
     },
     [t.attachFailed],
   )
-
-  const pickAttachments = React.useCallback(async () => {
-    if (sending) return
-    setError(null)
-    await setQuickBlurHideSuppressed(true)
-    try {
-      const picked = await pickFiles().catch(() => [] as string[])
-      if (picked === null) {
-        fileInputRef.current?.click()
-      } else if (picked.length > 0) {
-        addPaths(picked)
-      }
-    } finally {
-      await setQuickBlurHideSuppressed(false)
-      requestAnimationFrame(() => chatInputRef.current?.focus())
-    }
-  }, [addPaths, sending])
 
   React.useEffect(
     () => onWindowFileDrop({ over: setDragging, drop: addPaths }),
@@ -635,17 +615,6 @@ export function QuickCaptureApp() {
       )}
       data-glass-tier={glassTier}
     >
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          void addFileList(e.target.files)
-          e.target.value = ''
-        }}
-      />
-
       {/* Top 56px Spotlight / Quick Entry Header */}
       <div
         className="flex h-14 shrink-0 items-center gap-3 px-4"
@@ -717,41 +686,21 @@ export function QuickCaptureApp() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={toggleMode}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--bg-pill)] px-2 py-1 text-[11px] leading-none text-[var(--text-muted)] transition-colors duration-150 hover:text-[var(--text-primary)] cursor-pointer press-pill"
-        >
-          <span className="opacity-70">Tab</span>
-          <span>{mode === 'chat' ? t.modeMatter : t.modeChat}</span>
-        </button>
-
         {mode === 'chat' && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              disabled={sending}
-              aria-label={t.attachLabel}
-              onClick={() => void pickAttachments()}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer press-icon"
-            >
-              <Paperclip className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              disabled={!canSendChat}
-              aria-label={t.sendLabel}
-              onClick={() => void submitChat(false)}
-              className={cn(
-                'flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150',
-                canSendChat
-                  ? 'bg-[var(--accent-primary)] text-white cursor-pointer hover:brightness-110 press-icon'
-                  : 'bg-[var(--bg-pill)] text-[var(--text-muted)] cursor-default',
-              )}
-            >
-              <ArrowUp className="h-3.5 w-3.5" weight="bold" />
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={!canSendChat}
+            aria-label={t.sendLabel}
+            onClick={() => void submitChat(false)}
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150',
+              canSendChat
+                ? 'bg-[var(--accent-primary)] text-white cursor-pointer hover:brightness-110 press-icon'
+                : 'bg-[var(--bg-pill)] text-[var(--text-muted)] cursor-default',
+            )}
+          >
+            <ArrowUp className="h-3.5 w-3.5" weight="bold" />
+          </button>
         )}
       </div>
 

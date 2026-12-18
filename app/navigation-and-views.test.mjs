@@ -46,12 +46,20 @@ test('App renders without hook-order violations before early boot return', () =>
 test('groupMessages & shouldShowTimeDivider table-driven boundary probes', () => {
   const groupCases = [
     {
-      name: 'same-turn replies within 5m merge',
+      name: 'same-turn replies within 1m merge',
       msgs: [
         { id: 'a1', role: 'assistant', text: '第一句', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
-        { id: 'a2', role: 'assistant', text: '第二句', at: '2026-12-02T10:02:00Z', turnId: 't-1' },
+        { id: 'a2', role: 'assistant', text: '第二句', at: '2026-12-02T10:00:45Z', turnId: 't-1' },
       ],
       wantGroups: 1,
+    },
+    {
+      name: 'replies over 1m apart split into separate bubbles',
+      msgs: [
+        { id: 'a1', role: 'assistant', text: '第一句', at: '2026-12-02T10:00:00Z', turnId: 't-1' },
+        { id: 'a2', role: 'assistant', text: '两分钟后', at: '2026-12-02T10:02:00Z', turnId: 't-1' },
+      ],
+      wantGroups: 2,
     },
     {
       // 2026-12-05 owner ruling: turn internals never affect merging — role adjacency

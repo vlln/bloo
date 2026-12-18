@@ -88,9 +88,9 @@ export function Sheet({
               center ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex justify-between',
             )}
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-1 items-center gap-2 min-w-0">
               {icon}
-              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate shrink-0">{title}</span>
+              <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate shrink-0 max-w-[80%]">{title}</span>
               {titleBadge}
               {subtitle && <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">{subtitle}</span>}
             </div>

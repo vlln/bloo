@@ -253,10 +253,14 @@ export async function updateGatewayPresence(
   const res = await fetch(apiUrl('/gateway/presence'), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(6000),
     body: JSON.stringify(patch),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
+  const result = await res.json()
+  if (result?.ok !== true || !result.presence || (patch.dnd !== undefined && result.presence.dnd !== patch.dnd))
+    throw new Error('Presence update unconfirmed')
+  return result
 }
 
 export async function fetchReactions(): Promise<Record<string, { target: string; emoji: string; at: string }>> {
@@ -431,7 +435,11 @@ export function connectGatewayStream(handlers: {
     try { handlers.onApprovalResolved?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
   })
   es.addEventListener('body_cue', (ev) => {
-    try { handlers.onBodyCue?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
+    try {
+      handlers.onBodyCue?.(JSON.parse((ev as MessageEvent).data))
+    } catch (error) {
+      console.warn('[gateway] body cue handling failed', error)
+    }
   })
   es.addEventListener('turn_fact', (ev) => {
     try { handlers.onTurnFact?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }

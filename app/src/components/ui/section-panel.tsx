@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CaretRight as ChevronRight } from '@phosphor-icons/react'
+import { ArrowUpRight, CaretRight as ChevronRight } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 import { UI_ROW_META, UI_ROW_SUBTITLE, UI_ROW_TITLE, UI_ROW_TITLE_COMPACT, UI_SECTION_TITLE } from '@/components/ui/typography'
 
@@ -50,6 +50,7 @@ export function PanelRow({
   trailingText,
   control,
   onClick,
+  external = false,
   compact = false,
   highlighted = false,
   ariaLabel,
@@ -61,6 +62,8 @@ export function PanelRow({
   trailingText?: React.ReactNode
   control?: React.ReactNode
   onClick?: () => void
+  /** Cross-L1-view jump or external destination: renders `↗` instead of drill-in `>`. */
+  external?: boolean
   compact?: boolean
   highlighted?: boolean
   ariaLabel?: string
@@ -97,10 +100,17 @@ export function PanelRow({
           )}
           {control}
           {onClick && !control && (
-            <ChevronRight
-              aria-hidden="true"
-              className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-colors duration-150 group-hover/listrow:text-[var(--text-primary)]"
-            />
+            external ? (
+              <ArrowUpRight
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-colors duration-150 group-hover/listrow:text-[var(--text-primary)]"
+              />
+            ) : (
+              <ChevronRight
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-colors duration-150 group-hover/listrow:text-[var(--text-primary)]"
+              />
+            )
           )}
         </div>
       )}

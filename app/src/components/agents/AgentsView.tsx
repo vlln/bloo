@@ -176,7 +176,6 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
   const detailTitle = selectedId === HEAD_AGENT_ID
     ? personaName
     : (summaryAgent?.title || w.title)
-  const detailStatus = summaryAgent ? agentStatus(summaryAgent, w) : null
 
   return (
     <>
@@ -188,9 +187,6 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
             : <Activity className="h-[22px] w-[22px]" weight="duotone" />}
           iconColor="var(--nav-agents)"
           contentClassName="space-y-6"
-          titleAside={detailStatus && detailStatus.tone !== 'neutral' ? (
-            <StatusDot tone={detailStatus.tone} pulse={detailStatus.tone === 'accent'}>{detailStatus.label}</StatusDot>
-          ) : undefined}
           leading={<BackButton label={w.back} onClick={() => setDrillOpen(false)} />}
         >
           <AgentDetailPane
@@ -214,11 +210,6 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
           icon={<Activity className="h-[22px] w-[22px]" weight="duotone" />}
           iconColor="var(--nav-agents)"
           contentClassName="space-y-6"
-          titleAside={
-            running.length > 0 ? (
-              <StatusDot tone="accent" pulse>{`${running.length} ${w.statusRunning}`}</StatusDot>
-            ) : undefined
-          }
         >
           <ViewStateGate
             connected={connected}
@@ -441,14 +432,17 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
           title={w.wakeSchedules}
           subtitle={x.nextRunAt ? w.nextRunAt(when(x.nextRunAt)) : undefined}
           trailingText={x.count > 0 ? w.scheduleCount(x.count) : w.none}
+          external
           onClick={onOpenGoals}
         />
       )
     }
     const enabled = toggles.values[x.id] ?? x.enabled
-    const subtitle = x.error && x.status === 'failed'
-      ? <span className="text-[var(--status-danger)]">{x.error}</span>
-      : x.lastRunAt ? w.lastRunAt(when(x.lastRunAt)) : w.never
+    const subtitle = x.status === 'running'
+      ? <StatusDot tone="accent" pulse>{w.statusRunning}</StatusDot>
+      : x.error && x.status === 'failed'
+        ? <span className="text-[var(--status-danger)]">{x.error}</span>
+        : x.lastRunAt ? w.lastRunAt(when(x.lastRunAt)) : w.never
     return (
       <PanelRow
         key={x.id}
@@ -456,15 +450,12 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
         title={x.title}
         subtitle={subtitle}
         control={
-          <span className="inline-flex items-center gap-2">
-            {x.status === 'running' && <StatusDot tone="accent" pulse>{w.statusRunning}</StatusDot>}
-            <Switch
-              checked={enabled}
-              aria-label={w.toggleLabel(x.title)}
-              disabled={!connected}
-              onCheckedChange={(next) => void toggles.commit(x.id, next, async (value) => { await onToggleRoutine(x.key, value) })}
-            />
-          </span>
+          <Switch
+            checked={enabled}
+            aria-label={w.toggleLabel(x.title)}
+            disabled={!connected}
+            onCheckedChange={(next) => void toggles.commit(x.id, next, async (value) => { await onToggleRoutine(x.key, value) })}
+          />
         }
       />
     )
@@ -512,7 +503,7 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
         {agent.kind === 'system' && (
           <SectionPanel title={w.sectionStatus}>
             <PanelRow title={w.rowLastRun} trailingText={agent.lastActiveAt ? when(agent.lastActiveAt) : w.never} />
-            {agent.id === 'memory' && <PanelRow title={w.openMemory} onClick={onOpenMemory} />}
+            {agent.id === 'memory' && <PanelRow title={w.openMemory} external onClick={onOpenMemory} />}
           </SectionPanel>
         )}
 
@@ -550,19 +541,16 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                     ? <span className="text-[var(--status-danger)]">{run.error}</span>
                     : (
                       <span className="inline-flex items-center gap-2">
+                        {runStatus.tone !== 'success' && (
+                          <StatusDot tone={runStatus.tone} pulse={runStatus.tone === 'accent'}>{runStatus.label}</StatusDot>
+                        )}
                         <span>{w.triggerLabel(run.trigger)}</span>
                         {formatElapsed(run.startedAt, run.finishedAt) && (
                           <span className="tabular-nums text-[var(--text-muted)]">{formatElapsed(run.startedAt, run.finishedAt)}</span>
                         )}
                       </span>
                     )}
-                  trailingText={runStatus.tone === 'success' ? when(run.finishedAt || run.startedAt) : undefined}
-                  control={runStatus.tone !== 'success' ? (
-                    <span className="inline-flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                      {when(run.finishedAt || run.startedAt)}
-                      <StatusDot tone={runStatus.tone} pulse={runStatus.tone === 'accent'}>{runStatus.label}</StatusDot>
-                    </span>
-                  ) : undefined}
+                  trailingText={when(run.finishedAt || run.startedAt)}
                 />
               )
             })}

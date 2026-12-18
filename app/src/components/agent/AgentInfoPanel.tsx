@@ -345,8 +345,7 @@ export function AgentInfoPanel({
               type="button"
               onClick={() => void openPersonaDoc('IDENTITY.md')}
               aria-label={words.personaEditor}
-              data-tooltip={words.personaEditor}
-              className="rounded-full shrink-0 cursor-pointer transition-shadow hover:ring-2 hover:ring-[var(--accent-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+              className="inline-flex rounded-full shrink-0 cursor-pointer transition-shadow hover:ring-2 hover:ring-[var(--accent-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
             >
               <Avatar src={whaleAvatarUrl} alt={personaName} size="lg" />
             </button>

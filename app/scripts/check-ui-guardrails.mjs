@@ -161,6 +161,25 @@ export function lintBusinessFile(rel, content) {
     if (lineText.includes('ui-guardrail: ignore')) continue
     errors.push(`[B-Tooltip] ${rel}:${lineNo} 裸 <button> 禁止使用原生 title=，纯图标动作请改用 <IconAction label=...> 或 data-tooltip=`)
   }
+  for (const m of content.matchAll(/\bcontrol=\{\s*(?:\([^)]*\)|<[^>]*)[\s\S]{0,240}?<StatusDot\b/g)) {
+    const lineNo = content.slice(0, m.index).split('\n').length
+    const lineText = lines[lineNo - 1] ?? ''
+    if (lineText.includes('ui-guardrail: ignore')) continue
+    errors.push(`[B-Panel] ${rel}:${lineNo} PanelRow/SettingsRow 禁止将 <StatusDot> 塞进 control 槽位，状态点必须放在 subtitle 副标题中`)
+  }
+  for (const m of content.matchAll(/\btitleAside=\{[\s\S]{0,240}?<StatusDot\b/g)) {
+    const lineNo = content.slice(0, m.index).split('\n').length
+    const lineText = lines[lineNo - 1] ?? ''
+    if (lineText.includes('ui-guardrail: ignore')) continue
+    errors.push(`[B-Panel] ${rel}:${lineNo} PageShell.titleAside 禁止放置聚合/镜像 <StatusDot>，状态点只归属具体对象行 subtitle`)
+  }
+  for (const m of content.matchAll(/<PanelRow\b[^>]*\bonClick=\{onOpen[A-Z]\w*\}[^>]*>/g)) {
+    if (/\bexternal\b/.test(m[0])) continue
+    const lineNo = content.slice(0, m.index).split('\n').length
+    const lineText = lines[lineNo - 1] ?? ''
+    if (lineText.includes('ui-guardrail: ignore')) continue
+    errors.push(`[B-Signifier] ${rel}:${lineNo} 跨页跳转的 <PanelRow onClick={onOpen...}> 必须传 external（显示 ↗），禁止复用页内钻取 > 箭头`)
+  }
 
   return { errors, warnings }
 }

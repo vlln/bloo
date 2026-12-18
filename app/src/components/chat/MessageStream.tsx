@@ -546,7 +546,6 @@ export function MessageStream({
         {onQuoteMessage && !msg.confirmation && !msg.sendState && (
           <IconAction
             label={words.quote}
-            tooltip={words.quote}
             onClick={() => onQuoteMessage(msg)}
             className="h-5 w-5"
           >
