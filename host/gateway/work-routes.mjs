@@ -41,6 +41,11 @@ const HOST_PASSTHROUGH_PATHS = new Map([
   ['/gateway/mcps/probe', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/mcps/restart', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/mcps/remove', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/worker-drivers', { methods: ['GET', 'POST', 'DELETE'], limit: 32 * 1024 }],
+  ['/gateway/worker-drivers/approve', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/worker-drivers/toggle', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/worker-drivers/probe', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/worker-drivers/remove', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/feedback/bundle', { methods: ['POST'], limit: 64 * 1024 }],
 ])
 
@@ -52,6 +57,7 @@ const GATEWAY_SPECIAL_PATHS = new Set([
   '/gateway/channels/toggle',
   '/gateway/channels/reload',
   '/gateway/channels/remove',
+  '/gateway/channels/test',
   '/gateway/send',
   '/gateway/action',
   '/gateway/cards/send',
@@ -141,6 +147,14 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
         const id = String(input?.id || '').trim()
         if (!id) { sendJson(res, 400, { ok: false, error: 'Missing channel id' }); return true }
         sendJson(res, 200, { ok: true, ...(await channelRegistry.removeChannel(id)) })
+        return true
+      }
+      if (url.pathname === '/gateway/channels/test') {
+        const id = String(input?.id || '').trim()
+        if (!id) { sendJson(res, 400, { ok: false, error: 'Missing channel id' }); return true }
+        const text = String(input?.text || 'Bloo 测试推送已连通').trim()
+        const result = await gateway.sendToChannel({ channel: id, text, urgency: 'now' })
+        sendJson(res, 200, { ok: true, result })
         return true
       }
     } catch (err) {

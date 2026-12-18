@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { createArtifactSource } from '../../lib/artifact-source.mjs'
 import { findDelivery, readHeadChain } from '../../lib/head-chain.mjs'
 import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
+import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { whaleRefToId } from '../../protocol/whale-uri.mjs'
@@ -32,6 +33,14 @@ function defaultMattersPath(config = {}) {
 
 function makeId(prefix = 'mt') {
   return `${prefix}_${randomBytes(5).toString('hex')}`
+}
+
+function normalizeWorkspace(raw) {
+  if (raw === null || raw === undefined) return null
+  const s = String(raw).trim()
+  if (!s) return null
+  const expanded = s === '~' ? homedir() : (s.startsWith('~/') ? join(homedir(), s.slice(2)) : s)
+  return resolve(expanded)
 }
 
 function normalizeStringList(list) {
@@ -950,6 +959,7 @@ export function createMatterService(options = {}) {
       const ts = iso()
 
       if (kind === 'project') {
+        const workspace = normalizeWorkspace(input.workspace)
         const project = {
           id: makeId('prj'),
           title,
@@ -957,6 +967,7 @@ export function createMatterService(options = {}) {
           status,
           areas: normalizeAreas(input.areas, input.area),
           refs: normalizeStringList(input.refs),
+          ...(workspace ? { workspace } : {}),
           order: nextOrder(projects),
           created_at: ts,
           updated_at: ts,
@@ -983,6 +994,7 @@ export function createMatterService(options = {}) {
       const legacyPrompt = input.prompt ?? input.schedule?.prompt
       const notes = String(input.notes || legacyPrompt || '').trim()
 
+      const workspace = normalizeWorkspace(input.workspace)
       const matter = {
         id: makeId('mt'),
         title,
@@ -995,6 +1007,7 @@ export function createMatterService(options = {}) {
         schedule,
         checklist: normalizeChecklist(input.checklist),
         refs: normalizeStringList(input.refs),
+        ...(workspace ? { workspace } : {}),
         order: nextOrder(matters),
         created_at: ts,
         updated_at: ts,
@@ -1026,6 +1039,11 @@ export function createMatterService(options = {}) {
           project.areas = normalizeAreas(input.areas, input.area)
         }
         if (input.refs !== undefined) project.refs = normalizeStringList(input.refs)
+        if (input.workspace !== undefined) {
+          const ws = normalizeWorkspace(input.workspace)
+          if (ws) project.workspace = ws
+          else delete project.workspace
+        }
         if (input.ref) {
           const refStr = String(input.ref).trim()
           if (refStr && !project.refs.includes(refStr)) project.refs.push(refStr)
@@ -1116,6 +1134,7 @@ export function createMatterService(options = {}) {
           status: matter.status === 'someday' ? 'someday' : 'active',
           areas: Array.isArray(matter.areas) ? [...matter.areas] : [],
           refs: Array.isArray(matter.refs) ? [...matter.refs] : [],
+          ...(matter.workspace ? { workspace: matter.workspace } : {}),
           order: nextOrder(projects),
           created_at: matter.created_at || ts,
           updated_at: ts,
@@ -1162,6 +1181,11 @@ export function createMatterService(options = {}) {
         matter.title = t
       }
       if (input.notes !== undefined) matter.notes = String(input.notes ?? '').trim()
+      if (input.workspace !== undefined) {
+        const ws = normalizeWorkspace(input.workspace)
+        if (ws) matter.workspace = ws
+        else delete matter.workspace
+      }
       if (input.areas !== undefined || input.area !== undefined) {
         matter.areas = normalizeAreas(input.areas, input.area)
       }
@@ -1419,9 +1443,12 @@ export function createMatterService(options = {}) {
     }
     const matter = resolveIn(matters, id)
     if (!matter) return null
+    const parentProject = matter.project_id ? projects.get(matter.project_id) : null
+    const effectiveWorkspace = matter.workspace || parentProject?.workspace || null
     return {
       kind: 'matter',
       matter,
+      ...(effectiveWorkspace ? { effective_workspace: effectiveWorkspace } : {}),
     }
   }
 

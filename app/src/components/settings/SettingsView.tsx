@@ -25,7 +25,7 @@ import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
-import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
+import { ManagedChannelsGroup, McpSettingsGroup, WorkerDriversGroup } from './ExtensionsSettings'
 import { DeepSeekAuthModal } from './DeepSeekAuthModal'
 import { cn } from '@/lib/utils'
 import { useEscapeLayer } from '@/lib/escape-stack'
@@ -159,19 +159,6 @@ export function SettingsView({
     }
   }, [connected, onToast, onUserProfileChange, t.profileSaveFailed, t.profileSaved, t.profileTooLarge])
 
-  const handleClearAvatar = React.useCallback(async () => {
-    if (!connected || savingProfile) return
-    setSavingProfile(true)
-    try {
-      const updated = await saveUserProfile({ clearAvatar: true })
-      onUserProfileChange?.(updated)
-      onToast?.(t.profileSaved)
-    } catch {
-      onToast?.(t.profileSaveFailed)
-    } finally {
-      setSavingProfile(false)
-    }
-  }, [connected, onToast, onUserProfileChange, savingProfile, t.profileSaveFailed, t.profileSaved])
   const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
   const [subViewCrossOrigin, setSubViewCrossOrigin] = React.useState(false)
   const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | null>(null)
@@ -424,17 +411,6 @@ export function SettingsView({
                             className="h-7 text-left text-[15px] font-semibold tracking-[-0.01em]"
                           />
                         </div>
-                        {userProfile?.hasAvatar && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={!connected || savingProfile}
-                            onClick={() => void handleClearAvatar()}
-                          >
-                            {t.profileRemove}
-                          </Button>
-                        )}
                       </div>
                     </SettingsGroup>
 
@@ -658,6 +634,7 @@ export function SettingsView({
                     >
                       <McpSettingsGroup connected={connected} />
                     </div>
+                    <WorkerDriversGroup connected={connected} />
 
                     <SettingsGroup title={t.modelAccess}>
                       <SettingsRow

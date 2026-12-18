@@ -1,7 +1,7 @@
-# 运行时扩展架构：MCP 与 Channel 插槽
+# 运行时扩展架构：MCP、Channel 与外部 Worker 插槽
 
-> 本文件定义免编译、数据驱动的运行时扩展边界（路线 A）：外部 **MCP 服务器** 与 **外部通道（Channel）** 的目录布局、标准配置格式、独立状态账本、审批门禁与单条目熔断。
-> 暂不含动态 Worker 模板与自定义 L1 页面；Gateway 通道基础协议见 [Gateway 与通道架构](gateway-and-channels.md)，工程分层见 [工程职责地图](../project-layout.md)。
+> 本文件定义免编译、数据驱动的运行时扩展边界（路线 A）：外部 **MCP 服务器**、**外部通道（Channel）** 与 **外部 ACP Worker** 的目录布局、标准配置格式、独立状态账本、审批门禁与单条目熔断。
+> 暂不含自定义 L1 页面；Gateway 通道基础协议见 [Gateway 与通道架构](gateway-and-channels.md)，工程分层见 [工程职责地图](../project-layout.md)。
 
 ---
 
@@ -9,7 +9,7 @@
 
 | 角色 | 物理位置 | 约束 |
 |---|---|---|
-| **便携声明（纯配置）** | `<WHALE_HOME>/mcps/`、`<WHALE_HOME>/channels/` | 保持业内标准或纯 JSON，**不混入治理状态，不落明文密钥**；跨设备同步或复制不会伪造信任 |
+| **便携声明（纯配置）** | `<WHALE_HOME>/mcps/`、`<WHALE_HOME>/channels/`、`<WHALE_HOME>/workers/` | 保持业内标准或纯 JSON，**不混入治理状态，不落明文密钥**；跨设备同步或复制不会伪造信任 |
 | **本机治理状态账本** | `<WHALE_RUNTIME>/extensions-state.json` | 仅存本机审批与启停意图（`approvalStatus`、`enabled`、`configHash`、`approvedAt`）；放在运行态目录，与外部同步目录隔离 |
 | **本机凭据** | `~/Library/Application Support/whale-girl/secrets.json`（Channel）与 DSH `ctx.credentials`（MCP） | 密钥真值永不进入 `<WHALE_HOME>` 与日志；报错与诊断自动脱敏 |
 
@@ -38,11 +38,19 @@
       "configHash": "<sha256>",
       "approvedAt": "2026-12-12T22:00:00.000Z"
     }
+  },
+  "workers": {
+    "worker-codex": {
+      "enabled": true,
+      "approvalStatus": "approved",
+      "configHash": "<sha256>",
+      "approvedAt": "2026-12-18T05:30:00.000Z"
+    }
   }
 }
 ```
 
-- **防篡改复审**：计算每个配置条目的规范化 SHA-256（`configHash`）。若外部或 Agent 修改了已批准条目的关键字段（MCP 的 `command` / `args` / `url` / `env` / `headers`；Channel 的 `adapter` / `config.url` / `secretRefs`），其 `configHash` 不再匹配，系统自动降级为 `approvalStatus: 'pending'` 并卸载实例，直到人类重新批准。
+- **防篡改复审**：计算每个配置条目的规范化 SHA-256（`configHash`）。若外部或 Agent 修改了已批准条目的关键字段（MCP 的 `command` / `args` / `url` / `env` / `headers`；Channel 的 `adapter` / `config.url` / `secretRefs`；外部 Worker 的 `command` / `args` / `env`），其 `configHash` 不再匹配，系统自动降级为 `approvalStatus: 'pending'` 并卸载实例，直到人类重新批准。
 - **写入权限**：只有用户通过桌面管理面（需工作密钥）或点击审批卡「允许」才能写入 `approvalStatus: 'approved'`；Agent 提议工具只能落盘配置文件并将状态置为 `pending`。
 
 ---
@@ -103,9 +111,36 @@
 
 ---
 
-## 5. 管理面归属与自改造审批闭环
+## 5. 外部 ACP Worker 插槽（`host/plugins/worker/worker-registry.mjs`）
 
-- **管理面**：不新增 L1；在现有「设置 → 连接」统一展示 **通道（Channels）** 与 **MCP 服务器**（状态徽标：已连接 / 待审批 / 缺凭据 / 已停用 / 出错原文，含测试、启停、审批与删除操作）。
+直接复用统一 ACP 驱动（`@agentclientprotocol/sdk`），使 Agent 与用户可动态接入任意支持 ACP stdio 的外部 Agent（如 `codex-acp`、`claude-code-acp`、`gemini --experimental-acp`、`opencode acp`）。
+
+- **配置文件（`<WHALE_HOME>/workers/<id>.json`，纯非敏感配置）**：
+  ```json
+  {
+    "id": "worker-codex",
+    "name": "Codex CLI",
+    "description": "OpenAI Codex via ACP",
+    "command": "codex-acp",
+    "args": [],
+    "env": {
+      "CODEX_HOME": "${HOME}/.codex"
+    }
+  }
+  ```
+  - `id` 须匹配 `^worker-[a-z0-9][a-z0-9-]{0,31}$`（传入不含 `worker-` 前缀时自动规范化）。内置 `worker-dsh`、`worker-agy` 保持默认内置；用户/Agent 声明不得覆盖内置 ID。
+  - `env` 支持 `${HOME}` 与 `${ENV_NAME}` 展开，不落明文密钥。
+- **热对账（Reconcile）**：
+  - 仅将 `enabled && approvalStatus === 'approved' && configHash 匹配` 的条目热同步给 `acp-runtime`；
+  - 停用、删除、撤回审批或哈希变更时立即关闭其常驻 ACP 进程并从 `worker_spawn` 可用列表撤回，无需重启 Host。
+- **Agent 提议工具**：`worker_propose` 仅写入 `pending` 配置并经 `ctx.approval` 发出确认卡；用户点击「允许」后写入 `approved + configHash` 并立即热对账生效。
+- **宿主路由（`ctx.whaleHttp`，Gateway 同名 `/gateway/worker-drivers*`）**：`GET /whale/worker-drivers`、`POST /whale/worker-drivers`、`POST /whale/worker-drivers/approve`、`POST /whale/worker-drivers/toggle`、`POST /whale/worker-drivers/probe`（只读 `ACP initialize` 握手）、`DELETE /whale/worker-drivers?id=`。
+
+---
+
+## 6. 管理面归属与自改造审批闭环
+
+- **管理面**：不新增 L1；在现有「设置 → 连接」统一展示 **通道（Channels）**、**MCP 服务器** 与 **外部 Worker（ACP）**（状态徽标：已连接 / 待审批 / 不可用 / 已停用 / 出错原文，含测试、启停、审批与删除操作）。
 - **Agent 提议闭环**：
   1. Agent 只能提议写入标准配置文件，状态账本自动记录为 `approvalStatus: 'pending'`；
   2. 经 `ctx.approval` 在对话流发出确认卡（明示名称、适配器/传输类型、目标命令或域名、所需密钥引用）；

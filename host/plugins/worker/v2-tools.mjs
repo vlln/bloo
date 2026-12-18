@@ -96,7 +96,7 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
     },
     {
       name: 'worker_send',
-      description: 'Send follow-up instructions to a Worker, or omit message to resume an interrupted Worker. Set interrupt=true to redirect an active Worker. Accepts full id or unique prefix.',
+      description: 'Send follow-up instructions to a Worker (or adopt an external ACP session like "dsh:<id>" / "agy:<id>" from worker_list), or omit message to resume an interrupted Worker. Set interrupt=true to redirect an active Worker. Accepts full id or unique prefix.',
       parameters: {
         type: 'object',
         properties: {
@@ -121,19 +121,26 @@ export function convergedWorkerToolSpecs(runtime, { types = [] } = {}) {
     },
     {
       name: 'worker_list',
-      description: 'List active and recent Workers with normalized status summaries on demand.',
+      description: 'List active and recent Workers with normalized status summaries on demand. Set include_external=true to also discover existing sessions on installed ACP agents (dsh/agy).',
       parameters: {
         type: 'object',
-        properties: { limit: { type: 'integer', minimum: 1, maximum: 200 } },
+        properties: {
+          limit: { type: 'integer', minimum: 1, maximum: 200 },
+          include_external: { type: 'boolean', description: 'When true, also query external ACP agents for resumable local sessions.' },
+        },
         additionalProperties: false,
       },
       output: DEFAULT_OUTPUT,
-      async execute({ limit = 20 } = {}) {
+      async execute({ limit = 20, include_external = false } = {}) {
         const all = (await runtime.list({ limit })).map(toWorkerSummary)
-        return {
+        const out = {
           active: all.filter((w) => w.status === 'running'),
           recent: all.filter((w) => w.status !== 'running').slice(0, limit),
         }
+        if (include_external && typeof runtime.listExternal === 'function') {
+          out.external = await runtime.listExternal({ limit })
+        }
+        return out
       },
     },
     {

@@ -65,8 +65,18 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
   }
 
   let knownTypes = []
+  let initialRecovery
 
   const runtime = {
+    // Boot and the first HTTP reads share one rebuild. A failed list is retryable.
+    ensureHydrated() {
+      initialRecovery ??= runtime.hydrate().catch(error => {
+        initialRecovery = undefined
+        throw error
+      })
+      return initialRecovery
+    },
+
     /** The Worker types she can choose from: installed presets whose id starts with `worker-`. */
     async types() {
       knownTypes = workerTypes(await listPresets())

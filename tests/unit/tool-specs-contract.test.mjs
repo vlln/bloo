@@ -8,6 +8,7 @@ import { matterToolSpecs } from 'whale-girl-bot/plugins/matter/agent'
 import { channelToolSpecs } from 'whale-girl-bot/gateway/channel-tools'
 import { manifestDescriptor as workerDescriptor } from 'whale-girl-bot/plugins/worker/agent'
 import { convergedWorkerToolSpecs } from 'whale-girl-bot/plugins/worker/v2-tools'
+import { workerProposeToolSpec } from 'whale-girl-bot/plugins/worker/worker-registry'
 import { noReplyToolSpec } from 'whale-girl-bot/plugins/head/silence'
 import { historyReadToolSpec } from 'whale-girl-bot/plugins/history-read'
 import { manifestDescriptor as mcpDescriptor, mcpToolSpecs } from 'whale-girl-bot/plugins/mcp-registry'
@@ -48,6 +49,7 @@ test('every registered dsh 0.3 tool spec uses lossless JSON parameters and retur
     ...matterToolSpecs(fakeMatters),
     ...channelToolSpecs(fakeGateway),
     ...convergedWorkerToolSpecs(fakeRuntime, { types: ['worker-general'] }),
+    workerProposeToolSpec({ saveWorker: () => ({ id: 'worker-x' }), list: () => [] }),
     noReplyToolSpec(),
     historyReadToolSpec({}),
     ...mcpToolSpecs(fakeMcp),

@@ -116,6 +116,7 @@ const defaults: Record<string, Handler> = {
   '/gateway/library/sources': () => ({ ok: true, sources: [] }),
   '/gateway/vault': () => ({ ok: true, vault: null }),
   '/gateway/mcps': () => ({ ok: true, servers: [] }),
+  '/gateway/worker-drivers': () => ({ ok: true, workers: [] }),
   '/gateway/status': () => ({
     ok: true,
     channels: [

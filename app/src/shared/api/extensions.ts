@@ -123,6 +123,84 @@ export async function toggleManagedChannel(id: string, enabled: boolean): Promis
   })).channel ?? null
 }
 
+export interface WorkerDriverRecord {
+  id: string
+  name: string
+  description: string
+  command: string
+  args: string[]
+  env: Record<string, string>
+  builtin: boolean
+  binPath: string | null
+  status: 'ready' | 'pending' | 'disabled' | 'unavailable' | 'error' | string
+  approvalStatus: 'pending' | 'approved'
+  approved: boolean
+  enabled: boolean
+  tampered: boolean
+  canActivate: boolean
+  approvedAt: string | null
+  error: string | null
+}
+
+export async function fetchWorkerDrivers(signal?: AbortSignal): Promise<WorkerDriverRecord[]> {
+  return (await fetchWork<{ ok: boolean; workers?: WorkerDriverRecord[] }>('/gateway/worker-drivers', { signal })).workers ?? []
+}
+
+export async function saveWorkerDriver(input: {
+  id: string
+  name?: string
+  description?: string
+  command: string
+  args?: string[]
+  env?: Record<string, string>
+}): Promise<WorkerDriverRecord | null> {
+  return (await fetchWork<{ ok: boolean; worker?: WorkerDriverRecord | null }>('/gateway/worker-drivers', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  })).worker ?? null
+}
+
+export async function approveWorkerDriver(id: string, approved: boolean): Promise<WorkerDriverRecord | null> {
+  return (await fetchWork<{ ok: boolean; worker?: WorkerDriverRecord | null }>('/gateway/worker-drivers/approve', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, approved }),
+  })).worker ?? null
+}
+
+export async function toggleWorkerDriver(id: string, enabled: boolean): Promise<WorkerDriverRecord | null> {
+  return (await fetchWork<{ ok: boolean; worker?: WorkerDriverRecord | null }>('/gateway/worker-drivers/toggle', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, enabled }),
+  })).worker ?? null
+}
+
+export async function probeWorkerDriver(id: string): Promise<{ ok: boolean; result?: { ok: boolean; agentInfo?: { name?: string; version?: string } | null; error?: string } }> {
+  return fetchWork('/gateway/worker-drivers/probe', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id }),
+  })
+}
+
+export async function removeWorkerDriver(id: string): Promise<void> {
+  await fetchWork('/gateway/worker-drivers/remove', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id }),
+  })
+}
+
+export async function testManagedChannel(id: string): Promise<{ ok: boolean; result?: unknown }> {
+  return fetchWork<{ ok: boolean; result?: unknown }>('/gateway/channels/test', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id }),
+  })
+}
+
 export async function removeManagedChannel(id: string): Promise<void> {
   await fetchWork('/gateway/channels/remove', {
     method: 'POST',

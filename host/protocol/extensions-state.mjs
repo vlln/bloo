@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const EMPTY_STATE = () => ({ version: 1, mcps: {}, channels: {} })
+const EMPTY_STATE = () => ({ version: 1, mcps: {}, channels: {}, workers: {} })
 
 /** Deterministic JSON serialization (sorted keys) so formatting edits never break configHash. */
 export function canonicalJson(value) {
@@ -40,6 +40,7 @@ export function createExtensionsStateStore(runtimeDir) {
         version: 1,
         mcps: normalizeBucket(parsed?.mcps),
         channels: normalizeBucket(parsed?.channels),
+        workers: normalizeBucket(parsed?.workers),
       }
     } catch {
       // Fail-closed: corrupt trust store resets to empty (all extensions require re-approval).
@@ -55,7 +56,7 @@ export function createExtensionsStateStore(runtimeDir) {
   }
 
   function assertKind(kind) {
-    if (kind !== 'mcps' && kind !== 'channels') {
+    if (kind !== 'mcps' && kind !== 'channels' && kind !== 'workers') {
       throw new Error(`Unsupported extension kind: ${kind}`)
     }
   }

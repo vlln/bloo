@@ -292,6 +292,30 @@ function checkCordisPatchExports() {
   notes.push(`cordis-specs=${seen.size}`)
 }
 
+// 6c. 后端下发给 UI 副标题的 Worker 预设 description 必须遵守与 [B-Text] 相同的长度红线（中文 <= 7 字，纯英文 <= 6 词）
+function checkWorkerPresetSubtitles() {
+  const checkText = (source, id, rawVal) => {
+    const val = String(rawVal || '').trim()
+    const cjkCount = (val.match(/[\u4e00-\u9fff]/g) || []).length
+    if (cjkCount > 7) {
+      fail('worker-subtitle', `${source} "${id}" 副标题过长 ("${val}")，请控制在 7 字以内`)
+    } else if (cjkCount === 0 && val) {
+      const wordCount = val.split(/\s+/).filter(Boolean).length
+      if (wordCount > 6) {
+        fail('worker-subtitle', `${source} "${id}" English subtitle too long ("${val}"), keep within 6 words`)
+      }
+    }
+  }
+  const patchText = readFileSync(join(ROOT, 'host/cordis.patch.yml'), 'utf8')
+  for (const m of patchText.matchAll(/id:\s*(worker-[a-z0-9-]+)[\s\S]{0,200}?description:\s*([^\n]+)/g)) {
+    checkText('host/cordis.patch.yml', m[1], m[2].replace(/^['"]|['"]$/g, ''))
+  }
+  const acpText = readFileSync(join(ROOT, 'host/plugins/worker/acp-runtime.mjs'), 'utf8')
+  for (const m of acpText.matchAll(/id:\s*'(worker-[a-z0-9-]+)'[\s\S]{0,240}?description:\s*'([^']*)'/g)) {
+    checkText('host/plugins/worker/acp-runtime.mjs', m[1], m[2])
+  }
+}
+
 // 6. 串联前端 UI 静态守卫
 function runUiGuardrails() {
   const uiScript = join(ROOT, 'app/scripts/check-ui-guardrails.mjs')
@@ -377,6 +401,7 @@ checkDocLinks()
 checkLayerBoundaries()
 checkCompatMarkers()
 checkCordisPatchExports()
+checkWorkerPresetSubtitles()
 runUiGuardrails()
 runManifestGuardrails()
 checkAgentsBudget()

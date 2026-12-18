@@ -251,6 +251,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
     'matter_update',
     'no_reply',
     'worker_list',
+    'worker_propose',
     'worker_send',
     'worker_spawn',
     'worker_stop',
@@ -282,7 +283,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   const initialInjected = await runPreStep('whale-head-1')
   const memMsg = initialInjected.find((m) => m?.source?.kind === 'whale:memory')
   assert.ok(memMsg, 'whale:memory must inject as an independent agent/pre-step user/message')
-  assert.match(memMsg.content[0].text, /^<system-reminder kind="whale:memory" mode="baseline"/)
+  assert.match(memMsg.content[0].text, /^<system-reminder from="store\/memory" mode="baseline"/)
   assert.match(memMsg.content[0].text, /WHALE-MEM-77/)
 
   // 2. Real dsh-schedule contract via plugins/matter (create scheduled matter -> head/rotated rebinds target sessionId).
@@ -320,7 +321,7 @@ test('real Cordis integration: 17 tools, persona/memory assembly, memory:capture
   assert.ok(memAfterCapture, 'rotated HEAD must receive independent whale:memory injection')
   assert.match(memAfterCapture.content[0].text, /用户要求先给结论再展开/, 'updated MEMORY.md must immediately appear in whale:memory injection')
   assert.ok(contAfterCapture, 'rotated HEAD must receive independent whale:continuity injection')
-  assert.match(contAfterCapture.content[0].text, /<system-reminder kind="whale:continuity" mode="once" ref="whale-head-1#seq:15"/, 'rotated HEAD must receive Continuity handoff with prev ref & lastSeq')
+  assert.match(contAfterCapture.content[0].text, /<system-reminder from="runtime\/head" type="handoff" mode="once" ref="whale-head-1#seq:15"/, 'rotated HEAD must receive Continuity handoff with prev ref & lastSeq')
   assert.match(contAfterCapture.content[0].text, /以后汇报直接先给结论再展开/, 'Continuity handoff must include recent user turns from outgoing window')
   assert.match(contAfterCapture.content[0].text, /web_search/, 'Continuity handoff must include concise tool call summary')
   assert.doesNotMatch(contAfterCapture.content[0].text, /SECRET-REMINDER-NOISE/, 'Continuity handoff must filter out <system-reminder> injections')

@@ -31,6 +31,7 @@ export function matterToolSpecs(matters) {
           active: { type: 'boolean', description: 'Recurring schedule enabled state (default true).' },
           checklist: { type: 'array', items: { type: 'string' }, description: 'In-card checklist steps.' },
           refs: { type: 'array', items: { type: 'string' }, description: 'File paths or whale:// URIs.' },
+          workspace: { type: 'string', description: 'Local project directory path (e.g. ~/Projects/my-app) reused when spawning Workers.' },
         },
         required: ['title'],
         additionalProperties: false,
@@ -69,6 +70,7 @@ export function matterToolSpecs(matters) {
           },
           ref: { type: 'string', description: 'Single resource path or URI to append.' },
           refs: { type: 'array', items: { type: 'string' } },
+          workspace: { type: ['string', 'null'], description: 'Bind or clear local project directory path.' },
           delete: { type: 'boolean', description: 'Permanently delete this item.' },
         },
         required: ['id'],
@@ -142,6 +144,7 @@ export function apply(ctx) {
 
   const disposeInjector = registerContextInjector(ctx, {
     kind: 'whale:matters',
+    from: 'store/matters',
     read: async () => {
       const snap = await ctx.matters.snapshot()
       const activeProjects = snap.projects.filter((p) => p.status === 'active').slice(0, 6)
@@ -150,7 +153,8 @@ export function apply(ctx) {
       const lines = ['Current Projects & Matters (use matter_* tools to view or update):']
       for (const p of activeProjects) {
         const areas = p.areas?.length ? ` [${p.areas.join(', ')}]` : ''
-        lines.push(`- [Project ${p.progress.done}/${p.progress.total}] ${p.title}${areas} (whale://matter/${p.id})`)
+        const ws = p.workspace ? ` cwd: ${p.workspace}` : ''
+        lines.push(`- [Project ${p.progress.done}/${p.progress.total}] ${p.title}${areas}${ws} (whale://matter/${p.id})`)
       }
       for (const m of standaloneActive) {
         const meta = [
@@ -158,6 +162,7 @@ export function apply(ctx) {
           m.when,
           m.deadline ? `due ${m.deadline}` : '',
           m.schedule ? (m.schedule.active ? 'recurring' : 'paused') : '',
+          m.workspace ? `cwd: ${m.workspace}` : '',
         ].filter(Boolean).join(', ')
         lines.push(`- [${m.schedule ? 'Routine' : 'Matter'}] ${m.title}${meta ? ` (${meta})` : ''} (whale://matter/${m.id})`)
       }

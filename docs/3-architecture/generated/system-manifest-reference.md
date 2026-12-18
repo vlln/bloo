@@ -47,11 +47,11 @@
 | `topic` | 摘要 | 关联工具 | 深链 URI | 声明源 |
 |---|---|---|---|---|
 | `architecture` | HyperAgent 全局运行架构与各模块职责关系 | `self_inspect` `history_read` `no_reply` | `whale://agent/head` | `host/plugins/manifest/index.mjs` |
-| `agents` | 后台 Agent（主助手、系统 Agent、执行器）与唤醒开关 | — | `whale://agent/head` | `host/plugins/manifest/runtime-descriptors.mjs` |
+| `agents` | 后台 Agent（主助手、系统 Agent、Worker Agent）与唤醒开关 | — | `whale://agent/head` | `host/plugins/manifest/runtime-descriptors.mjs` |
 | `memory` | 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀 | — | `whale://memory` | `host/plugins/memory/index.mjs` |
 | `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | `dream_publish` | `whale://memory` | `host/plugins/dream/index.mjs` |
 | `matters` | 长期事项、项目与归属定时任务（Matters + Schedule） | `matter_create` `matter_update` `matter_list` `matter_get` | `whale://matter` | `host/plugins/matter/index.mjs` |
-| `workers` | 异步后台执行器（Worker）的派发、状态与停止 | `worker_spawn` `worker_send` `worker_list` `worker_stop` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
+| `workers` | 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展 | `worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_propose` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
 | `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `channel_send` | `whale://feed` | `host/plugins/feed/index.mjs` |
 | `learning` | 草稿审批制的持续学习与技能沉淀闭环 | `learning_propose` | `whale://memory` | `host/plugins/learning/index.mjs` |
 | `feedback` | 轨迹感知反馈地基（三层脱敏诊断包与可替换投递） | — | `whale://settings` | `host/plugins/feedback/index.mjs` |
@@ -117,7 +117,7 @@
 - 分类：`surface` · 深链：`whale://settings/channels/pet` · 工具：`channel_send` `channel_action` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
 
 桌面 3D 蓝莓鲸桌宠使用统一 Body Surface 协议：
-- 支持的动作 cue（channel_action(channel="pet", action="cue")）：wave、hop、surprise、face_toward、walk_to、point_at、nod、shake_head、expression、tilt_head、look_at、set_energy。
+- 支持的动作 cue（channel_action(channel="pet", action="cue")）：wave、hop、surprise、face_toward、listen_prone、walk_to、point_at、nod、shake_head、expression、tilt_head、look_at、set_energy、tail_sway。
 - 支持的情绪 mood：calm、smile、happy、curious、shy、sad、focused。
 - 调用 point_at(x, y) 指向屏幕位置时，先通过 self_inspect("pet") 读取 state.geometry（displayPx / workAreaPx / petFootPx，单位为物理像素）再计算坐标。
 - 桌宠显隐与视线跟随开关在 [设置 → 通道 → 桌宠](whale://settings/channels/pet)。
@@ -142,19 +142,19 @@
 蓝莓鲸（Bloo）采用「唯一主助手 HEAD + 正交后台域」架构：
 - 前台出口：桌面主窗口、3D 蓝莓鲸桌宠、飞书私聊与动态（feed）全部连通到同一个 HEAD，共享同一份记忆与工作认知。
 - 事实与反思物理隔离：memory（MEMORY.md + notes/ + topics/）只记录事实；dream（self/SELF.md + self/dreams/）负责两阶异步反思推断，与事实层隔离。
-- 工作推进：跨轮长期事务归入 matters（事项 + 归属定时）；耗时/编码/深度调研派给异步 workers（执行器），完成后自动唤醒 HEAD 汇报。
+- 工作推进：跨轮长期事务归入 matters（事项 + 归属定时）；耗时/编码/深度调研派给异步 workers（Worker Agent），完成后自动唤醒 HEAD 汇报。
 - 自扩展边界：技能（SKILL.md）与 MCP/Webhook 扩展需经用户审批生效；凭据与代码边界由用户掌控。
 - 双视图分界：你通过 self_inspect 与工作区看到完整系统视图，但用户界面是纯净用户视图（不含 SAFETY.md、RUNTIME.md、工具名、原始提示词与内部 ID）；面向用户表达、起标题与指路时使用日常人话与 [中文名](whale://...) 链接，仅在对方追问架构或排障时展开内部细节。
 
 </details>
 
 <details>
-<summary><code>agents</code> — 后台 Agent（主助手、系统 Agent、执行器）与唤醒开关</summary>
+<summary><code>agents</code> — 后台 Agent（主助手、系统 Agent、Worker Agent）与唤醒开关</summary>
 
 - 分类：`runtime` · 深链：`whale://agent/head` · 声明源：`host/plugins/manifest/runtime-descriptors.mjs`
 
-一级导航 [后台](whale://agent/head) 按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步执行器。
-用户可在对应 Agent 详情页开关心跳、记忆整理、做梦反思等例行唤醒，或停止正在运行的执行器。
+一级导航 [后台](whale://agent/head) 按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步 Worker Agent。
+用户可在对应 Agent 详情页开关心跳、记忆整理、做梦反思等例行唤醒，或停止正在运行的 Worker Agent。
 
 </details>
 
@@ -186,11 +186,11 @@ dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 sel
 </details>
 
 <details>
-<summary><code>workers</code> — 异步后台执行器（Worker）的派发、状态与停止</summary>
+<summary><code>workers</code> — 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展</summary>
 
-- 分类：`runtime` · 深链：`whale://agent/head` · 工具：`worker_spawn` `worker_send` `worker_list` `worker_stop` · 声明源：`host/plugins/worker/agent.mjs`
+- 分类：`runtime` · 深链：`whale://agent/head` · 工具：`worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_propose` · 声明源：`host/plugins/worker/agent.mjs`
 
-改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在 [后台](whale://agent/head) 查看过程或手动停止。
+改代码、深度调研、多步排查、批量抓取或长耗时任务通过 worker_spawn 派给独立 Worker Agent（含内置与已批准的外部 ACP Agent）在后台运行；完成后系统自动唤醒汇报。可通过 worker_propose 提议接入新的外部 ACP Agent（须经用户确认卡批准）。用户可在 [后台](whale://agent/head) 查看过程或手动停止。
 
 </details>
 

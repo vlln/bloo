@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createChannelRegistry } from 'whale-girl-bot/gateway/channel-registry'
+import { createWebhookChannelAdapter } from 'whale-girl-bot/gateway/adapters/channel-webhook'
 
 test('channel-registry loads webhook channels from WHALE_HOME, resolves secrets.json, enforces tamper protection, and isolates bad files', async () => {
   const root = mkdtempSync(join(tmpdir(), 'whale-ch-reg-'))
@@ -102,4 +103,47 @@ test('channel-registry loads webhook channels from WHALE_HOME, resolves secrets.
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('webhook adapter formats bark, ntfy, and telegram presets cleanly', async () => {
+  const calls = []
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: init.body })
+    return { ok: true, status: 200 }
+  }
+
+  const bark = createWebhookChannelAdapter({
+    id: 'bark',
+    name: 'Bark',
+    config: { preset: 'bark', url: 'https://api.day.app/KEY123' },
+    fetchImpl: fakeFetch,
+  })
+  await bark.send({ text: '记得开会', urgency: 'interrupt' })
+  assert.equal(calls[0].url, 'https://api.day.app/KEY123')
+  const barkBody = JSON.parse(calls[0].body)
+  assert.equal(barkBody.body, '记得开会')
+  assert.equal(barkBody.level, 'timeSensitive')
+  assert.equal(barkBody.group, 'Bloo')
+
+  const ntfy = createWebhookChannelAdapter({
+    id: 'ntfy',
+    name: 'Ntfy',
+    config: { preset: 'ntfy', url: 'https://ntfy.sh/my-bloo' },
+    fetchImpl: fakeFetch,
+  })
+  await ntfy.send({ text: '构建完成', urgency: 'now' })
+  assert.equal(calls[1].body, '构建完成')
+  assert.equal(calls[1].headers.Priority, 'default')
+  assert.equal(calls[1].headers.Title, 'Ntfy')
+
+  const tg = createWebhookChannelAdapter({
+    id: 'tg',
+    name: 'Telegram',
+    config: { preset: 'telegram', chatId: '987654' },
+    secrets: { botToken: 'BOT_SECRET' },
+    fetchImpl: fakeFetch,
+  })
+  await tg.send({ text: 'Hello TG' })
+  assert.equal(calls[2].url, 'https://api.telegram.org/botBOT_SECRET/sendMessage')
+  assert.deepEqual(JSON.parse(calls[2].body), { chat_id: '987654', text: 'Hello TG' })
 })

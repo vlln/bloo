@@ -1,8 +1,13 @@
-// Built-in generic Webhook ChannelAdapter (`adapter: "webhook"`).
-// - Outbound: POSTs JSON `{ channelId, text, form, urgency, id, at }` to `config.url`
-//   with optional Bearer/custom-header auth resolved from `secrets.json`.
+// Built-in generic & preset Webhook ChannelAdapter (`adapter: "webhook"`).
+// - Presets (`config.preset`):
+//   - `generic` (default): POST JSON `{ channelId, id, text, form, urgency, at }`
+//   - `bark`: iOS Bark push (`{ title, body, group, level }`)
+//   - `ntfy`: ntfy.sh plain-text push with `Title` & `Priority` headers
+//   - `telegram`: Telegram Bot API `sendMessage` (`secrets.botToken` + `config.chatId`)
 // - Inbound (optional): handles `POST /gateway/channels/<id>/inbound` when `inboundToken` secret is present.
 import { timingSafeEqual } from 'node:crypto'
+
+const SUPPORTED_PRESETS = new Set(['generic', 'bark', 'ntfy', 'telegram'])
 
 function safeTokenEqual(a, b) {
   const ba = Buffer.from(String(a || ''))
@@ -17,9 +22,22 @@ export function createWebhookChannelAdapter({
   secrets = {},
   fetchImpl = globalThis.fetch,
 } = {}) {
-  const url = String(config?.url || '').trim()
+  const preset = SUPPORTED_PRESETS.has(String(config?.preset || 'generic').toLowerCase())
+    ? String(config?.preset || 'generic').toLowerCase()
+    : 'generic'
+  const rawUrl = String(config?.url || '').trim()
+  const url = preset === 'telegram' && !rawUrl && secrets.botToken
+    ? `https://api.telegram.org/bot${secrets.botToken}/sendMessage`
+    : rawUrl
   if (!/^https?:\/\//i.test(url)) {
-    throw new Error(`Webhook channel "${id}" requires an http(s):// config.url`)
+    throw new Error(
+      preset === 'telegram'
+        ? `Telegram channel "${id}" requires secrets.botToken (or an explicit http(s):// config.url)`
+        : `Webhook channel "${id}" requires an http(s):// config.url`,
+    )
+  }
+  if (preset === 'telegram' && !String(config?.chatId || '').trim()) {
+    throw new Error(`Telegram channel "${id}" requires config.chatId`)
   }
   const method = String(config?.method || 'POST').toUpperCase()
   const timeoutMs = Math.max(1000, Math.min(30_000, Number(config?.timeoutMs || 10_000)))
@@ -28,6 +46,7 @@ export function createWebhookChannelAdapter({
   return {
     id,
     kind: 'webhook',
+    preset,
     name: name || id,
     capabilities: ['text', ...(secrets.inboundToken ? ['inbound'] : [])],
 
@@ -40,7 +59,7 @@ export function createWebhookChannelAdapter({
     },
 
     async send(outbound) {
-      const headers = { 'content-type': 'application/json; charset=utf-8' }
+      const headers = {}
       if (config?.headers && typeof config.headers === 'object') {
         for (const [k, v] of Object.entries(config.headers)) {
           if (typeof v === 'string') headers[k] = v
@@ -52,18 +71,43 @@ export function createWebhookChannelAdapter({
         headers[String(config.authHeader)] = String(secrets.authToken)
       }
 
-      const payload = {
-        channelId: id,
-        id: outbound?.id || '',
-        text: String(outbound?.text || ''),
-        form: outbound?.form || 'line',
-        urgency: outbound?.urgency || 'now',
-        at: outbound?.at || new Date().toISOString(),
+      const text = String(outbound?.text || '')
+      const urgency = outbound?.urgency || 'now'
+      let body
+      if (preset === 'bark') {
+        headers['content-type'] = 'application/json; charset=utf-8'
+        body = JSON.stringify({
+          title: String(config?.title || name || '蓝莓鲸'),
+          body: text,
+          group: String(config?.group || 'Bloo'),
+          level: urgency === 'interrupt' ? 'timeSensitive' : 'active',
+        })
+      } else if (preset === 'ntfy') {
+        headers['content-type'] = 'text/plain; charset=utf-8'
+        headers.Title = String(config?.title || name || 'Bloo')
+        headers.Priority = urgency === 'interrupt' ? 'high' : 'default'
+        body = text
+      } else if (preset === 'telegram') {
+        headers['content-type'] = 'application/json; charset=utf-8'
+        body = JSON.stringify({
+          chat_id: String(config.chatId).trim(),
+          text,
+        })
+      } else {
+        headers['content-type'] = 'application/json; charset=utf-8'
+        body = JSON.stringify({
+          channelId: id,
+          id: outbound?.id || '',
+          text,
+          form: outbound?.form || 'line',
+          urgency,
+          at: outbound?.at || new Date().toISOString(),
+        })
       }
       const resp = await fetchImpl(url, {
         method,
         headers,
-        body: JSON.stringify(payload),
+        body,
         signal: AbortSignal.timeout(timeoutMs),
       })
       if (!resp.ok) {

@@ -1,6 +1,7 @@
 // Agent-scope plugin for `plugins/worker`:
 // Registers the converged 4-action `worker_*` orchestration tools on HyperAgent's `ctx.tools`.
 import { convergedWorkerToolSpecs } from './v2-tools.mjs'
+import { workerProposeToolSpec } from './worker-registry.mjs'
 import { defineDescriptor } from '../../protocol/manifest.mjs'
 
 export const name = 'whale-worker-agent'
@@ -10,9 +11,9 @@ export const manifestDescriptor = defineDescriptor({
   category: 'runtime',
   order: 55,
   uri: 'whale://agent/head',
-  summary: '异步后台执行器（Worker）的派发、状态与停止',
-  tools: ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop'],
-  doc: '改代码、深度调研、多步排查或长耗时任务通过 worker_spawn 派给独立执行器在后台运行，绝不阻塞主对话、也不要轮询等待；完成后系统会自动唤醒你核实并汇报。用户可在 [后台](whale://agent/head) 查看过程或手动停止。',
+  summary: '后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展',
+  tools: ['worker_spawn', 'worker_send', 'worker_list', 'worker_stop', 'worker_propose'],
+  doc: '改代码、深度调研、多步排查、批量抓取或长耗时任务通过 worker_spawn 派给独立 Worker Agent（含内置与已批准的外部 ACP Agent）在后台运行；完成后系统自动唤醒汇报。可通过 worker_propose 提议接入新的外部 ACP Agent（须经用户确认卡批准）。用户可在 [后台](whale://agent/head) 查看过程或手动停止。',
 })
 
 function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
@@ -22,8 +23,8 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
     return localWorkers
   }
   return {
-    async spawn({ prompt, type, workspace }) {
-      return requireLocal().spawn({ prompt, type, workspace })
+    async spawn({ title, prompt, type, workspace }) {
+      return requireLocal().spawn({ title, prompt, type, workspace })
     },
     async send({ id, worker_id, message, interrupt }) {
       return requireLocal().send({ id: id ?? worker_id, message, interrupt })
@@ -34,6 +35,10 @@ function createWorkerRuntimeAdapter(getLocalWorkers = () => null) {
     async list({ limit = 20 } = {}) {
       const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
       return localWorkers?.list ? localWorkers.list({ limit }) : []
+    },
+    async listExternal({ limit = 20, driver } = {}) {
+      const localWorkers = (typeof getLocalWorkers === 'function' ? getLocalWorkers() : getLocalWorkers) ?? null
+      return localWorkers?.listExternal ? localWorkers.listExternal({ limit, driver }) : []
     },
     async stop({ id, worker_id }) {
       return requireLocal().stop({ id: id ?? worker_id })
@@ -50,6 +55,11 @@ export function apply(ctx) {
   const specs = convergedWorkerToolSpecs(createWorkerRuntimeAdapter(getLocalWorkers), {
     types: () => getLocalWorkers()?.knownTypes?.() ?? [],
   })
+  const getWorkerRegistry = () =>
+    (typeof ctx.get === 'function' ? ctx.get('workerRegistry') : ctx.workerRegistry) ?? null
+  const getApproval = () =>
+    (typeof ctx.get === 'function' ? ctx.get('approval') : ctx.approval) ?? null
+  specs.push(workerProposeToolSpec(getWorkerRegistry, { getApproval }))
   const disposers = specs.map((spec) => ctx.tools.register(spec))
   const dispose = () => {
     for (const fn of disposers) {
