@@ -69,7 +69,10 @@ mod imp {
             let ns_win = &*(ns_ptr as *const NSWindow);
             ns_win.setOpaque(false);
             ns_win.setBackgroundColor(Some(&NSColor::clearColor()));
-            ns_win.setHasShadow(true);
+            // Floating rounded NSGlassEffectView windows render their own native glass rim/shadow;
+            // enabling NSWindow-level shadow causes WindowServer to draw a rectangular 1px black
+            // border around the four corners after dynamic resizes on macOS 26.
+            ns_win.setHasShadow(spec.corner_radius.is_none());
 
             let label = win.label().to_string();
             let already = installed_map()
