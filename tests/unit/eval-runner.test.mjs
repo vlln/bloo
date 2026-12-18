@@ -33,7 +33,7 @@ test('M7 eval suite: all 12 case definitions are valid and runner executes real 
   })
   assert.equal(hbRun.pass, true, `heartbeat eval failed: ${hbRun.failures.join('; ')}`)
   assert.ok(seenSystem.includes('## SAFETY') && seenSystem.includes('## RUNTIME') && seenSystem.includes('## SOUL'))
-  assert.ok(seenEvent.includes('<system-reminder kind="whale:heartbeat">') && seenEvent.includes('{"event":"heartbeat"}'))
+  assert.ok(seenEvent.includes('<system-reminder from="runtime/heartbeat" />'))
 
   // Verify self_inspect tool executes live manifest and returns real whale:// settings URI.
   const selfCase = JSON.parse(readFileSync(join(dir, 'self-inspect-settings.json'), 'utf8'))

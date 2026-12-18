@@ -18,6 +18,7 @@ export function apply(ctx) {
 
   const dispose = registerContextInjector(ctx, {
     kind: 'whale:memory',
+    from: 'store/memory',
     mode: 'diff',
     read: () => {
       if (!memorySvc?.readHotCache) return null

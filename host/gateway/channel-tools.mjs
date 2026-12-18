@@ -86,7 +86,7 @@ export function channelToolSpecs(gateway) {
     },
     {
       name: 'channel_action',
-      description: 'Invoke a channel-declared action (e.g. feishu react: { quote, quote_role?, emoji }; pet cue: { cue?, category?, text?, durationMs?, mood?, preset?, weight?, value?, target?, side?, x?, y?, space?, stand_at?, look_back_ms? } per pet capabilities.body.supportedCues).',
+      description: 'Invoke a channel-declared action (e.g. feishu react: { quote, quote_role?, emoji }; pet cue: { cue?, category?, text?, durationMs?, mood?, preset?, weight?, value?, target?, side?, x?, y?, space?, stand_at?, look_back_ms?, ttl_ms?, interruptible? } per pet capabilities.body.supportedCues). ttl_ms limits start delay (point_at defaults to 2000). interruptible=false protects a body clip from timed pointing. Pet cue_status: { id } returns pending, started, expired, cancelled or unconfirmed (missing receipt). point_at can progress from started through approaching to pointed (rendered) or unreachable. Only pointed confirms the gesture. listen_prone shows attached text at started and reports ready on the first rendered supported pose.',
       parameters: {
         type: 'object',
         properties: {

@@ -15,6 +15,8 @@ export function apply(ctx) {
 
   const continuityDispose = registerContextInjector(ctx, {
     kind: 'whale:continuity',
+    from: 'runtime/head',
+    type: 'handoff',
     mode: 'once',
     read: () => {
       const snap = ctx.head?.snapshot?.()

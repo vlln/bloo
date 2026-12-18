@@ -16,7 +16,7 @@
 
 - **消息身份的唯一铸造者是 dsh 会话日志**。客户端发送时的乐观气泡只持有纯本地的临时 id（`local-*`），该 id 永不离开前端内存、永不被 reaction/quote 引用；后端确认后返回正式身份，前端整条替换。拿不到正式身份 = 消息未进入日志 = 发送失败可见，**不存在兜底身份**（兜底 id 是假身份——它让失败静默，让引用悬空）。
 - **正式身份是 URI 化的 `{sessionId, seq}`**，即 `whale://chat/<sessionId>#seq:<n>`（见 [whale-uri](whale-uri.md)）。session 内 seq 单调不可变，sessionId 限定作用域、支持压缩后回溯老会话；裸 message.id 是 session 作用域的内部细节，不作跨会话引用。前端的会话模型是 sessionless 连续流，跨缝寻址必须靠 URI，不靠任何单串 id。
-- **反应（reaction）的真相在 attrs，不在 body，不在任何独立存储**。一次反应是注入会话流的一条 `<system-reminder kind="reaction" target="uref-..." emoji="😮" action="added|removed" actor="user|agent" channel="desktop|im:feishu">`（body 为空）；attrs 同时是机器可回放的结构和她完备的感知——模型读 XML 属性是母语级的，不需要第二遍人话表达。机器回放折叠事件链（add 设、remove 删、后者赢）即得状态；journal 已退役，gateway 只代理（pipe, not store），toggle 决策只能在宿主侧对流真相做出。**反应的身份是 (target, emoji, actor) 三元组**：她与他的反应在同一消息同一 emoji 上共存，任何 toggle 不跨 actor 线（2026-12-05 补——她获得贴表情能力时 actor 维度成为必要前提）。她的贴法复用 `channel_action react` + excerpt 寻址（与 `channel_send` 的 quote 同一机制），她永远不需要知道 URI 存在。**正交性规则（2026-12-05）**：`kind` 承载事件类型，`channel` attr 承载通信通道 id——`channel` 永远只表达通信通道，从不出现在 kind 值里（旧 `channel:reaction` / 散文 `channel:event` 形态已退役，流内旧事件由 COMPAT 分支继续解析）。**通道对称**：反应在结构上只有一个形态，桌面与飞书仅差 channel 字段；飞书 outbound 是双写——流注入是真相与她的记忆，native API 镜像只是平台呈现（best-effort，`removed` 不镜像——飞书删除 API 需要 reaction_id，而追踪它会重新引入第二状态，违背 pipe 哲学）。飞书 inbound 的 owner 反应由平台 webhook 直接报告终态，注入同构 reminder，无需 fold。修正前的错误认知存档：body/attrs「不重复」的原意是反冗余而非反结构化——正确规则是**角色分工**：attrs 是唯一真相，body 只在无法结构化时存在。
+- **反应（reaction）的真相在 attrs，不在 body，不在任何独立存储**。一次反应遵循 [三轴正交 `<system-reminder>` 协议](hyperagent-runtime.md#3-kv-cache-友好的上下文分层与独立-system-reminder-注入协议)，以自闭合 `<system-reminder from="channel/desktop|feishu" type="reaction" target="uref-..." emoji="😮" action="added|removed" actor="user|agent" />` 注入会话流（body 为空）；attrs 同时是机器可回放的结构和她完备的感知。机器回放折叠事件链（add 设、remove 删、后者赢）即得状态；旧 `kind="reaction"` / `kind="channel:reaction"` 流内历史事件由 COMPAT 分支继续解析。**反应的身份是 (target, emoji, actor) 三元组**，同一消息同一 emoji 上她与他共存。**通道对称**：桌面与飞书仅差 `from="channel/<id>"`；飞书 outbound 是双写（流注入为真相，native API 镜像 best-effort）。角色分工铁律：**attrs 是唯一结构化真相，body 只在无法结构化（多行正文 / diff）时存在**。
 - **投影论（全局框架）**：dsh 会话日志是唯一真相源；gateway 内存态、journal、客户端水合态全部是投影。投影的正确性判据只有一条——**能否从真相重建**。凡「重启后消失」类 bug，第一嫌疑永远在投影管线（转写、水合、id 对齐），不在真相存储。
 
 **反例存档（认责记录）**：2026-12-05 前 gateway 在传输层铸造 `envelope.id`——它是 gateway 作为纯前端演示产物时期的创始债务，后端接入后无人清算；由于各侧测试各自正确、唯独缺「live id == 回放 id」的跨缝断言，裂缝只在「重启+反应」组合下显形。在错误的因果层连环打补丁（先修持久化、再修水合，皆误诊）是本案例的流程教训：**投影类 bug 必须先定位到投影管线的哪一段，再动手**。
@@ -77,7 +77,7 @@ interface ChannelAdapter {
 
 `HEAD` 是所有通道唯一的读者。`Gateway` 只负责把消息带进来、把她点名要发的东西送出去，不替她决定回复去哪里。
 
-- **入站来源标记**：每条用户消息进入 `HEAD` 时，`plugins/head` 按这条消息的请求 id（DSH `source.rpcId`）查到它的来源通道，在它前面单独插一条 `<system-reminder kind="whale:inbound" channel="desktop|pet|feishu">`。标记是独立的上下文消息，不改写用户原话；同一步里收到多条不同来源的消息时，每条各带自己的标记。
+- **入站来源标记**：每条用户消息进入 `HEAD` 时，`plugins/head` 按这条消息的请求 id（DSH `source.rpcId`）查到它的来源通道，在它前面单独插一条自闭合 `<system-reminder from="channel/desktop|pet|feishu|feed" type="inbound" />`（带引用时附加 `reply_to` / `excerpt` 属性）。标记是独立的上下文消息，不改写用户原话；同一步里收到多条不同来源的消息时，每条各带自己的标记。
 - **普通文字留在对话里**：她直接输出的文字只写进 `HEAD` 对话，投递到主窗口（`web`），不会自动出现在桌宠或飞书。
 - **其他通道由她点名**：要让桌宠冒气泡、把话送到飞书，她调用 `channel_send(channel, text)`；卡片同理用 `card_send(channel)`。点名的通道没有连接时直接返回失败，不改投别处。
 - **主窗口看得到全部出站**：发往任何通道的消息都记入 `Gateway` 的出站记录，主窗口的事件流接收全部记录，所以她发到飞书或桌宠的话在主窗口时间线里也看得到。

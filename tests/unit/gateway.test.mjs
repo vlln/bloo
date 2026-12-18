@@ -746,6 +746,111 @@ test('Gateway /gateway/events, /gateway/tasks/progress, /gateway/stream SSE, /ga
   }
 })
 
+test('cue receipt deadlines cover missing surfaces and missing point results without losing late evidence', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 })
+  const gateway = createGateway()
+  await registerDesktopChannels(gateway)
+  const cue = await gateway.dispatchBodyCue({ cue: 'point_at', params: { ttl_ms: 700 } })
+  const status = async () => (await gateway.performChannelAction({ channelId: 'pet', action: 'cue_status', params: { id: cue.id } })).status
+  const report = status => gateway.handleBodyInteraction({
+    tier: 'reflex', kind: 'cue_result', surfaceId: 'desktop:pet', payload: { ext: { id: cue.id, status } },
+  })
+  assert.equal(await status(), 'pending')
+  t.mock.timers.tick(2200)
+  assert.equal(await status(), 'unconfirmed')
+  await report('approaching')
+  await report('started')
+  assert.equal(await status(), 'approaching')
+  t.mock.timers.tick(61000)
+  assert.equal(await status(), 'unconfirmed')
+  await report('pointed')
+  await report('approaching')
+  await report('cancelled')
+  assert.equal(await status(), 'pointed')
+})
+
+test('only listen_prone accepts ready and its rendered receipt survives late or reordered posts', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 })
+  const gateway = createGateway()
+  await registerDesktopChannels(gateway)
+  const status = async id => (await gateway.performChannelAction({ channelId: 'pet', action: 'cue_status', params: { id } })).status
+  const report = (id, status) => gateway.handleBodyInteraction({
+    tier: 'reflex', kind: 'cue_result', surfaceId: 'desktop:pet', payload: { ext: { id, status } },
+  })
+  const { id } = await gateway.dispatchBodyCue({ cue: 'listen_prone', params: { ttl_ms: 100 } })
+  await report(id, 'started')
+  await report(id, 'pointed')
+  t.mock.timers.tick(2500)
+  assert.equal(await status(id), 'started')
+  t.mock.timers.tick(60000)
+  assert.equal(await status(id), 'unconfirmed')
+  await report(id, 'ready')
+  await report(id, 'cancelled')
+  assert.equal(await status(id), 'ready')
+  for (const final of ['ready', 'cancelled', 'expired']) {
+    const cue = await gateway.dispatchBodyCue({ cue: 'listen_prone' })
+    await report(cue.id, final)
+    await report(cue.id, 'started')
+    await report(cue.id, 'ready')
+    assert.equal(await status(cue.id), final)
+  }
+  for (const name of ['point_at', 'wave']) {
+    const cue = await gateway.dispatchBodyCue({ cue: name })
+    await report(cue.id, 'ready')
+    assert.equal(await status(cue.id), 'pending')
+  }
+})
+
+test('Pet cue status correlates the surface receipt without waking the Agent', async () => {
+  const gateway = createGateway()
+  await registerDesktopChannels(gateway)
+  assert.ok(gateway.listChannelStates().find(channel => channel.id === 'pet').capabilities.includes('cue_status'))
+  const { cue } = await gateway.performChannelAction({
+    channelId: 'pet', action: 'cue', params: { cue: 'point_at', x: 60, y: 80, ttl_ms: 700, interruptible: false },
+  })
+  const status = () => gateway.performChannelAction({ channelId: 'pet', action: 'cue_status', params: { id: cue.id } })
+  assert.equal(cue.params.ttl_ms, 700)
+  assert.equal(cue.params.interruptible, false)
+  assert.equal((await status()).status, 'pending')
+  await gateway.handleBodyInteraction({ kind: 'cue_result', tier: 'reflex', surfaceId: 'desktop:pet',
+    payload: { ext: { id: cue.id, status: 'expired' } } })
+  assert.equal((await status()).status, 'expired')
+  await gateway.handleBodyInteraction({ kind: 'cue_result', tier: 'reflex', surfaceId: 'desktop:pet',
+    payload: { ext: { id: cue.id, status: 'started' } } })
+  assert.equal((await status()).status, 'expired')
+})
+
+test('Pet retries share a single Agent submission and recover the receipt after a Gateway restart', async (t) => {
+  const workspace = await mkdtemp(join(tmpdir(), 'pet-receipts-'))
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  const calls = []
+  const hyperAgent = { async submitInput(envelope) {
+    calls.push(envelope)
+    if (calls.length === 1) throw new Error('offline')
+    return { messageId: 'confirmed-' + calls.length }
+  } }
+  let gateway = createGateway({ workspace, hyperAgent })
+  t.after(() => gateway.outbox.close())
+  for (const [kind, payload] of [['utterance', { text: 'hi' }], ['file_drop', { files: ['a.pdf'] }]]) {
+    const event = { kind, payload, tier: 'agent', surfaceId: 'desktop:pet', operationId: kind + '-1' }
+    const send = () => gateway.handleBodyInteraction(event)
+    if (!calls.length) await assert.rejects(send, /offline/)
+    const before = calls.length
+    const [first, second] = await Promise.all([send(), send()])
+    assert.equal(calls.length, before + 1)
+    assert.equal(first.inbound.envelopeId, second.inbound.envelopeId)
+    gateway.outbox.close()
+    gateway = createGateway({ workspace, hyperAgent })
+    const retry = await send()
+    assert.equal(retry.handled, 'agent_inbound')
+    assert.equal(retry.inbound.envelopeId, first.inbound.envelopeId)
+    assert.equal(calls.length, before + 1)
+    await assert.rejects(gateway.handleBodyInteraction({ ...event, payload: { text: 'changed', files: ['b'] } }), { statusCode: 409 })
+    await gateway.handleBodyInteraction({ ...event, operationId: kind + '-2' })
+    assert.equal(calls.length, before + 2)
+  }
+})
+
 test('BodySurface protocol supports capability registration, cue fallback resolution, and 3-tier interaction routing', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'whale-body-'))
   try {

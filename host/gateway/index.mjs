@@ -1,7 +1,7 @@
 // Standalone lightweight Gateway process: unified multi-channel/client ingress,
 // dual-path routing (Path A -> HyperAgent, Path B -> Worker bypass), Outbox & HTTP server.
 import { createServer } from 'node:http'
-import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -129,6 +129,8 @@ export function createGateway(options = {}) {
   }
 
   const bodySurfaces = new Map()
+  const pendingInputs = new Map()
+  const confirmedInputs = new Map()
   // Reaction state lives ONLY in the session stream as kind="channel:reaction"
   // reminder attrs (2026-12-05 final ruling): the host folds the chain to answer
   // /whale/reactions, so this process keeps neither journal nor memory copy —
@@ -176,6 +178,7 @@ export function createGateway(options = {}) {
   let presenceSync = null
   let lastPresenceSyncSignature = ''
   let lastBodyCue = null
+  const cueResults = new Map()
   const localCardStore = createCardStore(options.cardStorePath || (options.workspace ? join(options.workspace, 'cards', 'cards.jsonl') : ''))
   let currentPresence = {
     personaName: '蓝莓鲸',
@@ -540,7 +543,7 @@ export function createGateway(options = {}) {
           ? state.focused
           : (normId === 'desktop' ? Boolean(p?.focused || p?.activeSurface === 'desktop' || p?.activeSurface === 'web') : undefined)
         const defaultCaps = normId === 'pet'
-          ? ['cue']
+          ? ['cue', 'cue_status']
           : normId === 'feishu'
             ? ['react', 'reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update']
             : normId === 'desktop'
@@ -692,6 +695,14 @@ export function createGateway(options = {}) {
       }
       if (typeof adapter.performAction === 'function') {
         return adapter.performAction(action, resolvedParams)
+      }
+      if (normId === 'pet' && action === 'cue_status') {
+        const { id } = resolvedParams
+        const receipt = cueResults.get(id)
+        if (!receipt) return { ok: false, reason: 'unknown_cue' }
+        // Timeout describes missing evidence. A late surface receipt still counts.
+        const status = Date.now() >= receipt.deadline ? 'unconfirmed' : receipt.status
+        return { ok: true, id, status }
       }
       if (normId === 'pet' && action === 'cue') {
         const { cue: name, category, text, whisper, durationMs, ...rest } = resolvedParams
@@ -1336,11 +1347,55 @@ export function createGateway(options = {}) {
         at: new Date().toISOString(),
       }
       lastBodyCue = normalized
+      const point = resolvedCue === 'point_at'
+      const ttl = normalized.params?.ttl_ms
+      const startWindow = Number.isFinite(ttl) ? Math.max(0, ttl) : point ? 2000 : 30000
+      // Allow a second for the surface's expiry/cancellation to arrive.
+      cueResults.set(normalized.id, { resolvedCue, status: 'pending', deadline: Date.now() + startWindow + 1000 })
+      if (cueResults.size > 256) cueResults.delete(cueResults.keys().next().value)
       emitEvent('body_cue', { cue: normalized })
       return normalized
     },
 
     async handleBodyInteraction(rawEvent = {}) {
+      const { operationId, kind, payload, surfaceId = 'desktop:pet', tier = 'agent' } = rawEvent
+      if (tier !== 'agent' || !['utterance', 'file_drop'].includes(kind) || operationId === undefined)
+        return gateway.routeBodyInteraction(rawEvent)
+      if (typeof operationId !== 'string' || !operationId.trim() || operationId.length > 128)
+        throw Object.assign(new Error('Invalid operationId'), { statusCode: 400 })
+
+      // Keep text and file paths out of the receipt store. A retry can arrive
+      // before submitInput returns, or after the HTTP response was lost.
+      const id = JSON.stringify([surfaceId, operationId])
+      const fingerprint = createHash('sha256').update(JSON.stringify([kind, payload])).digest('hex')
+      const prior = pendingInputs.get(id) ?? confirmedInputs.get(id) ?? outbox.store?.petReceipt(id)
+      if (prior) {
+        if (prior.fingerprint !== fingerprint)
+          throw Object.assign(new Error('operationId reused for different input'), { statusCode: 409 })
+        if (prior.promise) return prior.promise
+        return { ok: true, handled: 'agent_inbound', inbound: { envelopeId: prior.envelopeId } }
+      }
+      const promise = Promise.resolve().then(() => gateway.routeBodyInteraction(rawEvent))
+      pendingInputs.set(id, { fingerprint, promise })
+      try {
+        const result = await promise
+        if (result.handled === 'agent_inbound') {
+          const { envelopeId } = result.inbound
+          confirmedInputs.set(id, { fingerprint, envelopeId })
+          if (confirmedInputs.size > 1000) confirmedInputs.delete(confirmedInputs.keys().next().value)
+          try {
+            outbox.store?.recordPetReceipt(id, fingerprint, envelopeId)
+          } catch (error) {
+            console.error('[gateway] could not persist confirmed Pet receipt', error)
+          }
+        }
+        return result
+      } finally {
+        pendingInputs.delete(id)
+      }
+    },
+
+    async routeBodyInteraction(rawEvent) {
       const kind = String(rawEvent?.kind || 'tap').trim() || 'tap'
       const tier = rawEvent?.tier === 'reflex' || rawEvent?.tier === 'surface' || rawEvent?.tier === 'agent'
         ? rawEvent.tier
@@ -1358,6 +1413,25 @@ export function createGateway(options = {}) {
         ...(typeof rawEvent?.durationMs === 'number' ? { durationMs: rawEvent.durationMs } : {}),
         ...(rawEvent?.payload && typeof rawEvent.payload === 'object' ? { payload: rawEvent.payload } : {}),
         at: new Date().toISOString(),
+      }
+      if (tier === 'reflex' && kind === 'cue_result' && interaction.surfaceId === 'desktop:pet') {
+        const { id, status } = interaction.payload?.ext ?? {}
+        const receipt = cueResults.get(id)
+        if (receipt && receipt.deadline !== Infinity) {
+          // Separate POSTs can arrive out of order. Never regress or reopen a final result.
+          const pending = receipt.status === 'pending'
+          const point = receipt.resolvedCue === 'point_at'
+          const listen = receipt.resolvedCue === 'listen_prone'
+          const start = pending && ['started', 'expired'].includes(status)
+          const approach = point && status === 'approaching' && receipt.status !== status
+          const end = status === 'cancelled' || (listen && status === 'ready') ||
+            (point && ['pointed', 'unreachable'].includes(status))
+          if (start || approach || end) {
+            receipt.status = status
+            const awaitingFrame = approach || ((point || listen) && status === 'started')
+            receipt.deadline = awaitingFrame ? Date.now() + 60000 : Infinity
+          }
+        }
       }
       emitEvent('body_interaction', { interaction })
 
@@ -1412,17 +1486,17 @@ export function createGateway(options = {}) {
             at: interaction.at,
           },
         })
-        const surface = interaction.surfaceId || 'desktop:pet'
+        const surface = String(interaction.surfaceId || 'pet').replace(/^desktop:pet$/, 'pet')
         const summary = kind === 'pet'
           ? wrapSystemReminder({
-              kind: 'channel:event',
-              attrs: { channel: surface, event: 'pet' },
-              body: JSON.stringify({ event: 'pet', zone: interaction.zone || 'head', duration_ms: interaction.durationMs || 1500 }),
+              from: `channel/${surface}`,
+              type: 'touch',
+              attrs: { action: 'pet', zone: interaction.zone || 'head', duration_ms: interaction.durationMs || 1500 },
             })
           : wrapSystemReminder({
-              kind: 'channel:event',
-              attrs: { channel: surface, event: 'poke' },
-              body: JSON.stringify({ event: 'poke', zone: interaction.zone || 'body', count: interaction.count || 3 }),
+              from: `channel/${surface}`,
+              type: 'touch',
+              attrs: { action: 'poke', zone: interaction.zone || 'body', count: interaction.count || 3 },
             })
         const inboundResult = await gateway.handleInbound({
           channelId: interaction.surfaceId || 'desktop:pet',

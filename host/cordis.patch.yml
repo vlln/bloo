@@ -189,6 +189,7 @@
                 config:
                   thresholdRatio: 0.85
                   retainRatio: 0.10
+                  headroomTokens: 16384
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
@@ -302,7 +303,7 @@
       config:
         id: worker-general
         name: 通用
-        description: 通用后台执行器：查资料、整理文件、改代码、跑命令与写文档。
+        description: 内置通用助手
         order: 30
         plugins:
           - id: persona
@@ -350,6 +351,7 @@
                 config:
                   thresholdRatio: 0.85
                   retainRatio: 0.10
+                  headroomTokens: 16384
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner

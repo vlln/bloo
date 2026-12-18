@@ -432,7 +432,7 @@ test("owner reactions reach HEAD as channel events; strangers' reactions do not"
   const reactionEvent = inbound.find((e) => e.triggerType === 'event')
   assert.ok(reactionEvent, 'owner reaction must arrive as a channel event')
   const text = reactionEvent.content?.[0]?.text ?? ''
-  assert.match(text, /<system-reminder kind="reaction" target="feishu:om_bot_1" emoji="THUMBSUP" action="added" actor="user" channel="im:feishu">/)
+  assert.equal(text, '<system-reminder from="channel/feishu" type="reaction" target="feishu:om_bot_1" emoji="THUMBSUP" action="added" actor="user" />')
 
   // removal events say removed
   const before = inbound.length

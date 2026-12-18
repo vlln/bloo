@@ -77,7 +77,7 @@ test('user-profile: CRUD, avatar persistence/cleanup, format validation, HTTP co
     const d1 = await preStepHandler({ agent: fakeAgent }, async () => ({ kind: 'enter', messages: [] }))
     assert.equal(d1.messages.length, 1)
     assert.equal(d1.messages[0].source.kind, 'whale:user-profile')
-    assert.match(d1.messages[0].content[0].text, /<system-reminder kind="whale:user-profile" mode="snapshot">\n\{"name":"Vlln"\}\n<\/system-reminder>/)
+    assert.equal(d1.messages[0].content[0].text, '<system-reminder from="store/profile" name="Vlln" />')
 
     // Unset name emits nothing on a fresh session
     svc.update({ name: '' })

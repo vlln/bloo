@@ -20,6 +20,11 @@ export class IpcStore {
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
       PRAGMA cache_size = -512;
+      CREATE TABLE IF NOT EXISTS pet_receipts (
+        id BLOB PRIMARY KEY,
+        fingerprint TEXT NOT NULL,
+        envelopeId TEXT NOT NULL
+      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS delivered (
         id BLOB PRIMARY KEY,
         seq INTEGER NOT NULL
@@ -42,6 +47,14 @@ export class IpcStore {
     this._loadRecent = this.db.prepare('SELECT json FROM outbox_records ORDER BY seq DESC LIMIT ?')
     this._getCursor = this.db.prepare('SELECT value FROM cursors WHERE name = ?')
     this._setCursor = this.db.prepare('INSERT OR REPLACE INTO cursors(name, value) VALUES (?, ?)')
+  }
+
+  petReceipt(id) {
+    return this.db.prepare('SELECT fingerprint, envelopeId FROM pet_receipts WHERE id = ?').get(keyHash(id))
+  }
+
+  recordPetReceipt(id, fingerprint, envelopeId) {
+    this.db.prepare('INSERT INTO pet_receipts VALUES (?, ?, ?)').run(keyHash(id), fingerprint, envelopeId)
   }
 
   hasDelivered(id) {

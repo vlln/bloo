@@ -2,20 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { formatInternalEvent, wrapSystemReminder } from 'whale-girl-bot/protocol/context-injection'
 
-test('formatInternalEvent wraps every host event in the contract envelope', () => {
-  const cases = [
-    ['worker_done', '[Event:worker_done id=w1 status=done] 摘要'],
-    ['system_wake', '以下不是你发的，是收件箱。'],
-    ['promise_wake', '以下是系统的到期提醒检查'],
-    ['heartbeat', '[Event:heartbeat]'],
-    ['card_action', '[Card Action] 用户在卡片「决策」(card_id=c1) 上完成了操作：已提交'],
-  ]
-  for (const [kind, text] of cases) {
-    const out = formatInternalEvent(kind, text)
-    assert.ok(out.startsWith(`<system-reminder kind="whale:${kind}">\n`), `${kind} must open with the envelope`)
-    assert.ok(out.endsWith('\n</system-reminder>'), `${kind} must close the envelope`)
-    assert.ok(out.includes(text), `${kind} body keeps the original event text`)
-  }
+test('formatInternalEvent wraps every host event in the orthogonal runtime envelope', () => {
+  assert.equal(formatInternalEvent('heartbeat', '{"event":"heartbeat"}'), '<system-reminder from="runtime/heartbeat" />')
+  assert.equal(formatInternalEvent('heartbeat', ''), '<system-reminder from="runtime/heartbeat" />')
+  assert.equal(
+    formatInternalEvent('worker_done', '摘要'),
+    '<system-reminder from="runtime/worker" type="completed">\n摘要\n</system-reminder>',
+  )
+  assert.equal(
+    formatInternalEvent('promise_wake', '到期提醒'),
+    '<system-reminder from="runtime/schedule">\n到期提醒\n</system-reminder>',
+  )
+  assert.equal(
+    formatInternalEvent('card_action', '已提交'),
+    '<system-reminder from="runtime/card_action">\n已提交\n</system-reminder>',
+  )
 })
 
 test('formatInternalEvent and wrapSystemReminder escape closing tags and attr quotes', () => {

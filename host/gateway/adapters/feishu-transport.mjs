@@ -167,7 +167,34 @@ export function createFeishuHttp({ appId, appSecret, fetchImpl = fetch }) {
 export async function createFeishuTransport({ appId, appSecret, warn = console.warn, info = console.error,
   loadSdk = loadFeishuSdk }) {
   const { WSClient, EventDispatcher, Domain } = await loadSdk()
-  const logger = { debug() {}, info() {}, warn() {}, error: () => warn('Feishu long connection reported an error') }
+  let lastErrMsg = ''
+  let lastErrAt = 0
+  const formatSdkErr = (args) => {
+    const parts = args
+      .map((a) => {
+        if (typeof a === 'string') return a
+        if (a instanceof Error) return a.message
+        if (a && typeof a === 'object') return a.message || a.msg || a.code || JSON.stringify(a)
+        return String(a ?? '')
+      })
+      .filter(Boolean)
+    const raw = parts.join(' ').replace(/\s+/g, ' ').trim()
+    return raw.slice(0, 240)
+  }
+  const logger = {
+    debug() {},
+    info() {},
+    warn() {},
+    error: (...args) => {
+      const detail = formatSdkErr(args)
+      const msg = detail ? `Feishu long connection error: ${detail}` : 'Feishu long connection reported an error'
+      const now = Date.now()
+      if (msg === lastErrMsg && now - lastErrAt < 30_000) return
+      lastErrMsg = msg
+      lastErrAt = now
+      warn(msg)
+    },
+  }
   let client
   return {
     ...createFeishuHttp({ appId, appSecret }),

@@ -10,14 +10,35 @@ import { escapeReminderBody, wrapSystemReminder } from './system-reminder.mjs'
 
 export { escapeReminderBody, wrapSystemReminder }
 
+/** Normalize a channel id to its canonical prefix-free name (`desktop:pet` -> `pet`, `im:feishu` -> `feishu`). */
+export function canonicalChannelId(channel) {
+  const raw = String(channel || '').trim()
+  if (!raw) return 'desktop'
+  if (raw === 'desktop:pet') return 'pet'
+  if (raw.startsWith('im:')) return raw.slice(3)
+  if (raw === 'web') return 'desktop'
+  return raw
+}
+
 /**
- * Host-internal events (heartbeat, wakes, worker_done, card_action, …) reach HEAD through
- * `injectInternalEvent` in life.mjs. The injection contract (hyperagent-runtime.md §3) requires
- * every injected context message to wear the `<system-reminder>` envelope; this is the single
- * formatter for those texts so no call site can ship a bare `[Event:...]` line again.
+ * Host-internal events (heartbeat, wakes, worker_done, …) reach HEAD through
+ * `injectInternalEvent` in life.mjs. Formats them into the orthogonal `from="runtime/..."`
+ * `<system-reminder>` envelope with zero redundant JSON wrappers.
  */
-export function formatInternalEvent(sourceKind, body) {
-  return wrapSystemReminder({ kind: `whale:${String(sourceKind || 'system_event')}`, body })
+export function formatInternalEvent(sourceKind, body = '', attrs = {}) {
+  const rawKind = String(sourceKind || 'system').trim()
+  const trimmedBody = String(body ?? '').trim()
+  if (rawKind === 'heartbeat') {
+    const cleanBody = trimmedBody === '{"event":"heartbeat"}' ? '' : trimmedBody
+    return wrapSystemReminder({ from: 'runtime/heartbeat', attrs, body: cleanBody })
+  }
+  if (rawKind === 'worker_done' || rawKind === 'worker') {
+    return wrapSystemReminder({ from: 'runtime/worker', type: 'completed', attrs, body: trimmedBody })
+  }
+  if (rawKind === 'schedule' || rawKind === 'promise_wake') {
+    return wrapSystemReminder({ from: 'runtime/schedule', attrs, body: trimmedBody })
+  }
+  return wrapSystemReminder({ from: `runtime/${rawKind}`, attrs, body: trimmedBody })
 }
 
 export function digestText(text) {
@@ -192,12 +213,12 @@ export function markInboundMessages(messages, channelFor) {
     if (channel) {
       marked = true
       const replyTo = typeof origin === 'object' ? origin.replyTo : undefined
-      const payload = {
-        channel,
-        ...(replyTo?.target ? { reply_to: replyTo.target, ...(replyTo.title ? { title: replyTo.title } : {}) } : {}),
-      }
+      const ch = canonicalChannelId(channel)
+      const attrs = replyTo?.target
+        ? { reply_to: replyTo.target, ...(replyTo.title ? { title: replyTo.title } : {}) }
+        : {}
       out.push(createUserMessage({
-        content: [{ type: 'text', text: wrapSystemReminder({ kind: 'whale:inbound', attrs: { channel }, body: JSON.stringify(payload) }) }],
+        content: [{ type: 'text', text: wrapSystemReminder({ from: `channel/${ch}`, type: 'inbound', attrs }) }],
         source: { kind: 'whale:inbound', form: 'context', channel, ...(replyTo ? { replyTo } : {}) },
       }))
     }
@@ -219,6 +240,8 @@ export function markInboundMessages(messages, channelFor) {
  */
 export function registerContextInjector(ctx, {
   kind,
+  from,
+  type,
   mode = 'snapshot',
   read,
   clearWhenEmpty = false,
@@ -230,6 +253,7 @@ export function registerContextInjector(ctx, {
 
   // Per-session cache of the last emitted full text & digest for unified diff computation.
   const lastBySession = new Map()
+  const envelopeFrom = from || (kind.startsWith('whale:') ? `store/${kind.slice(6)}` : kind)
 
   return ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
     const decision = await next()
@@ -241,6 +265,7 @@ export function registerContextInjector(ctx, {
       ? raw.trim()
       : (raw && typeof raw === 'object' && typeof raw.body === 'string' ? raw.body.trim() : '')
     const attrs = raw && typeof raw === 'object' && raw.attrs && typeof raw.attrs === 'object' ? raw.attrs : {}
+    const hasAttrs = Object.values(attrs).some((v) => v !== undefined && v !== null && v !== '')
 
     const sessionId = String(agent?.session?.id ?? agent?.id ?? 'default')
     const history = findLatestVisibleInjection(agent, kind)
@@ -253,14 +278,14 @@ export function registerContextInjector(ctx, {
     // `once`: skip if already visible on the current surface.
     if (mode === 'once' && history.visibleDigest) return decision
 
-    // Empty content handling.
-    if (!body) {
+    // Empty content handling (both body and scalar attrs are empty).
+    if (!body && !hasAttrs) {
       if (!clearWhenEmpty || !history.visibleDigest) return decision
       const emptyDigest = digestText('')
       if (history.visibleDigest === emptyDigest) return decision
       const existing = (decision.messages || []).find((m) => m?.source?.kind === kind)
       const msg = createUserMessage({
-        content: [{ type: 'text', text: wrapSystemReminder({ kind, mode: 'cleared', attrs, body: emptyNotice }) }],
+        content: [{ type: 'text', text: wrapSystemReminder({ from: envelopeFrom, type, mode: 'cleared', attrs, body: emptyNotice }) }],
         source: { kind, form: 'context', mode: 'cleared', digest: emptyDigest },
       })
       lastBySession.set(sessionId, { digest: emptyDigest, text: '' })
@@ -272,15 +297,16 @@ export function registerContextInjector(ctx, {
       }
     }
 
-    const nextDigest = digestText(body)
+    const digestInput = body ? body : JSON.stringify(attrs)
+    const nextDigest = digestText(digestInput)
     if (history.visibleDigest === nextDigest) return decision
 
     const existing = (decision.messages || []).find((m) => m?.source?.kind === kind)
     if (existing && existing.source?.digest === nextDigest) return decision
 
-    let actualMode = mode === 'diff' ? 'baseline' : mode
+    let actualMode = body ? (mode === 'diff' ? 'baseline' : mode) : undefined
     let payloadBody = body
-    if (mode === 'diff' && history.visibleDigest) {
+    if (body && mode === 'diff' && history.visibleDigest) {
       const cached = lastBySession.get(sessionId)
       if (cached && cached.digest === history.visibleDigest && cached.text) {
         const diffText = computeUnifiedDiff(cached.text, body)
@@ -292,7 +318,8 @@ export function registerContextInjector(ctx, {
     }
 
     const wrapped = wrapSystemReminder({
-      kind,
+      from: envelopeFrom,
+      type,
       mode: actualMode,
       attrs,
       body: payloadBody,
@@ -303,7 +330,7 @@ export function registerContextInjector(ctx, {
       source: {
         kind,
         form: 'context',
-        mode: actualMode,
+        ...(actualMode ? { mode: actualMode } : {}),
         digest: nextDigest,
       },
     })

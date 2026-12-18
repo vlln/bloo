@@ -15,11 +15,9 @@
  * without any host runtime.
  */
 
-// COMPAT(remove-by: 0.13.0): kind="channel:reaction" was the pre-orthogonality form (same day, hours earlier);
-// those events live in real session streams and must keep replaying. Death condition:
-// no session chain in the whale-day home predates 2026-12-05T08:00 local — until then both
-// kinds parse to the same shape.
-const OPEN_RE = /^<system-reminder\s+kind="(?:channel:)?reaction"\s([^>]*)>/
+// Orthogonal form: `<system-reminder from="channel/<id>" type="reaction" target="..." emoji="..." action="..." actor="..." />`
+// COMPAT(remove-by: 0.13.0): legacy `kind="(?:channel:)?reaction"` persisted in pre-0.13 session streams.
+const OPEN_RE = /^<system-reminder\s+([^>]*?)\s*\/?>/
 const ATTR_RE = /([a-zA-Z][\w-]*)="([^"]*)"/g
 
 const unescapeAttr = (value) => String(value)
@@ -28,7 +26,7 @@ const unescapeAttr = (value) => String(value)
   .replace(/&quot;/g, '"')
   .replace(/&amp;/g, '&')
 
-/** Parse one injected reminder text into { target, emoji, action } or null. */
+/** Parse one injected reminder text into { target, emoji, action, actor, channel } or null. */
 export function parseReactionEventText(text) {
   if (typeof text !== 'string') return null
   const open = OPEN_RE.exec(text.trimStart())
@@ -37,17 +35,17 @@ export function parseReactionEventText(text) {
   for (const match of open[1].matchAll(ATTR_RE)) {
     attrs[match[1]] = unescapeAttr(match[2])
   }
+  const isNewForm = attrs.type === 'reaction' && typeof attrs.from === 'string' && attrs.from.startsWith('channel/')
+  const isLegacyForm = attrs.kind === 'reaction' || attrs.kind === 'channel:reaction'
+  if (!isNewForm && !isLegacyForm) return null
   if (!attrs.target || !attrs.emoji) return null
   const action = attrs.action === 'removed' ? 'removed' : 'added'
   // COMPAT(remove-by: 0.13.0): reactions injected before the actor dimension (2026-12-05) carry no actor;
-  // they were all the owner's — reactions from her did not exist yet. Death condition:
-  // any session chain containing pre-actor events is itself pre-actor, so this default
-  // can never misattribute her reactions; revisit when those chains age out.
+  // they were all the owner's — reactions from her did not exist yet.
   const actor = attrs.actor === 'agent' ? 'agent' : 'user'
-  // COMPAT(remove-by: 0.13.0): pre-channel-attr reactions were all desktop-surface events (feishu reactions
-  // never entered the stream before the unification). Death condition: same as the
-  // pre-actor default above — they share the same birth window.
-  const channel = typeof attrs.channel === 'string' && attrs.channel.trim() ? attrs.channel.trim() : 'desktop'
+  // COMPAT(remove-by: 0.13.0): pre-channel-attr reactions were all desktop-surface events.
+  const fromChannel = isNewForm ? attrs.from.slice('channel/'.length).trim() : ''
+  const channel = fromChannel || (typeof attrs.channel === 'string' && attrs.channel.trim() ? attrs.channel.trim() : 'desktop')
   return { target: attrs.target, emoji: attrs.emoji, action, actor, channel }
 }
 
@@ -87,8 +85,9 @@ export function reactionPresent(events, target, emoji, actor = 'user') {
   return Boolean(state[`${target}|${emoji}|${actor}`])
 }
 
-/** Compose the injection text for a reaction event — attrs are the whole truth, body empty. */
+/** Compose the orthogonal injection text for a reaction event — attrs are the whole truth, self-closing. */
 export function composeReactionInjection({ target, emoji, action, actor = 'user', channel = 'desktop' }) {
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return `<system-reminder kind="reaction" target="${esc(target)}" emoji="${esc(emoji)}" action="${esc(action)}" actor="${esc(actor)}" channel="${esc(channel)}">\n</system-reminder>`
+  const ch = String(channel || 'desktop').trim().replace(/^im:/, '').replace(/^desktop:pet$/, 'pet') || 'desktop'
+  return `<system-reminder from="channel/${esc(ch)}" type="reaction" target="${esc(target)}" emoji="${esc(emoji)}" action="${esc(action)}" actor="${esc(actor)}" />`
 }

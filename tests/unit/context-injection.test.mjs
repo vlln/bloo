@@ -82,7 +82,7 @@ test('registerContextInjector emits baseline -> no-op -> diff -> compaction re-b
   assert.equal(m1.length, 1)
   assert.equal(m1[0].source.kind, 'whale:memory')
   assert.equal(m1[0].source.mode, 'baseline')
-  assert.ok(m1[0].content[0].text.startsWith('<system-reminder kind="whale:memory" mode="baseline" root="/mem">'))
+  assert.ok(m1[0].content[0].text.startsWith('<system-reminder from="store/memory" mode="baseline" root="/mem">'))
 
   // Step 2: unchanged -> zero injection
   const m2 = await runStep()
@@ -122,8 +122,8 @@ test('markInboundMessages puts a separate source marker before each user message
   assert.equal(out.length, 5)
   assert.deepEqual(out.map((m) => m.source.kind), ['whale:inbound', 'user', 'whale:inbound', 'user', 'user'])
   assert.equal(out[1], web, 'the user message object itself is not rewritten')
-  assert.match(out[0].content[0].text, /^<system-reminder kind="whale:inbound" channel="desktop">/)
-  assert.match(out[2].content[0].text, /channel="feishu"/)
+  assert.equal(out[0].content[0].text, '<system-reminder from="channel/desktop" type="inbound" />')
+  assert.equal(out[2].content[0].text, '<system-reminder from="channel/feishu" type="inbound" />')
   assert.equal(out[2].source.channel, 'feishu')
   assert.ok(!out[1].content[0].text.includes('system-reminder'))
   const none = [userMessage('x', 'nope')]

@@ -17,7 +17,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import { zstdDecompressSync } from 'node:zlib'
 import z from '@deepseek-ai/schemastery'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { createLocalDshWorkerRuntime } from './plugins/worker/local-runtime.mjs'
+import { createDefaultWorkerHub } from './plugins/worker/hub-runtime.mjs'
 import { cleanupDraftSessions, createInboxStore } from './lib/life-storage.mjs'
 import { readSessionLog } from './lib/session-read.mjs'
 import { createDebugEventBus } from './lib/debug-bus.mjs'
@@ -453,9 +453,9 @@ export function startLife(ctx, config) {
     if (nextSessionId) void markHeadSession(nextSessionId, prevSessionId || null)
   })
 
-  // Built-in in-process DSH Worker runtime (default zero-config driver for worker_* tools).
+  // Built-in DSH Worker + external CLI Worker hub (`worker-dsh`, `worker-agy`).
   const workersRoot = join(dirname(workspace), 'workers')
-  const localWorkers = createLocalDshWorkerRuntime({
+  const localWorkers = createDefaultWorkerHub({
     ctx,
     defaultCwd: workersRoot,
     getWorkspaceId: () => workerWorkspaceId(ctx, workersRoot),
@@ -510,11 +510,9 @@ export function startLife(ctx, config) {
           summary: `${sid} <- ${toolName}${isErr ? ' (error)' : ''}`,
           data: { sessionId: sid, tool: toolName, isError: isErr },
         })
-      } else if (t.includes('compaction')) {
+      } else if (isHead && t === 'compaction/start') {
         debugBus.push({
-          source: 'host',
-          domain: 'memory',
-          event: `session:${t}`,
+          source: 'host', domain: 'memory', event: `session:${t}`,
           summary: `Compaction event (${t}) on ${sid} -> triggering memory:capture`,
           data: { sessionId: sid, type: t },
         })
@@ -793,7 +791,7 @@ export function startLife(ctx, config) {
     await pruneInbox().catch(() => {})
     await cleanupDrafts().catch(() => {})
     await localWorkers.types().catch((err) => console.warn(`[whale-girl] worker types not read: ${err?.message ?? err}`))
-    await localWorkers.hydrate().catch((err) => console.warn(`[whale-girl] worker records not rebuilt: ${err?.message ?? err}`))
+    await localWorkers.ensureHydrated().catch((err) => console.warn(`[whale-girl] worker records not rebuilt: ${err?.message ?? err}`))
     await writeState()
     // Stickers are whale:// resources, not tools (2026-12-05 ruling): discovery is
     // reading the catalog where SHE reads — her own workspace. Republished every boot
@@ -971,7 +969,7 @@ export function startLife(ctx, config) {
           if ((event.seq ?? 0) <= cursor.seq) continue
           cursor.seq = Math.max(cursor.seq, event.seq ?? 0)
           const said = cleanTalkText(messageText(event))
-          if (said && !isWakeMark(said) && !/^(Current runtime context|Time sampled|<system-reminder)/.test(said)) {
+          if (said && !isWakeMark(said) && !/^(Current runtime context|Time sampled|<system-reminder|<compacted-summary|This is an automatically generated checkpoint)/.test(said)) {
             void appendInbox('user', said, { consume: true })
           }
           // A user line that never passed through the gateway (typed into the dsh
@@ -1482,7 +1480,7 @@ export function startLife(ctx, config) {
                 const channelId = String(body?.channelId || 'desktop:pet')
                 const wrappedText = eventText.startsWith('<system-reminder')
                   ? eventText
-                  : wrapSystemReminder({ kind: 'channel:event', attrs: { channel: channelId }, body: eventText })
+                  : wrapSystemReminder({ from: `channel/${String(channelId || 'desktop').replace(/^desktop:pet$/, 'pet')}`, type: 'event', body: eventText })
                 agent.followup(createUserMessage({
                   content: [{ type: 'text', text: wrappedText }],
                   source: { kind: 'channel:event', channelId },

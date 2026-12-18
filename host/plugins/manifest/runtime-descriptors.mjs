@@ -58,10 +58,10 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
     category: 'runtime',
     order: 20,
     uri: 'whale://agent/head',
-    summary: '后台 Agent（主助手、系统 Agent、执行器）与唤醒开关',
+    summary: '后台 Agent（主助手、系统 Agent、Worker Agent）与唤醒开关',
     doc: [
-      '一级导航 [后台](whale://agent/head) 按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步执行器。',
-      '用户可在对应 Agent 详情页开关心跳、记忆整理、做梦反思等例行唤醒，或停止正在运行的执行器。',
+      '一级导航 [后台](whale://agent/head) 按 Agent 维度展示主助手、记忆整理、做梦反思、持续学习与异步 Worker Agent。',
+      '用户可在对应 Agent 详情页开关心跳、记忆整理、做梦反思等例行唤醒，或停止正在运行的 Worker Agent。',
     ].join('\n'),
   }),
   skills: defineDescriptor({

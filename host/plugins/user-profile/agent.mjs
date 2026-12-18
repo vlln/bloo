@@ -17,14 +17,15 @@ export function apply(ctx) {
 
   const dispose = registerContextInjector(ctx, {
     kind: 'whale:user-profile',
+    from: 'store/profile',
     mode: 'snapshot',
     clearWhenEmpty: true,
-    emptyNotice: '{}',
+    emptyNotice: '',
     read: () => {
       const snap = profileSvc?.get?.()
       const displayName = typeof snap?.name === 'string' ? snap.name.trim() : ''
       if (!displayName) return ''
-      return JSON.stringify({ name: displayName })
+      return { attrs: { name: displayName }, body: '' }
     },
   })
 

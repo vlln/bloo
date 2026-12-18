@@ -50,6 +50,7 @@ export function apply(ctx) {
   })
   const offContext = registerContextInjector(ctx, {
     kind: 'whale:vault',
+    from: 'store/vault',
     mode: 'snapshot',
     clearWhenEmpty: true,
     emptyNotice: 'No note library is mounted any more.',

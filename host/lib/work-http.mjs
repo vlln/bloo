@@ -332,11 +332,12 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
                     if (m && typeof m.id === 'string') customs.set(m.id, m)
                   }
                   const effectiveWindow = declaredWindow > 0 ? declaredWindow : DEFAULT_CONTEXT_WINDOW
+                  const defaultMaxTokens = Math.min(effectiveWindow, Math.min(16384, Math.max(4096, Math.floor(effectiveWindow / 8))))
                   customs.set(model, {
                     id: model,
                     name: model,
                     contextWindow: effectiveWindow,
-                    maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, effectiveWindow) : Math.floor(effectiveWindow / 4),
+                    maxTokens: declaredMaxTokens > 0 ? Math.min(declaredMaxTokens, effectiveWindow) : defaultMaxTokens,
                     input: declaredModalities,
                   })
                   return [...customs.values()]
@@ -397,6 +398,13 @@ export async function handleWorkHttp(req, res, url, { tasks, workers, localWorke
         path: skill.path,
         content: raw.replace(/^---\n[\s\S]*?\n---\n?/, '').trimStart(),
       })
+    }
+    if (agentsPath || agentDetailPath || workersListPath || workerCancelPath || systemSummaryPath) {
+      try {
+        await localWorkers?.ensureHydrated?.()
+      } catch (error) {
+        return reply(503, { ok: false, error: `Worker recovery failed: ${error.message}` })
+      }
     }
     if (agentsPath) {
       const workerPresets = typeof localWorkers?.types === 'function'

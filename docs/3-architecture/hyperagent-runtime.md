@@ -127,27 +127,44 @@
   - **严禁将动态变化的 `MEMORY.md`、活跃 `Goal` 列表或通道状态拼接到 System Prompt 头部**。
 - **独立上下文注入事件（`agent/pre-step` 持久化 `user/message`，禁用 `ctx.systemPrompt.context()` 混装）**：
   - 宿主不把业务上下文塞进 `ctx.systemPrompt.context()`（避免与 `working-directory` / `sandbox:policy` / `approval:policy` 混进同一条 `runtime-context` 快照并互相牵连重发）；
-  - 各插件在 `agent/pre-step` 各自注入带独立 `source.kind` 的持久化 `user/message`，并统一采用 `<system-reminder>` 封套（正文内字面 `</system-reminder>` 必须转义）：
+  - 所有系统注入统一采用**三轴正交 `<system-reminder>` 协议**（正文内字面 `</system-reminder>` 必须转义；标量结构化真相全放 `attrs` 并空 `body` 自闭合，仅多行正文 / diff 放 `body`，且 `body` 绝不重复 `attrs` 已表达的字段）：
+    1. **`from`（来源归属，`<域>/<实体>`）**：严格分为三个互斥顶层域——`channel/<id>`（`channel/desktop`、`channel/pet`、`channel/feishu`、`channel/feed`）、`runtime/<id>`（`runtime/heartbeat`、`runtime/worker`、`runtime/head`、`runtime/schedule`）、`store/<id>`（`store/memory`、`store/matters`、`store/profile`、`store/vault`）；
+    2. **语义二分（Event vs State，互斥）**：瞬时事件用 `type="..."`（来源已唯一确定时省略，如 `runtime/heartbeat`）；状态投影用 `mode="baseline|diff|snapshot|once|cleared"`；
+    3. **载体分工**：标量字段在 `attrs`、多行正文/diff 在 `body`。
     ```xml
-    <system-reminder kind="whale:memory" mode="baseline|diff|snapshot|once">
-    ...
-    </system-reminder>
+    <!-- channel/* -->
+    <system-reminder from="channel/desktop" type="inbound" />
+    <system-reminder from="channel/desktop" type="reaction" target="uref-12" emoji="😮" action="added" actor="user" />
+    <system-reminder from="channel/pet" type="touch" action="pet" zone="crown" duration_ms="1500" />
+    <system-reminder from="channel/feed" mode="diff">...</system-reminder>
+
+    <!-- runtime/* -->
+    <system-reminder from="runtime/heartbeat" />
+    <system-reminder from="runtime/worker" type="completed" id="wrk_a1b2" status="done">...</system-reminder>
+    <system-reminder from="runtime/head" type="handoff" mode="once">...</system-reminder>
+
+    <!-- store/* -->
+    <system-reminder from="store/memory" mode="baseline|diff">...</system-reminder>
+    <system-reminder from="store/matters" mode="snapshot">...</system-reminder>
+    <system-reminder from="store/profile" name="vlln" />
     ```
-  - **更新策略按类型正交**：
-    - `whale:memory`（`plugins/memory/context`）：会话首次全量注入 `MEMORY.md`（`mode="baseline"`）；后续内容变更时计算 unified diff 并以 `mode="diff"` 增量注入（若 diff 体积超过全文 70% 或经 compaction 丢失基线则自动回退为新 `baseline`）；内容未变零注入。
-    - `whale:goals`（`plugins/goal/agent`）：活跃顶层 `Goal` 摘要（严格 1 行/条，最多 15 条），仅在摘要变化时注入轻量 `mode="snapshot"`。
-    - `whale:continuity`（`plugins/head/agent`）：HEAD 换窗交接摘录，仅在新会话首轮注入一次（`mode="once"`）。
-    - `whale:inbound`（`plugins/head/agent`）：每条用户消息的来源通道，作为独立上下文消息插在该消息之前（`channel="desktop|pet|feishu"`），按请求 id 对应，不改写用户原话；规则见 [Gateway 与通道架构 §3](gateway-and-channels.md#3-入站带标记出站由她决定)。
+  - **更新策略按类型正交**（内部 `source.kind` 保持稳定供回放与投影使用）：
+    - `store/memory`（`plugins/memory/context`）：会话首次全量注入 `MEMORY.md`（`mode="baseline"`）；后续内容变更时以 `mode="diff"` 增量注入（diff 超过全文 70% 或经 compaction 丢失基线则回退为新 `baseline`）；内容未变零注入。
+    - `store/matters`（`plugins/matter/agent`）：活跃顶层事项摘要，仅在变化时注入轻量 `mode="snapshot"`。
+    - `store/profile`（`plugins/user-profile/agent`）：纯标量属性（`name="..."`）自闭合注入，变化时更新。
+    - `channel/feed`（`plugins/feed/agent`）：异步动态增量，仅在变化时以 `mode="diff"` 注入。
+    - `runtime/head`（`plugins/head/agent`）：HEAD 换窗交接摘录，仅在新会话首轮以 `type="handoff" mode="once"` 注入一次。
+    - `channel/<id>` `type="inbound"`（`plugins/head/agent`）：每条用户消息的来源通道标记，插在用户原话之前，不改写用户原话；规则见 [Gateway 与通道架构 §3](gateway-and-channels.md#3-入站带标记出站由她决定)。
   - **Skill 与工作区指令边界**：`skill-filesystem` 设置 `includeDefaultRoots: false`，仅扫描随包 `bundledSkillDir` 与 `$WHALE_HOME/skills`（`WHALE_HOME` 默认 `~/.whale`，不扫描本机全局 `~/.agents/skills`），且 `/whale/system-summary` 与模型侧共享同一真实技能清单；`agent-instructions` 保留默认全局 `~/.agents/AGENTS.md` 与工作区 `AGENTS.md`。
 - **`user` 消息与 `assistant` 正文保持 100% 纯粹**：
   - `user` role 消息（`source.kind === 'user'`）只包含用户原话（含可选 Markdown `>` 引用块）与附件，**不拼接 `[from: ...]` / `[msg: ...]` 等机器前缀**；
-  - 通道非文本轻互动（如 `desktop:pet` 摸头/戳）经统一 Channel 抽象进入 `HEAD`，以 `source.kind = 'channel:event'` + `<system-reminder kind="channel:event" ...>` 注入，不再伪造用户发言或保留裸 `[Event:body_interaction ...]` 文本；
+  - 通道非文本轻互动（如 `channel/pet` 摸头/戳）经统一 Channel 抽象进入 `HEAD`，以 `<system-reminder from="channel/pet" type="touch" ... />` 注入，不再伪造用户发言或保留重复 JSON body；
   - `assistant` 输出的自然语言正文原样投递，宿主**不对正文做任何正则规则匹配或标记剥离**，引用回复与轻动作一律走标准结构化工具（`channel_send` / `channel_action`）。
 
 | 唤醒源归属 | 路径 | 注入内容 | 预期行为 |
 |---|---|---|---|
-| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`source.kind = 'user'`）**：纯粹用户原话，前面一条独立的 `whale:inbound` `<system-reminder>`<br>2. **通道轻互动（`source.kind = 'channel:event'`）**：如 `desktop:pet` 摸头/戳，统一 `<system-reminder kind="channel:event">` | 正常回复，或调用 `no_reply()` 静默收口 |
-| **宿主内部事件（不经 `Gateway`）** | `plugins/goal`、`plugins/worker` 或例行活动 → 直接投递 `HEAD` | 1. **定时触发（`schedule`）**：归属 `Goal` 的定时到点（`rebindSession` 仅重绑 active 且目标变更的任务并传入 `actorSessionId`，不产生无意义 `[SCHEDULE CHANGE]`）<br>2. **`Worker` 完成回调（`worker_done`）**：带时间戳的结果摘要<br>3. **心跳（`heartbeat`）**：仅一条心跳事件 | 唤醒 `HEAD`；要告诉用户时，普通文字留在主窗口对话，送到桌宠或飞书由她调用 `channel_send`；无需打扰则调 `no_reply()` |
+| **通道入站（经 `Gateway`）** | `ChannelAdapter → Gateway → AgentBridge → HEAD` | 1. **用户消息（`source.kind = 'user'`）**：纯粹用户原话，前面一条 `<system-reminder from="channel/<id>" type="inbound" />`<br>2. **通道轻互动（`source.kind = 'channel:event'`）**：如 `<system-reminder from="channel/pet" type="touch" ... />` 或 `<system-reminder from="channel/<id>" type="reaction" ... />` | 正常回复，或调用 `no_reply()` 静默收口 |
+| **宿主内部事件（不经 `Gateway`）** | `plugins/matter`、`plugins/worker` 或例行活动 → 直接投递 `HEAD` | 1. **定时触发（`from="runtime/schedule"`）**<br>2. **`Worker` 完成回调（`from="runtime/worker" type="completed"`）**<br>3. **心跳（`<system-reminder from="runtime/heartbeat" />`）** | 唤醒 `HEAD`；要告诉用户时，普通文字留在主窗口对话，送到桌宠或飞书由她调用 `channel_send`；无需打扰则调 `no_reply()` |
 
 ---
 

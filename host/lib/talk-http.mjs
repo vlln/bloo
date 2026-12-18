@@ -122,7 +122,7 @@ export async function handleTalkHttp(req, res, url, {
             const channelId = String(body?.channelId || 'desktop:pet')
             const wrappedText = eventText.startsWith('<system-reminder')
               ? eventText
-              : wrapSystemReminder({ kind: 'channel:event', attrs: { channel: channelId }, body: eventText })
+              : wrapSystemReminder({ from: `channel/${String(channelId || 'desktop').replace(/^desktop:pet$/, 'pet')}`, type: 'event', body: eventText })
             agent.followup(createUserMessage({
               content: [{ type: 'text', text: wrappedText }],
               source: { kind: 'channel:event', channelId },

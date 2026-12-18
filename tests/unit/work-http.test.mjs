@@ -114,6 +114,34 @@ test('M2 /whale/memory/cqrs/file reads and atomically writes MEMORY.md, notes, a
   }
 })
 
+test('concurrent cold reads wait for worker session recovery and retry a failed list', async () => {
+  const { createLocalDshWorkerRuntime } = await import('whale-girl-bot/plugins/worker/local-runtime')
+  let attempts = 0
+  const sessionController = {
+    async list() {
+      attempts++
+      if (attempts === 1) throw new Error('worker store unavailable')
+      return [{ sessionId: 'whale-worker-20261206-010203-ab12cd', updatedAt: 1 }]
+    },
+    async events() {
+      await new Promise(resolve => setImmediate(resolve))
+      return { records: [
+        { event: { seq: 1, time: 1000, type: 'user/message', data: { content: [{ type: 'text', text: 'Summarize' }] } } },
+        { event: { seq: 2, time: 1100, type: 'turn/start', data: {} } },
+      ] }
+    },
+  }
+  const localWorkers = createLocalDshWorkerRuntime({ ctx: { sessionController } })
+  const call = makeHarness({ localWorkers })
+  const failed = await call('GET', '/whale/agents')
+  assert.ok(failed.status >= 500)
+  assert.match(failed.json.error, /worker store unavailable/)
+  const [agents, workers] = await Promise.all([call('GET', '/whale/agents'), call('GET', '/whale/workers')])
+  assert.ok(agents.json.agents.some(a => a.id === 'worker:wrk_ab12cd'))
+  assert.equal(workers.json.workers[0].worker_id, 'wrk_ab12cd')
+  assert.equal(attempts, 2)
+})
+
 test('M2 /whale/agents, /whale/schedules, and /whale/artifacts read from matters & routines', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-m2-matters-http-'))
   try {

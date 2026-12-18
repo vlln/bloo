@@ -10,6 +10,7 @@ export const inject = ['feed']
 export function apply(ctx) {
   const dispose = registerContextInjector(ctx, {
     kind: 'whale:feed-recent',
+    from: 'channel/feed',
     mode: 'diff',
     clearWhenEmpty: true,
     read: () => {
@@ -25,7 +26,7 @@ export function apply(ctx) {
         ...(e.liked ? { liked: true } : {}),
         ...(e.comments?.length ? { comments: e.comments.length } : {}),
       }))
-      return JSON.stringify({ feed_recent: rows })
+      return JSON.stringify(rows)
     },
   })
   if (typeof ctx.effect === 'function') {

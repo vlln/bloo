@@ -405,6 +405,14 @@ fn scrub_env(cmd: &mut Command, keep: &[&str]) {
     for k in doomed {
         cmd.env_remove(k);
     }
+    // Strip stale TLS CA env vars pointing to vanished temp files (e.g. closed proxy certs).
+    for cert_var in ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE"] {
+        if let Ok(val) = env::var(cert_var) {
+            if !val.trim().is_empty() && !Path::new(val.trim()).is_file() {
+                cmd.env_remove(cert_var);
+            }
+        }
+    }
 }
 
 // ---------- secrets ----------
@@ -1301,10 +1309,8 @@ fn toggle_pet_window(app: tauri::AppHandle, visible: Option<bool>) -> Result<boo
 /// 前端像素级 Alpha 检测 + 气泡/输入条 DOM 命中结果直接驱动窗口点击穿透。
 #[tauri::command]
 fn pet_set_hit(app: tauri::AppHandle, hit: bool) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("pet") {
-        set_hit(&win, pet_state(), hit);
-    }
-    Ok(())
+    let win = app.get_webview_window("pet").ok_or("Pet window unavailable")?;
+    set_hit(&win, pet_state(), hit)
 }
 
 /// 桌宠拖拽跟随、桌面走位与显示器可移动范围查询（单一窗口移动通道）。
@@ -1482,7 +1488,9 @@ pub fn run() {
             }
             // 桌宠常驻点击穿透 + 自动按屏幕尺寸缩放 + 恢复上次显隐与坐标（无保存记录或越界时落在主屏右下角安全留边距位置）。
             if let Some(win) = app.get_webview_window("pet") {
-                let _ = win.set_ignore_cursor_events(true);
+                if let Err(error) = set_hit(&win, pet_state(), false) {
+                    eprintln!("[pet] initial click-through failed: {error}");
+                }
                 apply_auto_size(&win);
                 let win_size = win.outer_size().ok().map(|s| {
                     let sf = win.scale_factor().unwrap_or(1.0);
@@ -1602,9 +1610,10 @@ pub fn run() {
                             let _ = window.emit("pet://file-drop", list);
                         }
                     }
-                    WindowEvent::Moved(_) => {
+                    WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. } => {
                         if let Some(win) = window.app_handle().get_webview_window("pet") {
                             apply_auto_size(&win);
+                            pet_window::refresh_cursor(&win);
                         }
                         if let Ok(pos) = window.outer_position() {
                             let sf = window.scale_factor().unwrap_or(1.0);

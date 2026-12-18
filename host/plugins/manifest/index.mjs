@@ -45,7 +45,7 @@ export const BUILTIN_DESCRIPTORS = Object.freeze([
       '蓝莓鲸（Bloo）采用「唯一主助手 HEAD + 正交后台域」架构：',
       '- 前台出口：桌面主窗口、3D 蓝莓鲸桌宠、飞书私聊与动态（feed）全部连通到同一个 HEAD，共享同一份记忆与工作认知。',
       '- 事实与反思物理隔离：memory（MEMORY.md + notes/ + topics/）只记录事实；dream（self/SELF.md + self/dreams/）负责两阶异步反思推断，与事实层隔离。',
-      '- 工作推进：跨轮长期事务归入 matters（事项 + 归属定时）；耗时/编码/深度调研派给异步 workers（执行器），完成后自动唤醒 HEAD 汇报。',
+      '- 工作推进：跨轮长期事务归入 matters（事项 + 归属定时）；耗时/编码/深度调研派给异步 workers（Worker Agent），完成后自动唤醒 HEAD 汇报。',
       '- 自扩展边界：技能（SKILL.md）与 MCP/Webhook 扩展需经用户审批生效；凭据与代码边界由用户掌控。',
       '- 双视图分界：你通过 self_inspect 与工作区看到完整系统视图，但用户界面是纯净用户视图（不含 SAFETY.md、RUNTIME.md、工具名、原始提示词与内部 ID）；面向用户表达、起标题与指路时使用日常人话与 [中文名](whale://...) 链接，仅在对方追问架构或排障时展开内部细节。',
     ].join('\n'),
