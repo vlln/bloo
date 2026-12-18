@@ -1,5 +1,6 @@
 import { envelope } from './touch.js'
 import { screenGaze } from './actions.js'
+import { applyExpression, neutralExpression } from './pose.ts'
 
 const targets = {
   center: [0, 0],
@@ -10,10 +11,8 @@ const targets = {
 }
 
 export function isGesture(action) {
-  return ['look_at', 'tilt_head', 'nod', 'shake_head', 'expression', 'set_energy'].includes(action)
+  return ['look_at', 'tilt_head', 'nod', 'shake_head', 'expression', 'set_energy', 'tail_sway'].includes(action)
 }
-
-const neutral = { smile: 0, happy: 0, curious: 0, shy: 0, sad: 0, focused: 0 }
 
 // A replacement inherits the current mix, even halfway through a transition.
 function sample(layer, now, defaults) {
@@ -37,9 +36,10 @@ export class Gestures {
   head = null
   expression = null
   energy = null
+  tail = null
 
   get layers() {
-    return [this.gaze, this.head, this.expression, this.energy]
+    return [this.gaze, this.head, this.expression, this.energy, this.tail]
       .filter(Boolean)
       .map((layer) => layer.action)
   }
@@ -54,10 +54,19 @@ export class Gestures {
 
   play(request, now, delay) {
     const { action, id, target = 'cursor', side = 'right', duration_ms } = request
+    if (action === 'tail_sway') {
+      // Merge repeats during the outward stroke. During the return,
+      // finish landing before the next stroke so the tip never flickers.
+      const returning = this.tail && now >= this.tail.until - 1
+      const ready = returning ? this.tail.until + 0.6 : this.tail?.start ?? now
+      const start = Math.max(ready, now + delay)
+      this.tail = { action, id, start, until: start + 2.6 }
+      return
+    }
     if (action === 'expression' || action === 'set_energy') {
       const face = action === 'expression'
       const channel = face ? 'expression' : 'energy'
-      const from = sample(this[channel], now, face ? neutral : normalEnergy)
+      const from = sample(this[channel], now, face ? neutralExpression : normalEnergy)
       const to = face ? { [request.preset]: request.weight ?? 1 } : { value: request.value }
       this.finish(channel, now)
       const until = now + (duration_ms ?? 5000) / 1000
@@ -78,7 +87,7 @@ export class Gestures {
   }
 
   expire(now) {
-    for (const channel of ['gaze', 'head', 'expression', 'energy']) {
+    for (const channel of ['gaze', 'head', 'expression', 'energy', 'tail']) {
       if (this[channel] && now >= this[channel].until) this.finish(channel, now)
     }
   }
@@ -106,18 +115,8 @@ export class Gestures {
   }
 
   apply(pose, now, energy, actionSmile = 0, glance = 1) {
-    const face = sample(this.expression, now, neutral)
-    pose.expression = face
-    pose.blush += 0.44 * face.smile + 0.55 * face.happy + 1.1 * face.shy
-    pose.blush *= 1 - face.focused
-    pose.gazeX += glance * (0.52 * face.shy - 0.34 * face.curious)
-    pose.gazeY += glance * (0.42 * face.curious - 0.3 * face.sad - 0.52 * face.shy)
-    // Blend out the automatic smile but keep blinks and touch reactions.
-    const weight = face.smile + face.happy + face.curious + face.shy + face.sad + face.focused
-    const joy = Math.min(1, face.happy + actionSmile * (1 - weight))
-    const smileEyes = joy ** 3 * (1 - glance) + Math.min(1, joy + face.shy) ** 3 * glance
-    const eyelid = 0.44 * face.focused + 0.14 * face.sad + 0.32 * face.shy
-    pose.blink = Math.max(pose.blink, smileEyes, eyelid)
+    const face = sample(this.expression, now, neutralExpression)
+    applyExpression(pose, face, actionSmile, glance)
     if (!this.head) return
     const strength = 1 + 0.6 * (energy - 0.5)
     const offsets = this.offsets(now)

@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body { margin: 0 } canvas { width: 168px; height: 224px }</style>
+<canvas></canvas>
+<script type="module">
+  function check(condition, message) {
+    if (!condition) throw new Error(message)
+  }
+
+  async function run() {
+    const { Pet } = await import('../src/components/pet/engine/pet.js')
+    const { createWhale } = await import('../src/components/pet/engine/whale.js')
+    const canvas = document.querySelector('canvas')
+    const draw = await createWhale(canvas)
+    function pick(pet, time, x, y, expected) {
+      const point = { x, y }
+      const zone = draw.pick(pet.tick(time, 0, 0), point)
+      check(zone === expected, 'At ' + x + ',' + y + ' expected ' + expected + ', got ' + zone)
+      return zone
+    }
+
+    try {
+      const standing = new Pet()
+      pick(standing, 1, 10, 10, null)
+      pick(standing, 1, 25, 110, 'leftFin')
+      pick(standing, 1, 146, 110, 'rightFin')
+      pick(standing, 1, 84, 155, 'body')
+      standing.down(30, 187, 1, pick(standing, 1, 30, 187, 'tail'))
+      standing.pointer(42, 187, true, 1.04, canvas.clientWidth, canvas.clientHeight)
+      check(standing.mode === 'drag', 'Tail drag did not take control')
+      check(standing.up(1.1) === null, 'Drag was reported as a tap')
+      check(standing.mode === 'land', 'Expected landing after drag')
+
+      const sleeping = new Pet()
+      pick(sleeping, 100, 45, 196, 'leftCheek')
+      pick(sleeping, 100, 97, 182, 'rightCheek')
+      pick(sleeping, 100, 120, 172, 'body')
+      pick(sleeping, 100, 135, 150, 'tail')
+      sleeping.down(123, 156, 100, pick(sleeping, 100, 123, 156, 'tail'))
+      check(draw.region({ x: 123, y: 156 }, true) === 'tail', 'Hover treated the tail as an ear')
+      check(sleeping.up(100.08) === 'tail', 'Release lost the picked tail')
+      const control = new Pet()
+      control.tick(100, 0, 0)
+      let travel = 0
+      for (let i = 1; i <= 30; i++) {
+        const time = 100 + i / 60
+        const pose = sleeping.tick(time, 0, 0)
+        check(pose.prone === 1 && pose.fin === 0, 'Tail tap woke the pet or moved an ear')
+        travel = Math.max(travel, Math.abs(pose.tailTip - control.tick(time, 0, 0).tailTip))
+      }
+      check(travel > 0.035, 'No tail flick after release')
+      sleeping.request('wave', 100.5)
+      sleeping.tick(102.5, 0, 0)
+      check(sleeping.mode === 'wave', 'Wave cue did not take over')
+
+      // The same pixel is now covered by the ear. Only the tip stays exposed.
+      const listening = new Pet()
+      listening.request('listen_prone', 100, 1, { duration_ms: 5500 })
+      for (let i = 0; i < 30; i++) listening.tick(100 + i / 30, 0, 0)
+      pick(listening, 101, 123, 156, 'rightFin')
+      pick(listening, 101, 135, 150, null)
+      pick(listening, 101, 120, 172, 'body')
+      listening.down(120, 146, 101, pick(listening, 101, 120, 146, 'tail'))
+      listening.up(101.08)
+      check(listening.tick(101.4, 0, 0).listening === 1, 'Tap interrupted listening')
+    } finally {
+      draw.dispose()
+    }
+  }
+
+  function report(result) {
+    document.title = result
+    window.webkit?.messageHandlers.petTest.postMessage(result)
+  }
+  run().then(() => report('passed'), error => report(String(error)))
+</script>

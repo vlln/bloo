@@ -1,12 +1,19 @@
 import type { PetLane } from '../../../lib/pet-gateway'
 import type { PetZone } from './whale'
+import type { PetPose } from './pose'
 
 export class Pet {
+  quiet: boolean
+  reducedMotion: boolean
+  drawRate(now: number, cursorMoved: boolean): number
+  setQuiet(quiet: boolean, now: number): void
+  speak(text: string, now: number, deadline: number): void
+  stopSpeaking(now: number): void
   mode: string
   since: number
   region: PetZone
   nextBlink: number
-  press: { x: number; y: number; now: number; region: PetZone } | null
+  readonly press: Readonly<{ x: number; y: number; now: number; region: PetZone }> | null
   lane: PetLane | null
   walk: { x: number; y: number; horizontalOnly: boolean; duration: number } | null
   gestures: {
@@ -14,16 +21,18 @@ export class Pet {
     gaze: unknown
     expression: unknown
     energy: unknown
+    tail: unknown
     layers: string[]
     expire(now: number): void
   }
   rest: {
     wake: unknown
     lastActive: number
-    wakeUp(now: number): void
+    attend(now: number): void
     reset(now: number): void
   }
-  tick(now: number, gazeX: number, gazeY: number): unknown
+  tick(now: number, gazeX: number, gazeY: number): PetPose
+  present(): void
   pointer(
     x: number,
     y: number,
@@ -32,10 +41,11 @@ export class Pet {
     width: number,
     height: number,
     region?: PetZone | null,
-  ): void
+  ): PetZone | undefined
   down(x: number, y: number, now: number, region?: PetZone): void
   trackDrag(x: number, y: number, now: number): void
-  up(now: number, cancel?: boolean): void
+  up(now: number, cancel?: boolean): PetZone | null
   stopWalking(now: number): void
+  cancelPending(): void
   request(action: string, now: number, id?: number, options?: Record<string, unknown>): void
 }

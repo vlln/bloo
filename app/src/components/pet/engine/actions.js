@@ -7,13 +7,25 @@ export const pointSteady = reachStart + reachRamp
 
 // The clip carries the greeting arm and head. Transfer weight to the
 // opposite foot before freeing the near one, then let the free arm follow.
-export function greet(pose, t, energy, weight) {
-  const drive = weight * (0.55 + 0.64 * energy)
+export function greet(pose, t, energy, weight, elapsed, breath, enthusiasm) {
+  const armDrive = weight * (0.55 + 0.64 * energy)
+  const drive = armDrive * (0.22 + 0.78 * enthusiasm)
   const gather = envelope(t, 0, 0.51, 0.21)
   const balance = envelope(t, 0.19, 2.66, 0.52)
   const float = envelope(t, 0.58, 2.33, 0.39)
   const returnStep = envelope(t, 2.26, 2.79, 0.23)
   const pulse = Math.sin((t - 0.72) * 10.6)
+  // The raised arm cycles through the same clip on repeated greetings.
+  // Keep the first sweep broad, then ease the effort across the whole run.
+  const settle = envelope(elapsed, 0.97, Infinity, 0.84)
+  const accent = 1 + 0.1 * Math.sin(breath) - 0.46 * settle
+  const curl = 0.5 + 0.5 * Math.cos((t - 0.96) * 11.1)
+  const bend = 0.12 + 0.34 * curl * accent
+  const smallBend = 0.13 + 0.52 * curl * accent
+  const elbowDrive = (1 - enthusiasm) * smallBend * weight + enthusiasm * Math.min(1, armDrive) * bend
+  pose.waveBend = envelope(t, 0.4, 2.39, 0.45) * elbowDrive
+  pose.waveDrop = weight * float * (0.32 - 0.06 * enthusiasm)
+  pose.shoulder -= 0.052 * settle * curl * float * drive
   pose.bend += drive * (0.26 * gather + 0.19 * returnStep)
   pose.stretch += drive * (0.007 * pulse * float - 0.019 * gather - 0.012 * returnStep)
   pose.sway += drive * (0.049 * balance - 0.018 * gather - 0.02 * returnStep + 0.012 * float * pulse)
@@ -24,11 +36,10 @@ export function greet(pose, t, energy, weight) {
   pose.transfer += drive * (balance - 0.36 * gather - 0.25 * returnStep)
   pose.waveBeat += drive * float * pulse
   pose.headYaw -= 0.42 * pose.yaw
-  pose.step += drive * float * (0.5 + 0.31 * energy + 0.065 * pulse)
+  pose.step += enthusiasm * drive * float * (0.5 + 0.31 * energy + 0.065 * pulse)
   pose.freeArm = drive * envelope(t, 0.34, 2.68, 0.6) * (1 - 0.13 * pulse)
-  pose.tailYaw += drive * (-0.14 * gather + 0.15 * balance + 0.095 * float * pulse)
-  // A single counter-sweep spans several hand beats. The fluke trails
-  // the returning foot instead of swinging in sync with the arm.
+  // Open the fluke opposite the waving hand and trail the weight shift.
+  pose.tailYaw += drive * (-0.1 * gather + 0.085 * balance)
   pose.counterbalance = drive * envelope(t, 0.39, 2.58, 0.53)
   pose.flutter += 0.065 * pulse * float * drive
 }
@@ -60,11 +71,12 @@ export function hop(pose, t, energy) {
   pose.shoulder += 0.196 * strength * envelope(t, 0.32, 0.82, 0.25)
   pose.elbow += 0.29 * envelope(t, 0.31, 0.95, 0.3) - 0.056 * release
   pose.blush += 0.32 * smile
-  if (smile > 0.35) pose.mouth = 1
+  pose.mouth = envelope(t, 0.18, 0.92, 0.25)
   const bounce = Math.sin(15 * (t - 0.32)) * envelope(t, 0.14, hopDuration, 0.29)
   pose.curl += 0.2 * bounce * strength
   pose.flutter -= 0.13 * bounce * strength
   pose.tailYaw += 0.14 * strength * (kick - land)
+  pose.counterbalance = strength * air
   pose.tailPitch = 0.22 * Math.sin(12 * (t - 0.41)) * envelope(t, 0.23, hopDuration, 0.27)
   return smile
 }

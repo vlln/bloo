@@ -74,7 +74,7 @@ pub struct PetState {
 impl PetState {
     pub fn new() -> Self {
         Self {
-            ignoring: Mutex::new(true),
+            ignoring: Mutex::new(false),
             last_tap_ns: std::sync::atomic::AtomicU64::new(0),
         }
     }
@@ -89,16 +89,14 @@ fn now_ns() -> u64 {
 
 /// 前端像素级 Alpha 检测 + 气泡/输入条 DOM 命中结果直接驱动窗口点击穿透。
 /// 只有状态翻转时才调用，避免事件风暴里反复打原生调用。
-pub fn set_hit(win: &WebviewWindow, state: &PetState, hit: bool) {
-    let mut ignoring = match state.ignoring.lock() {
-        Ok(g) => g,
-        Err(_) => return,
-    };
+pub fn set_hit(win: &WebviewWindow, state: &PetState, hit: bool) -> Result<(), String> {
+    let mut ignoring = state.ignoring.lock().map_err(|e| e.to_string())?;
     let next = !hit;
     if next != *ignoring {
+        win.set_ignore_cursor_events(next).map_err(|e| e.to_string())?;
         *ignoring = next;
-        let _ = win.set_ignore_cursor_events(next);
     }
+    Ok(())
 }
 
 /// 统一处理拖拽跟随（anchor）、桌面走位（destination）与当前显示器可移动范围（Lane）查询。
@@ -142,7 +140,7 @@ pub fn move_window(
                 if let Err(err) = win.set_position(next_logical) {
                     eprintln!("[pet] set_position(drag) failed: {err}");
                 }
-                position = win.outer_position().unwrap_or(next_phys);
+                position = win.outer_position().ok()?;
             }
         }
     } else if let Some([dx, dy]) = destination {
@@ -161,7 +159,8 @@ pub fn move_window(
             if let Err(err) = win.set_position(next_logical) {
                 eprintln!("[pet] set_position(walk) failed: {err}");
             }
-            position = win.outer_position().unwrap_or(next_phys);
+            // A requested destination is not evidence that the window arrived.
+            position = win.outer_position().ok()?;
         }
     }
 
@@ -180,6 +179,13 @@ pub fn move_window(
         foot_x: win_w / 2.0,
         foot_y: win_h * SOLE_HEIGHT,
     })
+}
+
+/// Recompute the local hit point even when only the window moved.
+pub fn refresh_cursor(win: &WebviewWindow) {
+    if let Ok(cursor) = win.cursor_position() {
+        emit_cursor_physical(win.app_handle(), cursor);
+    }
 }
 
 fn emit_cursor(app: &tauri::AppHandle, logical: LogicalPosition<f64>) {

@@ -6,15 +6,19 @@ export class Posture {
   turn = 0
   lean = 0
   pitch = 0
+  lookPitch = 0
   shift = 0
   weightSide = 0
   nextShift = 0
   finSide = 0
   flick = 0
   nextFlick = 0
-  tailSide = 0
+  sweepSide = 0
   sweep = 0
   nextSweep = 0
+  restingSide = 1
+  tailPhase = 1
+  nextCrossing = 0
   attentionSide = 0
   attentionStart = 0
   incline = 0
@@ -77,7 +81,7 @@ export class Posture {
     pose.ribYaw += 0.038 * this.pivot
   }
 
-  followGaze(pose, dt, standing, side) {
+  followGaze(pose, dt, standing, side, waveShare) {
     const across = pose.lookAcross ?? 0
     const turn = standing
       ? side
@@ -89,7 +93,10 @@ export class Posture {
     const glance = standing ? 0.27 * pose.headX : 0
     const aim = standing ? Math.sign(pose.headX) *
       envelope(Math.abs(pose.headX), 0.1, Infinity, 0.92) : 0
-    this.facing += (0.395 * aim - this.facing) * follow(19)
+    // As the waving shoulder leads, followMotion supplies part of the turn.
+    // Hand over that share gradually even if the gaze target changes.
+    const facing = pose.anticipate ? 0.46 * pose.headX * pose.anticipate : (0.395 - 0.18 * waveShare) * aim
+    this.facing += (facing - this.facing) * follow(19)
     pose.headYaw += this.facing
     this.neck += (glance + 0.73 * turn - this.neck) * follow(15)
     this.shoulders += (turn - this.shoulders) * follow(11)
@@ -119,13 +126,59 @@ export class Posture {
     if (now >= this.nextSweep) {
       this.sweep = now + 1 + Math.random() * 4
       this.nextSweep = this.sweep + 4.6
-      this.tailSide = -this.tailSide || (Math.random() < 0.5 ? -1 : 1)
+      this.sweepSide = -this.sweepSide || (Math.random() < 0.5 ? -1 : 1)
     }
-    pose.tailYaw += 0.16 * this.tailSide * envelope(now - this.sweep, 0, 4.6, 1.8)
-    if (!this.nextShift) this.nextShift = now + 5 + Math.random() * 5
+    pose.tailYaw += 0.16 * this.sweepSide * envelope(now - this.sweep, 0, 4.6, 1.8)
+    if (!this.nextShift) this.nextShift = now + 1.5 + Math.random() * 2
     if (now >= this.nextShift) {
       this.weightSide = -this.weightSide || (Math.random() < 0.5 ? -1 : 1)
       this.nextShift = now + 9 + Math.random() * 10
+    }
+  }
+
+  // Seconds still needed to settle at the resting side.
+  get crossing() {
+    return Math.abs(this.restingSide - this.tailPhase) / 2
+  }
+
+  swayTail(pose, now, dt, idle, cue, reducedMotion) {
+    // On entering quiet or reduced motion, settle on the nearer side.
+    if (reducedMotion) this.restingSide = Math.sign(this.tailPhase) || this.restingSide
+    // An idle crossing changes the resting side. An explicit sway borrows
+    // the opposite side for one beat and returns to the current resting side.
+    if (!idle || cue || reducedMotion) this.nextCrossing = 0
+    else if (now >= this.nextCrossing) {
+      if (this.nextCrossing && dt <= 0.15) this.restingSide *= -1
+      this.nextCrossing = now + 20 + Math.random() * 20
+    }
+    const across = !reducedMotion && cue && now >= cue.start && now < cue.until - 1
+    const target = across ? -this.restingSide : this.restingSide
+    // One second per crossing, easing at both ends. Retarget from the
+    // live phase so an interruption never teleports the fluke.
+    const step = 2 * (across ? Math.min(dt, now - cue.start) : dt)
+    this.tailPhase += Math.max(-step, Math.min(step, target - this.tailPhase))
+    pose.tailSide = Math.sin(this.tailPhase * Math.PI / 2)
+    if (reducedMotion) {
+      if (cue) pose.tailPitch += 0.04 * envelope(now, cue.start, cue.until, 1)
+    } else {
+      pose.sway += 0.03 * this.tailPhase * (1 - this.tailPhase ** 2)
+      if (pose.prone) {
+        // A slow shift under the breath keeps successive strokes unequal.
+        // Feed the same springs as standing so the fork trails the base.
+        const resting = envelope(pose.prone, 0.5, Infinity, 0.22)
+        const drift = 0.031 * Math.sin(0.83 * now)
+        const lift = (0.065 + 0.049 * pose.listening) * pose.breathing
+        pose.tailYaw += resting * (drift + lift + 0.05 * Math.abs(pose.nuzzle))
+      }
+      if (cue) {
+        // Round the far end of the stroke. Reverse the base while the
+        // spring chain is still carrying the tip out and up.
+        const t = now - cue.start
+        const arc = envelope(t, 0.54, 2.15, 0.56)
+        const angle = (t - 1.1) * Math.PI
+        pose.tailYaw += this.restingSide * 0.105 * arc * Math.sin(angle)
+        pose.tailPitch += 0.14 * arc * Math.cos(angle)
+      }
     }
   }
 
@@ -140,8 +193,9 @@ export class Posture {
     // relative to the target while the feet hold the authored pivot.
     const follow = 1 - Math.exp(-dt * (standing ? 5 : 15))
     const glance = standing ? pose.headX : 0
-    const side = Math.sign(glance) * envelope(Math.abs(glance), 0.42, Infinity, 0.56)
-    this.followGaze(pose, dt, standing, side)
+    const waveShare = Math.min(1, Math.max(0, pose.transfer))
+    const side = Math.sign(glance) * envelope(Math.abs(glance), 0.42, Infinity, 0.56) * (1 - 0.78 * waveShare)
+    this.followGaze(pose, dt, standing, side, waveShare)
     // The final step can end already facing a nearby target. Brake
     // only the part of the turn that won't carry into that gesture.
     const carry = Math.max(0, -pose.heading * prepare)
@@ -160,6 +214,13 @@ export class Posture {
     pose.tilt += this.incline
     const tilt = standing ? pose.tilt : 0
     const pitch = standing ? 0.18 * pose.nod - 0.023 * pose.headY : 0
+    // The eyes acquire the target first. Ease the larger standing glance
+    // out as a jump, touch or sleep takes over, keeping room for the chin.
+    const glancePitch = -pose.headY * (pose.headY > 0 ? 0.18 : 0.12)
+    this.lookPitch += ((standing ? glancePitch : 0) - this.lookPitch) * (1 - Math.exp(-dt * 16))
+    // Preserve an authored nod even when already looking down.
+    const room = Math.max(0, 1 - Math.abs(pose.nod) / 0.23)
+    pose.nod += (this.lookPitch - 0.035 * pose.headY) * room
     this.turn += (0.088 * side + 0.026 * prepare - this.turn) * follow
     // Retain part of the final turn while the pointing shoulder takes
     // over. Only pivot once the stride has finished travelling.
@@ -180,6 +241,9 @@ export class Posture {
     this.pitch += (pitch - this.pitch) * follow
     const shift = quiet ? 0.044 * this.weightSide : 0
     this.shift += (shift - this.shift) * (1 - Math.exp(-dt * (quiet ? 1.3 : 8)))
+    // Move the hips above the supporting foot. The renderer compensates
+    // the thighs so the soles stay planted as the shoulders settle.
+    pose.pelvisShift += 0.35 * this.shift
     pose.chestYaw = this.turn + pose.ribYaw
     // Share the weight shift with the hips. Too much simultaneous
     // twist and forward bend folds the fabric at the waist.
@@ -188,7 +252,7 @@ export class Posture {
     pose.sway += 0.58 * (this.lean + this.shift)
     pose.headYaw += 0.38 * this.turn
     pose.tilt -= 0.36 * this.shift
-    pose.turn += 0.68 * this.shift
+    pose.turn += 0.95 * this.shift
     pose.elbow += 0.4 * this.lean
     pose.tailYaw -= 0.54 * this.turn + 1.8 * this.shift
   }

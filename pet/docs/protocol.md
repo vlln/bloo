@@ -70,8 +70,9 @@ pet 渲染时的语义映射是 pet 内部实现，不在协议内。
 
 ## 4. Cue（宿主 → pet，SSE `body_cue`）
 
-一次性动作指令，区别于持续状态 presence。按 `channel` 分 5 条正交轨道
-（`body` / `head` / `gaze` / `face` / `energy`）：**`body` 轨道排队执行，其余轨道可与全身动作并行叠加，同轨道新指令平滑替换旧指令**；播完回落到 `presence` 决定的常驻表现。
+一次性动作指令，区别于持续状态 presence。按 `channel` 分为
+`body` / `head` / `gaze` / `face` / `energy` / `tail` 六条轨道。
+**`body` 轨道排队执行，其余轨道可与全身动作并行叠加，同轨道新指令平滑替换旧指令**。播完回落到 `presence` 决定的常驻表现。
 
 ```jsonc
 {
@@ -96,6 +97,7 @@ pet 渲染时的语义映射是 pet 内部实现，不在协议内。
 | `hop` | `celebrate` | `body` | — | 原地小跳庆祝 |
 | `surprise` | `alert` | `body` | — | 惊讶提醒 |
 | `face_toward` | `body` | `body` | `side?: 'left' \| 'right'` | 原地侧身 |
+| `listen_prone` | `body` | `body` | — | 从站姿趴下或从睡姿抬脸，撑稳后保持顶层 `durationMs`（默认 2600 ms）。重复调用可续时，口型收完后枕手入睡。其他全身动作可提前接管。 |
 | `walk_to` | `move` | `body` | `x`, `y?`, `space?: 'normalized' \| 'screen_px'` | 走到/游到桌面落点 |
 | `point_at` | `point` | `body` | `x`, `y`, `space?: 'screen_px'`, `stand_at?: {x, y}`, `look_back_ms?` | 指向屏幕坐标（可选先走位、再回头看用户） |
 | `nod` | `ack` | `head` | — | 轻点头回应 |
@@ -104,6 +106,7 @@ pet 渲染时的语义映射是 pet 内部实现，不在协议内。
 | `look_at` | `gaze` | `gaze` | `target?: 'cursor'\|'center'\|'left'\|'right'\|'up'\|'down'` 或 `{space:'screen_px', x, y}` | 看向指定方向或屏幕坐标 |
 | `expression` | `emotion` | `face` | `preset: 'smile'\|'happy'\|'curious'\|'shy'\|'sad'\|'focused'`, `weight?: 0..1` | 独立表情叠加 |
 | `set_energy` | `emotion` | `energy` | `value: 0..1` | 调整动作精力与幅度（默认 0.5） |
+| `tail_sway` | `emotion` | `tail` | — | 从当前停留侧摆到另一侧，稍停后返回。单次固定 2.6 秒，可叠加歪头、微笑。减少动态效果时仅在同侧轻动。 |
 
 **解析规则**（宿主侧）：在全部已注册 surface 的 `supportedCues` 里，先精确匹配 `cue`，
 否则 `fallbackCue`，否则同类目（`category`）第一个；都没有则 `resolvedCue: null`。
@@ -112,6 +115,16 @@ pet 渲染时的语义映射是 pet 内部实现，不在协议内。
 Agent 侧入口是 `channel_action(channel="pet", action="cue", params)`：
 顶层 `cue` / `category` / `text`（或 `whisper`）/ `durationMs` 映射到 cue 外壳，
 其余字段（如 `mood`、`preset`、`weight`、`value`、`target`、`side`、`x`、`y`、`space`、`stand_at`、`look_back_ms`）透传进 `cue.params`。缺省 `category` 为 `emotion`。
+
+### 等待撑稳再说话
+
+随 `listen_prone` 发送的 `text` 或 `whisper` 在 `started` 时显示。要等她撑稳，再按以下顺序调用：
+
+1. `channel_action(channel="pet", action="cue", params={cue:"listen_prone", durationMs:4000})`，保存返回的 `cue.id`。
+2. `channel_action(channel="pet", action="cue_status", params={id:cue.id})` 查询回执。`pending` 表示排队中，`started` 表示动作已开始。首个撑稳画面绘制完成后返回 `ready`。
+3. 收到 `ready` 后调用 `channel_send(channel="pet", text="嗯，在听。")`。每次续时都有独立的 ID。已确认的 `ready` 记录曾经撑稳，之后起身也会保留这条回执。
+
+开始前超过 `ttl_ms` 返回 `expired`。撑稳前被打断或跳过姿势返回 `cancelled`。开始后 60 秒仍无最终回执返回 `unconfirmed`，迟到的回执仍可确认。回执通过 `cue_result`（`tier: reflex`，`payload.ext: {id, status}`）上报。
 
 ## 5. Interaction（pet → 宿主，POST /gateway/body/interaction）
 

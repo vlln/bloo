@@ -161,6 +161,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const statusJson = await expect200('gw /gateway/status', `${gw.origin}/gateway/status`, gHeaders)
   const petCh = statusJson.channels.find((c) => c.id === 'pet')
   assert.ok(petCh?.capabilities?.includes('cue'), 'pet channel must declare cue capability')
+  assert.ok(petCh.capabilities.includes('cue_status'), 'pet channel must expose cue receipts')
   const actRes = await fetch(`${gw.origin}/gateway/action`, {
     method: 'POST',
     headers: { ...gHeaders, 'content-type': 'application/json' },
@@ -594,6 +595,54 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.ok(Array.isArray(petTopic?.tools) && petTopic.tools.includes('channel_action'), 'pet topic must expose channel_action tool')
   assert.ok(petTopic?.state?.geometry?.displayPx?.width > 0 && petTopic?.state?.geometry?.petFootPx?.x > 0, 'pet topic must expose live screen geometry for point_at')
 
+  // A successful dispatch only queues the cue. Check the live Pet webview's
+  // reflex receipt through the same channel action available to the Agent.
+  async function postGateway(path, body) {
+    const res = await fetch(`${gw.origin}/gateway/${path}`, {
+      method: 'POST',
+      headers: { ...gHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    })
+    assert.equal(res.status, 200)
+    const result = await res.json()
+    assert.equal(result.ok, true, result.reason)
+    return result
+  }
+  async function checkCue(name, params, expected) {
+    const { cue } = await postGateway('action', {
+      channelId: 'pet', action: 'cue', params: { cue: name, ...params },
+    })
+    assert.equal(cue.resolvedCue, name)
+    const until = Date.now() + 5000
+    let status = 'pending'
+    const waiting = () => status === 'pending' ||
+      (expected === 'pointed' && ['started', 'approaching'].includes(status)) ||
+      (expected === 'ready' && status === 'started')
+    while (waiting() && Date.now() < until) {
+      const receipt = await postGateway('action', { channelId: 'pet', action: 'cue_status', params: { id: cue.id } })
+      assert.equal(receipt.id, cue.id)
+      status = receipt.status
+      if (waiting()) await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    assert.equal(status, expected)
+  }
+  assert.ok(petTopic.state.supportedCues.includes('tail_sway'))
+  await checkCue('tail_sway', { mood: 'smile' }, 'started')
+  await checkCue('point_at', { x: 60, y: 80 }, 'pointed')
+  await checkCue('point_at', { x: 60, y: 80, ttl_ms: 0 }, 'expired')
+  assert.ok(petTopic.state.supportedCues.includes('listen_prone'))
+  await checkCue('listen_prone', { text: '在听。', mood: 'smile', durationMs: 1200 }, 'started')
+  await checkCue('listen_prone', { durationMs: 4000 }, 'ready')
+  const reply = await gPost('/gateway/send', { channelId: 'pet', text: '接着说吧。' })
+  assert.equal(reply.status, 200)
+  assert.equal((await reply.json()).delivered, true)
+  assert.equal((await postGateway('presence', { dnd: true })).presence.dnd, true)
+  await checkCue('listen_prone', {}, 'cancelled')
+  await checkCue('point_at', { x: 60, y: 80 }, 'cancelled')
+  await checkCue('tail_sway', {}, 'cancelled')
+  assert.equal((await postGateway('presence', { dnd: false })).presence.dnd, false)
+
   // Plugin provenance: the installed plugin is marked with the bundled tarball's SHA-256.
   const profileDir = join(root, 'dsh', 'profiles', 'whale-day')
   const bundledHash = createHash('sha256').update(readFileSync(APP_TGZ)).digest('hex')
@@ -620,7 +669,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
     await new Promise((r) => setTimeout(r, 1000))
   })
 
-  const endpoints2 = await waitForFile(join(root, 'runtime', 'endpoints.json'))
+  const endpoints2 = await waitForEndpoints(join(root, 'runtime', 'endpoints.json'))
   const ui2 = endpoints2.host
   const gw2 = endpoints2.gateway
   const gHeaders2 = { authorization: `Bearer ${gw2.secret}` }
@@ -640,7 +689,10 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   const workersAfter = await expect200('restarted gw /gateway/agents', `${gw2.origin}/gateway/agents`, gHeaders2)
   const survivor = workersAfter.agents.find((a) => a.id === workerDone.id)
   assert.ok(survivor, `the Worker is still listed after a cold restart (got ${JSON.stringify(workersAfter.agents.map((a) => a.id))})`)
-  assert.deepEqual([survivor.status, survivor.summary, survivor.typeName], ['done', 'worker done', '写代码'])
+  assert.deepEqual(
+    [survivor.status, survivor.summary, survivor.type, survivor.typeName],
+    ['done', 'worker done', workerDone.type, workerDone.typeName],
+  )
   const survivorDetail = await expect200('restarted gw /gateway/agents/detail (worker)', `${gw2.origin}/gateway/agents/detail?id=${encodeURIComponent(workerDone.id)}`, gHeaders2)
   assert.equal(survivorDetail.worker.prompt, WORKER_TASK)
   assert.deepEqual(survivorDetail.worker.transcript.map((e) => e.kind), ['task', 'assistant', 'end'], 'its process is read back from the session log')

@@ -1,9 +1,12 @@
-export type PetZone = 'crown' | 'leftFin' | 'rightFin' | 'leftCheek' | 'rightCheek' | 'body'
+import type { PetPose } from './pose'
+
+export type PetZone = 'crown' | 'leftFin' | 'rightFin' | 'leftCheek' | 'rightCheek' | 'tail' | 'body'
 
 export interface PetDrawFn {
-  (pose: unknown, cursor: { x: number; y: number }, immediate?: boolean): boolean
+  (pose: Readonly<PetPose>, cursor: { x: number; y: number }, immediate?: boolean): boolean
   hitCursor: { x: number; y: number }
-  region: (cursor: { x: number; y: number }) => PetZone
+  region: (cursor: { x: number; y: number }, hover?: boolean) => PetZone
+  pick: (pose: Readonly<PetPose>, cursor: { x: number; y: number }) => PetZone | null
   dispose: () => void
 }
 
