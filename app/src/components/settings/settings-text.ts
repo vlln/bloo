@@ -35,7 +35,7 @@ export const settingsMessages = {
     modelAccess: '模型接入', deepseekAccount: 'DeepSeek 账号', apiKey: 'API Key',
    
     providerAdd: '添加服务商',
-    providerNameLabel: '名称', providerNamePlaceholder: '服务商名称', providerAddModel: '添加模型', providerModelsLabel: '模型', providerModelIdPlaceholder: '模型 ID',
+    providerNameLabel: '名称', providerNamePlaceholder: '服务商名称', providerAddModel: '添加模型', providerModelsLabel: '模型', providerCtxShort: '上下文', providerOutShort: '输出', providerModelIdPlaceholder: '模型 ID',
     providerDelete: '删除服务商', providerRemoved: '已删除服务商',
     providerModelsCount: (n: number) => `${n} 个模型`, providerNotConfigured: '未配置',
     authNotSignedIn: '未登录', authAdvanced: '高级设置', authInputImage: '图片输入',
@@ -94,7 +94,7 @@ export const settingsMessages = {
     modelAccess: 'Model', deepseekAccount: 'DeepSeek account', apiKey: 'API Key',
    
     providerAdd: 'Add provider',
-    providerNameLabel: 'Name', providerNamePlaceholder: 'Provider name', providerAddModel: 'Add model', providerModelsLabel: 'Models', providerModelIdPlaceholder: 'Model ID',
+    providerNameLabel: 'Name', providerNamePlaceholder: 'Provider name', providerAddModel: 'Add model', providerModelsLabel: 'Models', providerCtxShort: 'Context', providerOutShort: 'Output', providerModelIdPlaceholder: 'Model ID',
     providerDelete: 'Delete provider', providerRemoved: 'Provider deleted',
     providerModelsCount: (n: number) => `${n} models`, providerNotConfigured: 'Not set',
     authNotSignedIn: 'Signed out', authAdvanced: 'Advanced', authInputImage: 'Image input',

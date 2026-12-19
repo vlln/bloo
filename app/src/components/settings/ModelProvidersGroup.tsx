@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, Key as KeyRound, Plus, ArrowsClockwise as RefreshCw } from '@phosphor-icons/react'
+import { CaretRight as ChevronRight, Check, Image as ImageIcon, Key as KeyRound, Plus, ArrowsClockwise as RefreshCw } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -17,7 +17,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { declaredFormValues } from './DeepSeekAuthModal'
-import { SettingsDisclosureRow, SettingsGroup, SettingsRow } from './SettingsLayout'
+import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { settingsLocale, settingsMessages } from './settings-text'
 
 const PROTOCOLS: Array<{ value: ModelApiProtocol; label: string; placeholder: string }> = [
@@ -172,13 +172,18 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
   const proto = PROTOCOLS.find((p) => p.value === protocol) || PROTOCOLS[0]
 
   return (
-    <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] bg-[var(--bg-hover)]/30">
+    <div className="divide-y divide-[var(--border-hairline)]">
       <SettingsRow
-        title={t.providerNameLabel}
-        control={<Input variant="inline" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t.providerNamePlaceholder} className="w-56" />}
-      />
-      <SettingsRow
-        title={t.authProtocol}
+        title={
+          <Input
+            variant="inline"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder={t.providerNamePlaceholder}
+            aria-label={t.providerNameLabel}
+            className="w-44 !justify-start !text-left"
+          />
+        }
         control={
           <Select
             variant="inline"
@@ -197,9 +202,9 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
         title={t.apiKey}
         control={<Input variant="inline" type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder={t.authKeepKeyPlaceholder} className="w-64" />}
       />
-      <div className="px-3.5 py-2.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[13px] font-medium text-[var(--text-primary)]">{t.providerModelsLabel}</span>
+      <SettingsRow
+        title={t.providerModelsLabel}
+        control={
           <div className="flex items-center gap-1.5">
             <Input
               variant="inline"
@@ -212,7 +217,7 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
                 }
               }}
               placeholder={t.providerModelIdPlaceholder}
-              className="w-36"
+              className="w-40"
             />
             <IconAction size="md" label={t.providerAddModel} onClick={addManual} disabled={!newModelId.trim()}>
               <Plus className="h-3.5 w-3.5" />
@@ -221,64 +226,51 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
               <RefreshCw className={cn('h-3.5 w-3.5', fetching && 'animate-spin')} />
             </IconAction>
           </div>
+        }
+      />
+      {candidates.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 px-3.5 py-2.5">
+          {candidates.map((c) => {
+            const checked = models.some((m) => m.id === c.id)
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => toggleRemote(c.id)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 cursor-pointer press-pill',
+                  checked
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
+                    : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                )}
+              >
+                {checked && <Check className="h-3 w-3" weight="bold" />}
+                <span className="max-w-[200px] truncate">{c.label}</span>
+              </button>
+            )
+          })}
         </div>
-        {candidates.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {candidates.map((c) => {
-              const checked = models.some((m) => m.id === c.id)
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => toggleRemote(c.id)}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 cursor-pointer press-pill',
-                    checked
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
-                      : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  {checked && <Check className="h-3 w-3" weight="bold" />}
-                  <span className="max-w-[200px] truncate">{c.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
-      {models.length > 0 && (
-        <SettingsDisclosureRow title={t.authAdvanced}>
-          <div className="divide-y divide-[var(--border-hairline)]">
-            <SettingsRow
-              title={t.providerModelsLabel}
-              control={
-                <Select
-                  variant="inline"
-                  aria-label={t.providerModelsLabel}
-                  value={advModel?.id ?? ''}
-                  onValueChange={setExpandedModel}
-                  options={models.map((m) => ({ value: m.id, label: m.id }))}
-                />
-              }
+      )}
+      {advModel && (
+        <SettingsRow
+          title={
+            <Select
+              variant="inline"
+              aria-label={t.providerModelsLabel}
+              value={advModel.id}
+              onValueChange={setExpandedModel}
+              options={models.map((m) => ({ value: m.id, label: m.id }))}
             />
-            {advModel && (
-              <>
-                <SettingsRow
-                  title={t.authContextWindow}
-                  control={<Input variant="inline" value={advModel.contextWindow} onChange={(e) => patchModel(advModel.id, { contextWindow: e.target.value })} placeholder="256k" className="w-28" />}
-                />
-                <SettingsRow
-                  title={t.authMaxTokens}
-                  control={<Input variant="inline" value={advModel.maxTokens} onChange={(e) => patchModel(advModel.id, { maxTokens: e.target.value })} placeholder="16k" className="w-28" />}
-                />
-                <SettingsRow
-                  title={t.authInputImage}
-                  control={<Switch checked={advModel.image} aria-label={t.authInputImage} onCheckedChange={(checked) => patchModel(advModel.id, { image: checked })} />}
-                />
-              </>
-            )}
-          </div>
-        </SettingsDisclosureRow>
+          }
+          control={
+            <div className="flex items-center gap-1.5">
+              <Input variant="inline" value={advModel.contextWindow} onChange={(e) => patchModel(advModel.id, { contextWindow: e.target.value })} placeholder={t.providerCtxShort} aria-label={t.authContextWindow} className="w-16" />
+              <Input variant="inline" value={advModel.maxTokens} onChange={(e) => patchModel(advModel.id, { maxTokens: e.target.value })} placeholder={t.providerOutShort} aria-label={t.authMaxTokens} className="w-16" />
+              <ImageIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              <Switch checked={advModel.image} aria-label={t.authInputImage} onCheckedChange={(checked) => patchModel(advModel.id, { image: checked })} />
+            </div>
+          }
+        />
       )}
       {error && <div className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{error}</div>}
       <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
@@ -312,6 +304,7 @@ interface GroupProps {
 export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, leading, trailing }: GroupProps) {
   const t = settingsMessages[settingsLocale()]
   const [adding, setAdding] = React.useState(false)
+  const [openId, setOpenId] = React.useState<string | null>(null)
   const [accountBusy, setAccountBusy] = React.useState(false)
   const [accountError, setAccountError] = React.useState<string | null>(null)
   const openedAttemptRef = React.useRef<string | null>(null)
@@ -388,19 +381,22 @@ export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, l
             />
           )
         }
+        const open = openId === prov.id
         return (
-          <SettingsDisclosureRow
-            key={prov.id}
-            icon={<IconTile tone="orange"><KeyRound /></IconTile>}
-            title={prov.displayName}
-            subtitle={
-              <StatusDot tone={prov.configured ? 'success' : 'neutral'}>
-                {prov.configured ? t.providerModelsCount(prov.models.length) : t.providerNotConfigured}
-              </StatusDot>
-            }
-          >
-            <ProviderEditor snapshot={snapshot} existing={prov} onUpdated={onUpdated} onDone={() => {}} onToast={onToast} />
-          </SettingsDisclosureRow>
+          <React.Fragment key={prov.id}>
+            <SettingsRow
+              icon={<IconTile tone="orange"><KeyRound /></IconTile>}
+              title={prov.displayName}
+              subtitle={
+                <StatusDot tone={prov.configured ? 'success' : 'neutral'}>
+                  {prov.configured ? t.providerModelsCount(prov.models.length) : t.providerNotConfigured}
+                </StatusDot>
+              }
+              onClick={() => setOpenId(open ? null : prov.id)}
+              control={<ChevronRight aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]', open && 'rotate-90')} />}
+            />
+            {open && <ProviderEditor snapshot={snapshot} existing={prov} onUpdated={onUpdated} onDone={() => {}} onToast={onToast} />}
+          </React.Fragment>
         )
       })}
 
