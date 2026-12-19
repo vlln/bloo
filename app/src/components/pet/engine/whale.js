@@ -94,11 +94,11 @@ function createRegionTest(canvas, camera, head) {
   }
 }
 
-export async function createWhale(canvas) {
+export async function createWhale(canvas, options = {}) {
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
-    antialias: true,
+    antialias: options.antialias !== false,
     powerPreference: 'low-power',
   })
   const scene = new T.Scene()

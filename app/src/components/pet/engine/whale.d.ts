@@ -10,4 +10,4 @@ export interface PetDrawFn {
   dispose: () => void
 }
 
-export function createWhale(canvas: HTMLCanvasElement): Promise<PetDrawFn>
+export function createWhale(canvas: HTMLCanvasElement, options?: { antialias?: boolean }): Promise<PetDrawFn>
