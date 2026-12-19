@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { resolveWhaleRuntime } from '../../protocol/whale-home.mjs'
 import { createLocalDshWorkerRuntime } from './local-runtime.mjs'
 import { createAcpWorkerRuntime } from './acp-runtime.mjs'
 import { createWorkerRegistry, handleWorkerDriversHttp } from './worker-registry.mjs'
@@ -12,7 +13,8 @@ export function createDefaultWorkerHub({ ctx, defaultCwd, getWorkspaceId, listPr
   const external = createAcpWorkerRuntime({
     ctx,
     defaultCwd,
-    storePath: defaultCwd ? join(defaultCwd, 'external.json') : '',
+    // Runtime state lives in <WHALE_RUNTIME>, strictly separated from <WHALE_HOME>/workers/*.json declarations.
+    storePath: join(resolveWhaleRuntime(), 'acp-workers.json'),
     onFact,
   })
   const workerRegistry = createWorkerRegistry({ acpRuntime: external })
