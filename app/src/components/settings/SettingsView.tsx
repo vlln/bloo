@@ -28,7 +28,7 @@ import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup, WorkerDriversGroup } from './ExtensionsSettings'
-import { ModelProviderDetail } from './ModelProviderDetail'
+import { ModelProvidersGroup } from './ModelProvidersGroup'
 import { cn } from '@/lib/utils'
 import { useEscapeLayer } from '@/lib/escape-stack'
 import {
@@ -52,8 +52,8 @@ interface SettingsViewProps {
   gatewayStatus: GatewayStatusSnapshot | null
   modelAuth?: ModelAuthSnapshot | null
   focusSubView?: {
-    view: 'root' | 'model-auth' | 'pet' | 'feishu'
-    highlightItem?: 'vault' | 'mcp' | null
+    view: 'root' | 'pet' | 'feishu'
+    highlightItem?: 'vault' | 'mcp' | 'models' | null
     nonce: number
   } | null
   onModelAuthUpdated?: (next: ModelAuthSnapshot) => void
@@ -161,13 +161,13 @@ export function SettingsView({
     }
   }, [connected, onToast, onUserProfileChange, t.profileSaveFailed, t.profileSaved, t.profileTooLarge])
 
-  const [subView, setSubView] = React.useState<'root' | 'model-auth' | 'pet' | 'feishu'>('root')
+  const [subView, setSubView] = React.useState<'root' | 'pet' | 'feishu'>('root')
   const [subViewCrossOrigin, setSubViewCrossOrigin] = React.useState(false)
-  const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | null>(null)
+  const [highlightedItem, setHighlightedItem] = React.useState<'vault' | 'mcp' | 'models' | null>(null)
   const onReturnViewRef = React.useRef(onReturnView)
   onReturnViewRef.current = onReturnView
 
-  const enterSubView = React.useCallback((next: 'model-auth' | 'pet' | 'feishu') => {
+  const enterSubView = React.useCallback((next: 'pet' | 'feishu') => {
     setSubViewCrossOrigin(false)
     setSubView(next)
   }, [])
@@ -266,23 +266,9 @@ export function SettingsView({
     }
   }
 
-  const [selectedProviderId, setSelectedProviderId] = React.useState<string | null>(null)
   const [switchingModel, setSwitchingModel] = React.useState(false)
 
-  const openProviderDetail = (id: string | null) => {
-    setSelectedProviderId(id)
-    enterSubView('model-auth')
-  }
-
-  const subViewNode = subView === 'model-auth' ? (
-    <ModelProviderDetail
-      snapshot={modelAuth ?? null}
-      providerId={selectedProviderId}
-      onUpdated={(next) => onModelAuthUpdated?.(next)}
-      onClose={handleSubViewBack}
-      onToast={onToast}
-    />
-  ) : subView === 'pet' ? (
+  const subViewNode = subView === 'pet' ? (
     <PageShell
       title={t.pet}
       icon={<Monitor className="h-[22px] w-[22px]" weight="duotone" />}
@@ -600,6 +586,18 @@ export function SettingsView({
                           </Button>
                         }
                       />
+                      {hostUrl && (
+                        <SettingsRow
+                          icon={<IconTile tone="neutral"><Terminal /></IconTile>}
+                          title={t.dshConsole}
+                          control={
+                            <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
+                              <span>{t.open}</span>
+                              <ArrowUpRight className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+                            </Button>
+                          }
+                        />
+                      )}
                     </SettingsGroup>
                   </>
                 ),
@@ -647,7 +645,17 @@ export function SettingsView({
                     </div>
                     <WorkerDriversGroup connected={connected} />
 
-                    <SettingsGroup title={t.modelAccess}>
+                    <div
+                      data-settings-highlight="models"
+                      className={cn('rounded-[14px]', highlightedItem === 'models' && 'animate-card-pulse')}
+                    >
+                      <ModelProvidersGroup
+                        connected={connected}
+                        snapshot={modelAuth ?? null}
+                        onUpdated={(next) => onModelAuthUpdated?.(next)}
+                        onToast={onToast}
+                        leading={
+                          <>
                       <SettingsRow
                         icon={<IconTile tone="orange"><KeyRound /></IconTile>}
                         title={t.deepseekModel}
@@ -674,7 +682,6 @@ export function SettingsView({
                               options={(modelAuth?.models ?? []).map((m) => ({
                                 value: `${m.provider}::${m.id}`,
                                 label: m.label || m.id,
-                                description: m.providerName || m.provider,
                               }))}
                               onValueChange={(val) => {
                                 const sep = val.indexOf('::')
@@ -694,45 +701,10 @@ export function SettingsView({
                           ) : undefined
                         }
                       />
-
-                      {(modelAuth?.providers ?? []).map((prov) => (
-                        <SettingsRow
-                          key={prov.id}
-                          icon={<IconTile tone={prov.kind === 'account' ? 'blue' : 'orange'}><KeyRound /></IconTile>}
-                          title={prov.kind === 'account' ? t.deepseekAccount : prov.displayName}
-                          subtitle={
-                            <StatusDot tone={prov.configured ? 'success' : 'neutral'}>
-                              {prov.configured
-                                ? (prov.models.length > 0 ? t.providerModelsCount(prov.models.length) : t.authSignedIn)
-                                : (prov.kind === 'account' ? t.authNotSignedIn : t.providerNotConfigured)}
-                            </StatusDot>
-                          }
-                          onClick={() => openProviderDetail(prov.id)}
-                        />
-                      ))}
-
-                      <SettingsRow
-                        title={t.providerAdd}
-                        control={
-                          <Button size="sm" variant="secondary" disabled={!connected} onClick={() => openProviderDetail(null)}>
-                            {t.mcpAdd}
-                          </Button>
+                          </>
                         }
                       />
-
-                      {hostUrl && (
-                        <SettingsRow
-                          icon={<IconTile tone="neutral"><Terminal /></IconTile>}
-                          title={t.dshConsole}
-                          control={
-                            <Button size="sm" variant="secondary" onClick={() => void openExternalTarget(hostUrl)}>
-                              <span>{t.open}</span>
-                              <ArrowUpRight className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
-                            </Button>
-                          }
-                        />
-                      )}
-                    </SettingsGroup>
+                    </div>
                   </>
                 ),
               },

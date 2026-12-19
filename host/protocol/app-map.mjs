@@ -103,7 +103,7 @@ export const SETTINGS_MAP = Object.freeze([
     category: 'capabilities',
     subView: 'root',
     label: '能力',
-    doc: '管理笔记库挂载、MCP 服务器接入、模型接入与 DSH 后台控制台入口。',
+    doc: '管理笔记库挂载、MCP 服务器接入与模型接入。',
   }),
   Object.freeze({
     id: 'capabilities/vault',
@@ -127,9 +127,10 @@ export const SETTINGS_MAP = Object.freeze([
     id: 'model',
     uri: 'whale://settings/model',
     category: 'capabilities',
-    subView: 'model-auth',
+    subView: 'root',
+    highlightItem: 'models',
     label: '模型接入',
-    doc: '登录 DeepSeek 账号或配置自定义 API Base URL、API Key 与默认模型。',
+    doc: '登录 DeepSeek 账号，或添加自定义服务商（Base URL、API Key、多个模型）。',
   }),
 ])
 

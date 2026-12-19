@@ -273,12 +273,12 @@ export function App() {
   const [modelAuth, setModelAuth] = React.useState<ModelAuthSnapshot | null>(null)
   const [settingsFocusSubView, setSettingsFocusSubView] = React.useState<{
     view: SettingsSubViewId
-    highlightItem?: 'vault' | 'mcp' | null
+    highlightItem?: 'vault' | 'mcp' | 'models' | null
     nonce: number
   } | null>(null)
   const openModelAuthView = React.useCallback(() => {
     setSettingsCategory('capabilities')
-    setSettingsFocusSubView({ view: 'model-auth', nonce: Date.now() })
+    setSettingsFocusSubView({ view: 'root', highlightItem: 'models', nonce: Date.now() })
     jumpToView('settings')
   }, [jumpToView])
   const autoPromptedAuthRef = React.useRef(false)

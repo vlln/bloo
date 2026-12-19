@@ -8,14 +8,14 @@ export interface AppViewDescriptor {
 }
 
 export type SettingsCategoryId = 'appearance' | 'channels' | 'capabilities'
-export type SettingsSubViewId = 'root' | 'model-auth' | 'pet' | 'feishu'
+export type SettingsSubViewId = 'root' | 'pet' | 'feishu'
 
 export interface SettingsEntryDescriptor {
   readonly id: string
   readonly uri: string
   readonly category: SettingsCategoryId
   readonly subView: SettingsSubViewId
-  readonly highlightItem?: 'vault' | 'mcp'
+  readonly highlightItem?: 'vault' | 'mcp' | 'models'
   readonly label: string
   readonly doc: string
 }
@@ -31,5 +31,5 @@ export declare function resolveSettingsTarget(address: {
 } | null | undefined): {
   category: SettingsCategoryId
   subView: SettingsSubViewId
-  highlightItem: 'vault' | 'mcp' | null
+  highlightItem: 'vault' | 'mcp' | 'models' | null
 }
