@@ -30,7 +30,6 @@ export function usePetCanvas(
   const retryRef = useRef<HTMLButtonElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const bubbleRef = useRef<HTMLButtonElement | null>(null)
-  const pillRef = useRef<HTMLFormElement | null>(null)
   const drawRef = useRef<PetDrawFn | null>(null)
   const gazeRef = useRef(gazeEnabled)
   gazeRef.current = gazeEnabled
@@ -162,10 +161,7 @@ export function usePetCanvas(
             const stroke = pet.pointer(point.x, point.y, pixelHit, time, width, height, region)
             if (stroke) report.stroke(stroke, time)
 
-            const pill = pillRef.current
-            const pillVisible = pill?.dataset.visible === 'true' || pill?.matches(':focus-within')
-            const domHit = hitElement(bubbleRef.current, cursor) || hitElement(statusRef.current, cursor) ||
-              (pillVisible && hitElement(pill, cursor))
+            const domHit = hitElement(bubbleRef.current, cursor) || hitElement(statusRef.current, cursor)
             const hoverHit = pixelHit || domHit || Boolean(pet.press)
             if (hoverHit !== lastHoverHit) {
               lastHoverHit = hoverHit
@@ -267,7 +263,7 @@ export function usePetCanvas(
   }
 
   return {
-    canvasRef, bubbleRef, pillRef, statusRef, retryRef,
+    canvasRef, bubbleRef, statusRef, retryRef,
     cursorHit, canvasReady, loadFailed, hitFailed,
     retry: () => setLoadFailed(false),
     pointerHandlers: {

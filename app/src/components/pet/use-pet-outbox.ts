@@ -10,8 +10,6 @@ export function usePetOutbox(petRef: RefObject<Pet | null>, nextId: () => number
   const [restoredIds] = useState(() => new Set(outbox.map(item => item.operationId)))
   const [retryId, setRetryId] = useState<string>()
   const [storageError, setStorageError] = useState(false)
-  const pendingText = outbox.find(item => item.kind === 'utterance')
-  const [quickText, setQuickText] = useState(pendingText?.payload.text ?? '')
   const [failed, setFailed] = useState(false)
   const [received, setReceived] = useState(false)
   const delivery = outbox[0]
@@ -32,15 +30,6 @@ export function usePetOutbox(petRef: RefObject<Pet | null>, nextId: () => number
     const operationId = crypto.randomUUID()
     setOutbox(items => [...items, { kind: 'file_drop', operationId, payload: { files } }])
   }, [])
-
-  function enqueueText() {
-    const text = quickText.trim()
-    if (!text) return
-    const operationId = crypto.randomUUID()
-    setOutbox(items => items.some(item => item.kind === 'utterance')
-      ? items
-      : [...items, { kind: 'utterance', operationId, payload: { text } }])
-  }
 
   useEffect(() => {
     if (!isTauriRuntime()) return
@@ -65,7 +54,6 @@ export function usePetOutbox(petRef: RefObject<Pet | null>, nextId: () => number
     setReceived(false)
     void sendBodyInteraction({ ...delivery, tier: 'agent', surfaceId: 'desktop:pet' }).then(() => {
       if (disposed) return
-      if (delivery.kind === 'utterance') setQuickText('')
       setOutbox(items => items.slice(1))
       setReceived(true)
       petRef.current?.request('nod', nowSec(), nextId())
@@ -94,7 +82,7 @@ export function usePetOutbox(petRef: RefObject<Pet | null>, nextId: () => number
   }
 
   return {
-    quickText, setQuickText, textPending: Boolean(pendingText), enqueueText, enqueueFiles,
+    enqueueFiles,
     delivery, queued: Math.max(0, outbox.length - 1), failed, received, restored, storageError,
     retryDelivery, cancelDelivery,
   }

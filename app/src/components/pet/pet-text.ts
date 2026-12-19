@@ -4,7 +4,7 @@ export const petLocale = detectLocale
 
 export const petMessages = {
   zh: {
-    defaultPersonaName: '蓝莓鲸', inputPlaceholder: '说点什么…', send: '发送',
+    defaultPersonaName: '蓝莓鲸',
     loadingFailed: '桌宠加载失败', retry: '重试', cancel: '取消', sending: '正在发送…',
     textFailed: '消息未确认', filesFailed: '文件未确认', sent: '已收到', open: '打开主窗口',
     restored: '上次投递待确认', storageError: '待发内容未能保存',
@@ -13,7 +13,7 @@ export const petMessages = {
     hitRetry: '点击区域更新失败，请移开鼠标再试',
   },
   en: {
-    defaultPersonaName: 'Bloo', inputPlaceholder: 'Say something…', send: 'Send',
+    defaultPersonaName: 'Bloo',
     loadingFailed: 'Could not load Bloo', retry: 'Retry', cancel: 'Cancel', sending: 'Sending…',
     textFailed: 'Message unconfirmed', filesFailed: 'Files unconfirmed', sent: 'Received', open: 'Open main window',
     restored: 'Pending from last session', storageError: 'Could not save queue',

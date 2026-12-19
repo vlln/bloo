@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
-import { PaperPlaneRight as Send } from '@phosphor-icons/react'
 import { focusMainWindow, isTauriRuntime, openPetContextMenu } from '../../lib/pet-gateway'
 import type { Pet } from './engine/pet.js'
 import { usePetCanvas } from './use-pet-canvas'
@@ -22,8 +21,6 @@ export function PetSurfaceApp() {
   const petRef = useRef<Pet | null>(null)
   const reqIdRef = useRef(1)
   const nextId = useCallback(() => reqIdRef.current++, [])
-  const composingRef = useRef(false)
-  const compositionEndAtRef = useRef(0)
 
   const { whisper, showWhisper, clearWhisper, handleBubbleClick } = usePetWhisper()
   const {
@@ -32,7 +29,7 @@ export function PetSurfaceApp() {
   } = usePetPresence(petRef, nextId, t.defaultPersonaName, clearWhisper)
   const reportGeometry = usePetGateway({ petRef, presenceRef, receivePresence, nextId, showWhisper })
   const {
-    quickText, setQuickText, textPending, enqueueText, enqueueFiles,
+    enqueueFiles,
     delivery, queued, failed, received, restored, storageError, retryDelivery, cancelDelivery,
   } = usePetOutbox(petRef, nextId)
   const files = delivery?.kind === 'file_drop' ? delivery.payload.files : []
@@ -87,8 +84,8 @@ export function PetSurfaceApp() {
   }, [changeDnd, presenceRef])
 
   const {
-    canvasRef, bubbleRef, pillRef, statusRef, retryRef,
-    cursorHit, canvasReady, loadFailed, hitFailed, retry, pointerHandlers,
+    canvasRef, bubbleRef, statusRef, retryRef,
+    canvasReady, loadFailed, hitFailed, retry, pointerHandlers,
   } = usePetCanvas(petRef, presenceRef, gazeEnabled, reportGeometry)
 
   const showingStatus = Boolean(delivery || received || dndNotice || dndError || hitFailed)
@@ -99,12 +96,6 @@ export function PetSurfaceApp() {
     setDragOver(false)
     const files = Array.from(e.dataTransfer.files || []).map((f) => f.name).filter(Boolean)
     if (!isTauriRuntime()) enqueueFiles(files)
-  }
-
-  const handleQuickUtterance = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (composingRef.current || Date.now() - compositionEndAtRef.current < 80) return
-    enqueueText()
   }
 
   if (loadFailed) return (
@@ -199,49 +190,6 @@ export function PetSurfaceApp() {
           <p className="line-clamp-2">{whisper.text}</p>
         </button>
       )}
-
-      {/* Hover quick-say pill */}
-      <form
-        ref={pillRef}
-        data-visible={Boolean(cursorHit || quickText)}
-        onSubmit={handleQuickUtterance}
-        className={`liquid-glass-menu absolute bottom-1.5 left-1/2 z-20 flex w-[calc(100%-12px)] max-w-[184px] -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-1 transition-opacity duration-200 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:ring-2 ${
-          cursorHit || quickText ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      >
-        <input
-          type="text"
-          readOnly={textPending}
-          aria-label={t.inputPlaceholder}
-          value={quickText}
-          onChange={(e) => setQuickText(e.target.value)}
-          onCompositionStart={() => {
-            composingRef.current = true
-          }}
-          onCompositionEnd={() => {
-            composingRef.current = false
-            compositionEndAtRef.current = Date.now()
-          }}
-          onKeyDown={(e) => {
-            if (
-              e.key === 'Enter' &&
-              (e.nativeEvent.isComposing || e.keyCode === 229 || composingRef.current || Date.now() - compositionEndAtRef.current < 80)
-            ) {
-              e.preventDefault()
-            }
-          }}
-          placeholder={t.inputPlaceholder}
-          className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={textPending || !quickText.trim()}
-          aria-label={t.send}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white transition hover:brightness-110 cursor-pointer"
-        >
-          <Send className="h-2.5 w-2.5" />
-        </button>
-      </form>
     </div>
   )
 }
