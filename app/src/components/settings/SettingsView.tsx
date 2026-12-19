@@ -5,6 +5,7 @@ import {
   getPetWindowVisible,
   onPetWindowVisibility,
   togglePetWindow,
+  updateModelAuth,
   workKey,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
@@ -21,12 +22,13 @@ import { Input } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
 import { KeepAliveSwitch } from '@/components/ui/keep-alive'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup, WorkerDriversGroup } from './ExtensionsSettings'
-import { DeepSeekAuthModal } from './DeepSeekAuthModal'
+import { ModelProviderDetail } from './ModelProviderDetail'
 import { cn } from '@/lib/utils'
 import { useEscapeLayer } from '@/lib/escape-stack'
 import {
@@ -264,9 +266,18 @@ export function SettingsView({
     }
   }
 
+  const [selectedProviderId, setSelectedProviderId] = React.useState<string | null>(null)
+  const [switchingModel, setSwitchingModel] = React.useState(false)
+
+  const openProviderDetail = (id: string | null) => {
+    setSelectedProviderId(id)
+    enterSubView('model-auth')
+  }
+
   const subViewNode = subView === 'model-auth' ? (
-    <DeepSeekAuthModal
+    <ModelProviderDetail
       snapshot={modelAuth ?? null}
+      providerId={selectedProviderId}
       onUpdated={(next) => onModelAuthUpdated?.(next)}
       onClose={handleSubViewBack}
       onToast={onToast}
@@ -641,18 +652,74 @@ export function SettingsView({
                         icon={<IconTile tone="orange"><KeyRound /></IconTile>}
                         title={t.deepseekModel}
                         subtitle={
-                          modelAuth?.ready
-                            ? modelAuth.selection.model
-                            : (
-                              <span className="text-[var(--status-warning)]">
-                                {modelAuth?.errors?.length
-                                  ? t.modelUnreadable(modelAuth.errors[0])
-                                  : t.modelMissing}
-                              </span>
-                            )
+                          !modelAuth?.ready ? (
+                            <span className="text-[var(--status-warning)]">
+                              {modelAuth?.errors?.length
+                                ? t.modelUnreadable(modelAuth.errors[0])
+                                : t.modelMissing}
+                            </span>
+                          ) : undefined
                         }
-                        onClick={() => enterSubView('model-auth')}
+                        control={
+                          (modelAuth?.models?.length ?? 0) > 0 ? (
+                            <Select
+                              variant="inline"
+                              aria-label={t.deepseekModel}
+                              disabled={switchingModel}
+                              value={
+                                modelAuth?.selection?.provider && modelAuth?.selection?.model
+                                  ? `${modelAuth.selection.provider}::${modelAuth.selection.model}`
+                                  : ''
+                              }
+                              options={(modelAuth?.models ?? []).map((m) => ({
+                                value: `${m.provider}::${m.id}`,
+                                label: m.label || m.id,
+                                description: m.providerName || m.provider,
+                              }))}
+                              onValueChange={(val) => {
+                                const sep = val.indexOf('::')
+                                if (sep <= 0) return
+                                const provider = val.slice(0, sep)
+                                const model = val.slice(sep + 2)
+                                setSwitchingModel(true)
+                                void updateModelAuth({ action: 'select_model', provider, model })
+                                  .then((next) => {
+                                    onModelAuthUpdated?.(next)
+                                    onToast?.(t.authSaved)
+                                  })
+                                  .catch((err) => onToast?.(err instanceof Error ? err.message : String(err)))
+                                  .finally(() => setSwitchingModel(false))
+                              }}
+                            />
+                          ) : undefined
+                        }
                       />
+
+                      {(modelAuth?.providers ?? []).map((prov) => (
+                        <SettingsRow
+                          key={prov.id}
+                          icon={<IconTile tone={prov.kind === 'account' ? 'blue' : 'orange'}><KeyRound /></IconTile>}
+                          title={prov.kind === 'account' ? t.deepseekAccount : prov.displayName}
+                          subtitle={
+                            <StatusDot tone={prov.configured ? 'success' : 'neutral'}>
+                              {prov.configured
+                                ? (prov.models.length > 0 ? t.providerModelsCount(prov.models.length) : t.authSignedIn)
+                                : (prov.kind === 'account' ? t.authNotSignedIn : t.providerNotConfigured)}
+                            </StatusDot>
+                          }
+                          onClick={() => openProviderDetail(prov.id)}
+                        />
+                      ))}
+
+                      <SettingsRow
+                        title={t.providerAdd}
+                        control={
+                          <Button size="sm" variant="secondary" disabled={!connected} onClick={() => openProviderDetail(null)}>
+                            {t.mcpAdd}
+                          </Button>
+                        }
+                      />
+
                       {hostUrl && (
                         <SettingsRow
                           icon={<IconTile tone="neutral"><Terminal /></IconTile>}

@@ -364,6 +364,27 @@ export interface HeadContextSnapshot {
 
 export type ModelApiProtocol = 'anthropic-messages' | 'openai-completions' | 'openai-responses'
 
+export interface ModelProviderModel {
+  id: string
+  name?: string
+  contextWindow?: number
+  maxTokens?: number
+  input: string[]
+}
+
+export interface ModelProviderRecord {
+  id: string
+  kind: 'account' | 'custom'
+  displayName: string
+  protocol?: ModelApiProtocol
+  baseUrl?: string
+  apiKeyEnv?: string
+  configured: boolean
+  preview?: string
+  source?: string
+  models: ModelProviderModel[]
+}
+
 export interface ModelAuthSnapshot {
   ok: boolean
   ready: boolean
@@ -386,11 +407,12 @@ export interface ModelAuthSnapshot {
     /** Capacities and input kinds the owner declared for each custom model. */
     models?: Array<{ id: string; contextWindow?: number; maxTokens?: number; input: string[] }>
   }
+  providers?: ModelProviderRecord[]
   selection: {
     provider: string
     model: string
   }
-  models: Array<{ id: string; label?: string; provider: string }>
+  models: Array<{ id: string; label?: string; provider: string; providerName?: string }>
   /** Reads the host could not complete, verbatim; their fields above are unknown, not "unset". */
   errors?: string[]
 }
@@ -548,7 +570,9 @@ export async function updateModelAuth(
     | { action: 'sign_in' }
     | { action: 'cancel_sign_in'; attemptId: string }
     | { action: 'sign_out' }
-    | { action: 'fetch_models'; protocol: ModelApiProtocol; baseUrl?: string; apiKey?: string }
+    | { action: 'fetch_models'; protocol: ModelApiProtocol; baseUrl?: string; apiKey?: string; providerId?: string }
+    | { action: 'save_provider'; providerId?: string; displayName: string; protocol: ModelApiProtocol; baseUrl: string; apiKey?: string; models: Array<{ id: string; name?: string; contextWindow?: number; maxTokens?: number; input?: string[] }>; selectModel?: string }
+    | { action: 'delete_provider'; providerId: string }
     | { action: 'set_api_key'; protocol?: ModelApiProtocol; apiKey?: string; baseUrl?: string; model?: string; contextWindow?: number; maxTokens?: number; inputModalities?: string[] }
     | { action: 'clear_api_key' }
     | { action: 'select_model'; provider: string; model: string },
