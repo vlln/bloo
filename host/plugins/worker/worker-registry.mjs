@@ -91,6 +91,17 @@ export function createWorkerRegistry({
 } = {}) {
   const workersDir = join(whaleHome, 'workers')
   const stateStore = createExtensionsStateStore(runtimeDir)
+  const prefsPath = join(runtimeDir, 'worker-models.json')
+
+  // Preferred model per Worker is a user choice kept in the local runtime (models change; never portable).
+  function readModelPrefs() {
+    try {
+      const parsed = JSON.parse(readFileSync(prefsPath, 'utf8'))
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
 
   function readDeclarations() {
     if (!existsSync(workersDir)) return []
@@ -155,6 +166,7 @@ export function createWorkerRegistry({
       .filter((item) => item.canActivate && !item.error)
       .map(toRuntimeDriver)
     acpRuntime?.setCustomDrivers?.(activeDrivers)
+    acpRuntime?.setModelPreferences?.(readModelPrefs())
     return custom
   }
 
@@ -181,7 +193,24 @@ export function createWorkerRegistry({
         error: null,
       }
     })
-    return [...builtins, ...readDeclarations()]
+    const prefs = readModelPrefs()
+    return [...builtins, ...readDeclarations()].map((w) => {
+      const defaultModel = prefs[w.id] || w.defaultModel
+      return defaultModel ? { ...w, defaultModel } : w
+    })
+  }
+
+  function setDefaultModel(rawId, model) {
+    const id = normalizeWorkerDriverId(rawId)
+    if (!list().some((w) => w.id === id)) throw new Error(`Worker "${id}" not found`)
+    const prefs = readModelPrefs()
+    const clean = String(model ?? '').trim()
+    if (clean) prefs[id] = clean
+    else delete prefs[id]
+    mkdirSync(runtimeDir, { recursive: true })
+    writeFileSync(prefsPath, `${JSON.stringify(prefs, null, 2)}\n`, 'utf8')
+    reconcile()
+    return list().find((w) => w.id === id)
   }
 
   function saveWorker(rawId, rawConfig = {}, { autoApprove = false } = {}) {
@@ -257,6 +286,7 @@ export function createWorkerRegistry({
     toggle,
     remove,
     probe,
+    setDefaultModel,
   }
 }
 
@@ -366,6 +396,10 @@ export async function handleWorkerDriversHttp(req, res, url, { workerRegistry, r
       const body = await readBody(req, 16 * 1024)
       const worker = workerRegistry.toggle(body?.id, Boolean(body?.enabled))
       return reply(200, { ok: true, worker })
+    }
+    if (req.method === 'POST' && path === '/whale/worker-drivers/model') {
+      const body = await readBody(req, 16 * 1024)
+      return reply(200, { ok: true, worker: workerRegistry.setDefaultModel(body?.id, body?.model) })
     }
     if (req.method === 'POST' && path === '/whale/worker-drivers/probe') {
       const body = await readBody(req, 16 * 1024)

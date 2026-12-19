@@ -25,6 +25,9 @@ import { formatElapsed, formatShortTime } from '@/lib/format-time'
 import { humanizeError } from '@/lib/humanize-error'
 import { useAgents } from '@/lib/use-agents'
 import { useOptimisticMap } from '@/lib/use-optimistic'
+import { fetchWorkerDrivers, type WorkerDriverRecord } from '@/shared/api/extensions'
+import { HeadModelRow } from './AgentModelRows'
+import { WorkerAddRow, WorkerTypeDetail, workerStatus } from './WorkerManagement'
 import { cn } from '@/lib/utils'
 import { agentsLocale, agentsMessages } from './agents-text'
 
@@ -32,6 +35,8 @@ type Words = (typeof agentsMessages)[keyof typeof agentsMessages]
 
 export const HEAD_AGENT_ID = 'head'
 export const workerAgentId = (workerId: string) => `worker:${workerId}`
+const TYPE_PREFIX = 'type:'
+const isTypeId = (id: string) => id.startsWith(TYPE_PREFIX)
 
 interface AgentsViewProps {
   connected: boolean
@@ -76,6 +81,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
   const [detailsById, setDetailsById] = React.useState<Record<string, AgentDetail>>({})
   const [detailError, setDetailError] = React.useState<DetailError | null>(null)
   const [headContext, setHeadContext] = React.useState<HeadContextSnapshot | null>(null)
+  const [drivers, setDrivers] = React.useState<WorkerDriverRecord[]>([])
   const [detailTick, setDetailTick] = React.useState(0)
   const [uncontrolledDrillOpen, setUncontrolledDrillOpen] = React.useState(false)
   const drillOpen = controlledDrillOpen ?? uncontrolledDrillOpen
@@ -99,7 +105,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
   }, [drillOpen])
 
   React.useEffect(() => {
-    if (!connected || !selectedId) return
+    if (!connected || !selectedId || isTypeId(selectedId)) return
     const controller = new AbortController()
     void fetchAgentDetail(selectedId, controller.signal)
       .then((res) => {
@@ -119,6 +125,15 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
     }
     return () => controller.abort()
   }, [connected, selectedId, refreshKey, detailTick, locale])
+
+  const reloadDrivers = React.useCallback(() => {
+    if (!connected) return
+    void fetchWorkerDrivers().then(setDrivers).catch(() => {})
+  }, [connected])
+
+  React.useEffect(() => {
+    reloadDrivers()
+  }, [reloadDrivers, refreshKey])
 
   const handleStop = async (workerId: string) => {
     try {
@@ -147,6 +162,11 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
     }
     return [...seen.entries()].map(([id, label]) => ({ id, label, description: '' }))
   }, [hostWorkerPresets, workers])
+  const typeRows = React.useMemo(() => {
+    const rows = drivers.map((d) => ({ id: d.id, label: d.name || d.id, description: d.description, driver: d as WorkerDriverRecord | undefined }))
+    for (const p of workerPresets) if (!rows.some((r) => r.id === p.id)) rows.unshift({ id: p.id, label: p.label, description: p.description, driver: undefined })
+    return rows
+  }, [drivers, workerPresets])
   const when = (iso?: string | null) => (iso ? formatShortTime(iso, locale) : '')
 
   const singleRow = (
@@ -173,9 +193,12 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
 
   const activeDetail = detailsById[selectedId] ?? null
   const summaryAgent = activeDetail?.agent ?? agents.find((a) => a.id === selectedId) ?? null
-  const detailTitle = selectedId === HEAD_AGENT_ID
-    ? personaName
-    : (summaryAgent?.title || w.title)
+  const typeDriver = isTypeId(selectedId) ? typeRows.find((r) => r.id === selectedId.slice(TYPE_PREFIX.length)) : undefined
+  const detailTitle = isTypeId(selectedId)
+    ? (typeDriver?.label || w.title)
+    : selectedId === HEAD_AGENT_ID
+      ? personaName
+      : (summaryAgent?.title || w.title)
 
   return (
     <>
@@ -189,8 +212,19 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
           contentClassName="space-y-6"
           leading={<BackButton label={w.back} onClick={() => setDrillOpen(false)} />}
         >
+          {isTypeId(selectedId) ? (
+            <WorkerTypeDetail
+              typeId={selectedId.slice(TYPE_PREFIX.length)}
+              driver={typeDriver?.driver}
+              connected={connected}
+              onChanged={() => { reloadDrivers(); reload() }}
+              onRemoved={() => { setDrillOpen(false); reloadDrivers(); reload() }}
+              onToast={onToast}
+            />
+          ) : (
           <AgentDetailPane
             connected={connected}
+            onToast={onToast}
             selectedId={selectedId}
             detail={activeDetail}
             error={detailError?.id === selectedId ? detailError : null}
@@ -202,6 +236,7 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
             onOpenGoals={onOpenGoals}
             onOpenMemory={onOpenMemory}
           />
+          )}
         </PageShell>
       )}
       <div className={drillOpen ? 'hidden' : 'flex-1 min-w-0 h-full flex'}>
@@ -240,29 +275,26 @@ export function AgentsView({ connected, personaName, selectedId, onSelect, drill
               )}
 
               <SectionPanel title={w.groupWorkers}>
-                {workerPresets.length > 0 ? (
-                  workerPresets.map((preset) => {
-                    const activeCount = running.filter((r) => r.type === preset.id).length
-                    return (
-                      <PanelRow
-                        key={preset.id}
-                        icon={<IconTile tone="purple"><Cpu /></IconTile>}
-                        title={preset.label}
-                        subtitle={
-                          activeCount > 0 ? (
-                            <StatusDot tone="accent" pulse>{`${activeCount} ${w.statusRunning}`}</StatusDot>
-                          ) : preset.description || undefined
-                        }
-                        trailingText={preset.id}
-                      />
-                    )
-                  })
-                ) : (
-                  <PanelRow
-                    icon={<IconTile tone="purple"><Cpu /></IconTile>}
-                    title={w.workerPresetBuiltinTitle}
-                  />
-                )}
+                {typeRows.map((row) => {
+                  const activeCount = running.filter((r) => r.type === row.id).length
+                  const status = workerStatus(row.driver, w)
+                  return (
+                    <PanelRow
+                      key={row.id}
+                      icon={<IconTile tone="purple"><Cpu /></IconTile>}
+                      title={row.label}
+                      subtitle={
+                        activeCount > 0 ? (
+                          <StatusDot tone="accent" pulse>{`${activeCount} ${w.statusRunning}`}</StatusDot>
+                        ) : status.tone !== 'success' ? (
+                          <StatusDot tone={status.tone}>{status.label}</StatusDot>
+                        ) : row.description || undefined
+                      }
+                      onClick={() => openAgentDetail(`${TYPE_PREFIX}${row.id}`)}
+                    />
+                  )
+                })}
+                <WorkerAddRow connected={connected} onSaved={() => { reloadDrivers(); reload() }} />
               </SectionPanel>
             </div>
           </ViewStateGate>
@@ -401,10 +433,11 @@ interface AgentDetailPaneProps {
   onStopWorker: (workerId: string) => Promise<void>
   onOpenGoals: () => void
   onOpenMemory: () => void
+  onToast?: (label: string) => void
 }
 
 /** L3: one Agent's status, what wakes it, and (system) its runs or (Worker) its task and process. */
-export function AgentDetailPane({ connected, selectedId, detail: shown, error: detailError, onRetry, headContext, onToggleRoutine, onStopWorker, onOpenGoals, onOpenMemory }: AgentDetailPaneProps) {
+export function AgentDetailPane({ connected, selectedId, detail: shown, error: detailError, onRetry, headContext, onToggleRoutine, onStopWorker, onOpenGoals, onOpenMemory, onToast = () => {} }: AgentDetailPaneProps) {
   const locale = agentsLocale()
   const w = agentsMessages[locale]
   const [stopping, setStopping] = React.useState(false)
@@ -484,6 +517,12 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
     return (
       <div className="space-y-6">
         {toggles.error && <p role="alert" className="px-1 text-[12px] text-[var(--status-danger)]">{w.toggleFailed(toggles.error)}</p>}
+
+        {agent.kind === 'head' && (
+          <SectionPanel title={w.rowModel}>
+            <HeadModelRow connected={connected} onToast={onToast} />
+          </SectionPanel>
+        )}
 
         {agent.kind === 'head' && headContext && (
           <SectionPanel title={w.sectionStatus}>

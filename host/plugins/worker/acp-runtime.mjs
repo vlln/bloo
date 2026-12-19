@@ -208,6 +208,7 @@ export function createAcpWorkerRuntime({
   const activeTurns = new Map() // workerId -> { text, seenTools: Set, stopping: boolean }
   const pool = new Map() // driver.id -> { child, conn, caps, attachedSessions: Set, idleTimer, stderr, startingPromise }
   let customDrivers = []
+  let modelPrefs = {} // driver.id -> preferred model (user choice; wins over declared defaultModel)
   let hydrated = false
 
   const allDrivers = () => [...drivers, ...customDrivers]
@@ -520,7 +521,7 @@ export function createAcpWorkerRuntime({
         entry = await ensureConnection(driver)
         const isFirstAttach = !record.external_session_id
         const sessionId = await ensureSessionAttached(entry, record)
-        const targetModel = String(model || (isFirstAttach ? driver.defaultModel || '' : '')).trim()
+        const targetModel = String(model || (isFirstAttach ? modelPrefs[driver.id] || driver.defaultModel || '' : '')).trim()
         if (targetModel) {
           await applySessionModel(entry, sessionId, record, targetModel)
         }
@@ -803,6 +804,11 @@ export function createAcpWorkerRuntime({
       available = detectAvailable()
     },
 
+    /** User-chosen default model per driver id; applied when a new session first attaches. */
+    setModelPreferences(next = {}) {
+      modelPrefs = next && typeof next === 'object' ? { ...next } : {}
+    },
+
     /** Read-only ACP initialize probe for a driver (does not persist connection or send prompts). */
     async probeDriver(driver) {
       if (!driver?.binPath) return { ok: false, id: driver?.id || '', error: 'Executable not found' }
@@ -877,7 +883,7 @@ export function createAcpWorkerRuntime({
         name: driver.name,
         description: driver.description,
         driver: driver.shortId,
-        ...(driver.defaultModel ? { default_model: driver.defaultModel } : {}),
+        ...((modelPrefs[driver.id] || driver.defaultModel) ? { default_model: modelPrefs[driver.id] || driver.defaultModel } : {}),
         ok: probed.ok,
         ...(probed.agentInfo ? { agent_info: probed.agentInfo } : {}),
         ...(probed.capabilities ? { capabilities: probed.capabilities } : {}),

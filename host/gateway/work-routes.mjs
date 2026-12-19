@@ -44,6 +44,7 @@ const HOST_PASSTHROUGH_PATHS = new Map([
   ['/gateway/worker-drivers', { methods: ['GET', 'POST', 'DELETE'], limit: 32 * 1024 }],
   ['/gateway/worker-drivers/approve', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/worker-drivers/toggle', { methods: ['POST'], limit: 16 * 1024 }],
+  ['/gateway/worker-drivers/model', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/worker-drivers/probe', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/worker-drivers/remove', { methods: ['POST'], limit: 16 * 1024 }],
   ['/gateway/feedback/bundle', { methods: ['POST'], limit: 64 * 1024 }],

@@ -140,6 +140,15 @@ export interface WorkerDriverRecord {
   canActivate: boolean
   approvedAt: string | null
   error: string | null
+  /** Model the owner prefers for new sessions of this Worker; empty = the Worker's own default. */
+  defaultModel?: string
+}
+
+export interface WorkerProbeResult {
+  ok: boolean
+  agentInfo?: { name?: string; version?: string } | null
+  models?: Array<{ value: string; name: string; group?: string }>
+  error?: string
 }
 
 export async function fetchWorkerDrivers(signal?: AbortSignal): Promise<WorkerDriverRecord[]> {
@@ -177,12 +186,20 @@ export async function toggleWorkerDriver(id: string, enabled: boolean): Promise<
   })).worker ?? null
 }
 
-export async function probeWorkerDriver(id: string): Promise<{ ok: boolean; result?: { ok: boolean; agentInfo?: { name?: string; version?: string } | null; error?: string } }> {
+export async function probeWorkerDriver(id: string): Promise<{ ok: boolean; result?: WorkerProbeResult }> {
   return fetchWork('/gateway/worker-drivers/probe', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id }),
   })
+}
+
+export async function setWorkerDriverModel(id: string, model: string): Promise<WorkerDriverRecord | null> {
+  return (await fetchWork<{ ok: boolean; worker?: WorkerDriverRecord | null }>('/gateway/worker-drivers/model', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, model }),
+  })).worker ?? null
 }
 
 export async function removeWorkerDriver(id: string): Promise<void> {

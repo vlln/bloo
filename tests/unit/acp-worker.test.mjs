@@ -400,3 +400,24 @@ test('worker-registry enforces approval, hot-reconciles custom ACP worker, detec
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('worker-registry keeps the preferred model per Worker in the runtime dir and clears it on empty', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-worker-model-'))
+  const runtimeDir = join(dir, 'runtime')
+  const applied = []
+  const registry = createWorkerRegistry({
+    whaleHome: join(dir, 'home'),
+    runtimeDir,
+    acpRuntime: { setCustomDrivers() {}, setModelPreferences: (p) => applied.push(p) },
+    resolveBin: () => null,
+  })
+  const builtin = registry.list().find((w) => w.builtin)
+  assert.ok(builtin)
+  assert.equal(builtin.defaultModel, undefined)
+  assert.equal(registry.setDefaultModel(builtin.id, ' fast-model ').defaultModel, 'fast-model')
+  assert.deepEqual(applied.at(-1), { [builtin.id]: 'fast-model' })
+  assert.equal(registry.list().find((w) => w.id === builtin.id).defaultModel, 'fast-model')
+  assert.equal(registry.setDefaultModel(builtin.id, '').defaultModel, undefined)
+  assert.deepEqual(applied.at(-1), {})
+  assert.throws(() => registry.setDefaultModel('worker-nope', 'x'), /not found/)
+})

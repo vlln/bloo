@@ -32,8 +32,8 @@ export const settingsMessages = {
     vaultPath: '笔记库路径', vaultPathPlaceholder: '本机文件夹的绝对路径', vaultMount: '挂载',
     skills: '技能库', skillsTitle: (n: number) => `已装配 ${n} 项技能`, skillsSubtitle: '可复用办事流程',
     viewSkill: (name: string) => `查看技能 ${name}`, view: '查看',
-    modelAccess: '模型接入', deepseekModel: '当前模型', deepseekAccount: 'DeepSeek 账号', apiKey: 'API Key',
-    modelMissing: '尚未配置模型', modelUnreadable: (why: string) => `读不到模型配置：${why}`, signIn: '登录 / 配置',
+    modelAccess: '模型接入', deepseekAccount: 'DeepSeek 账号', apiKey: 'API Key',
+   
     providerAdd: '添加服务商',
     providerNameLabel: '名称', providerNamePlaceholder: '服务商名称', providerAddModel: '添加模型', providerModelIdPlaceholder: '模型 ID',
     providerDelete: '删除服务商', providerRemoved: '已删除服务商',
@@ -52,8 +52,8 @@ export const settingsMessages = {
     extApprove: '批准', extApproved: '已启用', extConnected: '已连接', extPending: '待审批',
     extTampered: '配置已变更', extWaitingCreds: '缺凭据', extDisabled: '已停用', extError: '出错',
     extReady: '就绪', extUnavailable: '未安装',
-    workerGroup: '外部 Worker', workerAdd: '添加', workerIdPlaceholder: 'Worker ID',
-    workerNamePlaceholder: '显示名称', workerCmdPlaceholder: 'ACP 启动命令',
+   
+   
     feedbackGroup: '诊断与反馈', feedbackTitle: '反馈问题', feedbackSubtitle: '采集脱敏诊断包', feedbackOpen: '反馈…',
     profileGroup: '个人信息', profileName: '称呼', profileNamePlaceholder: '设置你的称呼', profileAvatar: '更换头像',
     profileChoose: '选择…', profileChange: '更换…', profileSaved: '已更新个人信息',
@@ -91,8 +91,8 @@ export const settingsMessages = {
     vaultPath: 'Library path', vaultPathPlaceholder: 'Absolute path of a local folder', vaultMount: 'Mount',
     skills: 'Skills', skillsTitle: (n: number) => `${n} skills installed`, skillsSubtitle: 'Reusable procedures she follows',
     viewSkill: (name: string) => `View skill ${name}`, view: 'View',
-    modelAccess: 'Model', deepseekModel: 'Active model', deepseekAccount: 'DeepSeek account', apiKey: 'API Key',
-    modelMissing: 'No model configured', modelUnreadable: (why: string) => `Could not read model setup: ${why}`, signIn: 'Sign in / set up',
+    modelAccess: 'Model', deepseekAccount: 'DeepSeek account', apiKey: 'API Key',
+   
     providerAdd: 'Add provider',
     providerNameLabel: 'Name', providerNamePlaceholder: 'Provider name', providerAddModel: 'Add model', providerModelIdPlaceholder: 'Model ID',
     providerDelete: 'Delete provider', providerRemoved: 'Provider deleted',
@@ -111,8 +111,8 @@ export const settingsMessages = {
     extApprove: 'Approve', extApproved: 'Enabled', extConnected: 'Connected', extPending: 'Pending',
     extTampered: 'Changed', extWaitingCreds: 'Needs key', extDisabled: 'Disabled', extError: 'Error',
     extReady: 'Ready', extUnavailable: 'Not found',
-    workerGroup: 'External Workers', workerAdd: 'Add', workerIdPlaceholder: 'Worker ID',
-    workerNamePlaceholder: 'Display name', workerCmdPlaceholder: 'ACP command',
+   
+   
     feedbackGroup: 'Diagnostics & Feedback', feedbackTitle: 'Send feedback', feedbackSubtitle: 'Collect redacted diagnostic bundle', feedbackOpen: 'Report…',
     profileGroup: 'Profile', profileName: 'Name', profileNamePlaceholder: 'Set your name', profileAvatar: 'Change avatar',
     profileChoose: 'Choose…', profileChange: 'Change…', profileSaved: 'Profile saved',

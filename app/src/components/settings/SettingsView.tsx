@@ -1,11 +1,10 @@
 import * as React from 'react'
-import { ArrowUpRight, Camera, Globe, Key as KeyRound, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
+import { ArrowUpRight, Camera, Globe, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
 import {
   openExternalTarget,
   getPetWindowVisible,
   onPetWindowVisibility,
   togglePetWindow,
-  updateModelAuth,
   workKey,
   type GatewayStatusSnapshot,
   type ModelAuthSnapshot,
@@ -22,12 +21,11 @@ import { Input } from '@/components/ui/input'
 import { PageShell } from '@/components/ui/page-shell'
 import { KeepAliveSwitch } from '@/components/ui/keep-alive'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { TopSegmentedTabs } from '@/components/ui/view-top-bar'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
-import { ManagedChannelsGroup, McpSettingsGroup, WorkerDriversGroup } from './ExtensionsSettings'
+import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
 import { ModelProvidersGroup } from './ModelProvidersGroup'
 import { cn } from '@/lib/utils'
 import { useEscapeLayer } from '@/lib/escape-stack'
@@ -265,8 +263,6 @@ export function SettingsView({
       onToast?.(t.quickCaptureFailed)
     }
   }
-
-  const [switchingModel, setSwitchingModel] = React.useState(false)
 
   const subViewNode = subView === 'pet' ? (
     <PageShell
@@ -643,8 +639,6 @@ export function SettingsView({
                     >
                       <McpSettingsGroup connected={connected} />
                     </div>
-                    <WorkerDriversGroup connected={connected} />
-
                     <div
                       data-settings-highlight="models"
                       className={cn('rounded-[14px]', highlightedItem === 'models' && 'animate-card-pulse')}
@@ -654,55 +648,6 @@ export function SettingsView({
                         snapshot={modelAuth ?? null}
                         onUpdated={(next) => onModelAuthUpdated?.(next)}
                         onToast={onToast}
-                        leading={
-                          <>
-                      <SettingsRow
-                        icon={<IconTile tone="orange"><KeyRound /></IconTile>}
-                        title={t.deepseekModel}
-                        subtitle={
-                          !modelAuth?.ready ? (
-                            <span className="text-[var(--status-warning)]">
-                              {modelAuth?.errors?.length
-                                ? t.modelUnreadable(modelAuth.errors[0])
-                                : t.modelMissing}
-                            </span>
-                          ) : undefined
-                        }
-                        control={
-                          (modelAuth?.models?.length ?? 0) > 0 ? (
-                            <Select
-                              variant="inline"
-                              aria-label={t.deepseekModel}
-                              disabled={switchingModel}
-                              value={
-                                modelAuth?.selection?.provider && modelAuth?.selection?.model
-                                  ? `${modelAuth.selection.provider}::${modelAuth.selection.model}`
-                                  : ''
-                              }
-                              options={(modelAuth?.models ?? []).map((m) => ({
-                                value: `${m.provider}::${m.id}`,
-                                label: m.label || m.id,
-                              }))}
-                              onValueChange={(val) => {
-                                const sep = val.indexOf('::')
-                                if (sep <= 0) return
-                                const provider = val.slice(0, sep)
-                                const model = val.slice(sep + 2)
-                                setSwitchingModel(true)
-                                void updateModelAuth({ action: 'select_model', provider, model })
-                                  .then((next) => {
-                                    onModelAuthUpdated?.(next)
-                                    onToast?.(t.authSaved)
-                                  })
-                                  .catch((err) => onToast?.(err instanceof Error ? err.message : String(err)))
-                                  .finally(() => setSwitchingModel(false))
-                              }}
-                            />
-                          ) : undefined
-                        }
-                      />
-                          </>
-                        }
                       />
                     </div>
                   </>
