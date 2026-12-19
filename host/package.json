@@ -12,6 +12,7 @@
     ".": "./index.mjs",
     "./client": "./lib/client.js",
     "./lib/work-http": "./lib/work-http.mjs",
+    "./lib/model-auth": "./lib/model-auth.mjs",
     "./lib/heartbeat": "./lib/heartbeat.mjs",
     "./lib/talk-history": "./lib/talk-history.mjs",
     "./lib/turn-facts": "./lib/turn-facts.mjs",

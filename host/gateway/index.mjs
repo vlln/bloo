@@ -22,6 +22,7 @@ import {
   normalizeChannelCapabilities,
 } from '../protocol/envelope.mjs'
 import { findQuotedMessage } from '../protocol/quote-reply.mjs'
+import { executeSlashCommand, parseSlashCommand } from '../protocol/slash-commands.mjs'
 import { wrapSystemReminder } from '../protocol/system-reminder.mjs'
 import { createCardStore, degradeCardToText, normalizeCardRecord } from '../protocol/cards.mjs'
 import { resolveSticker } from './stickers.mjs'
@@ -885,6 +886,41 @@ export function createGateway(options = {}) {
 
       const inboundText = extractInboundText(envelope)
       const isCardActionReply = Boolean(envelope.replyTo?.actionId || envelope.replyTo?.taskId)
+      if (!isCardActionReply && parseSlashCommand(inboundText)) {
+        const cmdResult = await executeSlashCommand({
+          text: inboundText,
+          fetchModelAuth: typeof workBridge?.fetchWhale === 'function'
+            ? async () => {
+                const resp = await workBridge.fetchWhale('/whale/model-auth')
+                const json = await resp.json()
+                if (!resp.ok || json?.ok === false) throw new Error(json?.error || `HTTP ${resp.status}`)
+                return json
+              }
+            : null,
+          selectModel: typeof workBridge?.fetchWhale === 'function'
+            ? async ({ provider, model }) => {
+                const resp = await workBridge.fetchWhale('/whale/model-auth', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ action: 'select_model', provider, model }),
+                })
+                const json = await resp.json()
+                if (!resp.ok || json?.ok === false) throw new Error(json?.error || `HTTP ${resp.status}`)
+                return json
+              }
+            : null,
+        })
+        if (cmdResult.handled) {
+          const targetChannel = envelope.channelId || 'desktop'
+          await gateway.sendToChannel({ channel: targetChannel, text: cmdResult.replyText, urgency: 'now' }).catch(() => {})
+          return {
+            routed: 'slash-command',
+            command: cmdResult.command,
+            envelopeId: envelope.id,
+            replyText: cmdResult.replyText,
+          }
+        }
+      }
       let forwardEnvelope = envelope
       if (envelope.replyTo?.envelopeId && !envelope.replyTo.excerpt) {
         // COMPAT(remove-by: 1.0.0): pre-2026-12-05 outbound envelopes were re-namespaced as `host:<id>` at

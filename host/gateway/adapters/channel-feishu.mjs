@@ -208,7 +208,7 @@ export function createFeishuChannelAdapter({
     } else {
       db.change(remember)
     }
-    if (text.startsWith('/')) return
+    if (text.startsWith('/') && !/^\/model(?:\s|$)/i.test(text)) return
     db.change((next) => { next.pending[key] = { messageId, openId, text } })
     await flush()
   }
