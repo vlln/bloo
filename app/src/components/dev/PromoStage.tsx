@@ -125,6 +125,9 @@ function PromoApp() {
   return (
     <>
       <style>{'*{transition:none!important;animation:none!important;caret-color:transparent!important}'}</style>
+      {/* Video legibility: the product's whisper-quiet greys wash out under camera blur and
+          h.264 compression. The promo stage deepens the reading greys; layout and hues are untouched. */}
+      <style>{':root{--text-secondary:rgba(20,24,31,0.78)!important;--text-muted:rgba(20,24,31,0.60)!important}'}</style>
       <App />
     </>
   )

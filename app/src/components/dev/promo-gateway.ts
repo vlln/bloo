@@ -116,7 +116,6 @@ const defaults: Record<string, Handler> = {
   '/gateway/library/sources': () => ({ ok: true, sources: [] }),
   '/gateway/vault': () => ({ ok: true, vault: null }),
   '/gateway/mcps': () => ({ ok: true, servers: [] }),
-  '/gateway/worker-drivers': () => ({ ok: true, workers: [] }),
   '/gateway/status': () => ({
     ok: true,
     channels: [
@@ -134,7 +133,7 @@ let installed = false
 
 /** Named data sets a promo shot can load with `?fixture=`; `stages` swap data mid-render. */
 function installFixture(name: string, locale: UiLocale) {
-  if (name !== 'trip' && name !== 'handoff' && name !== 'night') return
+  if (name !== 'trip' && name !== 'handoff' && name !== 'night' && name !== 'chat') return
   const p = promoMessages[locale]
   const day = name === 'handoff' ? '2026-12-16' : '2026-12-17'
   const base = {
@@ -187,6 +186,53 @@ function installFixture(name: string, locale: UiLocale) {
   promoGateway.routes.set('/gateway/host/matters', () => ({ ok: true, version: 3, ...state }))
   if (name === 'trip') {
     state = { projects: [project], matters: [trip('mt_trip', 3, true, 'prj_tokyo'), visa, cat, notes] }
+    const markDone = (id: string) => {
+      state = {
+        ...state,
+        matters: state.matters.map((m) =>
+          (m as { id: string }).id === id ? { ...(m as object), status: 'done', completed_at: '2026-12-17T15:24:00' } : m,
+        ),
+      }
+    }
+    promoGateway.stages = { done: () => markDone('mt_trip') }
+    // The owner's own click on a checkbox goes through the app's real update call.
+    promoGateway.routes.set('/gateway/host/matters/update', (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { id?: string; status?: string }
+      if (body.id && body.status === 'done') markDone(body.id)
+      const item = state.matters.find((m) => (m as { id: string }).id === body.id)
+      return { ok: true, kind: 'matter', item }
+    })
+  } else if (name === 'chat') {
+    // Last night on Feishu folds into a transcript (the host projection); this morning's words are live desktop speech.
+    promoGateway.routes.set('/gateway/history', () => ({
+      ok: true,
+      items: [
+        {
+          kind: 'transcript',
+          id: 'tr-feishu',
+          channel: 'feishu',
+          startAt: '2026-12-16T21:40:00',
+          endAt: '2026-12-16T21:41:00',
+          at: '2026-12-16T21:41:00',
+          lines: [
+            { who: 'owner', text: p.feishuOwner, at: '2026-12-16T21:40:00' },
+            { who: 'her', text: p.feishuHer, at: '2026-12-16T21:41:00' },
+          ],
+        },
+      ],
+      outboxSeq: 0,
+      hasMore: false,
+      nextCursor: null,
+    }))
+    promoGateway.stages = {
+      start: () => {},
+      ask: () => promoGateway.emit('inbound', { kind: 'inbound', id: 'in-hotel', text: p.hotelAsk, at: '2026-12-17T09:12:00', channel: 'desktop' }),
+      think: () => { promoGateway.presence = { ...promoGateway.presence, running: true } },
+      reply: () => {
+        promoGateway.presence = { ...promoGateway.presence, running: false }
+        promoGateway.emit('outbound', { seq: 1, id: 'out-hotel', channelId: 'desktop', form: 'line', urgency: 'now', text: p.hotelReply, at: '2026-12-17T09:12:20' })
+      },
+    }
   } else if (name === 'night') {
     // Overnight she works through the checklist; once the visa turns up, two matters share an end: a project.
     promoGateway.stages = {
@@ -211,6 +257,11 @@ export function installPromoGateway() {
   const query = new URLSearchParams(window.location.search)
   const lang = query.get('lang') === 'en' ? 'en' : 'zh'
   installFixture(query.get('fixture') ?? '', lang)
+  // The owner is at the desk looking at this window: headless Chrome would report it unfocused,
+  // and the app would then (correctly, for that state) mark her replies as unread.
+  document.hasFocus = () => true
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
   window.localStorage.setItem('whale.gateway.url', PROMO_GATEWAY)
   window.sessionStorage.setItem(`whale.work.key:${PROMO_GATEWAY}`, 'promo')
 

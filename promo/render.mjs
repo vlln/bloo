@@ -8,7 +8,8 @@
 //   node promo/render.mjs --frames 0,30,60 --gaze 0.4,0.1
 //   node promo/render.mjs --scene 5 --out promo/out/scene5        # 帧数取场景自带
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -32,23 +33,37 @@ function parseFrames(spec = '0') {
 }
 
 const query = new URLSearchParams({ surface: 'promo' })
-for (const key of ['scene', 'seg', 'shot', 'fixture', 'w', 'h', 'seed', 'cues', 'gaze', 'theme', 'lang', 'now']) if (args[key]) query.set(key, args[key])
+for (const key of ['scene', 'seg', 'shot', 'fixture', 'w', 'h', 'seed', 'cues', 'gaze', 'theme', 'lang', 'now', 'handheld']) if (args[key]) query.set(key, args[key])
 const sceneMode = Boolean(args.scene)
 const dpr = Number(args.dpr ?? 1)
+// Temporal supersampling: N evenly spaced sub-frame poses per output frame, averaged offline.
+const moSamples = Math.max(1, Number(args.mosamples ?? 1))
+// Shutter span in output frames: 1.0 = 180 degrees, 0.5 = 90 degrees. A narrower shutter
+// trades blur strength for legibility of fast-moving fine content (text).
+const shutter = Math.min(1, Math.max(0.05, Number(args.shutter ?? 1)))
 
-const profile = mkdtempSync(join(tmpdir(), 'bloo-promo-'))
-const proc = spawn(chrome, [
-  '--headless=new',
-  `--remote-debugging-port=${port}`,
-  `--user-data-dir=${profile}`,
-  '--ignore-gpu-blocklist',
-  '--enable-gpu',
-  gpu === 'swiftshader' ? '--use-angle=swiftshader' : '--use-angle=metal',
-  ...(gpu === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []),
-  '--hide-scrollbars',
-  '--window-size=1200,1400',
-  'about:blank',
-], { stdio: 'ignore' })
+// Chrome instances sporadically boot with broken texturing under ANGLE Metal: the pet
+// mesh renders its unlit shadow-black base instead of the decoded skin palette, for the
+// whole lifetime of the process. One instance either renders every frame dark or every
+// frame lit (measured 2026-12-18), so validating one early frame identifies it. The
+// launch is a factory and the pipeline restarts the browser until a healthy one is found.
+let proc
+const launch = () => {
+  const profile = mkdtempSync(join(tmpdir(), 'bloo-promo-'))
+  proc = spawn(chrome, [
+    '--headless=new',
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profile}`,
+    '--ignore-gpu-blocklist',
+    '--enable-gpu',
+    gpu === 'swiftshader' ? '--use-angle=swiftshader' : '--use-angle=metal',
+    ...(gpu === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []),
+    '--hide-scrollbars',
+    '--window-size=1200,1400',
+    'about:blank',
+  ], { stdio: 'ignore' })
+}
+launch()
 
 async function waitForDevtools() {
   for (let i = 0; i < 100; i++) {
@@ -61,8 +76,11 @@ async function waitForDevtools() {
   throw new Error('Chrome DevTools did not come up')
 }
 
-async function main() {
-  await waitForDevtools()
+// A frame that never comes back (a stalled page) must fail loudly, not hang the whole render.
+const withTimeout = (p, ms, label) =>
+  Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${ms / 1000}s: ${label}`)), ms))])
+
+async function attempt() {
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json()
   const ws = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
@@ -101,19 +119,86 @@ async function main() {
   const renderer = await evaluate('window.__promo.renderer')
   console.log(`renderer: ${renderer}`)
 
+  // Texture health probe, zero cost: the page draws one pose before frame zero and
+  // counts skin-colored pixels straight from the GL readback. The decode fault freezes
+  // at page load, so a low count here means every frame of this load renders the face
+  // black. Healthy loads read in the thousands on this 2400x3200 buffer.
+  if (sceneMode && args.validate !== 'false') {
+    const skin = Number(await evaluate('window.__promoSkin ?? -1'))
+    console.log(`validation: ${skin} skin pixels in GL probe`)
+    if (skin < Number(args.probeMin ?? 500)) throw new Error('unhealthy browser instance: face texture renders black')
+  }
+
+
   mkdirSync(out, { recursive: true })
   const total = await evaluate('window.__promo.frames')
   const frames = parseFrames(args.frames ?? (total ? `0-${total - 1}` : '0'))
   const started = Date.now()
-  for (const n of frames) {
-    const url = await evaluate(`window.__promo.frame(${n})`)
+  // Motion blur needs compositing outside the page; write sub-frame captures to <out>-sub first.
+  const captureDir = moSamples > 1 ? `${out}-sub` : out
+  rmSync(captureDir, { recursive: true, force: true })
+  mkdirSync(captureDir, { recursive: true })
+  let written = 0
+  const capture = async (n, file) => {
+    const url = await withTimeout(evaluate(`window.__promo.frame(${n})`), Number(args.timeout ?? 90) * 1000, `frame ${n}`)
     const data = sceneMode
       ? (await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 } })).data
       : url.split(',')[1]
-    writeFileSync(join(out, `f${String(n).padStart(5, '0')}.png`), Buffer.from(data, 'base64'))
+    writeFileSync(join(captureDir, file), Buffer.from(data, 'base64'))
+    written++
   }
-  console.log(`wrote ${frames.length} frame(s) to ${out} in ${((Date.now() - started) / 1000).toFixed(1)}s`)
+  if (moSamples > 1) {
+    // s(n,k) covers (n - span/2, n + span/2] symmetric around the output frame.
+    // k = 0..N-1, clamped below zero.
+    let k = 0
+    for (const n of frames) {
+      for (let sub = 0; sub < moSamples; sub++, k++) {
+        const pos = Math.max(0, n - shutter / 2 + ((sub + 1) * shutter) / moSamples)
+        await capture(pos, `s${String(k).padStart(6, '0')}.png`)
+      }
+    }
+    // tmix averages the trailing window of N inputs. Sub-frame k of output frame n is
+    // s(n*N+k), whose window ends at input n*N+(N-1) — exactly where n mod N = N-1 — so
+    // picking those outputs yields one temporally centred frame per output frame.
+    // fps_mode passthrough is mandatory: ffmpeg 9's default sync duplicates frames and
+    // silently breaks the mod-N cadence (measured 2026-12-18).
+    execFileSync('ffmpeg', [
+      '-v', 'error', '-y',
+      '-framerate', '30',
+      '-i', join(captureDir, 's%06d.png'),
+      '-vf', `tmix=frames=${moSamples},select='eq(mod(n\\,${moSamples})\\,${moSamples - 1})'`,
+      '-fps_mode', 'passthrough',
+      '-frames:v', String(frames.length),
+      '-start_number', String(frames[0]),
+      join(out, 'f%05d.png'),
+    ], { stdio: ['ignore', 'ignore', 'inherit'] })
+    rmSync(captureDir, { recursive: true, force: true })
+    console.log(`motion blur: ${moSamples} sub-frame samples per output frame`)
+  } else {
+    for (const n of frames) {
+      await capture(n, `f${String(n).padStart(5, '0')}.png`)
+    }
+  }
+  console.log(`wrote ${frames.length} frame(s) to ${out} in ${((Date.now() - started) / 1000).toFixed(1)}s (${written} captures)`)
   ws.close()
+}
+
+async function main() {
+  const tries = Number(args.instanceTries ?? 4)
+  await waitForDevtools()
+  for (let i = 1; i <= tries; i++) {
+    try {
+      await attempt()
+      return
+    } catch (err) {
+      const unhealthy = err.message.includes('unhealthy browser instance')
+      if (!unhealthy || i === tries) throw err
+      // A fresh page load re-creates the GL context and re-decodes every texture —
+      // the fault lives in that per-load state, not the browser process. Re-navigating
+      // is enough and resets the frame cursor, unlike a browser restart.
+      console.log(`reloading page (attempt ${i} had the texturing fault)`)
+    }
+  }
 }
 
 main()
