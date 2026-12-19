@@ -284,6 +284,63 @@ export function lintTextDictionary(relPath, content) {
 }
 
 /**
+ * [B-Button] Usage-based cap: any dictionary string rendered as a `<Button>` label must be <= 6 CJK chars,
+ * whatever its key is called (the key-name heuristic of lintTextDictionary cannot see keys like `authSignInBrowser`).
+ */
+export function collectZhDictionary(content) {
+  const zhPart = content.split(/\n\s{2}en:\s*\{/)[0]
+  const map = new Map()
+  for (const m of zhPart.matchAll(/([A-Za-z0-9_]+)\s*:\s*'([^']*)'/g)) map.set(m[1], m[2])
+  return map
+}
+
+function tagChildren(content, tag) {
+  const out = []
+  let from = 0
+  for (;;) {
+    const start = content.indexOf(`<${tag}`, from)
+    if (start < 0) break
+    from = start + tag.length + 1
+    if (!/[\s>]/.test(content[from] ?? '')) continue
+    let depth = 0
+    let i = from
+    for (; i < content.length; i += 1) {
+      const c = content[i]
+      if (c === '{') depth += 1
+      else if (c === '}') depth -= 1
+      else if (c === '>' && depth === 0 && content[i - 1] !== '=') break
+    }
+    if (content[i - 1] === '/') continue
+    const end = content.indexOf(`</${tag}>`, i)
+    if (end < 0) break
+    out.push({ index: start, children: content.slice(i + 1, end) })
+    from = end
+  }
+  return out
+}
+
+export function lintButtonCopyUsage(rel, content, dict) {
+  const errors = []
+  const targets = [
+    ...tagChildren(content, 'Button').map((x) => ({ ...x, cap: 6, what: '按钮标签', tag: 'B-Button' })),
+    ...tagChildren(content, 'StatusDot').map((x) => ({ ...x, cap: 7, what: '状态副标题', tag: 'B-Button' })),
+  ]
+  for (const { index, children, cap, what, tag } of targets) {
+    for (const m of children.matchAll(/\{\s*(?:t|w)\.(\w+)\s*\}/g)) {
+      const val = dict.get(m[1])
+      if (!val) continue
+      const stripped = val.replace(/\s*\([^)]*\)\s*$/, '').trim()
+      const cjk = (stripped.match(/[\u4e00-\u9fff]/g) || []).length
+      if (cjk > cap) {
+        const line = content.slice(0, index).split('\n').length
+        errors.push(`[${tag}] ${rel}:${line} ${what}文案 "${m[1]}" 过长 ("${val}")，请控制在 ${cap} 字以内（如「登录」「已登录」，不要写成一句话）`)
+      }
+    }
+  }
+  return errors
+}
+
+/**
  * [A-Middot] 禁止一切硬编码中点分隔符（`·` / `\u00b7`）：
  * UI 信息分组必须使用结构化布局间距（flex gap / 独立容器）或自然语言标点，禁止用中点字符偷懒拼接 UI。
  */
@@ -421,6 +478,16 @@ function main() {
     if (rel.endsWith('-text.ts')) {
       errors.push(...lintTextDictionary(rel, content))
     }
+  }
+
+  const zhDict = new Map()
+  for (const file of walk(componentsRoot, '.ts')) {
+    if (file.endsWith('-text.ts')) for (const [k, v] of collectZhDictionary(readFileSync(file, 'utf8'))) zhDict.set(k, v)
+  }
+  for (const file of walk(componentsRoot, '.tsx')) {
+    const rel = relative(ROOT, file)
+    if (rel.startsWith('src/components/dev/')) continue
+    errors.push(...lintButtonCopyUsage(rel, readFileSync(file, 'utf8'), zhDict))
   }
 
   const copyRoots = ['src/App.tsx', 'src/components']

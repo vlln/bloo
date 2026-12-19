@@ -8,7 +8,7 @@ export const setupMessages = {
     starting: '正在启动', ready: '已就绪', failed: '启动失败',
     needDsh: '需要安装 DeepSeek Harness CLI', installHint: '在终端运行：', copyCommand: '复制命令',
     retryInstalled: '我已安装，重试', retry: '重试', statusUnknown: '等待本地服务响应…',
-    openConsole: '打开后台控制台',
+    openConsole: '打开控制台',
   },
   en: {
     stageDsh: 'Checking environment', stagePlugin: 'Preparing components', stageHost: 'Starting service', stageGateway: 'Connecting',

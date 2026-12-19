@@ -19,7 +19,7 @@ export const feishuMessages = {
     advancedConfig: '高级', manualConnect: '手动接入',
     connect: '连接', cancel: '取消',
     connection: (state: string) => state, online: '在线', connectFailed: '连接失败', connecting: '连接中', reconnect: '重连',
-    openBot: '打开飞书机器人', chatReady: '已连接', authReady: '已授权', needPair: '待配对',
+    openBot: '打开飞书', chatReady: '已连接', authReady: '已授权', needPair: '待配对',
     regenerate: '重新生成', generatePair: '生成配对码',
   },
   en: {
@@ -38,7 +38,7 @@ export const feishuMessages = {
     advancedConfig: 'Advanced', manualConnect: 'Connect manually',
     connect: 'Connect', cancel: 'Cancel',
     connection: (state: string) => state, online: 'Online', connectFailed: 'Failed', connecting: 'Connecting', reconnect: 'Reconnect',
-    openBot: 'Open Feishu bot', chatReady: 'Connected', authReady: 'Authorized', needPair: 'Pair required',
+    openBot: 'Open Feishu', chatReady: 'Connected', authReady: 'Authorized', needPair: 'Pair required',
     regenerate: 'Regenerate', generatePair: 'Generate pairing code',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

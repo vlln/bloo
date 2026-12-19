@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowUpRight, Check, Key as KeyRound, Plus, ArrowsClockwise as RefreshCw, SlidersHorizontal as Settings2, Trash as Trash2 } from '@phosphor-icons/react'
+import { Check, Key as KeyRound, Plus, ArrowsClockwise as RefreshCw } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -164,10 +164,15 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
     }
   }
 
+  const candidates = [
+    ...models.map((m) => ({ id: m.id, label: m.id })),
+    ...remoteModels.filter((r) => !models.some((m) => m.id === r.id)).map((r) => ({ id: r.id, label: r.label || r.id })),
+  ]
+  const advModel = models.find((m) => m.id === expandedModel) ?? models[0]
   const proto = PROTOCOLS.find((p) => p.value === protocol) || PROTOCOLS[0]
 
   return (
-    <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+    <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] bg-[var(--bg-hover)]/30">
       <SettingsRow
         title={t.providerNameLabel}
         control={<Input variant="inline" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t.providerNamePlaceholder} className="w-56" />}
@@ -192,9 +197,9 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
         title={t.apiKey}
         control={<Input variant="inline" type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder={t.authKeepKeyPlaceholder} className="w-64" />}
       />
-      <SettingsRow
-        title={t.providerAddModel}
-        control={
+      <div className="px-3.5 py-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-medium text-[var(--text-primary)]">{t.providerModelsLabel}</span>
           <div className="flex items-center gap-1.5">
             <Input
               variant="inline"
@@ -207,77 +212,74 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
                 }
               }}
               placeholder={t.providerModelIdPlaceholder}
-              className="w-44"
+              className="w-36"
             />
             <IconAction size="md" label={t.providerAddModel} onClick={addManual} disabled={!newModelId.trim()}>
               <Plus className="h-3.5 w-3.5" />
             </IconAction>
-            <Button size="sm" variant="secondary" disabled={fetching || !baseUrl.trim()} onClick={() => void fetchRemote()}>
+            <IconAction size="md" label={t.authFetch} onClick={() => void fetchRemote()} disabled={fetching || !baseUrl.trim()}>
               <RefreshCw className={cn('h-3.5 w-3.5', fetching && 'animate-spin')} />
-              <span>{t.authFetch}</span>
-            </Button>
+            </IconAction>
           </div>
-        }
-      />
-      {remoteModels.length > 0 && (
-        <div className="max-h-44 overflow-y-auto scroll-none px-3.5 py-2 flex flex-wrap gap-1.5">
-          {remoteModels.map((rm) => {
-            const checked = models.some((m) => m.id === rm.id)
-            return (
-              <button
-                key={rm.id}
-                type="button"
-                onClick={() => toggleRemote(rm.id)}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 cursor-pointer press-pill',
-                  checked
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
-                    : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                )}
-              >
-                {checked && <Check className="h-3 w-3" weight="bold" />}
-                <span className="max-w-[200px] truncate">{rm.label || rm.id}</span>
-              </button>
-            )
-          })}
         </div>
-      )}
-      {models.map((m) => {
-        const open = expandedModel === m.id
-        return (
-          <React.Fragment key={m.id}>
+        {candidates.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {candidates.map((c) => {
+              const checked = models.some((m) => m.id === c.id)
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleRemote(c.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 cursor-pointer press-pill',
+                    checked
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
+                      : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  {checked && <Check className="h-3 w-3" weight="bold" />}
+                  <span className="max-w-[200px] truncate">{c.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      {models.length > 0 && (
+        <SettingsDisclosureRow title={t.authAdvanced}>
+          <div className="divide-y divide-[var(--border-hairline)]">
             <SettingsRow
-              title={m.id}
+              title={t.providerModelsLabel}
               control={
-                <div className="flex items-center gap-1.5">
-                  <IconAction size="md" label={t.authAdvanced} onClick={() => setExpandedModel(open ? null : m.id)}>
-                    <Settings2 className={cn('h-3.5 w-3.5', open && 'text-[var(--accent-primary)]')} />
-                  </IconAction>
-                  <IconAction size="md" tone="danger" label={t.remove} onClick={() => setModels((prev) => prev.filter((x) => x.id !== m.id))}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </IconAction>
-                </div>
+                <Select
+                  variant="inline"
+                  aria-label={t.providerModelsLabel}
+                  value={advModel?.id ?? ''}
+                  onValueChange={setExpandedModel}
+                  options={models.map((m) => ({ value: m.id, label: m.id }))}
+                />
               }
             />
-            {open && (
-              <div className="bg-[var(--bg-hover)]/40 divide-y divide-[var(--border-hairline)]">
+            {advModel && (
+              <>
                 <SettingsRow
                   title={t.authContextWindow}
-                  control={<Input variant="inline" value={m.contextWindow} onChange={(e) => patchModel(m.id, { contextWindow: e.target.value })} placeholder="256k" className="w-28" />}
+                  control={<Input variant="inline" value={advModel.contextWindow} onChange={(e) => patchModel(advModel.id, { contextWindow: e.target.value })} placeholder="256k" className="w-28" />}
                 />
                 <SettingsRow
                   title={t.authMaxTokens}
-                  control={<Input variant="inline" value={m.maxTokens} onChange={(e) => patchModel(m.id, { maxTokens: e.target.value })} placeholder="16k" className="w-28" />}
+                  control={<Input variant="inline" value={advModel.maxTokens} onChange={(e) => patchModel(advModel.id, { maxTokens: e.target.value })} placeholder="16k" className="w-28" />}
                 />
                 <SettingsRow
                   title={t.authInputImage}
-                  control={<Switch checked={m.image} aria-label={t.authInputImage} onCheckedChange={(checked) => patchModel(m.id, { image: checked })} />}
+                  control={<Switch checked={advModel.image} aria-label={t.authInputImage} onCheckedChange={(checked) => patchModel(advModel.id, { image: checked })} />}
                 />
-              </div>
+              </>
             )}
-          </React.Fragment>
-        )
-      })}
+          </div>
+        </SettingsDisclosureRow>
+      )}
       {error && <div className="px-4 py-2 text-[12px] text-[var(--status-danger)]">{error}</div>}
       <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
         {existing ? (
@@ -379,8 +381,7 @@ export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, l
                   </Button>
                 ) : (
                   <Button size="sm" variant="primary" disabled={!connected || accountBusy || waitingBrowser} onClick={() => void accountAction('sign_in')}>
-                    <span>{t.authSignInBrowser}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    {t.authSignInBrowser}
                   </Button>
                 )
               }

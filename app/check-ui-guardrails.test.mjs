@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintBusinessFile, lintDefinedCssVars, lintDumbRendererBoundary, lintHardcodedCopy, lintNoMiddotSeparator, lintShortcutFormat, lintTextDictionary, loadDefinedCssVars } from './scripts/check-ui-guardrails.mjs'
+import { lintBusinessFile, lintDefinedCssVars, lintDumbRendererBoundary, lintHardcodedCopy, lintNoMiddotSeparator, lintShortcutFormat, lintTextDictionary, lintButtonCopyUsage, collectZhDictionary, loadDefinedCssVars } from './scripts/check-ui-guardrails.mjs'
 
 test('anti-false-green: every layered UI guardrail rejects bad samples and accepts compliant samples', () => {
   const cases = [
@@ -257,4 +257,15 @@ test('anti-false-green: [A-Middot] guardrail blocks hardcoded middot separators 
 
   const commentAllowed = lintNoMiddotSeparator('src/components/sample/Sample.tsx', '// 注释里的 · 不拦截\n<div className="flex items-center gap-2"><span>{a}</span><span>{b}</span></div>')
   assert.deepEqual(commentAllowed, [])
+})
+
+test('anti-false-green: [B-Button] caps any dictionary copy rendered as a Button label, whatever its key is named', () => {
+  const dict = collectZhDictionary("authSignInBrowser: '在浏览器中登录 DeepSeek'\nsignIn: '登录'\n  en: {\nsignIn: 'x'")
+  assert.equal(dict.get('signIn'), '登录')
+  const bad = '<Button size="sm" onClick={() => go()}>\n  <span>{t.authSignInBrowser}</span>\n</Button>'
+  assert.ok(lintButtonCopyUsage('src/components/sample/Sample.tsx', bad, dict).some((e) => e.includes('[B-Button]')))
+  const good = '<Button size="sm" onClick={() => go()}>{t.signIn}</Button>'
+  assert.deepEqual(lintButtonCopyUsage('src/components/sample/Sample.tsx', good, dict), [])
+  const notButton = '<p>{t.authSignInBrowser}</p>'
+  assert.deepEqual(lintButtonCopyUsage('src/components/sample/Sample.tsx', notButton, dict), [])
 })
