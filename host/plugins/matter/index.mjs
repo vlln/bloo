@@ -1456,9 +1456,36 @@ export function createMatterService(options = {}) {
     if (!sessionId) return
     const sch = getSchedule()
     if (!sch || typeof sch.edit !== 'function') return
+    // 1. Matter-owned schedules (the normal path).
     for (const m of matters.values()) {
       if (m.schedule?.schedule_id && m.status === 'active' && m.schedule.active) {
         await schUpdate(sch, m.schedule.schedule_id, { sessionId }).catch(() => {})
+      }
+    }
+    // 2. Legacy / externally-created schedules whose target still points at a
+    //    HEAD session. plugins/goal used to rebind these before it was retired;
+    //    now nothing does, so a Goal-owned reminder stays pinned to an old HEAD
+    //    forever. Rebind any active task targeting a whale-* (HEAD) session.
+    //    Never touch worker (wrk_*) or other non-HEAD targets.
+    if (typeof sch.catalog === 'function') {
+      let catalog
+      try {
+        catalog = await sch.catalog()
+      } catch {
+        catalog = null
+      }
+      for (const task of Array.isArray(catalog) ? catalog : []) {
+        if (task?.status !== 'active') continue
+        const target = task.target
+        if (!target || target.kind !== 'session') continue
+        const oldId = typeof target.sessionId === 'string' ? target.sessionId : ''
+        if (!/^whale-(?:head-)?\d{8}-\d{6}/.test(oldId)) continue
+        if (oldId === sessionId) continue
+        await sch.edit({
+          id: task.id,
+          action: 'update',
+          patch: { target: { kind: 'session', sessionId } },
+        }).catch(() => {})
       }
     }
   }
@@ -1688,6 +1715,12 @@ export function apply(ctx, config = {}) {
     })
     ctx.inject(['head'], (scoped) => {
       headSvc = scoped.head
+      // Self-heal legacy schedules pinned to an old HEAD session. Before
+      // plugins/goal was retired these followed head/rotated; any left behind
+      // stay stuck for a whole rotation cycle otherwise. Defer one tick so the
+      // schedule inject above has resolved before rebind runs.
+      const current = headSvc?.currentSessionId
+      if (current) setTimeout(() => void service.rebindHeadSession(current), 0)
       return () => { headSvc = null }
     })
     ctx.inject(['sessionController'], (scoped) => {

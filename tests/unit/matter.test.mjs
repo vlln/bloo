@@ -159,6 +159,41 @@ test('matter v3: Project container + Matter atom (checklist, areas[], optional s
   }
 })
 
+test('matter: rebindHeadSession also rebinds legacy HEAD-targeted schedules not owned by any matter', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-matter-rebind-legacy-'))
+  try {
+    const sch = makeDshScheduleStub()
+    // A legacy Goal-owned recurring schedule (created before plugins/goal was retired),
+    // still active, targeting an old HEAD session. It has no owning matter.
+    const legacy = await sch.create({
+      title: '每日喝水提醒',
+      prompt: '提醒喝水',
+      timing: { kind: 'rrule', rrule: 'DTSTART;TZID=UTC:20261205T030000\nRRULE:FREQ=DAILY' },
+      target: { kind: 'session', sessionId: 'whale-20261211-214956' },
+    })
+    // A non-HEAD target must be left alone.
+    const workerTask = await sch.create({
+      title: 'worker task',
+      prompt: 'work',
+      timing: { kind: 'rrule', rrule: 'DTSTART;TZID=UTC:20261205T030000\nRRULE:FREQ=DAILY' },
+      target: { kind: 'session', sessionId: 'wrk_123' },
+    })
+    const svc = createMatterService({
+      storePath: join(dir, 'matters.json'),
+      legacyGoalsPath: join(dir, 'nonexistent-goals.json'),
+      schedule: sch,
+      getTargetSessionId: () => 'whale-20261218-202910',
+    })
+
+    await svc.rebindHeadSession('whale-20261218-202910')
+
+    assert.deepEqual(sch.items.get(legacy.id).target, { kind: 'session', sessionId: 'whale-20261218-202910' })
+    assert.deepEqual(sch.items.get(workerTask.id).target, { kind: 'session', sessionId: 'wrk_123' })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('matter v3: v2 parent Matter upgrades to Project while standalone Matters stay project_id=null', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'whale-matter-v2-mig-'))
   try {
