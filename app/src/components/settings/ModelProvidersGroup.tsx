@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CaretRight as ChevronRight, Check, Image as ImageIcon, Key as KeyRound, Plus, ArrowsClockwise as RefreshCw } from '@phosphor-icons/react'
+import { CaretRight as ChevronRight, Check, Image as ImageIcon, Key as KeyRound, Plus, ArrowsClockwise as RefreshCw, X } from '@phosphor-icons/react'
 import {
   fetchModelAuth,
   focusMainWindow,
@@ -101,8 +101,17 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
     }
   }
 
-  const toggleRemote = (id: string) =>
-    setModels((prev) => (prev.some((m) => m.id === id) ? prev.filter((m) => m.id !== id) : [...prev, blankModel(id)]))
+  // Clicking a model chip selects it for editing; an unfetched candidate is added first.
+  const selectModel = (id: string) => {
+    setModels((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, blankModel(id)]))
+    setExpandedModel(id)
+  }
+
+  // Removal is explicit rather than a side effect of clicking a chip.
+  const removeModel = (id: string) => {
+    setModels((prev) => prev.filter((m) => m.id !== id))
+    if (expandedModel === id) setExpandedModel(null)
+  }
 
   const addManual = () => {
     const clean = newModelId.trim()
@@ -233,20 +242,38 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
           {candidates.map((c) => {
             const checked = models.some((m) => m.id === c.id)
             return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => toggleRemote(c.id)}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 cursor-pointer press-pill',
-                  checked
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
-                    : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+              <div key={c.id} className="group relative inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => selectModel(c.id)}
+                  aria-pressed={checked}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full py-1 pl-2.5 text-[12px] transition-colors duration-150 cursor-pointer press-pill',
+                    checked && 'pr-6',
+                    !checked && 'pr-2.5',
+                    advModel?.id === c.id && 'ring-1 ring-[var(--accent-primary)]/60',
+                    checked
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
+                      : 'bg-[var(--bg-pill)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  {checked && <Check className="h-3 w-3" weight="bold" />}
+                  <span className="max-w-[200px] truncate">{c.label}</span>
+                </button>
+                {checked && (
+                  <button
+                    type="button"
+                    aria-label={t.remove}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeModel(c.id)
+                    }}
+                    className="absolute right-1 flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-muted)] opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)]"
+                  >
+                    <X className="h-3 w-3" weight="bold" />
+                  </button>
                 )}
-              >
-                {checked && <Check className="h-3 w-3" weight="bold" />}
-                <span className="max-w-[200px] truncate">{c.label}</span>
-              </button>
+              </div>
             )
           })}
         </div>
@@ -254,20 +281,31 @@ function ProviderEditor({ snapshot, existing, onUpdated, onDone, onToast }: Edit
       {advModel && (
         <SettingsRow
           title={
-            <Select
-              variant="inline"
-              aria-label={t.providerModelsLabel}
-              value={advModel.id}
-              onValueChange={setExpandedModel}
-              options={models.map((m) => ({ value: m.id, label: m.id }))}
-            />
+            <span className="block max-w-[200px] truncate" title={advModel.id}>
+              {advModel.id}
+            </span>
           }
           control={
-            <div className="flex items-center gap-1.5">
-              <Input variant="inline" value={advModel.contextWindow} onChange={(e) => patchModel(advModel.id, { contextWindow: e.target.value })} placeholder={t.providerCtxShort} aria-label={t.authContextWindow} className="w-16" />
-              <Input variant="inline" value={advModel.maxTokens} onChange={(e) => patchModel(advModel.id, { maxTokens: e.target.value })} placeholder={t.providerOutShort} aria-label={t.authMaxTokens} className="w-16" />
-              <ImageIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-              <Switch checked={advModel.image} aria-label={t.authInputImage} onCheckedChange={(checked) => patchModel(advModel.id, { image: checked })} />
+            <div className="flex flex-col items-end gap-1">
+              <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">{t.providerCtxShort}</span>
+                  <Input variant="inline" value={advModel.contextWindow} onChange={(e) => patchModel(advModel.id, { contextWindow: e.target.value })} aria-label={t.authContextWindow} className="w-16" />
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">{t.providerOutShort}</span>
+                  <Input variant="inline" value={advModel.maxTokens} onChange={(e) => patchModel(advModel.id, { maxTokens: e.target.value })} aria-label={t.authMaxTokens} className="w-16" />
+                </div>
+                <ImageIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                <Switch checked={advModel.image} aria-label={t.authInputImage} onCheckedChange={(checked) => patchModel(advModel.id, { image: checked })} />
+              </div>
+              {(() => {
+                const badCtx = advModel.contextWindow.trim() !== '' && parseCapacity(advModel.contextWindow) === undefined
+                const badOut = advModel.maxTokens.trim() !== '' && parseCapacity(advModel.maxTokens) === undefined
+                return (badCtx || badOut) ? (
+                  <span className="text-[11px] text-[var(--status-danger)]">{t.authCapacityInvalid}</span>
+                ) : null
+              })()}
             </div>
           }
         />
@@ -392,10 +430,13 @@ export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, l
                   {prov.configured ? t.providerModelsCount(prov.models.length) : t.providerNotConfigured}
                 </StatusDot>
               }
-              onClick={() => setOpenId(open ? null : prov.id)}
+              onClick={() => {
+                setOpenId(open ? null : prov.id)
+                if (!open) setAdding(false)
+              }}
               control={<ChevronRight aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-[var(--duration-panel)] ease-[var(--ease-panel)]', open && 'rotate-90')} />}
             />
-            {open && <ProviderEditor snapshot={snapshot} existing={prov} onUpdated={onUpdated} onDone={() => {}} onToast={onToast} />}
+            {open && <ProviderEditor snapshot={snapshot} existing={prov} onUpdated={onUpdated} onDone={() => setOpenId(null)} onToast={onToast} />}
           </React.Fragment>
         )
       })}
@@ -408,7 +449,7 @@ export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, l
         <SettingsRow
           title={t.providerAdd}
           control={
-            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
+            <Button size="sm" variant="secondary" disabled={!connected} onClick={() => { setAdding(true); setOpenId(null) }}>
               {t.mcpAdd}
             </Button>
           }
