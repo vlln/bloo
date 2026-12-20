@@ -138,7 +138,6 @@
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
-              readImage: false
               write: true
               edit: true
               applyPatch: false
@@ -190,6 +189,8 @@
                   thresholdRatio: 0.85
                   retainRatio: 0.10
                   headroomTokens: 16384
+              - id: image-offload
+                name: '@deepseek-ai/dsh-compaction-image-offload'
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
@@ -352,6 +353,8 @@
                   thresholdRatio: 0.85
                   retainRatio: 0.10
                   headroomTokens: 16384
+              - id: image-offload
+                name: '@deepseek-ai/dsh-compaction-image-offload'
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
