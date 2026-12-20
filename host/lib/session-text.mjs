@@ -85,5 +85,10 @@ export function messageAttachments(event) {
   if (!Array.isArray(content)) return []
   return content
     .filter((part) => (part?.type === 'image' || part?.type === 'file') && typeof part.attachment?.attachmentId === 'string')
-    .map((part) => ({ kind: part.type, ref: part.attachment, name: String(part.attachment.name || (part.type === 'image' ? 'image' : 'file')) }))
+    .map((part) => ({
+      kind: part.type,
+      ref: part.attachment,
+      name: String(part.attachment.name || (part.type === 'image' ? 'image' : 'file')),
+      ...(typeof part.attachment.mediaType === 'string' && part.attachment.mediaType ? { mediaType: part.attachment.mediaType } : {}),
+    }))
 }

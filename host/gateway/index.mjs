@@ -1595,7 +1595,10 @@ export function createGateway(options = {}) {
               return
             }
             const ext = entry.path.toLowerCase().split('.').pop()
-            const mime = entry.mime || { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }[ext] || 'application/octet-stream'
+            const mime = entry.mime || {
+              png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+              mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', avi: 'video/x-msvideo', mkv: 'video/x-matroska',
+            }[ext] || 'application/octet-stream'
             const data = readFileSync(entry.path)
             res.writeHead(200, {
               ...CORS_HEADERS,

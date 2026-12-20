@@ -119,12 +119,22 @@ export async function handleGatewayHistory(res, url, {
                   at: m.at || new Date().toISOString(),
                   ...(m.replyTo ? { replyTo: m.replyTo } : {}),
                   ...(Array.isArray(m.attachments) && m.attachments.length ? {
-                    blocks: m.attachments.map((a) => ({
-                      type: a.kind === 'image' ? 'image' : 'file',
-                      name: String(a.name || ''),
-                      pathOrUrl: String(a.path),
-                      url: `/gateway/file/${registerServedFile(String(a.path))}`,
-                    })),
+                    blocks: m.attachments.map((a) => {
+                      const mediaType = String(a.mediaType || '')
+                      const type = a.kind === 'image' || mediaType.startsWith('image/')
+                        ? 'image'
+                        : mediaType.startsWith('video/')
+                          ? 'video'
+                          : 'file'
+                      return {
+                        type,
+                        name: String(a.name || ''),
+                        pathOrUrl: String(a.path),
+                        // Pass the real MIME so extensionless DSH attachment copies
+                        // are served with a type the browser can render inline.
+                        url: `/gateway/file/${registerServedFile(String(a.path), mediaType || undefined)}`,
+                      }
+                    }),
                   } : {}),
                 }
               : {

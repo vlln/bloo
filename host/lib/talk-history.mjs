@@ -166,7 +166,12 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         : full === quotePrefix ? ''
           : full.startsWith(`${quotePrefix}\n\n`) ? full.slice(quotePrefix.length + 2) : full
       const images = messageImages(event)
-      const attached = messageAttachments(event).map((a) => ({ kind: a.kind, name: a.name, path: attachmentPath(a.kind, a.ref) })).filter((a) => a.path)
+      const attached = messageAttachments(event).map((a) => ({
+        kind: a.kind,
+        name: a.name,
+        ...(a.mediaType ? { mediaType: a.mediaType } : {}),
+        path: attachmentPath(a.kind, a.ref),
+      })).filter((a) => a.path)
       // `said` may be indented markdown; the sentinel tests want the head.
       const head = said.trimStart()
       // An image with no words is still him speaking, so a turn that

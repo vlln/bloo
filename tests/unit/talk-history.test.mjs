@@ -132,6 +132,17 @@ test('what he attached is shown from the attachment store, and a file alone is s
   assert.deepEqual(msgs(items).map((m) => [m.role, m.text, m.attachments]), [['user', '', [{ kind: 'file', name: 'a.pdf', path: '/dsh/attachments/v1/abc/a.pdf' }]]])
 })
 
+test('a video attachment keeps its mediaType so the client can render it inline instead of a file row', () => {
+  const ref = { attachmentId: 'sha256:vid', name: 'clip.mp4', bytes: 3, mediaType: 'video/mp4' }
+  const withVideo = { seq: 2, time: 1000, type: 'user/message', data: { source: { kind: 'user', rpcId: 'gw-1' }, content: [{ type: 'file', attachment: ref }] } }
+  const { items } = projectTalkHistory({
+    sessions: [{ sessionId: 's', events: [turn(1, 1000), withVideo] }],
+    cardStore: { get: () => undefined },
+    attachmentPath: (kind, r) => (r.attachmentId === 'sha256:vid' ? '/dsh/attachments/v1/vid/clip.mp4' : undefined),
+  })
+  assert.deepEqual(msgs(items).map((m) => m.attachments), [[{ kind: 'file', name: 'clip.mp4', mediaType: 'video/mp4', path: '/dsh/attachments/v1/vid/clip.mp4' }]])
+})
+
 test('feed comments stamped with whale:inbound fold into the feed transcript alongside her channel_send(feed) reply', () => {
   const events = [
     turn(1, 1000),

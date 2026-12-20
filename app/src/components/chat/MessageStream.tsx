@@ -699,16 +699,27 @@ export function MessageStream({
     )
   }
 
-  // What he attached: images inline (served copy or the paste itself), files as rows that
-  // open the read-only copy.
+  // What he attached: images and videos inline (served copy or the paste itself),
+  // other files as rows that open the read-only copy — like any IM.
   const userAttachments = (msg: ChatMessage) => {
-    const blocks = (msg.blocks ?? []).filter((b) => b.type === 'image' || b.type === 'file')
+    const blocks = (msg.blocks ?? []).filter((b) => b.type === 'image' || b.type === 'video' || b.type === 'file')
     if (!blocks.length) return null
     return (
       <div className="mt-1.5 flex flex-col items-end gap-1.5 whitespace-normal">
         {blocks.map((block, i) => {
           // Gateway paths are relative; previews arrive as full loopback or data: URLs.
           const src = block.url?.startsWith('/') ? apiUrl(block.url) : block.url && /^(https?:|data:)/.test(block.url) ? block.url : null
+          if (block.type === 'video' && src) {
+            return (
+              <video
+                key={i}
+                controls
+                preload="metadata"
+                src={src}
+                className="block max-h-[260px] max-w-[360px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-pill)]"
+              />
+            )
+          }
           if (block.type === 'image' && src) {
             return (
               <button key={i} type="button" onClick={() => setLightboxSrc(src)} className="block cursor-zoom-in">
@@ -896,6 +907,7 @@ export function MessageStream({
     const actionBlock = msg.blocks?.find((b) => b.type === 'action_group')
     const fileBlocks = msg.blocks?.filter((b) => b.type === 'file') ?? []
     const imageBlocks = msg.blocks?.filter((b) => b.type === 'image') ?? []
+    const videoBlocks = msg.blocks?.filter((b) => b.type === 'video') ?? []
     const codeBlocks = msg.blocks?.filter((b) => b.type === 'code') ?? []
     const textBlocks = msg.blocks?.filter((b) => b.type === 'text') ?? []
     const bodyText =
@@ -1020,6 +1032,24 @@ export function MessageStream({
               </figcaption>
             )}
           </figure>
+          )
+        })}
+
+        {videoBlocks.map((block, bIdx) => {
+          const servedSrc = typeof (block as { url?: string }).url === 'string' && (block as { url?: string }).url!.startsWith('/')
+            ? apiUrl((block as { url?: string }).url!)
+            : null
+          const src = servedSrc || block.pathOrUrl || null
+          const isHttp = !!src && /^(https?:)?\//.test(src)
+          if (!isHttp) return null
+          return (
+            <video
+              key={bIdx}
+              controls
+              preload="metadata"
+              src={src}
+              className="block max-h-[320px] max-w-[420px] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-pill)]"
+            />
           )
         })}
 

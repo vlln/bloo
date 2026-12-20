@@ -76,7 +76,7 @@ export interface ActionItem {
 }
 
 export interface OutboundBlock {
-  type: 'text' | 'code' | 'image' | 'file' | 'action_group'
+  type: 'text' | 'code' | 'image' | 'video' | 'file' | 'action_group'
   text?: string
   language?: string
   code?: string
