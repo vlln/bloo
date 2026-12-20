@@ -128,10 +128,12 @@ export function createPronePose({ root, hips, spine, head, arms, legs, knees, ta
         upper.rotateY(side * drop)
         elbow.quaternion.premultiply(rotation.setFromEuler(angles.set(0, -side * drop, 0)))
       }
-      // Round the mittens across the palm only. X is the length axis.
-      if (near) point.set(1, 1.655, 1.268)
-      else point.set(1, 1.75, 1.038)
-      hand.scale.lerp(point, lean)
+      // The mittens are already round in the mesh (no finger bones). The old
+      // nonuniform stretch (y 1.655~1.75, z 1.038~1.268) pulled them into
+      // ovals that read as two ellipsoids stuck to the body. Keep X at 1 so
+      // the arm length stays rigid (asserted by the rig test), and leave the
+      // palm at its natural round scale instead of squeezing it.
+      hand.scale.setScalar(1)
       mesh.morphTargetInfluences[restShape] *= 1 - plant
 
       const leg = legs[i]
