@@ -536,7 +536,7 @@ export function apply(ctx, config = {}) {
       ctx,
       getSessionController: () => controllerSvc,
       getWorkspaceRegistry: () => wsRegistrySvc,
-      workspaceDir: join(whaleHome, 'workspace'),
+      workspaceDir: join(whaleHome, 'routines'),
       workspaceName: '例行',
       agentPreset: 'worker-general',
       sessionPrefix: `whale-routine-${spec.id}`,
