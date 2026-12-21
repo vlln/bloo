@@ -520,31 +520,12 @@ export function startLife(ctx, config) {
       }
     }
   })
-  // Inject a non-user internal event into HEAD via agent.followup(..., source: { kind })
-  // so user chat history stays 100% pure (never forged as a user message).
-  // Contract (hyperagent-runtime.md §3): every injection wears one `<system-reminder>`
-  // envelope; the wrapper lives here at the funnel so no call site can bypass it.
+  // Delegate all non-user internal events to the single authoritative funnel on ctx.head.
   async function injectInternalEvent(targetSession, eventText, sourceKind = 'system_event') {
     if (!targetSession || !eventText) return false
     await ensureSession(targetSession)
-    let agent = injectedAgents?.get?.(targetSession)
-    if (!agent && typeof ctx.sessionController?.resume === 'function') {
-      await ctx.sessionController.resume({ sessionId: targetSession }, new AbortController().signal).catch(() => {})
-      agent = injectedAgents?.get?.(targetSession)
-    }
-    if (agent && typeof agent.followup === 'function') {
-      agent.followup(createUserMessage({
-        content: [{ type: 'text', text: formatInternalEvent(sourceKind, eventText) }],
-        source: { kind: sourceKind },
-      }))
-      return true
-    }
-    if (typeof ctx.sessionController?.prompt === 'function') {
-      const receipt = await ctx.sessionController.prompt({
-        sessionId: targetSession, requestId: `${targetSession}-${sourceKind}-${randomUUID().slice(0, 8)}`, mode: 'queue',
-        content: [{ type: 'text', text: formatInternalEvent(sourceKind, eventText) }],
-      }, AbortSignal.timeout(30_000)).catch((err) => { console.warn(`[whale-girl] injectInternalEvent prompt fallback failed: ${err?.message ?? err}`); return null })
-      if (receipt?.accepted === true) return true
+    if (typeof injectedHead?.injectInternalEvent === 'function') {
+      return injectedHead.injectInternalEvent(eventText, { sourceKind, sessionId: targetSession })
     }
     return false
   }

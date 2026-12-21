@@ -394,6 +394,30 @@ function checkLessonsHygiene() {
   notes.push(`lessons=${count}(ok)`)
 }
 
+// 10. 内部事件唯一入口守卫：禁止除 head（唯一通道）与 feed（用户评论入站）外的插件直接 prompt HEAD 会话
+function checkHeadInternalEventFunnel() {
+  const pluginsDir = join(ROOT, 'host/plugins')
+  const allowed = new Set(['host/plugins/head/index.mjs', 'host/plugins/feed/index.mjs'])
+  const walkJs = (dir, out = []) => {
+    for (const name of readdirSync(dir)) {
+      if (name === 'node_modules') continue
+      const full = join(dir, name)
+      const st = statSync(full)
+      if (st.isDirectory()) walkJs(full, out)
+      else if (/\.(mjs|js|ts)$/.test(name)) out.push(full)
+    }
+    return out
+  }
+  for (const file of walkJs(pluginsDir)) {
+    const rel = relative(ROOT, file)
+    if (allowed.has(rel)) continue
+    const src = readFileSync(file, 'utf8')
+    if (/\bcurrentSessionId\b/.test(src) && /\.prompt\s*\(/.test(src)) {
+      fail('head-funnel', `${rel} 同时引用了 currentSessionId 与 .prompt()；向 HEAD 注入内部事件必须走 ctx.head.injectInternalEvent()，禁止伪造用户消息`)
+    }
+  }
+}
+
 checkVersionLockstep()
 checkHostPackageManifest()
 checkLifeWaterline()
@@ -406,6 +430,7 @@ runUiGuardrails()
 runManifestGuardrails()
 checkAgentsBudget()
 checkLessonsHygiene()
+checkHeadInternalEventFunnel()
 
 if (errors.length > 0) {
   console.error(`\n✖ Arch guardrails failed (${errors.length} error(s)):\n`)

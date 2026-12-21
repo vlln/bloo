@@ -6,10 +6,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
 import { defineDescriptor } from '../../protocol/manifest.mjs'
-import { formatInternalEvent } from '../../protocol/context-injection.mjs'
 import { runRoutineSession } from '../../lib/routine-session.mjs'
 
 export const name = 'whale-routines'
@@ -527,12 +525,10 @@ export function apply(ctx, config = {}) {
   let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
   let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
   let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
-  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
   if (typeof ctx.inject === 'function') {
     ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
     ctx.inject(['workspaceRegistry'], (scoped) => { wsRegistrySvc = scoped.workspaceRegistry; return () => { wsRegistrySvc = null } })
     ctx.inject(['head'], (scoped) => { headSvc = scoped.head; return () => { headSvc = null } })
-    ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
   }
 
   const defaultRunCustom = async (spec, { trigger }) => {
@@ -549,38 +545,18 @@ export function apply(ctx, config = {}) {
       prompt: [
         `执行自定义后台例行「${spec.title}」（key: ${spec.key}，触发源：${trigger}）。`,
         spec.deliver === 'head'
-          ? '如有值得转达给主助手的实质结果，请用简洁要点总结；若无异常或无需汇报，请仅回复 NO_REPORT。'
+          ? '完成后直接给出简洁的事实结果，由主助手自行决定是否对用户开口或发动态。'
           : '安静完成即可，不打扰主对话。',
         '',
         spec.prompt,
       ].join('\n'),
     })
     const output = String(res?.output ?? '').trim()
-    if (spec.deliver === 'head' && output && !/\bNO_REPORT\b/.test(output)) {
-      const targetSession = headSvc?.currentSessionId
-      const reminderText = formatInternalEvent('routine_report', output, { key: spec.key, title: spec.title })
-      if (targetSession) {
-        let agent = agentsSvc?.get?.(targetSession)
-        if (!agent && typeof controllerSvc?.resume === 'function') {
-          await controllerSvc.resume({ sessionId: targetSession }, AbortSignal.timeout(15_000)).catch(() => {})
-          agent = agentsSvc?.get?.(targetSession)
-        }
-        if (agent && typeof agent.followup === 'function') {
-          agent.followup(createUserMessage({
-            content: [{ type: 'text', text: reminderText }],
-            source: { kind: 'routine_report' },
-          }))
-        } else if (typeof controllerSvc?.prompt === 'function') {
-          await controllerSvc.prompt({
-            sessionId: targetSession,
-            requestId: `${targetSession}-routine-${randomUUID().slice(0, 8)}`,
-            mode: 'queue',
-            content: [{ type: 'text', text: reminderText }],
-          }, AbortSignal.timeout(30_000)).catch((err) => {
-            console.warn(`[whale-routines] deliver to HEAD failed: ${err?.message ?? err}`)
-          })
-        }
-      }
+    if (spec.deliver === 'head' && output && typeof headSvc?.injectInternalEvent === 'function') {
+      await headSvc.injectInternalEvent(output, {
+        sourceKind: 'routine_report',
+        attrs: { key: spec.key, title: spec.title },
+      })
     }
     return res
   }

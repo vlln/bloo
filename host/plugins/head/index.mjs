@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { formatInternalEvent } from '../../protocol/context-injection.mjs'
 import { buildHandoffTail } from '../history-read/index.mjs'
 
 export const name = 'whale-head'
@@ -60,6 +62,8 @@ export function createHeadService(options = {}) {
   const iso = (ms = now()) => new Date(ms).toISOString()
   const emitRotated = options.onRotated ?? (async () => {})
   const defaultBuildHandoff = typeof options.buildHandoff === 'function' ? options.buildHandoff : null
+  const getSessionController = typeof options.getSessionController === 'function' ? options.getSessionController : () => null
+  const getAgents = typeof options.getAgents === 'function' ? options.getAgents : () => null
 
   let state = readHeadFile(headPath) ?? {
     currentSessionId: null,
@@ -179,12 +183,57 @@ export function createHeadService(options = {}) {
       state.lastActiveAt = iso()
       persist()
     },
+    /**
+     * Single authoritative funnel for non-user internal events entering HEAD.
+     * Wraps every payload in `<system-reminder>` and injects via `agent.followup`
+     * (never forged as a user message), with cold-session `prompt` fallback.
+     */
+    async injectInternalEvent(eventText, { sourceKind = 'system_event', attrs = {}, sessionId } = {}) {
+      const targetSession = sessionId || state.currentSessionId
+      if (!targetSession || !eventText) return false
+      const reminderText = formatInternalEvent(sourceKind, eventText, attrs)
+      const controller = getSessionController()
+      const agents = getAgents()
+      let agent = agents?.get?.(targetSession)
+      if (!agent && typeof controller?.resume === 'function') {
+        await controller.resume({ sessionId: targetSession }, AbortSignal.timeout(15_000)).catch(() => {})
+        agent = agents?.get?.(targetSession)
+      }
+      if (agent && typeof agent.followup === 'function') {
+        agent.followup(createUserMessage({
+          content: [{ type: 'text', text: reminderText }],
+          source: { kind: sourceKind },
+        }))
+        return true
+      }
+      if (typeof controller?.prompt === 'function') {
+        const receipt = await controller.prompt({
+          sessionId: targetSession,
+          requestId: `${targetSession}-${sourceKind}-${randomUUID().slice(0, 8)}`,
+          mode: 'queue',
+          content: [{ type: 'text', text: reminderText }],
+        }, AbortSignal.timeout(30_000)).catch((err) => {
+          console.warn(`[whale-head] injectInternalEvent prompt fallback failed: ${err?.message ?? err}`)
+          return null
+        })
+        if (receipt?.accepted === true) return true
+      }
+      return false
+    },
   }
 }
 
 export function apply(ctx, config = {}) {
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
+  let agentsSvc = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
+    ctx.inject(['agents'], (scoped) => { agentsSvc = scoped.agents; return () => { agentsSvc = null } })
+  }
   const service = createHeadService({
     ...config,
+    getSessionController: config.getSessionController ?? (() => controllerSvc),
+    getAgents: config.getAgents ?? (() => agentsSvc),
     buildHandoff: config.buildHandoff ?? ((prevSessionId) => buildHandoffTail(ctx, prevSessionId, { maxTurns: 5 })),
     onRotated: async (payload) => {
       if (typeof ctx.parallel === 'function') {
