@@ -201,6 +201,7 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
     title: '记忆即时沉淀',
     description: '换窗或压缩前，把对话里的新事实整理进每日笔记与核心记忆',
     deliver: 'silent',
+    timeoutMs: 3 * 60_000,
     async run({ trigger, payload }) {
       if (typeof handlers.runCapture === 'function') {
         return handlers.runCapture({ memory: memoryService, trigger, payload })
@@ -216,6 +217,8 @@ export function registerMemoryRoutines(routines, memoryService, handlers = {}) {
     title: '记忆每日整理',
     description: '每天归并近期笔记、更新专题，并让核心记忆保持精简',
     deliver: 'silent',
+    schedule: { kind: 'daily', hour: 2 },
+    timeoutMs: 5 * 60_000,
     async run({ trigger, payload }) {
       if (typeof handlers.runSemantic === 'function') {
         return handlers.runSemantic({ memory: memoryService, trigger, payload })
@@ -507,20 +510,11 @@ export function apply(ctx, config = {}) {
   const bindRoutines = (routines) => {
     if (!routines) return
     const dispose = registerMemoryRoutines(routines, service, effectiveHandlers)
-    // Daily semantic consolidation timer (24h, unref'd so it never blocks shutdown).
-    const dailyTimer = setInterval(() => {
-      void routines.trigger('memory:semantic', {}, 'cron:daily')
-    }, 24 * 60 * 60 * 1000)
-    dailyTimer.unref?.()
-    const cleanup = () => {
-      clearInterval(dailyTimer)
-      dispose()
-    }
-    ctx.on?.('dispose', cleanup)
+    ctx.on?.('dispose', dispose)
     ctx.on?.('head/rotated', ({ prevSessionId, visibleContext } = {}) => {
       if (prevSessionId) void routines.trigger('memory:capture', { sessionId: prevSessionId, visibleContext }, 'head/rotated')
     })
-    return cleanup
+    return dispose
   }
   if (typeof ctx.inject === 'function') {
     ctx.inject(['routines'], (scoped) => bindRoutines(scoped.routines))

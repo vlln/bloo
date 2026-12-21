@@ -396,6 +396,8 @@ export function apply(ctx, config = {}) {
         },
         description: '定期复盘近期结案目标与笔记，将可复用流程沉淀为技能草稿（经主对话审批卡确认后生效）。',
         deliver: 'silent',
+        schedule: { kind: 'daily', hour: 4 },
+        timeoutMs: 5 * 60_000,
         run: async ({ trigger, payload }) => {
           if (typeof config.runReview === 'function') {
             return config.runReview({ trigger, payload, learning: service })

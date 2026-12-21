@@ -39,6 +39,7 @@
     "./plugins/memory/agent": "./plugins/memory/agent.mjs",
     "./plugins/memory/context": "./plugins/memory/context.mjs",
     "./plugins/persona-whale/agent": "./plugins/persona-whale/agent.mjs",
+    "./plugins/routines/agent": "./plugins/routines/agent.mjs",
     "./plugins/user-profile/agent": "./plugins/user-profile/agent.mjs",
     "./plugins/vault/agent": "./plugins/vault/agent.mjs",
     "./plugins/worker/agent": "./plugins/worker/agent.mjs",

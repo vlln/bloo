@@ -29,7 +29,9 @@ export function createHeartbeat({
     if (disposed || busy || !routines.isEnabled(HEARTBEAT_KEY)) return
     timer = setTimer(() => {
       timer = null
-      void routines.trigger(HEARTBEAT_KEY, {}, 'idle')
+      void routines.trigger(HEARTBEAT_KEY, {}, 'idle').then((res) => {
+        if (!res?.ok && res?.status !== 'disabled' && res?.status !== 'cancelled') arm()
+      })
     }, idleMs)
     timer?.unref?.()
   }

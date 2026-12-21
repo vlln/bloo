@@ -120,6 +120,9 @@
           - id: learning-agent
             name: whale-girl-bot/plugins/learning/agent
 
+          - id: routines-agent
+            name: whale-girl-bot/plugins/routines/agent
+
           - id: mcp-registry-agent
             name: whale-girl-bot/plugins/mcp-registry/agent
 

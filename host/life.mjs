@@ -539,6 +539,13 @@ export function startLife(ctx, config) {
       }))
       return true
     }
+    if (typeof ctx.sessionController?.prompt === 'function') {
+      const receipt = await ctx.sessionController.prompt({
+        sessionId: targetSession, requestId: `${targetSession}-${sourceKind}-${randomUUID().slice(0, 8)}`, mode: 'queue',
+        content: [{ type: 'text', text: formatInternalEvent(sourceKind, eventText) }],
+      }, AbortSignal.timeout(30_000)).catch((err) => { console.warn(`[whale-girl] injectInternalEvent prompt fallback failed: ${err?.message ?? err}`); return null })
+      if (receipt?.accepted === true) return true
+    }
     return false
   }
 

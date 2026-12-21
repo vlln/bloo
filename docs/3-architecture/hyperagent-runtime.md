@@ -33,8 +33,9 @@
 | **执行器**（`worker_*`） | 主助手派发 | `ephemeral` / 外部驱动 | `head`（`worker/completed` 自动回传） | 1 | 主助手 |
 | **定时任务**（`schedule_*`） | RRULE / 单次定时 | `head` | `self`（自己处理 / 委派 / 开口） | 持续 / 1 | `Goal` |
 | **心跳**（`heartbeat`） | 空闲 30 分钟 | `head` | `self`（开口、推进或 `no_reply()`） | 持续 | 系统（可关） |
-| **记忆整理**（`memory:capture / semantic`） | `head/rotated` · 压缩前 / 每日定时 | `ephemeral` | `self`（只写记忆文件） | 持续 | 系统 |
-| **做梦 / 学 Skill / 元优化**（远期） | 夜间定时 / 失败事件 | `ephemeral` 或 `pinned:<key>` | `head`（有实质提议才递前台） | 持续 | 系统 |
+| **记忆整理**（`memory:capture / semantic`） | `head/rotated` · 压缩前 / 每日 `02:00` | `ephemeral` | `self`（只写记忆文件） | 持续 | 系统 |
+| **做梦反思**（`dream:reflect`） | 每日 `03:00` | `ephemeral` | `self`（写推断层 + 最多 1 条动态） | 持续 | 系统 |
+| **持续学习**（`learning:review`） | 每日 `04:00` | `ephemeral` | `head`（有技能草稿时发审批卡） | 持续 | 系统 |
 | **常驻伴随 Advisor**（远期） | `event:user/inbound` | `ephemeral` 或 `pinned:<key>` | `head`（同轮递纸条） | 持续 | 系统 |
 
 - **定义约束（唯一一条防循环规则）**：后台活动的触发事件不得包含它自身运行产生的事件。该约束在定义时满足，运行时不设拦截与接力深度上限；输出递给 `HEAD` 后 `HEAD` 再作何决定，属于模型判断。
@@ -72,7 +73,7 @@
 |---|---|---|---|
 | 执行器 | `plugins/worker`（`worker_*`，按类型选 preset，见 [§2.2.1](#221-执行器类型)） | 主助手调用 `worker_spawn` | `worker/completed` → 编排层 `injectInternalEvent` |
 | 定时任务 | `plugins/matter` 包装 `dsh-schedule`（见 [事项系统架构规格](matters.md)） | `dsh-schedule` 原生持久化定时；`head/rotated` 时重绑到新 `HEAD` | `dsh-schedule` 原生投递 |
-| 例行活动 | `ctx.routines`（`plugins/routines`）：按 `key` 登记、单飞合并重复触发、运行台账、持久化开关 | 由登记方自行维护（事件订阅或进程内计时器） | 执行体为 `head` 时经 `injectInternalEvent` |
+| 例行活动 | `ctx.routines`（`plugins/routines`）：按 `key` 登记、单飞合并重复触发、持久化每日定时、运行台账、持久化开关 | 声明式 `schedule`（持久化 `lastRunDates`）或事件订阅 / 空闲计时 | 执行体为 `head` 时经 `injectInternalEvent` |
 
 ### 2.1 写入 `HEAD` 的统一约束
 
@@ -83,9 +84,14 @@
 ### 2.2 例行活动底座（`ctx.routines`）
 
 - **登记**：插件声明 `key` 与 `run()`；`run()` 自行决定执行体（新建会话，或调用 `injectInternalEvent` 投递 `HEAD`）。
-- **公共能力**：按 `key` 单飞并合并重复触发、运行台账（触发源、起止时间、耗时、状态）、`list()` 供后台活动汇总清单读取，以及按 `key` 持久化的启用开关（`setEnabled / isEnabled / onToggle`，状态存于 `<DSH_HOME>/routines.json`；关闭后触发直接跳过并以 `disabled` 记入台账，不计为一次运行）。
+- **公共能力**：按 `key` 单飞并合并重复触发、运行台账（触发源、起止时间、耗时、状态）、`list()` 供后台活动汇总清单读取，以及按 `key` 持久化的启用开关与每日定时记录（`setEnabled / isEnabled / onToggle`，状态存于 `<DSH_HOME>/routines.json`；关闭后触发直接跳过并以 `disabled` 记入台账，不计为一次运行）。
+- **声明式定时调度**：`register()` 支持声明 `schedule: { kind: 'daily', hour, minute? }`（本地时间）与独立 `timeoutMs`（多步后台会话如记忆/做梦/学习为 5 分钟，不再受默认 120 秒误杀）。底座定时巡检：当天未成功运行且当前本地时间已达目标时刻时自动触发（`trigger = 'schedule:daily'`），成功后将当日日期写入 `routines.json` 的 `lastRunDates`，跨重启不重跑、不漏跑；失败当日进程内不再重复刷屏，下次重启可补跑。
 - **开关入口**：`POST /whale/routines/toggle`（Gateway 侧 `/gateway/routines/toggle`），请求体 `{ key, enabled }`；未登记的 `key` 返回 404。
 - **登记元数据**：`register()` 同时声明 `title` 与 `description`，界面只显示登记方给出的名称；未提供时回退为 `key`，不会因前端缺少映射而消失。另可声明所属 Agent `agent: { id, title? }`：同一 `id` 的例行活动归入同一个 Agent（如 `memory:capture` 与 `memory:semantic` 同属 `memory`「记忆整理」），`id === 'head'` 表示由主助手执行（心跳）；未声明时该例行活动自成一个 Agent，`id` 即其 `key`。
+- **声明式自定义例行（`<WHALE_HOME>/routines/<id>.md`）**：
+  - 支持将后台例行像 Skill / Worker 一样以纯文本文件扩展：`<WHALE_HOME>/routines/<id>.md`（frontmatter 声明 `title`、`description`、`schedule: daily HH:MM`、`deliver: silent|head`、`timeoutMs`，正文为独立无头会话指令）。
+  - 宿主启动时自动扫描加载并注册为 `custom:<id>`（与系统内置命名空间隔离），以 `worker-general` 无头会话在 `<WHALE_HOME>/workspace` 执行；`deliver: head` 且产出非空摘要（不含 `NO_REPORT`）时向 `HEAD` 递纸条。
+  - 对主助手暴露 `routine_save`（创建/更新并热注册）与 `routine_delete`（删除并注销，禁止删系统内置例行）；新增或修改后须告知用户，用户可随时在「后台」一键开关或撤回。
 - **Agent 清单（「后台」的数据源）**：`GET /whale/agents`（Gateway 侧 `/gateway/agents`）是投影，不另设登记服务：主助手（`id: 'head'`）在前，其次是按 `agent` 字段分组的系统 Agent，最后是执行器（`id: 'worker:<workerId>'`，最近 20 个）。每项形如 `{ id, kind: head|system|worker, key?, title, type?, status, enabled?, createdAt?, lastActiveAt, summary? }`；`title` 对系统 Agent 取登记名、对执行器取任务摘要、对主助手为空（由界面命名）。
 - **Agent 详情**：`GET /whale/agents/detail?id=`（Gateway 侧 `/gateway/agents/detail`），未知 `id` 返回 404。`wakeups` 列出全部唤醒原因：主助手为 `messages`、其名下例行活动、`schedules`（活跃目标下启用的定时条数与最近下次时间）与 `worker-reports`；系统 Agent 为其例行活动（含开关、状态、上次运行与失败原因 `error`）并附 `runs`（运行台账最近 10 条，不含 `disabled`）；执行器为 `dispatch`，并附 `worker: { prompt, result, sessionId, completedAt, transcript }`，`transcript` 从其会话日志读出（任务、回复、工具名、结束原因）。
 - **执行器记录以会话为准**：本地执行器的进程内记录只是其 `dsh` 会话（`whale-worker-<时间>-<后缀>`，`workerId = wrk_<后缀>`）的缓存。宿主启动时按会话列表重建最近 50 个执行器的记录：任务取第一条 `source.kind === 'user'` 的用户消息，结果取最后一条回复，状态取最后一次 `turn/end`（`completed` → 完成，`interrupted` / `aborted` / `cancelled` → 中断，其余 → 失败）；回合已开始而未结束、且无存活 agent 的视为被重启中断。
@@ -100,7 +106,7 @@
 ### 2.3 心跳（`heartbeat`）
 
 - **触发**：订阅 `HEAD` 的 `agent/status`：`running` 时停止计时，`idle`（任一回合结束，无论由用户消息、定时任务、执行器回传还是心跳本身引起）时重新计 30 分钟，到点即触发；宿主启动时 `HEAD` 视为空闲并开始计时。正在进行的回合不会到点，故无需“忙则跳过”规则；心跳回合本身也会重置计时，不会连续触发。空闲时长可经环境变量 `WHALE_HEARTBEAT_IDLE_MS` 覆盖，仅用于隔离验证。
-- **注入**：仅投递一条结构化心跳事实事件 `{"event":"heartbeat"}`（`source.kind = 'heartbeat'`，按主动唤醒处理，回复走默认出口），时间由 `dsh` 原生时间上下文提供，不附加自然语言指令；投递失败时该次运行以 `failed` 记入台账。
+- **注入**：仅投递一条结构化心跳事实事件 `{"event":"heartbeat"}`（`source.kind = 'heartbeat'`，按主动唤醒处理，回复走默认出口），时间由 `dsh` 原生时间上下文提供，不附加自然语言指令；冷会话尚未激活内存 `agent` 时经 `sessionController.prompt()` 兜底唤醒。投递失败时该次运行以 `failed` 记入台账，并自动重装下一轮空闲计时，避免单次失败导致心跳永久停摆。
 - **实现位置**：`host/lib/heartbeat.mjs`（计时与登记）由 `life.mjs` 在获得 `ctx.routines` 后创建，并接入 `HEAD` 的状态事件。
 - **行为**：收到心跳时可以做什么、何时选择 `no_reply()`，写在静态人设 `VALUES.md` 中；代码不设上限、安静时段或冷却。勿扰开启时按 [提醒与打扰节律](../1-requirements/interface-and-experience.md#5-时间维度准则ui-时序与连续性) 静默写入，不冒桌宠气泡、不弹通知。
 - **历史投影**：对话界面只投影用户原话与她发出的回复，以 `no_reply()` 结束的心跳回合天然不呈现；`history_read` 跳过非用户来源的消息与 `no_reply` 的调用和结果。
@@ -113,7 +119,7 @@
 
 ### 2.5 演进原则
 
-复用已有上下文的有名会话（`pinned:<key>`）、后台活动之间的接力、通用后台 Preset 与声明式加载（`<DSH_HOME>/routines/<key>.md`），在第一个真实使用方出现时再实现；届时 `pinned:<key>` 复用 `ctx.head` 的换窗与交接逻辑，不另起一套。
+复用已有上下文的有名会话（`pinned:<key>`）、后台活动之间的接力与通用后台 Preset，在第一个真实使用方出现时再实现；届时 `pinned:<key>` 复用 `ctx.head` 的换窗与交接逻辑，不另起一套。
 
 ---
 

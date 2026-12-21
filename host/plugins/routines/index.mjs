@@ -3,15 +3,123 @@
 // with per-key single-flight dedupe, low-priority concurrency cap, timeout guard, and run ledger.
 
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { resolveWhaleHome } from '../../protocol/whale-home.mjs'
+import { defineDescriptor } from '../../protocol/manifest.mjs'
+import { runRoutineSession } from '../../lib/routine-session.mjs'
 
 export const name = 'whale-routines'
-export const manifestMeta = { internal: true }
+export const manifestDescriptor = defineDescriptor({
+  id: 'routines',
+  category: 'runtime',
+  order: 35,
+  uri: 'whale://agent',
+  summary: '后台例行活动调度底座与声明式自定义例行',
+  tools: ['routine_save', 'routine_delete'],
+  doc: '管理后台例行活动（记忆整理、做梦反思、持续学习、心跳及 `<WHALE_HOME>/routines/*.md` 自定义例行）的持久化每日定时、单飞队列、超时与开关。可通过 `routine_save` / `routine_delete` 增删自定义后台例行，新增或修改后须告知用户，用户可随时在 [后台](whale://agent) 开关或撤回。',
+})
 const DEFAULT_MAX_CONCURRENCY = 1
 const DEFAULT_TIMEOUT_MS = 120_000
+const DEFAULT_CUSTOM_TIMEOUT_MS = 5 * 60_000
+const DEFAULT_SCHEDULE_POLL_MS = 60_000
 const MAX_LEDGER = 100
+const CUSTOM_PREFIX = 'custom:'
+const CUSTOM_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/
+
+export function parseScheduleSpec(input) {
+  if (!input) return null
+  if (typeof input === 'object' && input.kind === 'daily') {
+    const hour = Number(input.hour)
+    const minute = Number(input.minute ?? 0)
+    if (Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59) {
+      return { kind: 'daily', hour, minute }
+    }
+    throw new Error(`Invalid daily schedule: ${JSON.stringify(input)}`)
+  }
+  const text = String(input).trim()
+  const m = /^daily\s+(\d{1,2})(?::(\d{2}))?$/i.exec(text)
+  if (!m) throw new Error(`Unsupported schedule "${text}". Expected "daily HH:MM" (e.g. "daily 09:00").`)
+  const hour = Number(m[1])
+  const minute = Number(m[2] ?? 0)
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    throw new Error(`Schedule time out of range: "${text}"`)
+  }
+  return { kind: 'daily', hour, minute }
+}
+
+function formatScheduleSpec(schedule) {
+  if (!schedule || schedule.kind !== 'daily') return ''
+  return `daily ${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute ?? 0).padStart(2, '0')}`
+}
+
+function normalizeCustomId(raw) {
+  const clean = String(raw ?? '').trim().replace(/^custom:/, '')
+  if (!CUSTOM_ID_RE.test(clean)) {
+    throw new Error(`Invalid routine id "${raw}". Use 1-48 lowercase letters, digits, "-" or "_".`)
+  }
+  return clean
+}
+
+export function parseRoutineMarkdown(raw, fallbackId = '') {
+  const text = String(raw ?? '')
+  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
+  if (!fmMatch) throw new Error('Routine file requires YAML frontmatter delimited by ---')
+  const meta = {}
+  for (const line of fmMatch[1].split(/\r?\n/)) {
+    const idx = line.indexOf(':')
+    if (idx <= 0) continue
+    const k = line.slice(0, idx).trim()
+    const v = line.slice(idx + 1).trim().replace(/^["']|["']$/g, '')
+    if (k) meta[k] = v
+  }
+  const prompt = fmMatch[2].trim()
+  if (!prompt) throw new Error('Routine prompt body must be non-empty')
+  const id = normalizeCustomId(meta.id || fallbackId)
+  const title = String(meta.title || id).trim()
+  const description = String(meta.description || '').trim()
+  const schedule = parseScheduleSpec(meta.schedule)
+  const deliver = meta.deliver === 'head' ? 'head' : 'silent'
+  const timeoutMs = Number.isFinite(Number(meta.timeoutMs)) && Number(meta.timeoutMs) > 0
+    ? Number(meta.timeoutMs)
+    : DEFAULT_CUSTOM_TIMEOUT_MS
+  return { id, key: `${CUSTOM_PREFIX}${id}`, title, description, schedule, deliver, timeoutMs, prompt }
+}
+
+export function formatRoutineMarkdown(spec) {
+  const lines = [
+    '---',
+    `title: ${String(spec.title || spec.id).replace(/\r?\n/g, ' ').trim()}`,
+    ...(spec.description ? [`description: ${String(spec.description).replace(/\r?\n/g, ' ').trim()}`] : []),
+    `schedule: ${formatScheduleSpec(spec.schedule)}`,
+    `deliver: ${spec.deliver === 'head' ? 'head' : 'silent'}`,
+    `timeoutMs: ${Number(spec.timeoutMs) || DEFAULT_CUSTOM_TIMEOUT_MS}`,
+    '---',
+    '',
+    String(spec.prompt || '').trim(),
+    '',
+  ]
+  return lines.join('\n')
+}
+
+function localDateKey(ms) {
+  const d = new Date(ms)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function isDailyScheduleDue(schedule, ms) {
+  if (!schedule || schedule.kind !== 'daily') return false
+  const hour = Number(schedule.hour)
+  const minute = Number(schedule.minute ?? 0)
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return false
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return false
+  const d = new Date(ms)
+  return d.getHours() > hour || (d.getHours() === hour && d.getMinutes() >= minute)
+}
 
 export function createRoutinesService(options = {}) {
   const maxConcurrency = Math.max(1, Number(options.maxConcurrency) || DEFAULT_MAX_CONCURRENCY)
@@ -26,8 +134,18 @@ export function createRoutinesService(options = {}) {
   let activeCount = 0
   let disposed = false
   const statePath = options.statePath || null
-  const disabled = new Set(readDisabled(statePath))
+  const routinesDir = options.routinesDir || null
+  const runCustom = typeof options.runCustom === 'function' ? options.runCustom : null
+  const customUnsubs = new Map() // key -> unregister fn
+  const persisted = readState(statePath)
+  const disabled = new Set(persisted.disabled)
+  const lastRunDates = new Map(Object.entries(persisted.lastRunDates))
+  const attemptedScheduleDates = new Map() // in-process guard so a failed daily run does not spin-loop
   const toggleListeners = new Set()
+  const schedulePollMs = options.schedulePollMs === undefined
+    ? DEFAULT_SCHEDULE_POLL_MS
+    : Math.max(0, Number(options.schedulePollMs) || 0)
+  let scheduleTimer = null
 
   function recordLedger(entry) {
     ledger.unshift(entry)
@@ -80,6 +198,13 @@ export function createRoutinesService(options = {}) {
         durationMs: Math.max(0, finishedMs - startedMs),
         output: raced,
       }
+      if (spec.schedule?.kind === 'daily') {
+        const day = localDateKey(finishedMs)
+        if (lastRunDates.get(key) !== day) {
+          lastRunDates.set(key, day)
+          writeState(statePath, disabled, lastRunDates)
+        }
+      }
     } catch (err) {
       const finishedMs = now()
       result = {
@@ -115,7 +240,22 @@ export function createRoutinesService(options = {}) {
     }
   }
 
-  return {
+  const api = {
+    async tickSchedules() {
+      if (disposed) return []
+      const currentMs = now()
+      const today = localDateKey(currentMs)
+      const triggered = []
+      for (const [key, spec] of registry.entries()) {
+        if (!spec.schedule || spec.schedule.kind !== 'daily') continue
+        if (disabled.has(key) || runningKeys.has(key) || pendingByKey.has(key)) continue
+        if (lastRunDates.get(key) === today || attemptedScheduleDates.get(key) === today) continue
+        if (!isDailyScheduleDue(spec.schedule, currentMs)) continue
+        attemptedScheduleDates.set(key, today)
+        triggered.push(this.trigger(key, {}, 'schedule:daily'))
+      }
+      return Promise.all(triggered)
+    },
     register(spec) {
       if (!spec || typeof spec.key !== 'string' || !spec.key.trim()) {
         throw new Error('Routine spec requires a non-empty key')
@@ -125,6 +265,10 @@ export function createRoutinesService(options = {}) {
       }
       const key = spec.key.trim()
       registry.set(key, { ...spec, key, deliver: spec.deliver || 'silent' })
+      if (spec.schedule?.kind === 'daily' && schedulePollMs > 0 && !scheduleTimer && !disposed) {
+        scheduleTimer = setInterval(() => { void this.tickSchedules() }, schedulePollMs)
+        scheduleTimer.unref?.()
+      }
       return () => {
         registry.delete(key)
       }
@@ -163,6 +307,8 @@ export function createRoutinesService(options = {}) {
         description: s.description || '',
         ...(s.agent?.id ? { agent: { id: String(s.agent.id), ...(s.agent.title ? { title: String(s.agent.title) } : {}) } } : {}),
         deliver: s.deliver,
+        ...(s.schedule ? { schedule: s.schedule } : {}),
+        ...(lastRunDates.has(s.key) ? { lastRunDate: lastRunDates.get(s.key) } : {}),
         enabled: !disabled.has(s.key),
         running: runningKeys.has(s.key),
         queued: pendingByKey.has(s.key),
@@ -178,7 +324,7 @@ export function createRoutinesService(options = {}) {
       if (enabled) disabled.delete(key)
       else disabled.add(key)
       if (was !== Boolean(enabled)) {
-        writeDisabled(statePath, disabled)
+        writeState(statePath, disabled, lastRunDates)
         for (const fn of toggleListeners) fn(key, Boolean(enabled))
       }
       return { key, enabled: Boolean(enabled) }
@@ -192,20 +338,111 @@ export function createRoutinesService(options = {}) {
     },
     dispose() {
       disposed = true
+      if (scheduleTimer) {
+        clearInterval(scheduleTimer)
+        scheduleTimer = null
+      }
       queue.length = 0
       for (const [key, pending] of pendingByKey.entries()) {
         for (const r of pending.resolvers) r.resolve({ ok: false, key, status: 'cancelled' })
       }
       pendingByKey.clear()
     },
+    saveCustomRoutine(input) {
+      if (!routinesDir) throw new Error('Custom routines directory is not configured')
+      const id = normalizeCustomId(input?.id)
+      const title = String(input?.title ?? '').trim()
+      if (!title) throw new Error('Routine title is required')
+      const prompt = String(input?.prompt ?? '').trim()
+      if (!prompt) throw new Error('Routine prompt is required')
+      const schedule = parseScheduleSpec(input?.schedule)
+      const deliver = input?.deliver === 'head' ? 'head' : 'silent'
+      const description = String(input?.description ?? '').trim()
+      const timeoutMs = Number.isFinite(Number(input?.timeoutMs)) && Number(input?.timeoutMs) > 0
+        ? Number(input?.timeoutMs)
+        : DEFAULT_CUSTOM_TIMEOUT_MS
+      const spec = { id, key: `${CUSTOM_PREFIX}${id}`, title, description, schedule, deliver, timeoutMs, prompt }
+      mkdirSync(routinesDir, { recursive: true })
+      const filePath = join(routinesDir, `${id}.md`)
+      const tmp = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+      writeFileSync(tmp, formatRoutineMarkdown(spec), 'utf8')
+      renameSync(tmp, filePath)
+      mountCustomSpec(spec)
+      return { ...spec, path: filePath }
+    },
+    deleteCustomRoutine(rawId) {
+      if (!routinesDir) throw new Error('Custom routines directory is not configured')
+      const raw = String(rawId ?? '').trim()
+      if (raw.includes(':') && !raw.startsWith(CUSTOM_PREFIX)) {
+        throw new Error(`Cannot delete built-in routine "${raw}". Only custom routines may be deleted.`)
+      }
+      const id = normalizeCustomId(raw)
+      const key = `${CUSTOM_PREFIX}${id}`
+      const filePath = join(routinesDir, `${id}.md`)
+      const existed = existsSync(filePath) || customUnsubs.has(key)
+      if (!existed) return { deleted: false, key }
+      const unsub = customUnsubs.get(key)
+      if (unsub) {
+        unsub()
+        customUnsubs.delete(key)
+      }
+      if (existsSync(filePath)) rmSync(filePath, { force: true })
+      return { deleted: true, key, path: filePath }
+    },
+    loadCustomRoutines() {
+      if (!routinesDir || !existsSync(routinesDir)) return []
+      const loaded = []
+      for (const file of readdirSync(routinesDir).sort()) {
+        if (!file.endsWith('.md')) continue
+        const fallbackId = file.slice(0, -3)
+        try {
+          const spec = parseRoutineMarkdown(readFileSync(join(routinesDir, file), 'utf8'), fallbackId)
+          mountCustomSpec(spec)
+          loaded.push(spec.key)
+        } catch (err) {
+          console.warn(`[whale-routines] skipped invalid custom routine "${file}": ${err?.message ?? err}`)
+        }
+      }
+      return loaded
+    },
   }
+
+  function mountCustomSpec(spec) {
+    const prev = customUnsubs.get(spec.key)
+    if (prev) prev()
+    const unsub = api.register({
+      key: spec.key,
+      title: spec.title,
+      description: spec.description || '自定义后台例行活动',
+      agent: { id: spec.key, title: spec.title },
+      schedule: spec.schedule,
+      deliver: spec.deliver,
+      timeoutMs: spec.timeoutMs,
+      custom: true,
+      async run({ trigger, payload }) {
+        if (!runCustom) return { skipped: true, reason: 'no_custom_runner' }
+        return runCustom(spec, { trigger, payload })
+      },
+    })
+    customUnsubs.set(spec.key, unsub)
+  }
+
+  api.loadCustomRoutines()
+  return api
 }
 
-function readDisabled(path) {
-  if (!path || !existsSync(path)) return []
+function readState(path) {
+  if (!path || !existsSync(path)) return { disabled: [], lastRunDates: {} }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8'))
-    return Array.isArray(raw?.disabled) ? raw.disabled.filter((k) => typeof k === 'string') : []
+    const disabled = Array.isArray(raw?.disabled) ? raw.disabled.filter((k) => typeof k === 'string') : []
+    const lastRunDates = {}
+    if (raw?.lastRunDates && typeof raw.lastRunDates === 'object') {
+      for (const [k, v] of Object.entries(raw.lastRunDates)) {
+        if (typeof k === 'string' && typeof v === 'string') lastRunDates[k] = v
+      }
+    }
+    return { disabled, lastRunDates }
   } catch {
     try {
       const text = readFileSync(path, 'utf8')
@@ -215,23 +452,91 @@ function readDisabled(path) {
         console.warn(`[whale-routines] quarantined corrupt routines.json -> ${backup}`)
       }
     } catch { /* ignore quarantine error */ }
-    return []
+    return { disabled: [], lastRunDates: {} }
   }
 }
 
-function writeDisabled(path, disabled) {
+function writeState(path, disabled, lastRunDates) {
   if (!path) return
   mkdirSync(dirname(path), { recursive: true })
+  const payload = { disabled: [...disabled].sort() }
+  if (lastRunDates && lastRunDates.size > 0) {
+    payload.lastRunDates = Object.fromEntries([...lastRunDates.entries()].sort(([a], [b]) => a.localeCompare(b)))
+  }
   const tmp = `${path}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
-  writeFileSync(tmp, `${JSON.stringify({ disabled: [...disabled].sort() }, null, 2)}\n`, 'utf8')
+  writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
   renameSync(tmp, path)
 }
 
 export function apply(ctx, config = {}) {
   const dshHome = config.dshHome || process.env.DSH_HOME || join(homedir(), '.dsh')
-  const service = createRoutinesService({ statePath: join(dshHome, 'routines.json'), ...config })
+  const whaleHome = resolveWhaleHome(config)
+  let controllerSvc = typeof ctx.get === 'function' ? ctx.get('sessionController') : ctx.sessionController
+  let wsRegistrySvc = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : ctx.workspaceRegistry
+  let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['sessionController'], (scoped) => { controllerSvc = scoped.sessionController; return () => { controllerSvc = null } })
+    ctx.inject(['workspaceRegistry'], (scoped) => { wsRegistrySvc = scoped.workspaceRegistry; return () => { wsRegistrySvc = null } })
+    ctx.inject(['head'], (scoped) => { headSvc = scoped.head; return () => { headSvc = null } })
+  }
+
+  const defaultRunCustom = async (spec, { trigger }) => {
+    const res = await runRoutineSession({
+      ctx,
+      getSessionController: () => controllerSvc,
+      getWorkspaceRegistry: () => wsRegistrySvc,
+      workspaceDir: join(whaleHome, 'workspace'),
+      workspaceName: '例行',
+      agentPreset: 'worker-general',
+      sessionPrefix: `whale-routine-${spec.id}`,
+      title: `例行：${spec.title}`,
+      timeoutMs: spec.timeoutMs,
+      prompt: [
+        `执行自定义后台例行「${spec.title}」（key: ${spec.key}，触发源：${trigger}）。`,
+        spec.deliver === 'head'
+          ? '如有值得转达给主助手的实质结果，请用简洁要点总结；若无异常或无需汇报，请仅回复 NO_REPORT。'
+          : '安静完成即可，不打扰主对话。',
+        '',
+        spec.prompt,
+      ].join('\n'),
+    })
+    const summary = String(res?.summary || '').trim()
+    if (spec.deliver === 'head' && summary && !/\bNO_REPORT\b/.test(summary)) {
+      const targetSession = headSvc?.currentSessionId
+      if (targetSession && typeof controllerSvc?.prompt === 'function') {
+        await controllerSvc.prompt({
+          sessionId: targetSession,
+          requestId: `${targetSession}-routine-${randomUUID().slice(0, 8)}`,
+          mode: 'queue',
+          content: [{ type: 'text', text: `[后台例行汇报 · ${spec.title}]\n${summary}` }],
+        }, AbortSignal.timeout(30_000)).catch((err) => {
+          console.warn(`[whale-routines] deliver to HEAD failed: ${err?.message ?? err}`)
+        })
+      }
+    }
+    return res
+  }
+
+  const service = createRoutinesService({
+    statePath: join(dshHome, 'routines.json'),
+    routinesDir: join(whaleHome, 'routines'),
+    runCustom: config.runCustom ?? defaultRunCustom,
+    ...config,
+  })
   if (typeof ctx.provide === 'function') ctx.provide('routines', service)
   else ctx.routines = service
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['manifest'], (scoped) => scoped.manifest.register({
+      ...manifestDescriptor,
+      state: () => {
+        const items = service.list()
+        return {
+          total: items.length,
+          customCount: items.filter((r) => r.key.startsWith(CUSTOM_PREFIX)).length,
+        }
+      },
+    }))
+  }
   ctx.on?.('dispose', () => service.dispose())
   return service
 }

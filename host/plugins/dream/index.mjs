@@ -406,6 +406,8 @@ export function apply(ctx, config = {}) {
         },
         description: '离线 2 阶异步深度推断：广度多视角解读事实原文，再经批判性证伪提纯，绝不写入事实记忆库。',
         deliver: 'silent',
+        schedule: { kind: 'daily', hour: 3 },
+        timeoutMs: 5 * 60_000,
         run: async ({ trigger, payload }) => {
           if (typeof config.runDream === 'function') {
             return config.runDream({ trigger, payload, dream: service })

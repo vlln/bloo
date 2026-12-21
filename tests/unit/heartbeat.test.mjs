@@ -205,3 +205,206 @@ test('quiet hours suppress heartbeat delivery; daytime passes through', async ()
   assert.deepEqual(injected, [HEARTBEAT_EVENT_TEXT], 'daytime must inject the heartbeat event')
   hb.dispose()
 })
+
+test('failed heartbeat delivery re-arms the idle timer instead of dying permanently', async () => {
+  const clock = fakeClock()
+  const routines = createRoutinesService()
+  let shouldSucceed = false
+  const delivered = []
+  const hb = createHeartbeat({
+    routines,
+    idleMs: 30 * 60_000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    deliver: async (text) => {
+      if (!shouldSucceed) return false
+      delivered.push(text)
+      return true
+    },
+  })
+
+  clock.fire()
+  await flush()
+  await flush()
+  assert.equal(routines.ledger(1)[0].status, 'failed')
+  assert.equal(hb.armed(), true, 'failed delivery must re-arm the next idle countdown')
+
+  shouldSucceed = true
+  clock.fire()
+  await flush()
+  await flush()
+  assert.deepEqual(delivered, [HEARTBEAT_EVENT_TEXT], 'subsequent tick recovers and delivers')
+  assert.equal(routines.ledger(1)[0].status, 'done')
+  hb.dispose()
+})
+
+test('routines declarative daily schedule fires once per local day, persists across restarts, and skips retries in-process on failure', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-routines-sched-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const statePath = join(dir, 'routines.json')
+
+  let nowMs = new Date(2026, 11, 21, 2, 59, 0).getTime()
+  const runs = []
+  const svc = createRoutinesService({ statePath, now: () => nowMs, schedulePollMs: 0 })
+  svc.register({
+    key: 'dream:reflect',
+    schedule: { kind: 'daily', hour: 3, minute: 0 },
+    timeoutMs: 300_000,
+    run: async ({ trigger }) => { runs.push({ trigger, at: nowMs }); return { ok: true } },
+  })
+
+  // Before 03:00 -> does not fire
+  await svc.tickSchedules()
+  assert.equal(runs.length, 0)
+
+  // At 03:05 -> fires once and persists lastRunDates
+  nowMs = new Date(2026, 11, 21, 3, 5, 0).getTime()
+  await svc.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].trigger, 'schedule:daily')
+  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).lastRunDates['dream:reflect'], '2026-12-21')
+
+  // Same day later -> does not re-fire
+  nowMs = new Date(2026, 11, 21, 10, 0, 0).getTime()
+  await svc.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 1)
+  svc.dispose()
+
+  // Restart on same day -> still does not re-fire
+  const restarted = createRoutinesService({ statePath, now: () => nowMs, schedulePollMs: 0 })
+  restarted.register({
+    key: 'dream:reflect',
+    schedule: { kind: 'daily', hour: 3, minute: 0 },
+    run: async ({ trigger }) => { runs.push({ trigger, at: nowMs }); return { ok: true } },
+  })
+  await restarted.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 1, 'persisted lastRunDate prevents duplicate run after restart')
+
+  // Next day at 03:01 -> fires again
+  nowMs = new Date(2026, 11, 22, 3, 1, 0).getTime()
+  await restarted.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 2)
+  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).lastRunDates['dream:reflect'], '2026-12-22')
+
+  // Failure on a new routine does not loop in-process and does not mark lastRunDates done
+  let failCalls = 0
+  restarted.register({
+    key: 'learning:review',
+    schedule: { kind: 'daily', hour: 4 },
+    run: async () => { failCalls += 1; throw new Error('boom') },
+  })
+  nowMs = new Date(2026, 11, 22, 4, 10, 0).getTime()
+  await restarted.tickSchedules()
+  await flush()
+  await restarted.tickSchedules()
+  await flush()
+  assert.equal(failCalls, 1, 'failed daily run does not spin-loop on the same day')
+  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).lastRunDates['learning:review'], undefined)
+  restarted.dispose()
+})
+
+test('custom declarative routines save to WHALE_HOME/routines/*.md, reload across restarts, run on schedule, and delete cleanly', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-custom-routines-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const routinesDir = join(dir, 'routines')
+  const statePath = join(dir, 'routines.json')
+
+  let nowMs = new Date(2026, 11, 21, 9, 5, 0).getTime()
+  const executed = []
+  const svc = createRoutinesService({
+    statePath,
+    routinesDir,
+    now: () => nowMs,
+    schedulePollMs: 0,
+    runCustom: async (spec) => {
+      executed.push({ key: spec.key, prompt: spec.prompt, deliver: spec.deliver })
+      return { ok: true, summary: 'checked 3 items' }
+    },
+  })
+
+  const saved = svc.saveCustomRoutine({
+    id: 'morning-check',
+    title: '晨间巡检',
+    description: '每天早上检查今日到期事项',
+    schedule: 'daily 09:00',
+    deliver: 'head',
+    prompt: '检查今天到期的事项并汇总。',
+  })
+  assert.equal(saved.key, 'custom:morning-check')
+  assert.equal(svc.list().some((r) => r.key === 'custom:morning-check' && r.title === '晨间巡检'), true)
+
+  await svc.tickSchedules()
+  await flush()
+  assert.equal(executed.length, 1)
+  assert.equal(executed[0].key, 'custom:morning-check')
+  assert.match(executed[0].prompt, /检查今天到期的事项/)
+  assert.equal(executed[0].deliver, 'head')
+  svc.dispose()
+
+  // Restart loads the markdown file from routinesDir automatically
+  const restarted = createRoutinesService({
+    statePath,
+    routinesDir,
+    now: () => nowMs,
+    schedulePollMs: 0,
+    runCustom: async (spec) => { executed.push({ key: spec.key, prompt: spec.prompt }); return { ok: true } },
+  })
+  assert.equal(restarted.list().some((r) => r.key === 'custom:morning-check'), true)
+
+  // Invalid ids rejected
+  assert.throws(() => restarted.saveCustomRoutine({ id: '../evil', title: 'x', schedule: 'daily 09:00', prompt: 'x' }), /Invalid routine id/i)
+
+  // Delete removes file and unregisters
+  const removed = restarted.deleteCustomRoutine('morning-check')
+  assert.equal(removed.deleted, true)
+  assert.equal(restarted.list().some((r) => r.key === 'custom:morning-check'), false)
+  restarted.dispose()
+})
+
+test('routines agent plugin registers routine_save and routine_delete tools with safe boundaries', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-routines-agent-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const routines = createRoutinesService({
+    statePath: join(dir, 'routines.json'),
+    routinesDir: join(dir, 'routines'),
+    schedulePollMs: 0,
+    runCustom: async () => ({ ok: true }),
+  })
+  const registered = new Map()
+  const { apply } = await import('whale-girl-bot/plugins/routines/agent')
+  const dispose = apply({
+    routines,
+    tools: {
+      register(def) {
+        registered.set(def.name, def)
+        return () => registered.delete(def.name)
+      },
+    },
+  })
+
+  assert.equal(registered.has('routine_save'), true)
+  assert.equal(registered.has('routine_delete'), true)
+
+  const saveRes = await registered.get('routine_save').execute({
+    id: 'weekly-note',
+    title: '每日笔记摘要',
+    schedule: 'daily 21:30',
+    prompt: '整理今日笔记要点。',
+  })
+  assert.equal(saveRes.ok, true)
+  assert.equal(saveRes.key, 'custom:weekly-note')
+  assert.equal(routines.list().some((r) => r.key === 'custom:weekly-note'), true)
+
+  const delBuiltin = await registered.get('routine_delete').execute({ id: 'memory:semantic' })
+  assert.equal(delBuiltin.ok, false)
+
+  const delCustom = await registered.get('routine_delete').execute({ id: 'weekly-note' })
+  assert.equal(delCustom.ok, true)
+  assert.equal(routines.list().some((r) => r.key === 'custom:weekly-note'), false)
+  dispose()
+  routines.dispose()
+})

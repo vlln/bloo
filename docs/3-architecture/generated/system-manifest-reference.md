@@ -49,6 +49,7 @@
 | `architecture` | HyperAgent 全局运行架构与各模块职责关系 | `self_inspect` `history_read` `no_reply` | `whale://agent/head` | `host/plugins/manifest/index.mjs` |
 | `agents` | 后台 Agent（主助手、系统 Agent、Worker Agent）与唤醒开关 | — | `whale://agent/head` | `host/plugins/manifest/runtime-descriptors.mjs` |
 | `memory` | 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀 | — | `whale://memory` | `host/plugins/memory/index.mjs` |
+| `routines` | 后台例行活动调度底座与声明式自定义例行 | `routine_save` `routine_delete` | `whale://agent` | `host/plugins/routines/index.mjs` |
 | `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | `dream_publish` | `whale://memory` | `host/plugins/dream/index.mjs` |
 | `matters` | 长期事项、项目与归属定时任务（Matters + Schedule） | `matter_create` `matter_update` `matter_list` `matter_get` | `whale://matter` | `host/plugins/matter/index.mjs` |
 | `workers` | 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展 | `worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_inspect` `worker_propose` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
@@ -164,6 +165,15 @@
 - 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/memory/index.mjs`
 
 长期记忆由后台 memory:capture 与 memory:semantic 静默整理到 MEMORY.md（热缓存）、notes/（每日笔记）与 topics/（专题），只记录无推测事实。用户可在 [记忆](whale://memory) 直接浏览与编辑。
+
+</details>
+
+<details>
+<summary><code>routines</code> — 后台例行活动调度底座与声明式自定义例行</summary>
+
+- 分类：`runtime` · 深链：`whale://agent` · 工具：`routine_save` `routine_delete` · 声明源：`host/plugins/routines/index.mjs`
+
+管理后台例行活动（记忆整理、做梦反思、持续学习、心跳及 `<WHALE_HOME>/routines/*.md` 自定义例行）的持久化每日定时、单飞队列、超时与开关。可通过 `routine_save` / `routine_delete` 增删自定义后台例行，新增或修改后须告知用户，用户可随时在 [后台](whale://agent) 开关或撤回。
 
 </details>
 
