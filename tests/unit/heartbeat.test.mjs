@@ -408,3 +408,68 @@ test('routines agent plugin registers routine_save and routine_delete tools with
   dispose()
   routines.dispose()
 })
+
+test('routines interval schedule (every 2h / every 30m) fires on cadence and persists lastRunAtMs across restarts', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-routines-interval-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const statePath = join(dir, 'routines.json')
+  const routinesDir = join(dir, 'routines')
+
+  let nowMs = Date.parse('2026-12-21T08:00:00Z')
+  const runs = []
+  const svc = createRoutinesService({
+    statePath,
+    routinesDir,
+    now: () => nowMs,
+    schedulePollMs: 0,
+    runCustom: async (spec, { trigger }) => {
+      runs.push({ key: spec.key, trigger, at: nowMs })
+      return { ok: true }
+    },
+  })
+
+  const saved = svc.saveCustomRoutine({
+    id: 'feed-scout',
+    title: '每2小时搜集兴趣内容',
+    schedule: 'every 2h',
+    deliver: 'head',
+    prompt: '搜索近期感兴趣的话题并整理要点。',
+  })
+  assert.deepEqual(saved.schedule, { kind: 'interval', intervalMs: 2 * 60 * 60 * 1000 })
+
+  // First tick -> never ran before, fires immediately
+  await svc.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].trigger, 'schedule:interval')
+
+  // 1 hour later -> not due yet
+  nowMs += 60 * 60 * 1000
+  await svc.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 1)
+  svc.dispose()
+
+  // Restart at +1h30m -> still not due because lastRunAtMs persisted
+  nowMs += 30 * 60 * 1000
+  const restarted = createRoutinesService({
+    statePath,
+    routinesDir,
+    now: () => nowMs,
+    schedulePollMs: 0,
+    runCustom: async (spec, { trigger }) => {
+      runs.push({ key: spec.key, trigger, at: nowMs })
+      return { ok: true }
+    },
+  })
+  await restarted.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 1, 'persisted lastRunAtMs prevents early firing after restart')
+
+  // At +2h01m -> fires second time
+  nowMs += 31 * 60 * 1000
+  await restarted.tickSchedules()
+  await flush()
+  assert.equal(runs.length, 2)
+  restarted.dispose()
+})

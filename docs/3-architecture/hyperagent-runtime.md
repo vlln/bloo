@@ -85,11 +85,11 @@
 
 - **登记**：插件声明 `key` 与 `run()`；`run()` 自行决定执行体（新建会话，或调用 `injectInternalEvent` 投递 `HEAD`）。
 - **公共能力**：按 `key` 单飞并合并重复触发、运行台账（触发源、起止时间、耗时、状态）、`list()` 供后台活动汇总清单读取，以及按 `key` 持久化的启用开关与每日定时记录（`setEnabled / isEnabled / onToggle`，状态存于 `<DSH_HOME>/routines.json`；关闭后触发直接跳过并以 `disabled` 记入台账，不计为一次运行）。
-- **声明式定时调度**：`register()` 支持声明 `schedule: { kind: 'daily', hour, minute? }`（本地时间）与独立 `timeoutMs`（多步后台会话如记忆/做梦/学习为 5 分钟，不再受默认 120 秒误杀）。底座定时巡检：当天未成功运行且当前本地时间已达目标时刻时自动触发（`trigger = 'schedule:daily'`），成功后将当日日期写入 `routines.json` 的 `lastRunDates`，跨重启不重跑、不漏跑；失败当日进程内不再重复刷屏，下次重启可补跑。
+- **声明式定时调度**：`register()` 支持声明 `schedule: { kind: 'daily', hour, minute? }`（本地时间）或 `schedule: { kind: 'interval', intervalMs }`（固定周期，如 `every 2h` / `every 30m`）以及独立 `timeoutMs`（多步后台会话为 5 分钟，不再受默认 120 秒误杀）。底座每分钟巡检：`daily` 当天未成功运行且到达目标时刻时触发（`trigger = 'schedule:daily'`），成功后将当日日期写入 `routines.json` 的 `lastRunDates`；`interval` 距上次成功已满 `intervalMs` 时触发（`trigger = 'schedule:interval'`），成功后将时间戳写入 `routines.json` 的 `lastRunAtMs`。跨重启不重跑、不漏跑；失败后进程内按周期/当日防刷屏，下次重启可补跑。
 - **开关入口**：`POST /whale/routines/toggle`（Gateway 侧 `/gateway/routines/toggle`），请求体 `{ key, enabled }`；未登记的 `key` 返回 404。
 - **登记元数据**：`register()` 同时声明 `title` 与 `description`，界面只显示登记方给出的名称；未提供时回退为 `key`，不会因前端缺少映射而消失。另可声明所属 Agent `agent: { id, title? }`：同一 `id` 的例行活动归入同一个 Agent（如 `memory:capture` 与 `memory:semantic` 同属 `memory`「记忆整理」），`id === 'head'` 表示由主助手执行（心跳）；未声明时该例行活动自成一个 Agent，`id` 即其 `key`。
 - **声明式自定义例行（`<WHALE_HOME>/routines/<id>.md`）**：
-  - 支持将后台例行像 Skill / Worker 一样以纯文本文件扩展：`<WHALE_HOME>/routines/<id>.md`（frontmatter 声明 `title`、`description`、`schedule: daily HH:MM`、`deliver: silent|head`、`timeoutMs`，正文为独立无头会话指令）。
+  - 支持将后台例行像 Skill / Worker 一样以纯文本文件扩展：`<WHALE_HOME>/routines/<id>.md`（frontmatter 声明 `title`、`description`、`schedule: daily HH:MM | every <N>h | every <N>m`、`deliver: silent|head`、`timeoutMs`，正文为独立无头会话指令）。
   - 宿主启动时自动扫描加载并注册为 `custom:<id>`（与系统内置命名空间隔离），以 `worker-general` 无头会话在 `<WHALE_HOME>/workspace` 执行；`deliver: head` 且产出非空摘要（不含 `NO_REPORT`）时向 `HEAD` 递纸条。
   - 对主助手暴露 `routine_save`（创建/更新并热注册）与 `routine_delete`（删除并注销，禁止删系统内置例行）；新增或修改后须告知用户，用户可随时在「后台」一键开关或撤回。
 - **Agent 清单（「后台」的数据源）**：`GET /whale/agents`（Gateway 侧 `/gateway/agents`）是投影，不另设登记服务：主助手（`id: 'head'`）在前，其次是按 `agent` 字段分组的系统 Agent，最后是执行器（`id: 'worker:<workerId>'`，最近 20 个）。每项形如 `{ id, kind: head|system|worker, key?, title, type?, status, enabled?, createdAt?, lastActiveAt, summary? }`；`title` 对系统 Agent 取登记名、对执行器取任务摘要、对主助手为空（由界面命名）。

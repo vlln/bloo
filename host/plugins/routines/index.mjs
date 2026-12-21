@@ -28,6 +28,8 @@ const MAX_LEDGER = 100
 const CUSTOM_PREFIX = 'custom:'
 const CUSTOM_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/
 
+const MIN_INTERVAL_MS = 5 * 60_000
+
 export function parseScheduleSpec(input) {
   if (!input) return null
   if (typeof input === 'object' && input.kind === 'daily') {
@@ -38,20 +40,46 @@ export function parseScheduleSpec(input) {
     }
     throw new Error(`Invalid daily schedule: ${JSON.stringify(input)}`)
   }
-  const text = String(input).trim()
-  const m = /^daily\s+(\d{1,2})(?::(\d{2}))?$/i.exec(text)
-  if (!m) throw new Error(`Unsupported schedule "${text}". Expected "daily HH:MM" (e.g. "daily 09:00").`)
-  const hour = Number(m[1])
-  const minute = Number(m[2] ?? 0)
-  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-    throw new Error(`Schedule time out of range: "${text}"`)
+  if (typeof input === 'object' && input.kind === 'interval') {
+    const intervalMs = Number(input.intervalMs)
+    if (Number.isFinite(intervalMs) && intervalMs >= MIN_INTERVAL_MS) {
+      return { kind: 'interval', intervalMs: Math.round(intervalMs) }
+    }
+    throw new Error(`Invalid interval schedule (min 5m): ${JSON.stringify(input)}`)
   }
-  return { kind: 'daily', hour, minute }
+  const text = String(input).trim()
+  const daily = /^daily\s+(\d{1,2})(?::(\d{2}))?$/i.exec(text)
+  if (daily) {
+    const hour = Number(daily[1])
+    const minute = Number(daily[2] ?? 0)
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      throw new Error(`Schedule time out of range: "${text}"`)
+    }
+    return { kind: 'daily', hour, minute }
+  }
+  const every = /^every\s+(\d+)\s*(m|min|mins|minutes?|h|hr|hrs|hours?)$/i.exec(text)
+  if (every) {
+    const n = Number(every[1])
+    const isHour = every[2].toLowerCase().startsWith('h')
+    const intervalMs = n * (isHour ? 60 : 1) * 60_000
+    if (n <= 0 || intervalMs < MIN_INTERVAL_MS) {
+      throw new Error(`Interval schedule must be at least 5m: "${text}"`)
+    }
+    return { kind: 'interval', intervalMs }
+  }
+  throw new Error(`Unsupported schedule "${text}". Expected "daily HH:MM" or "every <N>h" / "every <N>m".`)
 }
 
 function formatScheduleSpec(schedule) {
-  if (!schedule || schedule.kind !== 'daily') return ''
-  return `daily ${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute ?? 0).padStart(2, '0')}`
+  if (!schedule) return ''
+  if (schedule.kind === 'daily') {
+    return `daily ${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute ?? 0).padStart(2, '0')}`
+  }
+  if (schedule.kind === 'interval') {
+    const mins = Math.round(schedule.intervalMs / 60_000)
+    return mins % 60 === 0 ? `every ${mins / 60}h` : `every ${mins}m`
+  }
+  return ''
 }
 
 function normalizeCustomId(raw) {
@@ -140,7 +168,9 @@ export function createRoutinesService(options = {}) {
   const persisted = readState(statePath)
   const disabled = new Set(persisted.disabled)
   const lastRunDates = new Map(Object.entries(persisted.lastRunDates))
+  const lastRunAtMs = new Map(Object.entries(persisted.lastRunAtMs))
   const attemptedScheduleDates = new Map() // in-process guard so a failed daily run does not spin-loop
+  const attemptedIntervalAtMs = new Map() // in-process guard so a failed interval run waits one cadence
   const toggleListeners = new Set()
   const schedulePollMs = options.schedulePollMs === undefined
     ? DEFAULT_SCHEDULE_POLL_MS
@@ -202,8 +232,11 @@ export function createRoutinesService(options = {}) {
         const day = localDateKey(finishedMs)
         if (lastRunDates.get(key) !== day) {
           lastRunDates.set(key, day)
-          writeState(statePath, disabled, lastRunDates)
+          writeState(statePath, disabled, lastRunDates, lastRunAtMs)
         }
+      } else if (spec.schedule?.kind === 'interval') {
+        lastRunAtMs.set(key, finishedMs)
+        writeState(statePath, disabled, lastRunDates, lastRunAtMs)
       }
     } catch (err) {
       const finishedMs = now()
@@ -247,12 +280,21 @@ export function createRoutinesService(options = {}) {
       const today = localDateKey(currentMs)
       const triggered = []
       for (const [key, spec] of registry.entries()) {
-        if (!spec.schedule || spec.schedule.kind !== 'daily') continue
+        if (!spec.schedule) continue
         if (disabled.has(key) || runningKeys.has(key) || pendingByKey.has(key)) continue
-        if (lastRunDates.get(key) === today || attemptedScheduleDates.get(key) === today) continue
-        if (!isDailyScheduleDue(spec.schedule, currentMs)) continue
-        attemptedScheduleDates.set(key, today)
-        triggered.push(this.trigger(key, {}, 'schedule:daily'))
+        if (spec.schedule.kind === 'daily') {
+          if (lastRunDates.get(key) === today || attemptedScheduleDates.get(key) === today) continue
+          if (!isDailyScheduleDue(spec.schedule, currentMs)) continue
+          attemptedScheduleDates.set(key, today)
+          triggered.push(this.trigger(key, {}, 'schedule:daily'))
+        } else if (spec.schedule.kind === 'interval') {
+          const lastDone = lastRunAtMs.get(key) ?? 0
+          const lastAttempt = attemptedIntervalAtMs.get(key) ?? 0
+          const lastSeen = Math.max(lastDone, lastAttempt)
+          if (lastSeen > 0 && currentMs - lastSeen < spec.schedule.intervalMs) continue
+          attemptedIntervalAtMs.set(key, currentMs)
+          triggered.push(this.trigger(key, {}, 'schedule:interval'))
+        }
       }
       return Promise.all(triggered)
     },
@@ -265,7 +307,7 @@ export function createRoutinesService(options = {}) {
       }
       const key = spec.key.trim()
       registry.set(key, { ...spec, key, deliver: spec.deliver || 'silent' })
-      if (spec.schedule?.kind === 'daily' && schedulePollMs > 0 && !scheduleTimer && !disposed) {
+      if ((spec.schedule?.kind === 'daily' || spec.schedule?.kind === 'interval') && schedulePollMs > 0 && !scheduleTimer && !disposed) {
         scheduleTimer = setInterval(() => { void this.tickSchedules() }, schedulePollMs)
         scheduleTimer.unref?.()
       }
@@ -324,7 +366,7 @@ export function createRoutinesService(options = {}) {
       if (enabled) disabled.delete(key)
       else disabled.add(key)
       if (was !== Boolean(enabled)) {
-        writeState(statePath, disabled, lastRunDates)
+        writeState(statePath, disabled, lastRunDates, lastRunAtMs)
         for (const fn of toggleListeners) fn(key, Boolean(enabled))
       }
       return { key, enabled: Boolean(enabled) }
@@ -432,7 +474,7 @@ export function createRoutinesService(options = {}) {
 }
 
 function readState(path) {
-  if (!path || !existsSync(path)) return { disabled: [], lastRunDates: {} }
+  if (!path || !existsSync(path)) return { disabled: [], lastRunDates: {}, lastRunAtMs: {} }
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8'))
     const disabled = Array.isArray(raw?.disabled) ? raw.disabled.filter((k) => typeof k === 'string') : []
@@ -442,7 +484,13 @@ function readState(path) {
         if (typeof k === 'string' && typeof v === 'string') lastRunDates[k] = v
       }
     }
-    return { disabled, lastRunDates }
+    const lastRunAtMs = {}
+    if (raw?.lastRunAtMs && typeof raw.lastRunAtMs === 'object') {
+      for (const [k, v] of Object.entries(raw.lastRunAtMs)) {
+        if (typeof k === 'string' && Number.isFinite(Number(v))) lastRunAtMs[k] = Number(v)
+      }
+    }
+    return { disabled, lastRunDates, lastRunAtMs }
   } catch {
     try {
       const text = readFileSync(path, 'utf8')
@@ -452,16 +500,19 @@ function readState(path) {
         console.warn(`[whale-routines] quarantined corrupt routines.json -> ${backup}`)
       }
     } catch { /* ignore quarantine error */ }
-    return { disabled: [], lastRunDates: {} }
+    return { disabled: [], lastRunDates: {}, lastRunAtMs: {} }
   }
 }
 
-function writeState(path, disabled, lastRunDates) {
+function writeState(path, disabled, lastRunDates, lastRunAtMs) {
   if (!path) return
   mkdirSync(dirname(path), { recursive: true })
   const payload = { disabled: [...disabled].sort() }
   if (lastRunDates && lastRunDates.size > 0) {
     payload.lastRunDates = Object.fromEntries([...lastRunDates.entries()].sort(([a], [b]) => a.localeCompare(b)))
+  }
+  if (lastRunAtMs && lastRunAtMs.size > 0) {
+    payload.lastRunAtMs = Object.fromEntries([...lastRunAtMs.entries()].sort(([a], [b]) => a.localeCompare(b)))
   }
   const tmp = `${path}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
   writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
