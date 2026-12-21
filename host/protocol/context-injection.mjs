@@ -38,6 +38,9 @@ export function formatInternalEvent(sourceKind, body = '', attrs = {}) {
   if (rawKind === 'schedule' || rawKind === 'promise_wake') {
     return wrapSystemReminder({ from: 'runtime/schedule', attrs, body: trimmedBody })
   }
+  if (rawKind === 'routine_report') {
+    return wrapSystemReminder({ from: 'runtime/routine', type: 'report', attrs, body: trimmedBody })
+  }
   return wrapSystemReminder({ from: `runtime/${rawKind}`, attrs, body: trimmedBody })
 }
 

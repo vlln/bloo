@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { randomBytes, randomUUID } from 'node:crypto'
 
 function extractAssistantText(event) {
-  const content = event?.data?.content
+  const content = event?.data?.message?.content ?? event?.data?.content
   if (typeof content === 'string') return content.trim()
   if (Array.isArray(content)) {
     return content
@@ -61,7 +61,7 @@ export async function runRoutineSession({
     // Cosmetic title rename is best-effort.
   }
 
-  let lastSummary = ''
+  let lastOutput = ''
   let settled = false
   let resolveDone
   let rejectDone
@@ -74,7 +74,7 @@ export async function runRoutineSession({
     if (settled) return
     settled = true
     unsub?.()
-    resolveDone({ ok: true, sessionId, summary: lastSummary || 'timed_out_waiting_turn_end', timedOut: true })
+    resolveDone({ ok: true, sessionId, output: lastOutput, summary: lastOutput.slice(0, 400) || 'timed_out_waiting_turn_end', timedOut: true })
   }, timeoutMs)
   timer.unref?.()
 
@@ -83,12 +83,12 @@ export async function runRoutineSession({
         if (settled || session?.header?.id !== sessionId) return
         if (event?.type === 'assistant/message') {
           const txt = extractAssistantText(event)
-          if (txt) lastSummary = txt.slice(0, 400)
+          if (txt) lastOutput = txt.slice(0, 4000)
         } else if (event?.type === 'turn/end') {
           settled = true
           clearTimeout(timer)
           unsub?.()
-          resolveDone({ ok: true, sessionId, summary: lastSummary || 'completed' })
+          resolveDone({ ok: true, sessionId, output: lastOutput, summary: lastOutput.slice(0, 400) || 'completed' })
         }
       })
     : null
@@ -107,7 +107,7 @@ export async function runRoutineSession({
     if (!unsub) {
       settled = true
       clearTimeout(timer)
-      resolveDone({ ok: true, sessionId, summary: lastSummary || 'prompted' })
+      resolveDone({ ok: true, sessionId, output: lastOutput, summary: lastOutput.slice(0, 400) || 'prompted' })
     }
   } catch (err) {
     if (!settled) {

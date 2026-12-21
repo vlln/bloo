@@ -976,9 +976,8 @@ export function startLife(ctx, config) {
           if ((event.seq ?? 0) <= cursor.seq) continue
           cursor.seq = Math.max(cursor.seq, event.seq ?? 0)
           const said = cleanTalkText(messageText(event))
-          if (said && !isWakeMark(said) && !/^(Current runtime context|Time sampled|<system-reminder|<compacted-summary|This is an automatically generated checkpoint)/.test(said)) {
-            void appendInbox('user', said, { consume: true })
-          }
+          const isInternal = !said || isWakeMark(said) || /^(Current runtime context|Time sampled|<system-reminder|<compacted-summary|This is an automatically generated checkpoint)/.test(said)
+          if (!isInternal) void appendInbox('user', said, { consume: true })
           // A user line that never passed through the gateway (typed into the dsh
           // backend GUI straight into the session, rpcId without the gw-in_/gw-feishu
           // prefixes) is invisible to every surface: the Client renders only the
@@ -991,7 +990,7 @@ export function startLife(ctx, config) {
             && !rpcId.startsWith('gw-in_')
             && !rpcId.startsWith('gw-feishu:') && !rpcId.startsWith('gw-feed:')
             && !rpcId.startsWith('whale-promise-')
-            && said
+            && !isInternal
           ) {
             void observeExternalUserMessage(rpcId, said, event)
           }

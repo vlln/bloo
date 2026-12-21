@@ -473,3 +473,77 @@ test('routines interval schedule (every 2h / every 30m) fires on cadence and per
   assert.equal(runs.length, 2)
   restarted.dispose()
 })
+
+test('runRoutineSession extracts assistant text from data.message.content and routine_report uses system-reminder envelope', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whale-routine-session-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { runRoutineSession } = await import('../../host/lib/routine-session.mjs')
+  const { formatInternalEvent } = await import('../../host/protocol/context-injection.mjs')
+
+  const listeners = []
+  const ctx = {
+    on(evt, fn) {
+      if (evt === 'session/event') listeners.push(fn)
+      return () => {
+        const idx = listeners.indexOf(fn)
+        if (idx >= 0) listeners.splice(idx, 1)
+      }
+    },
+  }
+  const emit = (sessionId, event) => {
+    for (const fn of [...listeners]) fn({ header: { id: sessionId } }, event)
+  }
+
+  let createdSessionId = ''
+  const controller = {
+    async create({ sessionId }) { createdSessionId = sessionId },
+    async prompt({ sessionId }) {
+      emit(sessionId, {
+        type: 'assistant/message',
+        data: { message: { content: [{ type: 'text', text: '找到一条关于 agent 记忆的新进展' }] } },
+      })
+      emit(sessionId, { type: 'turn/end', data: {} })
+    },
+  }
+
+  const res = await runRoutineSession({
+    ctx,
+    getSessionController: () => controller,
+    getWorkspaceRegistry: () => null,
+    workspaceDir: dir,
+    workspaceName: '例行',
+    agentPreset: 'worker-general',
+    sessionPrefix: 'whale-routine-test',
+    title: '例行：测试',
+    prompt: 'test',
+  })
+  assert.equal(res.sessionId, createdSessionId)
+  assert.equal(res.output, '找到一条关于 agent 记忆的新进展')
+  assert.equal(res.summary, '找到一条关于 agent 记忆的新进展')
+
+  // Silent turn with no assistant text leaves output empty (never fabricates "completed" as output)
+  const silentController = {
+    async create({ sessionId }) { createdSessionId = sessionId },
+    async prompt({ sessionId }) {
+      emit(sessionId, { type: 'turn/end', data: {} })
+    },
+  }
+  const silentRes = await runRoutineSession({
+    ctx,
+    getSessionController: () => silentController,
+    getWorkspaceRegistry: () => null,
+    workspaceDir: dir,
+    workspaceName: '例行',
+    agentPreset: 'worker-general',
+    sessionPrefix: 'whale-routine-silent',
+    title: '例行：静默',
+    prompt: 'test',
+  })
+  assert.equal(silentRes.output, '')
+  assert.equal(silentRes.summary, 'completed')
+
+  const envelope = formatInternalEvent('routine_report', res.output, { key: 'custom:feed-scout', title: 'feed 兴趣巡检' })
+  assert.match(envelope, /^<system-reminder from="runtime\/routine" type="report" key="custom:feed-scout" title="feed 兴趣巡检">/)
+  assert.match(envelope, /找到一条关于 agent 记忆的新进展/)
+  assert.match(envelope, /<\/system-reminder>$/)
+})
