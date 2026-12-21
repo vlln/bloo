@@ -15,7 +15,7 @@
 
 <!-- LANG: English 版完成后在此加 中文 | English 切换 -->
 
-<!-- MEDIA: 60 秒宣传片（GitHub 附件链接） -->
+https://github.com/user-attachments/assets/8695ca2b-7bab-4f71-852e-92f08bc2adeb
 
 Bloo 是一条住在你电脑里的小鲸鱼。你交给她的事，会写在你们共用的事项板上；她做完交给你看，你点头才算完。桌面、桌宠、飞书，找的都是同一个她。
 
