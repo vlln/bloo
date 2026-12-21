@@ -17,7 +17,7 @@
 5. **后台域统一运行规范（对齐 `Memory` 基准）**：每个主动后台域在 DSH 后台拥有独立的工作区目录、独立的最小权限后台 Preset、标准的 `<域>:<动作>` Routine Key 与 `<中文动作> · <YYYY-MM-DD>` 会话标题：
    - **Memory**：工作区 `记忆`（`<WHALE_HOME>/memory`）、Preset `whale-memory`、`memory:capture`（`沉淀 · <日期>`）/ `memory:semantic`（`整理 · <日期>`）；
    - **Learning**：工作区 `持续学习`（`<WHALE_HOME>/learning`）、Preset `whale-learning`（只读 `memory/` 与 `goals` + `learning_propose` 工具，禁直接写 `skills/`）、`learning:review`（`复盘 · <日期>`）；
-   - **Dream**：工作区 `做梦反思`（`<WHALE_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/` + `dream_publish` 工具，严禁写 `memory/`）、`dream:reflect`（`推断 · <日期>`）；
+   - **Dream**：工作区 `做梦反思`（`<WHALE_HOME>/self`）、Preset `whale-dream`（只读 `memory/` 与 `goals`，只写 `self/`，严禁写 `memory/` 或直接向动态发帖）、`dream:reflect`（`推断 · <日期>`）；
    - **Worker**：工作区 `后台任务`、会话标题采用 `<触发来源> · <任务摘要>`（触发来源 ∈ `对话` / `定时` / `主动`），同样接入 `ctx.debugRegistry` 可观察面。
 6. **去「聊天窗口中心论」· 多交互面统一主体**：桌面聊天、桌宠、飞书与「动态（`feed`）」全部是同一个主体的感知与表达面。点赞通过 `registerContextInjector` 静默注入上下文（不唤醒额外回合），留言与 `desktop / pet / feishu` 共用同一条 `whale:inbound` + 纯用户原话入站通道（零正则）；主助手复用统一的 `channel_send(channel="feed", reply_to=entryId, text=...)` 原地回复留言或发新动态，不增设专用工具。
 

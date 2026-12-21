@@ -98,7 +98,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     const channelSendTool = allTools.find((spec) => spec.name === 'channel_send')
     const legacyFeedReply = allTools.find((spec) => spec.name === 'feed_reply')
     assert.ok(proposeTool, 'learning_propose must register cleanly in real @deepseek-ai/dsh-tools')
-    assert.ok(dreamPublishTool, 'dream_publish must register cleanly in real @deepseek-ai/dsh-tools')
+    assert.equal(dreamPublishTool, undefined, 'dream_publish must not be registered; HEAD owns all feed posts')
     assert.ok(channelListTool && channelSendTool, 'unified channel_* tools must register cleanly')
     assert.equal(legacyFeedReply, undefined, 'feed_reply must not exist; feed uses channel_send')
 

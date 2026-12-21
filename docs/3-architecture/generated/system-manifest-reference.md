@@ -50,7 +50,7 @@
 | `agents` | 后台 Agent（主助手、系统 Agent、Worker Agent）与唤醒开关 | — | `whale://agent/head` | `host/plugins/manifest/runtime-descriptors.mjs` |
 | `memory` | 长期事实记忆（MEMORY.md、每日笔记、专题）与后台沉淀 | — | `whale://memory` | `host/plugins/memory/index.mjs` |
 | `routines` | 后台例行活动调度底座与声明式自定义例行 | `routine_save` `routine_delete` | `whale://agent` | `host/plugins/routines/index.mjs` |
-| `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | `dream_publish` | `whale://memory` | `host/plugins/dream/index.mjs` |
+| `dream` | 2 阶异步反思（Dreaming）与物理隔离的自身记忆 | — | `whale://memory` | `host/plugins/dream/index.mjs` |
 | `matters` | 长期事项、项目与归属定时任务（Matters + Schedule） | `matter_create` `matter_update` `matter_list` `matter_get` | `whale://matter` | `host/plugins/matter/index.mjs` |
 | `workers` | 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展 | `worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_inspect` `worker_propose` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
 | `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `channel_send` | `whale://feed` | `host/plugins/feed/index.mjs` |
@@ -180,9 +180,9 @@
 <details>
 <summary><code>dream</code> — 2 阶异步反思（Dreaming）与物理隔离的自身记忆</summary>
 
-- 分类：`runtime` · 深链：`whale://memory` · 工具：`dream_publish` · 声明源：`host/plugins/dream/index.mjs`
+- 分类：`runtime` · 深链：`whale://memory` · 声明源：`host/plugins/dream/index.mjs`
 
-dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离；有值得分享的洞察时最多发 1 条动态。用户可在 [记忆 → 日志/人格](whale://memory) 查看。
+dream:reflect 负责 2 阶异步深度反思，产出仅写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离，不直接向动态发帖（动态统一由主助手撰写）。用户可在 [记忆 → 日志/人格](whale://memory) 查看。
 
 </details>
 

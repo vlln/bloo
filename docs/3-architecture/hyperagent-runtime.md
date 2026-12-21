@@ -34,7 +34,7 @@
 | **定时任务**（`schedule_*`） | RRULE / 单次定时 | `head` | `self`（自己处理 / 委派 / 开口） | 持续 / 1 | `Goal` |
 | **心跳**（`heartbeat`） | 空闲 30 分钟 | `head` | `self`（开口、推进或 `no_reply()`） | 持续 | 系统（可关） |
 | **记忆整理**（`memory:capture / semantic`） | `head/rotated` · 压缩前 / 每日 `02:00` | `ephemeral` | `self`（只写记忆文件） | 持续 | 系统 |
-| **做梦反思**（`dream:reflect`） | 每日 `03:00` | `ephemeral` | `self`（写推断层 + 最多 1 条动态） | 持续 | 系统 |
+| **做梦反思**（`dream:reflect`） | 每日 `03:00` | `ephemeral` | `self`（仅写推断层，不直接发动态） | 持续 | 系统 |
 | **持续学习**（`learning:review`） | 每日 `04:00` | `ephemeral` | `head`（有技能草稿时发审批卡） | 持续 | 系统 |
 | **常驻伴随 Advisor**（远期） | `event:user/inbound` | `ephemeral` 或 `pinned:<key>` | `head`（同轮递纸条） | 持续 | 系统 |
 

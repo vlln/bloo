@@ -91,7 +91,7 @@ test('every registered dsh 0.3 tool spec uses lossless JSON parameters and retur
   // Cross-check: every HEAD tool must be declared in at least one System Manifest descriptor,
   // and no manifest descriptor may declare a phantom tool name.
   const headToolNames = new Set(allSpecs.map((s) => s.name))
-  const systemOnlyTools = new Set(['dream_publish'])
+  const systemOnlyTools = new Set()
   const descriptors = [
     ...BUILTIN_DESCRIPTORS,
     ...Object.values(RUNTIME_DESCRIPTORS),

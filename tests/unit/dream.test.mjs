@@ -94,10 +94,8 @@ test('dream 2-stage contract: drops ungrounded candidates, falsifies in stage 2,
     assert.equal(result.written, true)
     assert.equal(result.dreamPath, 'dreams/2026-12-08.md')
     assert.equal(result.keptCount, 2)
-    assert.ok(result.publishedEntry)
-    assert.equal(feed.list().entries.length, 1, 'must publish at most 1 dream entry per run')
-    assert.equal(feed.list().entries[0].author, 'whale')
-    assert.equal(feed.list().entries[0].refs, undefined, 'feed post must not expose internal audit refs')
+    assert.equal(result.publishedEntry, null)
+    assert.equal(feed.list().entries.length, 0, 'dream must never post directly to feed; HEAD owns all public posts')
 
     // Written dream markdown lives strictly under <dshHome>/self/dreams/
     const dreamDoc = dream.readFile('dreams/2026-12-08.md')

@@ -20,8 +20,8 @@ export const manifestDescriptor = defineDescriptor({
   order: 40,
   uri: 'whale://memory',
   summary: '2 阶异步反思（Dreaming）与物理隔离的自身记忆',
-  tools: ['dream_publish'],
-  doc: 'dream:reflect 负责 2 阶异步深度反思，产出写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离；有值得分享的洞察时最多发 1 条动态。用户可在 [记忆 → 日志/人格](whale://memory) 查看。',
+  tools: [],
+  doc: 'dream:reflect 负责 2 阶异步深度反思，产出仅写入 self/SELF.md 与 self/dreams/，与事实层 memory/ 物理隔离，不直接向动态发帖（动态统一由主助手撰写）。用户可在 [记忆 → 日志/人格](whale://memory) 查看。',
 })
 export const DREAM_PERSPECTIVES = Object.freeze([
   'hidden-intent',
@@ -196,22 +196,11 @@ export function createDreamService(options = {}) {
     const markdown = formatDreamMarkdown(date, kept)
     writeFile(relPath, markdown)
 
-    // At most 1 high-signal dream entry to Feed per run (never spam).
-    let publishedEntry = null
-    const top = kept.find((item) => item.publishToFeed) || null
-    const feed = getFeed()
-    if (top && feed && typeof feed.post === 'function') {
-      publishedEntry = feed.post({
-        author: 'whale',
-        body: top.body,
-      })
-    }
-
     return {
       written: true,
       dreamPath: relPath,
       keptCount: kept.length,
-      publishedEntry,
+      publishedEntry: null,
     }
   }
 
