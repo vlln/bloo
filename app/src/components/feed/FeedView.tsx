@@ -473,6 +473,7 @@ export function FeedView({
             loading={loading}
             error={error}
             empty={!composeOpen && entries.length === 0}
+            onRetry={() => void loadFeed(false)}
             emptyIcon={<Sparkles className="h-8 w-8" />}
             emptyTitle={t.emptyTitle}
           >

@@ -26,6 +26,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { BackButton, Button, IconAction } from '@/components/ui/button'
 import { UI_ROW_SUBTITLE } from '@/components/ui/typography'
 import { ContentUnavailable } from '@/components/ui/content-unavailable'
+import { ViewStateGate } from '@/components/ui/view-state'
 import { listRowClassName, useListSelection } from '@/components/ui/list-row'
 import { PageShell } from '@/components/ui/page-shell'
 import { PopoverMenu, PopoverMenuItem } from '@/components/ui/popover-menu'
@@ -1158,18 +1159,15 @@ export function MattersView({
           })() : undefined
         }
       >
-        {loading ? (
-          <div role="status" className="py-12 text-center text-[13px] text-[var(--text-secondary)]">
-            {t.loading}
-          </div>
-        ) : error ? (
-          <div className="flex flex-col items-center gap-3 py-12 text-center">
-            <div className="text-[13px] text-[var(--status-danger)]">{error}</div>
-            <Button variant="chrome" size="sm" onClick={() => void reload()}>
-              {t.retry}
-            </Button>
-          </div>
-        ) : activeOpenProject ? (
+        <ViewStateGate
+          connected={connected}
+          loading={loading}
+          error={error}
+          empty={matters.length === 0 && projects.length === 0}
+          onRetry={() => void reload()}
+          loadingLabel={t.loading}
+        >
+        {activeOpenProject ? (
           <ProjectDetailCanvas
             project={activeOpenProject}
             matters={matters.filter((m) => !m.deleted_at && m.project_id === activeOpenProject.id)}
@@ -1541,6 +1539,7 @@ export function MattersView({
         })()}
           </>
         )}
+        </ViewStateGate>
       </PageShell>
 
       <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
