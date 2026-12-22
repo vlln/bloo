@@ -116,12 +116,12 @@ export function createLearningService(options = {}) {
       mode: 'structured',
       title: `新技能草稿：${targetName}`,
       summary,
-      body: [
+      markdown: [
         reason ? `> ${reason}` : '',
         '```markdown\n' + content + '\n```',
       ].filter(Boolean).join('\n\n'),
       actions: [
-        { id: 'discard', label: '丢弃', style: 'default', payload: { learningDraftId: draftId, decision: 'discard' } },
+        { id: 'discard', label: '丢弃', style: 'secondary', payload: { learningDraftId: draftId, decision: 'discard' } },
         { id: 'accept', label: '采纳生效', style: 'primary', payload: { learningDraftId: draftId, decision: 'accept' } },
       ],
       channelId: 'desktop',
@@ -276,9 +276,17 @@ export function apply(ctx, config = {}) {
   let memorySvc = typeof ctx.get === 'function' ? ctx.get('memoryCqrs') : ctx.memoryCqrs
   let mattersSvc = typeof ctx.get === 'function' ? ctx.get('matters') : ctx.matters
   let routinesSvc = typeof ctx.get === 'function' ? ctx.get('routines') : ctx.routines
+  let headSvc = typeof ctx.get === 'function' ? ctx.get('head') : ctx.head
+  let backgroundReviewCards = null
   const service = createLearningService({
     ...config,
-    onDeliverCard: (card) => ctx.emit?.('card/deliver', card),
+    onDeliverCard: (card) => {
+      if (Array.isArray(backgroundReviewCards)) {
+        backgroundReviewCards.push(card)
+        return
+      }
+      ctx.emit?.('card/deliver', card)
+    },
   })
   if (typeof ctx.provide === 'function') ctx.provide('learning', service)
   else ctx.learning = service
@@ -314,20 +322,38 @@ export function apply(ctx, config = {}) {
       existingDrafts.length ? `已有待确认草稿：${existingDrafts.join(', ')}` : '已有待确认草稿：（暂无）',
     ].join('\n')
 
-    return runRoutineSession({
-      ctx,
-      getSessionController: () => controllerSvc,
-      getWorkspaceRegistry: () => wsRegistrySvc,
-      workspaceDir: service.rootDir,
-      workspaceName: '持续学习',
-      agentPreset: 'whale-learning',
-      sessionPrefix: 'whale-learning-review',
-      title: `复盘 · ${today}`,
-      prompt,
-    })
+    const collected = []
+    backgroundReviewCards = collected
+    try {
+      const res = await runRoutineSession({
+        ctx,
+        getSessionController: () => controllerSvc,
+        getWorkspaceRegistry: () => wsRegistrySvc,
+        workspaceDir: service.rootDir,
+        workspaceName: '持续学习',
+        agentPreset: 'whale-learning',
+        sessionPrefix: 'whale-learning-review',
+        title: `复盘 · ${today}`,
+        prompt,
+      })
+      if (collected.length > 0 && typeof headSvc?.injectInternalEvent === 'function') {
+        const lines = collected.map((c) => `- ${c.title}：${c.summary || ''}`).join('\n')
+        await headSvc.injectInternalEvent(
+          `后台持续学习复盘新生成了 ${collected.length} 份技能草稿（尚未直接弹出卡片，待合适时机向用户说明并用 learning_propose 或引导查看）：\n${lines}`,
+          { sourceKind: 'routine_report', attrs: { key: 'learning:review', title: '持续学习复盘' } },
+        )
+      }
+      return res
+    } finally {
+      backgroundReviewCards = null
+    }
   }
 
   if (typeof ctx.inject === 'function') {
+    ctx.inject(['head'], (scoped) => {
+      headSvc = scoped.head
+      return () => { headSvc = null }
+    })
     ctx.inject(['sessionController'], (scoped) => {
       controllerSvc = scoped.sessionController
       return () => { controllerSvc = null }

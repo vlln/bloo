@@ -134,6 +134,10 @@ test('learning chat-card roundtrip: propose emits card/deliver, card/action acce
       content: '---\nname: release-check\n---\n# Release Check\nVerify build artifacts.',
       reason: 'Used on every milestone.',
     })
+    assert.match(card.markdown, /Used on every milestone\./)
+    assert.match(card.markdown, /# Release Check/)
+    assert.equal(card.actions.find((a) => a.id === 'discard')?.style, 'secondary')
+    assert.equal(card.actions.find((a) => a.id === 'accept')?.style, 'primary')
 
     // Preview draft over HTTP
     const rDraft = makeRes()

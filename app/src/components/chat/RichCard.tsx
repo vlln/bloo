@@ -132,6 +132,7 @@ export function RichCard({
   const [submittingId, setSubmittingId] = React.useState<string | null>(null)
   const [errorText, setErrorText] = React.useState<string | null>(null)
   const [expandedHtml, setExpandedHtml] = React.useState(false)
+  const [expandedMarkdown, setExpandedMarkdown] = React.useState(false)
   const [formSheetOpen, setFormSheetOpen] = React.useState(false)
   const [settledExpanded, setSettledExpanded] = React.useState(false)
 
@@ -141,16 +142,17 @@ export function RichCard({
   const isScheduleReceipt = card.card_id.startsWith('rcpt_schedule_')
 
   React.useEffect(() => {
-    if (!expandedHtml && !formSheetOpen) return
+    if (!expandedHtml && !expandedMarkdown && !formSheetOpen) return
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         setExpandedHtml(false)
+        setExpandedMarkdown(false)
         setFormSheetOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [expandedHtml, formSheetOpen])
+  }, [expandedHtml, expandedMarkdown, formSheetOpen])
 
   if (isGoalReceipt || isScheduleReceipt) {
     const openAction = card.actions?.find((a) => a.kind === 'open' && a.target)
@@ -531,9 +533,10 @@ export function RichCard({
 
   // Pattern 3: Siri / WWDC25 Interactive Snippet (unified 40×40 tile + 2-line header + inline body/controls) & HTML Widget (~460px canvas).
   const headerSubtitle = singleField?.value || card.summary || ''
+  const hasLongMarkdown = Boolean(!isHtmlWidget && card.markdown && (card.markdown.length > 240 || card.markdown.includes('\n')))
   const hasStructuredBody = Boolean(
     (card.fields && card.fields.length > 1)
-    || card.markdown
+    || (card.markdown && !hasLongMarkdown)
     || (card.items && card.items.length > 0)
     || (card.steps && card.steps.length > 0)
     || (card.file && !hasFileOpenAction)
@@ -541,6 +544,7 @@ export function RichCard({
     || errorText,
   )
   const hasFooter = visibleActions.length > 0
+  const expandableHeader = isHtmlWidget || hasLongMarkdown
 
   return (
     <div
@@ -552,11 +556,11 @@ export function RichCard({
       data-card-id={card.card_id}
       data-card-status={card.status}
     >
-      {/* Unified WWDC25 Snippet header: 40×40 tinted icon tile + strict 2-line title/subtitle; whole header clickable for HTML expand */}
-      {isHtmlWidget ? (
+      {/* Unified WWDC25 Snippet header: 40×40 tinted icon tile + strict 2-line title/subtitle; whole header clickable for HTML or long Markdown preview */}
+      {expandableHeader ? (
         <button
           type="button"
-          onClick={() => setExpandedHtml(true)}
+          onClick={() => (isHtmlWidget ? setExpandedHtml(true) : setExpandedMarkdown(true))}
           aria-label={cw.cardExpand}
           data-tooltip={cw.cardExpand}
           className="group/card w-full flex items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
@@ -607,7 +611,7 @@ export function RichCard({
             </div>
           )}
 
-          {card.markdown && (
+          {card.markdown && !hasLongMarkdown && (
             <div className="text-[13px] leading-[1.6] text-[var(--text-primary)]">
               <MarkdownText text={card.markdown} />
             </div>
@@ -762,6 +766,44 @@ export function RichCard({
             </Button>
           ))}
         </div>
+      )}
+
+      {expandedMarkdown && hasLongMarkdown && card.markdown && (
+        <Sheet
+          title={card.title}
+          icon={<CardKindIcon card={card} />}
+          size="md"
+          onClose={() => setExpandedMarkdown(false)}
+        >
+          <ScrollArea viewportClassName="px-6 py-4">
+            <div className="text-[13px] leading-[1.68] text-[var(--text-primary)]">
+              <MarkdownText text={card.markdown} />
+            </div>
+          </ScrollArea>
+          {visibleActions.length > 0 && (
+            <div className="shrink-0 px-5 py-3 border-t border-[var(--border-hairline)] flex items-center justify-end gap-2">
+              {visibleActions.map((act) => (
+                <Button
+                  key={act.id}
+                  size="sm"
+                  variant={
+                    act.style === 'primary'
+                      ? 'primary'
+                      : act.style === 'danger'
+                        ? 'destructive'
+                        : 'secondary'
+                  }
+                  disabled={(act.kind !== 'open' && disabled) || Boolean(submittingId)}
+                  onClick={() => {
+                    void handleAction(act).then(() => setExpandedMarkdown(false))
+                  }}
+                >
+                  {submittingId === act.id ? cw.cardSubmitting : act.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </Sheet>
       )}
 
       {expandedHtml && isHtmlWidget && card.html && (
