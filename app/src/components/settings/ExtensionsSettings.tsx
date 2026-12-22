@@ -158,7 +158,7 @@ export function McpSettingsGroup({ connected }: { connected: boolean }) {
 
       {servers.length > 0 && !adding && (
         <SettingsRow
-          title={t.mcpAdd}
+          title={<span className={UI_ROW_PLACEHOLDER}>{t.mcpAdd}</span>}
           control={
             <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
               {t.mcpAdd}
@@ -351,7 +351,7 @@ export function ManagedChannelsGroup({ connected }: { connected: boolean }) {
 
       {!adding ? (
         <SettingsRow
-          title={channels.length === 0 ? <span className={UI_ROW_PLACEHOLDER}>{t.channelEmpty}</span> : t.channelAddWebhook}
+          title={<span className={UI_ROW_PLACEHOLDER}>{channels.length === 0 ? t.channelEmpty : t.channelAddWebhook}</span>}
           control={
             <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>
               {t.channelAddWebhook}

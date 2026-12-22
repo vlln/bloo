@@ -17,6 +17,7 @@ import { PanelRow, SectionPanel } from '@/components/ui/section-panel'
 import { Select } from '@/components/ui/select'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
+import { UI_ROW_PLACEHOLDER } from '@/components/ui/typography'
 import { agentsLocale, agentsMessages } from './agents-text'
 
 type Words = (typeof agentsMessages)[keyof typeof agentsMessages]
@@ -44,7 +45,7 @@ export function WorkerAddRow({ connected, onSaved }: { connected: boolean; onSav
   if (!adding) {
     return (
       <PanelRow
-        title={w.workerAdd}
+        title={<span className={UI_ROW_PLACEHOLDER}>{w.workerAdd}</span>}
         control={<Button size="sm" variant="secondary" disabled={!connected} onClick={() => setAdding(true)}>{w.workerAddButton}</Button>}
       />
     )
