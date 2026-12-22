@@ -23,9 +23,9 @@ Bloo 是一条住在你电脑里的小鲸鱼。你交给她的事，会写在你
 
 | | |
 |---|---|
-| **macOS** | 从 [Releases](https://github.com/vlln/bloo/releases/tag/v0.12.2-preview.1) 下载预览版 `.dmg`（目前仅提供 **Apple Silicon / M 系列** 构建），将 `Bloo.app` 拖入「应用程序」 |
-| **首次打开** | 预览版尚未做 Apple 签名与公证，首次打开前在终端执行一次 `xattr -cr /Applications/Bloo.app` 即可放行 |
-| **运行依赖** | 需本机已安装 Node.js 与 `dsh`：`npm install -g @deepseek-ai/dsh`（未安装时首次启动会给出引导） |
+| **一键安装（推荐）** | 终端运行 `curl -fsSL https://happy.paper2any.com/bloo/install.sh \| sh`（自动下载最新 Apple Silicon 版本、清除 macOS 隔离标记、补齐 `dsh` 并启动） |
+| **手动安装（DMG）** | 从 [Releases](https://github.com/vlln/bloo/releases/latest) 下载 `.dmg` 拖入「应用程序」；首次打开前执行 `xattr -cr /Applications/Bloo.app`，打开后可一键安装 `dsh` |
+| **自动更新** | 已安装用户可在「设置 → 通用 → 关于」一键检查并更新重启 |
 | **源码构建** | `./scripts/build-app.sh && ./scripts/install-app.sh` |
 
 应用使用独立的 `DSH_HOME`（`~/Library/Application Support/whale-girl`），不会动你日常的 `~/.dsh`。

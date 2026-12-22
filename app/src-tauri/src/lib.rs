@@ -538,14 +538,14 @@ fn find_dsh() -> Option<PathBuf> {
             candidates.push(PathBuf::from(p));
         }
     }
-    for dir in env::split_paths(&env::var_os("PATH").unwrap_or_default()) {
+    for dir in env::split_paths(augmented_path()) {
         let c = dir.join("dsh");
         if c.is_file() {
             candidates.push(c);
         }
     }
     if let Ok(home) = env::var("HOME") {
-        candidates.push(PathBuf::from(home).join(".local").join("bin").join("dsh"));
+        candidates.push(PathBuf::from(&home).join(".local").join("bin").join("dsh"));
     }
     candidates.into_iter().find(|c| {
         c.is_file()
@@ -1028,6 +1028,69 @@ fn boot_status() -> serde_json::Value {
         "error": error,
         "dshPath": dsh_path,
     })
+}
+
+#[tauri::command]
+async fn install_dsh(app: tauri::AppHandle) -> Result<String, String> {
+    let app_for_emit = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(existing) = find_dsh() {
+            return Ok(existing.to_string_lossy().to_string());
+        }
+        let path_env = augmented_path().to_string();
+        let npm = env::split_paths(&path_env)
+            .map(|d| d.join("npm"))
+            .find(|p| p.is_file())
+            .ok_or_else(|| {
+                "未检测到 Node.js / npm，请先安装 Node.js 22+（https://nodejs.org）".to_string()
+            })?;
+        let home = env::var("HOME").map_err(|_| "HOME 环境变量未设置".to_string())?;
+        let prefix = PathBuf::from(&home).join(".local");
+        fs::create_dir_all(&prefix).map_err(|e| format!("创建目录失败：{e}"))?;
+
+        let _ = app_for_emit.emit(
+            "dsh://install-progress",
+            json!({ "phase": "installing", "message": "npm install -g @deepseek-ai/dsh" }),
+        );
+
+        let output = Command::new(&npm)
+            .args(["install", "-g", "@deepseek-ai/dsh", "--prefix"])
+            .arg(&prefix)
+            .env("PATH", &path_env)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("启动 npm 失败：{e}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let tail = stderr
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("npm install 返回非零状态")
+                .trim();
+            let _ = app_for_emit.emit(
+                "dsh://install-progress",
+                json!({ "phase": "error", "message": tail }),
+            );
+            return Err(format!("安装 dsh 失败：{tail}"));
+        }
+
+        let installed = find_dsh().ok_or_else(|| {
+            format!(
+                "安装完成但未在 {}/bin/dsh 找到可执行文件",
+                prefix.display()
+            )
+        })?;
+        let resolved = installed.to_string_lossy().to_string();
+        let _ = app_for_emit.emit(
+            "dsh://install-progress",
+            json!({ "phase": "done", "path": resolved }),
+        );
+        Ok(resolved)
+    })
+    .await
+    .map_err(|e| format!("安装任务异常中断：{e}"))?
 }
 
 #[tauri::command]
@@ -1653,6 +1716,7 @@ pub fn run() {
             pet_surface_ready,
             discover_gateway_url,
             boot_status,
+            install_dsh,
             retry_boot,
             open_path,
             focus_main_window,

@@ -44,6 +44,14 @@ export function retryBoot(): Promise<BootStatus | null> {
   return tauriInvoke<BootStatus>('retry_boot')
 }
 
+export async function installDsh(): Promise<string> {
+  if (typeof window === 'undefined' || !isTauriRuntime()) {
+    throw new Error('仅桌面客户端支持一键安装')
+  }
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<string>('install_dsh')
+}
+
 export async function initGatewayDiscovery(): Promise<string> {
   if (typeof window === 'undefined') return ''
   if (isTauriRuntime()) {

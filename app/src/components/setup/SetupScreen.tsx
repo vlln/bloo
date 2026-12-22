@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { ArrowUpRight as ExternalLink, Check, Copy, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
+import { ArrowUpRight as ExternalLink, Check, Copy, DownloadSimple as Download, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
 import {
   bootStatus,
+  installDsh,
   openExternalTarget,
   retryBoot,
   saveWorkKey,
@@ -26,6 +27,8 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
   const [status, setStatus] = React.useState<BootStatus | null>(null)
   const [probeFailed, setProbeFailed] = React.useState(false)
   const [retrying, setRetrying] = React.useState(false)
+  const [installingDsh, setInstallingDsh] = React.useState(false)
+  const [installError, setInstallError] = React.useState<string | null>(null)
   const [copiedCmd, setCopiedCmd] = React.useState(false)
   const missedPolls = React.useRef(0)
   const mounted = React.useRef(true)
@@ -99,6 +102,23 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     }
   }
 
+  const handleInstallDsh = async () => {
+    setInstallingDsh(true)
+    setInstallError(null)
+    try {
+      await installDsh()
+      if (mounted.current) {
+        await handleRetry()
+      }
+    } catch (err) {
+      if (mounted.current) {
+        setInstallError(err instanceof Error ? err.message : String(err))
+      }
+    } finally {
+      if (mounted.current) setInstallingDsh(false)
+    }
+  }
+
   const errorText = status?.error?.trim() || ''
   const isError = status?.state === 'error'
   const dshMissing = isError && (
@@ -139,9 +159,9 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
 
           {(isError || probeFailed) && (
             <div className="mt-6 w-full max-w-[360px] space-y-3 animate-fade-up">
-              {isError && (
+              {(isError || installError) && (
                 <div className="rounded-[12px] bg-[var(--status-danger-soft)] px-4 py-3 text-[12px] leading-relaxed text-[var(--status-danger)]">
-                  {errorText || t.failed}
+                  {installError || errorText || t.failed}
                 </div>
               )}
 
@@ -175,10 +195,23 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
               )}
 
               <div className="flex items-center justify-center gap-3 pt-1">
+                {dshMissing && (
+                  <Button
+                    variant="primary"
+                    size="md"
+                    disabled={installingDsh || retrying}
+                    onClick={() => void handleInstallDsh()}
+                  >
+                    {installingDsh
+                      ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      : <Download className="h-3.5 w-3.5" />}
+                    {installingDsh ? t.installingDsh : t.installOneClick}
+                  </Button>
+                )}
                 <Button
-                  variant="primary"
+                  variant={dshMissing ? 'secondary' : 'primary'}
                   size="md"
-                  disabled={retrying}
+                  disabled={retrying || installingDsh}
                   onClick={() => void handleRetry()}
                 >
                   {retrying
