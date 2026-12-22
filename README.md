@@ -7,7 +7,7 @@
 <p align="center">一个和你共用事项板、住在桌面上的个人 Agent。</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.12.2--preview.1-4f6bed" alt="version">
+  <img src="https://img.shields.io/badge/version-0.12.2--preview.2-4f6bed" alt="version">
   <img src="https://img.shields.io/badge/platform-macOS_Apple_Silicon-1f2a44" alt="macOS Apple Silicon">
   <img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-4f6bed" alt="DeepSeek Harness">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-1f2a44" alt="AGPL-3.0">
@@ -23,7 +23,7 @@ Bloo 是一条住在你电脑里的小鲸鱼。你交给她的事，会写在你
 
 | | |
 |---|---|
-| **一键安装（推荐）** | 终端运行 `curl -fsSL https://happy.paper2any.com/bloo/install.sh \| sh`（自动下载最新 Apple Silicon 版本、清除 macOS 隔离标记、补齐 `dsh` 并启动） |
+| **一键安装（推荐）** | 终端运行 `curl -fsSL https://happy.paper2any.com/bloo/install.sh \| sh`（自动下载最新 Apple Silicon 版本、清除 macOS 隔离标记、补齐 `dsh` 并启动；[查看脚本](scripts/install-bloo.sh)） |
 | **手动安装（DMG）** | 从 [Releases](https://github.com/vlln/bloo/releases/latest) 下载 `.dmg` 拖入「应用程序」；首次打开前执行 `xattr -cr /Applications/Bloo.app`，打开后可一键安装 `dsh` |
 | **自动更新** | 已安装用户可在「设置 → 通用 → 关于」一键检查并更新重启 |
 | **源码构建** | `./scripts/build-app.sh && ./scripts/install-app.sh` |
