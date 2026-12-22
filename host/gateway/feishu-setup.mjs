@@ -130,7 +130,7 @@ export function createFeishuSetup({ dataDir, registerChannel, createTransport = 
           appPreset: {
             name: '{user} 的蓝莓鲸',
             desc: '你的常驻个人助手 Bloo，私聊就能对话。',
-            avatar: process.env.WHALE_FEISHU_AVATAR_URL || 'https://cdn.jsdelivr.net/gh/vlln/bloo@main/app/src/assets/whale-avatar.png',
+            avatar: process.env.WHALE_FEISHU_AVATAR_URL || 'https://happy.paper2any.com/bloo/avatar.png',
           },
         }),
         addons: {
