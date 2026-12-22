@@ -231,7 +231,8 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           continue
         }
         const type = row?.projections?.values?.agentPreset || ''
-        const record = workerRecordFromSession(row.sessionId, events, { running: row.running === true, type, typeName: type ? await presetName(type) : '' })
+        const title = row?.projections?.values?.title || row?.title || ''
+        const record = workerRecordFromSession(row.sessionId, events, { running: row.running === true, type, typeName: type ? await presetName(type) : '', title })
         if (!record || byWorkerId.has(record.worker_id) || bySessionId.has(row.sessionId)) continue
         byWorkerId.set(record.worker_id, record)
         bySessionId.set(row.sessionId, record)

@@ -233,7 +233,7 @@ test('Worker records come back from their DSH sessions after a host restart', as
     'whale-worker-20261206-020304-ef34ab': cutOff,
   }
   const rows = [
-    { sessionId: 'whale-worker-20261206-010203-ab12cd', updatedAt: 1, running: false, projections: { values: { agentPreset: 'worker-code' } } },
+    { sessionId: 'whale-worker-20261206-010203-ab12cd', updatedAt: 1, running: false, projections: { values: { agentPreset: 'worker-code', title: '对话 · 日志汇总' } } },
     { sessionId: 'whale-worker-20261206-020304-ef34ab', updatedAt: 2, running: false },
     { sessionId: 'whale-head-1', updatedAt: 3, running: false },
   ]
@@ -246,6 +246,8 @@ test('Worker records come back from their DSH sessions after a host restart', as
   assert.deepEqual(await rt.hydrate(), { added: 2 })
   assert.deepEqual(rt.list().map((w) => [w.worker_id, w.status]), [['wrk_ef34ab', 'interrupted'], ['wrk_ab12cd', 'done']])
   assert.deepEqual(rt.list().map((w) => [w.type, w.type_name]), [['', ''], ['worker-code', '写代码']], 'the type comes back from the session header')
+  assert.deepEqual(rt.list().map((w) => w.prompt_preview), ['Long job', '日志汇总'], 'saved session title survives restart instead of falling back to raw prompt')
+  assert.equal(rt.list()[1].title, '日志汇总')
   assert.deepEqual(await rt.hydrate(), { added: 0 }, 'hydrating twice adds nothing')
   const detail = await rt.detail('wrk_ab12cd')
   assert.equal(detail.transcript.at(-1).reason, 'completed')

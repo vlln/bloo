@@ -62,11 +62,20 @@ export function workerStatusFromReason(kind) {
   return 'failed'
 }
 
+const WORKER_TITLE_PREFIX_RE = /^(?:定时|主动|目标|对话)\s*·\s*/
+
+/** Strip the DSH session list owner prefix (`对话 · 早报采集` -> `早报采集`). */
+function stripWorkerTitlePrefix(raw) {
+  const s = String(raw || '').replace(/\s+/g, ' ').trim()
+  if (!s) return ''
+  return s.replace(WORKER_TITLE_PREFIX_RE, '').trim()
+}
+
 /**
  * Rebuild a runtime record from a Worker session log. A turn that started and never
  * ended, in a session no live agent owns, was cut off by a host restart: `interrupted`.
  */
-export function workerRecordFromSession(sessionId, events = [], { running = false, type = '', typeName = '' } = {}) {
+export function workerRecordFromSession(sessionId, events = [], { running = false, type = '', typeName = '', title = '' } = {}) {
   const workerId = workerIdFromSession(sessionId)
   if (!workerId) return null
   let prompt = ''
@@ -85,6 +94,7 @@ export function workerRecordFromSession(sessionId, events = [], { running = fals
   else if (open || !lastEnd) status = 'interrupted'
   else if (lastEnd.event.type === 'turn/error') status = 'failed'
   else status = workerStatusFromReason(lastEnd.event?.data?.reason?.kind)
+  const cleanTitle = stripWorkerTitlePrefix(title).slice(0, 60)
   return {
     worker_id: workerId,
     id: workerId,
@@ -98,8 +108,9 @@ export function workerRecordFromSession(sessionId, events = [], { running = fals
     seen_status: 'seen',
     created_at: iso(events[0]?.time),
     completed_at: status === 'running' ? null : iso((lastEnd?.event ?? events.at(-1))?.time),
+    ...(cleanTitle ? { title: cleanTitle } : {}),
     prompt,
-    prompt_preview: prompt.replace(/\s+/g, ' ').slice(0, 120),
+    prompt_preview: cleanTitle || prompt.replace(/\s+/g, ' ').slice(0, 120),
     result_preview: result ? result.slice(0, 500) : null,
   }
 }
