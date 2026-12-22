@@ -1050,11 +1050,11 @@ async fn install_dsh(app: tauri::AppHandle) -> Result<String, String> {
 
         let _ = app_for_emit.emit(
             "dsh://install-progress",
-            json!({ "phase": "installing", "message": "npm install -g @deepseek-ai/dsh" }),
+            json!({ "phase": "installing", "message": "npm install -g @deepseek-ai/dsh@latest" }),
         );
 
         let output = Command::new(&npm)
-            .args(["install", "-g", "@deepseek-ai/dsh", "--prefix"])
+            .args(["install", "-g", "@deepseek-ai/dsh@latest", "--prefix"])
             .arg(&prefix)
             .env("PATH", &path_env)
             .stdin(Stdio::null())

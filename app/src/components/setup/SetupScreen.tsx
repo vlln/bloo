@@ -176,13 +176,13 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                   </p>
                   <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[8px] bg-[var(--bg-pill)] px-3 py-2">
                     <code className="font-mono text-[12px] text-[var(--text-primary)] select-all truncate">
-                      npm install -g @deepseek-ai/dsh
+                      npm install -g @deepseek-ai/dsh@latest
                     </code>
                     <IconAction
                       size="md"
                       label={t.copyCommand}
                       onClick={() => {
-                        void navigator.clipboard?.writeText('npm install -g @deepseek-ai/dsh').then(() => {
+                        void navigator.clipboard?.writeText('npm install -g @deepseek-ai/dsh@latest').then(() => {
                           setCopiedCmd(true)
                           window.setTimeout(() => setCopiedCmd(false), 1500)
                         }).catch(() => {})

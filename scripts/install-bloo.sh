@@ -79,7 +79,7 @@ if command -v dsh >/dev/null 2>&1; then
 elif command -v npm >/dev/null 2>&1; then
     echo "    未检测到 dsh，正在安装到 ~/.local（无需 sudo）…"
     mkdir -p "$HOME/.local"
-    npm install -g @deepseek-ai/dsh --prefix "$HOME/.local"
+    npm install -g @deepseek-ai/dsh@latest --prefix "$HOME/.local"
     echo "    dsh 安装完成：$HOME/.local/bin/dsh"
 else
     echo "    提示：尚未安装 Node.js / npm，请先安装 Node.js 22+（https://nodejs.org），"
