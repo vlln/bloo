@@ -65,7 +65,7 @@ test('real Cordis + real dsh-tools integration (M5): feed + learning + learning/
     ctx.plugin(dshToolRegistryNative.default ?? dshToolRegistryNative)
     ctx.plugin(httpRouterPlugin)
     ctx.plugin(debugRegistryPlugin)
-    ctx.plugin(routinesPlugin, { statePath: join(dir, 'routines.json') })
+    ctx.plugin(routinesPlugin, { statePath: join(dir, 'routines.json'), whaleHome: dir })
     ctx.plugin(feedPlugin, { whaleHome: dir })
     ctx.plugin(learningPlugin, { whaleHome: dir })
     ctx.plugin(dreamPlugin, { whaleHome: dir })
