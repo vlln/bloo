@@ -32,6 +32,26 @@
 - id: cua-runtime
   disabled: true
 
+# DSH Web-only personalized recommendation cards (` ```action-card {"action":"enable_official_plugin",...} ``` `)
+# are not rendered by Bloo's desktop client and mislead HEAD into recommending DSH connectors.
+- id: action-cards
+  disabled: true
+
+- id: client-ui-action-cards
+  disabled: true
+
+- id: creation-recommendations
+  disabled: true
+
+- id: client-ui-creation-recommendations
+  disabled: true
+
+- id: plugin-recommendations
+  disabled: true
+
+- id: client-ui-plugin-recommendations
+  disabled: true
+
 # Resident HEAD receives heartbeats/schedules without user interjection;
 # repeat-tool-reminder only resets on `source.kind === 'user'`, so consecutive
 # quiet turns would trip on `no_reply` (and defeat `concludeTurn()` by queueing

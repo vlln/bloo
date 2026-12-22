@@ -167,6 +167,7 @@ export function TooltipHost() {
   }, [clearTimer, hideNow, restoreNativeTitle])
 
   if (!tip || !tip.el.isConnected || typeof document === 'undefined') return null
+  const multiline = Boolean(tip.desc) || tip.label.length > 28
 
   return (
     <Popover.Root open modal={false}>
@@ -183,12 +184,12 @@ export function TooltipHost() {
         >
           <Popover.Popup
             role="tooltip"
-            className={`pointer-events-none liquid-glass-menu text-[11.5px] text-[var(--text-primary)] select-none animate-popover-in outline-none ${
-              tip.desc ? 'rounded-[12px] px-3 py-1.5' : 'rounded-full px-3 py-1'
+            className={`pointer-events-none liquid-glass-menu max-w-[260px] text-[11.5px] text-[var(--text-primary)] select-none animate-popover-in outline-none ${
+              multiline ? 'rounded-[12px] px-3 py-1.5' : 'rounded-full px-3 py-1'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium leading-snug">{tip.label}</span>
+            <div className="flex items-start justify-between gap-2">
+              <span className="min-w-0 font-medium leading-snug break-words line-clamp-3">{tip.label}</span>
               {tip.shortcut && (
                 <span className="shrink-0 font-mono text-[10.5px] font-medium text-[var(--text-muted)]">
                   {tip.shortcut}
@@ -196,7 +197,7 @@ export function TooltipHost() {
               )}
             </div>
             {tip.desc && (
-              <div className="mt-0.5 max-w-[220px] text-[11px] leading-snug text-[var(--text-secondary)]">
+              <div className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)] break-words line-clamp-3">
                 {tip.desc}
               </div>
             )}
