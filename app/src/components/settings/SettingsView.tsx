@@ -27,6 +27,7 @@ import { SettingsGroup, SettingsRow } from './SettingsLayout'
 import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
 import { ModelProvidersGroup } from './ModelProvidersGroup'
+import { AboutUpdateGroup } from './AboutUpdateGroup'
 import { cn } from '@/lib/utils'
 import { useEscapeLayer } from '@/lib/escape-stack'
 import {
@@ -595,6 +596,8 @@ export function SettingsView({
                         />
                       )}
                     </SettingsGroup>
+
+                    <AboutUpdateGroup isTauri={isTauri} />
                   </>
                 ),
               },

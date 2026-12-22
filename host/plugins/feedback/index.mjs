@@ -47,11 +47,13 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload))
 }
 
+export const DEFAULT_FEEDBACK_ISSUE_URL = 'https://github.com/vlln/bloo/issues/new'
+
 export function createFeedbackService({
   getHead = () => null,
   getController = () => null,
   getManifest = () => null,
-  issueUrl = process.env.WHALE_FEEDBACK_ISSUE_URL || '',
+  issueUrl = process.env.WHALE_FEEDBACK_ISSUE_URL ?? DEFAULT_FEEDBACK_ISSUE_URL,
   logFiles = defaultLogFiles(),
   appVersion = pkg.version || '0.0.0',
 } = {}) {
@@ -133,7 +135,7 @@ export function apply(ctx, config = {}) {
     getHead: () => headSvc,
     getController: () => controllerSvc,
     getManifest: () => manifestSvc,
-    issueUrl: config.issueUrl || process.env.WHALE_FEEDBACK_ISSUE_URL || '',
+    issueUrl: config.issueUrl ?? process.env.WHALE_FEEDBACK_ISSUE_URL ?? DEFAULT_FEEDBACK_ISSUE_URL,
   })
 
   if (typeof ctx.provide === 'function') ctx.provide('feedback', service)

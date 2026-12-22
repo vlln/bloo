@@ -61,6 +61,10 @@ export const settingsMessages = {
     quickCaptureGroup: '全局速记', quickCaptureEnable: '全局快捷键', quickCaptureKey: '呼出热键',
     quickCaptureRecording: '按下组合键…', quickCaptureNeedMod: '需包含修饰键',
     quickCaptureSaved: '已更新快捷键', quickCaptureFailed: '快捷键不可用',
+    aboutGroup: '关于', aboutVersion: '当前版本', aboutCheck: '检查更新', aboutChecking: '正在检查…',
+    aboutUpToDate: '已是最新版本', aboutAvailable: (ver: string) => `发现新版本 v${ver}`,
+    aboutInstall: '更新并重启', aboutDownloading: (pct: number) => (pct > 0 ? `下载中 ${pct}%…` : '正在下载…'),
+    aboutInstalling: '正在安装并重启…', aboutCheckFailed: '检查更新失败，请稍后重试',
   },
   en: {
     authSignedIn: 'Signed in to DeepSeek', authSignInFailed: 'Could not start sign-in', authSignedOut: 'Signed out of DeepSeek', authSignOutFailed: 'Could not sign out',
@@ -120,5 +124,9 @@ export const settingsMessages = {
     quickCaptureGroup: 'Quick capture', quickCaptureEnable: 'Global shortcut', quickCaptureKey: 'Shortcut',
     quickCaptureRecording: 'Press shortcut…', quickCaptureNeedMod: 'Use a modifier key',
     quickCaptureSaved: 'Shortcut updated', quickCaptureFailed: 'Shortcut unavailable',
+    aboutGroup: 'About', aboutVersion: 'Version', aboutCheck: 'Check for updates', aboutChecking: 'Checking…',
+    aboutUpToDate: 'Up to date', aboutAvailable: (ver: string) => `v${ver} available`,
+    aboutInstall: 'Update & restart', aboutDownloading: (pct: number) => (pct > 0 ? `Downloading ${pct}%…` : 'Downloading…'),
+    aboutInstalling: 'Installing & restarting…', aboutCheckFailed: 'Could not check for updates',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

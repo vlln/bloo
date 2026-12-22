@@ -113,6 +113,10 @@ node scripts/vendor-lark-sdk.mjs
 [ -d "host/gateway/vendor/@larksuiteoapi/node-sdk" ] || { echo "vendor 缺 @larksuiteoapi/node-sdk" >&2; exit 1; }
 
 echo "== 4/5 构建 Tauri 安装包 ($BUNDLES)"
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -f "$HOME/.tauri/bloo.key" ]; then
+    export TAURI_SIGNING_PRIVATE_KEY="$(cat "$HOME/.tauri/bloo.key")"
+    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+fi
 (cd app && npx tauri build --bundles "$BUNDLES")
 
 if [ "$BUNDLES" = "app,dmg" ]; then
@@ -190,6 +194,34 @@ echo "构建与核验全部通过："
 echo "  版本：v${VERSION}"
 echo "  应用：${APP} ($(du -sh "$APP" | cut -f1))"
 echo "  插件：${SRC} (sha256:$(printf '%s' "$HASH_DIST_TGZ" | cut -c1-16)…)"
+UPDATER_TGZ="app/src-tauri/target/release/bundle/macos/Bloo.app.tar.gz"
+UPDATER_SIG="${UPDATER_TGZ}.sig"
+if [ -f "$UPDATER_TGZ" ] && [ -f "$UPDATER_SIG" ]; then
+    ARCH=$(uname -m)
+    TAURI_TARGET="darwin-aarch64"
+    [ "$ARCH" = "x86_64" ] && TAURI_TARGET="darwin-x86_64"
+    UPDATER_OUT="dist/Bloo_${VERSION}_${ARCH}.app.tar.gz"
+    cp "$UPDATER_TGZ" "$UPDATER_OUT"
+    cp "$UPDATER_SIG" "${UPDATER_OUT}.sig"
+    node - "$VERSION" "$TAURI_TARGET" "$(basename "$UPDATER_OUT")" "${UPDATER_OUT}.sig" <<'NODE'
+const fs = require('node:fs');
+const [version, target, fileName, sigPath] = process.argv.slice(2);
+const signature = fs.readFileSync(sigPath, 'utf8').trim();
+const manifest = {
+  version,
+  notes: `Bloo v${version}`,
+  pub_date: new Date().toISOString(),
+  platforms: {
+    [target]: {
+      signature,
+      url: `https://github.com/vlln/bloo/releases/download/v${version}/${fileName}`,
+    },
+  },
+};
+fs.writeFileSync('dist/latest.json', JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+NODE
+    echo "  更新包：${UPDATER_OUT} + dist/latest.json (${TAURI_TARGET})"
+fi
 if [ "$BUNDLES" = "app,dmg" ]; then
     DMG=$(ls -t app/src-tauri/target/release/bundle/dmg/*.dmg 2>/dev/null | head -1 || true)
     [ -n "$DMG" ] && echo "  镜像：${DMG} ($(du -sh "$DMG" | cut -f1))"

@@ -20,6 +20,8 @@
     "@phosphor-icons/react": "^2.1.10",
     "@pixiv/three-vrm": "3.4.4",
     "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "emojibase-data": "^18.0.0",

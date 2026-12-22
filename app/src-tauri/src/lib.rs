@@ -1425,6 +1425,8 @@ pub fn run() {
     #[cfg(unix)]
     install_signal_handlers();
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(ManagedGateway {
             host: Mutex::new(None),
             gateway: Mutex::new(None),

@@ -59,6 +59,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": [
       "app"
     ],
@@ -91,6 +92,14 @@
       "../../dist/whale-girl-bot.tgz": "plugins/whale-girl-bot.tgz",
       "resources/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
       "resources/zh-Hans.lproj/InfoPlist.strings": "zh-Hans.lproj/InfoPlist.strings"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEzMDIzQ0E0N0IyNjZBQTEKUldTaGFpWjdwRHdDbzF3WnRQSzBhR01TTmNwYVUvY0U3Z3ZsTGRTYkpsRnpLdyswcEY0eS91cCsK",
+      "endpoints": [
+        "https://github.com/vlln/bloo/releases/latest/download/latest.json"
+      ]
     }
   }
 }
