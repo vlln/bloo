@@ -683,16 +683,66 @@ export function App() {
   }, [booted, connected, dataSyncTick])
 
 
-  // One older page per call, prepended. The cursor is opaque — the host walks
-  // the session chain; the client only remembers where the oldest page ended.
+  // One older page per call, prepended, backed by a 1-page lookahead prefetch buffer
+  // so scrolling upward into history never stalls waiting on network/disk roundtrips.
+  const prefetchedHistoryRef = React.useRef<{
+    cursor: string
+    page: Awaited<ReturnType<typeof fetchGatewayHistory>>
+  } | null>(null)
+  const prefetchPromiseRef = React.useRef<{
+    cursor: string
+    promise: Promise<Awaited<ReturnType<typeof fetchGatewayHistory>> | null>
+  } | null>(null)
+
+  const prefetchOlderPage = React.useCallback((cursor: string | null) => {
+    if (!cursor) return
+    if (prefetchedHistoryRef.current?.cursor === cursor) return
+    if (prefetchPromiseRef.current?.cursor === cursor) return
+    const promise = fetchGatewayHistory(cursor)
+      .then((page) => {
+        if (historyCursorRef.current === cursor) {
+          prefetchedHistoryRef.current = { cursor, page }
+        }
+        return page
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (prefetchPromiseRef.current?.cursor === cursor) {
+          prefetchPromiseRef.current = null
+        }
+      })
+    prefetchPromiseRef.current = { cursor, promise }
+  }, [])
+
+  // Warm the first older page shortly after initial hydration while idle.
+  React.useEffect(() => {
+    if (!connected || !historyHasMore || !historyCursorRef.current) return
+    const cursor = historyCursorRef.current
+    const timer = window.setTimeout(() => prefetchOlderPage(cursor), 350)
+    return () => window.clearTimeout(timer)
+  }, [connected, historyHasMore, prefetchOlderPage])
+
   const handleLoadOlder = React.useCallback(async (): Promise<boolean> => {
     const cursor = historyCursorRef.current
     if (!cursor) return false
     try {
-      const page = await fetchGatewayHistory(cursor)
-      historyCursorRef.current = page.nextCursor ?? null
+      let page = prefetchedHistoryRef.current?.cursor === cursor
+        ? prefetchedHistoryRef.current.page
+        : null
+      prefetchedHistoryRef.current = null
+      if (!page && prefetchPromiseRef.current?.cursor === cursor) {
+        page = await prefetchPromiseRef.current.promise
+      }
+      if (!page) {
+        page = await fetchGatewayHistory(cursor)
+      }
+      const nextCursor = page.nextCursor ?? null
+      historyCursorRef.current = nextCursor
       setHistoryHasMore(Boolean(page.hasMore))
       const older = (page.items || []).map(historyItemToMessage)
+      if (page.hasMore && nextCursor) {
+        prefetchOlderPage(nextCursor)
+      }
       if (!older.length) return false
       for (const m of older) seenIdsRef.current.add(m.id)
       setMessages((prev) => prependTimelinePage(prev, older))
@@ -700,7 +750,7 @@ export function App() {
     } catch {
       return false
     }
-  }, [])
+  }, [prefetchOlderPage])
 
   const handleJumpToPending = () => {
     setPrimaryView('chat')

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
+import { UI_ROW_PLACEHOLDER } from '@/components/ui/typography'
 import { cn } from '@/lib/utils'
 import { declaredFormValues } from './DeepSeekAuthModal'
 import { SettingsGroup, SettingsRow } from './SettingsLayout'
@@ -447,7 +448,7 @@ export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, l
         <ProviderEditor snapshot={snapshot} existing={null} onUpdated={onUpdated} onDone={() => setAdding(false)} onToast={onToast} />
       ) : (
         <SettingsRow
-          title={t.providerAdd}
+          title={<span className={UI_ROW_PLACEHOLDER}>{t.providerAdd}</span>}
           control={
             <Button size="sm" variant="secondary" disabled={!connected} onClick={() => { setAdding(true); setOpenId(null) }}>
               {t.mcpAdd}

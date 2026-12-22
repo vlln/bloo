@@ -368,7 +368,9 @@ export function MessageStream({
     }
   }
   const savedAnchorRef = React.useRef<ScrollAnchor | null>(readStoredAnchor())
-  const captureAnchor = (el: HTMLDivElement) => {
+  const anchorTimerRef = React.useRef<number | null>(null)
+  const pendingPrependRef = React.useRef<{ prevHeight: number; prevTop: number } | null>(null)
+  const captureAnchor = React.useCallback((el: HTMLDivElement) => {
     const atBottomNow = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
     if (atBottomNow) {
       savedAnchorRef.current = { id: '', offset: 0, atBottom: true }
@@ -389,33 +391,67 @@ export function MessageStream({
         return
       }
     }
-  }
+  }, [])
+  React.useEffect(() => () => {
+    if (anchorTimerRef.current !== null) {
+      window.clearTimeout(anchorTimerRef.current)
+      anchorTimerRef.current = null
+    }
+  }, [])
+
+  // Compensate scrollTop synchronously before browser paint when an older page prepends,
+  // eliminating the 1-frame jump/flicker caused by post-paint rAF adjustment.
+  React.useLayoutEffect(() => {
+    const pending = pendingPrependRef.current
+    if (!pending) return
+    const node = scrollRef.current
+    if (!node) {
+      pendingPrependRef.current = null
+      return
+    }
+    const delta = node.scrollHeight - pending.prevHeight
+    if (delta > 0) {
+      node.scrollTop = pending.prevTop + delta
+    }
+    pendingPrependRef.current = null
+  }, [messages])
+
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    if (el.clientHeight > 0) captureAnchor(el)
+    if (pendingPrependRef.current) {
+      pendingPrependRef.current.prevTop = el.scrollTop
+    }
+    if (el.clientHeight > 0) {
+      if (anchorTimerRef.current !== null) window.clearTimeout(anchorTimerRef.current)
+      anchorTimerRef.current = window.setTimeout(() => {
+        anchorTimerRef.current = null
+        const node = scrollRef.current
+        if (node && node.clientHeight > 0) captureAnchor(node)
+      }, 160)
+    }
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     const nearBottom = distance <= 80
-    setAtBottom(nearBottom)
-    onAtBottomChange?.(nearBottom)
+    if (nearBottom !== atBottomRef.current) {
+      atBottomRef.current = nearBottom
+      setAtBottom(nearBottom)
+      onAtBottomChange?.(nearBottom)
+    }
     if (nearBottom) {
       setHasNewBelow(false)
     }
-    // Older-page prefetch near the top: anchor the scroll position to the first visible
-    // message so prepending a page does not teleport the reader — the content under the
-    // eyes stays exactly where it was.
-    if (el.scrollTop < 120 && hasOlder && onLoadOlder && !loadingOlderRef.current) {
+    // Older-page prefetch well before hitting the top wall (1.2× viewport or 600px) so
+    // upward scrolling stays continuous without stopping at page boundaries.
+    const prefetchMargin = Math.max(600, Math.round(el.clientHeight * 1.2))
+    if (el.scrollTop < prefetchMargin && hasOlder && onLoadOlder && !loadingOlderRef.current) {
       loadingOlderRef.current = true
-      const prevHeight = el.scrollHeight
-      const prevTop = el.scrollTop
+      pendingPrependRef.current = { prevHeight: el.scrollHeight, prevTop: el.scrollTop }
       Promise.resolve(onLoadOlder())
         .then((got) => {
-          if (!got) return
-          requestAnimationFrame(() => {
-            const node = scrollRef.current
-            if (!node) return
-            node.scrollTop = prevTop + (node.scrollHeight - prevHeight)
-          })
+          if (!got) pendingPrependRef.current = null
+        })
+        .catch(() => {
+          pendingPrependRef.current = null
         })
         .finally(() => {
           loadingOlderRef.current = false
