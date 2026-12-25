@@ -28,6 +28,11 @@ const KIND_ICON: Record<ConfirmationKind, React.ComponentType<{ className?: stri
 }
 
 const RISK_TONE = { low: 'success', medium: 'warning', high: 'danger' } as const
+const RISK_TEXT = {
+  low: 'text-[var(--status-success)] font-medium',
+  medium: 'text-[var(--status-warning)] font-medium',
+  high: 'text-[var(--status-danger)] font-medium',
+} as const
 
 export function HostConfirmationCard({ state, assistant, at, disabled, highlighted, embedded, onDecide }: {
   state: ConfirmationState<ConfirmationCard>
@@ -59,7 +64,7 @@ export function HostConfirmationCard({ state, assistant, at, disabled, highlight
   const rows: Array<[string, React.ReactNode, boolean?]> = [
     [messages['confirmation.field.allows'], info.allows],
     [messages['confirmation.field.risk'], <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <StatusDot tone={RISK_TONE[info.risk.level]}>{info.risk.label}</StatusDot>{info.risk.text}
+      <StatusDot tone={RISK_TONE[info.risk.level]} className={RISK_TEXT[info.risk.level]}>{info.risk.label}</StatusDot>{info.risk.text}
     </span>],
     [messages['confirmation.field.scope'], info.scope],
     [messages['confirmation.field.expiry'], info.expiry],

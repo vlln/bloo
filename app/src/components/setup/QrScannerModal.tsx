@@ -20,11 +20,51 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
   const t = setupMessages[setupLocale()]
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null)
+  const albumInputRef = React.useRef<HTMLInputElement | null>(null)
   const detectedRef = React.useRef(false)
   const onDetectedRef = React.useRef(onDetected)
   onDetectedRef.current = onDetected
   const [errorText, setErrorText] = React.useState<string | null>(null)
+  const [albumError, setAlbumError] = React.useState<string | null>(null)
   const [starting, setStarting] = React.useState(true)
+
+  const isAcceptablePayload = React.useCallback((raw: string): boolean => {
+    const clean = raw.trim()
+    if (!clean) return false
+    if (extractPairTokenFromInput(clean)) return true
+    if (/[#?&]pair=/.test(clean)) return true
+    const compact = clean.toUpperCase().replace(/[^A-Z0-9]/g, '')
+    return /^[2-9A-HJ-NP-Z]{8}$/.test(compact)
+  }, [])
+
+  const handleAlbumFile = React.useCallback(async (file: File | undefined) => {
+    if (!file) return
+    setAlbumError(null)
+    try {
+      const bitmap = await createImageBitmap(file)
+      const canvas = canvasRef.current ?? document.createElement('canvas')
+      const maxDim = 1280
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height, 1))
+      const w = Math.max(1, Math.round(bitmap.width * scale))
+      const h = Math.max(1, Math.round(bitmap.height * scale))
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) throw new Error('no canvas context')
+      ctx.drawImage(bitmap, 0, 0, w, h)
+      bitmap.close?.()
+      const img = ctx.getImageData(0, 0, w, h)
+      const res = jsQR(img.data, w, h, { inversionAttempts: 'attemptBoth' })
+      if (res?.data && isAcceptablePayload(res.data)) {
+        detectedRef.current = true
+        onDetectedRef.current(res.data.trim())
+        return
+      }
+      setAlbumError(t.scanImageNotFound)
+    } catch {
+      setAlbumError(t.scanImageNotFound)
+    }
+  }, [isAcceptablePayload, t.scanImageNotFound])
 
   React.useEffect(() => {
     let cancelled = false
@@ -40,15 +80,6 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
         for (const track of stream.getTracks()) track.stop()
         stream = null
       }
-    }
-
-    const isAcceptablePayload = (raw: string): boolean => {
-      const clean = raw.trim()
-      if (!clean) return false
-      if (extractPairTokenFromInput(clean)) return true
-      if (/[#?&]pair=/.test(clean)) return true
-      const compact = clean.toUpperCase().replace(/[^A-Z0-9]/g, '')
-      return /^[2-9A-HJ-NP-Z]{8}$/.test(compact)
     }
 
     const handleCandidate = (raw: string) => {
@@ -151,7 +182,7 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
       cancelled = true
       stopAll()
     }
-  }, [t.scanDenied, t.scanUnavailable])
+  }, [isAcceptablePayload, t.scanDenied, t.scanUnavailable])
 
   return (
     <Sheet
@@ -160,7 +191,10 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
       size="sm"
       onClose={onClose}
       footer={
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2">
+          <Button type="button" size="sm" variant="secondary" onClick={() => albumInputRef.current?.click()}>
+            {t.scanFromAlbum}
+          </Button>
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
             {t.scanCancel}
           </Button>
@@ -169,8 +203,11 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
     >
       <div className="p-4 flex flex-col items-center gap-3">
         {errorText ? (
-          <div className="w-full rounded-[12px] bg-[var(--status-danger-soft)] px-4 py-6 text-center text-[13px] text-[var(--status-danger)]">
-            {errorText}
+          <div className="w-full rounded-[12px] bg-[var(--status-danger-soft)] px-4 py-6 text-center space-y-3">
+            <div className="text-[13px] text-[var(--status-danger)]">{errorText}</div>
+            <Button type="button" size="sm" variant="secondary" onClick={() => albumInputRef.current?.click()}>
+              {t.scanFromAlbum}
+            </Button>
           </div>
         ) : (
           <div className="relative w-full aspect-square max-w-[320px] overflow-hidden rounded-[14px] bg-black/90 border border-[var(--border-hairline)]">
@@ -189,6 +226,22 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
             )}
           </div>
         )}
+        {albumError && (
+          <div className="w-full rounded-[10px] bg-[var(--status-danger-soft)] px-3 py-2 text-center text-[12px] text-[var(--status-danger)]">
+            {albumError}
+          </div>
+        )}
+        <input
+          ref={albumInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            void handleAlbumFile(file)
+          }}
+        />
         <canvas ref={canvasRef} className="hidden" />
       </div>
     </Sheet>

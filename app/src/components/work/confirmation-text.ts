@@ -151,9 +151,9 @@ const copy = {
     memoryRequest: (action: string) => action === 'correct' ? '{who}想修改一条已有的记忆。' : '{who}想记下一条新的记忆。',
     memoryAllows: '记忆会按下面的内容更新，并用于之后的对话和任务。',
     memoryRisk: '可以在「行为 → 记忆」里查看和撤回。',
-    genericRequest: (tool: string) => `{who}想执行一项需要你确认的操作（${tool}）。`,
-    genericAllows: '会按原始参数执行这项操作。',
-    genericRisk: '没有提供这类操作的说明，请先查看原始参数。',
+    genericRequest: (tool: string) => `{who}想执行一项需要你确认的操作：${tool}`,
+    genericAllows: '确认后将按下面内容执行这一次操作。',
+    genericRisk: '请先核对摘要或展开参数后再决定。',
     genericScope: '仅这一次操作',
   },
   en: {
@@ -298,6 +298,7 @@ function describeFields(card: ConfirmationInput, locale: Locale): ConfirmationDe
   return {
     kind: 'generic', title: messages['confirmation.execute'],
     request: words.genericRequest(card.tool || messages['confirmation.unknown']),
+    quote: summary || undefined,
     allows: words.genericAllows, risk: risk('high', words.genericRisk),
     scope: words.genericScope, expiry: once, facts: [],
   }

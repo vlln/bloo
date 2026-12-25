@@ -1,8 +1,10 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { WarningCircle as AlertCircle, ArrowDown, ArrowUpRight, Check, CaretRight as ChevronRight, Question as CircleHelp, Clock, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
+import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import type { TurnFact } from '@/lib/gateway'
 import { GatewayVideo, useGatewayMediaUrl } from '@/lib/use-gateway-media'
+import { Avatar } from '@/components/ui/avatar'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
 import { FadeImage } from '@/components/ui/fade-image'
@@ -1276,7 +1278,17 @@ export function MessageStream({
         style={{ overflowAnchor: 'none' }}
       >
         <div className="mx-auto max-w-[680px] flex flex-col">
-          {messages.length === 0 ? null : (
+          {messages.length === 0 ? (
+            <div className="min-h-[55vh] flex flex-col items-center justify-center gap-2.5 text-center px-6 select-none animate-fade-up">
+              <Avatar src={whaleAvatarUrl} size="lg" />
+              <div className="text-[15px] font-medium text-[var(--text-primary)]">
+                {words.emptyGreeting(personaName || words.defaultPersonaName)}
+              </div>
+              <div className="max-w-[260px] text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                {words.emptyHint}
+              </div>
+            </div>
+          ) : (
             groups.map((group, groupIndex) => {
               // 跨自然日或间隔 ≥ 30 分钟插一条居中时间分隔（同天只给时刻）。
               const prevGroup = groups[groupIndex - 1]

@@ -19,6 +19,7 @@ import {
   type BootStatus,
 } from '@/lib/gateway'
 import { getRawHttpTransport } from '@/shared/api/transport'
+import { subscribeRelayStatus } from '@/shared/api/relay-transport'
 import { QrScannerModal } from './QrScannerModal'
 import { setupLocale, setupMessages } from './setup-text'
 
@@ -33,10 +34,12 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
   const t = setupMessages[setupLocale()]
   const isTauri = isTauriRuntime()
   const [gatewayDraft, setGatewayDraft] = React.useState(() => resolveGatewayBaseUrl())
-  const [pairCodeDraft, setPairCodeDraft] = React.useState('')
+  const [relayDraft, setRelayDraft] = React.useState('')
+  const [lanCodeDraft, setLanCodeDraft] = React.useState('')
   const [manualLanMode, setManualLanMode] = React.useState(false)
   const [scannerOpen, setScannerOpen] = React.useState(false)
   const [pairing, setPairing] = React.useState(false)
+  const [revokedNotice, setRevokedNotice] = React.useState(false)
   const [pairError, setPairError] = React.useState<string | null>(() => {
     if (typeof window === 'undefined') return null
     const win = window as unknown as { __blooPairError?: string }
@@ -44,6 +47,13 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     delete win.__blooPairError
     return e
   })
+
+  React.useEffect(() => {
+    if (isTauri) return
+    return subscribeRelayStatus((snap) => {
+      if (snap.revoked) setRevokedNotice(true)
+    })
+  }, [isTauri])
   const [status, setStatus] = React.useState<BootStatus | null>(null)
   const [probeFailed, setProbeFailed] = React.useState(false)
   const [retrying, setRetrying] = React.useState(false)
@@ -140,11 +150,14 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     }
   }
 
+  const activeDraft = manualLanMode ? lanCodeDraft : relayDraft
+
   const submitPairValue = async (rawValue: string) => {
     const raw = rawValue.trim()
     if (!raw || pairing) return
     setPairing(true)
     setPairError(null)
+    setRevokedNotice(false)
     try {
       const encoded = extractPairTokenFromInput(raw)
       if (encoded) {
@@ -154,17 +167,23 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
       } else {
         let lanGateway = gatewayDraft.trim() || undefined
         let lanCode = raw
+        let isPairUrl = false
         try {
           const parsedUrl = new URL(raw)
           const pairParam = parsedUrl.searchParams.get('pair')?.trim()
-          if (pairParam) {
+          if (pairParam && (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:')) {
+            isPairUrl = true
             lanCode = pairParam
             const gwParam = parsedUrl.searchParams.get('gateway')?.trim()
             if (gwParam) lanGateway = gwParam
-            else if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') lanGateway = parsedUrl.origin
+            else lanGateway = parsedUrl.origin
           }
         } catch {
-          // Not a full URL; treat as raw pairing code.
+          // Not a full URL; validate as raw pairing code below.
+        }
+        const looksLikeCode = /^[2-9A-HJ-NP-Z]{4}-?[2-9A-HJ-NP-Z]{4}$/i.test(raw)
+        if (!manualLanMode && !isPairUrl && !looksLikeCode) {
+          throw new Error(t.pairInvalidInput)
         }
         await redeemDevicePairCode({
           gatewayUrl: lanGateway,
@@ -183,7 +202,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
 
   const handlePairSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    await submitPairValue(pairCodeDraft)
+    await submitPairValue(activeDraft)
   }
 
   if (!isTauri) {
@@ -191,10 +210,16 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
       <div className="relative h-dvh w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
         <div className="flex-1 overflow-y-auto scroll-none flex items-center justify-center px-6 py-12">
           <form onSubmit={(e) => void handlePairSubmit(e)} className="w-full max-w-[340px] space-y-4">
-            <div className="flex flex-col items-center gap-2 pb-2">
+            <div className="flex flex-col items-center gap-2 pb-1 text-center">
               <Avatar src={whaleAvatarUrl} size="lg" />
               <h1 className="text-[18px] font-semibold text-[var(--text-primary)]">{t.remoteTitle}</h1>
+              <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">{t.pairGuide}</p>
             </div>
+            {revokedNotice && (
+              <div role="status" className="rounded-[12px] bg-[var(--status-warning-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--status-warning)]">
+                {t.pairRevokedBanner}
+              </div>
+            )}
             {manualLanMode && (
               <div className="space-y-1.5">
                 <label className="block text-[12px] text-[var(--text-secondary)]">{t.gatewayUrlLabel}</label>
@@ -212,8 +237,11 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
                 {manualLanMode ? t.pairCodeLabel : t.pairInputLabel}
               </label>
               <Input
-                value={pairCodeDraft}
-                onChange={(e) => setPairCodeDraft(manualLanMode ? e.target.value.toUpperCase() : e.target.value)}
+                value={activeDraft}
+                onChange={(e) => {
+                  if (manualLanMode) setLanCodeDraft(e.target.value.toUpperCase())
+                  else setRelayDraft(e.target.value)
+                }}
                 placeholder={manualLanMode ? t.pairCodePlaceholder : t.pairInputPlaceholder}
                 autoCapitalize={manualLanMode ? 'characters' : 'none'}
                 autoCorrect="off"
@@ -229,7 +257,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
               type="submit"
               variant="primary"
               size="md"
-              disabled={!pairCodeDraft.trim() || pairing}
+              disabled={!activeDraft.trim() || pairing}
               className="w-full"
             >
               {t.pairConnect}
@@ -268,7 +296,8 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
             onClose={() => setScannerOpen(false)}
             onDetected={(val) => {
               setScannerOpen(false)
-              setPairCodeDraft(val)
+              if (manualLanMode) setLanCodeDraft(val)
+              else setRelayDraft(val)
               void submitPairValue(val)
             }}
           />

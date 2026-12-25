@@ -61,7 +61,7 @@
   --action-dock-fg: #f3f5f8;
 
   /* Layer 2: Top-Level Liquid Glass (borderless soft frosted glass + subtle diffused shadow) */
-  --glass-bg: rgba(246, 248, 252, 0.72);
+  --glass-bg: rgba(246, 248, 252, 0.90);
   --glass-bg-hover: rgba(255, 255, 255, 0.86);
   --glass-specular: linear-gradient(
     165deg,
@@ -216,7 +216,7 @@
   --action-dock-fg: #f3f5f8;
 
   /* Layer 2: Dark Liquid Glass (borderless soft frosted glass + diffused elevation shadow) */
-  --glass-bg: rgba(56, 60, 70, 0.46);
+  --glass-bg: rgba(42, 46, 54, 0.88);
   --glass-bg-hover: rgba(72, 76, 88, 0.56);
   --glass-specular: linear-gradient(
     165deg,
