@@ -71,10 +71,10 @@ interface FeedbackBundleV1 {
   3. （可选）对话消息更多操作：「反馈这一轮」（直接以该消息为锚点预填 Tier 1/2 窗口）。
 - **交互底线**：打开简洁预览弹窗，用户勾选层级（Tier 0/1/2），直接审阅/编辑脱敏后的内容后再复制、导出或跳转提交。
 
-## 6. 面向未来 Agent 反思闭环的演进槽位
+## 6. 本地轨迹反思闭环（已落地）
 
-本规范**不提前实现**自动提单 Agent，但已为后续内置 Skill / 后台元认知作业留好接口：
+按需触发的反思闭环通过 `host/plugins/feedback/agent.mjs` 与内置技能 `host/skills/feedback-reflect/SKILL.md` 挂接在上述地基之上（零常驻后台 Token 开销）：
 
-1. **本地读完整轨迹**：反思 Agent 运行在用户本机，直接消费本插件提供的原始本地轨迹切片做根因归类（区分「用户环境配置问题」与「Prompt / Tool / Harness 产品缺陷」）。
-2. **本地脱敏压缩（核心价值）**：对产品缺陷，Agent 不外发原始私聊，而是在本地将冗长轨迹**蒸馏压缩**为「根因假设 + 最小脱敏复现用例（天然可回流为 [主助手回放评测](../4-operations/evals.md) 种子）+ Tier 1 骨架」。
-3. **确认门控外发**：生成标准 Issue 草案并经 `ctx.approval` 确认卡展示全文，用户点头后才调用外部投递通道提交。
+1. **本地读脱敏轨迹（`feedback_inspect`）**：Agent 调用 `feedback_inspect` 读取 `FeedbackBundle`（默认 Tier 1 骨架；排查提示词或语义误解时显式传 Tier 2 脱敏切片），在本地归类「环境配置问题（`env_config`）」与「产品缺陷（`product_defect`）」。
+2. **本地脱敏压缩（`buildEvalSeedCandidate` / `buildReflectionIssueDraft`）**：对产品缺陷，提炼简洁根因假设并构造对齐 [evals/cases/](../../evals/cases) 结构的最小脱敏 Eval 种子，所有字符串经纯函数硬脱敏。
+3. **确认门控落盘（`feedback_propose`）**：调用 `ctx.approval.request` 向用户展示完整脱敏草案与 Eval 种子；**未批准或审批服务不可用时绝不写盘**。仅在用户返回 `allowed-once` 后原子写入 `<WHALE_HOME>/feedback/drafts/` 与 `<WHALE_HOME>/feedback/eval-seeds/`，供用户按需提交 Issue 或合入评测集。

@@ -32,8 +32,8 @@
 
 1. **多模型 / 多 Provider 配置与 Preset 独立选模（已落地）**：已支持多 Provider / 多模型维护，以及主助手（HEAD）、内置/外部 Worker 与各后台例行 Agent（记忆整理、持续学习、做梦反思与自定义例行）独立选模（默认跟随主助手）。
 2. **应用内更新与自动发版闭环（已落地）**：已接入 Tauri `tauri-plugin-updater` + GitHub Releases 签名清单（`latest.json` + `.app.tar.gz`），`build-app.sh` 自动产出签名包，「设置 → 通用 → 关于」支持静默检查与一键重启更新（待统一发版实走线上更新）。
-3. **轨迹感知反馈地基与本地反思闭环（地基已落地，[feedback.md](3-architecture/feedback.md)）**：`plugins/feedback` 三级诊断、纯函数硬脱敏、预览弹窗与默认 GitHub Issue 跳转已就绪；待挂接本地反思作业分析根因并产出最小复现与 Eval 种子，经确认卡外发。
-4. **内容级自扩展闭环与权限收敛（进行中）**：Skill / MCP / 外部 Worker 审批卡与自定义例行已闭环；待补齐 Webhook / 自定义 `worker-*` schema 自述，并评估从 `danger-full-access` 迁往更细粒度写入控制（如 `workspace-write` + 越界审批卡）。
+3. **轨迹感知反馈地基与本地反思闭环（已落地，[feedback.md](3-architecture/feedback.md)）**：`plugins/feedback` 三级诊断、纯函数硬脱敏、预览弹窗、默认 GitHub Issue 跳转，以及按需触发的本地反思闭环（`feedback_inspect` / `feedback_propose` + `feedback-reflect` 技能，经确认卡落盘脱敏草案与 Eval 种子）均已就绪。
+4. **内容级自扩展闭环与权限收敛（已落地）**：Skill / MCP / 外部 Worker 审批卡、自定义例行与 `channels / mcps / workers / routines` 标准 schema 按需自述均已闭环；桌面启动默认权限已从 `danger-full-access` 收敛为 `workspace-write` + 越界审批卡（保留 `WHALE_PERMISSION_MODE` 覆写）。
 5. **跨网手机中继与原生移动壳（Android 优先，已打通 MVP）**：已落地 `GatewayTransport`、零依赖 X25519/AES-GCM 中继（含主机休眠 7 天密文收件箱）、移动 4 Tab 壳、原生 Android WebView 壳（安全区、分享/划词、保活通知桥）、内置相机扫码配对与 64 位 SHA-256 公钥指纹核对（见 [mobile-client.md](3-architecture/mobile-client.md)）。
 
 ---

@@ -55,7 +55,7 @@
 | `workers` | 后台 Worker Agent 的派发、状态、停止与外部 ACP 扩展 | `worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_inspect` `worker_propose` | `whale://agent/head` | `host/plugins/worker/agent.mjs` |
 | `feed` | 朋友圈式异步动态流、留言回复与后台活动时间线 | `channel_send` | `whale://feed` | `host/plugins/feed/index.mjs` |
 | `learning` | 草稿审批制的持续学习与技能沉淀闭环 | `learning_propose` | `whale://memory` | `host/plugins/learning/index.mjs` |
-| `feedback` | 轨迹感知反馈地基（三层脱敏诊断包与可替换投递） | — | `whale://settings` | `host/plugins/feedback/index.mjs` |
+| `feedback` | 轨迹感知反馈地基（三层脱敏诊断包与本地反思闭环） | `feedback_inspect` `feedback_propose` | `whale://settings` | `host/plugins/feedback/index.mjs` |
 
 ### 3. 可扩展能力（`extensions`）
 
@@ -108,6 +108,7 @@
 - pet：3D 蓝莓鲸桌宠（用 channel_send(channel="pet") 冒气泡，用 channel_action(channel="pet", action="cue") 做动作）。
 - feishu：飞书私聊（在 [设置 → 通道 → 飞书](whale://settings/channels/feishu) 扫码授权或填写凭证，授权完成即可直接双向私聊）。
 - webhook：自定义外部 Webhook 通道（在 [设置 → 通道](whale://settings/channels) 配置与审批）。
+- `~/.whale/channels/<id>.json` schema：`{ id, adapter: "webhook" | "feishu", name, config: { preset?: "bark" | "ntfy" | "generic", url }, secretRefs?: { [field]: "ENV_OR_SECRET_NAME" } }`。
 若某个通道离线，可引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连。
 
 </details>
@@ -174,6 +175,7 @@
 - 分类：`runtime` · 深链：`whale://agent` · 工具：`routine_save` `routine_delete` · 声明源：`host/plugins/routines/index.mjs`
 
 管理后台例行活动（记忆整理、做梦反思、持续学习、心跳及 `<WHALE_HOME>/routines/*.md` 自定义例行）的持久化每日定时、单飞队列、超时与开关。可通过 `routine_save` / `routine_delete` 增删自定义后台例行，新增或修改后须告知用户，用户可随时在 [后台](whale://agent) 开关或撤回。
+- `~/.whale/routines/<id>.md` frontmatter schema：`title`、`description?`、`schedule: "daily HH:MM" | "every Nh"`（最短 5m）、`deliver: "head" | "silent"`、`timeoutMs?`，正文为任务 prompt。
 
 </details>
 
@@ -201,6 +203,7 @@ dream:reflect 负责 2 阶异步深度反思，产出仅写入 self/SELF.md 与 
 - 分类：`runtime` · 深链：`whale://agent/head` · 工具：`worker_spawn` `worker_send` `worker_list` `worker_stop` `worker_inspect` `worker_propose` · 声明源：`host/plugins/worker/agent.mjs`
 
 改代码、深度调研、多步排查、批量抓取或长耗时任务通过 worker_spawn 派给独立 Worker Agent（含内置与已批准的外部 ACP Agent）在后台运行；完成后系统自动唤醒汇报。可通过 worker_propose 提议接入新的外部 ACP Agent（须经用户确认卡批准）。用户可在 [后台](whale://agent/head) 查看过程或手动停止。
+- `~/.whale/workers/<id>.json` schema：`{ id: "worker-*", name, command, args?: string[], defaultModel? }`（批准与启用状态单独存在 runtime 目录，默认模型亦可在后台详情页调整）。
 
 </details>
 
@@ -223,15 +226,15 @@ dream:reflect 负责 2 阶异步深度反思，产出仅写入 self/SELF.md 与 
 </details>
 
 <details>
-<summary><code>feedback</code> — 轨迹感知反馈地基（三层脱敏诊断包与可替换投递）</summary>
+<summary><code>feedback</code> — 轨迹感知反馈地基（三层脱敏诊断包与本地反思闭环）</summary>
 
-- 分类：`runtime` · 深链：`whale://settings` · 声明源：`host/plugins/feedback/index.mjs`
+- 分类：`runtime` · 深链：`whale://settings` · 工具：`feedback_inspect` `feedback_propose` · 声明源：`host/plugins/feedback/index.mjs`
 
-反馈地基提供确定性的三层证据包（feedback.v1），经 POST /gateway/feedback/bundle 生成：
+反馈地基提供确定性的三层证据包（feedback.v1），经 POST /gateway/feedback/bundle 或 feedback_inspect 生成：
 - Tier 0（运行态诊断）：版本、OS、路由/错误码、脱敏 Manifest 摘要、最近错误日志。
 - Tier 1（结构化轨迹骨架，默认）：最近 N 轮 turn/tool 调用骨架与耗时/错误态，不含私聊正文。
-- Tier 2（完整轨迹切片，显式勾选）：选中窗口的对话与工具入参出参，经纯函数脱敏并由用户预览编辑后导出。
-所有敏感路径与凭据均由纯函数剥离；未来可在此地基上挂接本地反思 Skill/Agent 做脱敏压缩与 Eval 回流。
+- Tier 2（完整轨迹切片，显式勾选）：选中窗口的对话与工具入参出参，经纯函数脱敏。
+本地反思闭环：先调 `feedback_inspect` 归类「环境配置问题（env_config）」与「产品缺陷（product_defect）」，再调 `feedback_propose` 经用户确认卡批准后将脱敏草案与可选 Eval 种子写入 `<WHALE_HOME>/feedback/`；未批准绝不写盘。
 
 </details>
 
@@ -251,6 +254,7 @@ dream:reflect 负责 2 阶异步深度反思，产出仅写入 self/SELF.md 与 
 - 分类：`extensions` · 深链：`whale://settings/capabilities/mcp` · 工具：`mcp_propose` · 声明源：`host/plugins/mcp-registry/index.mjs`
 
 用户可在 [设置 → 能力 → MCP 服务器](whale://settings/capabilities/mcp) 管理外部 MCP。你可用 mcp_propose 提议接入新 MCP（必须经用户审批生效），配置存放在标准 mcp.json，审批状态独立记录且带防篡改校验。
+- `~/.whale/mcps/<name>.json` schema：`{ transport: "stdio" | "streamable-http", command?, args?, env?, cwd?, url?, headers?, startupTimeoutMs?, toolCallTimeoutMs?, closeTimeoutMs?, reconnect? }`（stdio 填 command/args，streamable-http 填 url/headers）。
 
 </details>
 
