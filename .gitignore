@@ -1,6 +1,7 @@
 node_modules/
 host/gateway/vendor/
 dist/
+android/build/
 *.tgz
 __pycache__/
 *.pyc
