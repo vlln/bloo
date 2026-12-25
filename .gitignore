@@ -21,3 +21,5 @@ pnpm-workspace.yaml
 /dsh-image-gen/
 
 promo/out/
+promo-studio/
+.pnpm-store/
