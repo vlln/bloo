@@ -35,6 +35,8 @@
 - **一次性配对与防爆破**：
   - 桌面端凭 `workKey` 调 `POST /gateway/devices/pair-ticket` 签发 120 秒有效、一次性消费的 8 位配对码与紧凑配对口令 `bloo1_...`（含 `relay`、`lan`、`brainId`、`brainPub`、`code`、`key`），同时生成二维码并按需拉起第二个 `0.0.0.0` 局域网监听端口（主监听保持 `127.0.0.1` 不变）。
   - 配对链接使用 URL fragment（`#pair=bloo1_...`），浏览器/WebView 配对完成立即通过 `history.replaceState` 擦除，口令不随 HTTP 请求发往静态服务器。
+  - **公钥指纹核对**：`computeKeyFingerprint`（`relay-crypto.mjs`）与 `computeKeyFingerprintSync`（`device-registry.mjs`）对 X25519 公钥取 SHA-256 前 64 位（格式 `XXXX XXXX XXXX XXXX`）。桌面端「设置 → 通道 → 移动设备」展示主机指纹与各设备指纹，手机端「设置 → 连接」展示主机指纹与本机指纹，供用户肉眼核对防中间人篡改。
+  - **内置相机扫码配对**：未配对页提供「扫码配对」入口（`QrScannerModal.tsx`），优先使用浏览器原生 `BarcodeDetector`，不可用时降级为 `<canvas>` + `jsQR`；识别到配对链接或口令后立即释放摄像头并自动完成配对。
   - 防爆破按来源地址（`callerKey`）独立滑动窗口计次（120 秒内失败 5 次返回 `429`），不作废主人手中有效的配对码。
 - **权限分界**：
   - `deviceToken` 可读写对话、动态、事项、记忆、只读资料与查询运行态。
@@ -61,7 +63,7 @@
 
 - **Web/PWA 入口**：`app/dist/`（`base: './'` + `manifest.webmanifest`）托管于 `https://happy.paper2any.com/bloo/app/`，支持手机浏览器打开与桌面/扫码直接配对。
 - **Android 壳（`android/`）**：使用原生 `WebView`（`aapt2 + javac + d8 + zipalign + apksigner` 构建，无需 Gradle/NDK），产物经 `scripts/build-android.sh` 签名输出至 `dist/bloo-android.apk`，分发于 `https://happy.paper2any.com/bloo/bloo-android.apk`。
-  - 支持 `ACTION_SEND` / `ACTION_PROCESS_TEXT` 分享与划词直达输入框（`window.__blooReceiveShare`）、`bloo://pair` 深链、文件选择上传、系统返回键接入 `escape-stack`（`window.__blooAndroidBack`）。
+  - 支持 `ACTION_SEND` / `ACTION_PROCESS_TEXT` 分享与划词直达输入框（`window.__blooReceiveShare`）、`bloo://pair` 深链、文件选择上传、受信任源相机权限放行（用于内置扫码配对，仅允许 `https://happy.paper2any.com`、回环、`.local` 及私网地址的 `RESOURCE_VIDEO_CAPTURE`）、系统返回键接入 `escape-stack`（`window.__blooAndroidBack`）。
   - 开启 `MIXED_CONTENT_COMPATIBILITY_MODE` 以兼容 HTTPS 页面探测局域网 HTTP 网关。
   - 通过 `BlooAndroid` JS 桥提供原生消息通知与可选前台保活服务（`BlooKeepaliveService`，默认关闭，不依赖 Google FCM）。
 

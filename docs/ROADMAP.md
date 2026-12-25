@@ -30,10 +30,11 @@
 
 **目标**：打通多模型路由、自动发版更新、本地轨迹反思与受控扩展，达到可长期演进、可稳定交付他人使用的工程水准。
 
-1. **多模型 / 多 Provider 配置与 Preset 独立选模**：支持在设置中维护多个 Provider 与模型清单，并允许主助手、执行器与各后台 Agent 按需独立选模。
-2. **应用内更新与自动发版闭环**：复用 Tauri `tauri-plugin-updater` + GitHub Releases 签名清单（`latest.json` + `.app.tar.gz`），`build-app.sh` 联动生成签名产物，「设置 → 通用 → 关于」提供静默检查与一键重启更新。
-3. **轨迹感知反馈地基与本地反思闭环（[feedback.md](3-architecture/feedback.md)）**：落地 `plugins/feedback` 三级诊断与脱敏切片；挂接本地反思作业分析根因并产出最小复现与 Eval 种子，经确认卡外发。
-4. **内容级自扩展闭环与权限收敛**：为 Skill / MCP / Webhook 及自定义 `worker-*` 模板补齐按需可读的配置 schema 与审批流；评估从 `danger-full-access` 迁往更细粒度写入控制（如 `workspace-write` + 越界审批卡）。
+1. **多模型 / 多 Provider 配置与 Preset 独立选模（进行中）**：已完成多 Provider / 多模型维护、主助手（HEAD）与外部 ACP Worker 独立选模；待补齐内置 `worker-general` 与各后台例行 Agent 独立选模。
+2. **应用内更新与自动发版闭环（已落地）**：已接入 Tauri `tauri-plugin-updater` + GitHub Releases 签名清单（`latest.json` + `.app.tar.gz`），`build-app.sh` 自动产出签名包，「设置 → 通用 → 关于」支持静默检查与一键重启更新（待统一发版实走线上更新）。
+3. **轨迹感知反馈地基与本地反思闭环（地基已落地，[feedback.md](3-architecture/feedback.md)）**：`plugins/feedback` 三级诊断、纯函数硬脱敏、预览弹窗与默认 GitHub Issue 跳转已就绪；待挂接本地反思作业分析根因并产出最小复现与 Eval 种子，经确认卡外发。
+4. **内容级自扩展闭环与权限收敛（进行中）**：Skill / MCP / 外部 Worker 审批卡与自定义例行已闭环；待补齐 Webhook / 自定义 `worker-*` schema 自述，并评估从 `danger-full-access` 迁往更细粒度写入控制（如 `workspace-write` + 越界审批卡）。
+5. **跨网手机中继与原生移动壳（Android 优先，已打通 MVP）**：已落地 `GatewayTransport`、零依赖 X25519/AES-GCM 中继（含主机休眠 7 天密文收件箱）、移动 4 Tab 壳、原生 Android WebView 壳（安全区、分享/划词、保活通知桥）、内置相机扫码配对与 64 位 SHA-256 公钥指纹核对（见 [mobile-client.md](3-architecture/mobile-client.md)）。
 
 ---
 
@@ -46,7 +47,6 @@
 - **外部执行器与后台活动演进**：外部编码工具驱动（Codex / Claude Code 等）登记接口、**派生 Worker 时透传 Bloo 自身的 Skills 与已批准 MCP**、`HEAD` 之外的有名固定会话指针、例行活动间接力与声明式加载。
 - **Computer Use（CUA）支持**：桌面级视觉观测与 GUI 操控能力，作为无 API / 无 CLI 应用的最后兜底（沿用确认卡与可随时接管打断边界）。
 - **元学习与受控代码级自演化**：在 `ctx.routines` 挂载元认知作业，消费运行台账与成败记录提出 Prompt / Skill 改进提案；仅在用户显式授权时委派执行器在隔离分支改代码并交用户审查。
-- **跨网手机中继与原生移动壳（Android 优先）**：在现行局域网手机配对与移动视图基础上，补齐带公钥指纹校验的端到端加密 Relay（含主机休眠离线收件箱）及 Tauri 移动端原生分享与后台通知壳。
 
 ---
 
