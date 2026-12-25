@@ -6,17 +6,24 @@ export function handleGatewayStream(req, res, url, {
   channels,
   bodySurfaces,
   desktopConnections,
+  mobileConnections,
+  deviceId = '',
+  deviceStreams,
   sseClients,
   gateway,
   outbox,
 }) {
   const channelId = url.searchParams.get('channelId') || url.searchParams.get('channel') || 'web'
   const desktop = channelId.startsWith('desktop:')
+  const mobile = channelId === 'mobile' || channelId.startsWith('mobile:')
   const isPetStream = channelId === 'desktop:pet' || channelId === 'pet'
   if (desktop && !channels.has(channelId) && !bodySurfaces.has(channelId)) {
     gateway.ensureImplicitBodySurface(channelId)
   }
   if (desktop) desktopConnections.set(channelId, (desktopConnections.get(channelId) ?? 0) + 1)
+  if (mobile && mobileConnections) {
+    mobileConnections.set(channelId, (mobileConnections.get(channelId) ?? 0) + 1)
+  }
   res.writeHead(200, {
     ...CORS_HEADERS,
     'content-type': 'text/event-stream; charset=utf-8',
@@ -60,10 +67,30 @@ export function handleGatewayStream(req, res, url, {
       if (remaining) desktopConnections.set(channelId, remaining)
       else desktopConnections.delete(channelId)
     }
+    if (mobile && mobileConnections) {
+      const remaining = (mobileConnections.get(channelId) ?? 1) - 1
+      if (remaining) mobileConnections.set(channelId, remaining)
+      else mobileConnections.delete(channelId)
+    }
+    if (deviceId && deviceStreams) {
+      const set = deviceStreams.get(deviceId)
+      if (set) {
+        set.delete(closeClient)
+        if (!set.size) deviceStreams.delete(deviceId)
+      }
+    }
     clearInterval(keepalive)
     unsubscribe()
     sseClients.delete(closeClient)
     if (!res.writableEnded) res.end()
+  }
+  if (deviceId && deviceStreams) {
+    let set = deviceStreams.get(deviceId)
+    if (!set) {
+      set = new Set()
+      deviceStreams.set(deviceId, set)
+    }
+    set.add(closeClient)
   }
   sseClients.add(closeClient)
   req.on('close', closeClient)

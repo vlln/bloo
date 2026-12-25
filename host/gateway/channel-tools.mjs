@@ -7,10 +7,11 @@ export function normalizeChannelId(id) {
   if (raw === 'web') return 'desktop'
   if (raw === 'desktop:pet') return 'pet'
   if (raw === 'im:feishu') return 'feishu'
+  if (raw === 'mobile' || raw.startsWith('mobile:')) return 'mobile'
   return raw
 }
 
-const LEGACY_CHANNEL_ALIAS = { desktop: 'web', pet: 'desktop:pet', feishu: 'im:feishu' }
+const LEGACY_CHANNEL_ALIAS = { desktop: 'web', mobile: 'web', pet: 'desktop:pet', feishu: 'im:feishu' }
 
 /** Every id a channel may be registered under: as requested, its public id, its legacy alias. */
 export function channelIdCandidates(id) {

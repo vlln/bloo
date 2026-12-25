@@ -77,8 +77,46 @@ export function isAuthenticatedGatewayPath(pathname) {
   return GATEWAY_SPECIAL_PATHS.has(pathname) || HOST_PASSTHROUGH_PATHS.has(pathname) || isHostPrefix(pathname)
 }
 
+const OWNER_ONLY_EXACT_PATHS = new Set([
+  '/gateway/preview',
+  '/gateway/channels',
+  '/gateway/channels/save',
+  '/gateway/channels/approve',
+  '/gateway/channels/toggle',
+  '/gateway/channels/reload',
+  '/gateway/channels/remove',
+  '/gateway/channels/test',
+  '/gateway/mcps',
+  '/gateway/mcps/approve',
+  '/gateway/mcps/toggle',
+  '/gateway/mcps/probe',
+  '/gateway/mcps/restart',
+  '/gateway/mcps/remove',
+  '/gateway/worker-drivers',
+  '/gateway/worker-drivers/approve',
+  '/gateway/worker-drivers/toggle',
+  '/gateway/worker-drivers/model',
+  '/gateway/worker-drivers/probe',
+  '/gateway/worker-drivers/remove',
+  '/gateway/work/connections',
+])
+
+const OWNER_ONLY_WRITE_PATHS = new Set([
+  '/gateway/vault',
+  '/gateway/model-auth',
+  '/gateway/work/files',
+])
+
+function isOwnerOnlyRoute(method, pathname) {
+  if (isHostPrefix(pathname)) return true
+  if (OWNER_ONLY_EXACT_PATHS.has(pathname)) return true
+  if (method !== 'GET' && OWNER_ONLY_WRITE_PATHS.has(pathname)) return true
+  return false
+}
+
 export async function handleAuthenticatedGatewayRoute(req, res, url, {
   secret,
+  verifyAuth,
   gateway,
   channelRegistry,
   workBridge,
@@ -92,10 +130,19 @@ export async function handleAuthenticatedGatewayRoute(req, res, url, {
     sendJson(res, 503, { ok: false, error: 'Authenticated gateway unavailable' })
     return true
   }
-  const supplied = Buffer.from(String(req.headers.authorization || ''))
-  const expected = Buffer.from(`Bearer ${secret}`)
-  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+  const auth = typeof verifyAuth === 'function'
+    ? verifyAuth(req)
+    : (() => {
+        const supplied = Buffer.from(String(req.headers.authorization || ''))
+        const expected = Buffer.from(`Bearer ${secret}`)
+        return { ok: supplied.length === expected.length && timingSafeEqual(supplied, expected), kind: 'owner' }
+      })()
+  if (!auth?.ok) {
     sendJson(res, 403, { ok: false, error: 'Work access denied' })
+    return true
+  }
+  if (auth.kind !== 'owner' && isOwnerOnlyRoute(req.method, url.pathname)) {
+    sendJson(res, 403, { ok: false, code: 'OWNER_ONLY', error: '此设置仅可在电脑主窗口修改' })
     return true
   }
 

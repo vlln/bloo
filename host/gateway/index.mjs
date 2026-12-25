@@ -2,9 +2,10 @@
 // dual-path routing (Path A -> HyperAgent, Path B -> Worker bypass), Outbox & HTTP server.
 import { createServer } from 'node:http'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
+import { dirname, extname, isAbsolute, join, resolve as resolvePath, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readEndpoint, removeEndpoint, writeEndpoint } from '../protocol/runtime-endpoints.mjs'
 import { resolveWhaleRuntime } from '../protocol/whale-home.mjs'
 import { createDiscoveryBridge } from './bridges.mjs'
@@ -25,6 +26,9 @@ import { findQuotedMessage } from '../protocol/quote-reply.mjs'
 import { executeSlashCommand, parseSlashCommand } from '../protocol/slash-commands.mjs'
 import { wrapSystemReminder } from '../protocol/system-reminder.mjs'
 import { createCardStore, degradeCardToText, normalizeCardRecord } from '../protocol/cards.mjs'
+import { createDeviceRegistry } from '../protocol/device-registry.mjs'
+import { createIdempotencyCache } from '../protocol/idempotency-cache.mjs'
+import { createRelayTunnel } from './relay-tunnel.mjs'
 import { resolveSticker } from './stickers.mjs'
 import { GatewayOutbox } from './outbox.mjs'
 import { sseFrame } from './sse-egress.mjs'
@@ -115,18 +119,137 @@ export function createGateway(options = {}) {
   let pausedAutonomous = false
   const channels = new Map()
   // Registered-file serving: image/file blocks with absolute local paths get a random
-  // token mapped to that path; local clients render `/gateway/file/<token>` (loopback,
-  // same trust posture as /gateway/history). Tokens are unguessable, the map is the
-  // allowlist — no arbitrary path can ever be served through this route.
+  // token mapped to that path; clients render `/gateway/file/<token>`. Tokens are
+  // unguessable, the map is the allowlist — no arbitrary path can ever be served.
+  const MAX_SERVED_FILES = 2_000
   const servedFiles = new Map()
-  // `mime` is given when the path cannot tell it (a content-addressed copy has no extension).
+  const servedPathToToken = new Map()
   const registerServedFile = (absPath, mime) => {
-    for (const [token, entry] of servedFiles) {
-      if (entry.path === absPath) return token
+    const existing = servedPathToToken.get(absPath)
+    if (existing && servedFiles.has(existing)) {
+      const entry = servedFiles.get(existing)
+      if (mime && !entry.mime) entry.mime = mime
+      servedFiles.delete(existing)
+      servedFiles.set(existing, entry)
+      return existing
     }
     const token = randomUUID()
     servedFiles.set(token, { path: absPath, ...(mime ? { mime } : {}) })
+    servedPathToToken.set(absPath, token)
+    while (servedFiles.size > MAX_SERVED_FILES) {
+      const oldestToken = servedFiles.keys().next().value
+      if (!oldestToken) break
+      const oldest = servedFiles.get(oldestToken)
+      servedFiles.delete(oldestToken)
+      if (oldest && servedPathToToken.get(oldest.path) === oldestToken) {
+        servedPathToToken.delete(oldest.path)
+      }
+    }
     return token
+  }
+  const GATEWAY_DIR = dirname(fileURLToPath(import.meta.url))
+  const STATIC_MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.avif': 'image/avif',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.wasm': 'application/wasm',
+    '.vrm': 'application/octet-stream',
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/mp4',
+    '.mov': 'video/quicktime',
+    '.webm': 'video/webm',
+    '.avi': 'video/x-msvideo',
+    '.mkv': 'video/x-matroska',
+    '.txt': 'text/plain; charset=utf-8',
+  }
+  const hashPayload = (value) => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value ?? null)).digest('hex')
+  const listLanIpv4s = () => {
+    const out = []
+    const ifaces = networkInterfaces()
+    for (const entries of Object.values(ifaces)) {
+      for (const entry of entries ?? []) {
+        if (entry && entry.family === 'IPv4' && !entry.internal && entry.address) {
+          out.push(entry.address)
+        }
+      }
+    }
+    return [...new Set(out)]
+  }
+  const resolveDefaultWebRoot = (explicit) => {
+    const candidates = [
+      explicit || '',
+      process.env.WHALE_WEB_ROOT || '',
+      join(GATEWAY_DIR, '..', 'web'),
+      join(GATEWAY_DIR, '..', '..', 'app', 'dist'),
+    ].filter(Boolean)
+    for (const dir of candidates) {
+      if (existsSync(join(dir, 'index.html'))) return resolvePath(dir)
+    }
+    return ''
+  }
+  const serveStreamWithRange = (req, res, filePath, mime, cacheControl) => {
+    let st
+    try {
+      st = statSync(filePath)
+      if (!st.isFile()) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end('not found')
+        return
+      }
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end('not found')
+      return
+    }
+    const size = st.size
+    const baseHeaders = {
+      ...CORS_HEADERS,
+      'content-type': mime,
+      'cache-control': cacheControl,
+      'accept-ranges': 'bytes',
+    }
+    const rangeHeader = String(req.headers.range || '').trim()
+    if (rangeHeader) {
+      const m = rangeHeader.match(/^bytes=(\d*)-(\d*)$/)
+      if (!m || (!m[1] && !m[2])) {
+        res.writeHead(416, { ...baseHeaders, 'content-range': `bytes */${size}` })
+        res.end()
+        return
+      }
+      const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
+      const end = m[2] && m[1] ? Math.min(size - 1, Number(m[2])) : (size - 1)
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || end < start) {
+        res.writeHead(416, { ...baseHeaders, 'content-range': `bytes */${size}` })
+        res.end()
+        return
+      }
+      res.writeHead(206, {
+        ...baseHeaders,
+        'content-range': `bytes ${start}-${end}/${size}`,
+        'content-length': String(end - start + 1),
+      })
+      if (req.method === 'HEAD') { res.end(); return }
+      createReadStream(filePath, { start, end }).pipe(res)
+      return
+    }
+    res.writeHead(200, {
+      ...baseHeaders,
+      'content-length': String(size),
+    })
+    if (req.method === 'HEAD') { res.end(); return }
+    createReadStream(filePath).pipe(res)
   }
 
   const bodySurfaces = new Map()
@@ -139,9 +262,23 @@ export function createGateway(options = {}) {
   const subscribers = new Set()
   const desktopConnections = new Map()
   const desktopPolls = new Map()
+  const mobileConnections = new Map()
+  const deviceStreams = new Map()
+  const deviceRegistry = options.deviceRegistry ?? createDeviceRegistry({ runtimeDir, nowFn: options.nowFn })
+  const idempotency = options.idempotency ?? createIdempotencyCache({ nowFn: options.nowFn })
   const now = () => Number(options.nowFn?.() ?? Date.now())
   const desktopConnected = (id) => (desktopConnections.get(id) ?? 0) > 0
     || (desktopPolls.has(id) && now() - desktopPolls.get(id) < 30_000)
+  const mobileConnected = () => {
+    for (const count of mobileConnections.values()) {
+      if (count > 0) return true
+    }
+    return false
+  }
+  const isLoopbackAddress = (addr) => {
+    const raw = String(addr || '').trim()
+    return !raw || raw === '127.0.0.1' || raw === '::1' || raw === '::ffff:127.0.0.1'
+  }
   // Single source of truth for chat history is dsh's HEAD session chain (no timeline.jsonl on disk).
   // Keep only a bounded in-memory buffer as fallback when running standalone without a host bridge.
   const timeline = []
@@ -537,7 +674,7 @@ export function createGateway(options = {}) {
 
     listChannelStates() {
       const p = gateway.getPresence()
-      return [...channels.values()].map((c) => {
+      const states = [...channels.values()].map((c) => {
         const normId = normalizeChannelId(c.id)
         const state = c.getState ? c.getState() : { status: desktopConnected(c.id) || !c.id.startsWith('desktop:') ? 'online' : 'offline' }
         const focused = typeof state.focused === 'boolean'
@@ -547,7 +684,7 @@ export function createGateway(options = {}) {
           ? ['cue', 'cue_status']
           : normId === 'feishu'
             ? ['react', 'reply_to', 'attachments', 'card:structured', 'card:interactive', 'card:update']
-            : normId === 'desktop'
+            : (normId === 'desktop' || normId === 'mobile')
               ? ['reply_to', 'react', 'attachments', 'card:structured', 'card:interactive', 'card:update', 'card:html', 'card:app_nav']
               : undefined
         const caps = Array.isArray(c.actionCapabilities)
@@ -564,6 +701,7 @@ export function createGateway(options = {}) {
           ...(Array.isArray(caps) && caps.length ? { capabilities: caps } : {}),
         }
       })
+      return states
     },
 
     async sendToChannel({ channelId, text, quote, quoteRole, replyTo, attachments, sticker } = {}) {
@@ -817,39 +955,42 @@ export function createGateway(options = {}) {
       return { ok: true, card_id: updated.card_id, status: updated.status, card: updated }
     },
 
-    async handleCardAction({ card_id, cardId, action_id, actionId, label, values, summary } = {}) {
+    async handleCardAction({ card_id, cardId, action_id, actionId, label, values, summary, clientMsgId } = {}, meta = {}) {
       const id = String(card_id ?? cardId ?? '').trim()
       if (!id) return { ok: false, error: 'missing card_id' }
-      let result = null
-      if (typeof workBridge?.fetchWhale === 'function') {
-        try {
-          const res = await workBridge.fetchWhale('/whale/card-action', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              card_id: id,
-              action_id: action_id ?? actionId,
-              label,
-              values,
-              summary,
-            }),
+      const fingerprint = hashPayload({ id, action_id: action_id ?? actionId ?? null, label: label ?? null, values: values ?? null, summary: summary ?? null })
+      return idempotency.run(clientMsgId ? `card:${clientMsgId}` : '', async () => {
+        let result = null
+        if (typeof workBridge?.fetchWhale === 'function') {
+          try {
+            const res = await workBridge.fetchWhale('/whale/card-action', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                card_id: id,
+                action_id: action_id ?? actionId,
+                label,
+                values,
+                summary,
+              }),
+            })
+            result = await res.json()
+          } catch (err) {
+            return { ok: false, error: String(err?.message ?? err) }
+          }
+        } else {
+          result = localCardStore.resolve(id, {
+            actionId: action_id ?? actionId,
+            label,
+            values,
+            summary,
           })
-          result = await res.json()
-        } catch (err) {
-          return { ok: false, error: String(err?.message ?? err) }
         }
-      } else {
-        result = localCardStore.resolve(id, {
-          actionId: action_id ?? actionId,
-          label,
-          values,
-          summary,
-        })
-      }
-      if (result?.card) {
-        emitEvent('card_upsert', { card: result.card })
-      }
-      return result ?? { ok: false, error: 'card_action_failed' }
+        if (result?.card) {
+          emitEvent('card_upsert', { card: result.card })
+        }
+        return result ?? { ok: false, error: 'card_action_failed' }
+      }, { actorId: meta.actorId || 'local', fingerprint })
     },
 
     /**
@@ -857,7 +998,24 @@ export function createGateway(options = {}) {
      * - target.kind === 'worker' -> direct bypass to workerRouter (never wakes HyperAgent)
      * - target.kind === 'hyperagent' -> routed to HyperAgent PersistentAgent, reply sent back via Outbox
      */
-    async handleInbound(rawEnvelope) {
+    async handleInbound(rawEnvelope, meta = {}) {
+      const clientMsgId = typeof rawEnvelope?.clientMsgId === 'string' && rawEnvelope.clientMsgId.trim()
+        ? rawEnvelope.clientMsgId.trim()
+        : ''
+      if (rawEnvelope?.clientMsgId !== undefined && rawEnvelope?.clientMsgId !== null && rawEnvelope?.clientMsgId !== '' && typeof rawEnvelope.clientMsgId !== 'string') {
+        throw Object.assign(new Error('Invalid clientMsgId'), { statusCode: 400, code: 'INVALID_CLIENT_MSG_ID' })
+      }
+      const fingerprint = clientMsgId
+        ? hashPayload({
+            channelId: rawEnvelope?.channelId ?? null,
+            target: rawEnvelope?.target ?? null,
+            text: rawEnvelope?.text ?? null,
+            content: rawEnvelope?.content ?? null,
+            replyTo: rawEnvelope?.replyTo ?? null,
+            files: rawEnvelope?.files ?? null,
+          })
+        : ''
+      return idempotency.run(clientMsgId ? `inbound:${clientMsgId}` : '', async () => {
       const envelope = createInboundEnvelope(rawEnvelope)
 
       if (envelope.target.kind === 'worker') {
@@ -995,11 +1153,13 @@ export function createGateway(options = {}) {
           : envelope.id,
         // The host's turn-fact cursor before this prompt: the client's message is pending
         // until a newer HEAD turn fact arrives.
+        ...(clientMsgId ? { clientMsgId } : {}),
         ...(Number.isSafeInteger(reply?.factSeq) ? { factSeq: reply.factSeq } : {}),
         ...(typeof reply?.factEpoch === 'string' ? { factEpoch: reply.factEpoch } : {}),
         reply,
         delivery,
       }
+      }, { actorId: meta.actorId || 'local', fingerprint })
     },
 
     /** Path B direct read bypass for live Worker / Sessionful inspection. */
@@ -1549,12 +1709,120 @@ export function createGateway(options = {}) {
       return lastBodyCue
     },
 
-    startServer({ port = 0, host = '127.0.0.1', dataDir = '', runtimeDir: serverRuntimeDir = '', secret = '', onWhaleImage, onWhaleRecent, feishuSetup, channelRegistry } = {}) {
+    startServer({ port = 0, host = '127.0.0.1', dataDir = '', runtimeDir: serverRuntimeDir = '', secret = '', webRoot: explicitWebRoot = '', relayUrl: explicitRelayUrl = '', onWhaleImage, onWhaleRecent, feishuSetup, channelRegistry } = {}) {
       const effectiveRuntimeDir = serverRuntimeDir || runtimeDir || (dataDir ? resolveWhaleRuntime({ dataDir }) : '')
+      const effectiveWebRoot = resolveDefaultWebRoot(explicitWebRoot || options.webRoot)
       const sseClients = new Set()
-      const server = createServer((req, res) => {
+      let lanServer = null
+      let lanPort = 0
+      let relayTunnel = null
+      let primaryResolvedPort = port
+      const primaryIsWildcard = host === '0.0.0.0' || host === '::'
+      const getLocalOrigin = () => `http://${primaryIsWildcard ? '127.0.0.1' : host}:${primaryResolvedPort}`
+      relayTunnel = createRelayTunnel({
+        deviceRegistry,
+        getLocalOrigin,
+      })
+      const currentLanUrls = (primaryPort) => {
+        const activePort = primaryIsWildcard ? primaryPort : lanPort
+        if (!activePort) return []
+        return listLanIpv4s().map((ip) => `http://${ip}:${activePort}`)
+      }
+      const ensureLanServer = async (primaryPort) => {
+        if (primaryIsWildcard) {
+          return { enabled: true, port: primaryPort, urls: currentLanUrls(primaryPort) }
+        }
+        if (!secret) {
+          return { enabled: false, port: 0, urls: [] }
+        }
+        if (lanServer && lanPort > 0) {
+          return { enabled: true, port: lanPort, urls: currentLanUrls(primaryPort) }
+        }
+        const preferredPort = deviceRegistry.getLanConfig().port || 0
+        const tryListen = (targetPort) => new Promise((resolveListen, rejectListen) => {
+          const s = createServer(handleHttp)
+          s.once('error', rejectListen)
+          s.listen(targetPort, '0.0.0.0', () => {
+            s.removeListener('error', rejectListen)
+            resolveListen(s)
+          })
+        })
+        let startedLan = null
+        try {
+          startedLan = await tryListen(preferredPort)
+        } catch {
+          if (preferredPort !== 0) {
+            try { startedLan = await tryListen(0) } catch { startedLan = null }
+          }
+        }
+        if (!startedLan) {
+          return { enabled: false, port: 0, urls: [] }
+        }
+        lanServer = startedLan
+        const addr = lanServer.address()
+        lanPort = typeof addr === 'object' && addr ? addr.port : 0
+        deviceRegistry.setLanConfig({ enabled: true, port: lanPort })
+        return { enabled: true, port: lanPort, urls: currentLanUrls(primaryPort) }
+      }
+      const stopLanServer = async () => {
+        if (!lanServer) return
+        const s = lanServer
+        lanServer = null
+        lanPort = 0
+        deviceRegistry.setLanConfig({ enabled: false })
+        await new Promise((done) => {
+          s.close(() => done())
+          s.closeAllConnections?.()
+        })
+      }
+      const verifyAuth = (req, { ownerOnly = false } = {}) => {
+        const resAuth = deviceRegistry.verifyBearerHeader(req.headers.authorization, secret)
+        if (!resAuth.ok) return { ok: false }
+        if (ownerOnly && resAuth.kind !== 'owner') return { ok: false, forbidden: 'owner_required' }
+        return resAuth
+      }
+      const handleHttp = (req, res) => {
         void (async () => {
           const url = new URL(req.url ?? '/', `http://${host}`)
+          const isOptions = req.method === 'OPTIONS'
+          const isApiRoute = url.pathname.startsWith('/gateway/') || url.pathname.startsWith('/whale/')
+          const isPublicDeviceRoute = (req.method === 'GET' && url.pathname === '/gateway/health')
+            || (req.method === 'POST' && url.pathname === '/gateway/devices/pair')
+          const callerIsLoopback = isLoopbackAddress(req.socket?.remoteAddress)
+          const reqAuth = req.headers.authorization ? verifyAuth(req) : null
+          // Fail closed for every non-loopback caller when no secret is configured.
+          if (!isOptions && !callerIsLoopback && !secret) {
+            sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            return
+          }
+          // Reject invalid/revoked Bearer tokens even on loopback routes so revocation takes immediate effect.
+          if (!isOptions && !isPublicDeviceRoute && req.headers.authorization && !reqAuth?.ok) {
+            sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            return
+          }
+          // Non-loopback callers must authenticate on every API route except health & pairing redemption.
+          if (!isOptions && !isPublicDeviceRoute && isApiRoute && !callerIsLoopback && !reqAuth?.ok) {
+            sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            return
+          }
+          // Static web client hosting for mobile/LAN browser access (non-API GET/HEAD).
+          if (!isApiRoute && (req.method === 'GET' || req.method === 'HEAD') && effectiveWebRoot) {
+            let decodedPath = '/'
+            try { decodedPath = decodeURIComponent(url.pathname) } catch { decodedPath = '/' }
+            const cleanRel = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '')
+            let candidate = resolvePath(effectiveWebRoot, cleanRel)
+            const insideRoot = candidate === effectiveWebRoot || candidate.startsWith(effectiveWebRoot + sep)
+            if (insideRoot && (!existsSync(candidate) || statSync(candidate).isDirectory())) {
+              if (!extname(cleanRel)) candidate = join(effectiveWebRoot, 'index.html')
+            }
+            if ((candidate === effectiveWebRoot || candidate.startsWith(effectiveWebRoot + sep)) && existsSync(candidate) && statSync(candidate).isFile()) {
+              const ext = extname(candidate).toLowerCase()
+              const mime = STATIC_MIME[ext] || 'application/octet-stream'
+              const cache = ext === '.html' ? 'no-cache' : 'public, max-age=3600'
+              serveStreamWithRange(req, res, candidate, mime, cache)
+              return
+            }
+          }
 
           if (secret && url.pathname.startsWith('/whale/')) {
             const provided = url.searchParams.get('k') || req.headers['x-whale-secret'] || ''
@@ -1586,60 +1854,32 @@ export function createGateway(options = {}) {
             return
           }
 
-          if (req.method === 'GET' && url.pathname.startsWith('/gateway/file/')) {
+          if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/gateway/file/')) {
             const token = decodeURIComponent(url.pathname.slice('/gateway/file/'.length))
             const entry = /^[0-9a-f-]{36}$/.test(token) ? servedFiles.get(token) : null
-            if (!entry || !existsSync(entry.path)) {
+            if (!entry) {
               res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
               res.end('not found')
               return
             }
-            const ext = entry.path.toLowerCase().split('.').pop()
-            const mime = entry.mime || {
-              png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
-              mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', avi: 'video/x-msvideo', mkv: 'video/x-matroska',
-            }[ext] || 'application/octet-stream'
-            const data = readFileSync(entry.path)
-            res.writeHead(200, {
-              ...CORS_HEADERS,
-              'content-type': mime,
-              'cache-control': 'public, max-age=86400, immutable',
-              'content-length': String(data.length),
-            })
-            res.end(data)
+            const ext = extname(entry.path).toLowerCase()
+            const mime = entry.mime || STATIC_MIME[ext] || 'application/octet-stream'
+            serveStreamWithRange(req, res, entry.path, mime, 'public, max-age=86400, immutable')
             return
           }
 
-          if (req.method === 'GET' && url.pathname.startsWith('/gateway/feed-media/')) {
+          if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/gateway/feed-media/')) {
             const filename = decodeURIComponent(url.pathname.slice('/gateway/feed-media/'.length))
             const safe = /^[a-zA-Z0-9._-]+$/.test(filename) && !filename.includes('..')
             const mediaPath = safe && options.workspace ? join(options.workspace, 'feed', 'media', filename) : ''
-            if (!mediaPath || !existsSync(mediaPath)) {
+            if (!mediaPath) {
               res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
               res.end('not found')
               return
             }
-            const ext = filename.toLowerCase().split('.').pop()
-            const mime = {
-              png: 'image/png',
-              jpg: 'image/jpeg',
-              jpeg: 'image/jpeg',
-              webp: 'image/webp',
-              gif: 'image/gif',
-              avif: 'image/avif',
-              mp4: 'video/mp4',
-              webm: 'video/webm',
-              mov: 'video/quicktime',
-              m4v: 'video/x-m4v',
-            }[ext] || 'application/octet-stream'
-            const data = readFileSync(mediaPath)
-            res.writeHead(200, {
-              ...CORS_HEADERS,
-              'content-type': mime,
-              'cache-control': 'public, max-age=86400, immutable',
-              'content-length': String(data.length),
-            })
-            res.end(data)
+            const ext = extname(filename).toLowerCase()
+            const mime = STATIC_MIME[ext] || 'application/octet-stream'
+            serveStreamWithRange(req, res, mediaPath, mime, 'public, max-age=86400, immutable')
             return
           }
 
@@ -1651,9 +1891,7 @@ export function createGateway(options = {}) {
 
           if (url.pathname === '/gateway/channels/feishu/setup') {
             if (!secret || !feishuSetup) return sendJson(res, 503, { error: '此 Gateway 不支持网页配置飞书' })
-            const supplied = Buffer.from(String(req.headers.authorization || ''))
-            const expected = Buffer.from(`Bearer ${secret}`)
-            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+            if (!verifyAuth(req, { ownerOnly: true }).ok) {
               return sendJson(res, 403, { error: '工作面板访问密钥无效' })
             }
             if (req.method === 'GET') return sendJson(res, 200, feishuSetup.status())
@@ -1673,8 +1911,136 @@ export function createGateway(options = {}) {
             return sendJson(res, 400, { error: '无效的飞书设置操作' })
           }
 
+          if (req.method === 'POST' && url.pathname === '/gateway/devices/pair-ticket') {
+            if (secret && !verifyAuth(req, { ownerOnly: true }).ok) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            const body = await readJsonBody(req, 4 * 1024).catch(() => ({}))
+            const lan = options.disableLanAutoStart
+              ? { enabled: Boolean(lanServer || primaryIsWildcard), port: primaryIsWildcard ? primaryResolvedPort : lanPort, urls: currentLanUrls(primaryResolvedPort) }
+              : await ensureLanServer(primaryResolvedPort)
+            const requestedRelayUrl = typeof body?.relayUrl === 'string' && body.relayUrl.trim() ? body.relayUrl.trim() : (explicitRelayUrl || '')
+            if (Boolean(options.enableRelayAutoStart || explicitRelayUrl || body?.enableRelay || body?.relayUrl)) {
+              relayTunnel.start(requestedRelayUrl ? { url: requestedRelayUrl } : {})
+            }
+            const relayStatus = relayTunnel.status()
+            const ticket = deviceRegistry.issuePairingTicket({
+              ttlMs: body?.ttlMs,
+              lanUrl: lan.urls[0] || '',
+              relayUrl: requestedRelayUrl || relayStatus.url,
+            })
+            return sendJson(res, 200, {
+              ok: true,
+              ...ticket,
+              lanEnabled: lan.enabled,
+              lanPort: lan.port,
+              lanUrls: lan.urls,
+              relayEnabled: relayStatus.enabled,
+              relayConnected: relayStatus.connected,
+            })
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/devices/pair') {
+            const body = await readJsonBody(req, 16 * 1024)
+            try {
+              if (body?.encrypted && body?.devicePub && body?.iv && body?.ct) {
+                const redeemed = await deviceRegistry.redeemEncryptedPairing({
+                  devicePub: body.devicePub,
+                  iv: body.iv,
+                  ct: body.ct,
+                  streamId: body.streamId || '',
+                  callerKey: String(req.socket?.remoteAddress || 'unknown'),
+                })
+                relayTunnel.syncDevices()
+                return sendJson(res, 200, { ok: true, responseFrame: redeemed.responseFrame })
+              }
+              const redeemed = deviceRegistry.redeemPairingTicket({
+                pairCode: body?.pairCode,
+                name: body?.name,
+                platform: body?.platform,
+                callerKey: String(req.socket?.remoteAddress || 'unknown'),
+              })
+              return sendJson(res, 200, { ok: true, ...redeemed })
+            } catch (err) {
+              return sendJson(res, err?.statusCode ?? 403, {
+                ok: false,
+                code: err?.code || 'PAIR_CODE_INVALID',
+                error: err?.message || '配对码无效或已过期',
+              })
+            }
+          }
+
+          if (req.method === 'GET' && url.pathname === '/gateway/devices') {
+            if (secret && !verifyAuth(req).ok) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            const relayStatus = relayTunnel.status()
+            return sendJson(res, 200, {
+              ok: true,
+              brainId: deviceRegistry.getBrainId(),
+              devices: deviceRegistry.listDevices(),
+              lanEnabled: Boolean(lanServer || primaryIsWildcard),
+              lanPort: primaryIsWildcard ? primaryResolvedPort : lanPort,
+              lanUrls: currentLanUrls(primaryResolvedPort),
+              relayEnabled: relayStatus.enabled,
+              relayConnected: relayStatus.connected,
+              relayUrl: relayStatus.url,
+            })
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/devices/relay') {
+            if (secret && !verifyAuth(req, { ownerOnly: true }).ok) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            const body = await readJsonBody(req, 4 * 1024).catch(() => ({}))
+            const nextStatus = body?.enabled === false
+              ? relayTunnel.stop()
+              : relayTunnel.start({ url: typeof body?.relayUrl === 'string' && body.relayUrl.trim() ? body.relayUrl.trim() : undefined })
+            return sendJson(res, 200, {
+              ok: true,
+              relayEnabled: nextStatus.enabled,
+              relayConnected: nextStatus.connected,
+              relayUrl: nextStatus.url,
+            })
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/devices/lan') {
+            if (secret && !verifyAuth(req, { ownerOnly: true }).ok) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            const body = await readJsonBody(req, 4 * 1024).catch(() => ({}))
+            const enabled = Boolean(body?.enabled)
+            if (enabled) {
+              const lan = await ensureLanServer(primaryResolvedPort)
+              return sendJson(res, 200, { ok: true, lanEnabled: lan.enabled, lanPort: lan.port, lanUrls: lan.urls })
+            }
+            await stopLanServer()
+            return sendJson(res, 200, { ok: true, lanEnabled: false, lanPort: 0, lanUrls: [] })
+          }
+
+          if (req.method === 'POST' && url.pathname === '/gateway/devices/revoke') {
+            if (secret && !verifyAuth(req, { ownerOnly: true }).ok) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+            const body = await readJsonBody(req, 4 * 1024)
+            const deviceId = String(body?.deviceId || '').trim()
+            if (!deviceId) return sendJson(res, 400, { ok: false, error: 'Missing deviceId' })
+            const revoked = deviceRegistry.revokeDevice(deviceId)
+            const streams = deviceStreams.get(deviceId)
+            if (streams) {
+              for (const close of [...streams]) close()
+              deviceStreams.delete(deviceId)
+            }
+            if (revoked) relayTunnel.notifyDeviceRevoked(deviceId)
+            return sendJson(res, revoked ? 200 : 404, {
+              ok: revoked,
+              ...(revoked ? { devices: deviceRegistry.listDevices() } : { error: 'Device not found' }),
+            })
+          }
+
           if (await handleAuthenticatedGatewayRoute(req, res, url, {
             secret,
+            verifyAuth,
             gateway,
             channelRegistry,
             workBridge,
@@ -1739,6 +2105,27 @@ export function createGateway(options = {}) {
             return
           }
 
+          if (secret && req.method === 'POST' && (
+            url.pathname === '/gateway/approval/present'
+            || url.pathname.startsWith('/gateway/approval/')
+            || url.pathname === '/gateway/pause'
+            || url.pathname === '/gateway/inbound'
+            || url.pathname === '/gateway/body/interaction'
+            || url.pathname === '/gateway/react'
+            || url.pathname === '/gateway/observe'
+            || url.pathname === '/gateway/outbound'
+            || url.pathname === '/gateway/cron'
+            || url.pathname === '/gateway/events'
+            || url.pathname === '/gateway/tasks/progress'
+            || url.pathname === '/gateway/actions'
+            || url.pathname === '/gateway/card-action'
+            || url.pathname === '/gateway/card-state'
+          )) {
+            if (!verifyAuth(req).ok) {
+              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
+            }
+          }
+
           if (req.method === 'POST' && url.pathname === '/gateway/approval/present') {
             const body = await readJsonBody(req)
             const payload = {
@@ -1780,19 +2167,9 @@ export function createGateway(options = {}) {
             return
           }
 
-          // Speaking as the owner (a message, or touching/talking to the pet) needs the work
-          // key: without it any web page in a browser could talk to her in his name.
-          if (secret && req.method === 'POST' && (url.pathname === '/gateway/inbound' || url.pathname === '/gateway/body/interaction')) {
-            const supplied = Buffer.from(String(req.headers.authorization || ''))
-            const expected = Buffer.from(`Bearer ${secret}`)
-            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-              return sendJson(res, 403, { ok: false, error: 'Work access denied' })
-            }
-          }
-
           if (req.method === 'POST' && url.pathname === '/gateway/inbound') {
             const body = await readJsonBody(req)
-            const result = await gateway.handleInbound(body)
+            const result = await gateway.handleInbound(body, { actorId: reqAuth?.actorId || 'local' })
             sendJson(res, 200, { ok: true, ...result })
             return
           }
@@ -1826,23 +2203,32 @@ export function createGateway(options = {}) {
               return
             }
             try {
-              const upstream = await workBridge.fetchWhale('/whale/react', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                  emoji: body?.emoji,
-                  target: body?.target,
-                  actor: 'user',
-                  channel: body?.channelId || 'desktop',
-                }),
+              const clientMsgId = typeof body?.clientMsgId === 'string' && body.clientMsgId.trim() ? body.clientMsgId.trim() : ''
+              const fingerprint = clientMsgId ? hashPayload({ emoji: body?.emoji ?? null, target: body?.target ?? null, channelId: body?.channelId ?? null }) : ''
+              const outcome = await idempotency.run(clientMsgId ? `react:${clientMsgId}` : '', async () => {
+                const upstream = await workBridge.fetchWhale('/whale/react', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({
+                    emoji: body?.emoji,
+                    target: body?.target,
+                    actor: 'user',
+                    channel: body?.channelId || 'desktop',
+                  }),
+                })
+                const result = await upstream.json()
+                if (result?.ok && result.target && result.emoji) {
+                  emitEvent('reaction', { target: result.target, emoji: result.emoji, action: result.action })
+                }
+                return { status: upstream.ok ? 200 : upstream.status, result }
+              }, {
+                actorId: reqAuth?.actorId || 'local',
+                fingerprint,
+                isFailure: (o) => o.status >= 400 || o.result?.ok === false,
               })
-              const result = await upstream.json()
-              if (result?.ok && result.target && result.emoji) {
-                emitEvent('reaction', { target: result.target, emoji: result.emoji, action: result.action })
-              }
-              sendJson(res, upstream.ok ? 200 : upstream.status, result)
+              sendJson(res, outcome.status, outcome.deduplicated ? { ...outcome.result, deduplicated: true } : outcome.result)
             } catch (err) {
-              sendJson(res, 503, { ok: false, error: String(err?.message ?? err) })
+              sendJson(res, Number(err?.statusCode) || 503, { ok: false, error: String(err?.message ?? err) })
             }
             return
           }
@@ -1886,7 +2272,12 @@ export function createGateway(options = {}) {
 
           if (req.method === 'POST' && url.pathname === '/gateway/actions') {
             const body = await readJsonBody(req)
-            const result = await gateway.submitCardAction(body)
+            const clientMsgId = typeof body?.clientMsgId === 'string' && body.clientMsgId.trim() ? body.clientMsgId.trim() : ''
+            const fingerprint = clientMsgId ? hashPayload({ cardId: body?.cardId ?? null, actionId: body?.actionId ?? null, kind: body?.kind ?? null, taskId: body?.taskId ?? null, label: body?.label ?? null, comment: body?.comment ?? null }) : ''
+            const result = await idempotency.run(clientMsgId ? `action:${clientMsgId}` : '', () => gateway.submitCardAction(body), {
+              actorId: reqAuth?.actorId || 'local',
+              fingerprint,
+            })
             sendJson(res, 200, result)
             return
           }
@@ -1930,6 +2321,9 @@ export function createGateway(options = {}) {
               channels,
               bodySurfaces,
               desktopConnections,
+              mobileConnections,
+              deviceId: reqAuth?.kind === 'device' ? reqAuth.actorId : '',
+              deviceStreams,
               sseClients,
               gateway,
               outbox,
@@ -1939,7 +2333,7 @@ export function createGateway(options = {}) {
 
           if (req.method === 'POST' && url.pathname === '/gateway/card-action') {
             const body = await readJsonBody(req, 128 * 1024)
-            const result = await gateway.handleCardAction(body)
+            const result = await gateway.handleCardAction(body, { actorId: reqAuth?.actorId || 'local' })
             return sendJson(res, result?.ok ? 200 : (result?.alreadySettled ? 409 : 400), result)
           }
 
@@ -2010,7 +2404,8 @@ export function createGateway(options = {}) {
           const status = Number(error?.statusCode) || (error instanceof TypeError ? 400 : 500)
           sendJson(res, status, { ok: false, error: String(error?.message ?? error), ...(typeof error?.code === 'string' ? { code: error.code } : {}) })
         })
-      })
+      }
+      const server = createServer(handleHttp)
 
       return new Promise((resolve, reject) => {
         server.once('error', reject)
@@ -2018,7 +2413,14 @@ export function createGateway(options = {}) {
           server.removeListener('error', reject)
           const addr = server.address()
           const resolvedPort = typeof addr === 'object' && addr ? addr.port : port
+          primaryResolvedPort = resolvedPort
           const origin = `http://${host}:${resolvedPort}`
+          if (secret && !primaryIsWildcard && !options.disableLanAutoStart && (deviceRegistry.getLanConfig().enabled || deviceRegistry.listDevices().length > 0)) {
+            void ensureLanServer(resolvedPort).catch(() => {})
+          }
+          if (secret && (explicitRelayUrl || options.enableRelayAutoStart) && (explicitRelayUrl || deviceRegistry.getRelayConfig().enabled || deviceRegistry.getRelaySyncMap() && Object.keys(deviceRegistry.getRelaySyncMap()).length > 0)) {
+            relayTunnel.start(explicitRelayUrl ? { url: explicitRelayUrl } : {})
+          }
           if (effectiveRuntimeDir) {
             try {
               writeEndpoint(effectiveRuntimeDir, 'gateway', {
@@ -2102,6 +2504,7 @@ export function createGateway(options = {}) {
             close: async () => {
               hostStreamAbort.abort()
               clearInterval(replyTimer)
+              relayTunnel.close()
               await replySync?.catch(() => {})
               await presenceSync?.catch(() => {})
               return new Promise((done) => {
@@ -2116,8 +2519,19 @@ export function createGateway(options = {}) {
                 for (const closeClient of [...sseClients]) {
                   closeClient()
                 }
-                server.close(() => { void outbox.tail.finally(() => { outbox.close?.(); done() }) })
-                server.closeAllConnections?.()
+                const lanToClose = lanServer
+                lanServer = null
+                lanPort = 0
+                const finishPrimary = () => {
+                  server.close(() => { void outbox.tail.finally(() => { outbox.close?.(); done() }) })
+                  server.closeAllConnections?.()
+                }
+                if (lanToClose) {
+                  lanToClose.close(() => finishPrimary())
+                  lanToClose.closeAllConnections?.()
+                } else {
+                  finishPrimary()
+                }
               })
             },
           })
@@ -2140,6 +2554,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const dataDir = flag('--data-dir', process.env.WHALE_HOME || '')
   const runtimeDir = flag('--runtime-dir', resolveWhaleRuntime({ dataDir: dataDir || undefined }))
   const secret = flag('--secret', process.env.WHALE_GATEWAY_SECRET || '')
+  const webRoot = flag('--web-root', process.env.WHALE_WEB_ROOT || '')
+  const relayUrl = flag('--relay-url', process.env.WHALE_RELAY_URL || '')
   const hostOrigin = flag('--host-url', process.env.WHALE_HYPERAGENT_URL || '')
   const hostSecret = flag('--host-secret', process.env.WHALE_HYPERAGENT_SECRET || '')
   const bridge = (dataDir || hostOrigin)
@@ -2148,6 +2564,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const gw = createGateway({
     workspace: dataDir,
     runtimeDir,
+    enableRelayAutoStart: true,
+    ...(webRoot ? { webRoot } : {}),
     ...(bridge ? { hyperAgent: bridge.hyperAgent, workerRouter: bridge.workerRouter, workBridge: bridge.work } : {}),
   })
   await registerDesktopChannels(gw)
@@ -2182,6 +2600,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     dataDir,
     runtimeDir,
     secret,
+    ...(relayUrl ? { relayUrl } : {}),
     feishuSetup,
     channelRegistry,
     ...(bridge

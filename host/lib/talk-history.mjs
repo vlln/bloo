@@ -8,6 +8,10 @@ import { runReplies } from '../protocol/run-replies.mjs'
 import { formatMarkdownQuote } from '../protocol/quote-reply.mjs'
 import { cleanTalkText, isWakeMark, messageAttachments, messageImages, messageText } from './session-text.mjs'
 
+/** Channels that project directly onto the main conversation timeline (never folded as IM episodes). */
+export const isPrimaryTimelineChannel = (ch) =>
+  !ch || ch === 'desktop' || ch === 'web' || ch === 'mobile' || ch.startsWith('mobile:')
+
 // `attachmentPath(kind, ref)` resolves a durable attachment to its read-only copy on
 // this host (DSH's attachment store), so the desktop can show and open what he sent.
 export function projectTalkHistory({ sessions = [], cardStore, personaName = '', limit = 50, cursor = '', attachmentPath = () => undefined } = {}) {
@@ -191,7 +195,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
       const rpcId = String(event?.data?.source?.rpcId ?? '')
       const origin = marked || rpcId.match(/^gw-([a-z]+):/)?.[1] || 'desktop'
       const channel = origin === 'desktop:pet' ? 'pet' : origin === 'im:feishu' ? 'feishu' : origin
-      if (channel !== 'desktop' && channel !== 'web') {
+      if (!isPrimaryTimelineChannel(channel)) {
         addLine({
           channel,
           who: 'owner',
@@ -287,7 +291,7 @@ export function projectTalkHistory({ sessions = [], cardStore, personaName = '',
         const text = String(args.text ?? '').trim()
         // Her explicit desktop sends are desktop speech, not a transcript: they were
         // missing from the replay entirely. A quote rides as an excerpt.
-        if (text && (ch === 'desktop' || ch === 'web')) {
+        if (text && isPrimaryTimelineChannel(ch)) {
           const quote = typeof args.quote === 'string' ? args.quote.trim() : ''
           pushMessage({
             id: canonicalId(event, `seq-${event?.seq ?? messages.length}`),
