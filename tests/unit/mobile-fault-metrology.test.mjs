@@ -18,6 +18,7 @@ import {
   sealFrame,
 } from '../../host/protocol/relay-crypto.mjs'
 import { connectWebSocket } from '../../host/protocol/ws-codec.mjs'
+import { writeEndpoint } from '../../host/protocol/runtime-endpoints.mjs'
 import { createRelayServer } from '../../relay/server.mjs'
 
 function waitForMessage(ws, predicate, timeoutMs = 5_000) {
@@ -381,4 +382,110 @@ test('B4: Idempotency cache isolates same clientMsgId across devices and returns
   assert.equal(rAconflict.status, 409)
   assert.equal(rAconflict.body.code, 'IDEMPOTENCY_CONFLICT')
   assert.equal(inboundLog.length, 2)
+})
+
+test('B5: Tunnel Bearer auth, ownerOnly internal routes, status hostUrl omission, and hello_brain offline revocation pruning', async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'whale-metrology-b5-'))
+  const relayDir = join(tmp, 'relay')
+  const runtimeDir = join(tmp, 'runtime')
+  const ownerSecret = 'metrology-b5-owner'
+  const inboundLog = []
+
+  const relaySrv = createRelayServer({ dataDir: relayDir })
+  const relay = await relaySrv.start({ host: '127.0.0.1', port: 0 })
+  let gw = await startFixtureGateway({ runtimeDir, secret: ownerSecret, relayUrl: relay.url, inboundLog })
+  let devWs = null
+
+  t.after(async () => {
+    devWs?.close(1000, 'cleanup')
+    await gw?.started?.close?.().catch(() => {})
+    await relay?.close?.().catch(() => {})
+    rmSync(tmp, { recursive: true, force: true })
+  })
+
+  // Write a fake host endpoint so GET /gateway/status has a hostUrl for owner callers.
+  writeEndpoint(runtimeDir, 'host', { url: 'http://127.0.0.1:49999' })
+
+  await waitForCondition(async () => (await (await fetch(`${gw.started.url}/gateway/devices`, {
+    headers: { authorization: `Bearer ${ownerSecret}` },
+  })).json()).relayConnected === true)
+
+  const devA = await pairDeviceOverRelay(gw.started.url, ownerSecret, relay.wsUrl, 'Phone A')
+  const devB = await pairDeviceOverRelay(gw.started.url, ownerSecret, relay.wsUrl, 'Phone B')
+
+  // Owner sees hostUrl; device does NOT.
+  const ownerStatus = await (await fetch(`${gw.started.url}/gateway/status`, {
+    headers: { authorization: `Bearer ${ownerSecret}` },
+  })).json()
+  assert.equal(ownerStatus.hostUrl, 'http://127.0.0.1:49999')
+
+  const devStatus = await (await fetch(`${gw.started.url}/gateway/status`, {
+    headers: { authorization: `Bearer ${devA.deviceToken}` },
+  })).json()
+  assert.equal('hostUrl' in devStatus, false)
+
+  // Device calling host-internal write routes MUST get 403 OWNER_ONLY.
+  const ownerOnlyPaths = [
+    '/gateway/approval/present',
+    '/gateway/outbound',
+    '/gateway/observe',
+    '/gateway/cron',
+    '/gateway/events',
+    '/gateway/tasks/progress',
+    '/gateway/pause',
+    '/gateway/card-state',
+    '/gateway/presence',
+    '/gateway/body/register',
+    '/gateway/body/cue',
+  ]
+  for (const path of ownerOnlyPaths) {
+    const res = await fetch(`${gw.started.url}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${devA.deviceToken}`, 'content-type': 'application/json' },
+      body: '{}',
+    })
+    assert.equal(res.status, 403, `Expected 403 OWNER_ONLY on ${path}`)
+    const body = await res.json()
+    assert.equal(body.code, 'OWNER_ONLY', `Expected code OWNER_ONLY on ${path}`)
+  }
+
+  // Tunnel rejects missing Bearer and mismatched device Bearer (devB token sent on devA frame) with 403.
+  devWs = await connectWebSocket(`${relay.wsUrl}?role=device&brainId=${devA.brainId}&deviceId=${devA.deviceId}`)
+  const readyP = waitForMessage(devWs, (m) => m.kind === 'relay_ready')
+  devWs.sendJson({ kind: 'hello_device', brainId: devA.brainId, deviceId: devA.deviceId, relayAuthToken: devA.relayAuthToken })
+  await readyP
+
+  for (const [streamId, headers] of [
+    ['missing-bearer', {}],
+    ['wrong-device-bearer', { authorization: `Bearer ${devB.deviceToken}` }],
+  ]) {
+    const resP = waitForMessage(devWs, (m) => m.kind === 'rpc_res' && m.streamId === streamId)
+    devWs.sendJson(await sealFrame(
+      devA.sessionKey,
+      { brainId: devA.brainId, deviceId: devA.deviceId, kind: 'rpc_req', streamId, seq: 0 },
+      { method: 'GET', path: '/gateway/state', headers },
+    ))
+    const opened = await openFrame(devA.sessionKey, await resP)
+    assert.equal(opened.status, 403, `Expected tunnel 403 for ${streamId}`)
+  }
+
+  // Revoke devA offline (simulate Brain stopping, devices.json mutated, Brain restarting with hello_brain).
+  const offP = waitForMessage(devWs, (m) => m.kind === 'brain_presence' && m.brainOnline === false)
+  await gw.started.close()
+  gw = null
+  await offP
+
+  const devicesPath = join(runtimeDir, 'devices.json')
+  const persisted = JSON.parse(readFileSync(devicesPath, 'utf8'))
+  const rec = persisted.devices.find((d) => d.deviceId === devA.deviceId)
+  rec.revokedAt = new Date().toISOString()
+  writeFileSync(devicesPath, JSON.stringify(persisted, null, 2))
+
+  const revokedMsgP = waitForMessage(devWs, (m) => m.kind === 'auth_error' && m.code === 'DEVICE_REVOKED')
+  const closeP = new Promise((resolve) => devWs.once('close', (code) => resolve(code)))
+  gw = await startFixtureGateway({ runtimeDir, secret: ownerSecret, relayUrl: relay.url, inboundLog })
+  const revokedMsg = await revokedMsgP
+  assert.equal(revokedMsg.code, 'DEVICE_REVOKED')
+  const closeCode = await closeP
+  assert.equal(closeCode, 4403)
 })

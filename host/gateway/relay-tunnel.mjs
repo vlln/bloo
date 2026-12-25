@@ -16,7 +16,28 @@ function toWsUrl(httpOrWsUrl, params) {
 
 function isAllowedTunnelPath(path) {
   const raw = String(path || '')
-  return raw.startsWith('/gateway/') || raw.startsWith('/whale/')
+  if (!raw || (!raw.startsWith('/gateway/') && !raw.startsWith('/whale/'))) return false
+  if (/[\\\r\n]/.test(raw) || raw.includes('..')) return false
+  try {
+    const parsed = new URL(raw, 'http://127.0.0.1')
+    if (parsed.origin !== 'http://127.0.0.1') return false
+    const decoded = decodeURIComponent(parsed.pathname)
+    if (decoded.includes('..') || decoded.includes('\\')) return false
+    return parsed.pathname.startsWith('/gateway/') || parsed.pathname.startsWith('/whale/')
+  } catch {
+    return false
+  }
+}
+
+function isAllowedStreamPath(path) {
+  const raw = String(path || '')
+  if (!raw || !raw.startsWith('/gateway/stream') || /[\\\r\n]/.test(raw) || raw.includes('..')) return false
+  try {
+    const parsed = new URL(raw, 'http://127.0.0.1')
+    return parsed.origin === 'http://127.0.0.1' && parsed.pathname === '/gateway/stream'
+  } catch {
+    return false
+  }
 }
 
 function safeBase64ToBuffer(b64) {
@@ -34,6 +55,20 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
   let currentUrl = ''
   const sessionKeyCache = new Map() // `${deviceId}:${devicePub}` -> CryptoKey
   const activeStreams = new Map() // streamId -> { deviceId, abort }
+  let inboxChain = Promise.resolve()
+
+  function verifyTunnelDeviceAuth(plainHeaders, expectedDeviceId) {
+    if (!plainHeaders || typeof plainHeaders !== 'object') return false
+    let authHeader = ''
+    for (const [k, v] of Object.entries(plainHeaders)) {
+      if (k.toLowerCase() === 'authorization') {
+        authHeader = String(v || '')
+        break
+      }
+    }
+    const auth = deviceRegistry.verifyBearerHeader(authHeader)
+    return Boolean(auth.ok && auth.kind === 'device' && auth.actorId === expectedDeviceId)
+  }
 
   function setConnected(next) {
     if (connected === next) return
@@ -114,6 +149,30 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
       const openTarget = isInbox ? { ...frame, kind: 'inbox_push' } : frame
       plain = await openFrame(key, openTarget)
     } catch {
+      if (isInbox && frame.clientMsgId) {
+        // Drop undecryptable poison frames so they cannot replay until the 7-day TTL expires.
+        ws?.sendJson({
+          kind: 'inbox_ack',
+          deviceId: frame.deviceId,
+          clientMsgId: frame.clientMsgId,
+        })
+      }
+      return
+    }
+    if (!verifyTunnelDeviceAuth(plain?.headers, frame.deviceId)) {
+      if (isInbox) return
+      const sealed = await sealFrame(
+        key,
+        {
+          brainId: frame.brainId,
+          deviceId: frame.deviceId,
+          kind: 'rpc_res',
+          streamId: frame.streamId,
+          seq: 0,
+        },
+        { status: 403, headers: { 'content-type': 'application/json' }, bodyBase64: Buffer.from(JSON.stringify({ ok: false, error: 'device authorization required' })).toString('base64') },
+      )
+      ws?.sendJson(sealed)
       return
     }
     const path = String(plain?.path || '')
@@ -200,7 +259,7 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
     ws?.sendJson(sealed)
   }
 
-  async function handleStreamOpen(frame) {
+  async function handleStreamOpen(frame, socket) {
     const device = deviceRegistry.getDeviceCryptoRecord(frame.deviceId)
     if (!device) {
       syncDevices()
@@ -213,8 +272,9 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
     } catch {
       return
     }
+    if (!verifyTunnelDeviceAuth(plain?.headers, frame.deviceId)) return
     const path = String(plain?.path || '')
-    if (!path.startsWith('/gateway/stream')) return
+    if (!isAllowedStreamPath(path)) return
     const streamId = String(frame.streamId || '')
     if (!streamId) return
 
@@ -260,7 +320,7 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
               { rawBlock: block },
             )
             seq += 1
-            ws?.sendJson(sealed)
+            if (!socket.closed) socket.sendJson(sealed)
           }
         }
       } catch {
@@ -269,11 +329,13 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
         if (activeStreams.get(streamId)?.abort === abort) {
           activeStreams.delete(streamId)
         }
-        ws?.sendJson({
-          kind: 'stream_close',
-          deviceId: frame.deviceId,
-          streamId,
-        })
+        if (!socket.closed) {
+          socket.sendJson({
+            kind: 'stream_close',
+            deviceId: frame.deviceId,
+            streamId,
+          })
+        }
       }
     })()
   }
@@ -293,7 +355,6 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
         return
       }
       ws = socket
-      let inboxChain = Promise.resolve()
       socket.on('message', (raw) => {
         let msg
         try { msg = JSON.parse(raw) } catch { return }
@@ -316,7 +377,7 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
           return
         }
         if (msg.kind === 'stream_open') {
-          void handleStreamOpen(msg)
+          void handleStreamOpen(msg, socket)
           return
         }
         if (msg.kind === 'stream_close') {

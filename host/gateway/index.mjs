@@ -2068,7 +2068,7 @@ export function createGateway(options = {}) {
             let routines = []
             let skills = []
             let hostUrl = null
-            if (effectiveRuntimeDir) {
+            if (reqAuth?.kind !== 'device' && effectiveRuntimeDir) {
               const uiInfo = readEndpoint(effectiveRuntimeDir, 'host')
               hostUrl = uiInfo?.url || uiInfo?.origin || null
             }
@@ -2106,21 +2106,32 @@ export function createGateway(options = {}) {
             return
           }
 
+          const OWNER_ONLY_POST_PATHS = new Set([
+            '/gateway/approval/present',
+            '/gateway/outbound',
+            '/gateway/observe',
+            '/gateway/cron',
+            '/gateway/events',
+            '/gateway/tasks/progress',
+            '/gateway/pause',
+            '/gateway/card-state',
+            '/gateway/presence',
+            '/gateway/body/register',
+            '/gateway/body/cue',
+          ])
+          if (req.method === 'POST' && OWNER_ONLY_POST_PATHS.has(url.pathname)) {
+            if (reqAuth?.kind === 'device' || (secret && !verifyAuth(req, { ownerOnly: true }).ok)) {
+              return sendJson(res, 403, { ok: false, code: 'OWNER_ONLY', error: 'Owner access required' })
+            }
+          }
+
           if (secret && req.method === 'POST' && (
-            url.pathname === '/gateway/approval/present'
-            || url.pathname.startsWith('/gateway/approval/')
-            || url.pathname === '/gateway/pause'
+            url.pathname.startsWith('/gateway/approval/')
             || url.pathname === '/gateway/inbound'
             || url.pathname === '/gateway/body/interaction'
             || url.pathname === '/gateway/react'
-            || url.pathname === '/gateway/observe'
-            || url.pathname === '/gateway/outbound'
-            || url.pathname === '/gateway/cron'
-            || url.pathname === '/gateway/events'
-            || url.pathname === '/gateway/tasks/progress'
             || url.pathname === '/gateway/actions'
             || url.pathname === '/gateway/card-action'
-            || url.pathname === '/gateway/card-state'
           )) {
             if (!verifyAuth(req).ok) {
               return sendJson(res, 403, { ok: false, error: 'Work access denied' })

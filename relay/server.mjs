@@ -31,7 +31,20 @@ function parseJson(raw) {
   }
 }
 
-export function createRelayServer({ dataDir = '', nowFn = Date.now, maxPayloadBytes = 12 * 1024 * 1024 } = {}) {
+function extractClientIp(req, trustProxy) {
+  if (trustProxy) {
+    const forwarded = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+    if (forwarded) return forwarded
+  }
+  return String(req.socket?.remoteAddress || 'unknown').trim() || 'unknown'
+}
+
+export function createRelayServer({
+  dataDir = '',
+  nowFn = Date.now,
+  maxPayloadBytes = 12 * 1024 * 1024,
+  trustProxy = process.env.BLOO_RELAY_TRUST_PROXY === '1',
+} = {}) {
   const store = createRelayStore({ dataDir, nowFn })
   const now = () => Number(nowFn())
 
@@ -40,10 +53,19 @@ export function createRelayServer({ dataDir = '', nowFn = Date.now, maxPayloadBy
   const pendingPairs = new Map() // `${brainId}::${streamId}` -> { ws, timer }
   const pairAttemptsByIp = new Map() // ip -> number[] timestamps
 
+  function prunePairAttempts(cutoff) {
+    for (const [k, timestamps] of pairAttemptsByIp) {
+      const kept = timestamps.filter((ts) => ts > cutoff)
+      if (kept.length) pairAttemptsByIp.set(k, kept)
+      else pairAttemptsByIp.delete(k)
+    }
+  }
+
   function allowPairAttempt(ip) {
     const key = String(ip || 'unknown')
     const nowMs = now()
     const cutoff = nowMs - PAIR_CONN_WINDOW_MS
+    if (pairAttemptsByIp.size > 512) prunePairAttempts(cutoff)
     const list = (pairAttemptsByIp.get(key) ?? []).filter((ts) => ts > cutoff)
     if (list.length >= MAX_PAIR_CONNS_PER_IP) return false
     list.push(nowMs)
@@ -140,6 +162,7 @@ export function createRelayServer({ dataDir = '', nowFn = Date.now, maxPayloadBy
         authedBrainId = check.brainId
         if (msg.devices && typeof msg.devices === 'object') {
           store.syncBrainDevices(authedBrainId, msg.devices)
+          pruneRevokedDeviceSockets(authedBrainId, msg.devices)
         }
         const prev = liveBrains.get(authedBrainId)
         if (prev && prev !== ws) prev.close(4000, 'replaced')
@@ -200,7 +223,7 @@ export function createRelayServer({ dataDir = '', nowFn = Date.now, maxPayloadBy
   }
 
   function handlePairSocket(ws, req) {
-    const ip = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim()
+    const ip = extractClientIp(req, trustProxy)
     if (!allowPairAttempt(ip)) {
       ws.sendJson({ kind: 'pair_error', code: 'PAIR_RATE_LIMITED', error: '尝试过于频繁，请稍后再试' })
       ws.close(4429, 'rate limited')
@@ -229,7 +252,14 @@ export function createRelayServer({ dataDir = '', nowFn = Date.now, maxPayloadBy
         return
       }
       const streamId = String(msg.streamId || randomUUID())
-      pairKey = `${brainId}::${streamId}`
+      const nextPairKey = `${brainId}::${streamId}`
+      if (pendingPairs.has(nextPairKey)) {
+        clearTimeout(timer)
+        ws.sendJson({ kind: 'pair_error', streamId, code: 'PAIR_STREAM_CONFLICT', error: '配对请求冲突，请重试' })
+        ws.close(4409, 'stream conflict')
+        return
+      }
+      pairKey = nextPairKey
       pendingPairs.set(pairKey, { ws, timer })
       brainWs.sendJson({
         v: 1,
@@ -298,21 +328,20 @@ export function createRelayServer({ dataDir = '', nowFn = Date.now, maxPayloadBy
       const brainWs = liveBrains.get(authedBrainId)
 
       if (msg.kind === 'inbox_push') {
-        if (brainWs) {
-          brainWs.sendJson({ ...stamped, kind: 'inbox_deliver', queuedAt: now() })
-          ws.sendJson({ kind: 'inbox_queued', clientMsgId: stamped.clientMsgId, queuedAt: now(), deliveredDirect: true })
-          return
-        }
         const queued = store.enqueueInbox(authedBrainId, authedDeviceId, stamped)
         if (!queued.ok) {
           ws.sendJson({ kind: 'inbox_error', clientMsgId: stamped.clientMsgId, code: queued.code })
           return
+        }
+        if (brainWs) {
+          brainWs.sendJson({ ...stamped, kind: 'inbox_deliver', queuedAt: queued.queuedAt })
         }
         ws.sendJson({
           kind: 'inbox_queued',
           clientMsgId: stamped.clientMsgId,
           queuedAt: queued.queuedAt,
           deduplicated: queued.deduplicated,
+          ...(brainWs ? { deliveredDirect: true } : {}),
         })
         return
       }
