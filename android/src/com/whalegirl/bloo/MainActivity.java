@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private boolean pageLoaded = false;
     private String pendingShareText = null;
     private String currentUrl = BASE_URL;
+    private String activeBaseUrl = BASE_URL;
     private int lastSafeTopDp = 0;
     private int lastSafeBottomDp = 0;
 
@@ -80,6 +81,11 @@ public class MainActivity extends Activity {
             applySafeInsetsToWebView();
             return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : windowInsets.consumeSystemWindowInsets();
         });
+
+        String initialDebugUrl = getIntent() != null ? getIntent().getStringExtra("debug_url") : null;
+        if (isLoopbackHttpUrl(initialDebugUrl)) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#1E1E1E"));
@@ -246,20 +252,44 @@ public class MainActivity extends Activity {
         handleIntent(intent, false);
     }
 
+    private boolean isLoopbackHttpUrl(String raw) {
+        if (raw == null || raw.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(raw);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            int port = uri.getPort();
+            if (!"http".equalsIgnoreCase(scheme) || port <= 0) return false;
+            return "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private void handleIntent(Intent intent, boolean initialLoad) {
-        String targetUrl = BASE_URL;
+        String targetUrl = activeBaseUrl;
         if (intent != null) {
+            String debugUrl = intent.getStringExtra("debug_url");
+            if (isLoopbackHttpUrl(debugUrl)) {
+                int hashIdx = debugUrl.indexOf('#');
+                activeBaseUrl = hashIdx >= 0 ? debugUrl.substring(0, hashIdx) : debugUrl;
+                targetUrl = debugUrl;
+                currentUrl = targetUrl;
+                webView.loadUrl(targetUrl);
+                return;
+            }
             String action = intent.getAction();
             Uri data = intent.getData();
             if (Intent.ACTION_VIEW.equals(action) && data != null) {
+                String sep = activeBaseUrl.contains("?") ? "&" : "?";
                 String pair = data.getQueryParameter("pair");
                 if (pair == null || pair.isEmpty()) {
                     String frag = data.getEncodedFragment();
                     if (frag != null && frag.contains("pair=")) {
-                        targetUrl = BASE_URL + "&_t=" + System.currentTimeMillis() + "#" + frag;
+                        targetUrl = activeBaseUrl + sep + "_t=" + System.currentTimeMillis() + "#" + frag;
                     }
                 } else {
-                    targetUrl = BASE_URL + "&_t=" + System.currentTimeMillis() + "#pair=" + Uri.encode(pair);
+                    targetUrl = activeBaseUrl + sep + "_t=" + System.currentTimeMillis() + "#pair=" + Uri.encode(pair);
                 }
                 currentUrl = targetUrl;
                 webView.loadUrl(targetUrl);
