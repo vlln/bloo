@@ -10,6 +10,8 @@
 |---|---|---|
 | `host/` | 宿主插件包 `whale-girl-bot`：装进 dsh `whale-day` profile 的 npm 包，含主助手的全部后端能力与独立 gateway 进程 | `npm pack ./host` → `dist/whale-girl-bot.tgz` |
 | `app/` | Tauri 产品壳：React 前端 + Rust 进程编排，内嵌插件包与 gateway | 「鲸鱼娘.app」（`app/src-tauri/target/release/bundle/macos/`） |
+| `relay/` | 零知识 E2EE 中继服务：转发密文帧并持有 7 天离线密文收件箱（兼容 Node 20/22/24，零第三方依赖） | systemd 服务 `bloo-relay` |
+| `android/` | 原生 Android WebView 薄壳（支持分享/划词/深链/系统返回/可选前台保活，零 Gradle/NDK） | `dist/bloo-android.apk` |
 | `pet/` | 桌宠 `BodySurface` 协议（`docs/protocol.md`）与退役的 PyObjC 档案（`archive/`） | 协议由 `app/` 与 `host/` 共同遵循 |
 | `docs/` | 产品、需求、设计、架构、运维五类文档 | — |
 | `tests/` | 单元、真宿主集成、真全栈 E2E、记忆金标四层测试 | — |
@@ -93,6 +95,8 @@
 | `npm run review:churn` | 进化慢环返工热点扫描（扫描近期 revert 与反复 `fix:` 文件，辅助维护 `LESSONS.md`） | 只读 |
 | `npm test` | 单元 + 集成测试（先跑 `scripts/dev-link.mjs`） | 只写临时目录 |
 | `scripts/build-app.sh` | 静态架构守卫 → 全量隔离测试 → 打插件包 → vendor 飞书 SDK → Tauri 打包 → SHA-256 核验；`--version` / `--bump` 同步四处版本号 | 写 `dist/` 与 `app/src-tauri/target/`；带版本参数时改版本文件 |
+| `scripts/build-android.sh` | 使用 Android SDK 35 命令行工具（`aapt2`/`javac`/`d8`/`zipalign`/`apksigner`）构建并签名 `dist/bloo-android.apk` | 写 `android/build/` 与 `dist/bloo-android.apk`；首次自动在 `~/.tauri/` 生成签名 keystore |
+| `scripts/test-android-adb.sh` | 真机 `adb` 安装与原生 Intent E2E（启动、`ACTION_SEND`、`ACTION_PROCESS_TEXT`、`bloo://pair`、返回键与 `logcat` 零崩溃），支持 `--mirror`（`scrcpy` 投屏） | 装包并输出截图至 `dist/android-e2e/` |
 | `scripts/install-app.sh` | 把构建好的 `.app` 原子替换到 `/Applications` | 改系统应用目录；需明确授权 |
 | `scripts/vendor-lark-sdk.mjs` | 把飞书 SDK 及依赖拷进 `host/gateway/vendor/` | 写 vendor 目录 |
 | `scripts/dev-link.mjs` | 把 `node_modules/whale-girl-bot` 链到 `host/` | 幂等 |

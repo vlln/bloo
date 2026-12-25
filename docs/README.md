@@ -53,6 +53,7 @@
 | [个人记忆架构规格](3-architecture/memory.md) | 独立插件 `plugins/memory`：`<WHALE_HOME>/memory/`、CQRS 读写分离、`MEMORY.md` Hot Cache + `notes/` + `topics/` + 快/慢整理 |
 | [统一执行层规格](3-architecture/worker.md) | 统一 `Worker` 抽象：多驱动平等接入、`worker_*`（4 动作）、`WorkerSummary`、`worker/completed` 自动回传 |
 | [Client 与 Pet 桌面运行时](3-architecture/client-and-pet-runtime.md) | Surface 路由分流、前端模块与单向状态流、Gateway API 契约（含 M2 与过渡期清单）、Tauri 托管与 `BodySurface` 协议 |
+| [移动端连接与配对架构](3-architecture/mobile-client.md) | `GatewayTransport` 传输接口、一次性配对码与设备令牌权限边界、`clientMsgId` 写入去重及局域网静态托管 |
 | [DSH 后台调试面架构](3-architecture/debug-console.md) | DSH 原生双槽位（右侧 `Event Stream` + 左侧 `Whale Runtime`）、跨端统一事件总线与 `/whale-debug/*` 契约 |
 | [资源库数据源：文件与笔记](3-architecture/library-sources.md) | `ctx.librarySources` 只读数据源扩展点（`files` / `notes`）、交付产物与附件投影、目录型数据源的越界与上限、`plugins/vault` 挂载与可写目录约定 |
 | [`whale://` 应用内资源定位协议](3-architecture/whale-uri.md) | 统一资源地址语法、类型清单、路径越界禁止、`app://` 兼容别名与 `@` 引用书写形式 |

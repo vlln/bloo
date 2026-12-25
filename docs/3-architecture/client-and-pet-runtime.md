@@ -1,15 +1,16 @@
 # 技术架构 · Client 与 Pet 桌面运行时
 
 > 所属层：技术架构（`3-architecture/`）。本文档定义桌面壳进程、前端模块分层、状态同步机制、Gateway API 契约与 `BodySurface` 协议；不包含视觉令牌或排版细节。
-> 产品信息架构见[界面信息架构与功能地图](../1-requirements/interface-and-experience.md)；视觉与组件规范见[UI 组件与交互设计系统](../2-design/ui-design-system.md)；Gateway 后端架构见[Gateway 与通道架构](gateway-and-channels.md)。
+> 产品信息架构见[界面信息架构与功能地图](../1-requirements/interface-and-experience.md)；视觉与组件规范见[UI 组件与交互设计系统](../2-design/ui-design-system.md)；Gateway 后端架构见[Gateway 与通道架构](gateway-and-channels.md)；移动端连接与配对见[移动端连接与配对架构](mobile-client.md)。
 
 ---
 
 ## 1. 前端技术栈与 Surface 路由分流
 
 - **应用栈**：React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + `@base-ui/react`（`app/`）。
-- **单一入口分流（`src/main.tsx`）**：按 `?surface=` 查询参数路由至三个独立运行时视图：
-  - `main`（默认）：主交互窗口（`App.tsx`）；
+- **单一入口分流（`src/main.tsx` 与 `src/App.tsx`）**：按 `?surface=` 与视口宽度路由：
+  - `main`（默认）：主交互窗口（`App.tsx`，`< 640px` 自动切换底部 4 标签布局）；
+  - `mobile`：显式移动主视图（`App.tsx` 以 `mobile` 表面身份运行）；
   - `pet`：透明 3D 桌宠窗口（`PetSurfaceApp.tsx` 懒加载，设置 `<html data-surface="pet">`）；
   - `showcase`（仅 `import.meta.env.DEV`）：标准原语与多主题核对页（`UiShowcase.tsx`）。
 
@@ -21,9 +22,9 @@
   - `src/components/ui/`：无业务原语（`button` / `input` / `switch` / `select` / `segmented-control` / `section-panel` / `status-banner` / `toast` / `badge` / `skeleton`），不导入 `gateway.ts`，不含产品文案字面量。
   - `src/components/{nav,chat,agent,goals,settings,setup,pet}/`：按业务域隔离（`work/` 仅保留过渡期复用的飞书配置与确认卡组件）；域之间不直接互相引用内部组件，共享逻辑下沉至 `src/lib/` 或 `src/components/ui/`。
   - `*-text.ts`：所有用户可见文案按域集中于 `*-text.ts`（`zh`/`en` 键一一配对）。
-- **唯一数据入口（`src/lib/gateway.ts`）**：
-  - 集中管理所有 `/gateway/*` HTTP/SSE 请求、work key 读写、Gateway 地址解析（`?gateway=` → `localStorage` → Tauri `discover_gateway_url`）与全部 Tauri 原生 `invoke`。
-  - 业务组件禁止直接调用 `fetch` 或 `EventSource`（外部产物 URL 预览带 `https`/loopback 白名单除外）。
+- **唯一数据入口（`src/shared/api/transport.ts`，经 `src/shared/api/*` 与 `src/lib/gateway.ts` 导出）**：
+  - 集中管理全部 `/gateway/*` HTTP/SSE 请求、媒体 URL 解析、凭据读写（`workKey` / `deviceToken`）与 Gateway 地址解析（`?gateway=` → `localStorage` → Tauri `discover_gateway_url`）；Tauri 原生 `invoke` 集中在 `src/shared/api/client.ts`。
+  - 业务与 API 模块禁止直接调用 `fetch(` 或 `new EventSource(`（由 `scripts/check-arch.mjs` 静态拦截）。
 - **增量同步与乐观更新**：
   - 主窗口启动先拉取 `GET /gateway/history` 建立本地消息基线与 `lastSeq`，再订阅 `GET /gateway/stream?after=<lastSeq>` 接收 `ready` / `presence` / `inbound` / `outbound` / `surface_focus` / `body_cue` / `approval` 实时事件并按 `id` 去重。
   - 开关与偏好类异步写操作通过 `src/lib/use-optimistic.ts` 立即更新本地视图，仅在服务端失败时回滚并触发错误反馈。
@@ -42,7 +43,8 @@
 | **操作审批** | `POST /gateway/approval/:approvalId` | 响应 `ctx.approval` 审批卡的允许/拒绝决策 |
 | **人设与记忆** | `GET/POST /gateway/persona`、`GET /gateway/memory/cqrs`、`GET/POST /gateway/memory/cqrs/file` | 读写 `IDENTITY.md` / `SOUL.md` 人设与 CQRS 记忆（热缓存、`notes/`、`topics/` 原子读写） |
 | **目标与定时** | `GET /gateway/goals?status=`、`GET /gateway/goals/detail?id=`、`POST /gateway/goals/status`、`GET /gateway/schedules` | 读写 M2 `Goal`（含详情/时间线/状态切换）与全局活跃定时总览 |
-| **外部通道** | `GET/POST /gateway/channels/feishu/setup` | 飞书渠道连接、扫码配对与重连 |
+| **外部通道** | `GET/POST /gateway/channels/feishu/setup` | 飞书渠道连接、扫码配对与重连（`ownerOnly`） |
+| **移动设备配对** | `POST /gateway/devices/pair-ticket`、`POST /gateway/devices/pair`、`GET /gateway/devices`、`POST /gateway/devices/revoke`、`POST /gateway/devices/lan` | 一次性配对码签发与兑换、设备列表、吊销与局域网监听开关 |
 | **桌宠具身** | `POST /gateway/body/register`、`POST /gateway/body/cue`、`POST /gateway/body/interaction` | 注册 `BodySurface`、派发动作气泡与回传桌宠交互事件 |
 
 ### 3.2 待下线 0.x 遗留契约（过渡期兼容）

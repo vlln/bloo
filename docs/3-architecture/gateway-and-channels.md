@@ -1,7 +1,7 @@
 # Gateway 与通道架构（`Gateway` & `Channel`）
 
 > 本文件定义外部通道抽象（`ChannelAdapter`）、`Gateway` 解耦边界（`AgentBridge`）、入站来源标记与出站投递规则、本地 HTTP/SSE 协议、`ctx.approval` 审批透传与 `channel_*`（3 动作）工具规格。
-> 主大脑内部运行时见 [HyperAgent 内部运行时架构](hyperagent-runtime.md)；全局工具索引见 [tools-spec.md](tools-spec.md)。
+> 主大脑内部运行时见 [HyperAgent 内部运行时架构](hyperagent-runtime.md)；移动端配对、权限边界与写入去重见 [移动端连接与配对架构](mobile-client.md)；全局工具索引见 [tools-spec.md](tools-spec.md)。
 
 ---
 
