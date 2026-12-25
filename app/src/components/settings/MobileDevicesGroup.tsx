@@ -28,6 +28,7 @@ export function MobileDevicesGroup({
 }) {
   const t = settingsMessages[settingsLocale()]
   const [devices, setDevices] = React.useState<PairedDeviceRecord[]>([])
+  const [brainFingerprint, setBrainFingerprint] = React.useState('')
   const [lanUrls, setLanUrls] = React.useState<string[]>([])
   const [relayConnected, setRelayConnected] = React.useState(false)
   const [ticket, setTicket] = React.useState<DevicePairTicket | null>(null)
@@ -40,6 +41,7 @@ export function MobileDevicesGroup({
     try {
       const res = await fetchPairedDevices()
       setDevices(res.devices ?? [])
+      if (typeof res.brainFingerprint === 'string') setBrainFingerprint(res.brainFingerprint)
       if (Array.isArray(res.lanUrls)) setLanUrls(res.lanUrls)
       setRelayConnected(Boolean(res.relayConnected))
     } catch {
@@ -56,6 +58,7 @@ export function MobileDevicesGroup({
     try {
       const next = await issueDevicePairTicket()
       setTicket(next)
+      if (typeof next.brainFingerprint === 'string') setBrainFingerprint(next.brainFingerprint)
       if (Array.isArray(next.lanUrls)) setLanUrls(next.lanUrls)
       setRelayConnected(Boolean(next.relayConnected))
       setCopiedKind(null)
@@ -155,7 +158,9 @@ export function MobileDevicesGroup({
               key={device.deviceId}
               icon={<IconTile tone="blue"><DeviceMobile /></IconTile>}
               title={device.name}
-              subtitle={device.platform}
+              subtitle={device.fingerprint ? (
+                <span className="font-mono text-[11px]">{device.fingerprint}</span>
+              ) : device.platform}
               control={
                 <Button
                   size="sm"
@@ -186,6 +191,17 @@ export function MobileDevicesGroup({
             }
           />
         </>
+      )}
+
+      {brainFingerprint && (
+        <SettingsRow
+          title={t.mobileBrainFingerprint}
+          control={
+            <span className="font-mono text-[12px] text-[var(--text-secondary)] select-all">
+              {brainFingerprint}
+            </span>
+          }
+        />
       )}
 
       {ticket && (

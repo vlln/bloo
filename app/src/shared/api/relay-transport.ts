@@ -1,6 +1,7 @@
 // E2EE Relay client transport + 200ms LAN fast-path + offline cache/outbox.
 // Strictly owns `new WebSocket(` in the frontend (enforced by `scripts/check-arch.mjs`).
 import {
+  computeKeyFingerprint,
   decodePairingToken,
   derivePairKeys,
   deriveSessionKey,
@@ -9,6 +10,8 @@ import {
   sealFrame,
   type SealedRelayFrame,
 } from '../../../../host/protocol/relay-crypto.mjs'
+
+export { computeKeyFingerprint }
 import type { GatewayStreamHandlers, GatewayTransport } from './transport'
 
 const E2EE_STORAGE_KEY = 'whale.mobile.e2ee.v1'

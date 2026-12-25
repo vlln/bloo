@@ -15,6 +15,9 @@ export const setupMessages = {
     pairInputLabel: '配对口令', pairInputPlaceholder: '粘贴链接或 bloo1_ 口令',
     pairLanToggle: '局域网直连', pairRelayToggle: '扫码口令配对',
     pairConnect: '配对连接', pairFailed: '配对失败，请核对地址与配对码',
+    scanButton: '扫码配对', scanTitle: '扫码配对', scanHint: '对准桌面二维码',
+    scanOpening: '正在打开摄像头', scanDenied: '未授予相机权限',
+    scanUnavailable: '无法打开摄像头', scanCancel: '取消',
   },
   en: {
     stageDsh: 'Checking environment', stagePlugin: 'Preparing components', stageHost: 'Starting service', stageGateway: 'Connecting',
@@ -28,5 +31,8 @@ export const setupMessages = {
     pairInputLabel: 'Pairing link or token', pairInputPlaceholder: 'Paste link or bloo1_ token',
     pairLanToggle: 'LAN direct', pairRelayToggle: 'Token pairing',
     pairConnect: 'Pair', pairFailed: 'Pairing failed; check URL and code',
+    scanButton: 'Scan QR', scanTitle: 'Scan QR', scanHint: 'Point at desktop QR',
+    scanOpening: 'Opening camera', scanDenied: 'Camera permission denied',
+    scanUnavailable: 'Camera unavailable', scanCancel: 'Cancel',
   },
 } satisfies Record<UiLocale, Record<string, string>>

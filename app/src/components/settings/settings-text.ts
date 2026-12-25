@@ -72,7 +72,9 @@ export const settingsMessages = {
     mobileRelayOnline: '中继已连接', mobileRelayIdle: '中继未连接',
     mobileScanHint: '扫码或粘贴链接', mobileQrAlt: '配对二维码',
     mobileKeepalive: '后台常驻连接', mobileKeepaliveHint: '通知栏保活',
-    mobileDisconnect: '断开连接', mobileDisconnectBtn: '断开',
+    mobileConnectionGroup: '连接', mobileDisconnect: '断开连接', mobileDisconnectBtn: '断开',
+    mobileBrainFingerprint: '本机指纹', mobileHostFingerprint: '主机指纹',
+    mobileDeviceFingerprint: '设备指纹', mobileLocalFingerprint: '本机指纹',
   },
   en: {
     authSignedIn: 'Signed in to DeepSeek', authSignInFailed: 'Could not start sign-in', authSignedOut: 'Signed out of DeepSeek', authSignOutFailed: 'Could not sign out',
@@ -143,6 +145,8 @@ export const settingsMessages = {
     mobileRelayOnline: 'Relay online', mobileRelayIdle: 'Relay offline',
     mobileScanHint: 'Scan or paste link', mobileQrAlt: 'Pairing QR code',
     mobileKeepalive: 'Background keepalive', mobileKeepaliveHint: 'Status bar service',
-    mobileDisconnect: 'Connection', mobileDisconnectBtn: 'Disconnect',
+    mobileConnectionGroup: 'Connection', mobileDisconnect: 'Disconnect', mobileDisconnectBtn: 'Disconnect',
+    mobileBrainFingerprint: 'Host fingerprint', mobileHostFingerprint: 'Host fingerprint',
+    mobileDeviceFingerprint: 'Device fingerprint', mobileLocalFingerprint: 'This device',
   },
 } satisfies Record<UiLocale, Record<string, string | ((...args: never[]) => string)>>

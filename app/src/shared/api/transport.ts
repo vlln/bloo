@@ -9,6 +9,7 @@
 
 import {
   clearRelaySession,
+  computeKeyFingerprint,
   createRelayGatewayTransport,
   extractPairTokenFromInput,
   getRelayConnectionStatus,
@@ -23,6 +24,7 @@ import {
 
 export {
   clearRelaySession,
+  computeKeyFingerprint,
   extractPairTokenFromInput,
   getRelayConnectionStatus,
   getRelaySession,

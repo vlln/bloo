@@ -2,7 +2,9 @@ import * as React from 'react'
 import { ArrowUpRight, Camera, Globe, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
 import {
   clearDeviceToken,
+  computeKeyFingerprint,
   deviceToken,
+  getRelaySession,
   openExternalTarget,
   getPetWindowVisible,
   onPetWindowVisibility,
@@ -116,6 +118,23 @@ export function SettingsView({
   const [keepaliveOn, setKeepaliveOn] = React.useState(() => {
     try { return Boolean(androidBridge?.isKeepaliveEnabled?.()) } catch { return false }
   })
+  const [hostFp, setHostFp] = React.useState('')
+  const [localFp, setLocalFp] = React.useState('')
+  React.useEffect(() => {
+    if (!isDeviceClient) return
+    const session = getRelaySession()
+    if (!session) return
+    let cancelled = false
+    void Promise.all([
+      computeKeyFingerprint(session.brainPub),
+      computeKeyFingerprint(session.devicePub),
+    ]).then(([h, l]) => {
+      if (cancelled) return
+      setHostFp(h)
+      setLocalFp(l)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [isDeviceClient])
   const effectiveCategory: SettingsCategory = isDeviceClient ? 'appearance' : category
   const [gazeEnabled, setGazeEnabled] = React.useState(() => {
     try { return typeof window !== 'undefined' ? window.localStorage.getItem('whale.pet.gaze') !== 'off' : true } catch { return true }
@@ -610,7 +629,27 @@ export function SettingsView({
                     </SettingsGroup>
 
                     {isDeviceClient && (
-                      <SettingsGroup title={t.mobileDisconnect}>
+                      <SettingsGroup title={t.mobileConnectionGroup}>
+                        {hostFp && (
+                          <SettingsRow
+                            title={t.mobileHostFingerprint}
+                            control={
+                              <span data-testid="host-fingerprint" className="font-mono text-[12px] text-[var(--text-secondary)] select-all">
+                                {hostFp}
+                              </span>
+                            }
+                          />
+                        )}
+                        {localFp && (
+                          <SettingsRow
+                            title={t.mobileLocalFingerprint}
+                            control={
+                              <span data-testid="device-fingerprint" className="font-mono text-[12px] text-[var(--text-secondary)] select-all">
+                                {localFp}
+                              </span>
+                            }
+                          />
+                        )}
                         {hasAndroidKeepalive && (
                           <SettingsRow
                             title={t.mobileKeepalive}

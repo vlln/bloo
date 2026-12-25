@@ -270,7 +270,7 @@ test('Mobile web E2E: real Chromium X25519 pairing over Relay, cross-tab share, 
   `), 'encrypted round-trip reply rendered via Relay SSE', 12_000)
   assert.ok(inboundLog.includes(shareText))
 
-  // 3. Open More -> Settings -> toggle Android keepalive switch & verify bridge spy + __blooAndroidBack.
+  // 3. Open More -> Settings -> verify fingerprints match brainFingerprint & toggle Android keepalive switch + __blooAndroidBack.
   await chrome.evalJs(`(() => {
     const btns = Array.from(document.querySelectorAll('nav[aria-label] button'));
     btns[3]?.click();
@@ -283,7 +283,13 @@ test('Mobile web E2E: real Chromium X25519 pairing over Relay, cross-tab share, 
   `)
   await waitForCondition(() => chrome.evalJs(`
     Boolean(document.querySelector('[role="switch"]'))
-  `), 'Settings keepalive switch rendered')
+    && Boolean(document.querySelector('[data-testid="host-fingerprint"]'))
+    && Boolean(document.querySelector('[data-testid="device-fingerprint"]'))
+  `), 'Settings keepalive switch and fingerprints rendered')
+  const hostFpText = await chrome.evalJs(`document.querySelector('[data-testid="host-fingerprint"]')?.textContent?.trim() || ''`)
+  const devFpText = await chrome.evalJs(`document.querySelector('[data-testid="device-fingerprint"]')?.textContent?.trim() || ''`)
+  assert.equal(hostFpText, ticket.brainFingerprint)
+  assert.match(devFpText, /^[0-9A-F]{4}( [0-9A-F]{4}){3}$/)
   await chrome.evalJs(`
     document.querySelector('[role="switch"]')?.click();
   `)
@@ -291,11 +297,15 @@ test('Mobile web E2E: real Chromium X25519 pairing over Relay, cross-tab share, 
   const backHandled = await chrome.evalJs(`typeof window.__blooAndroidBack === 'function' ? window.__blooAndroidBack() : null`)
   assert.equal(typeof backHandled, 'boolean')
 
-  // Return to Chat tab for offline inbox E2E.
-  await chrome.evalJs(`(() => {
-    const btns = Array.from(document.querySelectorAll('nav[aria-label] button'));
-    btns[0]?.click();
-  })()`)
+  // Verify zero horizontal overflow across mobile tabs (Chat / Feed / Matters / More / Settings).
+  for (const [label, tabIdx] of [['Settings', null], ['Feed', 1], ['Matters', 2], ['More', 3], ['Chat', 0]]) {
+    if (tabIdx !== null) {
+      await chrome.evalJs(`document.querySelectorAll('nav[aria-label] button')[${tabIdx}]?.click()`)
+      await new Promise((r) => setTimeout(r, 150))
+    }
+    const overflow = await chrome.evalJs(`document.documentElement.scrollWidth > window.innerWidth`)
+    assert.equal(overflow, false, `Horizontal overflow detected on mobile ${label} view`)
+  }
   await waitForCondition(() => chrome.evalJs(`(() => {
     const mainDiv = document.querySelector('main')?.parentElement;
     return Boolean(mainDiv && !mainDiv.className.includes('hidden'));

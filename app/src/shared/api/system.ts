@@ -612,6 +612,7 @@ export interface PairedDeviceRecord {
   name: string
   platform: 'android' | 'ios' | 'web'
   hasE2ee?: boolean
+  fingerprint?: string
   pairedAt: string
   lastSeenAt: string
   revokedAt: string | null
@@ -624,6 +625,7 @@ export interface DevicePairTicket {
   expiresAt: string
   brainId: string
   brainPub?: string
+  brainFingerprint?: string
   relayUrl?: string
   relayEnabled?: boolean
   relayConnected?: boolean
@@ -643,6 +645,7 @@ export async function issueDevicePairTicket(): Promise<DevicePairTicket> {
 export async function fetchPairedDevices(signal?: AbortSignal): Promise<{
   ok: boolean
   brainId: string
+  brainFingerprint?: string
   devices: PairedDeviceRecord[]
   lanEnabled?: boolean
   lanPort?: number

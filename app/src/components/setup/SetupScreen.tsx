@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowUpRight as ExternalLink, Check, Copy, DownloadSimple as Download, SpinnerGap as LoaderCircle, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
+import { ArrowUpRight as ExternalLink, Check, Copy, DownloadSimple as Download, SpinnerGap as LoaderCircle, QrCode, ArrowsClockwise as RefreshCw, Terminal } from '@phosphor-icons/react'
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import {
   type BootStatus,
 } from '@/lib/gateway'
 import { getRawHttpTransport } from '@/shared/api/transport'
+import { QrScannerModal } from './QrScannerModal'
 import { setupLocale, setupMessages } from './setup-text'
 
 const STAGE_PROGRESS: Record<BootStage, { pct: number; label: 'stageDsh' | 'stagePlugin' | 'stageHost' | 'stageGateway' }> = {
@@ -34,6 +35,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
   const [gatewayDraft, setGatewayDraft] = React.useState(() => resolveGatewayBaseUrl())
   const [pairCodeDraft, setPairCodeDraft] = React.useState('')
   const [manualLanMode, setManualLanMode] = React.useState(false)
+  const [scannerOpen, setScannerOpen] = React.useState(false)
   const [pairing, setPairing] = React.useState(false)
   const [pairError, setPairError] = React.useState<string | null>(() => {
     if (typeof window === 'undefined') return null
@@ -138,9 +140,8 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     }
   }
 
-  const handlePairSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const raw = pairCodeDraft.trim()
+  const submitPairValue = async (rawValue: string) => {
+    const raw = rawValue.trim()
     if (!raw || pairing) return
     setPairing(true)
     setPairError(null)
@@ -151,9 +152,23 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
           httpRequest: (url, init) => getRawHttpTransport().request(url, init),
         })
       } else {
+        let lanGateway = gatewayDraft.trim() || undefined
+        let lanCode = raw
+        try {
+          const parsedUrl = new URL(raw)
+          const pairParam = parsedUrl.searchParams.get('pair')?.trim()
+          if (pairParam) {
+            lanCode = pairParam
+            const gwParam = parsedUrl.searchParams.get('gateway')?.trim()
+            if (gwParam) lanGateway = gwParam
+            else if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') lanGateway = parsedUrl.origin
+          }
+        } catch {
+          // Not a full URL; treat as raw pairing code.
+        }
         await redeemDevicePairCode({
-          gatewayUrl: gatewayDraft.trim() || undefined,
-          pairCode: raw,
+          gatewayUrl: lanGateway,
+          pairCode: lanCode,
           name: typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent) ? 'Android Phone' : 'Mobile Web',
           platform: typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent) ? 'android' : 'web',
         })
@@ -164,6 +179,11 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     } finally {
       setPairing(false)
     }
+  }
+
+  const handlePairSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await submitPairValue(pairCodeDraft)
   }
 
   if (!isTauri) {
@@ -214,6 +234,20 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
             >
               {t.pairConnect}
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={pairing}
+              className="w-full"
+              onClick={() => {
+                setPairError(null)
+                setScannerOpen(true)
+              }}
+            >
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              {t.scanButton}
+            </Button>
             <div className="flex justify-center">
               <Button
                 type="button"
@@ -229,6 +263,16 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
             </div>
           </form>
         </div>
+        {scannerOpen && (
+          <QrScannerModal
+            onClose={() => setScannerOpen(false)}
+            onDetected={(val) => {
+              setScannerOpen(false)
+              setPairCodeDraft(val)
+              void submitPairValue(val)
+            }}
+          />
+        )}
       </div>
     )
   }
