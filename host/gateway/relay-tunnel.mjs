@@ -293,6 +293,7 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
         return
       }
       ws = socket
+      let inboxChain = Promise.resolve()
       socket.on('message', (raw) => {
         let msg
         try { msg = JSON.parse(raw) } catch { return }
@@ -311,7 +312,7 @@ export function createRelayTunnel({ deviceRegistry, getLocalOrigin, onStatusChan
           return
         }
         if (msg.kind === 'inbox_deliver') {
-          void handleRpcOrInbox(msg, true)
+          inboxChain = inboxChain.then(() => handleRpcOrInbox(msg, true)).catch(() => {})
           return
         }
         if (msg.kind === 'stream_open') {
