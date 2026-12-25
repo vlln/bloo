@@ -107,8 +107,26 @@ const OWNER_ONLY_WRITE_PATHS = new Set([
   '/gateway/work/files',
 ])
 
+const DEVICE_ALLOWED_HOST_PATHS = new Map([
+  ['/gateway/host/feed', new Set(['GET'])],
+  ['/gateway/host/feed/read', new Set(['POST'])],
+  ['/gateway/host/feed/like', new Set(['POST'])],
+  ['/gateway/host/feed/comment', new Set(['POST'])],
+  ['/gateway/host/learning/draft', new Set(['GET'])],
+  ['/gateway/host/self/index', new Set(['GET'])],
+  ['/gateway/host/self/file', new Set(['GET', 'POST'])],
+  ['/gateway/host/matters', new Set(['GET'])],
+  ['/gateway/host/matters/create', new Set(['POST'])],
+  ['/gateway/host/matters/update', new Set(['POST'])],
+  ['/gateway/host/matters/delete', new Set(['POST'])],
+  ['/gateway/host/matters/restore', new Set(['POST'])],
+  ['/gateway/host/matters/file', new Set(['GET'])],
+])
+
 function isOwnerOnlyRoute(method, pathname) {
-  if (isHostPrefix(pathname)) return true
+  if (isHostPrefix(pathname)) {
+    return !DEVICE_ALLOWED_HOST_PATHS.get(pathname)?.has(method)
+  }
   if (OWNER_ONLY_EXACT_PATHS.has(pathname)) return true
   if (method !== 'GET' && OWNER_ONLY_WRITE_PATHS.has(pathname)) return true
   return false

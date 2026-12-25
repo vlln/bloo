@@ -178,6 +178,12 @@ test('Gateway enforces ownerOnly permissions, loopback write auth, mobile aliasi
       assert.equal(res.status, 403, `deviceToken must be denied on ${method} ${path}`)
     }
 
+    // Mobile user-facing /gateway/host/* routes MUST be accessible to paired devices.
+    for (const path of ['/gateway/host/feed', '/gateway/host/matters', '/gateway/host/self/index']) {
+      const okRes = await fetch(`${started.url}${path}`, { headers: deviceAuth })
+      assert.equal(okRes.status, 200, `deviceToken must be allowed on GET ${path}`)
+    }
+
     // channel_list does NOT expose a fake `mobile` external channel; channel_send('mobile') aliases to `web`.
     assert.equal(gw.listChannelStates().some((c) => c.id === 'mobile'), false)
     const sentMobile = await gw.sendToChannel({ channelId: 'mobile', text: 'via alias' })

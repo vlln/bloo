@@ -716,7 +716,10 @@ export async function redeemDevicePairCode(input: {
   })
   const body = await res.json().catch(() => null)
   if (!res.ok || !body?.deviceToken) {
-    throw Object.assign(new Error(body?.error || `HTTP ${res.status}`), {
+    const fallback = !body
+      ? '未识别到有效配对口令或主机地址，请检查后重试'
+      : `HTTP ${res.status}`
+    throw Object.assign(new Error(body?.error || fallback), {
       status: res.status,
       ...(body?.code ? { code: body.code } : {}),
     })
