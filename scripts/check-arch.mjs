@@ -418,6 +418,35 @@ function checkHeadInternalEventFunnel() {
   }
 }
 
+// 11. 客户端统一传输层守卫：禁止业务与 API 模块绕过 GatewayTransport 直接调用 fetch()、new EventSource() 或 new WebSocket()
+function checkClientTransportBoundary() {
+  const srcDir = join(ROOT, 'app/src')
+  const allowedHttp = new Set([
+    'app/src/shared/api/transport.ts',
+    'app/src/components/dev/promo-gateway.ts',
+  ])
+  const allowedWs = new Set([
+    'app/src/shared/api/relay-transport.ts',
+  ])
+  for (const file of walkSourceFiles(srcDir)) {
+    const rel = relative(ROOT, file)
+    const stripped = readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+      .replace(/(^|[^:])\/\/.*$/gm, '$1')
+    if (!allowedHttp.has(rel)) {
+      if (/\bnew\s+EventSource\s*\(/.test(stripped)) {
+        fail('client-transport', `${rel} 不得直接调用 new EventSource()（请改用 getGatewayTransport().subscribe()）`)
+      }
+      if (/\bfetch\s*\(/.test(stripped)) {
+        fail('client-transport', `${rel} 不得直接调用 fetch()（请改用 getGatewayTransport().request()）`)
+      }
+    }
+    if (!allowedWs.has(rel) && /\bnew\s+WebSocket\s*\(/.test(stripped)) {
+      fail('client-transport', `${rel} 不得直接调用 new WebSocket()（请改用 relay-transport.ts 统一加密隧道）`)
+    }
+  }
+}
+
 checkVersionLockstep()
 checkHostPackageManifest()
 checkLifeWaterline()
@@ -431,6 +460,7 @@ runManifestGuardrails()
 checkAgentsBudget()
 checkLessonsHygiene()
 checkHeadInternalEventFunnel()
+checkClientTransportBoundary()
 
 if (errors.length > 0) {
   console.error(`\n✖ Arch guardrails failed (${errors.length} error(s)):\n`)

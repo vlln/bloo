@@ -1,5 +1,9 @@
 :root {
   color-scheme: light;
+  --android-safe-top: 0px;
+  --android-safe-bottom: 0px;
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--android-safe-top));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-safe-bottom));
 
   /* Layer 0: Flat Edge-to-Edge Paper & Sidebar (3-step Apple tonal ladder: panel < canvas < surface) */
   --bg-canvas: #f6f7f9;

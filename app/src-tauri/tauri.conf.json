@@ -89,6 +89,7 @@
     "resources": {
       "../../host/gateway": "gateway",
       "../../host/protocol": "protocol",
+      "../dist": "web",
       "../../dist/whale-girl-bot.tgz": "plugins/whale-girl-bot.tgz",
       "resources/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
       "resources/zh-Hans.lproj/InfoPlist.strings": "zh-Hans.lproj/InfoPlist.strings"

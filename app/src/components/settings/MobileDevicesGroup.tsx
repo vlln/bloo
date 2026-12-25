@@ -1,0 +1,241 @@
+import * as React from 'react'
+import QRCode from 'qrcode'
+import { ArrowUpRight, Check, Copy, DeviceMobile } from '@phosphor-icons/react'
+import {
+  fetchPairedDevices,
+  issueDevicePairTicket,
+  openExternalTarget,
+  resolveGatewayBaseUrl,
+  revokePairedDevice,
+  type DevicePairTicket,
+  type PairedDeviceRecord,
+} from '@/lib/gateway'
+import { Button } from '@/components/ui/button'
+import { IconTile } from '@/components/ui/icon-tile'
+import { StatusDot } from '@/components/ui/status-dot'
+import { SettingsGroup, SettingsRow } from './SettingsLayout'
+import { settingsLocale, settingsMessages } from './settings-text'
+
+const PUBLIC_WEB_APP_URL = 'https://happy.paper2any.com/bloo/app/'
+const PUBLIC_APK_URL = 'https://happy.paper2any.com/bloo/bloo-android.apk'
+
+export function MobileDevicesGroup({
+  connected,
+  onToast,
+}: {
+  connected: boolean
+  onToast?: (label: string) => void
+}) {
+  const t = settingsMessages[settingsLocale()]
+  const [devices, setDevices] = React.useState<PairedDeviceRecord[]>([])
+  const [lanUrls, setLanUrls] = React.useState<string[]>([])
+  const [relayConnected, setRelayConnected] = React.useState(false)
+  const [ticket, setTicket] = React.useState<DevicePairTicket | null>(null)
+  const [qrDataUrl, setQrDataUrl] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [copiedKind, setCopiedKind] = React.useState<'link' | 'token' | null>(null)
+
+  const refresh = React.useCallback(async () => {
+    if (!connected) return
+    try {
+      const res = await fetchPairedDevices()
+      setDevices(res.devices ?? [])
+      if (Array.isArray(res.lanUrls)) setLanUrls(res.lanUrls)
+      setRelayConnected(Boolean(res.relayConnected))
+    } catch {
+      // Ignore if host/key is not yet ready.
+    }
+  }, [connected])
+
+  React.useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const handleIssueTicket = async () => {
+    setBusy(true)
+    try {
+      const next = await issueDevicePairTicket()
+      setTicket(next)
+      if (Array.isArray(next.lanUrls)) setLanUrls(next.lanUrls)
+      setRelayConnected(Boolean(next.relayConnected))
+      setCopiedKind(null)
+    } catch {
+      onToast?.(t.mobilePairFailed)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRevoke = async (deviceId: string) => {
+    try {
+      const res = await revokePairedDevice(deviceId)
+      setDevices(res.devices ?? [])
+      onToast?.(t.mobileRevoked)
+    } catch {
+      onToast?.(t.mobilePairFailed)
+    }
+  }
+
+  const activeOrigin = React.useMemo(() => {
+    const lan = ticket?.lanUrls?.[0] || lanUrls[0]
+    if (lan) return lan.replace(/\/+$/, '')
+    if (typeof window === 'undefined') return ''
+    return (resolveGatewayBaseUrl() || window.location.origin).replace(/\/+$/, '')
+  }, [lanUrls, ticket])
+
+  const pairLink = React.useMemo(() => {
+    if (!ticket) return ''
+    if (ticket.pairToken) {
+      return `${PUBLIC_WEB_APP_URL}?surface=mobile#pair=${encodeURIComponent(ticket.pairToken)}`
+    }
+    if (!activeOrigin) return ''
+    return `${activeOrigin}/?surface=mobile&pair=${encodeURIComponent(ticket.pairCode)}`
+  }, [activeOrigin, ticket])
+
+  React.useEffect(() => {
+    if (!pairLink) {
+      setQrDataUrl('')
+      return
+    }
+    let cancelled = false
+    void QRCode.toDataURL(pairLink, {
+      margin: 1,
+      width: 220,
+      errorCorrectionLevel: 'M',
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url)
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pairLink])
+
+  const handleCopy = async (kind: 'link' | 'token', value: string) => {
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedKind(kind)
+      onToast?.(t.mobileCopied)
+      window.setTimeout(() => setCopiedKind(null), 1800)
+    } catch {
+      // Clipboard may be unavailable outside secure context.
+    }
+  }
+
+  return (
+    <SettingsGroup title={t.mobileGroup}>
+      {devices.length === 0 ? (
+        <SettingsRow
+          icon={<IconTile tone="blue"><DeviceMobile /></IconTile>}
+          title={t.mobileEmpty}
+          subtitle={
+            <StatusDot tone={relayConnected ? 'success' : 'neutral'}>
+              {relayConnected ? t.mobileRelayOnline : t.mobileRelayIdle}
+            </StatusDot>
+          }
+          control={
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!connected || busy}
+              onClick={() => void handleIssueTicket()}
+            >
+              {t.mobilePair}
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {devices.map((device) => (
+            <SettingsRow
+              key={device.deviceId}
+              icon={<IconTile tone="blue"><DeviceMobile /></IconTile>}
+              title={device.name}
+              subtitle={device.platform}
+              control={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void handleRevoke(device.deviceId)}
+                >
+                  {t.mobileRevoke}
+                </Button>
+              }
+            />
+          ))}
+          <SettingsRow
+            title={t.mobilePair}
+            subtitle={
+              <StatusDot tone={relayConnected ? 'success' : 'neutral'}>
+                {relayConnected ? t.mobileRelayOnline : t.mobileRelayIdle}
+              </StatusDot>
+            }
+            control={
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!connected || busy}
+                onClick={() => void handleIssueTicket()}
+              >
+                {t.mobilePair}
+              </Button>
+            }
+          />
+        </>
+      )}
+
+      {ticket && (
+        <div className="px-4 py-4 flex flex-col sm:flex-row items-center gap-4 border-t border-[var(--border-hairline)]">
+          {qrDataUrl && (
+            <img
+              src={qrDataUrl}
+              alt={t.mobileQrAlt}
+              className="h-[132px] w-[132px] shrink-0 rounded-[12px] bg-[var(--bg-surface-solid)] p-1.5 border border-[var(--border-hairline)]"
+            />
+          )}
+          <div className="min-w-0 flex-1 w-full space-y-2 text-center sm:text-left">
+            <div>
+              <div className="text-[11px] text-[var(--text-secondary)]">{t.mobilePairCodeLabel}</div>
+              <div className="font-mono text-[16px] font-semibold tracking-wider text-[var(--text-primary)] select-all">
+                {ticket.pairCode}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t.mobileScanHint}</div>
+            </div>
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleCopy('link', pairLink)}
+              >
+                {copiedKind === 'link' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {t.mobileCopyLink}
+              </Button>
+              {ticket.pairToken && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void handleCopy('token', ticket.pairToken!)}
+                >
+                  {copiedKind === 'token' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {t.mobileCopyToken}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void openExternalTarget(PUBLIC_APK_URL)}
+              >
+                <span>{t.mobileDownloadApk}</span>
+                <ArrowUpRight className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </SettingsGroup>
+  )
+}

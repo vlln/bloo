@@ -5,7 +5,7 @@
  * pet surface 用到的部分，让 pet 组件只依赖本文件一个入口。
  * 协议语义（字段、cue 解析、tier 行为）以 pet/docs/protocol.md 为唯一权威。
  */
-import { apiUrl, ownerHeaders, tauriInvoke, type CoreAgentState } from './gateway'
+import { getGatewayTransport, tauriInvoke, type CoreAgentState } from './gateway'
 
 // —— re-export：pet 组件需要的共享通道与类型 ——
 export {
@@ -121,7 +121,7 @@ export async function registerBodySurface(
   capabilities: BodyCapabilities,
   geometry?: PetGeometry | null,
 ): Promise<{ ok: boolean }> {
-  const res = await fetch(apiUrl('/gateway/body/register'), {
+  const res = await getGatewayTransport().request('/gateway/body/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     signal: AbortSignal.timeout(6000),
@@ -134,7 +134,7 @@ export async function registerBodySurface(
 }
 
 export async function sendBodyCue(cue: BodyCuePayload): Promise<{ ok: boolean; cue: BodyCuePayload }> {
-  const res = await fetch(apiUrl('/gateway/body/cue'), {
+  const res = await getGatewayTransport().request('/gateway/body/cue', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(cue),
@@ -145,9 +145,9 @@ export async function sendBodyCue(cue: BodyCuePayload): Promise<{ ok: boolean; c
 
 export async function sendBodyInteraction(event: BodyInteractionEvent): Promise<{ ok: boolean; handled?: string }> {
   const needsReceipt = event.kind === 'utterance' || event.kind === 'file_drop'
-  const res = await fetch(apiUrl('/gateway/body/interaction'), {
+  const res = await getGatewayTransport().request('/gateway/body/interaction', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...ownerHeaders() },
+    headers: { 'content-type': 'application/json' },
     signal: needsReceipt ? AbortSignal.timeout(30000) : undefined,
     body: JSON.stringify(event),
   })

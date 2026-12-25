@@ -87,7 +87,20 @@ export async function dispatchNativeNotification(opts: {
       if (now - ts > 60_000) recentDedupe.delete(k)
     }
   }
-  if (!isTauriRuntime()) return false
+  if (!isTauriRuntime()) {
+    const bridge = typeof window !== 'undefined'
+      ? (window as unknown as { BlooAndroid?: { notify?: (title: string, body: string) => void } }).BlooAndroid
+      : undefined
+    if (typeof bridge?.notify === 'function') {
+      try {
+        bridge.notify(opts.title.slice(0, 80), opts.body.replace(/\s+/g, ' ').trim().slice(0, 180))
+        return true
+      } catch {
+        return false
+      }
+    }
+    return false
+  }
   try {
     const { invoke } = await import('@tauri-apps/api/core')
     await invoke('send_native_notification', {

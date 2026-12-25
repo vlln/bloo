@@ -79,4 +79,8 @@ export function applyThemeSelection(isDark: boolean, lightTheme: LightTheme, dar
   } else {
     document.documentElement.dataset.theme = active
   }
+  if (typeof window !== 'undefined') {
+    ;(window as unknown as { BlooAndroid?: { setLightStatusBars?: (light: boolean) => void } })
+      .BlooAndroid?.setLightStatusBars?.(!isDark)
+  }
 }

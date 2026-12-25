@@ -1,3 +1,4 @@
+export * from './transport'
 export * from './client'
 export * from './chat'
 export * from './memory'

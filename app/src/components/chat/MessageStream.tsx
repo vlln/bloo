@@ -1,8 +1,8 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { WarningCircle as AlertCircle, ArrowDown, ArrowUpRight, Check, CaretRight as ChevronRight, Question as CircleHelp, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
+import { WarningCircle as AlertCircle, ArrowDown, ArrowUpRight, Check, CaretRight as ChevronRight, Question as CircleHelp, Clock, Copy, FileText, Package as PackageCheck, Plus, Quotes as Quote, SmileySticker as SmilePlus, Sparkle as Sparkles, Target, X } from '@phosphor-icons/react'
 import type { TurnFact } from '@/lib/gateway'
-import { apiUrl } from '@/lib/gateway'
+import { GatewayVideo, useGatewayMediaUrl } from '@/lib/use-gateway-media'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Button, IconAction } from '@/components/ui/button'
 import { FadeImage } from '@/components/ui/fade-image'
@@ -32,6 +32,26 @@ function artifactLink(pathOrUrl: string) {
   } catch {
     // Not a web link.
   }
+}
+
+function ChatMediaImageButton({
+  rawUrl,
+  alt,
+  className,
+  onPreview,
+}: {
+  rawUrl: string
+  alt: string
+  className: string
+  onPreview: (resolvedSrc: string) => void
+}) {
+  const src = useGatewayMediaUrl(rawUrl)
+  if (!src) return null
+  return (
+    <button type="button" onClick={() => onPreview(src)} className="block cursor-zoom-in">
+      <FadeImage src={src} alt={alt} className={className} />
+    </button>
+  )
 }
 
 function scrollToMessage(id: string) {
@@ -743,24 +763,27 @@ export function MessageStream({
     return (
       <div className="mt-1.5 flex flex-col items-end gap-1.5 whitespace-normal">
         {blocks.map((block, i) => {
-          // Gateway paths are relative; previews arrive as full loopback or data: URLs.
-          const src = block.url?.startsWith('/') ? apiUrl(block.url) : block.url && /^(https?:|data:)/.test(block.url) ? block.url : null
-          if (block.type === 'video' && src) {
+          const rawUrl = block.url && (/^(\/|https?:|data:|blob:)/.test(block.url)) ? block.url : null
+          if (block.type === 'video' && rawUrl) {
             return (
-              <video
+              <GatewayVideo
                 key={i}
                 controls
                 preload="metadata"
-                src={src}
+                src={rawUrl}
                 className="block max-h-[260px] max-w-[360px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-pill)]"
               />
             )
           }
-          if (block.type === 'image' && src) {
+          if (block.type === 'image' && rawUrl) {
             return (
-              <button key={i} type="button" onClick={() => setLightboxSrc(src)} className="block cursor-zoom-in">
-                <FadeImage src={src} alt={block.name || ''} className="block max-h-[200px] max-w-[260px] rounded-[12px] border border-[var(--border-hairline)]" />
-              </button>
+              <ChatMediaImageButton
+                key={i}
+                rawUrl={rawUrl}
+                alt={block.name || ''}
+                className="block max-h-[200px] max-w-[260px] rounded-[12px] border border-[var(--border-hairline)]"
+                onPreview={(resolved) => setLightboxSrc(resolved)}
+              />
             )
           }
           return (
@@ -813,11 +836,21 @@ export function MessageStream({
               : 'p-0',
             'text-[14px] leading-[1.6] text-[var(--text-primary)] whitespace-pre-wrap break-words',
             msg.sendState === 'sending' && 'opacity-70',
+            msg.sendState === 'queued_offline' && 'opacity-80',
             jumpedMsgId === msg.id && 'ring-2 ring-[var(--accent-primary)]/50',
           )}
         >
-          {/* 复制/引用放在气泡外侧左缘贴顶；发送失败显示红色重试图标。 */}
+          {/* 复制/引用放在气泡外侧左缘贴顶；发送失败显示红色重试图标；离线暂存显示时钟图标。 */}
           <div className="absolute right-full top-1 mr-1.5 flex items-center gap-1.5 justify-end">
+            {msg.sendState === 'queued_offline' && (
+              <span
+                data-tooltip={words.queuedOfflineHint}
+                aria-label={words.queuedOfflineHint}
+                className="text-[var(--text-muted)]"
+              >
+                <Clock className="h-3.5 w-3.5" />
+              </span>
+            )}
             {msg.sendState === 'failed' && onRetrySend && (
               <button
                 type="button"
@@ -1021,33 +1054,25 @@ export function MessageStream({
         ))}
 
         {imageBlocks.map((block, bIdx) => {
-          // Served gateway urls (e.g. /gateway/file/<token>) render directly; bare
+          // Served gateway urls (e.g. /gateway/file/<token>) resolve through GatewayTransport; bare
           // absolute paths cannot load inside the webview and fall back to the file row.
-          const servedSrc = typeof (block as { url?: string }).url === 'string' && (block as { url?: string }).url!.startsWith('/')
-            ? apiUrl((block as { url?: string }).url!)
-            : null
-          const src = servedSrc || block.pathOrUrl || null
-          const isHttp = !!src && /^(https?:)?\//.test(src)
+          const rawUrl = (typeof (block as { url?: string }).url === 'string' && (block as { url?: string }).url!.startsWith('/'))
+            ? (block as { url?: string }).url!
+            : (block.pathOrUrl || null)
+          const isHttp = !!rawUrl && /^(https?:|data:|blob:)?\//i.test(rawUrl) || !!rawUrl && /^(data:|blob:)/i.test(rawUrl)
           // Stickers are expressions, not photographs: they float on the chat surface
           // with no frame at all (their own die-cut edge is the boundary). Ordinary
-          // images keep a light frame that shrink-wraps the actual rendered size —
-          // the 2026-12-05 acceptance defect was a fixed-width frame wider than the
-          // image itself.
+          // images keep a light frame that shrink-wraps the actual rendered size.
           const isSticker = (block as { sticker?: boolean }).sticker === true
-          const imgEl = src && isHttp ? (
-            <button
-              type="button"
-              onClick={() => setLightboxSrc(src)}
-              className="block cursor-zoom-in"
-            >
-              <FadeImage
-                src={src}
-                alt={block.caption || ''}
-                className={isSticker
-                  ? 'block h-auto w-[200px] max-w-full transition-transform duration-150 hover:scale-[1.03]'
-                  : 'block h-auto max-h-[260px] w-auto max-w-[360px] object-contain transition-transform duration-150 hover:scale-[1.01]'}
-              />
-            </button>
+          const imgEl = rawUrl && isHttp ? (
+            <ChatMediaImageButton
+              rawUrl={rawUrl}
+              alt={block.caption || ''}
+              className={isSticker
+                ? 'block h-auto w-[200px] max-w-full transition-transform duration-150 hover:scale-[1.03]'
+                : 'block h-auto max-h-[260px] w-auto max-w-[360px] object-contain transition-transform duration-150 hover:scale-[1.01]'}
+              onPreview={(resolved) => setLightboxSrc(resolved)}
+            />
           ) : null
           if (isSticker) {
             return (
@@ -1072,18 +1097,17 @@ export function MessageStream({
         })}
 
         {videoBlocks.map((block, bIdx) => {
-          const servedSrc = typeof (block as { url?: string }).url === 'string' && (block as { url?: string }).url!.startsWith('/')
-            ? apiUrl((block as { url?: string }).url!)
-            : null
-          const src = servedSrc || block.pathOrUrl || null
-          const isHttp = !!src && /^(https?:)?\//.test(src)
-          if (!isHttp) return null
+          const rawUrl = (typeof (block as { url?: string }).url === 'string' && (block as { url?: string }).url!.startsWith('/'))
+            ? (block as { url?: string }).url!
+            : (block.pathOrUrl || null)
+          const isHttp = !!rawUrl && /^(https?:)?\//i.test(rawUrl)
+          if (!isHttp || !rawUrl) return null
           return (
-            <video
+            <GatewayVideo
               key={bIdx}
               controls
               preload="metadata"
-              src={src}
+              src={rawUrl}
               className="block max-h-[320px] max-w-[420px] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-pill)]"
             />
           )

@@ -3,16 +3,22 @@ import { ArrowUpRight as ExternalLink, Check, Copy, DownloadSimple as Download, 
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   bootStatus,
+  extractPairTokenFromInput,
   installDsh,
+  isTauriRuntime,
   openExternalTarget,
+  pairWithEncodedToken,
+  redeemDevicePairCode,
   retryBoot,
   saveWorkKey,
   resolveGatewayBaseUrl,
   type BootStage,
   type BootStatus,
 } from '@/lib/gateway'
+import { getRawHttpTransport } from '@/shared/api/transport'
 import { setupLocale, setupMessages } from './setup-text'
 
 const STAGE_PROGRESS: Record<BootStage, { pct: number; label: 'stageDsh' | 'stagePlugin' | 'stageHost' | 'stageGateway' }> = {
@@ -24,6 +30,18 @@ const STAGE_PROGRESS: Record<BootStage, { pct: number; label: 'stageDsh' | 'stag
 
 export function SetupScreen({ onReady }: { onReady?: () => void }) {
   const t = setupMessages[setupLocale()]
+  const isTauri = isTauriRuntime()
+  const [gatewayDraft, setGatewayDraft] = React.useState(() => resolveGatewayBaseUrl())
+  const [pairCodeDraft, setPairCodeDraft] = React.useState('')
+  const [manualLanMode, setManualLanMode] = React.useState(false)
+  const [pairing, setPairing] = React.useState(false)
+  const [pairError, setPairError] = React.useState<string | null>(() => {
+    if (typeof window === 'undefined') return null
+    const win = window as unknown as { __blooPairError?: string }
+    const e = win.__blooPairError || null
+    delete win.__blooPairError
+    return e
+  })
   const [status, setStatus] = React.useState<BootStatus | null>(null)
   const [probeFailed, setProbeFailed] = React.useState(false)
   const [retrying, setRetrying] = React.useState(false)
@@ -52,6 +70,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
   }, [])
 
   React.useEffect(() => {
+    if (!isTauri) return
     mounted.current = true
     let cancelled = false
     const poll = async () => {
@@ -69,7 +88,7 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
       mounted.current = false
       window.clearInterval(timer)
     }
-  }, [applyStatus])
+  }, [applyStatus, isTauri])
 
   const readyState = status?.state === 'ready'
   React.useEffect(() => {
@@ -117,6 +136,101 @@ export function SetupScreen({ onReady }: { onReady?: () => void }) {
     } finally {
       if (mounted.current) setInstallingDsh(false)
     }
+  }
+
+  const handlePairSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const raw = pairCodeDraft.trim()
+    if (!raw || pairing) return
+    setPairing(true)
+    setPairError(null)
+    try {
+      const encoded = extractPairTokenFromInput(raw)
+      if (encoded) {
+        await pairWithEncodedToken(encoded, {
+          httpRequest: (url, init) => getRawHttpTransport().request(url, init),
+        })
+      } else {
+        await redeemDevicePairCode({
+          gatewayUrl: gatewayDraft.trim() || undefined,
+          pairCode: raw,
+          name: typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent) ? 'Android Phone' : 'Mobile Web',
+          platform: typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent) ? 'android' : 'web',
+        })
+      }
+      onReadyRef.current?.()
+    } catch (err) {
+      setPairError(err instanceof Error && err.message ? err.message : t.pairFailed)
+    } finally {
+      setPairing(false)
+    }
+  }
+
+  if (!isTauri) {
+    return (
+      <div className="relative h-dvh w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
+        <div className="flex-1 overflow-y-auto scroll-none flex items-center justify-center px-6 py-12">
+          <form onSubmit={(e) => void handlePairSubmit(e)} className="w-full max-w-[340px] space-y-4">
+            <div className="flex flex-col items-center gap-2 pb-2">
+              <Avatar src={whaleAvatarUrl} size="lg" />
+              <h1 className="text-[18px] font-semibold text-[var(--text-primary)]">{t.remoteTitle}</h1>
+            </div>
+            {manualLanMode && (
+              <div className="space-y-1.5">
+                <label className="block text-[12px] text-[var(--text-secondary)]">{t.gatewayUrlLabel}</label>
+                <Input
+                  value={gatewayDraft}
+                  onChange={(e) => setGatewayDraft(e.target.value)}
+                  placeholder={t.gatewayUrlPlaceholder}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label className="block text-[12px] text-[var(--text-secondary)]">
+                {manualLanMode ? t.pairCodeLabel : t.pairInputLabel}
+              </label>
+              <Input
+                value={pairCodeDraft}
+                onChange={(e) => setPairCodeDraft(manualLanMode ? e.target.value.toUpperCase() : e.target.value)}
+                placeholder={manualLanMode ? t.pairCodePlaceholder : t.pairInputPlaceholder}
+                autoCapitalize={manualLanMode ? 'characters' : 'none'}
+                autoCorrect="off"
+                className="font-mono"
+              />
+            </div>
+            {pairError && (
+              <div className="rounded-[12px] bg-[var(--status-danger-soft)] px-3 py-2 text-[12px] text-[var(--status-danger)]">
+                {pairError}
+              </div>
+            )}
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              disabled={!pairCodeDraft.trim() || pairing}
+              className="w-full"
+            >
+              {t.pairConnect}
+            </Button>
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setManualLanMode((v) => !v)
+                  setPairError(null)
+                }}
+              >
+                {manualLanMode ? t.pairRelayToggle : t.pairLanToggle}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )
   }
 
   const errorText = status?.error?.trim() || ''

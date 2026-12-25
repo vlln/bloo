@@ -1,9 +1,13 @@
 import * as React from 'react'
 import {
+  activeAuthToken,
   connectGatewayStream,
+  detectClientChannelId,
   fetchGatewayHistory,
   focusMainWindow,
+  hasRelaySession,
   initGatewayDiscovery,
+  isTauriRuntime,
   type ConfirmationCard,
   type PresenceState,
   type RichCardRecord,
@@ -49,6 +53,7 @@ export interface UseGatewayStreamParams {
   setPrimaryView: React.Dispatch<React.SetStateAction<PrimaryView>>
   bumpDataSync: () => void
   onNotify?: (event: LiveNotificationEvent) => void
+  onAuthMissing?: () => void
 }
 
 export function useGatewayStream({
@@ -74,9 +79,12 @@ export function useGatewayStream({
   setPrimaryView,
   bumpDataSync,
   onNotify,
+  onAuthMissing,
 }: UseGatewayStreamParams) {
   const onNotifyRef = React.useRef(onNotify)
   onNotifyRef.current = onNotify
+  const onAuthMissingRef = React.useRef(onAuthMissing)
+  onAuthMissingRef.current = onAuthMissing
   React.useEffect(() => {
     if (!booted) return
     let cancelled = false
@@ -129,6 +137,10 @@ export function useGatewayStream({
     void initGatewayDiscovery()
       .then(async () => {
         if (cancelled) return
+        if (!isTauriRuntime() && detectClientChannelId() === 'mobile' && !activeAuthToken() && !hasRelaySession()) {
+          onAuthMissingRef.current?.()
+          return
+        }
         const loaded = await hydrateHistory()
         if (cancelled) return
         closeStream = connectGatewayStream({
@@ -313,8 +325,20 @@ export function useGatewayStream({
           },
         })
       })
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !cancelled) {
+        void hydrateHistory()
+        bumpDataSync()
+      }
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
     return () => {
       cancelled = true
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
       window.clearTimeout(tailTimer)
       closeStream?.()
     }

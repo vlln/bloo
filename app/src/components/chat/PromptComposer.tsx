@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
+  ArrowUp,
   BookOpen,
   Brain,
   Cpu,
@@ -100,6 +101,8 @@ export type AttachmentDraft = OutgoingAttachment & { id: string; preview?: strin
 interface PromptComposerProps {
   disabled?: boolean
   sending?: boolean
+  mobileLayout?: boolean
+  offlineQueueMode?: boolean
   inputRef?: React.RefObject<HTMLDivElement | null>
   mentionCandidates?: MentionRef[]
   slashCandidates?: MentionRef[]
@@ -215,6 +218,8 @@ function getTriggerBeforeCaret(root: HTMLElement): { trigger: '@' | '/'; query: 
 export function PromptComposer({
   disabled,
   sending,
+  mobileLayout = false,
+  offlineQueueMode = false,
   inputRef,
   mentionCandidates = [],
   slashCandidates = [],
@@ -391,6 +396,35 @@ export function PromptComposer({
   }
   React.useEffect(() => onWindowFileDrop({ over: setDragging, drop: addPaths }), [addPaths])
 
+  React.useEffect(() => {
+    const win = window as unknown as { __blooReceiveShare?: (text: string) => void; __blooPendingShare?: string }
+    const injectSharedText = (raw: string) => {
+      const text = String(raw || '').trim()
+      const el = editorRef.current
+      if (!text || !el) return
+      const existing = el.textContent || ''
+      el.textContent = existing ? `${existing}\n${text}` : text
+      syncEditorState()
+      window.dispatchEvent(new CustomEvent('bloo:focus-chat'))
+      window.requestAnimationFrame(() => el.focus())
+    }
+    const onExternalShare = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ text?: string }>).detail
+      if (detail?.text) injectSharedText(detail.text)
+    }
+    window.addEventListener('bloo:external-share', onExternalShare)
+    win.__blooReceiveShare = injectSharedText
+    if (win.__blooPendingShare) {
+      const pending = win.__blooPendingShare
+      delete win.__blooPendingShare
+      injectSharedText(pending)
+    }
+    return () => {
+      window.removeEventListener('bloo:external-share', onExternalShare)
+      delete win.__blooReceiveShare
+    }
+  }, [editorRef, syncEditorState])
+
   return (
     <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-4 z-30">
       <div className="mx-auto max-w-[680px] relative z-10">
@@ -536,7 +570,7 @@ export function PromptComposer({
                   aria-hidden="true"
                   className="pointer-events-none select-none absolute inset-y-0 left-0 flex items-center text-[14px] leading-[24px] text-[var(--text-muted)]"
                 >
-                  {disabled ? words.placeholderOffline : words.placeholder}
+                  {disabled ? words.placeholderOffline : offlineQueueMode ? words.placeholderOfflineQueue : words.placeholder}
                 </span>
               )}
               <div
@@ -608,6 +642,18 @@ export function PromptComposer({
               />
             </div>
           </div>
+
+          {mobileLayout && (hasContent || files.length > 0) && (
+            <Button
+              variant="primary"
+              onClick={() => void submit()}
+              disabled={disabled || sending}
+              aria-label={words.send}
+              className="pointer-events-auto shrink-0 h-9 w-9 p-0 rounded-full"
+            >
+              <ArrowUp className="h-4 w-4" weight="bold" />
+            </Button>
+          )}
         </div>
       </div>
     </div>

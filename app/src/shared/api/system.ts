@@ -1,4 +1,5 @@
-import { apiUrl, fetchWork } from './client'
+import { fetchWork } from './client'
+import { getGatewayTransport, saveDeviceToken, setDiscoveredGatewayBaseUrl, isAllowedGatewayUrl } from './transport'
 import type { DoingNow, PresenceState, WorkerRunItem } from './chat'
 import type { ArtifactRecord } from './library'
 
@@ -486,19 +487,19 @@ export async function checkGatewayHealth(): Promise<{
   presence?: PresenceState
   outboxSeq?: number
 }> {
-  const res = await fetch(apiUrl('/gateway/health'))
+  const res = await getGatewayTransport().request('/gateway/health')
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
 
 export async function fetchWorkModeState(): Promise<WorkModeState> {
-  const res = await fetch(apiUrl('/gateway/state'))
+  const res = await getGatewayTransport().request('/gateway/state')
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
 
 export async function setPausedAutonomous(paused: boolean): Promise<{ ok: boolean; pausedAutonomous: boolean }> {
-  const res = await fetch(apiUrl('/gateway/pause'), {
+  const res = await getGatewayTransport().request('/gateway/pause', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ paused }),
@@ -601,7 +602,125 @@ export async function updateGoalStatus(goalId: string, status: 'active' | 'done'
 }
 
 export async function fetchGatewayStatus(signal?: AbortSignal): Promise<GatewayStatusSnapshot> {
-  const res = await fetch(apiUrl('/gateway/status'), { signal })
+  const res = await getGatewayTransport().request('/gateway/status', { signal })
   if (!res.ok) throw new Error(`Gateway status failed (${res.status})`)
   return res.json()
+}
+
+export interface PairedDeviceRecord {
+  deviceId: string
+  name: string
+  platform: 'android' | 'ios' | 'web'
+  hasE2ee?: boolean
+  pairedAt: string
+  lastSeenAt: string
+  revokedAt: string | null
+}
+
+export interface DevicePairTicket {
+  ok: boolean
+  pairCode: string
+  pairToken?: string
+  expiresAt: string
+  brainId: string
+  brainPub?: string
+  relayUrl?: string
+  relayEnabled?: boolean
+  relayConnected?: boolean
+  lanEnabled?: boolean
+  lanPort?: number
+  lanUrls?: string[]
+}
+
+export async function issueDevicePairTicket(): Promise<DevicePairTicket> {
+  return fetchWork<DevicePairTicket>('/gateway/devices/pair-ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+}
+
+export async function fetchPairedDevices(signal?: AbortSignal): Promise<{
+  ok: boolean
+  brainId: string
+  devices: PairedDeviceRecord[]
+  lanEnabled?: boolean
+  lanPort?: number
+  lanUrls?: string[]
+  relayEnabled?: boolean
+  relayConnected?: boolean
+  relayUrl?: string
+}> {
+  return fetchWork('/gateway/devices', { signal })
+}
+
+export async function setMobileRelayEnabled(enabled: boolean, relayUrl?: string): Promise<{
+  ok: boolean
+  relayEnabled: boolean
+  relayConnected: boolean
+  relayUrl: string
+}> {
+  return fetchWork('/gateway/devices/relay', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled, ...(relayUrl ? { relayUrl } : {}) }),
+  })
+}
+
+export async function setMobileLanEnabled(enabled: boolean): Promise<{
+  ok: boolean
+  lanEnabled: boolean
+  lanPort: number
+  lanUrls: string[]
+}> {
+  return fetchWork('/gateway/devices/lan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+export async function revokePairedDevice(deviceId: string): Promise<{ ok: boolean; devices: PairedDeviceRecord[] }> {
+  return fetchWork<{ ok: boolean; devices: PairedDeviceRecord[] }>('/gateway/devices/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId }),
+  })
+}
+
+export async function redeemDevicePairCode(input: {
+  gatewayUrl?: string
+  pairCode: string
+  name?: string
+  platform?: 'android' | 'ios' | 'web'
+}): Promise<{ ok: boolean; deviceId: string; deviceToken: string; brainId: string; device: PairedDeviceRecord }> {
+  const rawBase = (input.gatewayUrl || '').trim().replace(/\/+$/, '')
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+  const url = new URL(`${rawBase}/gateway/devices/pair`, origin)
+  if (!isAllowedGatewayUrl(url)) {
+    throw new Error('工作面板需要 HTTPS 或本机连接')
+  }
+  const res = await getGatewayTransport().request(url.toString(), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairCode: input.pairCode.trim(),
+      name: input.name || 'Android Device',
+      platform: input.platform || 'android',
+    }),
+  })
+  const body = await res.json().catch(() => null)
+  if (!res.ok || !body?.deviceToken) {
+    throw Object.assign(new Error(body?.error || `HTTP ${res.status}`), {
+      status: res.status,
+      ...(body?.code ? { code: body.code } : {}),
+    })
+  }
+  const effectiveBase = rawBase || (typeof window !== 'undefined' ? window.location.origin : '')
+  if (rawBase && typeof window !== 'undefined') {
+    try { window.localStorage?.setItem('whale.gateway.url', rawBase) } catch { /* ignore */ }
+    setDiscoveredGatewayBaseUrl(rawBase)
+  }
+  saveDeviceToken(body.deviceToken, effectiveBase)
+  return body
 }

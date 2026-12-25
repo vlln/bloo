@@ -57,9 +57,13 @@ export function useEscapeLayer(active: boolean, onEscape: () => void) {
   }, [active])
 }
 
-/** Pure test helper: dispatch Escape against the top-most layer. */
+/** Pure test/bridge helper: dispatch Escape/Back against the top-most layer. */
 export function dispatchTopEscapeForTest(): boolean {
   if (stack.length === 0) return false
   stack[stack.length - 1].onEscape()
   return true
+}
+
+if (typeof window !== 'undefined') {
+  ;(window as unknown as { __blooAndroidBack?: () => boolean }).__blooAndroidBack = dispatchTopEscapeForTest
 }

@@ -16,6 +16,11 @@ export const navMessages = {
     collapseSidebar: '侧边栏',
     expandSidebar: '侧边栏',
     back: '返回',
+    more: '更多',
+    mobileTabs: '底部导航',
+    dndLabel: '勿扰模式',
+    online: '在线',
+    offline: '离线',
   },
   en: {
     primary: 'Main navigation',
@@ -30,5 +35,10 @@ export const navMessages = {
     collapseSidebar: 'Sidebar',
     expandSidebar: 'Sidebar',
     back: 'Back',
+    more: 'More',
+    mobileTabs: 'Bottom navigation',
+    dndLabel: 'Do not disturb',
+    online: 'Online',
+    offline: 'Offline',
   },
 } as const

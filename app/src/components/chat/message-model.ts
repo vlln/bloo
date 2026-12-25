@@ -27,8 +27,8 @@ export interface ChatMessage {
   confirmation?: ConfirmationState<ConfirmationCard>
   /** Standalone rich interactive card (artifact, list, progress, decision/form). */
   card?: RichCardRecord
-  /** True while optimistic send is in-flight or failed. */
-  sendState?: 'sending' | 'failed'
+  /** True while optimistic send is in-flight, queued offline, or failed. */
+  sendState?: 'sending' | 'queued_offline' | 'failed'
   /** Attachments of a local echo, kept so a failed send can be retried with them. */
   outgoing?: OutgoingAttachment[]
   /** Local-only `/` command result; rendered as a muted card, never sent or persisted. */

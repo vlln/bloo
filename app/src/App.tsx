@@ -4,6 +4,8 @@ import { MessageStream } from '@/components/chat/MessageStream'
 import { findAnchoredMessage, type ChatMessage } from '@/components/chat/message-model'
 import { PromptComposer, type AttachmentDraft, type MentionRef } from '@/components/chat/PromptComposer'
 import { PrimaryNav, type PrimaryView } from '@/components/nav/PrimaryNav'
+import { MobileTabBar, type MobileTabId } from '@/components/nav/MobileTabBar'
+import { MobileMoreView } from '@/components/nav/MobileMoreView'
 import { navLocale, navMessages } from '@/components/nav/nav-text'
 import { BackButton } from '@/components/ui/button'
 import { TopBarChromeProvider } from '@/components/ui/view-top-bar'
@@ -34,12 +36,15 @@ import { TooltipHost } from '@/components/ui/tooltip-host'
 import { ArtifactPreviewModal } from '@/components/library/ArtifactPreviewModal'
 import { isOpenConfirmation, setConfirmationStatus } from '@/components/work/confirmation-flow'
 import {
+  activeAuthToken,
   fetchReactions,
   fetchArtifacts,
   fetchGatewayHistory,
   fetchGatewayStatus,
   fetchModelAuth,
+  hasRelaySession,
   isTauriRuntime,
+  onInboxFlushed,
   openPathWithSystem,
   saveWorkKey,
   postReaction,
@@ -47,6 +52,7 @@ import {
   submitCardAction,
   submitGatewayApproval,
   submitRichCardAction,
+  subscribeRelayStatus,
   syncTrayDnd,
   updateGatewayPresence,
   type ArtifactRecord,
@@ -87,13 +93,52 @@ import type { LocalPanel } from '@/components/chat/slash-commands'
 import { chatLocale, chatMessages } from '@/components/chat/chat-text'
 
 
+const MOBILE_SHELL_BP = 640
 const COMPACT_WINDOW_BP = 680
 const INSPECTOR_OVERLAY_BP = 960
 
-export function App() {
+const OFFLINE_BUBBLES_KEY = 'whale.offline.bubbles.v1'
+
+function readPersistedOfflineBubbles(): ChatMessage[] {
+  if (typeof window === 'undefined' || !window.localStorage) return []
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_BUBBLES_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function savePersistedOfflineBubbles(list: ChatMessage[]) {
+  if (typeof window === 'undefined' || !window.localStorage) return
+  try {
+    if (list.length === 0) window.localStorage.removeItem(OFFLINE_BUBBLES_KEY)
+    else window.localStorage.setItem(OFFLINE_BUBBLES_KEY, JSON.stringify(list.slice(-30)))
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function isMobileSurfaceParam(): boolean {
+  if (typeof window === 'undefined') return false
+  return new URLSearchParams(window.location.search).get('surface') === 'mobile' || 'BlooAndroid' in window
+}
+
+function needsRemotePairing(): boolean {
+  if (typeof window === 'undefined' || isTauriRuntime()) return false
+  const params = new URLSearchParams(window.location.search)
+  const hashHasPair = /(?:^|[#&])pair=/.test(window.location.hash || '')
+  const explicitMobile = params.get('surface') === 'mobile' || params.has('pair') || hashHasPair || 'BlooAndroid' in window
+  if (!explicitMobile) return false
+  if (params.has('pair') || hashHasPair) return false
+  return !activeAuthToken() && !hasRelaySession()
+}
+
+export function App({ initialMobileShell }: { initialMobileShell?: boolean } = {}) {
   const isTauri = isTauriRuntime()
   const initialPrefs = React.useMemo(() => readUiPrefs(), [])
-  const [booted, setBooted] = React.useState(!isTauri)
+  const [booted, setBooted] = React.useState(() => !isTauri && !needsRemotePairing())
   React.useEffect(() => {
     void getGlassTier().then((tier) => {
       document.documentElement.dataset.glassTier = tier
@@ -182,6 +227,14 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = React.useState(initialPrefs.inspectorOpen)
   const [inspectorWidth, setInspectorWidth] = React.useState(initialPrefs.inspectorWidth)
   const [resizingInspector, setResizingInspector] = React.useState(false)
+  const [mobileShell, setMobileShell] = React.useState(() =>
+    initialMobileShell ?? (
+      typeof window !== 'undefined'
+        ? (isMobileSurfaceParam() || window.innerWidth < MOBILE_SHELL_BP)
+        : false
+    ),
+  )
+  const [mobileMoreOpen, setMobileMoreOpen] = React.useState(false)
   const [compactWindow, setCompactWindow] = React.useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < COMPACT_WINDOW_BP : false,
   )
@@ -191,6 +244,25 @@ export function App() {
 
   // Live Runtime State
   const [connected, setConnected] = React.useState(false)
+  const [relayHasSession, setRelayHasSession] = React.useState(() => hasRelaySession())
+  React.useEffect(() => subscribeRelayStatus((s) => {
+    setRelayHasSession(s.hasSession)
+    if (s.revoked) setBooted(false)
+  }), [])
+  React.useEffect(() => onInboxFlushed((clientMsgId) => {
+    setMessages((prev) => prev.map((m) => (m.id === clientMsgId && m.sendState === 'queued_offline' ? { ...m, sendState: undefined } : m)))
+    const next = readPersistedOfflineBubbles().filter((m) => m.id !== clientMsgId)
+    savePersistedOfflineBubbles(next)
+  }), [])
+  React.useEffect(() => {
+    const saved = readPersistedOfflineBubbles()
+    if (!saved.length) return
+    setMessages((prev) => {
+      const existing = new Set(prev.map((m) => m.id))
+      const missing = saved.filter((m) => !existing.has(m.id))
+      return missing.length ? [...prev, ...missing] : prev
+    })
+  }, [])
   const [userProfile, setUserProfile] = React.useState<UserProfileSnapshot | null>(null)
   React.useEffect(() => {
     if (!connected) return
@@ -324,14 +396,17 @@ export function App() {
   React.useEffect(() => {
     const onResize = () => {
       const w = window.innerWidth
+      const nextMobile = initialMobileShell ?? (isMobileSurfaceParam() || w < MOBILE_SHELL_BP)
       const nextCompact = w < COMPACT_WINDOW_BP
+      setMobileShell(nextMobile)
+      if (!nextMobile) setMobileMoreOpen(false)
       setCompactWindow(nextCompact)
       setNarrowWindow(w < INSPECTOR_OVERLAY_BP)
       if (!nextCompact) setCompactNavOpen(false)
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [])
+  }, [initialMobileShell])
 
   const pushToast = React.useCallback((label: string, onUndoOrOpts?: (() => void) | { onUndo?: () => void; tone?: ToastTone }) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
@@ -421,6 +496,7 @@ export function App() {
   useGatewayStream({
     booted,
     reconnectTick,
+    onAuthMissing: () => setBooted(false),
     historyCursorRef,
     seenIdsRef,
     lastSeqRef,
@@ -774,11 +850,20 @@ export function App() {
     setSentTick((tick) => tick + 1)
     clearUnread()
     try {
-      const { envelopeId, factSeq, factEpoch } = await sendInboundMessage({
+      const { envelopeId, queuedOffline, factSeq, factEpoch } = await sendInboundMessage({
         text: text.trim(),
+        clientMsgId: localId,
         ...(attachments.length ? { attachments } : {}),
         ...(replyTo ? { replyTo } : {}),
       })
+      if (queuedOffline) {
+        setMessages((prev) => {
+          const next = prev.map((msg) => (msg.id === localId ? { ...msg, sendState: 'queued_offline' as const } : msg))
+          savePersistedOfflineBubbles(next.filter((m) => m.sendState === 'queued_offline'))
+          return next
+        })
+        return
+      }
       if (envelopeId && envelopeId !== localId) {
         setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, id: envelopeId, sendState: undefined } : msg)))
         seenIdsRef.current.add(localId)
@@ -786,6 +871,7 @@ export function App() {
       } else {
         setMessages((prev) => prev.map((msg) => (msg.id === localId ? { ...msg, sendState: undefined } : msg)))
       }
+      savePersistedOfflineBubbles(readPersistedOfflineBubbles().filter((m) => m.id !== localId))
       if (typeof factSeq === 'number') {
         const mark = { seq: factSeq, epoch: factEpoch }
         const last = lastHeadFactRef.current
@@ -1096,6 +1182,40 @@ export function App() {
     setStatusRefreshTick((t) => t + 1)
   }
 
+  const isMobileMoreSubView = primaryView === 'memory' || primaryView === 'agents' || primaryView === 'files' || primaryView === 'notes' || primaryView === 'settings'
+  const handleBackToMobileMore = React.useCallback(() => {
+    setMobileMoreOpen(true)
+  }, [])
+  useEscapeLayer(mobileShell && !mobileMoreOpen && isMobileMoreSubView, handleBackToMobileMore)
+
+  const handleSelectMobileTab = React.useCallback((tab: MobileTabId) => {
+    dispatchClosePopovers()
+    if (tab === 'more') {
+      setMobileMoreOpen(true)
+      return
+    }
+    setMobileMoreOpen(false)
+    selectPrimaryView(tab)
+  }, [selectPrimaryView])
+
+  const handleOpenFromMobileMore = React.useCallback((view: PrimaryView) => {
+    setMobileMoreOpen(false)
+    selectPrimaryView(view)
+  }, [selectPrimaryView])
+
+  React.useEffect(() => {
+    const onFocusChat = () => {
+      setMobileMoreOpen(false)
+      selectPrimaryView('chat')
+    }
+    window.addEventListener('bloo:external-share', onFocusChat)
+    window.addEventListener('bloo:focus-chat', onFocusChat)
+    return () => {
+      window.removeEventListener('bloo:external-share', onFocusChat)
+      window.removeEventListener('bloo:focus-chat', onFocusChat)
+    }
+  }, [selectPrimaryView])
+
   const startInspectorResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const startX = e.clientX
@@ -1140,47 +1260,75 @@ export function App() {
   const workerStateKey = (presence.workers ?? []).map((w) => `${w.worker_id}:${w.status}`).join(',')
   const runningWorkerKey = (presence.workers ?? []).filter((w) => w.running || w.status === 'running').map((w) => w.worker_id).join(',')
 
-  const effectiveSidebarCollapsed = compactWindow || sidebarCollapsed
+  const effectiveSidebarCollapsed = mobileShell || compactWindow || sidebarCollapsed
+  const activeMobileTab: MobileTabId = mobileMoreOpen || isMobileMoreSubView
+    ? 'more'
+    : (primaryView === 'feed' || primaryView === 'goals' ? primaryView : 'chat')
+  const showMobileMoreHub = mobileShell && mobileMoreOpen
 
   return (
     <WhaleNavProvider value={(target) => handleRichCardOpen(target)}>
     <div
       data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : undefined}
+      data-layout={mobileShell ? 'mobile' : undefined}
       data-tauri={isTauri ? 'true' : undefined}
-      className="h-screen w-screen overflow-hidden flex text-[var(--text-primary)]"
+      className={cn(
+        'h-dvh w-screen overflow-hidden flex text-[var(--text-primary)]',
+        mobileShell && 'flex-col',
+      )}
     >
-      {/* L1 左侧主导航：宽/中窗（>=680px）常驻可折叠，窄窗（<680px）自动收起并以覆盖抽屉展开 */}
-      <PrimaryNav
-        active={primaryView}
-        onSelect={selectPrimaryView}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => {
-          if (compactWindow) setCompactNavOpen((v) => !v)
-          else setSidebarCollapsed((v) => !v)
-        }}
-        compact={compactWindow}
-        overlayOpen={compactNavOpen}
-        onCloseOverlay={() => setCompactNavOpen(false)}
-        hasUnreadChat={unreadCount > 0}
-        hasUnreadFeed={feedUnreadCount > 0}
-        hasPendingApproval={pendingCards.length > 0}
-        hasRunningAgents={runningWorkerKey !== ''}
-        connected={connected}
-        hasNotes={notesMounted}
-        isTauri={isTauri}
-      />
+      {/* L1 左侧主导航：桌面端常驻/抽屉；移动端改用底部 4 标签栏 */}
+      {!mobileShell && (
+        <PrimaryNav
+          active={primaryView}
+          onSelect={selectPrimaryView}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => {
+            if (compactWindow) setCompactNavOpen((v) => !v)
+            else setSidebarCollapsed((v) => !v)
+          }}
+          compact={compactWindow}
+          overlayOpen={compactNavOpen}
+          onCloseOverlay={() => setCompactNavOpen(false)}
+          hasUnreadChat={unreadCount > 0}
+          hasUnreadFeed={feedUnreadCount > 0}
+          hasPendingApproval={pendingCards.length > 0}
+          hasRunningAgents={runningWorkerKey !== ''}
+          connected={connected}
+          hasNotes={notesMounted}
+          isTauri={isTauri}
+        />
+      )}
 
       {/* L2 主内容纸面（Layer 0 满窗平贴） */}
+      {mobileShell && (
+        <div aria-hidden="true" className="shrink-0 w-full bg-[var(--bg-canvas)] pt-[var(--safe-top)]" />
+      )}
       <TopBarChromeProvider
-        leadingInsetPx={effectiveSidebarCollapsed ? (isTauri ? 106 : 44) : 0}
+        leadingInsetPx={!mobileShell && effectiveSidebarCollapsed ? (isTauri ? 106 : 44) : 0}
         fallbackLeading={
-          returnView && returnView !== primaryView ? (
+          mobileShell && !mobileMoreOpen && isMobileMoreSubView ? (
+            <BackButton label={navWords.back} onClick={handleBackToMobileMore} />
+          ) : returnView && returnView !== primaryView ? (
             <BackButton label={navWords.back} onClick={handleReturnView} />
           ) : undefined
         }
       >
-      <div className="flex-1 min-w-0 h-full flex relative bg-[var(--bg-canvas)]">
-        <div className={cn('flex-1 min-w-0 h-full flex', primaryView !== 'chat' && 'hidden')}>
+      <div className="flex-1 min-w-0 min-h-0 flex relative bg-[var(--bg-canvas)]">
+        {showMobileMoreHub && (
+          <div className="flex-1 min-w-0 h-full flex">
+            <MobileMoreView
+              personaName={personaName}
+              connected={connected}
+              hasNotes={notesMounted}
+              hasRunningAgents={runningWorkerKey !== ''}
+              dnd={dnd}
+              onToggleDnd={handleToggleDnd}
+              onOpenView={handleOpenFromMobileMore}
+            />
+          </div>
+        )}
+        <div className={cn('flex-1 min-w-0 h-full flex', (showMobileMoreHub || primaryView !== 'chat') && 'hidden')}>
           <main className="elevated-panel flex-1 min-w-0 h-full flex flex-col relative overflow-hidden">
             <TopBar
               personaName={personaName}
@@ -1235,7 +1383,9 @@ export function App() {
             />
 
             <PromptComposer
-              disabled={!connected}
+              disabled={!connected && !relayHasSession}
+              offlineQueueMode={!connected && relayHasSession}
+              mobileLayout={mobileShell}
               sending={sending}
               inputRef={inputRef}
               quoting={quoteTarget ? {
@@ -1350,7 +1500,7 @@ export function App() {
         </div>
 
         {isViewMounted('files') && (
-          <div className={primaryView === 'files' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'files' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <FilesView
               connected={connected}
               sources={fileSources}
@@ -1374,7 +1524,7 @@ export function App() {
         )}
 
         {isViewMounted('notes') && notesMounted && (
-          <div className={primaryView === 'notes' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'notes' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <NotesView
               connected={connected}
               sources={noteSources}
@@ -1387,7 +1537,7 @@ export function App() {
         )}
 
         {isViewMounted('feed') && (
-          <div className={primaryView === 'feed' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'feed' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <FeedView
               connected={connected}
               userProfile={userProfile}
@@ -1417,7 +1567,7 @@ export function App() {
         )}
 
         {isViewMounted('memory') && (
-          <div className={primaryView === 'memory' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'memory' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <MemoryView
               connected={connected}
               path={memoryPath}
@@ -1436,7 +1586,7 @@ export function App() {
         )}
 
         {isViewMounted('goals') && (
-          <div className={primaryView === 'goals' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'goals' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <MattersView
               connected={connected}
               focusRequest={focusMatter}
@@ -1475,7 +1625,7 @@ export function App() {
         )}
 
         {isViewMounted('agents') && (
-          <div className={primaryView === 'agents' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'agents' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <AgentsView
               connected={connected}
               personaName={personaName}
@@ -1492,7 +1642,7 @@ export function App() {
         )}
 
         {isViewMounted('settings') && (
-          <div className={primaryView === 'settings' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
+          <div className={!showMobileMoreHub && primaryView === 'settings' ? 'flex-1 min-w-0 h-full flex' : 'hidden'}>
             <SettingsView
               category={settingsCategory}
               onSelectCategory={setSettingsCategory}
@@ -1529,6 +1679,18 @@ export function App() {
         />
       </div>
       </TopBarChromeProvider>
+
+      {mobileShell && (
+        <MobileTabBar
+          active={activeMobileTab}
+          onSelect={handleSelectMobileTab}
+          hasUnreadChat={unreadCount > 0}
+          hasUnreadFeed={feedUnreadCount > 0}
+          hasPendingApproval={pendingCards.length > 0}
+          hasRunningAgents={runningWorkerKey !== ''}
+          connected={connected}
+        />
+      )}
 
       {recentFilePreview && (
         <LibraryFilePreviewModal

@@ -11,7 +11,7 @@ import {
 import whaleAvatarUrl from '@/assets/whale-avatar.png'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconAction } from '@/components/ui/button'
-import { FadeImage } from '@/components/ui/fade-image'
+import { GatewayFadeImage, GatewayVideo, useGatewayMediaUrl } from '@/lib/use-gateway-media'
 import { PageShell } from '@/components/ui/page-shell'
 import { ImageLightbox } from '@/components/ui/reading-modal'
 import { ViewStateGate } from '@/components/ui/view-state'
@@ -23,7 +23,6 @@ import { ActivityTimeline } from '@/components/feed/ActivityTimeline'
 import { feedLocale, feedMessages } from '@/components/feed/feed-text'
 import { useEscapeLayer } from '@/lib/escape-stack'
 import { formatShortTime } from '@/lib/format-time'
-import { apiUrl } from '@/lib/gateway'
 import { humanizeError } from '@/lib/humanize-error'
 import {
   fetchFeed,
@@ -72,12 +71,6 @@ function isLongFeedBody(body: string): boolean {
   return trimmed.length > 220 || lineBreaks >= 5
 }
 
-function resolveMediaSrc(rawUrl: string): string {
-  const url = String(rawUrl || '').trim()
-  if (!url) return ''
-  return url.startsWith('/') ? apiUrl(url) : url
-}
-
 function readImageAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -85,6 +78,43 @@ function readImageAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Failed to read image'))
     reader.readAsDataURL(file)
   })
+}
+
+function FeedMediaCard({
+  item,
+  aspectSquare,
+  onPreviewImage,
+}: {
+  item: FeedMedia
+  aspectSquare?: boolean
+  onPreviewImage: (src: string, alt: string) => void
+}) {
+  const resolved = useGatewayMediaUrl(item.url)
+  if (item.kind === 'video') {
+    return (
+      <GatewayVideo
+        src={item.url}
+        controls
+        playsInline
+        preload="metadata"
+        className={aspectSquare ? 'w-full aspect-square object-cover' : 'w-full max-h-[380px] object-contain'}
+      />
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => { if (resolved) onPreviewImage(resolved, item.alt || '') }}
+      className={aspectSquare ? 'block w-full cursor-zoom-in' : 'mt-2.5 block w-full overflow-hidden rounded-xl border border-[var(--border-hairline)] cursor-zoom-in text-left'}
+    >
+      <GatewayFadeImage
+        src={item.url}
+        alt={item.alt || ''}
+        className={aspectSquare ? 'w-full aspect-square object-cover' : 'w-full max-h-[380px] object-cover'}
+        loading="lazy"
+      />
+    </button>
+  )
 }
 
 function FeedMediaGrid({
@@ -97,34 +127,14 @@ function FeedMediaGrid({
   if (!media.length) return null
   if (media.length === 1) {
     const item = media[0]
-    const src = resolveMediaSrc(item.url)
     if (item.kind === 'video') {
       return (
         <div className="mt-2.5 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-black/5">
-          <video
-            src={src}
-            controls
-            playsInline
-            preload="metadata"
-            className="w-full max-h-[380px] object-contain"
-          />
+          <FeedMediaCard item={item} onPreviewImage={onPreviewImage} />
         </div>
       )
     }
-    return (
-      <button
-        type="button"
-        onClick={() => onPreviewImage(src, item.alt || '')}
-        className="mt-2.5 block w-full overflow-hidden rounded-xl border border-[var(--border-hairline)] cursor-zoom-in text-left"
-      >
-        <FadeImage
-          src={src}
-          alt={item.alt || ''}
-          className="w-full max-h-[380px] object-cover"
-          loading="lazy"
-        />
-      </button>
-    )
+    return <FeedMediaCard item={item} onPreviewImage={onPreviewImage} />
   }
 
   const shown = media.slice(0, 9)
@@ -132,38 +142,14 @@ function FeedMediaGrid({
 
   return (
     <div className={cn('mt-2.5 grid gap-1.5', colsClass)}>
-      {shown.map((item, idx) => {
-        const src = resolveMediaSrc(item.url)
-        return (
-          <div
-            key={`${item.url}-${idx}`}
-            className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
-          >
-            {item.kind === 'video' ? (
-              <video
-                src={src}
-                controls
-                playsInline
-                preload="metadata"
-                className="w-full aspect-square object-cover"
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => onPreviewImage(src, item.alt || '')}
-                className="block w-full cursor-zoom-in"
-              >
-                <FadeImage
-                  src={src}
-                  alt={item.alt || ''}
-                  className="w-full aspect-square object-cover"
-                  loading="lazy"
-                />
-              </button>
-            )}
-          </div>
-        )
-      })}
+      {shown.map((item, idx) => (
+        <div
+          key={`${item.url}-${idx}`}
+          className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
+        >
+          <FeedMediaCard item={item} aspectSquare onPreviewImage={onPreviewImage} />
+        </div>
+      ))}
     </div>
   )
 }

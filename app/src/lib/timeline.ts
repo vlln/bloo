@@ -6,8 +6,9 @@
 import type { HistoryItem, InboundRecord, OutboundBlock, OutboundRecord, OutgoingAttachment } from '@/lib/gateway'
 import type { ChatMessage } from '@/components/chat/message-model'
 
-/** Channels whose words are desktop bubbles; everything else folds into a transcript. */
-export const isConversationChannel = (channel?: string) => !channel || channel === 'web' || channel === 'desktop'
+/** Channels whose words are primary conversation bubbles; everything else folds into a transcript. */
+export const isConversationChannel = (channel?: string) =>
+  !channel || channel === 'web' || channel === 'desktop' || channel === 'mobile' || channel.startsWith('mobile:')
 
 export const isConversationInbound = (record: InboundRecord) => isConversationChannel(record.channel)
 

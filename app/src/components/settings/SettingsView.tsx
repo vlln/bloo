@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { ArrowUpRight, Camera, Globe, Monitor, GearSix as Settings, Terminal } from '@phosphor-icons/react'
 import {
+  clearDeviceToken,
+  deviceToken,
   openExternalTarget,
   getPetWindowVisible,
   onPetWindowVisibility,
@@ -28,6 +30,7 @@ import { VaultSettingsGroup } from './VaultSettingsGroup'
 import { ManagedChannelsGroup, McpSettingsGroup } from './ExtensionsSettings'
 import { ModelProvidersGroup } from './ModelProvidersGroup'
 import { AboutUpdateGroup } from './AboutUpdateGroup'
+import { MobileDevicesGroup } from './MobileDevicesGroup'
 import { cn } from '@/lib/utils'
 import { useEscapeLayer } from '@/lib/escape-stack'
 import {
@@ -105,6 +108,15 @@ export function SettingsView({
   const locale = settingsLocale()
   const t = settingsMessages[locale]
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+  const isDeviceClient = !isTauri && Boolean(deviceToken()) && !workKey()
+  const androidBridge = typeof window !== 'undefined'
+    ? (window as unknown as { BlooAndroid?: { isKeepaliveEnabled?: () => boolean; setKeepalive?: (on: boolean) => void } }).BlooAndroid
+    : undefined
+  const hasAndroidKeepalive = typeof androidBridge?.setKeepalive === 'function'
+  const [keepaliveOn, setKeepaliveOn] = React.useState(() => {
+    try { return Boolean(androidBridge?.isKeepaliveEnabled?.()) } catch { return false }
+  })
+  const effectiveCategory: SettingsCategory = isDeviceClient ? 'appearance' : category
   const [gazeEnabled, setGazeEnabled] = React.useState(() => {
     try { return typeof window !== 'undefined' ? window.localStorage.getItem('whale.pet.gaze') !== 'off' : true } catch { return true }
   })
@@ -336,21 +348,21 @@ export function SettingsView({
           title={t.title}
           icon={<Settings className="h-[22px] w-[22px]" weight="duotone" />}
           iconColor="var(--text-secondary)"
-          center={
+          center={isDeviceClient ? undefined : (
             <TopSegmentedTabs
               role="tablist"
               ariaLabel={t.title}
-              value={category}
+              value={effectiveCategory}
               onChange={onSelectCategory}
               options={CATEGORIES.map(({ id, label }) => ({
                 value: id,
                 label: t[label],
               }))}
             />
-          }
+          )}
         >
           <KeepAliveSwitch
-            active={category}
+            active={effectiveCategory}
             panelClassName="space-y-7"
             panels={[
               {
@@ -523,7 +535,7 @@ export function SettingsView({
                       </SettingsGroup>
                     )}
 
-                    {!isTauri && (
+                    {!isTauri && !isDeviceClient && (
                       <SettingsGroup title={t.accessKey}>
                         <SettingsRow
                           title={t.gatewayKey}
@@ -597,6 +609,42 @@ export function SettingsView({
                       )}
                     </SettingsGroup>
 
+                    {isDeviceClient && (
+                      <SettingsGroup title={t.mobileDisconnect}>
+                        {hasAndroidKeepalive && (
+                          <SettingsRow
+                            title={t.mobileKeepalive}
+                            subtitle={t.mobileKeepaliveHint}
+                            control={
+                              <Switch
+                                checked={keepaliveOn}
+                                aria-label={t.mobileKeepalive}
+                                onCheckedChange={(checked) => {
+                                  setKeepaliveOn(checked)
+                                  try { androidBridge?.setKeepalive?.(checked) } catch { /* ignore */ }
+                                }}
+                              />
+                            }
+                          />
+                        )}
+                        <SettingsRow
+                          title={t.mobileDisconnect}
+                          control={
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => {
+                                clearDeviceToken()
+                                window.location.reload()
+                              }}
+                            >
+                              {t.mobileDisconnectBtn}
+                            </Button>
+                          }
+                        />
+                      </SettingsGroup>
+                    )}
+
                     <AboutUpdateGroup isTauri={isTauri} />
                   </>
                 ),
@@ -623,6 +671,8 @@ export function SettingsView({
                       />
                       <ManagedChannelsGroup connected={connected} />
                     </SettingsGroup>
+
+                    <MobileDevicesGroup connected={connected} onToast={onToast} />
                   </>
                 ),
               },

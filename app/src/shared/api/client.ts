@@ -1,4 +1,49 @@
-let discoveredBaseUrl = ''
+import {
+  activeAuthToken,
+  apiUrl,
+  clearDeviceToken,
+  clearRelaySession,
+  deviceToken,
+  extractPairTokenFromInput,
+  getDiscoveredGatewayBaseUrl,
+  getGatewayTransport,
+  getRawHttpTransport,
+  getRelayConnectionStatus,
+  getRelaySession,
+  hasRelaySession,
+  isAllowedGatewayUrl,
+  onInboxFlushed,
+  ownerHeaders,
+  pairWithEncodedToken,
+  resolveGatewayBaseUrl,
+  saveDeviceToken,
+  saveWorkKey,
+  setDiscoveredGatewayBaseUrl,
+  subscribeRelayStatus,
+  workKey,
+} from './transport'
+
+export {
+  activeAuthToken,
+  apiUrl,
+  clearDeviceToken,
+  clearRelaySession,
+  deviceToken,
+  extractPairTokenFromInput,
+  getGatewayTransport,
+  getRelayConnectionStatus,
+  getRelaySession,
+  hasRelaySession,
+  isAllowedGatewayUrl,
+  onInboxFlushed,
+  ownerHeaders,
+  pairWithEncodedToken,
+  resolveGatewayBaseUrl,
+  saveDeviceToken,
+  saveWorkKey,
+  subscribeRelayStatus,
+  workKey,
+}
 
 export const HOST_INVALID_KEY_ERROR = '工作面板访问密钥无效'
 
@@ -54,10 +99,77 @@ export async function installDsh(): Promise<string> {
 
 export async function initGatewayDiscovery(): Promise<string> {
   if (typeof window === 'undefined') return ''
+  // Auto-redeem E2EE pairing link (`#pair=bloo1_...` or `?pair=bloo1_...`) or legacy LAN code,
+  // then scrub the pairing secret from the address bar immediately.
+  const win = window as unknown as { __blooPairError?: string }
+  const params = new URLSearchParams(window.location.search)
+  const rawHash = window.location.hash || ''
+  const hashHasPair = /(?:^|[#&])pair=/.test(rawHash)
+  const pairParam = params.get('pair')?.trim()
+  const hadPairInput = Boolean(hashHasPair || params.has('pair'))
+  const scrubPairFromUrl = () => {
+    params.delete('pair')
+    const nextSearch = params.toString()
+    const cleanHash = hashHasPair ? '' : rawHash
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${cleanHash}`
+    window.history?.replaceState?.(null, '', cleanUrl)
+  }
+  try {
+    const hashToken = extractPairTokenFromInput(rawHash)
+    const queryToken = pairParam ? extractPairTokenFromInput(pairParam) : null
+    const encodedToken = hashToken || queryToken
+    if (encodedToken) {
+      await pairWithEncodedToken(encodedToken, {
+        httpRequest: (url, init) => getRawHttpTransport().request(url, init),
+      })
+    } else if (pairParam) {
+      const gwParam = params.get('gateway')?.trim()
+      if (gwParam) {
+        const normalized = gwParam.replace(/\/+$/, '')
+        try { window.localStorage?.setItem('whale.gateway.url', normalized) } catch { /* ignore */ }
+        setDiscoveredGatewayBaseUrl(normalized)
+      }
+      const targetBase = (gwParam || resolveGatewayBaseUrl() || window.location.origin).replace(/\/+$/, '')
+      const url = new URL(`${targetBase}/gateway/devices/pair`, window.location.origin)
+      if (!isAllowedGatewayUrl(url)) {
+        throw new Error('配对地址无效')
+      }
+      const res = await getRawHttpTransport().request(url.toString(), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          pairCode: pairParam,
+          name: typeof navigator !== 'undefined' ? (navigator.userAgent.includes('Android') ? 'Android Browser' : 'Mobile Browser') : 'Mobile Browser',
+          platform: typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent) ? 'android' : 'web',
+        }),
+      })
+      const data = await res.json().catch(() => null) as { deviceToken?: string; error?: string } | null
+      if (!res.ok || !data?.deviceToken) {
+        throw new Error(data?.error || '配对码无效或已过期')
+      }
+      saveDeviceToken(data.deviceToken, targetBase)
+    } else if (hashHasPair) {
+      throw new Error('配对口令无效或已过期')
+    } else {
+      const gwParam = params.get('gateway')?.trim()
+      if (gwParam) {
+        const normalized = gwParam.replace(/\/+$/, '')
+        try { window.localStorage?.setItem('whale.gateway.url', normalized) } catch { /* ignore */ }
+        setDiscoveredGatewayBaseUrl(normalized)
+      }
+    }
+  } catch (err) {
+    if (hadPairInput) {
+      win.__blooPairError = err instanceof Error && err.message ? err.message : '配对码无效或已过期'
+    }
+  } finally {
+    if (hadPairInput) scrubPairFromUrl()
+  }
+
   if (isTauriRuntime()) {
     try {
       const url = await tauriInvoke<string>('discover_gateway_url')
-      if (url) discoveredBaseUrl = url.replace(/\/+$/, '')
+      if (url) setDiscoveredGatewayBaseUrl(url)
     } catch {
       // Fall back to query/localStorage/relative origin.
     }
@@ -65,7 +177,7 @@ export async function initGatewayDiscovery(): Promise<string> {
       const status = await bootStatus()
       const reported = status?.gatewayUrl?.replace(/\/+$/, '') ?? null
       if (reported && !resolveGatewayBaseUrl()) {
-        discoveredBaseUrl = reported
+        setDiscoveredGatewayBaseUrl(reported)
       }
       // The host hands us the work panel key, so the user never types it. Only
       // bind it to the gateway it was issued for (ignore ?gateway= overrides).
@@ -76,65 +188,17 @@ export async function initGatewayDiscovery(): Promise<string> {
       // Older builds without boot_status just skip auto-provisioning.
     }
   }
+  if (!resolveGatewayBaseUrl() && getDiscoveredGatewayBaseUrl()) {
+    return getDiscoveredGatewayBaseUrl()
+  }
   return resolveGatewayBaseUrl()
 }
 
-export function resolveGatewayBaseUrl(): string {
-  if (typeof window === 'undefined') return ''
-  const params = new URLSearchParams(window.location.search)
-  const fromQuery = params.get('gateway')
-  if (fromQuery) return fromQuery.replace(/\/+$/, '')
-  const fromStorage = window.localStorage.getItem('whale.gateway.url')
-  if (fromStorage) return fromStorage.replace(/\/+$/, '')
-  if (discoveredBaseUrl) return discoveredBaseUrl
-  return ''
-}
-
-export function apiUrl(path: string): string {
-  const base = resolveGatewayBaseUrl()
-  return `${base}${path}`
-}
-
-export function workKey(): string {
-  if (typeof window === 'undefined') return ''
-  const scoped = window.sessionStorage.getItem(`whale.work.key:${resolveGatewayBaseUrl()}`)
-  if (scoped) return scoped
-  // Fallback: the managed gateway may have restarted on a new port, orphaning the
-  // key stored under the old URL. There is only ever one managed key per app run,
-  // so accept any whale.work.key:* entry rather than stranding the UI keyless.
-  for (let i = 0; i < window.sessionStorage.length; i += 1) {
-    const k = window.sessionStorage.key(i)
-    if (k?.startsWith('whale.work.key:')) {
-      const v = window.sessionStorage.getItem(k)
-      if (v) return v
-    }
-  }
-  return ''
-}
-
-export function saveWorkKey(key: string) {
-  const storageKey = `whale.work.key:${resolveGatewayBaseUrl()}`
-  const value = key.trim()
-  if (value) window.sessionStorage.setItem(storageKey, value)
-  else window.sessionStorage.removeItem(storageKey)
-}
-
-/** Speaking as the owner needs the work key (the gateway rejects anonymous callers). */
-export function ownerHeaders(): Record<string, string> {
-  const key = workKey()
-  return key ? { authorization: `Bearer ${key}` } : {}
-}
-
 export async function fetchWork<T>(path: string, init: RequestInit = {}, _showServerError = false): Promise<T> {
-  const key = workKey()
+  const key = activeAuthToken()
   if (!key) throw new Error('未配置工作面板访问密钥')
-  const url = new URL(apiUrl(path), window.location.origin)
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname))) {
-    throw new Error('工作面板需要 HTTPS 或本机连接')
-  }
-  const res = await fetch(url, {
+  const res = await getGatewayTransport().request(path, {
     ...init,
-    headers: { authorization: `Bearer ${key}`, ...init.headers },
     redirect: 'error',
   })
   if (!res.ok) {

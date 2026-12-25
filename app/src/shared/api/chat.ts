@@ -1,5 +1,5 @@
 import type { BodyCuePayload, BodyInteractionEvent, SurfaceFocusEvent } from '@/lib/pet-gateway'
-import { apiUrl, ownerHeaders } from './client'
+import { createClientMsgId, detectClientChannelId, getGatewayTransport } from './transport'
 
 export type CoreAgentState = 'idle' | 'working' | 'waiting_user' | 'dnd'
 
@@ -242,7 +242,7 @@ export async function fetchGatewayHistory(cursor?: string | null): Promise<{
   hasMore?: boolean
   nextCursor?: string | null
 }> {
-  const res = await fetch(apiUrl(`/gateway/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`))
+  const res = await getGatewayTransport().request(`/gateway/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
@@ -250,7 +250,7 @@ export async function fetchGatewayHistory(cursor?: string | null): Promise<{
 export async function updateGatewayPresence(
   patch: Partial<PresenceState>,
 ): Promise<{ ok: boolean; presence: PresenceState }> {
-  const res = await fetch(apiUrl('/gateway/presence'), {
+  const res = await getGatewayTransport().request('/gateway/presence', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     signal: AbortSignal.timeout(6000),
@@ -265,7 +265,7 @@ export async function updateGatewayPresence(
 
 export async function fetchReactions(): Promise<Record<string, { target: string; emoji: string; at: string }>> {
   try {
-    const res = await fetch(apiUrl('/gateway/reactions'))
+    const res = await getGatewayTransport().request('/gateway/reactions')
     if (!res.ok) return {}
     const body = await res.json()
     return body?.reactions && typeof body.reactions === 'object' ? body.reactions : {}
@@ -279,11 +279,16 @@ export async function postReaction(payload: {
   excerpt?: string
   role?: 'user' | 'assistant'
   target?: string
+  clientMsgId?: string
 }): Promise<{ ok: boolean }> {
-  const res = await fetch(apiUrl('/gateway/react'), {
+  const res = await getGatewayTransport().request('/gateway/react', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      channelId: detectClientChannelId(),
+      clientMsgId: payload.clientMsgId || createClientMsgId(),
+      ...payload,
+    }),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
@@ -293,16 +298,18 @@ export async function sendInboundMessage(payload: {
   text: string
   attachments?: OutgoingAttachment[]
   replyTo?: ReplyRef
-}): Promise<{ ok: boolean; envelopeId?: string; factSeq?: number; factEpoch?: string; reply?: unknown }> {
-  const { attachments = [], ...rest } = payload
+  clientMsgId?: string
+}): Promise<{ ok: boolean; envelopeId?: string; clientMsgId?: string; deduplicated?: boolean; queuedOffline?: boolean; factSeq?: number; factEpoch?: string; reply?: unknown }> {
+  const { attachments = [], clientMsgId, ...rest } = payload
   const files = attachments.map((a) => ('path' in a ? { name: a.name, pathOrUrl: a.path } : { name: a.name, mediaType: a.mediaType, data: a.data }))
-  const res = await fetch(apiUrl('/gateway/inbound'), {
+  const res = await getGatewayTransport().request('/gateway/inbound', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...ownerHeaders() },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      channelId: 'web',
+      channelId: detectClientChannelId(),
       senderId: 'owner',
       target: { kind: 'hyperagent' },
+      clientMsgId: clientMsgId || createClientMsgId(),
       ...rest,
       ...(files.length ? { files } : {}),
     }),
@@ -321,11 +328,17 @@ export async function submitCardAction(payload: {
   taskId?: string
   label: string
   comment?: string
+  clientMsgId?: string
 }): Promise<{ ok: boolean; action: CardActionEvent }> {
-  const res = await fetch(apiUrl('/gateway/actions'), {
+  const res = await getGatewayTransport().request('/gateway/actions', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ channelId: 'web', senderId: 'owner', ...payload }),
+    body: JSON.stringify({
+      channelId: detectClientChannelId(),
+      senderId: 'owner',
+      clientMsgId: payload.clientMsgId || createClientMsgId(),
+      ...payload,
+    }),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
@@ -337,11 +350,15 @@ export async function submitRichCardAction(payload: {
   label?: string
   values?: Record<string, unknown>
   summary?: string
+  clientMsgId?: string
 }): Promise<{ ok: boolean; card?: RichCardRecord; alreadySettled?: boolean; error?: string; reason?: string }> {
-  const res = await fetch(apiUrl('/gateway/card-action'), {
+  const res = await getGatewayTransport().request('/gateway/card-action', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      clientMsgId: payload.clientMsgId || createClientMsgId(),
+    }),
   })
   const body = (await res.json().catch(() => ({}))) as {
     ok?: boolean
@@ -363,7 +380,7 @@ export async function saveRichCardState(
   cardId: string,
   state: Record<string, unknown>,
 ): Promise<{ ok: boolean; card?: RichCardRecord; error?: string }> {
-  const res = await fetch(apiUrl('/gateway/card-state'), {
+  const res = await getGatewayTransport().request('/gateway/card-state', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ card_id: cardId, state }),
@@ -383,7 +400,7 @@ export async function saveRichCardState(
 export function connectGatewayStream(handlers: {
   afterSeq?: number
   /** SSE 报的身份；桌面端必须传自己的 channelId（如 'desktop:pet'），
-   *  服务端用它计数在线状态，缺省 'web' 会让桌面表面显示离线。 */
+   *  服务端用它计数在线状态，缺省按当前客户端形态推断（'web' / 'mobile'）。 */
   channelId?: string
   onReady?: (data: { presence?: PresenceState; outboxSeq?: number }) => void
   onInbound?: (record: InboundRecord) => void
@@ -402,64 +419,65 @@ export function connectGatewayStream(handlers: {
   onError?: () => void
 }): () => void {
   const after = handlers.afterSeq ?? 0
-  const channelQuery = handlers.channelId
-    ? `&channelId=${encodeURIComponent(handlers.channelId)}`
+  const resolvedChannel = handlers.channelId ?? (detectClientChannelId() === 'mobile' ? 'mobile' : '')
+  const channelQuery = resolvedChannel
+    ? `&channelId=${encodeURIComponent(resolvedChannel)}`
     : ''
-  const es = new EventSource(apiUrl(`/gateway/stream?after=${after}${channelQuery}`))
-
-  es.addEventListener('ready', (ev) => {
-    try { handlers.onReady?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
+  return getGatewayTransport().subscribe(`/gateway/stream?after=${after}${channelQuery}`, {
+    onEvent(event, data) {
+      switch (event) {
+        case 'ready':
+          handlers.onReady?.(data as { presence?: PresenceState; outboxSeq?: number })
+          break
+        case 'inbound':
+          handlers.onInbound?.(data as InboundRecord)
+          break
+        case 'outbound':
+          handlers.onOutbound?.(data as OutboundRecord)
+          break
+        case 'presence':
+          handlers.onPresence?.(data as PresenceState)
+          break
+        case 'card_action':
+          handlers.onCardAction?.(data as CardActionEvent)
+          break
+        case 'card_upsert': {
+          const parsed = data as { card?: RichCardRecord }
+          if (parsed?.card?.card_id) handlers.onCardUpsert?.(parsed.card)
+          break
+        }
+        case 'approval_request':
+          handlers.onApprovalRequest?.(data as { id: string; tool?: string; summary?: string; reason?: string; createdAt?: string })
+          break
+        case 'approval_resolved':
+          handlers.onApprovalResolved?.(data as { id: string; decision?: string })
+          break
+        case 'body_cue':
+          try {
+            handlers.onBodyCue?.(data as BodyCuePayload)
+          } catch (error) {
+            console.warn('[gateway] body cue handling failed', error)
+          }
+          break
+        case 'turn_fact':
+          handlers.onTurnFact?.(data as TurnFact)
+          break
+        case 'turn_facts_reset':
+          handlers.onTurnFactsReset?.()
+          break
+        case 'reaction':
+          handlers.onReaction?.(data as { target: string; emoji: string; action: string; actor?: string })
+          break
+        case 'body_interaction':
+          handlers.onBodyInteraction?.(data as BodyInteractionEvent)
+          break
+        case 'surface_focus':
+          handlers.onSurfaceFocus?.(data as SurfaceFocusEvent)
+          break
+        default:
+          break
+      }
+    },
+    onError: handlers.onError,
   })
-  es.addEventListener('inbound', (ev) => {
-    try { handlers.onInbound?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('outbound', (ev) => {
-    try { handlers.onOutbound?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('presence', (ev) => {
-    try { handlers.onPresence?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('card_action', (ev) => {
-    try { handlers.onCardAction?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('card_upsert', (ev) => {
-    try {
-      const parsed = JSON.parse((ev as MessageEvent).data) as { card?: RichCardRecord }
-      if (parsed?.card?.card_id) handlers.onCardUpsert?.(parsed.card)
-    } catch { /* ignore */ }
-  })
-  es.addEventListener('approval_request', (ev) => {
-    try { handlers.onApprovalRequest?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('approval_resolved', (ev) => {
-    try { handlers.onApprovalResolved?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('body_cue', (ev) => {
-    try {
-      handlers.onBodyCue?.(JSON.parse((ev as MessageEvent).data))
-    } catch (error) {
-      console.warn('[gateway] body cue handling failed', error)
-    }
-  })
-  es.addEventListener('turn_fact', (ev) => {
-    try { handlers.onTurnFact?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('turn_facts_reset', () => {
-    handlers.onTurnFactsReset?.()
-  })
-  es.addEventListener('reaction', (ev) => {
-    try { handlers.onReaction?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('body_interaction', (ev) => {
-    try { handlers.onBodyInteraction?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-  es.addEventListener('surface_focus', (ev) => {
-    try { handlers.onSurfaceFocus?.(JSON.parse((ev as MessageEvent).data)) } catch { /* ignore */ }
-  })
-
-  es.onerror = () => {
-    handlers.onError?.()
-  }
-
-  return () => es.close()
 }
