@@ -29,6 +29,7 @@ export function randomBase64Url(byteLen?: number): string
 export function sha256HexWeb(input: string | Uint8Array | ArrayBuffer): Promise<string>
 export function generateX25519KeyPair(): Promise<{ publicKeyB64: string; privateKeyJwk: JsonWebKey }>
 export function validateX25519PublicKey(pubB64: string): Promise<boolean>
+export function computeKeyFingerprint(pubB64: string): Promise<string>
 export function derivePairKeys(params: {
   myPrivJwk: JsonWebKey
   peerPubB64: string

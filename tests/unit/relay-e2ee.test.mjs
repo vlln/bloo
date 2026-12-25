@@ -6,6 +6,7 @@ import test from 'node:test'
 import { createGateway } from 'whale-girl-bot/gateway'
 import { createWebClientAdapter } from 'whale-girl-bot/gateway/adapters/client-web'
 import {
+  computeKeyFingerprint,
   decodePairingToken,
   derivePairKeys,
   deriveSessionKey,
@@ -13,6 +14,7 @@ import {
   openFrame,
   sealFrame,
 } from '../../host/protocol/relay-crypto.mjs'
+import { computeKeyFingerprintSync } from '../../host/protocol/device-registry.mjs'
 import { connectWebSocket } from '../../host/protocol/ws-codec.mjs'
 import { createRelayServer } from '../../relay/server.mjs'
 
@@ -112,6 +114,14 @@ test('Relay E2EE: pairing, tampered AAD/ct rejection, RPC/SSE/ownerOnly, offline
   const parsedToken = decodePairingToken(ticket.pairToken)
   assert.ok(parsedToken)
   assert.equal(parsedToken.brainId, ticket.brainId.toLowerCase())
+  const FP_RE = /^[0-9A-F]{4}( [0-9A-F]{4}){3}$/
+  assert.match(ticket.brainFingerprint, FP_RE)
+  assert.equal(ticket.brainFingerprint, await computeKeyFingerprint(ticket.brainPub))
+  assert.equal(ticket.brainFingerprint, computeKeyFingerprintSync(ticket.brainPub))
+  assert.equal(await computeKeyFingerprint(''), '')
+  assert.equal(await computeKeyFingerprint('not-a-valid-key'), '')
+  assert.equal(computeKeyFingerprintSync(''), '')
+  assert.equal(computeKeyFingerprintSync('not-a-valid-key'), '')
 
   const deviceKp = await generateX25519KeyPair()
   const { pairEncKey, relayAuthToken } = await derivePairKeys({
@@ -144,6 +154,16 @@ test('Relay E2EE: pairing, tampered AAD/ct rejection, RPC/SSE/ownerOnly, offline
   assert.ok(paired.deviceToken.startsWith('wgd_'))
   const deviceId = paired.deviceId
   const brainId = paired.brainId.toLowerCase()
+  const devListRes = await fetch(`${gw1.started.url}/gateway/devices`, {
+    headers: { authorization: `Bearer ${ownerSecret}` },
+  })
+  const devListBody = await devListRes.json()
+  assert.equal(devListBody.brainFingerprint, ticket.brainFingerprint)
+  const devEntry = devListBody.devices.find((d) => d.deviceId === deviceId)
+  assert.ok(devEntry)
+  assert.match(devEntry.fingerprint, FP_RE)
+  assert.equal(devEntry.fingerprint, await computeKeyFingerprint(deviceKp.publicKeyB64))
+  assert.equal(devEntry.fingerprint, computeKeyFingerprintSync(deviceKp.publicKeyB64))
 
   // Relay store must never contain plaintext pairKey or deviceToken, only relayAuthHash.
   const brainsRaw = readFileSync(join(relayDir, 'brains.json'), 'utf8')

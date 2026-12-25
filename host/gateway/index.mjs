@@ -1978,6 +1978,7 @@ export function createGateway(options = {}) {
             return sendJson(res, 200, {
               ok: true,
               brainId: deviceRegistry.getBrainId(),
+              brainFingerprint: deviceRegistry.getBrainFingerprint(),
               devices: deviceRegistry.listDevices(),
               lanEnabled: Boolean(lanServer || primaryIsWildcard),
               lanPort: primaryIsWildcard ? primaryResolvedPort : lanPort,

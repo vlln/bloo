@@ -102,6 +102,18 @@ export async function validateX25519PublicKey(pubB64) {
   }
 }
 
+export async function computeKeyFingerprint(pubB64) {
+  if (typeof pubB64 !== 'string' || !pubB64.trim()) return ''
+  try {
+    const raw = base64UrlToBytes(pubB64.trim())
+    if (raw.byteLength !== 32) return ''
+    const hex = (await sha256HexWeb(raw)).slice(0, 16).toUpperCase()
+    return `${hex.slice(0, 4)} ${hex.slice(4, 8)} ${hex.slice(8, 12)} ${hex.slice(12, 16)}`
+  } catch {
+    return ''
+  }
+}
+
 async function deriveSharedHkdfKey(myPrivJwk, peerPubB64) {
   const myPriv = await globalThis.crypto.subtle.importKey(
     'jwk',

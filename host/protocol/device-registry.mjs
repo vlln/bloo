@@ -10,6 +10,7 @@ import {
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  base64UrlToBytes,
   derivePairKeys,
   encodePairingToken,
   openFrame,
@@ -81,12 +82,25 @@ function generateBrainKeyPairSync() {
   }
 }
 
+export function computeKeyFingerprintSync(pubB64) {
+  if (typeof pubB64 !== 'string' || !pubB64.trim()) return ''
+  try {
+    const raw = base64UrlToBytes(pubB64.trim())
+    if (raw.byteLength !== 32) return ''
+    const hex = createHash('sha256').update(raw).digest('hex').slice(0, 16).toUpperCase()
+    return `${hex.slice(0, 4)} ${hex.slice(4, 8)} ${hex.slice(8, 12)} ${hex.slice(12, 16)}`
+  } catch {
+    return ''
+  }
+}
+
 function sanitizeDevice(record) {
   return {
     deviceId: record.deviceId,
     name: record.name,
     platform: record.platform,
     hasE2ee: Boolean(record.devicePub && record.relayAuthHash),
+    fingerprint: record.devicePub ? computeKeyFingerprintSync(record.devicePub) : '',
     pairedAt: record.pairedAt,
     lastSeenAt: record.lastSeenAt,
     revokedAt: record.revokedAt ?? null,
@@ -195,6 +209,10 @@ export function createDeviceRegistry({ runtimeDir = '', nowFn = Date.now, defaul
       return ensureState().brainId
     },
 
+    getBrainFingerprint() {
+      return computeKeyFingerprintSync(ensureState().brainKeyPair.publicKeyB64)
+    },
+
     getBrainIdentity() {
       const s = ensureState()
       return {
@@ -280,6 +298,7 @@ export function createDeviceRegistry({ runtimeDir = '', nowFn = Date.now, defaul
         expiresAt: new Date(expiresAt).toISOString(),
         brainId: current.brainId,
         brainPub: current.brainKeyPair.publicKeyB64,
+        brainFingerprint: computeKeyFingerprintSync(current.brainKeyPair.publicKeyB64),
         relayUrl: effectiveRelay,
       }
     },
