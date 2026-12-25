@@ -539,6 +539,7 @@ export function apply(ctx, config = {}) {
       workspaceDir: join(whaleHome, 'routines'),
       workspaceName: '例行',
       agentPreset: 'worker-general',
+      agentId: spec.key,
       sessionPrefix: `whale-routine-${spec.id}`,
       title: `例行：${spec.title}`,
       timeoutMs: spec.timeoutMs,

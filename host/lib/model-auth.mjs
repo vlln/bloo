@@ -1,6 +1,7 @@
 // Unified multi-provider / multi-model auth service + HTTP handler (`/whale/model-auth`).
 // Reuses DSH native `dsh-llm-pi-ai` providers map, `ctx.credentials`, `deepseekAccount`,
 // and `agentDefaultModel` — zero parallel config files, backward compatible with `whale-custom`.
+import { readAgentModels, setAgentModel } from './agent-models.mjs'
 
 const DEFAULT_CONTEXT_WINDOW = 256000
 const PROVIDER_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -284,7 +285,8 @@ export function createModelAuthService(modelAuth = {}) {
     }
 
     const ready = account.status === 'credential-stored' || officialKey.configured || customKey.configured || anyCustomConfigured
-    return { ok: true, ready, account, apiKey, providers, selection, models, ...(errors.length ? { errors } : {}) }
+    const agentModels = readAgentModels(modelAuth?.runtimeDir)
+    return { ok: true, ready, account, apiKey, providers, selection, models, agentModels, ...(errors.length ? { errors } : {}) }
   }
 
   const selectModel = async ({ provider, model }) => {
@@ -539,6 +541,18 @@ export async function handleModelAuthHttp(req, res, { modelAuth, readBody, reply
       if (syncErr) return reply(502, { ok: false, error: `模型已保存但未能应用到当前会话：${syncErr instanceof Error ? syncErr.message : String(syncErr)}` })
     }
     return reply(200, await svc.readSnapshot())
+  }
+  if (action === 'select_agent_model') {
+    try {
+      setAgentModel(
+        input?.agentId,
+        { provider: input?.provider, model: input?.model },
+        modelAuth?.runtimeDir,
+      )
+      return reply(200, await svc.readSnapshot())
+    } catch (err) {
+      return reply(400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
   }
   return reply(400, { ok: false, error: `Unknown model-auth action: ${action}` })
 }

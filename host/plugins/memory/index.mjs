@@ -9,6 +9,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 import { defineDescriptor } from '../../protocol/manifest.mjs'
+import { applyAgentModelSelection } from '../../lib/agent-models.mjs'
 
 export const name = 'whale-memory'
 export const manifestDescriptor = defineDescriptor({
@@ -281,6 +282,7 @@ async function runMemorySession({
       ? { sessionId, workspaceId, agentPreset: 'whale-memory' }
       : { sessionId, cwd: memoryRoot, agentPreset: 'whale-memory' },
   )
+  await applyAgentModelSelection(controller, sessionId, MEMORY_AGENT.id, { logger: ctx?.logger })
   try {
     await controller.rename?.({ sessionId, title })
   } catch {

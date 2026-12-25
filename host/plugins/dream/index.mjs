@@ -307,6 +307,7 @@ export function apply(ctx, config = {}) {
       workspaceDir: service.rootDir,
       workspaceName: '做梦反思',
       agentPreset: 'whale-dream',
+      agentId: 'dream',
       sessionPrefix: 'whale-dream-reflect',
       title: `推断 · ${today}`,
       prompt,

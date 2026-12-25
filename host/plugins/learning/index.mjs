@@ -332,6 +332,7 @@ export function apply(ctx, config = {}) {
         workspaceDir: service.rootDir,
         workspaceName: '持续学习',
         agentPreset: 'whale-learning',
+        agentId: 'learning',
         sessionPrefix: 'whale-learning-review',
         title: `复盘 · ${today}`,
         prompt,

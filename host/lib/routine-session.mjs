@@ -3,6 +3,7 @@
 // and minimal-privilege preset, creating real inspectable sessions in DSH's left tree.
 import { mkdirSync } from 'node:fs'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { applyAgentModelSelection } from './agent-models.mjs'
 
 function extractAssistantText(event) {
   const content = event?.data?.message?.content ?? event?.data?.content
@@ -24,6 +25,8 @@ export async function runRoutineSession({
   workspaceDir,
   workspaceName,
   agentPreset,
+  agentId,
+  runtimeDir,
   sessionPrefix,
   title,
   prompt,
@@ -55,6 +58,7 @@ export async function runRoutineSession({
       ? { sessionId, workspaceId, agentPreset }
       : { sessionId, cwd: workspaceDir, agentPreset },
   )
+  await applyAgentModelSelection(controller, sessionId, agentId || agentPreset, { runtimeDir, logger: ctx?.logger })
   try {
     await controller.rename?.({ sessionId, title })
   } catch {

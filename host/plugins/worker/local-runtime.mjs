@@ -4,6 +4,7 @@
 // DSH's back-office session list and automatically emitting `worker/completed` on finish.
 import { randomBytes } from 'node:crypto'
 import { emitWorkerCompleted } from './v2-tools.mjs'
+import { applyAgentModelSelection } from '../../lib/agent-models.mjs'
 import { listSessions, readSessionLog } from '../../lib/session-read.mjs'
 import { WORKER_SESSION_PREFIX, resolveWorkerType, workerRecordFromSession, workerStatusFromReason, workerTranscript, workerTypes } from './session-projection.mjs'
 
@@ -118,6 +119,7 @@ export function createLocalDshWorkerRuntime({ ctx, defaultCwd = process.cwd(), g
           ? { sessionId, workspaceId, agentPreset: workerType.id }
           : { sessionId, cwd: workspace || defaultCwd, agentPreset: workerType.id },
       )
+      await applyAgentModelSelection(ctx.sessionController, sessionId, workerType.id, { logger: ctx.logger })
       try {
         await ctx.sessionController.rename?.({ sessionId, title: formatWorkerSessionTitle(owner, cleanTitle || cleanPrompt) })
       } catch {
