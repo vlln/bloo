@@ -414,6 +414,7 @@ export interface ModelAuthSnapshot {
     model: string
   }
   models: Array<{ id: string; label?: string; provider: string; providerName?: string }>
+  agentModels?: Record<string, { provider: string; model: string }>
   /** Reads the host could not complete, verbatim; their fields above are unknown, not "unset". */
   errors?: string[]
 }
@@ -576,7 +577,8 @@ export async function updateModelAuth(
     | { action: 'delete_provider'; providerId: string }
     | { action: 'set_api_key'; protocol?: ModelApiProtocol; apiKey?: string; baseUrl?: string; model?: string; contextWindow?: number; maxTokens?: number; inputModalities?: string[] }
     | { action: 'clear_api_key' }
-    | { action: 'select_model'; provider: string; model: string },
+    | { action: 'select_model'; provider: string; model: string }
+    | { action: 'select_agent_model'; agentId: string; provider?: string; model?: string },
 ): Promise<ModelAuthSnapshot> {
   return fetchWork<ModelAuthSnapshot>('/gateway/model-auth', {
     method: 'POST',

@@ -18,6 +18,7 @@ import { Select } from '@/components/ui/select'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Switch } from '@/components/ui/switch'
 import { UI_ROW_PLACEHOLDER } from '@/components/ui/typography'
+import { AgentModelRow } from './AgentModelRows'
 import { agentsLocale, agentsMessages } from './agents-text'
 
 type Words = (typeof agentsMessages)[keyof typeof agentsMessages]
@@ -172,7 +173,7 @@ export function WorkerTypeDetail({ typeId, driver, connected, onChanged, onRemov
             }
           />
         ) : (
-          <PanelRow title={w.rowModel} trailingText={w.modelFollowHead} />
+          <AgentModelRow agentId={typeId} connected={connected} onToast={onToast} />
         )}
       </SectionPanel>
 

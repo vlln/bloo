@@ -26,7 +26,7 @@ import { humanizeError } from '@/lib/humanize-error'
 import { useAgents } from '@/lib/use-agents'
 import { useOptimisticMap } from '@/lib/use-optimistic'
 import { fetchWorkerDrivers, type WorkerDriverRecord } from '@/shared/api/extensions'
-import { HeadModelRow } from './AgentModelRows'
+import { AgentModelRow, HeadModelRow } from './AgentModelRows'
 import { WorkerAddRow, WorkerTypeDetail, workerStatus } from './WorkerManagement'
 import { cn } from '@/lib/utils'
 import { agentsLocale, agentsMessages } from './agents-text'
@@ -536,6 +536,12 @@ export function AgentDetailPane({ connected, selectedId, detail: shown, error: d
                 )}
               />
             ) : null}
+          </SectionPanel>
+        )}
+
+        {agent.kind === 'system' && (
+          <SectionPanel title={w.rowModel}>
+            <AgentModelRow agentId={agent.id} connected={connected} onToast={onToast} />
           </SectionPanel>
         )}
 
