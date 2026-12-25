@@ -1,7 +1,7 @@
 // Pure deterministic trajectory-aware feedback bundle builder and redactor.
 // Spec: docs/3-architecture/feedback.md (FeedbackBundle v1).
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { homedir, platform, arch } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,6 +25,8 @@ const SECRET_VALUE_PATTERNS = [
   /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/g,
   /\bAIza[0-9A-Za-z_-]{28,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bwgd_[A-Za-z0-9_-]{20,}\b/g,
+  /\bbloo1_[A-Za-z0-9_-]{16,}\b/g,
   // Key=value / JSON-style secret assignments
   /((?:api[_-]?key|app[_-]?secret|secret|token|password|passwd|authorization|cookie)["']?\s*[:=]\s*["']?)([^\s"',;}{]{6,})/gi,
 ]
@@ -298,8 +300,16 @@ export function collectRecentErrors({ logFiles = [], maxLines = MAX_RECENT_ERROR
     try {
       const st = statSync(filePath)
       if (!st.isFile() || st.size === 0) continue
-      const raw = readFileSync(filePath, 'utf8')
-      const tail = raw.length > MAX_LOG_TAIL_BYTES ? raw.slice(-MAX_LOG_TAIL_BYTES) : raw
+      const readSize = Math.min(st.size, MAX_LOG_TAIL_BYTES)
+      const startPos = st.size - readSize
+      const buf = Buffer.allocUnsafe(readSize)
+      const fd = openSync(filePath, 'r')
+      try {
+        readSync(fd, buf, 0, readSize, startPos)
+      } finally {
+        closeSync(fd)
+      }
+      const tail = buf.toString('utf8')
       const lines = tail.split(/\r?\n/).filter((line) => line.trim() && errorLineRe.test(line))
       for (const line of lines.slice(-maxLines)) {
         results.push({

@@ -54,7 +54,8 @@
 - **中继服务端（`relay/`）**：
   - 部署于阿里云 `https://happy.paper2any.com/bloo-relay`（systemd `bloo-relay.service`，监听 `127.0.0.1:18795`，Nginx 反代 WSS）。
   - 仅识别路由信封（`role=brain|device|pair`），原子 JSON 存储于 `/var/lib/bloo-relay/`（只存 `brainSecret` 哈希、`relayAuthHash` 与离线密文收件箱，永不见 `pairKey`、`deviceToken` 或明文消息）。
-  - 主机离线时，手机发出的 `POST /gateway/inbound` 以密文 `inbox_push` 暂存（单 Brain 最多 100 条、TTL 7 天、按 `deviceId::clientMsgId` 去重，气泡标记 `queued_offline`）；主机重连后自动 `inbox_deliver` 解密投递（AAD 校验原 `kind: 'inbox_push'`），完成后回 `inbox_ack`，手机收到 `inbox_flushed` 并清理本地暂存队列。
+  - 手机发出的离线消息（`inbox_push`）一律先持久化到离线密文收件箱（单 Brain 最多 100 条、TTL 7 天、按 `deviceId::clientMsgId` 去重，气泡标记 `queued_offline`）；若主机在线同时转发 `inbox_deliver`（AAD 校验原 `kind: 'inbox_push'`），仅在主机完成回写并发送 `inbox_ack` 后才从收件箱删除，手机收到 `inbox_flushed` 后才清理本地暂存队列。无法解密的毒帧直接回 `inbox_ack` 丢弃，防止死循环重放。
+  - 隧道解包后强校验 `Authorization: Bearer wgd_...` 与外层已认证 `frame.deviceId` 一致（缺失或错配均拒绝），且宿主内部写入路由（如 `/gateway/approval/present`、`/gateway/outbound`、`/gateway/observe`、`/gateway/cron`、`/gateway/events`、`/gateway/tasks/progress`、`/gateway/pause`、`/gateway/card-state`、`/gateway/presence`、`/gateway/body/register`、`/gateway/body/cue`）强制 `ownerOnly`（设备返回 `403 OWNER_ONLY`），`GET /gateway/status` 对设备隐藏 `hostUrl`。
 - **双通道快路径**：持有 `lanUrl` 且当前运行时允许探测（`http:` 页面或 Android 壳）时，客户端先做 200ms `/gateway/health` 探测，可达则走局域网直连，不可达自动走 WSS 加密中继。
 
 ---
@@ -62,7 +63,7 @@
 ## 5. Android 原生壳与 Web/PWA 托管
 
 - **Web/PWA 入口**：`app/dist/`（`base: './'` + `manifest.webmanifest`）托管于 `https://happy.paper2any.com/bloo/app/`，支持手机浏览器打开与桌面/扫码直接配对。
-- **Android 壳（`android/`）**：使用原生 `WebView`（`aapt2 + javac + d8 + zipalign + apksigner` 构建，无需 Gradle/NDK），产物经 `scripts/build-android.sh` 签名输出至 `dist/bloo-android.apk`，分发于 `https://happy.paper2any.com/bloo/bloo-android.apk`。
+- **Android 壳（`android/`）**：使用原生 `WebView`（`aapt2 + javac + d8 + zipalign + apksigner` 构建，无需 Gradle/NDK），默认构建 Release 签名包 `dist/bloo-android.apk`（`debuggable=false`，禁用 `debug_url` 与 WebView 远程调试），`./scripts/build-android.sh --debug` 构建调试包 `dist/bloo-android-debug.apk` 供真机 E2E 使用。发布包分发于 `https://happy.paper2any.com/bloo/bloo-android.apk`。
   - 支持 `ACTION_SEND` / `ACTION_PROCESS_TEXT` 分享与划词直达输入框（`window.__blooReceiveShare`）、`bloo://pair` 深链、文件选择上传、受信任源相机权限放行（用于内置扫码配对，仅允许 `https://happy.paper2any.com`、回环、`.local` 及私网地址的 `RESOURCE_VIDEO_CAPTURE`）、系统返回键接入 `escape-stack`（`window.__blooAndroidBack`）。
   - 开启 `MIXED_CONTENT_COMPATIBILITY_MODE` 以兼容 HTTPS 页面探测局域网 HTTP 网关。
   - 通过 `BlooAndroid` JS 桥提供原生消息通知与可选前台保活服务（`BlooKeepaliveService`，默认关闭，不依赖 Google FCM）。

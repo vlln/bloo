@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { buildEvalSeedCandidate } from '../../host/plugins/feedback/bundle.mjs'
+import { buildEvalSeedCandidate, collectRecentErrors, redactString } from '../../host/plugins/feedback/bundle.mjs'
 import {
   createFeedbackService,
   feedbackToolSpecs,
@@ -141,4 +141,25 @@ test('manifest descriptors document extension schemas and feedback reflection to
   assert.match(workersDescriptor.doc, /workers\/<id>\.json/)
   assert.match(routinesDescriptor.doc, /routines\/<id>\.md/)
   assert.deepEqual(feedbackDescriptor.tools, ['feedback_inspect', 'feedback_propose'])
+})
+
+test('redactString scrubs wgd_ and bloo1_ tokens and collectRecentErrors tails >64KB logs safely', (t) => {
+  const sample = 'dev=wgd_abcdefghijklmnopqrstuvwxyz0123456789 pair=bloo1_ABCDEFGH1234567890_xyz'
+  const redacted = redactString(sample)
+  assert.equal(redacted.includes('wgd_'), false)
+  assert.equal(redacted.includes('bloo1_'), false)
+  assert.match(redacted, /dev=<REDACTED> pair=<REDACTED>/)
+
+  const dir = mkdtempSync(join(tmpdir(), 'whale-feedback-tail-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const logPath = join(dir, 'big.log')
+  const earlyNoise = 'ERROR early_before_tail_window_should_not_appear\n' + 'filler_line_0123456789abcdef\n'.repeat(3000)
+  const tailLine = 'ERROR recent_device_secret wgd_abcdefghijklmnopqrstuvwxyz0123456789\n'
+  writeFileSync(logPath, earlyNoise + tailLine)
+  const errors = collectRecentErrors({ logFiles: [{ path: logPath, source: 'host' }] })
+  assert.ok(errors.length >= 1)
+  assert.equal(errors.some((e) => e.message.includes('early_before_tail_window_should_not_appear')), false)
+  assert.equal(errors.at(-1).message.includes('wgd_abcdefghijklmnopqrstuvwxyz0123456789'), false)
+  assert.equal(errors.at(-1).message.includes('wgd_'), false)
+  assert.match(errors.at(-1).message, /<REDACTED>/)
 })

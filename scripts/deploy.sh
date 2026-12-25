@@ -55,7 +55,7 @@ if [ -n "${PID:-}" ]; then
         kill -0 "$PID" 2>/dev/null || break
     done
 fi
-nohup env WHALE_HOME="$WHALE_HOME" DSH_HOME="$DSH_HOME" DSH_PERMISSION_MODE=danger-full-access \
+nohup env WHALE_HOME="$WHALE_HOME" DSH_HOME="$DSH_HOME" DSH_PERMISSION_MODE="${WHALE_PERMISSION_MODE:-workspace-write}" \
     dsh --profile "$PROFILE" --no-open --port "$PORT" >>"$LOG" 2>&1 &
 echo "新宿主 pid=$!"
 

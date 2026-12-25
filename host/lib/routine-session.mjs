@@ -74,10 +74,12 @@ export async function runRoutineSession({
     rejectDone = reject
   })
 
+  const ac = new AbortController()
   const timer = setTimeout(() => {
     if (settled) return
     settled = true
     unsub?.()
+    ac.abort()
     resolveDone({ ok: true, sessionId, output: lastOutput, summary: lastOutput.slice(0, 400) || 'timed_out_waiting_turn_end', timedOut: true })
   }, timeoutMs)
   timer.unref?.()
@@ -97,7 +99,6 @@ export async function runRoutineSession({
       })
     : null
 
-  const ac = new AbortController()
   try {
     await controller.prompt(
       {

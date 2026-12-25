@@ -39,4 +39,4 @@
 - **核对**：路径须为绝对路径且是已存在的文件夹；`writable` 为库内子目录（不可含 `..` 或隐藏段），挂载时自动创建，并核对其真实位置仍在库内。
 - **数据源**：挂载成功即以 `vault:<name>` 登记一个目录型数据源（`section: notes`）。
 - **告知她**（agent 侧 `plugins/vault/agent.mjs`，仅 `whale` preset 挂载）：以 `<system-reminder kind="whale:vault">` 注入库名、路径与可写目录；只在用户改挂载时变化。取消挂载后注入「已不再挂载」。
-- **可写目录是约定**：App 以 `DSH_PERMISSION_MODE=danger-full-access` 启动 `dsh`，该模式下沙箱不限制写入，因此可写目录只是告知她的约定，系统不强制。插件仍把它登记为当前会话的可写根（变更时替换旧登记），以便会话运行在受限模式时立即生效。权限模型的取舍另行立项（见 [ROADMAP](../ROADMAP.md)）。
+- **可写目录是约定**：App 默认以 `DSH_PERMISSION_MODE=workspace-write` 启动 `dsh`（可通过 `WHALE_PERMISSION_MODE` 覆盖）。插件将 `writable` 目录登记为当前会话的可写根（变更时替换旧登记），以便沙箱模式立即生效。权限模型的进一步收紧见 [ROADMAP](../ROADMAP.md)。
