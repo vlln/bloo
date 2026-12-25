@@ -30,7 +30,7 @@
 
 **目标**：打通多模型路由、自动发版更新、本地轨迹反思与受控扩展，达到可长期演进、可稳定交付他人使用的工程水准。
 
-1. **多模型 / 多 Provider 配置与 Preset 独立选模（进行中）**：已完成多 Provider / 多模型维护、主助手（HEAD）与外部 ACP Worker 独立选模；待补齐内置 `worker-general` 与各后台例行 Agent 独立选模。
+1. **多模型 / 多 Provider 配置与 Preset 独立选模（已落地）**：已支持多 Provider / 多模型维护，以及主助手（HEAD）、内置/外部 Worker 与各后台例行 Agent（记忆整理、持续学习、做梦反思与自定义例行）独立选模（默认跟随主助手）。
 2. **应用内更新与自动发版闭环（已落地）**：已接入 Tauri `tauri-plugin-updater` + GitHub Releases 签名清单（`latest.json` + `.app.tar.gz`），`build-app.sh` 自动产出签名包，「设置 → 通用 → 关于」支持静默检查与一键重启更新（待统一发版实走线上更新）。
 3. **轨迹感知反馈地基与本地反思闭环（地基已落地，[feedback.md](3-architecture/feedback.md)）**：`plugins/feedback` 三级诊断、纯函数硬脱敏、预览弹窗与默认 GitHub Issue 跳转已就绪；待挂接本地反思作业分析根因并产出最小复现与 Eval 种子，经确认卡外发。
 4. **内容级自扩展闭环与权限收敛（进行中）**：Skill / MCP / 外部 Worker 审批卡与自定义例行已闭环；待补齐 Webhook / 自定义 `worker-*` schema 自述，并评估从 `danger-full-access` 迁往更细粒度写入控制（如 `workspace-write` + 越界审批卡）。
