@@ -633,6 +633,10 @@ export function SettingsView({
                         {hostFp && (
                           <SettingsRow
                             title={t.mobileHostFingerprint}
+                            subtitle={t.mobileFingerprintHint}
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(hostFp).then(() => onToast?.(t.mobileCopied)).catch(() => {})
+                            }}
                             control={
                               <span data-testid="host-fingerprint" className="font-mono text-[12px] text-[var(--text-secondary)] select-all">
                                 {hostFp}
@@ -643,6 +647,10 @@ export function SettingsView({
                         {localFp && (
                           <SettingsRow
                             title={t.mobileLocalFingerprint}
+                            subtitle={t.mobileFingerprintHint}
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(localFp).then(() => onToast?.(t.mobileCopied)).catch(() => {})
+                            }}
                             control={
                               <span data-testid="device-fingerprint" className="font-mono text-[12px] text-[var(--text-secondary)] select-all">
                                 {localFp}

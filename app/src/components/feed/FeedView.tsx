@@ -1,10 +1,10 @@
 import * as React from 'react'
 import {
+  ArrowBendUpLeft,
   Heart,
   Image as ImageIcon,
   ChatCircle as MessageCircle,
   Plus,
-  Quotes as Quote,
   Sparkle as Sparkles,
   X,
 } from '@phosphor-icons/react'
@@ -564,7 +564,7 @@ export function FeedView({
                         label={t.discuss}
                         onClick={() => onBringToChat(entry)}
                       >
-                        <Quote className="h-4 w-4 shrink-0" />
+                        <ArrowBendUpLeft className="h-4 w-4 shrink-0" />
                       </IconAction>
                     </div>
 

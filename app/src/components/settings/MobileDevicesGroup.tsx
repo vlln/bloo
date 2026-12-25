@@ -34,7 +34,38 @@ export function MobileDevicesGroup({
   const [ticket, setTicket] = React.useState<DevicePairTicket | null>(null)
   const [qrDataUrl, setQrDataUrl] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const [copiedKind, setCopiedKind] = React.useState<'link' | 'token' | null>(null)
+  const [copiedKind, setCopiedKind] = React.useState<'link' | 'token' | 'fp' | null>(null)
+  const [remainingSec, setRemainingSec] = React.useState<number | null>(null)
+
+  const formatPlatform = (platform: string) => {
+    const p = String(platform || '').toLowerCase()
+    if (p === 'android') return 'Android'
+    if (p === 'ios') return 'iOS'
+    if (p === 'web') return 'Web'
+    return platform
+  }
+
+  React.useEffect(() => {
+    if (!ticket?.expiresAt) {
+      setRemainingSec(null)
+      return
+    }
+    const expiresMs = Date.parse(ticket.expiresAt)
+    if (Number.isNaN(expiresMs)) {
+      setRemainingSec(null)
+      return
+    }
+    const tick = () => setRemainingSec(Math.max(0, Math.floor((expiresMs - Date.now()) / 1000)))
+    tick()
+    const timer = window.setInterval(tick, 1_000)
+    return () => window.clearInterval(timer)
+  }, [ticket?.expiresAt])
+
+  const countdownLabel = remainingSec === null
+    ? ''
+    : remainingSec <= 0
+      ? t.mobilePairExpired
+      : t.mobilePairExpiresIn(`${Math.floor(remainingSec / 60)}:${String(remainingSec % 60).padStart(2, '0')}`)
 
   const refresh = React.useCallback(async () => {
     if (!connected) return
@@ -102,8 +133,8 @@ export function MobileDevicesGroup({
     }
     let cancelled = false
     void QRCode.toDataURL(pairLink, {
-      margin: 1,
-      width: 220,
+      margin: 2,
+      width: 280,
       errorCorrectionLevel: 'M',
     })
       .then((url) => {
@@ -117,7 +148,7 @@ export function MobileDevicesGroup({
     }
   }, [pairLink])
 
-  const handleCopy = async (kind: 'link' | 'token', value: string) => {
+  const handleCopy = async (kind: 'link' | 'token' | 'fp', value: string) => {
     if (!value) return
     try {
       await navigator.clipboard.writeText(value)
@@ -160,11 +191,11 @@ export function MobileDevicesGroup({
               title={device.name}
               subtitle={device.fingerprint ? (
                 <span className="font-mono text-[11px]">{device.fingerprint}</span>
-              ) : device.platform}
+              ) : formatPlatform(device.platform)}
               control={
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="destructive"
                   onClick={() => void handleRevoke(device.deviceId)}
                 >
                   {t.mobileRevoke}
@@ -196,8 +227,11 @@ export function MobileDevicesGroup({
       {brainFingerprint && (
         <SettingsRow
           title={t.mobileBrainFingerprint}
+          subtitle={t.mobileFingerprintHint}
+          onClick={() => void handleCopy('fp', brainFingerprint)}
           control={
-            <span className="font-mono text-[12px] text-[var(--text-secondary)] select-all">
+            <span className="font-mono text-[12px] text-[var(--text-secondary)] select-all inline-flex items-center gap-1.5">
+              {copiedKind === 'fp' ? <Check className="h-3.5 w-3.5 text-[var(--status-success)]" /> : null}
               {brainFingerprint}
             </span>
           }
@@ -210,16 +244,18 @@ export function MobileDevicesGroup({
             <img
               src={qrDataUrl}
               alt={t.mobileQrAlt}
-              className="h-[132px] w-[132px] shrink-0 rounded-[12px] bg-[var(--bg-surface-solid)] p-1.5 border border-[var(--border-hairline)]"
+              className="h-[184px] w-[184px] shrink-0 rounded-[12px] bg-white p-2 border border-[var(--border-hairline)]"
             />
           )}
           <div className="min-w-0 flex-1 w-full space-y-2 text-center sm:text-left">
             <div>
               <div className="text-[11px] text-[var(--text-secondary)]">{t.mobilePairCodeLabel}</div>
-              <div className="font-mono text-[16px] font-semibold tracking-wider text-[var(--text-primary)] select-all">
+              <div className="font-mono text-[18px] font-semibold tracking-wider text-[var(--text-primary)] select-all">
                 {ticket.pairCode}
               </div>
-              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t.mobileScanHint}</div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                {countdownLabel ? `${t.mobileScanHint} (${countdownLabel})` : t.mobileScanHint}
+              </div>
             </div>
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
               <Button
@@ -240,6 +276,21 @@ export function MobileDevicesGroup({
                   {t.mobileCopyToken}
                 </Button>
               )}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void handleIssueTicket()}
+              >
+                {t.mobilePairRefresh}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setTicket(null)}
+              >
+                {t.mobilePairClose}
+              </Button>
               <Button
                 size="sm"
                 variant="ghost"

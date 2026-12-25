@@ -26,7 +26,6 @@ export function MobileTabBar({
   hasUnreadFeed = false,
   hasPendingApproval = false,
   hasRunningAgents = false,
-  connected = true,
 }: MobileTabBarProps) {
   const t = navMessages[navLocale()]
 
@@ -61,7 +60,7 @@ export function MobileTabBar({
       id: 'more',
       label: t.more,
       colorVar: 'var(--accent-primary)',
-      badgeTone: !connected ? 'warning' : hasRunningAgents ? 'accent' : undefined,
+      badgeTone: hasRunningAgents ? 'accent' : undefined,
       icon: <SquaresFour className="h-[22px] w-[22px]" weight={active === 'more' ? 'fill' : 'regular'} />,
     },
   ]

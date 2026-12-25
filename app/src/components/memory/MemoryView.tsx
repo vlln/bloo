@@ -710,7 +710,7 @@ export function MemoryView({
                       renderDocRow({
                         rowKey: `topic:${topic.name}`,
                         path: `topics/${topic.name}`,
-                        title: topic.slug || topic.name.replace(/\.md$/i, ''),
+                        title: (topic as { title?: string }).title?.trim() || (topic.slug || topic.name.replace(/\.md$/i, '')).replace(/[-_]+/g, ' '),
                         subtitle: words.topics,
                         icon: <BookOpen className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />,
                         quotable: true,

@@ -141,5 +141,6 @@ export function stripMarkdownForExcerpt(raw: string): string {
     .replace(/(^|[\s(])([*_])([^\s*_][^\n]*?)\2(?=$|[\s).,!?])/g, '$1$3')
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)/gm, '')
     .replace(/\s+/g, ' ')
+    .replace(/[（(\[【{<]+$/g, '')
     .trim()
 }
