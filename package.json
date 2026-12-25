@@ -13,6 +13,7 @@
     "test:unit": "node scripts/dev-link.mjs && node --test tests/unit/*.test.mjs",
     "test:integration": "node scripts/dev-link.mjs && node --test tests/integration/*.test.mjs",
     "test:e2e": "node scripts/dev-link.mjs && node --test tests/e2e/*.test.mjs",
+    "test:e2e:android": "node scripts/dev-link.mjs && node scripts/test-android-e2e.mjs",
     "test:eval": "node scripts/dev-link.mjs && node --test tests/eval/*.test.mjs",
     "test": "npm run test:unit && npm run test:integration",
     "build:app": "./scripts/build-app.sh"
