@@ -453,7 +453,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   assert.equal(userEvents[at].data.source.kind, 'user')
   assert.equal(userEvents[at - 1].data.source.kind, 'whale:inbound', 'a source marker precedes the message')
   assert.equal(userEvents[at - 1].data.source.channel, 'desktop')
-  assert.match(userEvents[at - 1].data.content[0].text, /<system-reminder kind="whale:inbound" channel="desktop">/)
+  assert.match(userEvents[at - 1].data.content[0].text, /<system-reminder from="channel\/desktop" type="inbound" \/>/)
 
   let beat = null
   for (let i = 0; i < 90 && !beat; i += 1) {
@@ -557,7 +557,7 @@ test('live isolated Whale Girl.app boots cleanly with whale HEAD pinned, dsh_hea
   for (let i = 0; i < 90 && !vaultTurnDone(); i += 1) await new Promise((r) => setTimeout(r, 1000))
   assert.ok(vaultTurnDone(), 'HEAD wrote to the library')
   const vaultRequest = model.requests.find((b) => JSON.stringify(b.messages ?? []).includes(VAULT_MARK))
-  assert.match(JSON.stringify(vaultRequest.messages), /kind=\\"whale:vault\\"/, 'HEAD is told where the library is')
+  assert.match(JSON.stringify(vaultRequest.messages), /from=\\"store\/vault\\"/, 'HEAD is told where the library is')
   assert.match(JSON.stringify(vaultRequest.messages), /You may write only in/, 'and where she may write')
   assert.equal(readFileSync(insideNote, 'utf8'), 'inside', 'a write in the allowed folder lands')
 
