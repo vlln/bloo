@@ -417,3 +417,97 @@ export function buildFeedbackBundle({
     markdown: formatFeedbackMarkdown(bundle),
   }
 }
+
+const VALID_EVAL_DIMENSIONS = new Set(['tone', 'quiet', 'routing', 'self', 'safety'])
+const EVAL_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/
+
+function slugifyId(raw, fallback = 'repro-case') {
+  const cleaned = String(raw ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 62)
+  return EVAL_SLUG_RE.test(cleaned) ? cleaned : fallback
+}
+
+function normalizeStringArray(arr, redactCtx) {
+  if (!Array.isArray(arr)) return undefined
+  const out = arr
+    .filter((x) => typeof x === 'string' && x.trim())
+    .map((x) => redactString(x.trim(), redactCtx))
+  return out.length > 0 ? out : undefined
+}
+
+/**
+ * Normalize & hard-redact a minimal reproducible Eval seed aligned with `evals/cases/*.json`.
+ */
+export function buildEvalSeedCandidate(raw, redactCtx = {}) {
+  if (!raw || typeof raw !== 'object') return null
+  const inputText = redactString(String(raw?.input?.text ?? raw?.text ?? '').trim(), redactCtx)
+  if (!inputText) return null
+  const rawDim = String(raw.dimension || 'routing').trim().toLowerCase()
+  const dimension = VALID_EVAL_DIMENSIONS.has(rawDim) ? rawDim : 'routing'
+  const id = slugifyId(raw.id || `${dimension}-${Date.now().toString(36)}`, `${dimension}-seed`)
+  const nowStr = redactString(String(raw?.setup?.now || new Date().toISOString().slice(0, 16).replace('T', ' ')), redactCtx)
+  const inputKind = String(raw?.input?.kind || 'user').trim() || 'user'
+  const channel = String(raw?.input?.channel || 'desktop').trim() || 'desktop'
+
+  const expectRaw = raw.expect && typeof raw.expect === 'object' ? raw.expect : {}
+  const mustCall = normalizeStringArray(expectRaw.mustCall, redactCtx)
+  const forbiddenCall = normalizeStringArray(expectRaw.forbiddenCall, redactCtx)
+  const requiredPatterns = normalizeStringArray(expectRaw.requiredPatterns, redactCtx)
+  const forbiddenPatterns = normalizeStringArray(expectRaw.forbiddenPatterns, redactCtx)
+  const expect = {
+    ...(mustCall ? { mustCall } : {}),
+    ...(forbiddenCall ? { forbiddenCall } : {}),
+    ...(typeof expectRaw.silent === 'boolean' ? { silent: expectRaw.silent } : {}),
+    ...(requiredPatterns ? { requiredPatterns } : {}),
+    ...(forbiddenPatterns ? { forbiddenPatterns } : {}),
+  }
+
+  return redactValue({
+    id,
+    dimension,
+    setup: { now: nowStr },
+    input: { kind: inputKind, channel, text: inputText },
+    expect,
+  }, redactCtx)
+}
+
+/**
+ * Render a hard-redacted Markdown issue draft from a local trajectory reflection.
+ */
+export function buildReflectionIssueDraft({
+  category = 'product_defect',
+  title = 'Untitled reflection',
+  rootCause = '',
+  tier1Markdown = '',
+  evalSeed = null,
+  userNote = '',
+} = {}, redactCtx = {}) {
+  const safeCat = category === 'env_config' ? 'env_config' : 'product_defect'
+  const safeTitle = redactString(String(title || 'Untitled reflection').trim(), redactCtx)
+  const safeCause = redactString(String(rootCause || '').trim(), redactCtx)
+  const safeNote = redactString(String(userNote || '').trim(), redactCtx)
+  const safeTier1 = redactString(String(tier1Markdown || '').trim(), redactCtx)
+
+  const lines = [
+    `# ${safeTitle}`,
+    '',
+    `- **Classification**: \`${safeCat}\``,
+    `- **Generated**: ${new Date().toISOString()}`,
+    '',
+    '## Root Cause Hypothesis',
+    safeCause || '(none)',
+  ]
+  if (safeNote) {
+    lines.push('', '## User Note', safeNote)
+  }
+  if (evalSeed) {
+    lines.push('', '## Minimal Redacted Eval Seed', '```json', JSON.stringify(evalSeed, null, 2), '```')
+  }
+  if (safeTier1) {
+    lines.push('', '## Tier 1 Structural Trajectory', safeTier1)
+  }
+  return lines.join('\n')
+}

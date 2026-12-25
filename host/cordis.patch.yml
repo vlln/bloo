@@ -160,6 +160,9 @@
           - id: feed-agent
             name: whale-girl-bot/plugins/feed/agent
 
+          - id: feedback-agent
+            name: whale-girl-bot/plugins/feedback/agent
+
           - id: history-read
             name: whale-girl-bot/plugins/history-read
 
