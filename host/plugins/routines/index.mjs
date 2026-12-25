@@ -18,7 +18,10 @@ export const manifestDescriptor = defineDescriptor({
   uri: 'whale://agent',
   summary: '后台例行活动调度底座与声明式自定义例行',
   tools: ['routine_save', 'routine_delete'],
-  doc: '管理后台例行活动（记忆整理、做梦反思、持续学习、心跳及 `<WHALE_HOME>/routines/*.md` 自定义例行）的持久化每日定时、单飞队列、超时与开关。可通过 `routine_save` / `routine_delete` 增删自定义后台例行，新增或修改后须告知用户，用户可随时在 [后台](whale://agent) 开关或撤回。',
+  doc: [
+    '管理后台例行活动（记忆整理、做梦反思、持续学习、心跳及 `<WHALE_HOME>/routines/*.md` 自定义例行）的持久化每日定时、单飞队列、超时与开关。可通过 `routine_save` / `routine_delete` 增删自定义后台例行，新增或修改后须告知用户，用户可随时在 [后台](whale://agent) 开关或撤回。',
+    '- `~/.whale/routines/<id>.md` frontmatter schema：`title`、`description?`、`schedule: "daily HH:MM" | "every Nh"`（最短 5m）、`deliver: "head" | "silent"`、`timeoutMs?`，正文为任务 prompt。',
+  ].join('\n'),
 })
 const DEFAULT_MAX_CONCURRENCY = 1
 const DEFAULT_TIMEOUT_MS = 120_000

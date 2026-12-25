@@ -18,7 +18,10 @@ export const manifestDescriptor = defineDescriptor({
   uri: 'whale://settings/capabilities/mcp',
   summary: '外部 MCP 工具服务器的登记、审批、启停与探活',
   tools: ['mcp_propose'],
-  doc: '用户可在 [设置 → 能力 → MCP 服务器](whale://settings/capabilities/mcp) 管理外部 MCP。你可用 mcp_propose 提议接入新 MCP（必须经用户审批生效），配置存放在标准 mcp.json，审批状态独立记录且带防篡改校验。',
+  doc: [
+    '用户可在 [设置 → 能力 → MCP 服务器](whale://settings/capabilities/mcp) 管理外部 MCP。你可用 mcp_propose 提议接入新 MCP（必须经用户审批生效），配置存放在标准 mcp.json，审批状态独立记录且带防篡改校验。',
+    '- `~/.whale/mcps/<name>.json` schema：`{ transport: "stdio" | "streamable-http", command?, args?, env?, cwd?, url?, headers?, startupTimeoutMs?, toolCallTimeoutMs?, closeTimeoutMs?, reconnect? }`（stdio 填 command/args，streamable-http 填 url/headers）。',
+  ].join('\n'),
 })
 
 const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/

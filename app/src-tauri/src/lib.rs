@@ -626,6 +626,11 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
     let rt_dir = runtime_dir(root);
     fs::create_dir_all(&rt_dir)
         .map_err(|e| format!("mkdir {}: {e}", rt_dir.display()))?;
+    let permission_mode = std::env::var("WHALE_PERMISSION_MODE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "workspace-write".to_string());
     let mut cmd = Command::new(dsh);
     cmd.arg("--profile")
         .arg(PROFILE_NAME)
@@ -636,7 +641,7 @@ fn spawn_host(root: &Path, dsh: &Path, managed: &ManagedGateway) -> Result<(), S
         .env("WHALE_HOME", &home)
         .env("WHALE_RUNTIME", &rt_dir)
         .env("WHALE_DATA", root)
-        .env("DSH_PERMISSION_MODE", "danger-full-access")
+        .env("DSH_PERMISSION_MODE", &permission_mode)
         .env("WHALE_REAP_WHEN_ORPHANED", "1")
         .env("NODE_OPTIONS", &node_options)
         .env("PATH", augmented_path())

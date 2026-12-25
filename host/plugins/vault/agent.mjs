@@ -1,8 +1,7 @@
 // Agent-scope half of `plugins/vault`, mounted only by the whale preset (HEAD).
-// Each step she is told where the library is and where she may write. That boundary is an
-// agreement: the app runs DSH in danger-full-access, where the sandbox restricts nothing. The
-// folder is still registered as a writable root (replaced when the owner changes it), so it
-// holds as soon as a session runs under a restricting sandbox mode.
+// Each step she is told where the library is and where she may write. The app launches DSH in
+// `workspace-write` mode by default (overridable via `WHALE_PERMISSION_MODE`), so registering
+// the writable subfolder via `sandboxPolicy.registerWritableRoot` enforces the boundary directly.
 // The block changes only when the owner changes the mount, so it stays a stable prefix.
 import { registerContextInjector } from '../../protocol/context-injection.mjs'
 

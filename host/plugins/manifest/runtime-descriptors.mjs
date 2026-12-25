@@ -25,6 +25,7 @@ export const RUNTIME_DESCRIPTORS = Object.freeze({
       '- pet：3D 蓝莓鲸桌宠（用 channel_send(channel="pet") 冒气泡，用 channel_action(channel="pet", action="cue") 做动作）。',
       '- feishu：飞书私聊（在 [设置 → 通道 → 飞书](whale://settings/channels/feishu) 扫码授权或填写凭证，授权完成即可直接双向私聊）。',
       '- webhook：自定义外部 Webhook 通道（在 [设置 → 通道](whale://settings/channels) 配置与审批）。',
+      '- `~/.whale/channels/<id>.json` schema：`{ id, adapter: "webhook" | "feishu", name, config: { preset?: "bark" | "ntfy" | "generic", url }, secretRefs?: { [field]: "ENV_OR_SECRET_NAME" } }`。',
       '若某个通道离线，可引导用户点击对应的 `[名称](whale://settings/channels/...)` Markdown 链接查看或重连。',
     ].join('\n'),
   }),
