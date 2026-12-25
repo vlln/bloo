@@ -120,6 +120,7 @@ export async function initGatewayDiscovery(): Promise<string> {
     const hashToken = extractPairTokenFromInput(rawHash)
     const queryToken = pairParam ? extractPairTokenFromInput(pairParam) : null
     const encodedToken = hashToken || queryToken
+    if (hadPairInput) scrubPairFromUrl()
     if (encodedToken) {
       await pairWithEncodedToken(encodedToken, {
         httpRequest: (url, init) => getRawHttpTransport().request(url, init),
@@ -164,8 +165,6 @@ export async function initGatewayDiscovery(): Promise<string> {
     if (hadPairInput) {
       win.__blooPairError = err instanceof Error && err.message ? err.message : '配对码无效或已过期'
     }
-  } finally {
-    if (hadPairInput) scrubPairFromUrl()
   }
 
   if (isTauriRuntime()) {

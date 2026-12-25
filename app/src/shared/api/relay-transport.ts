@@ -87,6 +87,8 @@ interface PendingRpc {
 }
 
 const pendingRpcs = new Map<string, PendingRpc>()
+const mediaCache = new Map<string, string>()
+const mediaInFlight = new Map<string, Promise<string | null>>()
 const activeStreams = new Map<string, {
   handlers: GatewayStreamHandlers
   path: string
@@ -165,6 +167,9 @@ function saveRelaySession(session: RelayE2eeSession) {
   cachedSessionKey = null
   cachedSessionKeyId = ''
   revoked = false
+  activeLanUrl = ''
+  lanProbedAt = 0
+  activeMode = 'none'
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.setItem(E2EE_STORAGE_KEY, JSON.stringify(session))
@@ -275,7 +280,7 @@ export function removeOfflineOutbox(clientMsgId: string) {
   saveOfflineOutbox(list)
 }
 
-export function clearRelaySession() {
+export function clearRelaySession(opts?: { preserveRevoked?: boolean }) {
   manualClosed = true
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer)
@@ -294,21 +299,33 @@ export function clearRelaySession() {
   cachedSessionKeyId = ''
   relaySocketOpen = false
   brainOnline = false
-  revoked = false
+  if (!opts?.preserveRevoked) revoked = false
   activeMode = 'none'
   activeLanUrl = ''
+  lanProbedAt = 0
   for (const [, pending] of pendingRpcs) {
     window.clearTimeout(pending.timer)
     pending.reject(new Error('session cleared'))
   }
   pendingRpcs.clear()
   activeStreams.clear()
+  for (const blobUrl of mediaCache.values()) {
+    try { URL.revokeObjectURL(blobUrl) } catch { /* ignore */ }
+  }
+  mediaCache.clear()
+  mediaInFlight.clear()
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.removeItem(E2EE_STORAGE_KEY)
       window.localStorage.removeItem(CACHE_STORAGE_KEY)
       window.localStorage.removeItem(OUTBOX_STORAGE_KEY)
       window.localStorage.removeItem('whale.offline.bubbles.v1')
+      const keysToRemove: string[] = []
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i)
+        if (k && k.startsWith('whale.device.token:')) keysToRemove.push(k)
+      }
+      for (const k of keysToRemove) window.localStorage.removeItem(k)
     } catch {
       // Ignore storage errors.
     }
@@ -381,6 +398,13 @@ export async function pairWithEncodedToken(
   )
 
   const handleResponseFrame = async (responseFrame: SealedRelayFrame): Promise<RelayE2eeSession> => {
+    if (
+      responseFrame.kind !== 'pair_res'
+      || responseFrame.streamId !== streamId
+      || String(responseFrame.brainId || '').toLowerCase() !== payload.brainId.toLowerCase()
+    ) {
+      throw new Error('配对响应校验失败')
+    }
     const opened = await openFrame<{
       ok?: boolean
       deviceId?: string
@@ -388,7 +412,7 @@ export async function pairWithEncodedToken(
       brainId?: string
       brainPub?: string
     }>(pairEncKey, responseFrame)
-    if (!opened?.ok || !opened.deviceId || !opened.deviceToken) {
+    if (!opened?.ok || !opened.deviceId || !opened.deviceToken || responseFrame.deviceId !== opened.deviceId) {
       throw new Error('配对响应校验失败')
     }
     const session: RelayE2eeSession = {
@@ -652,13 +676,11 @@ function ensureSharedSocket(): WebSocket | null {
       revoked = true
       relaySocketOpen = false
       brainOnline = false
-      emitStatus()
-      clearRelaySession()
+      clearRelaySession({ preserveRevoked: true })
       return
     }
     if (kind === 'inbox_queued') {
       const clientMsgId = String(msg.clientMsgId || '')
-      if (clientMsgId) removeOfflineOutbox(clientMsgId)
       const streamEntry = [...pendingRpcs.entries()].find(([, p]) => p.clientMsgId === clientMsgId)
       if (streamEntry) {
         const [sid, pending] = streamEntry
@@ -897,9 +919,6 @@ async function serializeRequestBody(init?: RequestInit): Promise<{ bodyBase64?: 
 }
 
 export function createRelayGatewayTransport(httpTransport: GatewayTransport): GatewayTransport {
-  const mediaCache = new Map<string, string>()
-  const mediaInFlight = new Map<string, Promise<string | null>>()
-
   const transport: GatewayTransport = {
     kind: 'relay',
 
@@ -1032,7 +1051,9 @@ export function createRelayGatewayTransport(httpTransport: GatewayTransport): Ga
             },
             openFramePayload,
           )
-          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(sealed))
+          if (activeStreams.has(streamId) && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(sealed))
+          }
         })()
       }
       return () => {
@@ -1068,7 +1089,13 @@ export function createRelayGatewayTransport(httpTransport: GatewayTransport): Ga
           mediaCache.set(raw, blobUrl)
           if (mediaCache.size > 150) {
             const oldest = mediaCache.keys().next().value
-            if (oldest) mediaCache.delete(oldest)
+            if (oldest) {
+              const oldUrl = mediaCache.get(oldest)
+              mediaCache.delete(oldest)
+              if (oldUrl) {
+                try { URL.revokeObjectURL(oldUrl) } catch { /* ignore */ }
+              }
+            }
           }
           return blobUrl
         } catch {
