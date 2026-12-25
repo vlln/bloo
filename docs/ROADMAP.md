@@ -22,7 +22,7 @@
 | **M6 · 3D 桌宠、品牌化与体验/AX 基线** | 品牌升级为 **Bloo（蓝莓鲸）**，完成视觉、通知、Prompt 与工程防腐全端收口 | 3D VRM 桌宠单一 Body Surface 协议；[System Manifest](3-architecture/system-manifest.md) 自述底座与 [Channel/MCP](3-architecture/extensions.md) 扩展底座；四层通知与静默体系；全局 UI 原语收口（`<Sheet>`、Apple HIG 4 级字阶、语义化按钮与图标、骨架/模糊加载）；Prompt 两层五文件物理切割（只读 `SAFETY/RUNTIME` + 可编辑 `IDENTITY/VALUES/SOUL`）、机器面纯结构化事实与单一内置 `worker-general`；全套架构/UI/AX 机检守卫与集成/E2E 测试 |
 | **M7 · 日常高频体验闭环** | 围绕单机高频自用补齐个人身份、随时呼出、富媒体动态与 Prompt 实测调优 | M7 进程内 Eval 翻新与 `m7-baseline.json`（91.7%）+ 全第一人称视角；`plugins/user-profile` 个人称呼/头像设置；`⌘K` 全 App 快捷面板与 macOS 全局 `⌥Space` 液态玻璃浮窗（原位回复/后台通知兜底、`Tab` 快捷记事项、粘贴/拖拽/选文件附件）；富媒体动态（媒体归档九宫格、Lightbox、RichCard 原地更新、顶部内联发布与异步增量注入） |
 
-> **发布前资产清零（独立于功能里程碑）**：替换 10 张同源 3D 蓝莓鲸贴纸包；为 `feishu-setup` 配置公网静态托管的 3D 预设头像 URL。
+> **发布前资产清零（已清零）**：10 张同源 3D 蓝莓鲸内置贴纸包（`host/gateway/assets/stickers/`）与 `feishu-setup` 公网静态托管 3D 预设头像 URL 均已就绪。
 
 ---
 
@@ -47,6 +47,7 @@
 - **外部执行器与后台活动演进**：外部编码工具驱动（Codex / Claude Code 等）登记接口、**派生 Worker 时透传 Bloo 自身的 Skills 与已批准 MCP**、`HEAD` 之外的有名固定会话指针、例行活动间接力与声明式加载。
 - **Computer Use（CUA）支持**：桌面级视觉观测与 GUI 操控能力，作为无 API / 无 CLI 应用的最后兜底（沿用确认卡与可随时接管打断边界）。
 - **元学习与受控代码级自演化**：在 `ctx.routines` 挂载元认知作业，消费运行台账与成败记录提出 Prompt / Skill 改进提案；仅在用户显式授权时委派执行器在隔离分支改代码并交用户审查。
+- **移动端本地手脚节点（Device Node）**：在现有 E2EE WSS 隧道之上，按需在 Android 原生壳暴露受控系统感知与无障碍操控接口，作为外设节点接入唯一 `HEAD`（无需在手机端复制第二套大脑运行时）。
 
 ---
 
