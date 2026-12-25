@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -83,7 +84,7 @@ public class MainActivity extends Activity {
         });
 
         String initialDebugUrl = getIntent() != null ? getIntent().getStringExtra("debug_url") : null;
-        if (isLoopbackHttpUrl(initialDebugUrl)) {
+        if (isDebuggableBuild() && isLoopbackHttpUrl(initialDebugUrl)) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
@@ -154,13 +155,34 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri target = request != null ? request.getUrl() : null;
+                if (target == null) return true;
+                if (isTrustedOrigin(target)) {
+                    return false;
+                }
+                String scheme = target.getScheme();
+                if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, target));
+                    } catch (Exception ignored) {
+                        // No external browser available.
+                    }
+                }
+                return true;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
                 errorOverlay.setVisibility(View.GONE);
                 webView.setVisibility(View.VISIBLE);
-                view.evaluateJavascript("window.__BLOO_ANDROID__ = true;", null);
-                applySafeInsetsToWebView();
-                flushPendingShare();
+                Uri loaded = url != null ? Uri.parse(url) : null;
+                if (isTrustedOrigin(loaded)) {
+                    view.evaluateJavascript("window.__BLOO_ANDROID__ = true;", null);
+                    applySafeInsetsToWebView();
+                    flushPendingShare();
+                }
             }
 
             @Override
@@ -252,10 +274,15 @@ public class MainActivity extends Activity {
         handleIntent(intent, false);
     }
 
+    private boolean isDebuggableBuild() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
     private boolean isLoopbackHttpUrl(String raw) {
-        if (raw == null || raw.isEmpty()) return false;
+        if (raw == null || raw.isEmpty() || raw.indexOf('\\') >= 0) return false;
         try {
             Uri uri = Uri.parse(raw);
+            if (uri.getUserInfo() != null) return false;
             String scheme = uri.getScheme();
             String host = uri.getHost();
             int port = uri.getPort();
@@ -270,7 +297,7 @@ public class MainActivity extends Activity {
         String targetUrl = activeBaseUrl;
         if (intent != null) {
             String debugUrl = intent.getStringExtra("debug_url");
-            if (isLoopbackHttpUrl(debugUrl)) {
+            if (isDebuggableBuild() && isLoopbackHttpUrl(debugUrl)) {
                 int hashIdx = debugUrl.indexOf('#');
                 activeBaseUrl = hashIdx >= 0 ? debugUrl.substring(0, hashIdx) : debugUrl;
                 targetUrl = debugUrl;
@@ -364,11 +391,14 @@ public class MainActivity extends Activity {
         String scheme = origin.getScheme();
         String host = origin.getHost();
         if (scheme == null || host == null) return false;
+        boolean isHttp = "http".equalsIgnoreCase(scheme);
+        boolean isHttps = "https".equalsIgnoreCase(scheme);
+        if (!isHttp && !isHttps) return false;
         String lowerHost = host.toLowerCase();
-        if ("https".equalsIgnoreCase(scheme) && "happy.paper2any.com".equals(lowerHost)) {
+        if (isHttps && "happy.paper2any.com".equals(lowerHost)) {
             return true;
         }
-        if ("localhost".equals(lowerHost) || "127.0.0.1".equals(lowerHost) || "::1".equals(lowerHost)) {
+        if ("localhost".equals(lowerHost) || "127.0.0.1".equals(lowerHost) || "::1".equals(lowerHost) || "[::1]".equals(lowerHost)) {
             return true;
         }
         if (lowerHost.endsWith(".local")) return true;
@@ -377,6 +407,11 @@ public class MainActivity extends Activity {
             try {
                 int a = Integer.parseInt(parts[0]);
                 int b = Integer.parseInt(parts[1]);
+                int c = Integer.parseInt(parts[2]);
+                int d = Integer.parseInt(parts[3]);
+                if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) {
+                    return false;
+                }
                 if (a == 10) return true;
                 if (a == 192 && b == 168) return true;
                 if (a == 172 && b >= 16 && b <= 31) return true;

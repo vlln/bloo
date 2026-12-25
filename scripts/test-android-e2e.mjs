@@ -14,7 +14,7 @@ import { createRelayServer } from '../relay/server.mjs'
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const DIST_DIR = join(ROOT, 'app/dist')
-const APK_PATH = join(ROOT, 'dist/bloo-android.apk')
+const APK_PATH = join(ROOT, 'dist/bloo-android-debug.apk')
 const OUT_DIR = join(ROOT, 'dist/android-e2e')
 const PKG = 'com.whalegirl.bloo'
 const ADB = process.env.ADB || (() => {
@@ -226,7 +226,7 @@ async function main() {
     process.exit(1)
   }
   if (!existsSync(APK_PATH)) {
-    console.error('dist/bloo-android.apk missing; run `./scripts/build-android.sh` first.')
+    console.error('dist/bloo-android-debug.apk missing; run `./scripts/build-android.sh --debug` first.')
     process.exit(1)
   }
 

@@ -1,10 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+BUILD_MODE="release"
+for arg in "$@"; do
+  case "$arg" in
+    --debug) BUILD_MODE="debug" ;;
+    *)
+      echo "Usage: $0 [--debug]" >&2
+      exit 1
+      ;;
+  esac
+done
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT/android"
 BUILD_DIR="$ANDROID_DIR/build"
-OUT_APK="$ROOT/dist/bloo-android.apk"
+if [[ "$BUILD_MODE" == "debug" ]]; then
+  OUT_APK="$ROOT/dist/bloo-android-debug.apk"
+else
+  OUT_APK="$ROOT/dist/bloo-android.apk"
+fi
 
 JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$HOME/.local/share/android-sdk}"
@@ -48,10 +63,16 @@ fi
 echo "[1/6] Compiling resources (aapt2 compile)..."
 "$BUILD_TOOLS/aapt2" compile --dir "$ANDROID_DIR/res" -o "$BUILD_DIR/res.zip"
 
-echo "[2/6] Linking APK skeleton (aapt2 link)..."
+MANIFEST_PATH="$ANDROID_DIR/AndroidManifest.xml"
+if [[ "$BUILD_MODE" == "debug" ]]; then
+  MANIFEST_PATH="$BUILD_DIR/AndroidManifest.debug.xml"
+  sed 's/<application/<application android:debuggable="true"/' "$ANDROID_DIR/AndroidManifest.xml" > "$MANIFEST_PATH"
+fi
+
+echo "[2/6] Linking APK skeleton (aapt2 link, mode=$BUILD_MODE)..."
 "$BUILD_TOOLS/aapt2" link \
   -I "$PLATFORM_JAR" \
-  --manifest "$ANDROID_DIR/AndroidManifest.xml" \
+  --manifest "$MANIFEST_PATH" \
   --java "$BUILD_DIR/gen" \
   -o "$BUILD_DIR/unsigned.apk" \
   --auto-add-overlay \
