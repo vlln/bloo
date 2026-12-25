@@ -62,4 +62,7 @@
 
 - **日常代码改动**：`npm run check` + `npm run test:unit` + `npm run test:integration`（前端改动加跑 `(cd app && npm run build && node --test *.test.mjs)`）。
 - **涉及挂载契约、Gateway 路由、Debug 控制台、Tauri 编排或发版前**：额外必跑 `npm run test:e2e`。
+- **移动端与加密中继双层 E2E**：
+  - 无头移动视口 E2E（常驻 `npm run test:e2e`）：`tests/e2e/mobile-web.test.mjs`（配对、跨 Tab 分享、指纹、溢出与离线队列）与 `tests/e2e/mobile-adversarial.test.mjs`（坏口令恢复、加密媒体 `blob:` 解密、刷新持久化、在线 `4403` 吊销踢出）；故障注入探针见 `tests/unit/mobile-fault-metrology.test.mjs`。
+  - 真机 Android WebView 全链路 E2E（连接 USB 真机时）：`npm run test:e2e:android`（`scripts/test-android-e2e.mjs`），通过 `adb reverse` + 真机 WebView CDP 驱动本地 `app/dist` 与临时 Relay/Gateway，端到端校验 `WindowInsets` 安全区、`bloo://pair` 深链、`ACTION_SEND` / `ACTION_PROCESS_TEXT` Intent、加密图片解密、公钥指纹、`BlooKeepaliveService` 前台服务、系统返回键与在线吊销（不依赖线上服务器）。
 - **调整 Memory / Persona Prompt 或模型参数时**：运行 `npm run test:eval` 或真模型冒烟验证。
