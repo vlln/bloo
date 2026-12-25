@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -30,11 +31,13 @@ public class MainActivity extends Activity {
     private static final String BASE_URL = "https://happy.paper2any.com/bloo/app/?surface=mobile";
     private static final int REQ_FILE_CHOOSER = 101;
     private static final int REQ_NOTIFICATIONS = 102;
+    private static final int REQ_CAMERA = 103;
 
     private WebView webView;
     private LinearLayout errorOverlay;
     private BlooBridge bridge;
     private ValueCallback<Uri[]> fileCallback;
+    private PermissionRequest pendingCameraRequest;
     private boolean pageLoaded = false;
     private String pendingShareText = null;
     private String currentUrl = BASE_URL;
@@ -107,6 +110,39 @@ public class MainActivity extends Activity {
                     fileCallback = null;
                     return false;
                 }
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                if (request == null) return;
+                Uri origin = request.getOrigin();
+                String[] resources = request.getResources();
+                boolean wantsVideo = false;
+                if (resources != null) {
+                    for (String res : resources) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                            wantsVideo = true;
+                        } else {
+                            request.deny();
+                            return;
+                        }
+                    }
+                }
+                if (!wantsVideo || !isTrustedOrigin(origin)) {
+                    request.deny();
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    } else {
+                        if (pendingCameraRequest != null) {
+                            pendingCameraRequest.deny();
+                        }
+                        pendingCameraRequest = request;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                    }
+                });
             }
         });
 
@@ -293,8 +329,57 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean isTrustedOrigin(Uri origin) {
+        if (origin == null) return false;
+        String scheme = origin.getScheme();
+        String host = origin.getHost();
+        if (scheme == null || host == null) return false;
+        String lowerHost = host.toLowerCase();
+        if ("https".equalsIgnoreCase(scheme) && "happy.paper2any.com".equals(lowerHost)) {
+            return true;
+        }
+        if ("localhost".equals(lowerHost) || "127.0.0.1".equals(lowerHost) || "::1".equals(lowerHost)) {
+            return true;
+        }
+        if (lowerHost.endsWith(".local")) return true;
+        String[] parts = lowerHost.split("\\.");
+        if (parts.length == 4) {
+            try {
+                int a = Integer.parseInt(parts[0]);
+                int b = Integer.parseInt(parts[1]);
+                if (a == 10) return true;
+                if (a == 192 && b == 168) return true;
+                if (a == 172 && b >= 16 && b <= 31) return true;
+                if (a == 100 && b >= 64 && b <= 127) return true;
+            } catch (NumberFormatException ignored) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA && pendingCameraRequest != null) {
+            PermissionRequest req = pendingCameraRequest;
+            pendingCameraRequest = null;
+            boolean granted = grantResults != null && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else {
+                req.deny();
+            }
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        if (pendingCameraRequest != null) {
+            pendingCameraRequest.deny();
+            pendingCameraRequest = null;
+        }
         if (webView != null) {
             webView.destroy();
         }
