@@ -299,10 +299,12 @@ export function useGatewayStream({
             if (seenIdsRef.current.has(msgId)) return
             seenIdsRef.current.add(msgId)
             const at = req.createdAt || new Date().toISOString()
+            const summaryText = (req.summary || req.reason || '').trim()
             const card: ConfirmationCard = {
               cardId: `approval:${req.id}`,
               tool: req.tool || 'approval',
-              detail: req.summary || req.reason || chatMessages[chatLocale()].approvalDetail,
+              ...(summaryText ? { summary: { key: 'confirmation.execute', text: summaryText } } : {}),
+              detail: summaryText || chatMessages[chatLocale()].approvalDetail,
               raisedAt: at,
             }
             setMessages((prev) => [...prev, confirmationMessage(card, msgId, at)])

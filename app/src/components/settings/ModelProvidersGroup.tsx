@@ -348,8 +348,8 @@ export function ModelProvidersGroup({ connected, snapshot, onUpdated, onToast, l
   const [accountError, setAccountError] = React.useState<string | null>(null)
   const openedAttemptRef = React.useRef<string | null>(null)
 
-  const signedIn = snapshot?.account.status === 'credential-stored'
-  const attempt = snapshot?.account.attempt
+  const signedIn = snapshot?.account?.status === 'credential-stored'
+  const attempt = snapshot?.account?.attempt
   const waitingBrowser = Boolean(
     attempt && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(attempt.phase),
   )

@@ -727,7 +727,7 @@ export function App({ initialMobileShell }: { initialMobileShell?: boolean } = {
         const snap = await fetchModelAuth(controller.signal)
         if (controller.signal.aborted) return
         setModelAuth(snap)
-        if (!snap.ready && !autoPromptedAuthRef.current) {
+        if (!snap.ready && !autoPromptedAuthRef.current && !mobileShell) {
           autoPromptedAuthRef.current = true
           openModelAuthView()
         }

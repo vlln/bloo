@@ -1245,7 +1245,7 @@ export function MessageStream({
                   jumpedMsgId === msg.id && 'ring-2 ring-[var(--accent-primary)]/50',
                 )}
               >
-                {assistantItem(msg, false)}
+                {assistantItem(msg, hasCard)}
                 {reactionChips(msg, 'right')}
               </div>
               {assistantQuote && (

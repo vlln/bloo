@@ -320,13 +320,14 @@
   opacity: 1;
 }
 
-/* Mobile floating top bar: soft canvas fade prevents scrolling text from bleeding under ChromePill even without GPU blur */
+/* Mobile floating top bar: solid-to-fade canvas veil prevents scrolling text from peeking around ChromePill even without GPU blur */
 [data-layout="mobile"] .top-drag-chrome {
+  bottom: -12px;
   opacity: 1;
   background: linear-gradient(
     to bottom,
     var(--bg-canvas) 0%,
-    var(--bg-canvas) 45%,
+    var(--bg-canvas) 72%,
     transparent 100%
   );
   backdrop-filter: none;
