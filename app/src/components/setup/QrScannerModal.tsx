@@ -203,11 +203,8 @@ export function QrScannerModal({ onDetected, onClose }: QrScannerModalProps) {
     >
       <div className="p-4 flex flex-col items-center gap-3">
         {errorText ? (
-          <div className="w-full rounded-[12px] bg-[var(--status-danger-soft)] px-4 py-6 text-center space-y-3">
-            <div className="text-[13px] text-[var(--status-danger)]">{errorText}</div>
-            <Button type="button" size="sm" variant="secondary" onClick={() => albumInputRef.current?.click()}>
-              {t.scanFromAlbum}
-            </Button>
+          <div className="w-full rounded-[12px] bg-[var(--status-danger-soft)] px-4 py-6 text-center text-[13px] text-[var(--status-danger)]">
+            {errorText}
           </div>
         ) : (
           <div className="relative w-full aspect-square max-w-[320px] overflow-hidden rounded-[14px] bg-black/90 border border-[var(--border-hairline)]">

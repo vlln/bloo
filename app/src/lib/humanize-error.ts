@@ -14,6 +14,8 @@ const copy: Record<UiLocale, {
   notFound: string
   fileNotFound: string
   fileTooLarge: string
+  ownerOnly: string
+  unauthorized: string
   offline: string
   generic: string
 }> = {
@@ -24,6 +26,8 @@ const copy: Record<UiLocale, {
     notFound: '没有这个内容',
     fileNotFound: '文件已不存在或已被移动',
     fileTooLarge: '文件过大，无法在应用内预览',
+    ownerOnly: '仅限电脑主窗口访问',
+    unauthorized: '请先在设置中填写访问密钥',
     offline: '后台未连接',
     generic: '出了点问题，稍后再试',
   },
@@ -34,6 +38,8 @@ const copy: Record<UiLocale, {
     notFound: 'Not found',
     fileNotFound: 'File no longer exists or was moved',
     fileTooLarge: 'File is too large to preview in app',
+    ownerOnly: 'Desktop only',
+    unauthorized: 'Enter access key in Settings',
     offline: 'Service offline',
     generic: 'Something went wrong',
   },
@@ -98,6 +104,9 @@ export function humanizeError(err: unknown, locale: UiLocale = detectLocale()): 
   const msg = messageOf(e)
   if (msg.includes('no longer exists') || msg.includes('enoent')) return words.fileNotFound
   if (msg.includes('exceeds 512kb') || msg.includes('too large')) return words.fileTooLarge
+  if (statusOf(e) === 401 || statusOf(e) === 403) {
+    return e.code === 'OWNER_ONLY' ? words.ownerOnly : words.unauthorized
+  }
   if (statusOf(e) === 500 || e.code === 'host_error') return words.serverError
   if (statusOf(e) === 404) return words.notFound
   return words.generic

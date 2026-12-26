@@ -427,6 +427,11 @@ export function PromptComposer({
 
   return (
     <div className="pointer-events-none absolute bottom-0 left-0 right-0 px-4 pb-4 pt-4 z-30">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{ background: 'linear-gradient(to top, var(--bg-canvas) 0%, var(--bg-canvas) 72%, transparent 100%)' }}
+      />
       <div className="mx-auto max-w-[680px] relative z-10">
         {mentionOpen && filteredMentions.length > 0 && (
           <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 liquid-glass-menu rounded-[14px] p-1.5 max-h-[240px] overflow-y-auto scroll-none animate-fade-up">

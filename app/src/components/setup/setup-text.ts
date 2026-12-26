@@ -11,7 +11,7 @@ export const setupMessages = {
     retryInstalled: '我已安装，重试', retry: '重试', statusUnknown: '等待本地服务响应…',
     openConsole: '打开控制台',
     remoteTitle: '连接主机', gatewayUrlLabel: '主机地址', gatewayUrlPlaceholder: 'http://192.168.1.x:18790',
-    pairGuide: '在电脑端 Bloo 设置 > 通道 > 移动设备 中点击「配对」获取二维码或口令',
+    pairGuide: '在电脑端 设置 > 通道 > 移动设备 点「配对」扫码或复制口令',
     pairCodeLabel: '配对码', pairCodePlaceholder: 'XXXX-XXXX',
     pairInputLabel: '配对口令', pairInputPlaceholder: '粘贴链接或 bloo1_ 口令',
     pairLanToggle: '局域网直连', pairRelayToggle: '扫码口令配对',

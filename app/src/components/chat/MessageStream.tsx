@@ -1282,10 +1282,10 @@ export function MessageStream({
             <div className="min-h-[55vh] flex flex-col items-center justify-center gap-2.5 text-center px-6 select-none animate-fade-up">
               <Avatar src={whaleAvatarUrl} size="lg" />
               <div className="text-[15px] font-medium text-[var(--text-primary)]">
-                {words.emptyGreeting(personaName || words.defaultPersonaName)}
+                {connected ? words.emptyGreeting(personaName || words.defaultPersonaName) : words.emptyConnecting}
               </div>
               <div className="max-w-[260px] text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                {words.emptyHint}
+                {connected ? words.emptyHint : words.emptyConnectingHint}
               </div>
             </div>
           ) : (
