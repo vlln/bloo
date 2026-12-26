@@ -4013,7 +4013,7 @@ dependencies = [
 
 [[package]]
 name = "whale-girl-client"
-version = "0.12.2-preview.2"
+version = "0.12.2-preview.3"
 dependencies = [
  "block2",
  "libc",
